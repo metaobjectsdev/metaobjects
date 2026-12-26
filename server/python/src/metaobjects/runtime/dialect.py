@@ -67,6 +67,60 @@ def sqlite_supports_returning() -> bool:
     return _sqlite3.sqlite_version_info >= (3, 35, 0)
 
 
+def normalize_like_pattern(pattern: str) -> str:
+    """Prepare a contract ``like`` pattern for SQL ``LIKE ... ESCAPE '\\'``.
+
+    A backslash escapes only ``%``, ``_``, or ``\\``; a backslash before any other character or at
+    the end is a plain backslash and is doubled so SQL engines match it literally (and Postgres
+    never rejects a trailing escape character).
+    """
+    out: list[str] = []
+    i = 0
+    n = len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if ch == "\\":
+            if i + 1 < n and pattern[i + 1] in "%_\\":
+                out.append("\\" + pattern[i + 1])
+                i += 2
+            else:
+                out.append("\\\\")
+                i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def like_pattern_to_glob(pattern: str) -> str:
+    """Translate a contract ``like`` pattern to a case-sensitive SQLite ``GLOB`` pattern."""
+    out: list[str] = []
+    i = 0
+    n = len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if ch == "\\":
+            if i + 1 < n and pattern[i + 1] in "%_\\":
+                out.append(pattern[i + 1])
+                i += 2
+            else:
+                out.append("\\")
+                i += 1
+        elif ch == "%":
+            out.append("*")
+            i += 1
+        elif ch == "_":
+            out.append("?")
+            i += 1
+        elif ch in "*?[":
+            out.append(f"[{ch}]")
+            i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 class Dialect:
     """Postgres behaviour; SQLite and MySQL override only what differs."""
 
@@ -91,8 +145,8 @@ class Dialect:
         return f'"{ident}"'
 
     def like_clause(self, quoted_column: str, pattern: str) -> tuple[str, list[Any]]:
-        """``col LIKE pattern`` with the pattern verbatim and the match case-SENSITIVE."""
-        return f"{quoted_column} LIKE {self.placeholder}", [pattern]
+        """``col LIKE pattern ESCAPE '\\'`` with the contract escape rule, case-SENSITIVE."""
+        return f"{quoted_column} LIKE {self.placeholder} ESCAPE '\\'", [normalize_like_pattern(pattern)]
 
     def order_term(self, quoted_column: str, descending: bool) -> str:
         """One ``ORDER BY`` term with nulls LARGER than any value: ASC puts them last, DESC
@@ -293,19 +347,9 @@ class SqliteDialect(Dialect):
 
     def like_clause(self, quoted_column: str, pattern: str) -> tuple[str, list[Any]]:
         # SQLite's LIKE ignores ASCII case and has no switch short of a connection pragma;
-        # GLOB is case-sensitive. A verbatim SQL pattern has only `%` and `_` as wildcards,
-        # so translate those and neutralise GLOB's own specials.
-        out: list[str] = []
-        for ch in pattern:
-            if ch == "%":
-                out.append("*")
-            elif ch == "_":
-                out.append("?")
-            elif ch in "*?[":
-                out.append(f"[{ch}]")
-            else:
-                out.append(ch)
-        return f"{quoted_column} GLOB {self.placeholder}", ["".join(out)]
+        # GLOB is case-sensitive. Translate `%`/`_`, contract backslash escapes, and neutralise
+        # GLOB's own specials.
+        return f"{quoted_column} GLOB {self.placeholder}", [like_pattern_to_glob(pattern)]
 
     def false_predicate(self) -> str:
         return "0 = 1"
@@ -360,7 +404,7 @@ class MySqlDialect(Dialect):
 
     def like_clause(self, quoted_column: str, pattern: str) -> tuple[str, list[Any]]:
         # The default collation is case-INSENSITIVE; BINARY makes the match case-sensitive.
-        return f"{quoted_column} LIKE BINARY {self.placeholder}", [pattern]
+        return f"{quoted_column} LIKE BINARY {self.placeholder} ESCAPE '\\\\'", [normalize_like_pattern(pattern)]
 
     def encode_param(self, value: Any) -> Any:
         if isinstance(value, list):

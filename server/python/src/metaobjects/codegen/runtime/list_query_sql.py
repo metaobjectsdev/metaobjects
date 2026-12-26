@@ -20,8 +20,57 @@ from .list_query import (
     effective_sort,
 )
 
-_COMPARISONS = {"eq": "=", "ne": "<>", "gt": ">", "gte": ">=", "lt": "<", "lte": "<=", "like": "LIKE"}
+_COMPARISONS = {"eq": "=", "ne": "<>", "gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 _ORDERS = {"asc": "ASC NULLS LAST", "desc": "DESC NULLS FIRST"}
+
+
+def _normalize_like_pattern(pattern: str) -> str:
+    """Prepare a contract ``like`` pattern for SQL ``LIKE ... ESCAPE '\\'``."""
+    out: list[str] = []
+    i = 0
+    n = len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if ch == "\\":
+            if i + 1 < n and pattern[i + 1] in "%_\\":
+                out.append("\\" + pattern[i + 1])
+                i += 2
+            else:
+                out.append("\\\\")
+                i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _like_to_glob(pattern: str) -> str:
+    """Translate a contract ``like`` pattern to a case-sensitive SQLite ``GLOB`` pattern."""
+    out: list[str] = []
+    i = 0
+    n = len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if ch == "\\":
+            if i + 1 < n and pattern[i + 1] in "%_\\":
+                out.append(pattern[i + 1])
+                i += 2
+            else:
+                out.append("\\")
+                i += 1
+        elif ch == "%":
+            out.append("*")
+            i += 1
+        elif ch == "_":
+            out.append("?")
+            i += 1
+        elif ch in "*?[":
+            out.append(f"[{ch}]")
+            i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
 
 
 @dataclass(frozen=True)
@@ -103,6 +152,15 @@ def _condition(
         if node.op == "in":
             params.extend(_bound(node.field, v, stored) for v in node.value)
             return f"{column} IN ({', '.join([ph] * len(node.value))})"
+        if node.op == "like":
+            pattern = str(node.value)
+            if dialect == "sqlite":
+                params.append(_like_to_glob(pattern))
+                return f"{column} GLOB {ph}"
+            params.append(_normalize_like_pattern(pattern))
+            if dialect == "mysql":
+                return f"{column} LIKE {ph} COLLATE utf8mb4_bin ESCAPE '\\\\'"
+            return f"{column} LIKE {ph} ESCAPE '\\'"
         params.append(_bound(node.field, node.value, stored))
         return f"{column} {_COMPARISONS[node.op]} {ph}"
     joiner = " AND " if isinstance(node, FilterAnd) else " OR "

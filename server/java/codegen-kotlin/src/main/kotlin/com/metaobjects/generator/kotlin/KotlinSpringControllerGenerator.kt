@@ -1907,7 +1907,6 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             if (FilterOps.FILTER_OP_GT in band) {
                 ops += "greater"; ops += "greaterEq"; ops += "less"; ops += "lessEq"
             }
-            if (FilterOps.FILTER_OP_LIKE in band) ops += "like"
         }
         if (keysetSpecs.isNotEmpty()) {
             ops += "greater"; ops += "greaterEq"; ops += "less"; ops += "lessEq"
@@ -2194,7 +2193,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // native-type precedent).
             val likeCol = if (isEnum || elementType == "String") col
                           else "$column.castTo<String>(TextColumnType())"
-            w.line("\"like\" -> $likeCol like (p.value as String)")
+            w.line("\"like\" -> listLike($likeCol, p.value as String)")
         }
         w.line("\"isNull\" -> if (p.value as Boolean) $column.isNull() else $column.isNotNull()")
         w.line("else -> throw IllegalStateException(\"unsupported op for $fieldName: \" + p.op)")

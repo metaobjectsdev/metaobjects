@@ -51,9 +51,33 @@ public sealed class EfCoreFilterDispatchTests
     [InlineData("a_c", "A_C", true)]
     [InlineData("abc", "a_c", true)]
     [InlineData("ac", "a_c", false)]
+    [InlineData("A_10", @"A\_1%", true)]
+    [InlineData("AX10", @"A\_1%", false)]
+    [InlineData("100%Pure", @"100\%%", true)]
+    [InlineData("1000Pure", @"100\%%", false)]
+    [InlineData("%off-deal", @"\%off%", true)]
+    [InlineData("xoff-deal", @"\%off%", false)]
+    [InlineData(@"a\b", @"a\\b", true)]
+    [InlineData(@"a\_b", @"a\\\_b", true)]
+    [InlineData(@"a\xb", @"a\\\_b", false)]
+    [InlineData(@"a\xb", @"a\\_b", true)]
+    [InlineData(@"a\xb", @"a\xb", true)]
+    [InlineData("axb", @"a\xb", false)]
+    [InlineData(@"end\", @"end\", true)]
     public void LikeMatches_handles_literal_percent_in_value_and_wildcards(string value, string pattern, bool expected)
     {
         Assert.Equal(expected, InvokeLikeMatches(value, pattern));
+    }
+
+    [Theory]
+    [InlineData(@"A\_1%", @"A\_1%")]
+    [InlineData(@"\%off%", @"\%off%")]
+    [InlineData(@"a\\b", @"a\\b")]
+    [InlineData(@"a\xb", @"a\\xb")]
+    [InlineData(@"end\", @"end\\")]
+    public void NormalizeLikePattern_doubles_only_non_escaping_backslashes(string input, string expected)
+    {
+        Assert.Equal(expected, EfCoreFilterDispatch.NormalizeLikePattern(input));
     }
 
     [Fact]

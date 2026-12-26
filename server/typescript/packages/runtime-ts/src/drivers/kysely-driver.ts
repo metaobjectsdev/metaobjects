@@ -6,7 +6,7 @@ import type {
 import type { TextSortCaseValue } from "@metaobjectsdev/metadata";
 import { isIntegerMarkerKind, readMarkerAsText, type MarkerKind } from "../drizzle-fastify/list-marker.js";
 import { ConstraintViolationError } from "../errors.js";
-import { likePatternToGlob, textSortSql } from "../drizzle-fastify/list-query.js";
+import { likePatternToGlob, normalizeLikePattern, textSortSql } from "../drizzle-fastify/list-query.js";
 import { arraysAsJsonText, insertedKey, mysqlConstraintKind } from "./mysql-support.js";
 
 // Kysely's fluent builder is heavily generic on the database schema, but this driver
@@ -199,8 +199,25 @@ type KyselyDialect = "sqlite" | "postgres" | "mysql";
  */
 function caseSensitiveLike(eb: AnyExprBuilder, column: string, pattern: string, dialect: KyselyDialect): Expression<SqlBool> {
   if (dialect === "sqlite") return eb(eb.fn("glob", [eb.val(likePatternToGlob(pattern)), eb.ref(column)]), "=", 1);
-  if (dialect === "mysql") return eb(eb.cast(eb.ref(column), "binary"), "like", eb.cast(eb.val(pattern), "binary"));
-  return eb(column, "like", pattern);
+  const normalized = normalizeLikePattern(pattern);
+  if (dialect === "mysql") {
+    return {
+      expressionType: undefined,
+      toOperationNode: () => ({
+        kind: "RawNode",
+        sqlFragments: ["", " LIKE ", " ESCAPE '\\\\'"],
+        parameters: [eb.cast(eb.ref(column), "binary").toOperationNode(), eb.cast(eb.val(normalized), "binary").toOperationNode()],
+      }),
+    } as unknown as Expression<SqlBool>;
+  }
+  return {
+    expressionType: undefined,
+    toOperationNode: () => ({
+      kind: "RawNode",
+      sqlFragments: ["", " LIKE ", " ESCAPE '\\'"],
+      parameters: [eb.ref(column).toOperationNode(), eb.val(normalized).toOperationNode()],
+    }),
+  } as unknown as Expression<SqlBool>;
 }
 
 /** Case-insensitive LIKE: Postgres ILIKE; SQLite's native LIKE (it folds ASCII case); MySQL

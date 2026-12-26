@@ -122,17 +122,30 @@ def build_generated_app(
 
 
 def _like_to_regex(pattern: str) -> re.Pattern[str]:
-    """Translate a SQL LIKE pattern (% = any run, _ = any char) to a regex."""
+    """Translate a SQL LIKE pattern (% = any run, _ = any char, \\ escapes %, _, \\) to a regex."""
     out = ["^"]
-    for ch in pattern:
-        if ch == "%":
+    i = 0
+    n = len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if ch == "\\":
+            if i + 1 < n and pattern[i + 1] in "%_\\":
+                out.append(re.escape(pattern[i + 1]))
+                i += 2
+            else:
+                out.append(re.escape("\\"))
+                i += 1
+        elif ch == "%":
             out.append(".*")
+            i += 1
         elif ch == "_":
             out.append(".")
+            i += 1
         else:
             out.append(re.escape(ch))
+            i += 1
     out.append("$")
-    return re.compile("".join(out))
+    return re.compile("".join(out), re.DOTALL)
 
 
 def filter_rows(rows: list[dict[str, Any]], filters: list[FilterPredicate]) -> list[dict[str, Any]]:

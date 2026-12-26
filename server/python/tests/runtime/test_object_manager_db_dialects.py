@@ -129,9 +129,25 @@ def test_sqlite_like_is_case_sensitive_through_glob() -> None:
     om.create("Item", {"label": "Alpha"})
     om.create("Item", {"label": "alpha"})
     om.create("Item", {"label": "a*b"})
-    assert [r["label"] for r in om.find_many("Item", {"label": {"like": "A%"}})] == ["Alpha"]
+    om.create("Item", {"label": "A_10"})
+    om.create("Item", {"label": "AX10"})
+    om.create("Item", {"label": "100%Pure"})
+    om.create("Item", {"label": "1000Pure"})
+    om.create("Item", {"label": "%off-deal"})
+    om.create("Item", {"label": "a\\b"})
+    om.create("Item", {"label": "a\\xb"})
+    om.create("Item", {"label": "axb"})
+    om.create("Item", {"label": "end\\"})
+    assert [r["label"] for r in om.find_many("Item", {"label": {"like": "A%"}})] == ["Alpha", "A_10", "AX10"]
     # `*` in the pattern is a literal, not GLOB's wildcard
     assert [r["label"] for r in om.find_many("Item", {"label": {"like": "a*_"}})] == ["a*b"]
+    # Backslash escapes %, _, \; other backslashes (incl. trailing) are plain backslashes
+    assert [r["label"] for r in om.find_many("Item", {"label": {"like": "A\\_1%"}})] == ["A_10"]
+    assert [r["label"] for r in om.find_many("Item", {"label": {"like": "100\\%%"}})] == ["100%Pure"]
+    assert [r["label"] for r in om.find_many("Item", {"label": {"like": "\\%off%"}})] == ["%off-deal"]
+    assert [r["label"] for r in om.find_many("Item", {"label": {"like": "a\\\\b"}})] == ["a\\b"]
+    assert [r["label"] for r in om.find_many("Item", {"label": {"like": "a\\xb"}})] == ["a\\xb"]
+    assert [r["label"] for r in om.find_many("Item", {"label": {"like": "end\\"}})] == ["end\\"]
     assert 'GLOB ?' in rec.sql[-1][0]
 
 
@@ -264,7 +280,7 @@ def test_mysql_read_uses_backticks_and_percent_placeholders() -> None:
     sql, params = conn.sql[-1]
     assert sql == (
         "SELECT `id`, `label`, `qty`, `active`, `price`, `ref`, `madeOn`, `seenAt` FROM `items` "
-        "WHERE `qty` >= %s AND `label` LIKE BINARY %s ORDER BY (`qty` IS NULL) ASC, `qty` ASC "
+        "WHERE `qty` >= %s AND `label` LIKE BINARY %s ESCAPE '\\\\' ORDER BY (`qty` IS NULL) ASC, `qty` ASC "
         "LIMIT 18446744073709551615 OFFSET 4"
     )
     assert params == (2, "A%")
@@ -354,7 +370,7 @@ def test_postgres_is_unchanged() -> None:
     om.find_many("Item", {"label": {"like": "A%"}}, limit=1)
     assert conn.sql[-1][0] == (
         'SELECT "id", "label", "qty", "active", "price", "ref", "madeOn", "seenAt" FROM "items" '
-        'WHERE "label" LIKE %s LIMIT 1'
+        'WHERE "label" LIKE %s ESCAPE \'\\\' LIMIT 1'
     )
 
 

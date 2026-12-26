@@ -55,7 +55,7 @@ private fun SalesReportLeafOp(leaf: FilterLeaf): Op<Boolean> {
                 "eq" -> SalesReportTable.regionName eq (p.value as String)
                 "ne" -> SalesReportTable.regionName neq (p.value as String)
                 "in" -> SalesReportTable.regionName inList (p.value as List<String>)
-                "like" -> SalesReportTable.regionName like (p.value as String)
+                "like" -> listLike(SalesReportTable.regionName, p.value as String)
                 "isNull" -> if (p.value as Boolean) SalesReportTable.regionName.isNull() else SalesReportTable.regionName.isNotNull()
                 else -> throw IllegalStateException("unsupported op for regionName: " + p.op)
             }
