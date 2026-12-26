@@ -15,6 +15,7 @@ import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.api.RulesCheck;
 import com.metaobjects.config.RulesSettings;
 import com.metaobjects.requirement.RequirementCheck;
+import com.metaobjects.requirement.RequirementResults;
 import com.metaobjects.modelrules.ModelRulesCheck;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.model.PluginExecution;
@@ -169,6 +170,9 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     /** Environment variable that turns {@link #requireImplementers} on for a CI job. */
     static final String ENV_REQUIRE_IMPLEMENTERS = "META_REQUIRE_IMPLEMENTERS";
 
+    /** Environment variable that turns {@link #requireVerified} on for a CI job. */
+    static final String ENV_REQUIRE_VERIFIED = "META_REQUIRE_VERIFIED";
+
     /**
      * The strict switch of the requirement gate (ADR-0057): raise
      * {@code WARN_REQUIREMENT_NOTHING_IMPLEMENTS} to an error, for a project whose ledger has
@@ -180,6 +184,29 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
 
     public void setRequireImplementers(boolean requireImplementers) { this.requireImplementers = requireImplementers; }
     public boolean isRequireImplementers() { return requireImplementers; }
+
+    /**
+     * JUnit XML test-results files to check against live L4/L5 functional requirements
+     * (ADR-0057 Amendment 2). Matches {@code <testcase name>} strictly against the requirement
+     * test {@code id} or {@code witnessKey}.
+     */
+    @Parameter(property = "meta.verify.requirementResults")
+    private List<String> requirementResults;
+
+    public void setRequirementResults(List<String> requirementResults) { this.requirementResults = requirementResults; }
+    public List<String> getRequirementResults() { return requirementResults; }
+
+    /**
+     * Raise {@code WARN_REQUIREMENT_LIVE_NOT_VERIFIED} from a warning to an error
+     * (ADR-0057 Amendment 2). {@code META_REQUIRE_VERIFIED=1} or
+     * {@code verify.requirements.verified: "required"} in {@code .metaobjects/config.json}
+     * does the same.
+     */
+    @Parameter(property = "meta.verify.requireVerified", defaultValue = "false")
+    private boolean requireVerified = false;
+
+    public void setRequireVerified(boolean requireVerified) { this.requireVerified = requireVerified; }
+    public boolean isRequireVerified() { return requireVerified; }
 
     /**
      * Force a full render and byte comparison even when the fingerprint says nothing changed
@@ -487,10 +514,30 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
         } catch (MetaDataException e) {
             // A bad config is reported once, by the rules gate that runs next.
         }
+        Map<String, RequirementResults.Outcome> testResults = null;
+        if (requirementResults != null && !requirementResults.isEmpty()) {
+            List<String> nonBlank = requirementResults.stream()
+                    .filter(s -> s != null && !s.isBlank())
+                    .toList();
+            if (!nonBlank.isEmpty()) {
+                try {
+                    Path base = getProjectBaseDir() != null ? getProjectBaseDir().toPath() : null;
+                    testResults = RequirementResults.readJUnitResults(nonBlank, base);
+                } catch (RequirementResults.RequirementResultsException e) {
+                    getLog().error(PREFIX + "requirements: " + e.getMessage());
+                    return 1;
+                }
+            }
+        }
+        boolean effectiveRequireVerified = requireVerified
+                || "1".equals(getEnv(ENV_REQUIRE_VERIFIED))
+                || settings.requirementsVerified() == RulesSettings.RequirementsVerified.REQUIRED;
         RequirementCheck.Scan scan = RequirementCheck.scan(loader.getRoot(),
                 new RequirementCheck.Options(null,
                         requireImplementers || "1".equals(getEnv(ENV_REQUIRE_IMPLEMENTERS)),
-                        settings.requirementsMissing()));
+                        settings.requirementsMissing(),
+                        testResults,
+                        effectiveRequireVerified));
         RequirementCheck.Summary summary = RequirementCheck.summarise(loader.getRoot(), scan);
 
         // Printed on every run, clean or not: a gate that says nothing when it passes cannot be

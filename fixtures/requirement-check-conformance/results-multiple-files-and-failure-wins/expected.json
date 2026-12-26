@@ -1,0 +1,30 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_REQUIREMENT_LIVE_NOT_VERIFIED",
+      "path": "Orders.Recorded",
+      "message": "is 'live' but its requirement test failed ('acme::shop::Orders.Recorded [object.entity]')."
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "functional": 3,
+    "architectural": 0,
+    "byStatus": {
+      "live": 3
+    },
+    "undecided": 0,
+    "deferredUntracked": 0,
+    "liveLinked": 2,
+    "verificationMeasured": true,
+    "untouchedStubs": 0,
+    "liveVerified": 1,
+    "liveNotVerified": 1,
+    "liveFailed": 1,
+    "liveSkipped": 0,
+    "liveMissing": 0,
+    "entitiesClaimed": 1,
+    "entitiesTotal": 1
+  }
+}

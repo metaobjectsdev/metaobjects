@@ -1,0 +1,25 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "WARN_REQUIREMENT_LIVE_NOT_VERIFIED",
+      "path": "Orders.Recorded",
+      "message": "is 'live' and verification is required, but no test results file was supplied."
+    }
+  ],
+  "summary": {
+    "total": 2,
+    "functional": 2,
+    "architectural": 0,
+    "byStatus": {
+      "live": 2
+    },
+    "undecided": 0,
+    "deferredUntracked": 0,
+    "liveLinked": 1,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 1,
+    "entitiesTotal": 1
+  }
+}

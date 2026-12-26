@@ -14,12 +14,29 @@ Each case is a directory:
 
 - `input/` holds one or more metadata documents (`.yaml` or `.json`).
 - `options.json` is optional. Its keys are `libraries` (a string array: the shipped
-  libraries to load beside `input/`), `requireImplementers` (a boolean: the strict
-  switch, `verify --require-implementers`) and `verify` (the `verify` block of
-  `.metaobjects/config.json` exactly as a project writes it, run through the port's own config
-  reader, so a key that reader does not know fails the case; the gate reads
-  `verify.requirements.missing`). No other key is legal.
+  libraries to load beside `input/`), `providers` (a string array: canonical test providers
+  registered by name in each port's runner — see below), `results` (a string array:
+  case-relative paths to JUnit XML files read by the gate), `requireImplementers` (a boolean:
+  the strict switch, `verify --require-implementers`), `requireVerified` (a boolean:
+  `verify --require-verified`) and `verify` (the `verify` block of `.metaobjects/config.json`
+  exactly as a project writes it, run through the port's own config reader, so a key that
+  reader does not know fails the case; the gate reads `verify.requirements.missing` and
+  `verify.requirements.verified`). No other key is legal.
 - `expected.json` holds `{ "diagnostics": [...], "summary": {...} | null }`.
+
+### Canonical named test provider: `estate-links`
+
+When `options.json` lists `"providers": ["estate-links"]`, the runner composes one
+additional test provider with the core providers:
+
+- Registers `constant.int` (allowed under `metadata.root`) with required int attribute `literal`.
+- Registers `tool.command` (allowed under `metadata.root`) with optional string-array attribute
+  `claims` carrying `ref: { targetType: "requirement" }`.
+- Extends `requirement.functional` with optional string-array attribute `dependsOnValue`
+  carrying `ref: { targetType: "constant" }`, and optional string attribute `relatesTo`
+  carrying `ref: { targetType: "requirement" }`.
+- Extends `requirement.architectural` with optional string-array attribute `dependsOnValue`
+  carrying `ref: { targetType: "constant" }`.
 
 A runner does three things, in this order:
 
@@ -46,7 +63,11 @@ them in the order the reference reports them, which is not part of the contract.
 
 `summary` is `null` when the model declares no requirement. Otherwise it holds `total`,
 `functional`, `architectural`, `byStatus` (a count per status that occurs; a status with no
-requirement has no key), `undecided` and `deferredUntracked`. `entitiesClaimed` and
+requirement has no key), `undecided`, `deferredUntracked`, `liveLinked` (live requirements
+with at least one typed link and no dangling `@implementedBy`), `verificationMeasured`
+(`true` when `results` files were given), `untouchedStubs` (count of untouched generated
+stubs, `0` in this corpus), and when `verificationMeasured` is `true`, `liveVerified`,
+`liveNotVerified`, `liveFailed`, `liveSkipped`, `liveMissing`. `entitiesClaimed` and
 `entitiesTotal` are present **only when coverage is measured**: their absence is the
 statement that the project authored no requirement of its own.
 
@@ -70,6 +91,17 @@ it is wrong, unless the reference is shown to be wrong first.
   and a library's ledger both count as no requirement (`ledger-empty-file`,
   `ledger-empty-library-only`). Entities with no source report nothing (`no-requirements`).
 
+- **Either grain's complete set verifies.** A `live` L4/L5 functional requirement is verified
+  when every `concern`-grain identity passed, or every `member`-grain identity passed. A partly
+  passing set does not verify. The warning lists the `member`-grain ids when the results name at
+  least one of them and no `concern`-grain id, and the `concern`-grain ids otherwise; `failed`
+  wins over `skipped`, which wins over missing, and ids are sorted.
+- **A shared `witnessKey` proves nothing.** A key that two or more requirements have, under
+  either grain, is ignored: only the full `id` counts. The warning then adds one sentence for
+  each such key, naming the other requirements (`results-shared-witness-key`).
+- **An estate link is not an implementer.** It satisfies
+  `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` only. `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` reads
+  `@implementedBy`.
 - **A rejected claim still counts toward coverage.** The claim set is built from every
   requirement that is not `planned`, whatever its level and whatever the gate says about
   the reference's grain. `link-above-floor`, `l4-names-member`, `l5-names-object` and
@@ -157,6 +189,19 @@ it is wrong, unless the reference is shown to be wrong first.
 | `coverage-library-plus-project` | One project requirement switches coverage on, over the library's entities too. The library's ledger claims its own, so only the project's unclaimed entity is reported. |
 | `coverage-library-overlay-does-not-activate` | An overlay on a library requirement changes that requirement's status and does not switch coverage on. |
 | `summary-undecided-rollup` | `undecided` is `4` over four trees and one root node: a partial parent over a partial child counts once, at the child; a partial grandchild excludes both ancestors; a child with a `disposition` is not counted and still excludes its parent; a partial parent over a `live` child counts at the parent; and `DeliveryNote` beside `Delivery` counts without excluding it, because ancestry is by path segment and not by string prefix. |
+| `results-verified-by-id` | A `live` L4 functional requirement whose JUnit XML testcase `name` equals its full identity `id` passes: no diagnostic, `verificationMeasured: true`, `liveVerified: 1`. |
+| `results-verified-by-witness-key` | A `live` L4 functional requirement whose JUnit XML testcase `name` equals its `witnessKey` passes: no diagnostic, `verificationMeasured: true`, `liveVerified: 1`. |
+| `results-failed-skipped-missing` | Four `live` L4/L5 functional requirements (passed, failed, skipped, missing from results) plus `planned`, `partial`, `retired` and an L3 parent: three `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` warnings naming which of the three occurred; `planned`, `partial`, `retired` and L3 raise nothing. |
+| `results-require-verified` | The input and results of `results-failed-skipped-missing` with `requireVerified: true`: the same three `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` diagnostics at severity `error`. |
+| `results-verified-config-required` | The input and results of `results-failed-skipped-missing` with `verify.requirements.verified: required`: the same three `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` diagnostics at severity `error`. |
+| `results-no-file-require-verified` | A `live` L4 functional requirement with no results file and `requireVerified: true`: `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` at severity `error`. |
+| `results-exact-match-only` | Passing JUnit testcases named by bare path, package-less `<path> [<unit>]`, `test_<witnessKey>`, or substring match nothing: `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` ("not in the results"). |
+| `results-multiple-files-and-failure-wins` | Two JUnit XML files merged: `failed` beats `passed` on one requirement, and `passed` beats `skipped` on the other. |
+| `estate-ref-links-outgoing-and-incoming` | Custom `estate-links` provider: outgoing `ref` (`@dependsOnValue` -> `constant`) and incoming `ref` (`tool.command @claims` -> `requirement`) each count as typed links; requirement-to-requirement `ref` (`@relatesTo`) does not. |
+| `results-verified-by-member-grain` | A requirement naming two entities passes on its complete member-grain identity set (one by `id`, one by `witnessKey`) with no concern-grain testcase: no diagnostic. |
+| `results-partial-member-grain` | Three requirements whose member-grain sets are only partly passing (one failed, one skipped, one missing): each warns and names the member-grain `id` that did not pass. |
+| `results-shared-witness-key` | `Orders.Recorded` and `Orders_Recorded` have one `witnessKey`: the key proves neither. The one with a passing `id` is verified, and the other warns and names the requirement that shares the key. |
+| `arch-estate-link-is-not-an-implementer` | A `live` architectural requirement with an estate `ref` link and no `@implementedBy`: `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS`. |
 
 ## Who asserts it
 
@@ -167,3 +212,4 @@ it is wrong, unless the reference is shown to be wrong first.
 | Java | `server/java/metadata/src/test/java/com/metaobjects/conformance/RequirementCheckConformanceTest.java` |
 | Kotlin | inherits via Java: Kotlin has no CLI of its own and runs `verify` through the same Maven `metaobjects:verify` goal |
 | C# | `server/csharp/MetaObjects.Conformance.Tests/RequirementCheckConformanceTests.cs` |
+| Rust | `server/rust/metaobjects/tests/requirement_ledger_conformance.rs` |

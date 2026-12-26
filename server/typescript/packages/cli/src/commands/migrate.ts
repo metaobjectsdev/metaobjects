@@ -45,6 +45,9 @@ import {
   readSnapshot,
   writeSnapshot,
   qualifiedDbName,
+  formatRenameFlags,
+  renameConditionText,
+  renameShapeNote,
   renderD1,
   writeMigrationD1,
   writeMigrationFlyway,
@@ -83,7 +86,10 @@ import {
   type WranglerRunner,
 } from "../lib/wrangler.js";
 import { buildProjectionViews, type MetaobjectsGenConfig } from "@metaobjectsdev/codegen-ts";
-import { tokensToAllowOptions, blockedEntriesFor, blockedHintLines, viewRecreateNote } from "../lib/allow.js";
+import {
+  tokensToAllowOptions, ambiguousHintLines, blockedEntriesFor, blockedHintLines, viewRecreateNote,
+  columnChoicesText, tableChoicesText, tableRenameNote,
+} from "../lib/allow.js";
 import { reportLoadError } from "../lib/load-error.js";
 import { decimalPrecisionWarnings } from "../lib/decimal-precision-advisory.js";
 import { schemaAdvisoryLines } from "../lib/schema-advisories.js";
@@ -155,15 +161,18 @@ MIGRATE FLAGS:
                        never existed.
   --on-ambiguous abort|rename|drop-add
                        How to handle ambiguous renames (default: abort)
-  --rename-table [schema.]old=new
-                       Declare a table rename (repeatable). Resolves the drop+create
-                       as ALTER TABLE ... RENAME TO whatever the rename heuristic
-                       makes of the names; refused if no such pair is pending.
-  --rename-column [schema.]table.old=new
-                       Declare a column rename (repeatable); keeps the column's data.
-                       'table' is the name in the metadata (the NEW name when the
-                       table is renamed in the same run). The column's type,
-                       nullability and default must not change in the same run.
+  --rename-table [schema.]old_table=new_table
+                       Declare a table rename using database table names (repeatable).
+                       Resolves the drop+create as ALTER TABLE ... RENAME TO whatever
+                       the rename heuristic makes of the names; refused if no such
+                       pair is pending.
+  --rename-column [schema.]table.old_column=new_column
+                       Declare a column rename using database table and column names
+                       (repeatable); keeps the column's data. 'table' is the target
+                       database table name (the NEW database table name when the
+                       table is renamed in the same run; pass --rename-table before
+                       --rename-column). The column's type, nullability and default
+                       must not change in the same run.
   --from-db            Introspect live DB instead of using the committed snapshot
   --apply              Run pending migration files against the DB after writing
   --rollback <target>  Roll back applied migrations newer than <target>
@@ -442,7 +451,28 @@ const FK_TARGET_NOT_UNIQUE_HINT =
   "declare an identity.secondary on the target entity with exactly the referenced fields, or reference its primary key; " +
   "if the database already holds a unique index there that the metadata does not declare, set migrate.foreignKeyTargets to \"warn\" in .metaobjects/config.json";
 const DECLARED_RENAME_HINT =
-  "fix or remove the --rename-table / --rename-column flag; a table's name is its name in the metadata (the new name when it is renamed too)";
+  "fix or remove the --rename-table / --rename-column flag; both take database table and column names (for --rename-column, use the table's new database name when the table is renamed in the same run)";
+
+type DeclaredRenameRefusal = Error & { suggestedFlag?: string };
+
+function declaredRenameHint({ suggestedFlag }: DeclaredRenameRefusal): string {
+  return suggestedFlag !== undefined
+    ? `Replace the failing rename flag with ${suggestedFlag} and keep your other rename flags`
+    : DECLARED_RENAME_HINT;
+}
+
+function refuseDeclaredRenameError(
+  err: DeclaredRenameRefusal,
+  renameCount: number,
+  fmt: OutputFormat,
+): number {
+  const hint = declaredRenameHint(err);
+  const rc = refuseEngineError(err, hint, fmt);
+  if (fmt === "text" && err.suggestedFlag !== undefined && renameCount > 1) {
+    log.error(`migrate: ${hint}`);
+  }
+  return rc;
+}
 
 /** Print the diff's advice that is not drift (`schemaAdvisoryLines`), one warning each. */
 function warnAdvisories(advisories: DiffResult["advisories"] | undefined): string[] {
@@ -599,19 +629,66 @@ function logBlocked(entries: readonly BlockedEntry[]): void {
   for (const e of entries) for (const l of blockedHintLines(e)) log.error(`migrate:   ${l}`);
 }
 
+/** Report ambiguous renames on stderr, naming every table, column, and model node behind them. */
+function logAmbiguous(entries: readonly AmbiguousEntry[]): void {
+  log.error(`migrate: ${entries.length} ambiguous rename(s) detected; nothing written`);
+  for (const e of entries) for (const l of ambiguousHintLines(e)) log.error(`migrate:   ${l}`);
+}
+
 function ambiguousToEntries(amb: AmbiguousChange[]): AmbiguousEntry[] {
   return amb.map((a) => {
+    const schema = a.schema !== undefined ? { schema: a.schema } : {};
     if (a.kind === "possible-column-rename") {
+      const qualifiedTable = qualifiedDbName({ name: a.table, schema: a.schema });
+      const modelSuffix = a.modelName !== undefined ? ` (field ${a.modelName})` : "";
+      const entry = { kind: a.kind, hint: `${a.from.sqlType.kind} → ${a.to.sqlType.kind}`, dropAllowFlag: "drop-column" };
+      if (a.choices !== undefined) {
+        return {
+          ...entry,
+          description: `${qualifiedTable}.${a.from.name} (new name not certain)`,
+          renameChoices: columnChoicesText(a.table, a.schema, a.choices),
+        };
+      }
+      const decl = { kind: "column" as const, table: a.table, ...schema, from: a.from.name, to: a.to.name };
+      const note = renameShapeNote(a.table, [
+        { from: a.from.name, to: a.to.name, ...(a.shapeChange !== undefined ? { shapeChange: a.shapeChange } : {}) },
+      ]);
       return {
-        kind: a.kind,
-        description: `${a.table}.${a.from.name} → ${a.table}.${a.to.name}`,
-        hint: `${a.from.sqlType.kind} → ${a.to.sqlType.kind}`,
+        ...entry,
+        description: `${qualifiedTable}.${a.from.name} → ${qualifiedTable}.${a.to.name}${modelSuffix}`,
+        renameFlag: formatRenameFlags([decl]),
+        renameCondition: renameConditionText([decl]),
+        ...(note !== undefined ? { renameNote: `(${note})` } : {}),
       };
     }
+    const qualifiedFrom = qualifiedDbName({ name: a.from.name, schema: a.schema });
+    const entry = { kind: a.kind, hint: `column-set overlap ${a.columnOverlap.toFixed(2)}`, dropAllowFlag: "drop-table" };
+    if (a.choices !== undefined) {
+      return {
+        ...entry,
+        description: `${qualifiedFrom} (new name not certain)`,
+        renameChoices: tableChoicesText(a.schema, a.choices),
+      };
+    }
+    const qualifiedTo = qualifiedDbName({ name: a.to.name, schema: a.schema });
+    const modelSuffix = a.modelName !== undefined ? ` (object ${a.modelName})` : "";
+    const colRenames = a.columnRenames ?? [];
+    const colSuffix = colRenames.length > 0
+      ? `; columns: ${colRenames.map((cr) => `${cr.from} → ${cr.to}${cr.modelName !== undefined ? ` (field ${cr.modelName})` : ""}`).join(", ")}`
+      : "";
+    const note = tableRenameNote(a.to.name, a.schema, colRenames, a.unpairedColumns);
+    const decls = [
+      { kind: "table" as const, ...schema, from: a.from.name, to: a.to.name },
+      ...colRenames.filter((cr) => cr.shapeChange === undefined).map((cr) =>
+        ({ kind: "column" as const, table: a.to.name, ...schema, from: cr.from, to: cr.to })),
+    ];
     return {
-      kind: a.kind,
-      description: `${a.from.name} → ${a.to.name}`,
-      hint: `column-set overlap ${a.columnOverlap.toFixed(2)}`,
+      ...entry,
+      description: `${qualifiedFrom} → ${qualifiedTo}${modelSuffix}${colSuffix}`,
+      renameFlag: formatRenameFlags(decls),
+      renameCondition: renameConditionText(decls),
+      ...(colRenames.length > 0 || a.unpairedColumns !== undefined ? { allowOnAmbiguousRename: false } : {}),
+      ...(note !== undefined ? { renameNote: note } : {}),
     };
   });
 }
@@ -990,6 +1067,8 @@ export async function migrateCommand(
         // neither is created or dropped, and the schema scope pinned to the
         // UNSCOPED model so narrowing can never widen the run.
         ...scopedDiffInputs(scoped, collectUnmanagedNames(metadata)),
+        provenance: built.provenance,
+        ...(built.columnProvenance !== undefined ? { columnProvenance: built.columnProvenance } : {}),
         actual,
         dialect: kysely.dialect,
         // Postgres decides whether a changed view can be replaced in place: the probe
@@ -1019,7 +1098,7 @@ export async function migrateCommand(
       }
       if (isDeclaredRenameError(err)) {
         await kysely.close();
-        return refuseEngineError(err, DECLARED_RENAME_HINT, fmt);
+        return refuseDeclaredRenameError(err, config.renames.length, fmt);
       }
       // diff() throws when onAmbiguous returns "abort" — surface as exit 1
       // with the collected ambiguity list.
@@ -1128,7 +1207,7 @@ export async function migrateCommand(
         });
       } catch (err) {
         if (isBlockedChangesError(err)) {
-          blocked = blockedEntriesFor(err.blocked, diffResult.changes);
+          blocked = blockedEntriesFor(err.blocked, diffResult.changes, built);
           exitCode = 1;
         } else {
           throw err;
@@ -2055,15 +2134,12 @@ export async function runOfflineGenerate(
 
   const offlineDialect = config.dialect;
   const offlineViews = buildProjectionViews(metadata, { dialect: offlineDialect });
-  const scopeRc = refuseScopeMismatch(
-    collection,
-    () => buildExpectedSchemaWithProvenance(metadata, {
-      ...schema,
-      dialect: offlineDialect,
-      views: offlineViews,
-    }).provenance,
-    fmt,
-  );
+  const buildOffline = () => buildExpectedSchemaWithProvenance(metadata, {
+    ...schema,
+    dialect: offlineDialect,
+    views: offlineViews,
+  });
+  const scopeRc = refuseScopeMismatch(collection, () => buildOffline().provenance, fmt);
   if (scopeRc !== undefined) return scopeRc;
 
   const outDir = resolvePath(metaRoot, config.outDir);
@@ -2120,9 +2196,22 @@ export async function runOfflineGenerate(
   } catch (err) {
     // #258 — a primary-key move has no expressible migration; refuse loudly.
     if (isPrimaryKeyChangeError(err)) return refuseEngineError(err, PK_CHANGE_HINT, fmt);
-    if (isDeclaredRenameError(err)) return refuseEngineError(err, DECLARED_RENAME_HINT, fmt);
+    if (isDeclaredRenameError(err)) {
+      return refuseDeclaredRenameError(err, config.renames.length, fmt);
+    }
     if (describeError(err).includes("aborted by onAmbiguous")) {
-      log.error(`migrate: ambiguous rename/drop detected; re-run with --on-ambiguous rename|drop-add`);
+      const entries = ambiguousToEntries(collectedAmbiguous);
+      logAmbiguous(entries);
+      if (fmt !== "text") {
+        emitStructured(migrateResultToData({
+          dialect: offlineDialect,
+          displayUrl: "",
+          changeCounts: {},
+          ...migrateResultDefaults(config.dryRun),
+          format: config.format,
+          ambiguous: entries,
+        }), fmt);
+      }
       return 1;
     }
     throw err;
@@ -2153,7 +2242,7 @@ export async function runOfflineGenerate(
     ...extra,
   });
   if (diffResult.blocked.length > 0) {
-    const blocked = blockedEntriesFor(diffResult.blocked, diffResult.changes);
+    const blocked = blockedEntriesFor(diffResult.blocked, diffResult.changes, buildOffline());
     logBlocked(blocked);
     if (fmt !== "text") emitStructured(migrateResultToData(offlineResult({ blocked })), fmt);
     return 1;
@@ -2403,6 +2492,8 @@ async function runD1Migrate(
     diffResult = await diff({
       // The three scoped-diff obligations, exactly as on the online path above.
       ...scopedDiffInputs(scoped, collectUnmanagedNames(metadata)),
+      provenance: built.provenance,
+      ...(built.columnProvenance !== undefined ? { columnProvenance: built.columnProvenance } : {}),
       actual,
       // D1 is SQLite at the SQL level — the dialect activates the sqlite diff
       // semantics (structural FK matching: SQLite stores no FK names; CHECK
@@ -2423,13 +2514,21 @@ async function runD1Migrate(
   } catch (err) {
     // #258 — a primary-key move has no expressible migration; refuse loudly.
     if (isPrimaryKeyChangeError(err)) return refuseEngineError(err, PK_CHANGE_HINT, fmt);
-    if (isDeclaredRenameError(err)) return refuseEngineError(err, DECLARED_RENAME_HINT, fmt);
+    if (isDeclaredRenameError(err)) {
+      return refuseDeclaredRenameError(err, config.renames.length, fmt);
+    }
     if (describeError(err).includes("aborted by onAmbiguous")) {
       const entries = ambiguousToEntries(collectedAmbiguous);
-      for (const e of entries) {
-        log.error(`  ambiguous ${e.kind}: ${e.description}${e.hint ? ` [${e.hint}]` : ""}`);
+      logAmbiguous(entries);
+      if (fmt !== "text") {
+        emitStructured(migrateResultToData({
+          dialect: "d1",
+          displayUrl: binding.binding,
+          changeCounts: {},
+          ...migrateResultDefaults(config.dryRun),
+          ambiguous: entries,
+        }), fmt);
       }
-      log.error(`migrate: aborted on ambiguous change (re-run with --on-ambiguous rename|drop-add)`);
       return 1;
     }
     throw err;
@@ -2464,7 +2563,7 @@ async function runD1Migrate(
     emitResult = renderD1(diffResult.changes, expected, actual.meta, actual);
   } catch (err) {
     if (isBlockedChangesError(err)) {
-      logBlocked(blockedEntriesFor(err.blocked, diffResult.changes));
+      logBlocked(blockedEntriesFor(err.blocked, diffResult.changes, built));
       return 1;
     }
     throw err;

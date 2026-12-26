@@ -176,13 +176,18 @@ def test_the_naming_strategy_applies_to_the_derived_name() -> None:
     assert '"programTitle"' not in drv.sql[0]
 
 
-def test_an_unknown_field_in_a_report_filter_is_not_silently_mapped() -> None:
-    """Same as any object: an unknown field name is used verbatim as the column, so the
-    database (not the runtime) refuses it. Pins that a report adds no special case."""
+def test_an_unknown_field_in_a_report_filter_is_refused_before_sql() -> None:
+    """Same as any object: an unknown field name is refused before any SQL is sent,
+    naming the report and the given name. Pins that a report adds no special case."""
     root = _canonical_root()
     drv = RecordingDriver()
-    _om(root, drv).find_many("ProgramMinutes", {"nope": 1})
-    assert '"nope" = %s' in drv.sql[0]
+    with pytest.raises(ValueError) as exc:
+        _om(root, drv).find_many("ProgramMinutes", {"nope": 1})
+    msg = str(exc.value)
+    assert "ProgramMinutes" in msg
+    assert "nope" in msg
+    assert "filter" in msg.lower()
+    assert drv.sql == []
 
 
 @pytest.mark.parametrize("op", ["find_by_id", "create", "insert_preserving", "update", "delete"])

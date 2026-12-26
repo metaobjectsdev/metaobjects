@@ -367,7 +367,7 @@ pub(crate) fn resolve_ref_path(
 }
 
 /// Same-short-name objects in other packages, to append to an unresolved-object message.
-pub(super) fn did_you_mean_hint(tree: &Tree, root: NodeId, r: &str) -> String {
+pub(crate) fn did_you_mean_hint(tree: &Tree, root: NodeId, r: &str) -> String {
     let (owner, _) = split_child_tail(r);
     let short = owner.rsplit(PACKAGE_SEP).next().unwrap_or(owner);
     let candidates: Vec<String> = tree

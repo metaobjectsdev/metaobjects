@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.acme.Requirements_acme_shop_Test" tests="1" failures="0" errors="0" skipped="0">
+  <testcase name="req_acme_shop_Orders_Recorded__object_entity" classname="com.acme.Requirements_acme_shop_Test" time="0.002"/>
+</testsuite>

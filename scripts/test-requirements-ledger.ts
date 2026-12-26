@@ -16,12 +16,24 @@ const REPO = process.cwd();
  *  nodes each, not the real ledger's live-functional count, so every case must
  *  say what it expects — which is also what lets one case drive the pin WRONG
  *  and prove the count check fires. */
-function runAgainst(yaml: string, expectWarnings = 1): { status: number; output: string } {
+function runAgainst(
+  yaml: string,
+  expectWarnings = 1,
+  maxUnverified?: number,
+  junitXml?: string,
+): { status: number; output: string } {
   const dir = mkdtempSync(join(tmpdir(), "mo-ledger-"));
   try {
     mkdirSync(join(dir, "metaobjects"), { recursive: true });
     writeFileSync(join(dir, "metaobjects", "meta.requirements.yaml"), yaml);
-    const run = spawnSync("bun", [join(REPO, CHECK), `--expect-warnings=${expectWarnings}`], {
+    const args = [join(REPO, CHECK), `--expect-warnings=${expectWarnings}`];
+    if (maxUnverified !== undefined) args.push(`--max-unverified=${maxUnverified}`);
+    if (junitXml !== undefined) {
+      const resultsPath = join(dir, "results.xml");
+      writeFileSync(resultsPath, junitXml);
+      args.push(`--requirement-results=${resultsPath}`);
+    }
+    const run = spawnSync("bun", args, {
       cwd: dir,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
@@ -120,6 +132,46 @@ expect(
   "a positional argument is refused, not silently read as a count",
   (stray.status ?? 0) === 2 && `${stray.stderr}`.includes("unexpected argument"),
   `${stray.stdout}${stray.stderr}`,
+);
+
+const LIVE_L4 = `
+metadata.root:
+  package: metaobjects
+  children:
+    - requirement.functional:
+        name: leaf
+        level: 4
+        status: live
+        statement: "A live leaf promise."
+        counterexample: "It fails."
+`;
+
+const aboveCeiling = runAgainst(LIVE_L4, 1, 0);
+expect(
+  "exceeding the unverified-promise ceiling is caught",
+  aboveCeiling.status !== 0 && aboveCeiling.output.includes("exceeding the ceiling of 0"),
+  aboveCeiling.output,
+);
+
+const withinCeiling = runAgainst(LIVE_L4, 1, 2);
+expect(
+  "staying below the unverified-promise ceiling passes",
+  withinCeiling.status === 0,
+  withinCeiling.output,
+);
+
+const PASSING_JUNIT = `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="requirements">
+    <testcase name="metaobjects::leaf [*]"/>
+  </testsuite>
+</testsuites>`;
+
+const verifiedLowersCount = runAgainst(LIVE_L4, 1, 0, PASSING_JUNIT);
+expect(
+  "a passing JUnit result lowers the unverified count to 0 and satisfies --max-unverified=0",
+  verifiedLowersCount.status === 0 && verifiedLowersCount.output.includes("0/0 × WARN_REQUIREMENT_LIVE_NOT_VERIFIED"),
+  verifiedLowersCount.output,
 );
 
 if (failures > 0) {

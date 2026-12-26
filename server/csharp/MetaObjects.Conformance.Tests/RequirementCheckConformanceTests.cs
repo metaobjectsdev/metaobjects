@@ -3,6 +3,10 @@ using System.Text.RegularExpressions;
 using MetaObjects.Config;
 using MetaObjects.Core.Requirement;
 using MetaObjects.Loader;
+using MetaObjects.Meta;
+using MetaObjects.Registry;
+using MetaObjects.Registry.Spec;
+using static MetaObjects.Shared.BaseTypes;
 using Xunit;
 
 namespace MetaObjects.Conformance.Tests;
@@ -25,13 +29,139 @@ public class RequirementCheckConformanceTests
     /// string "true", would otherwise run the case without the strict switch and pin the wrong
     /// severity.
     /// </summary>
-    private static readonly string[] OptionKeys = ["libraries", "requireImplementers", "verify"];
+    private static readonly string[] OptionKeys = ["libraries", "providers", "requireImplementers", "results", "requireVerified", "verify"];
 
     /// <summary>A case whose <c>input/</c> must be, file for file and byte for byte, another case's.</summary>
     private static readonly Dictionary<string, string> SameInputAs = new()
     {
         ["require-implementers"] = "nothing-implements-subtree",
+        ["results-require-verified"] = "results-failed-skipped-missing",
+        ["results-verified-config-required"] = "results-failed-skipped-missing",
     };
+
+    private sealed class EstateNode(TypeId typeId, string name) : MetaData(typeId, name);
+
+    private sealed class EstateLinksProvider : IMetaDataTypeProvider
+    {
+        private const string Definition = """
+            {
+              "provider": "estate-links",
+              "extends": [
+                {
+                  "type": "constant",
+                  "subType": "int",
+                  "children": [
+                    {
+                      "type": "attr",
+                      "subType": "int",
+                      "name": "literal",
+                      "min": 0,
+                      "max": 1,
+                      "description": "Integer value."
+                    }
+                  ]
+                },
+                {
+                  "type": "tool",
+                  "subType": "command",
+                  "children": [
+                    {
+                      "type": "attr",
+                      "subType": "string",
+                      "name": "claims",
+                      "isArray": true,
+                      "min": 0,
+                      "max": 1,
+                      "description": "Requirements this tool links to.",
+                      "ref": { "targetType": "requirement" }
+                    }
+                  ]
+                },
+                {
+                  "type": "requirement",
+                  "subType": "functional",
+                  "children": [
+                    {
+                      "type": "attr",
+                      "subType": "string",
+                      "name": "dependsOnValue",
+                      "isArray": true,
+                      "min": 0,
+                      "max": 1,
+                      "description": "Constants this requirement depends on.",
+                      "ref": { "targetType": "constant" }
+                    },
+                    {
+                      "type": "attr",
+                      "subType": "string",
+                      "name": "relatesTo",
+                      "min": 0,
+                      "max": 1,
+                      "description": "Another requirement this requirement relates to.",
+                      "ref": { "targetType": "requirement" }
+                    }
+                  ]
+                },
+                {
+                  "type": "requirement",
+                  "subType": "architectural",
+                  "children": [
+                    {
+                      "type": "attr",
+                      "subType": "string",
+                      "name": "dependsOnValue",
+                      "isArray": true,
+                      "min": 0,
+                      "max": 1,
+                      "description": "Constants this requirement depends on.",
+                      "ref": { "targetType": "constant" }
+                    },
+                    {
+                      "type": "attr",
+                      "subType": "string",
+                      "name": "relatesTo",
+                      "min": 0,
+                      "max": 1,
+                      "description": "Another requirement this requirement relates to.",
+                      "ref": { "targetType": "requirement" }
+                    }
+                  ]
+                }
+              ]
+            }
+            """;
+
+        public string Id => "estate-links";
+        public IReadOnlyList<string> Dependencies => ["metaobjects-core-types", "metaobjects-requirements"];
+
+        public void RegisterTypes(TypeRegistry registry)
+        {
+            registry.Register(new TypeDefinition(
+                typeId: new TypeId("constant", "int"),
+                description: "Test-only integer constant node.",
+                childRules: [new ChildRule(TYPE_ATTR, CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD)],
+                factory: (typeId, name) => new EstateNode(typeId, name),
+                attributes: []));
+            registry.Register(new TypeDefinition(
+                typeId: new TypeId("tool", "command"),
+                description: "Test-only tool node that links onto requirements.",
+                childRules: [new ChildRule(TYPE_ATTR, CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD)],
+                factory: (typeId, name) => new EstateNode(typeId, name),
+                attributes: []));
+            registry.Extend(TYPE_METADATA, "root", childRules:
+            [
+                new ChildRule("constant", CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD),
+                new ChildRule("tool", CHILD_RULE_WILDCARD, CHILD_RULE_WILDCARD),
+            ]);
+            registry.ApplyProviderExtends(SpecMetamodelReader.FromJson(Definition), Id);
+        }
+    }
+
+    private static readonly IReadOnlyDictionary<string, IMetaDataTypeProvider> NamedProviders =
+        new Dictionary<string, IMetaDataTypeProvider>(StringComparer.Ordinal)
+        {
+            ["estate-links"] = new EstateLinksProvider(),
+        };
 
     private static string ResolveCorpusDir()
     {
@@ -52,13 +182,21 @@ public class RequirementCheckConformanceTests
     public static IEnumerable<object[]> Fixtures() => Cases().Select(n => new object[] { n });
 
     private const string Options_Default_Missing = "warn";
+    private const string Options_Default_Verified = "warn";
 
-    private sealed record Options(string[] Libraries, bool RequireImplementers, string RequirementsMissing = "warn");
+    private sealed record Options(
+        string[] Libraries,
+        string[] Providers,
+        bool RequireImplementers,
+        string[] Results,
+        bool RequireVerified,
+        string RequirementsMissing = Options_Default_Missing,
+        string RequirementsVerified = Options_Default_Verified);
 
     private static Options ReadOptions(string caseDir)
     {
         var file = Path.Combine(caseDir, "options.json");
-        if (!File.Exists(file)) return new Options([], false);
+        if (!File.Exists(file)) return new Options([], [], false, [], false);
 
         using var doc = JsonDocument.Parse(File.ReadAllText(file));
         Assert.Equal(JsonValueKind.Object, doc.RootElement.ValueKind);
@@ -74,6 +212,24 @@ public class RequirementCheckConformanceTests
             libraries = libs.EnumerateArray().Select(x => x.GetString()!).ToArray();
         }
 
+        var providers = Array.Empty<string>();
+        if (doc.RootElement.TryGetProperty("providers", out var provs))
+        {
+            Assert.True(
+                provs.ValueKind == JsonValueKind.Array && provs.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String),
+                $"{file}: 'providers' must be an array of strings");
+            providers = provs.EnumerateArray().Select(x => x.GetString()!).ToArray();
+        }
+
+        var results = Array.Empty<string>();
+        if (doc.RootElement.TryGetProperty("results", out var res))
+        {
+            Assert.True(
+                res.ValueKind == JsonValueKind.Array && res.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String),
+                $"{file}: 'results' must be an array of strings");
+            results = res.EnumerateArray().Select(x => x.GetString()!).ToArray();
+        }
+
         var require = false;
         if (doc.RootElement.TryGetProperty("requireImplementers", out var req))
         {
@@ -83,9 +239,19 @@ public class RequirementCheckConformanceTests
             require = req.GetBoolean();
         }
 
+        var requireVerified = false;
+        if (doc.RootElement.TryGetProperty("requireVerified", out var reqVer))
+        {
+            Assert.True(
+                reqVer.ValueKind is JsonValueKind.True or JsonValueKind.False,
+                $"{file}: 'requireVerified' must be a boolean");
+            requireVerified = reqVer.GetBoolean();
+        }
+
         // `verify` is the config block exactly as a project writes it, run through the port's OWN config
         // reader, so a key that reader does not know fails the case instead of being ignored.
         var missing = Options_Default_Missing;
+        var verified = Options_Default_Verified;
         if (doc.RootElement.TryGetProperty("verify", out var verify))
         {
             var cfg = Directory.CreateTempSubdirectory("mo-req-verify-opt-").FullName;
@@ -94,14 +260,16 @@ public class RequirementCheckConformanceTests
                 Directory.CreateDirectory(Path.Combine(cfg, ".metaobjects"));
                 File.WriteAllText(Path.Combine(cfg, ".metaobjects", "config.json"),
                     "{ \"schema_version\": 1, \"verify\": " + verify.GetRawText() + " }");
-                missing = NeutralConfig.Read(cfg)!.Rules.RequirementsMissing;
+                var rules = NeutralConfig.Read(cfg)!.Rules;
+                missing = rules.RequirementsMissing;
+                verified = rules.RequirementsVerified;
             }
             finally
             {
                 Directory.Delete(cfg, recursive: true);
             }
         }
-        return new Options(libraries, require, missing);
+        return new Options(libraries, providers, require, results, requireVerified, missing, verified);
     }
 
     private static Dictionary<string, string> InputFiles(string name) =>
@@ -109,7 +277,7 @@ public class RequirementCheckConformanceTests
             .OrderBy(f => f, StringComparer.Ordinal)
             .ToDictionary(f => Path.GetFileName(f)!, File.ReadAllText);
 
-    /// <summary>The corpus's JSON shape: <c>entities*</c> are absent unless coverage was measured.</summary>
+    /// <summary>The corpus's JSON shape: <c>entities*</c> and <c>live*</c> are absent unless measured.</summary>
     private static string SummaryJson(RequirementSummary? summary)
     {
         if (summary is null) return "null";
@@ -121,12 +289,20 @@ public class RequirementCheckConformanceTests
             ["byStatus"] = new SortedDictionary<string, int>(summary.ByStatus.ToDictionary(kv => kv.Key, kv => kv.Value), StringComparer.Ordinal),
             ["undecided"] = summary.Undecided,
             ["deferredUntracked"] = summary.DeferredUntracked,
+            ["liveLinked"] = summary.LiveLinked,
+            ["verificationMeasured"] = summary.VerificationMeasured,
+            ["untouchedStubs"] = summary.UntouchedStubs,
         };
         if (summary.EntitiesTotal is not null)
         {
             obj["entitiesClaimed"] = summary.EntitiesClaimed!.Value;
             obj["entitiesTotal"] = summary.EntitiesTotal.Value;
         }
+        if (summary.LiveVerified is not null) obj["liveVerified"] = summary.LiveVerified.Value;
+        if (summary.LiveNotVerified is not null) obj["liveNotVerified"] = summary.LiveNotVerified.Value;
+        if (summary.LiveFailed is not null) obj["liveFailed"] = summary.LiveFailed.Value;
+        if (summary.LiveSkipped is not null) obj["liveSkipped"] = summary.LiveSkipped.Value;
+        if (summary.LiveMissing is not null) obj["liveMissing"] = summary.LiveMissing.Value;
         return JsonSerializer.Serialize(obj);
     }
 
@@ -139,6 +315,8 @@ public class RequirementCheckConformanceTests
             JsonValueKind.Object => new SortedDictionary<string, object?>(
                 e.EnumerateObject().ToDictionary(p => p.Name, p => Convert(p.Value)), StringComparer.Ordinal),
             JsonValueKind.Number => e.GetInt32(),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
             _ => throw new InvalidOperationException($"unexpected {e.ValueKind} in a summary"),
         };
         return JsonSerializer.Serialize(Convert(element));
@@ -266,12 +444,35 @@ public class RequirementCheckConformanceTests
         if (SameInputAs.TryGetValue(name, out var twin))
             Assert.Equal(InputFiles(twin), InputFiles(name));
 
-        // Strict, with the libraries options.json names; the files load in ascending file-name order.
-        var load = MetaDataLoader.FromDirectory(Path.Combine(caseDir, "input"), options.Libraries, strict: true);
+        // Strict, with the libraries and providers options.json names; the files load in ascending file-name order.
+        TypeRegistry? registry = null;
+        if (options.Providers.Length > 0)
+        {
+            var providers = new List<IMetaDataTypeProvider>(CoreTypes.LibraryProviders);
+            foreach (var pid in options.Providers)
+            {
+                Assert.True(NamedProviders.TryGetValue(pid, out var p), $"{name}: unknown provider {pid}");
+                providers.Add(p!);
+            }
+            registry = Provider.ComposeRegistry(providers);
+        }
+        var inputDir = Path.Combine(caseDir, "input");
+        var load = registry is null
+            ? MetaDataLoader.FromDirectory(inputDir, options.Libraries, strict: true)
+            : MetaDataLoader.FromDirectory(inputDir, registry, options.Libraries, strict: true);
         Assert.Empty(load.Errors.Select(e => e.Code + ": " + e.Message));
 
         // No scope predicate and no forced coverage answer: both are the port's defaults.
-        var scan = RequirementCheck.Scan(load.Root, requireImplementers: options.RequireImplementers, requirementsMissing: options.RequirementsMissing);
+        var testResults = options.Results.Length > 0
+            ? RequirementResults.ReadJUnitResults(options.Results, caseDir)
+            : null;
+        var requireVerified = options.RequireVerified || options.RequirementsVerified == "required";
+        var scan = RequirementCheck.Scan(
+            load.Root,
+            requireImplementers: options.RequireImplementers,
+            requirementsMissing: options.RequirementsMissing,
+            testResults: testResults,
+            requireVerified: requireVerified);
 
         var actual = RequirementCheck.Check(load.Root, scan)
             .Select(d => (d.Severity, d.Code, d.Path ?? "", d.Message))

@@ -29,14 +29,15 @@ import java.util.Locale;
  * @param lifecycleCommands    {@code rules.lifecycle.commands}
  * @param lifecycleUnreachable {@code verify.lifecycle.unreachable}
  * @param requirementsMissing  {@code verify.requirements.missing}
+ * @param requirementsVerified {@code verify.requirements.verified}
  */
 public record RulesSettings(PermissionNames permissionNames, LifecycleCreate lifecycleCreate,
                             LifecycleCommands lifecycleCommands, LifecycleUnreachable lifecycleUnreachable,
-                            RequirementsMissing requirementsMissing) {
+                            RequirementsMissing requirementsMissing, RequirementsVerified requirementsVerified) {
 
     public static final RulesSettings DEFAULT = new RulesSettings(
         PermissionNames.DERIVE, LifecycleCreate.INITIAL, LifecycleCommands.UNCLAIMED, LifecycleUnreachable.WARN,
-        RequirementsMissing.WARN);
+        RequirementsMissing.WARN, RequirementsVerified.WARN);
 
     /** {@code derive} (default) says nothing, {@code advise} warns, {@code require} fails the build. */
     public enum PermissionNames {
@@ -85,6 +86,18 @@ public record RulesSettings(PermissionNames permissionNames, LifecycleCreate lif
         public String wireName() { return name().toLowerCase(Locale.ROOT); }
 
         public static RequirementsMissing of(String s) { return parse(values(), s); }
+    }
+
+    /**
+     * {@code verify.requirements.verified}: whether an unproven live L4/L5 functional
+     * requirement is a warning ({@code warn}, default) or an error ({@code required}).
+     */
+    public enum RequirementsVerified {
+        WARN, REQUIRED;
+
+        public String wireName() { return name().toLowerCase(Locale.ROOT); }
+
+        public static RequirementsVerified of(String s) { return parse(values(), s); }
     }
 
     /** The constant whose wire name is {@code s}, or {@code null}. */

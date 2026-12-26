@@ -115,10 +115,11 @@ const TEST_IMPORT: Readonly<Record<RequirementTestFramework, string>> = {
 export function renderRequirementTest(a: RequirementTestArgs): string {
   const skipped = a.view.status !== undefined && SKIPPED_STATUSES.has(a.view.status);
   const runner = skipped ? "test.skip" : "test";
-  // The test NAME is the link between the ledger entry and the assertion, so it is
-  // built from the same two values every time — but it is still a string literal, and
-  // an unescaped quote in either closes it.
-  const testName = `${forStringLiteral(a.view.path)} [${forStringLiteral(a.concern)}]`;
+  // The test NAME is the full requirement-test identity (`<package>::<path> [<unit>]`, or
+  // `<path> [<unit>]` when unpackaged), pinned across ports by
+  // `fixtures/requirement-test-identity-conformance/`. `meta verify --requirement-results`
+  // joins JUnit XML testcase names against this exact identity.
+  const testName = forStringLiteral(a.id);
 
   const w = new TsWriter();
   // The header states the CONDITION on the survival promise, not just the promise.

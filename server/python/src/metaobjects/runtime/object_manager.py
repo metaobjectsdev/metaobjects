@@ -38,7 +38,7 @@ from .values import auto_set_fields, auto_set_stamp, coerce_key_value
 # Filter shape:
 #   {"field": "value"}                    → equality shortcut
 #   {"field": {"eq": v, "gt": v, ...}}    → typed ops on a field
-#   {"and": [filter, filter, ...]}        → top-level combinator
+#   {"and": [filter, filter, ...]}        → logical AND combinator (nestable)
 Filter = dict[str, Any]
 
 
