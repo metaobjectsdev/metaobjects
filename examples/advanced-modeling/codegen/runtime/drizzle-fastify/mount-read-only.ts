@@ -1,7 +1,9 @@
 import type { FastifyInstance, FastifyRequest, RouteShorthandOptions } from "fastify";
 import { parseListQueryString } from "./list-query.js";
 import { REPORT_MAX_ROWS, ReportTooLargeError, FilterParseError, type PageSize } from "./filter-parser.js";
-import { ReportExportError, exportContentDisposition, renderExport, EXPORT_CONTENT_TYPES, type ReportExportSpec } from "./report-export.js";
+import { ReportExportError, type ReportExportSpec } from "./report-export.js";
+import { sendExport } from "./send-export.js";
+import { listBody } from "../list-read.js";
 import type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
 import { contractErrorCode } from "./util.js";
 import type { SqlDialect } from "../sql-dialect.js";
@@ -57,6 +59,11 @@ export interface MountReadOnlyOptions extends WireOptions {
    * and no `/:id` route of any verb. Default true, which is today's behaviour.
    */
   readonly itemRoutes?: boolean;
+  /**
+   * Every column of a composite key, as `idColumn` names one: they end a list's sort, so a page
+   * never overlaps the next. Default `[idColumn]`, or none when `itemRoutes` is false.
+   */
+  readonly keyColumns?: readonly string[];
   /** The noun in the 405 message, which is free prose. Default "projection". */
   readonly resource?: "projection" | "report";
   /**
@@ -75,8 +82,8 @@ export interface MountReadOnlyOptions extends WireOptions {
    */
   readonly pagination?: PageSize;
   /**
-   * Report export (`resource: "report"` only; ignored otherwise). Present when the project wires
-   * the `report-export` generator: `?format=csv|json|xml` then answers the list in that shape,
+   * Export. Present when the project wires the `report-export` generator: `?format=` then answers
+   * the list in a shape the spec has a writer for (`csv`, `json`, and `xml` on a report),
    * capped by `export.maxRows` (which replaces `reportMaxRows` whenever `format` is set).
    * Absent: `?format=` is ignored like any unknown parameter.
    */
@@ -110,7 +117,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
   // A report answers every row up to a cap and refuses above it; every other mount pages as asked.
   const isReport = opts.resource === "report";
   const reportMaxRows = opts.reportMaxRows ?? REPORT_MAX_ROWS;
-  const exportSpec = isReport ? opts.export : undefined;
+  const exportSpec = opts.export;
 
   // The raw-SQL branch (a view with no declared columns) has nothing that names a timestamp.
   const raw = rawViewName(view) !== undefined;
@@ -120,6 +127,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
     sortAllowlist,
     dialect,
     idColumn: idCol,
+    keyColumns: opts.keyColumns ?? (itemRoutes ? [idCol] : []),
     report: isReport,
     reportMaxRows,
     ...(opts.pagination === undefined ? {} : { pagination: opts.pagination }),
@@ -138,17 +146,8 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
       const qIdx = url.indexOf("?");
       const page = await readOnlyList(db, view, parseListQueryString(qIdx >= 0 ? url.slice(qIdx + 1) : ""), spec);
       const rows = page.rows.map(toWire);
-      if (exportSpec && page.format !== undefined) {
-        // Render first: a writer that throws must not leave download headers on the 500.
-        // A Buffer, not a string: Fastify appends "; charset=utf-8" to a string body's
-        // application/json, and the contract pins the content type exactly.
-        const body = Buffer.from(renderExport(exportSpec, page.format, rows as Record<string, unknown>[], page.total), "utf8");
-        reply
-          .header("content-disposition", exportContentDisposition(path, page.format))
-          .header("content-type", EXPORT_CONTENT_TYPES[page.format]);
-        return body;
-      }
-      return page.total === undefined ? rows : { rows, total: page.total };
+      if (exportSpec && page.format !== undefined) return sendExport(reply, exportSpec, page.format, rows, page.total, path);
+      return listBody(page, rows);
     } catch (err) {
       if (err instanceof ReportTooLargeError) {
         reply.code(400).send({ error: "report_too_large", maxRows: err.maxRows });
