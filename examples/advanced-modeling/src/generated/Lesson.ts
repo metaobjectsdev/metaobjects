@@ -99,7 +99,10 @@ export const Lesson = {
   },
 } as const;
 
-export const LessonFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const LessonFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "string" as const, leadingWildcard: false, format: "uuid" as const },
+  programId: { ops: ["eq", "in"] as const, subType: "string" as const, leadingWildcard: false, format: "uuid" as const },
+} as const satisfies FilterAllowlist;
 
 export const LessonSortAllowlist = {} as const satisfies SortAllowlist;
 

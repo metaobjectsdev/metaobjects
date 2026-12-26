@@ -1,7 +1,7 @@
 import "./setup.js";
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, render, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { StrictMode, type ReactNode } from "react";
 import { defineScreens, memoryAddress, webOpen, type EntityFetcher, type UiRelatedListProps } from "@metaobjectsdev/runtime-web";
 import {
   RecordRelatedListSection,
@@ -10,6 +10,8 @@ import {
   ScreensProvider,
   defaultComponents,
   useRecordData,
+  useReferenceBatchLookup,
+  useRelatedListData,
 } from "../src/index.js";
 
 afterEach(() => {
@@ -193,5 +195,133 @@ describe("record-runtime hooks and parts", () => {
     await waitFor(() => {
       expect(denied.container.querySelector('[data-state="refused"]')).not.toBeNull();
     });
+  });
+});
+
+describe("record-runtime lookups, links, counts and missing inputs", () => {
+  const customer = {
+    entity: "Customer",
+    path: "/customers",
+    pkField: "id",
+    choice: [{ key: "name", field: "name", view: "text" }],
+  };
+
+  function Names({ ids }: { ids: readonly number[] }) {
+    const lookup = useReferenceBatchLookup([{ target: customer, ids }]);
+    return <div>{ids.map((id) => String(lookup("/customers", id)?.name ?? id)).join(",")}</div>;
+  }
+
+  const rowsFor = (path: string) =>
+    [7, 8].filter((id) => decodeURIComponent(path).includes(String(id))).map((id) => ({ id, name: `Customer ${id}` }));
+
+  test("a reference name arrives although the effect was cleaned up and run again", async () => {
+    const fetcher: EntityFetcher = async <T,>(path: string): Promise<T> => rowsFor(path) as T;
+    const { container } = render(
+      <StrictMode>
+        <ScreensProvider screens={defineScreens({ fetcher })}>
+          <Names ids={[7]} />
+        </ScreensProvider>
+      </StrictMode>,
+    );
+    await waitFor(() => expect(container.textContent).toBe("Customer 7"));
+  });
+
+  test("a reference lookup that failed is asked again when the ids are needed again", async () => {
+    let calls = 0;
+    const fetcher: EntityFetcher = async <T,>(path: string): Promise<T> => {
+      calls += 1;
+      if (calls === 1) throw Object.assign(new Error("Boom"), { status: 500 });
+      return rowsFor(path) as T;
+    };
+    const screens = defineScreens({ fetcher });
+    const element = (ids: number[]) => (
+      <ScreensProvider screens={screens}>
+        <Names ids={ids} />
+      </ScreensProvider>
+    );
+    const view = render(element([7]));
+    await waitFor(() => expect(calls).toBe(1));
+    await new Promise((r) => setTimeout(r, 20));
+    view.rerender(element([7, 8]));
+    await waitFor(() => expect(view.container.textContent).toBe("Customer 7,Customer 8"));
+  });
+
+  test("a click on a link in a related row opens the link only, not the row as well", async () => {
+    const opened: string[] = [];
+    const open = Object.assign((place: string, id?: unknown) => void opened.push(`${place}:${String(id)}`), {
+      href: (place: string, id?: unknown) => `#/${place}/${String(id)}`,
+    });
+    const fetcher: EntityFetcher = async <T,>(): Promise<T> =>
+      [{ id: 1, code: "A-1", site: "https://acme.test/" }] as T;
+    const { container } = render(
+      <ScreensProvider screens={defineScreens({ fetcher, open: open as never })}>
+        <RecordRelatedListSection
+          parentEntity="Program"
+          relationName="lines"
+          targetEntity="Line"
+          targetGroup="list"
+          targetPkField="id"
+          title="Lines"
+          fetchSpec={{ kind: "oneToMany", targetPath: "/lines", fkField: "programId", parentId: 5 }}
+          columns={[
+            { key: "code", field: "code", label: "Code", view: "text", link: true, linkTarget: "Product.view" },
+            { key: "site", field: "site", label: "Site", view: "hotlink" },
+          ]}
+        />
+      </ScreensProvider>,
+    );
+    await waitFor(() => expect(container.querySelector("tbody a")).not.toBeNull());
+    const [code, site] = Array.from(container.querySelectorAll("tbody a"));
+    fireEvent.click(code!);
+    expect(opened).toEqual(["Product.view:A-1"]);
+    fireEvent.click(site!);
+    expect(opened).toEqual(["Product.view:A-1"]);
+  });
+
+  test("no count is claimed when a capped many-to-many page does not say how many rows exist", async () => {
+    const fetcher: EntityFetcher = async <T,>(path: string): Promise<T> => {
+      if (!path.includes("limit=")) {
+        throw Object.assign(new Error("Too large"), { status: 400, body: { error: "limit_too_large" } });
+      }
+      return Array.from({ length: 20 }, (_, i) => ({ id: i + 1, label: `Tag ${i + 1}` })) as T;
+    };
+    const { container } = render(
+      <ScreensProvider screens={defineScreens({ fetcher })}>
+        <RecordRelatedListSection
+          parentEntity="Program"
+          relationName="tags"
+          targetEntity="Tag"
+          targetGroup="list"
+          targetPkField="id"
+          title="Tags"
+          fetchSpec={{ kind: "manyToMany", sourcePath: "/programs", relationName: "tags", parentId: 5 }}
+          columns={[{ key: "label", field: "label", label: "Label", view: "text" }]}
+        />
+      </ScreensProvider>,
+    );
+    await waitFor(() => expect(container.querySelectorAll("tbody tr").length).toBe(20));
+    expect(container.querySelector("h3")?.textContent).toBe("Tags");
+  });
+
+  test("a read with no fetcher or no id fails with the reason instead of loading for ever", () => {
+    function Record({ id }: { id: number | undefined }) {
+      const { state } = useRecordData("/items", id);
+      return <div>{state.status === "failed" ? state.message : state.status}</div>;
+    }
+    function Related() {
+      const { state } = useRelatedListData({ kind: "oneToMany", targetPath: "/lines", fkField: "programId", parentId: 5 });
+      return <div>{state.status === "failed" ? state.message : state.status}</div>;
+    }
+    expect(render(<Record id={1} />).container.textContent).toContain("No fetcher");
+    cleanup();
+    expect(render(<Related />).container.textContent).toContain("No fetcher");
+    cleanup();
+    const fetcher: EntityFetcher = async <T,>(): Promise<T> => ({}) as T;
+    const noId = render(
+      <ScreensProvider screens={defineScreens({ fetcher })}>
+        <Record id={undefined} />
+      </ScreensProvider>,
+    );
+    expect(noId.container.textContent).toContain("No record id");
   });
 });

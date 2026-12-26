@@ -135,7 +135,9 @@ export const Purchase = {
   },
 } as const;
 
-export const PurchaseFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const PurchaseFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const PurchaseSortAllowlist = {} as const satisfies SortAllowlist;
 

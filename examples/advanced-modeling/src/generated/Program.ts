@@ -263,7 +263,9 @@ export const Program = {
 export type ProgramGroupName = keyof typeof Program.$groups;
 export type ProgramGroupEntryKey<G extends ProgramGroupName = ProgramGroupName> = (typeof Program.$groups)[G]["order"][number];
 
-export const ProgramFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const ProgramFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "string" as const, leadingWildcard: false, format: "uuid" as const },
+} as const satisfies FilterAllowlist;
 
 export const ProgramSortAllowlist = {} as const satisfies SortAllowlist;
 

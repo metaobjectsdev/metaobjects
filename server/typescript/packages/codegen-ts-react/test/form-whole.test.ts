@@ -237,9 +237,9 @@ const WHOLE_SHOP_MODEL: Json[] = [
   },
 ];
 
-async function generateShop() {
+async function generateShop(model: Json[] = WHOLE_SHOP_MODEL) {
   const outDir = scratchDir("form-whole-");
-  const root = await loadModel(WHOLE_SHOP_MODEL);
+  const root = await loadModel(model);
   await runGen({
     config: defineConfig({
       outDir,
@@ -966,10 +966,343 @@ export const BadComp = () => (
   />
 );
 
-export const OpComp = () => <RefundOrderInputForm onDone={(v) => { void v.reason; }} />;
+export const OpComp = () => <RefundOrderInputForm onSubmit={(v) => v} onDone={(v) => { void v.reason; }} />;
+// @ts-expect-error an operation input form has nowhere to send its values without onSubmit
+export const NoSubmit = () => <RefundOrderInputForm />;
 export const useCheck = () => useOrderForm({ mode: "create" });
 `,
     );
     expect(compile(outDir, ["check-hooks.tsx"])).toEqual([]);
+  });
+});
+
+/** A joined record with a dependent-field pair and the three kinds a joined section only shows. */
+const JOINED_RULES_MODEL: Json[] = [
+  { "object.value": { name: "Address", children: [{ "field.string": { name: "street" } }] } },
+  {
+    "object.entity": {
+      name: "Customer",
+      children: [
+        { "source.rdb": { "@table": "customers" } },
+        { "field.long": { name: "id" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "field.string": { name: "name", "@required": true } },
+        { "field.enum": { name: "kind", "@values": ["person", "company"], "@required": true } },
+        { "field.string": { name: "vatNumber" } },
+        { "field.string": { name: "contactName" } },
+        { "field.string": { name: "tags", isArray: true } },
+        { "field.object": { name: "address", "@objectRef": "Address", "@storage": "jsonb" } },
+        { "field.string": { name: "logo", children: [{ "view.image": { name: "img" } }] } },
+        { "validator.presentIff": { name: "vatIff", "@field": "vatNumber", "@when": "kind", "@equals": "company" } },
+        { "validator.requiredWhen": { name: "contactReq", "@field": "contactName", "@when": "kind", "@equals": "company" } },
+        { "group.views": { name: "choice", "@views": ["name"] } },
+        { "group.views": { name: "contact", "@title": "Contact", "@views": ["name", "kind", "vatNumber", "contactName", "tags", "address", "logo.img"] } },
+      ],
+    },
+  },
+  {
+    "object.entity": {
+      name: "Order",
+      children: [
+        { "source.rdb": { "@table": "orders" } },
+        { "field.long": { name: "id" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "field.string": { name: "orderNumber", "@required": true } },
+        { "field.long": { name: "customerId" } },
+        { "identity.reference": { name: "fkCustomer", "@fields": ["customerId"], "@references": "Customer" } },
+        { "relationship.association": { name: "customer", "@objectRef": "Customer", "@cardinality": "one" } },
+        { "group.views": { name: "update", "@views": ["orderNumber", "customer.contact"] } },
+      ],
+    },
+  },
+];
+
+const ORDER_ROW = {
+  id: 42,
+  orderNumber: "ORD-042",
+  customerId: 7,
+  status: "shipped",
+  notes: "v1",
+  updatedAt: "ord-v1",
+};
+const ACME = { id: 7, name: "Acme Corp", email: "a@acme.test", updatedAt: "cust-v1" };
+const JOINED_KEY = "customer.contact";
+const DRAFT_KEY = "metaobjects.draft.Order:update:42";
+
+type Call = { method: string; path: string; headers: Record<string, string>; body: Json | undefined };
+
+function recordingFetcher(calls: Call[], answer: (call: Call) => unknown) {
+  return async <T,>(path: string, init?: RequestInit): Promise<T> => {
+    const call: Call = {
+      method: init?.method ?? "GET",
+      path,
+      headers: (init?.headers ?? {}) as Record<string, string>,
+      body: init?.body ? (JSON.parse(String(init.body)) as Json) : undefined,
+    };
+    calls.push(call);
+    return (await answer(call)) as T;
+  };
+}
+
+function withScreens(screens: unknown, element: unknown) {
+  return React.createElement(reactRuntime.ScreensProvider, { screens }, element);
+}
+
+type Container = ReturnType<typeof render>["container"];
+const valueOf = (container: Container, name: string): string =>
+  (container.querySelector(`[name="${name}"]`) as unknown as { value: string }).value;
+const type = (container: Container, name: string, value: string): void => {
+  fireEvent.input(container.querySelector(`[name="${name}"]`)!, { target: { value } });
+};
+const submit = (container: Container): void => {
+  fireEvent.click(container.querySelector("button[type=submit]")!);
+};
+const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 50));
+
+describe("whole generated TypeScript forms: saving, drafts and reloading", () => {
+  test("an update draft keeps only the edited fields, so a reopened form shows what others saved since", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { storage, store } = makeMemoryStorage();
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], () => []),
+      baseUrl: "/api",
+      form: { draft: runtimeWeb.sessionDraft({ storage }) },
+    });
+    const open = (row: Json) => render(withScreens(screens, React.createElement(OrderForm, { defaultValues: row })));
+    const row = { ...ORDER_ROW, customerId: null };
+
+    const first = open(row);
+    type(first.container, "notes", "my edit");
+    await waitFor(() => expect(store.get(DRAFT_KEY)).toContain("my edit"));
+    cleanup();
+
+    const second = open({ ...row, orderNumber: "ORD-NEWER", updatedAt: "ord-v2" });
+    expect(valueOf(second.container, "orderNumber")).toBe("ORD-NEWER");
+    expect(valueOf(second.container, "notes")).toBe("my edit");
+    cleanup();
+
+    const third = open({ ...row, notes: "saved by a colleague", updatedAt: "ord-v3" });
+    expect(valueOf(third.container, "notes")).toBe("saved by a colleague");
+  });
+
+  test("after a partial save the draft no longer holds the record that was saved", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { storage, store } = makeMemoryStorage();
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], (call) => {
+        if (call.path === "/api/customers/7" && call.method === "PATCH") throw { status: 500, body: { error: "internal" } };
+        if (call.method === "PATCH") return { ...ORDER_ROW, ...call.body, updatedAt: "ord-v2" };
+        return [];
+      }),
+      baseUrl: "/api",
+      form: { draft: runtimeWeb.sessionDraft({ storage }) },
+    });
+    const { container } = render(
+      withScreens(screens, React.createElement(OrderForm, { defaultValues: ORDER_ROW, joinedValues: { [JOINED_KEY]: ACME } })),
+    );
+    type(container, "notes", "parent edit");
+    type(container, `${JOINED_KEY}.email`, "typed@acme.test");
+    submit(container);
+    await waitFor(() => expect(container.querySelector('[data-notice="partial-save"]')).not.toBeNull());
+    expect(store.get(DRAFT_KEY)).toContain("typed@acme.test");
+    expect(store.get(DRAFT_KEY)).not.toContain("parent edit");
+  });
+
+  test("a joined draft is applied only to the related record it was typed for", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { storage, store } = makeMemoryStorage();
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], () => []),
+      baseUrl: "/api",
+      form: { draft: runtimeWeb.sessionDraft({ storage }) },
+    });
+    const open = (customerId: number, joined: Json) => render(withScreens(screens, React.createElement(OrderForm, {
+      defaultValues: { ...ORDER_ROW, customerId },
+      joinedValues: { [JOINED_KEY]: joined },
+    })));
+
+    const first = open(7, ACME);
+    type(first.container, `${JOINED_KEY}.email`, "typed@acme.test");
+    await waitFor(() => expect(store.get(DRAFT_KEY)).toContain("typed@acme.test"));
+    cleanup();
+
+    const second = open(9, { id: 9, name: "Globex", email: "b@globex.test", updatedAt: "cust-v9" });
+    expect(valueOf(second.container, `${JOINED_KEY}.email`)).toBe("b@globex.test");
+  });
+
+  test("a late answer for the previous related record is ignored", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const { act } = fromReact("@testing-library/react");
+    let answerFirst: (() => void) | undefined;
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], (call) => {
+        if (call.path === "/api/customers/7") return new Promise((r) => { answerFirst = () => r(ACME); });
+        return { id: 8, name: "Initech", email: "i@initech.test", updatedAt: "cust-v8" };
+      }),
+      baseUrl: "/api",
+    });
+    let api: any;
+    function Probe() {
+      api = useOrderForm({ defaultValues: ORDER_ROW });
+      return React.createElement("div", { "data-heading": "true" }, api.joined[JOINED_KEY]?.heading);
+    }
+    const { container } = render(withScreens(screens, React.createElement(Probe)));
+    await waitFor(() => expect(answerFirst).toBeDefined());
+    act(() => { api.form.setValue("customerId", 8); });
+    await waitFor(() => expect(container.textContent).toBe("Initech"));
+    await act(async () => { answerFirst!(); await settle(); });
+    expect(container.textContent).toBe("Initech");
+  });
+
+  test("a caller's lockValue does not replace the newer lock value a save returned", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const calls: Call[] = [];
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) =>
+        call.method === "PATCH" ? { ...ORDER_ROW, customerId: null, ...call.body, updatedAt: "ord-v2" } : []),
+      baseUrl: "/api",
+    });
+    let done = 0;
+    const { container } = render(withScreens(screens, React.createElement(OrderForm, {
+      defaultValues: { ...ORDER_ROW, customerId: null },
+      lockValue: "ord-v1",
+      onDone: () => { done += 1; },
+    })));
+    type(container, "notes", "one");
+    submit(container);
+    await waitFor(() => expect(done).toBe(1));
+    type(container, "notes", "two");
+    submit(container);
+    await waitFor(() => expect(done).toBe(2));
+    expect(calls.filter((c) => c.method === "PATCH").map((c) => c.headers["If-Match"])).toEqual(["ord-v1", "ord-v2"]);
+  });
+
+  test("switching an update form to another record shows that record", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const element = (row: Json) => React.createElement(OrderForm, { defaultValues: row, onSubmit: () => {} });
+    const view = render(element({ ...ORDER_ROW, customerId: null }));
+    view.rerender(element({ ...ORDER_ROW, id: 43, orderNumber: "ORD-043", customerId: null }));
+    expect(valueOf(view.container, "orderNumber")).toBe("ORD-043");
+  });
+
+  test("the reference picker does not ask again while another field is typed in", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const calls: Call[] = [];
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, () => [{ id: 7, name: "Acme Corp" }]),
+      baseUrl: "/api",
+    });
+    const { container } = render(withScreens(screens, React.createElement(OrderForm, {})));
+    const searches = () => calls.filter((c) => c.path.startsWith("/api/customers?search=")).length;
+    await waitFor(() => expect(searches()).toBeGreaterThan(0));
+    await settle();
+    const before = searches();
+    for (const text of ["a", "ab", "abc"]) {
+      type(container, "notes", text);
+      await settle();
+    }
+    expect(searches()).toBe(before);
+  });
+
+  test("a failed reload is shown on the form", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const { act } = fromReact("@testing-library/react");
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], (call) => {
+        if (call.path === "/api/orders/42") throw { status: 500, body: { error: "internal" } };
+        return ACME;
+      }),
+      baseUrl: "/api",
+    });
+    let api: any;
+    function Probe() {
+      api = useOrderForm({ defaultValues: ORDER_ROW });
+      return React.createElement("div", null, api.error?.message);
+    }
+    const { container } = render(withScreens(screens, React.createElement(Probe)));
+    await act(async () => { await api.reload(); });
+    expect(container.textContent).not.toBe("");
+  });
+
+  test("with nowhere to send the values, submit shows an error and does not call onDone", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    let done = 0;
+    let sent = 0;
+    const onDone = () => { done += 1; };
+    const notice = (container: Container) => container.querySelector('[data-notice="refusal"]')?.textContent ?? "";
+
+    const bare = render(React.createElement(OrderForm, { defaultValues: { ...ORDER_ROW, customerId: null }, onDone }));
+    type(bare.container, "notes", "changed");
+    submit(bare.container);
+    await waitFor(() => expect(notice(bare.container)).toContain("nowhere to send"));
+    cleanup();
+
+    const joined = render(React.createElement(OrderForm, {
+      defaultValues: ORDER_ROW,
+      joinedValues: { [JOINED_KEY]: ACME },
+      onSubmit: () => { sent += 1; },
+      onDone,
+    }));
+    type(joined.container, `${JOINED_KEY}.email`, "typed@acme.test");
+    submit(joined.container);
+    await waitFor(() => expect(notice(joined.container)).toContain("no fetcher"));
+    expect(done).toBe(0);
+    expect(sent).toBe(0);
+  });
+
+  test("a joined section follows its record's dependent rules and only shows value objects, arrays and images", async () => {
+    const { load } = await generateShop(JOINED_RULES_MODEL);
+    const OrderForm = load("Order.form").OrderForm as any;
+    const customer = {
+      id: 7,
+      name: "Acme Corp",
+      kind: "person",
+      vatNumber: null,
+      contactName: "",
+      tags: ["priority-buyer"],
+      address: { street: "1 Main St" },
+      logo: "https://acme.test/logo.png",
+    };
+    const calls: Call[] = [];
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) => (call.method === "PATCH" ? { ...customer, ...call.body } : [])),
+      baseUrl: "/api",
+    });
+    let done = 0;
+    const { container } = render(withScreens(screens, React.createElement(OrderForm, {
+      defaultValues: { id: 42, orderNumber: "ORD-042", customerId: 7 },
+      joinedValues: { [JOINED_KEY]: customer },
+      onDone: () => { done += 1; },
+    })));
+    const section = container.querySelector(`[data-section="${JOINED_KEY}"]`)!;
+    for (const field of ["tags", "address", "logo"]) {
+      expect(section.querySelector(`[name^="${JOINED_KEY}.${field}"]`)).toBeNull();
+    }
+    expect(section.textContent).toContain("priority-buyer");
+    expect(section.textContent).toContain("1 Main St");
+    expect(section.textContent).toContain("https://acme.test/logo.png");
+    expect(section.querySelector(`[name="${JOINED_KEY}.vatNumber"]`)).toBeNull();
+
+    fireEvent.change(container.querySelector(`[name="${JOINED_KEY}.kind"]`)!, { target: { value: "company" } });
+    await waitFor(() => expect(container.querySelector(`[name="${JOINED_KEY}.vatNumber"]`)).not.toBeNull());
+    submit(container);
+    await waitFor(() => expect(section.textContent).toContain("required"));
+    expect(calls.filter((c) => c.method === "PATCH")).toEqual([]);
+
+    type(container, `${JOINED_KEY}.contactName`, "Sam");
+    type(container, `${JOINED_KEY}.vatNumber`, "VAT-1");
+    fireEvent.change(container.querySelector(`[name="${JOINED_KEY}.kind"]`)!, { target: { value: "person" } });
+    submit(container);
+    await waitFor(() => expect(done).toBe(1));
+    expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([{ contactName: "Sam" }]);
   });
 });

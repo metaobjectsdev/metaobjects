@@ -61,6 +61,8 @@ export const DEFAULT_RELATED_LIST_LIMIT = 20;
 
 const fallbackWebOpen: OpenFn<string> = webOpen<string>();
 
+const NO_FETCHER_MESSAGE = "No fetcher is configured: mount <ScreensProvider> or <EntityFetcherProvider>.";
+
 /**
  * Resolve an entity-path fetcher from (in order):
  *   1. nearest `<ScreensProvider>` (`screens.fetcher` + `screens.baseUrl`);
@@ -158,7 +160,16 @@ export function useRecordData<Row>(
     };
   }
 
-  const state: PartState<Row> = id === undefined ? { status: "reading" } : fetched;
+  const blocked = opts.enabled === false
+    ? undefined
+    : id === undefined
+      ? "No record id to read: pass `id` or `record`."
+      : fetcher === undefined
+        ? NO_FETCHER_MESSAGE
+        : undefined;
+  const state: PartState<Row> = blocked !== undefined
+    ? { status: "failed", error: new Error(blocked), message: blocked }
+    : id === undefined ? { status: "reading" } : fetched;
   const record = state.status === "ready" ? state.data : undefined;
   const error =
     state.status === "failed"
@@ -268,10 +279,11 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
     if (!enabled || fetcher === undefined || url === undefined) return;
     let cancelled = false;
     setResult({ state: { status: "reading" }, total: undefined });
-    const onSuccess = (payload: unknown): void => {
+    const onSuccess = (payload: unknown, pageSize: number | undefined): void => {
       if (cancelled) return;
       const { rows, total } = unpackListPayload<Row>(payload);
-      setResult({ state: { status: "ready", data: rows }, total });
+      const complete = !spec.offset && (pageSize === undefined || rows.length < pageSize);
+      setResult({ state: { status: "ready", data: rows }, total: total ?? (complete ? rows.length : undefined) });
     };
     const onError = (err: unknown): void => {
       if (cancelled) return;
@@ -284,14 +296,18 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
         errState.code === "limit_too_large"
       ) {
         const cappedQs = buildFilterQs({ limit: DEFAULT_RELATED_LIST_LIMIT });
-        fetcher<unknown>(`${url}?${cappedQs}`).then(onSuccess, (retryErr) => {
-          if (!cancelled) setResult({ state: partStateFromError(retryErr), total: undefined });
-        });
+        fetcher<unknown>(`${url}?${cappedQs}`).then(
+          (payload) => onSuccess(payload, DEFAULT_RELATED_LIST_LIMIT),
+          (retryErr) => {
+            if (!cancelled) setResult({ state: partStateFromError(retryErr), total: undefined });
+          },
+        );
         return;
       }
       setResult({ state: errState, total: undefined });
     };
-    fetcher<unknown>(url).then(onSuccess, onError);
+    const pageSize = spec.kind === "oneToMany" ? (spec.limit ?? DEFAULT_RELATED_LIST_LIMIT) : spec.limit;
+    fetcher<unknown>(url).then((payload) => onSuccess(payload, pageSize), onError);
     return () => {
       cancelled = true;
     };
@@ -301,7 +317,9 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
     setReloadTick((n) => n + 1);
   }, []);
 
-  const state = result.state;
+  const state: PartState<readonly Row[]> = opts.enabled !== false && fetcher === undefined
+    ? { status: "failed", error: new Error(NO_FETCHER_MESSAGE), message: NO_FETCHER_MESSAGE }
+    : result.state;
   const rows = state.status === "ready" ? state.data : [];
   const error =
     state.status === "failed"
@@ -377,7 +395,6 @@ export function useReferenceBatchLookup(
 
   useEffect(() => {
     if (opts.enabled === false || fetcher === undefined || grouped.normalized.length === 0) return;
-    let cancelled = false;
 
     const pending: Array<{ target: ReferenceTargetSpec; missing: KeyPrimitive[] }> = [];
     for (const item of grouped.normalized) {
@@ -399,15 +416,12 @@ export function useReferenceBatchLookup(
         rows: await fetchReferenceRows(fetcher, target, missing, MAX_REFERENCE_BATCH_SIZE),
       })),
     ).then((batches) => {
-      if (cancelled) return;
-      let added = false;
-      for (const b of batches) {
-        if (b.rows.size > 0) {
-          added = true;
-          break;
+      batches.forEach((b, i) => {
+        for (const id of pending[i]!.missing) {
+          if (!b.rows.has(String(id))) fetchedKeysRef.current.delete(`${b.path}\0${String(id)}`);
         }
-      }
-      if (!added) return;
+      });
+      if (!batches.some((b) => b.rows.size > 0)) return;
       setRowsByKey((prev) => {
         const next = new Map(prev);
         for (const b of batches) {
@@ -418,10 +432,6 @@ export function useReferenceBatchLookup(
         return next;
       });
     });
-
-    return () => {
-      cancelled = true;
-    };
   }, [opts.enabled, fetcher, grouped.signature]);
 
   return useCallback<ReferenceRowLookup>(
@@ -494,6 +504,7 @@ export function renderReferenceDisplay(
   const href = effectiveOpen.href(targetPlace, value);
   const onClick = opts.open
     ? (e: MouseEvent<HTMLAnchorElement>) => {
+        e.stopPropagation();
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
         e.preventDefault();
         opts.open!(targetPlace, value);
@@ -696,6 +707,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
       const href = effectiveOpen.href(col.linkTarget, raw);
       const onClick = open
         ? (e: MouseEvent<HTMLAnchorElement>) => {
+            e.stopPropagation();
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
             e.preventDefault();
             open(col.linkTarget!, raw);
@@ -711,7 +723,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
   };
 
   const isEmpty = state.status === "ready" && visibleRows.length === 0;
-  const totalCount = state.status === "ready" ? (total ?? rows.length) : undefined;
+  const totalCount = state.status === "ready" ? total : undefined;
   const countLabel =
     !canSeeAll && totalCount !== undefined && totalCount > visibleRows.length
       ? `${visibleRows.length} of ${totalCount}`

@@ -537,7 +537,10 @@ export const Purchase = {
 export type PurchaseGroupName = keyof typeof Purchase.$groups;
 export type PurchaseGroupEntryKey<G extends PurchaseGroupName = PurchaseGroupName> = (typeof Purchase.$groups)[G]["order"][number];
 
-export const PurchaseFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const PurchaseFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "string" as const, leadingWildcard: false, format: "uuid" as const },
+  programId: { ops: ["eq", "in"] as const, subType: "string" as const, leadingWildcard: false, format: "uuid" as const },
+} as const satisfies FilterAllowlist;
 
 export const PurchaseSortAllowlist = {} as const satisfies SortAllowlist;
 

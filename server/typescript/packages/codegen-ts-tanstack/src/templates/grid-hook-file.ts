@@ -151,18 +151,16 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
       w.line(`const fetcher = ${w.use("useEntityPathFetcher", "@metaobjectsdev/tanstack")}();`);
       if (hasGroups) {
         w.line("const extraFilterKey = JSON.stringify(opts?.filter ?? null);");
+        w.line("const resultSetKey = JSON.stringify([extraFilterKey, sorting, columnFilters, search]);");
+        w.line(`const [pagedKey, setPagedKey] = ${useState}(resultSetKey);`);
+        w.block("if (pagedKey !== resultSetKey) {", () => {
+          w.line("setPagedKey(resultSetKey);");
+          w.line("setPagination((prev) => ({ ...prev, pageIndex: 0 }));");
+        });
       }
       w.blank();
       w.open(`const qs = ${w.use("useMemo", "react")}(() => {`);
-      if (hasGroups) {
-        w.line(
-          preset !== undefined
-            ? `const filterObj: Record<string, unknown> = { ...${preset}, ...((opts?.filter as Record<string, unknown> | undefined) ?? {}) };`
-            : `const filterObj: Record<string, unknown> = { ...((opts?.filter as Record<string, unknown> | undefined) ?? {}) };`,
-        );
-      } else {
-        w.line(`const filterObj: Record<string, unknown> = ${preset !== undefined ? `{ ...${preset} }` : "{}"};`);
-      }
+      w.line(`const filterObj: Record<string, unknown> = ${preset !== undefined ? `{ ...${preset} }` : "{}"};`);
       if (grid.hasDottedColumns) {
         w.block("for (const f of columnFilters) {", () => w.line('filterObj[f.id.split(".")[0] ?? f.id] = f.value as unknown;'));
         w.line("const sortEntry = sorting[0];");
@@ -172,6 +170,11 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.block("for (const f of columnFilters) {", () => w.line("filterObj[f.id] = f.value as unknown;"));
         w.line("const sortEntry = sorting[0];");
         w.line('const sort = sortEntry ? `${sortEntry.id}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
+      }
+      if (hasGroups) {
+        w.block("for (const [key, value] of Object.entries((opts?.filter ?? {}) as Record<string, unknown>)) {", () =>
+          w.line("if (value !== undefined) filterObj[key] = value;"),
+        );
       }
       w.block(`return ${w.use("buildFilterQs", "@metaobjectsdev/runtime-web")}({`, () => {
         w.line("...filterObj,");
@@ -227,25 +230,26 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.block(
           `export function use${entityName}${capitalize(rel.name)}List(sourceId: ${pkType} | undefined, opts?: { readonly pageSize?: number | undefined; readonly enabled?: boolean | undefined }) {`,
           () => {
-            w.line(`const [sorting, setSorting] = ${useState}<${w.useType("SortingState", "@tanstack/react-table")}>([]);`);
             w.line(`const [pagination, setPagination] = ${useState}<${w.useType("PaginationState", "@tanstack/react-table")}>({ pageIndex: 0, pageSize: opts?.pageSize ?? 20 });`);
-            w.line(`const [columnFilters, setColumnFilters] = ${useState}<${w.useType("ColumnFiltersState", "@tanstack/react-table")}>([]);`);
+            w.line(`const [pagedSourceId, setPagedSourceId] = ${useState}(sourceId);`);
+            w.block("if (pagedSourceId !== sourceId) {", () => {
+              w.line("setPagedSourceId(sourceId);");
+              w.line("setPagination((prev) => ({ ...prev, pageIndex: 0 }));");
+            });
             w.line(`const fetcher = ${w.use("useEntityPathFetcher", "@metaobjectsdev/tanstack")}();`);
-            w.line(
-              `const qs = ${w.use("useMemo", "react")}(() => ${w.use("buildFilterQs", "@metaobjectsdev/runtime-web")}({ limit: pagination.pageSize, offset: pagination.pageIndex * pagination.pageSize }), [pagination]);`,
-            );
             w.block(`const query = ${w.use("useQuery", "@tanstack/react-query")}<${targetRow}[]>({`, () => {
-              w.line(`queryKey: [${str(lcEntity)}, "relationList", ${str(rel.name)}, sourceId ?? null, qs],`);
-              w.line(`queryFn: () => fetcher<${targetRow}[]>(\`\${${meta}.$path}/\${sourceId}/${rel.name}\${qs ? "?" + qs : ""}\`),`);
+              w.line(`queryKey: [${str(lcEntity)}, "relationList", ${str(rel.name)}, sourceId ?? null],`);
+              w.line(`queryFn: () => fetcher<${targetRow}[]>(\`\${${meta}.$path}/\${sourceId}/${rel.name}\`),`);
               w.line("enabled: sourceId != null && (opts?.enabled ?? true),");
             }, "});");
+            w.line("const first = pagination.pageIndex * pagination.pageSize;");
             w.block("return {", () => {
-              w.line("data: query.data ?? [],");
+              w.line("data: query.data?.slice(first, first + pagination.pageSize) ?? [],");
               w.line("rowCount: query.data?.length ?? 0,");
-              w.line("state: { sorting, pagination, columnFilters },");
-              w.line("onSortingChange: setSorting,");
+              w.line(`state: { sorting: [] as ${w.useType("SortingState", "@tanstack/react-table")}, pagination, columnFilters: [] as ${w.useType("ColumnFiltersState", "@tanstack/react-table")} },`);
+              w.line("onSortingChange: () => {},");
               w.line("onPaginationChange: setPagination,");
-              w.line("onColumnFiltersChange: setColumnFilters,");
+              w.line("onColumnFiltersChange: () => {},");
               w.line("isLoading: query.isLoading,");
               w.line("error: query.error,");
               w.line(`partState: ${partStateFromResult}(query),`);

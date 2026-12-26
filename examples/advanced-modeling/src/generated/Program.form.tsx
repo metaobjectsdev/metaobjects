@@ -44,6 +44,8 @@ export interface ProgramFormProps extends WholeFormOptions<ProgramRow> {
  * Headless form data hook for Program: owns defaults, drafts, unsaved-change
  * warnings, dependent fields, joined-record sections, `If-Match` concurrency locks,
  * and server validation issue mapping without drawing any markup.
+ *
+ * Its state belongs to one record: key the component that calls it by the record id.
  */
 export function useProgramForm(props: ProgramFormProps = {}): WholeEntityFormResult<Partial<ProgramRow>, typeof Program> {
   return useWholeEntityForm<typeof Program, ProgramRow>(Program, ProgramInsertSchema, ProgramUpdateSchema, WHOLE_FORM_CONFIG, props, appScreens);
@@ -54,6 +56,11 @@ export function useProgramForm(props: ProgramFormProps = {}): WholeEntityFormRes
  * joined sections, and `If-Match` saves to `useProgramForm`.
  */
 export function ProgramForm(props: ProgramFormProps): ReactElement {
+  const recordKey = props.id ?? (props.defaultValues as Record<string, unknown> | undefined)?.["id"];
+  return <ProgramFormFields key={String(recordKey ?? "")} {...props} />;
+}
+
+function ProgramFormFields(props: ProgramFormProps): ReactElement {
   const wf = useProgramForm(props);
   const { form, draw } = wf;
   const recordObj = wf.record ?? ((props.defaultValues ?? props.initialValues) as Readonly<Record<string, unknown>> | undefined);

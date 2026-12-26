@@ -62,6 +62,8 @@ export interface EntityGridProps<T> {
   cells?:      Partial<Record<string, (row: T, value: unknown) => ReactNode>> | undefined;
   /** App-wide value drawings (`defineScreens({ draw })`), overriding default cell renderers. */
   draw?:       ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
+  /** The screens file to read `fetcher`, `baseUrl`, `open` and `draw` from; defaults to `<ScreensProvider>`. */
+  screens?:    ScreensConfig<any> | undefined;
   className?:           string;
   headerClassName?:     string;
   rowClassName?:        string;
@@ -88,8 +90,9 @@ export function EntityGrid<T extends object>(
 ): ReactNode {
   const renderers = useCellRenderers();
   const screensCtx = useContext(ScreensContext);
-  const draw = props.draw ?? (screensCtx?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
-  const open = screensCtx?.open as OpenFn<any, any> | undefined;
+  const screens = props.screens ?? screensCtx ?? undefined;
+  const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
+  const open = screens?.open as OpenFn<any, any> | undefined;
 
   const refColumns = useMemo<GridReferenceColumn[]>(() => {
     const out: GridReferenceColumn[] = [];
@@ -113,7 +116,7 @@ export function EntityGrid<T extends object>(
     return out;
   }, [props.columns, props.cells]);
 
-  const refLookup = useGridReferenceLookup(refColumns, props.data, screensCtx ?? undefined);
+  const refLookup = useGridReferenceLookup(refColumns, props.data, screens);
 
   const columns = useMemo<ColumnDef<T>[]>(() => {
     const base: ColumnDef<T>[] = props.columns.map((col): ColumnDef<T> => {
@@ -175,9 +178,9 @@ export function EntityGrid<T extends object>(
                 <a
                   href={open.href(place, raw)}
                   onClick={(e) => {
+                    e.stopPropagation();
                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
-                    e.stopPropagation();
                     open(place, raw);
                   }}
                 >

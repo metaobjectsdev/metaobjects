@@ -23,11 +23,9 @@ import {
   VIEW_SUBTYPE_HOTLINK,
   crudPermission,
   deriveM2MFields,
-  entityLineage,
   groupViews,
   isMetaObject,
   refTarget,
-  referencePairingKeys,
   resolveRelationshipReference,
   type MetaData,
   type MetaField,
@@ -40,6 +38,7 @@ import { flatKeyOfPath, flatSurfaceFields } from "../flattened.js";
 import { getPkInfo } from "../pk-resolver.js";
 import { isProjection } from "../projection/projection-detector.js";
 import type { RenderContext } from "../render-context.js";
+import { resolveInverseFkField } from "../relation-resolver.js";
 import { hasItemRoute, isCredentialField } from "../api-surface.js";
 import { VIEW_CONTEXT_RECORD, viewForContext } from "../view-context.js";
 import { restPath } from "./entity-ui-descriptor.js";
@@ -152,42 +151,6 @@ export function referenceFieldLabel(
     return humanize(field.name.slice(0, -2));
   }
   return humanize(field.name);
-}
-
-/**
- * Find the single-field FK on `target` that points back to `source` (or an ancestor in
- * `source`'s lineage) for a 1:N to-many relationship `rel`.
- */
-export function resolveInverseFkField(
-  source: MetaObject,
-  rel: MetaData,
-  target: MetaObject,
-): string | undefined {
-  const lineage = entityLineage(source);
-  const candidates = target
-    .referenceIdentities()
-    .filter((ref) => ref.fields.length === 1)
-    .filter((ref) => {
-      const refObj = refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES);
-      return refObj !== undefined && lineage.includes(refObj);
-    });
-  if (candidates.length === 0) return undefined;
-  if (candidates.length === 1) return flatKeyOfPath(target, candidates[0]!.fields[0]!);
-
-  const sourceRefField = rel.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD);
-  if (typeof sourceRefField === "string" && sourceRefField.length > 0) {
-    const byAttr = candidates.find((ref) => flatKeyOfPath(target, ref.fields[0]!) === sourceRefField);
-    if (byAttr !== undefined) return flatKeyOfPath(target, byAttr.fields[0]!);
-  }
-
-  const wanted = rel.name.toLowerCase();
-  const paired = candidates.filter((ref) => referencePairingKeys(ref).has(wanted));
-  if (paired.length === 1) return flatKeyOfPath(target, paired[0]!.fields[0]!);
-
-  const exact = candidates.find(
-    (ref) => refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES) === source,
-  );
-  return flatKeyOfPath(target, (exact ?? candidates[0]!).fields[0]!);
 }
 
 /** One column of a related list section rendered inside a record. */

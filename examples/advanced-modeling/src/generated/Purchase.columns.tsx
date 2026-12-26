@@ -39,7 +39,7 @@ export type PurchaseDefaultColumnKey = "id" | "id.link" | "amountCents" | "statu
 export function PurchaseDefaultDataGrid(props: Omit<UiDataGridProps<PurchaseRow, ColumnDef<PurchaseRow>, ReactNode>, "columns" | "grid" | "cells"> & { cells?: Partial<Record<PurchaseDefaultColumnKey, UiCellRenderer<PurchaseRow, ReactNode>>> | undefined }): ReactElement {
   const screens = useOptionalScreens();
   const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined) ?? (appScreens.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
-  return <DefaultDataGrid {...(props as unknown as UiDataGridProps<object, unknown, ReactNode>)} columns={purchaseDefaultColumns} grid={purchaseDefaultGrid} draw={draw} /> as ReactElement;
+  return <DefaultDataGrid {...(props as unknown as UiDataGridProps<object, unknown, ReactNode>)} columns={purchaseDefaultColumns} grid={purchaseDefaultGrid} draw={draw} screens={props.screens ?? screens ?? appScreens} /> as ReactElement;
 }
 
 export type PurchaseListGroupName = "list" | "stamps" | "details";
@@ -101,8 +101,8 @@ export const purchaseGroupColumns: Record<PurchaseListGroupName, ColumnDef<Purch
   ],
 };
 
-/** Pure data hook for Purchase lists (accepts `filter`, `group`, and `pageSize`). Draws nothing. */
-export function usePurchaseList(opts?: { readonly filter?: PurchaseFilter | undefined; readonly group?: PurchaseListGroupName | undefined; readonly pageSize?: number | undefined; readonly enabled?: boolean | undefined }): UseEntityListDataResult<PurchaseRow> {
+/** Pure data hook for Purchase lists (accepts `filter` and `pageSize`). Draws nothing. */
+export function usePurchaseList(opts?: { readonly filter?: PurchaseFilter | undefined; readonly pageSize?: number | undefined; readonly enabled?: boolean | undefined }): UseEntityListDataResult<PurchaseRow> {
   const screens = useOptionalScreens();
   const effectiveScreens = screens ?? appScreens;
   return useEntityListData<PurchaseRow, PurchaseFilter>({ path: "/purchases", filter: opts?.filter, defaultSort: { field: "purchasedAt", order: "desc" }, pageSize: opts?.pageSize ?? 25, screens: effectiveScreens, enabled: opts?.enabled });
@@ -128,7 +128,7 @@ export function PurchaseList<G extends PurchaseListGroupName = "list">(props: Pu
   const groupName = (props.group ?? "list") as PurchaseListGroupName;
   const baseColumns = purchaseGroupColumns[groupName];
   const resolvedColumns = props.columns !== undefined ? props.columns(baseColumns) : baseColumns;
-  const list = usePurchaseList({ filter: props.filter, group: groupName, pageSize: props.pageSize });
+  const list = usePurchaseList({ filter: props.filter, pageSize: props.pageSize });
   const gridConfig = { name: groupName, pageSize: props.pageSize ?? 25, filterable: true };
   if (list.partState.status === "refused") {
     return <div className="metaobjects-part-state" data-state="refused" role="alert">{list.partState.message ?? "You do not have permission to view this."}</div>;
@@ -136,5 +136,5 @@ export function PurchaseList<G extends PurchaseListGroupName = "list">(props: Pu
   if (list.partState.status === "failed") {
     return <div className="metaobjects-part-state" data-state="failed" role="alert">{list.partState.message || "Could not load."}</div>;
   }
-  return <DefaultDataGrid {...({ data: list.data, rowCount: list.rowCount, state: list.state, onSortingChange: list.onSortingChange, onPaginationChange: list.onPaginationChange, onColumnFiltersChange: list.onColumnFiltersChange, search: list.search, onSearchChange: list.onSearchChange, isLoading: list.isLoading, error: list.error, columns: resolvedColumns, grid: gridConfig, cells: props.cells, draw, onRowClick: props.onRowClick, actions: props.actions, emptyState: props.emptyState } as unknown as UiDataGridProps<object, unknown, ReactNode>)} /> as ReactElement;
+  return <DefaultDataGrid {...({ data: list.data, rowCount: list.rowCount, state: list.state, onSortingChange: list.onSortingChange, onPaginationChange: list.onPaginationChange, onColumnFiltersChange: list.onColumnFiltersChange, search: list.search, onSearchChange: list.onSearchChange, isLoading: list.isLoading, error: list.error, columns: resolvedColumns, grid: gridConfig, cells: props.cells, draw, screens: effectiveScreens, onRowClick: props.onRowClick, actions: props.actions, emptyState: props.emptyState } as unknown as UiDataGridProps<object, unknown, ReactNode>)} /> as ReactElement;
 }

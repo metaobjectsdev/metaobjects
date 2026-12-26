@@ -88,7 +88,9 @@ export const Tag = {
   },
 } as const;
 
-export const TagFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const TagFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const TagSortAllowlist = {} as const satisfies SortAllowlist;
 

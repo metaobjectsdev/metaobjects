@@ -86,7 +86,6 @@ export function useGridReferenceLookup<T extends object>(
 
   useEffect(() => {
     if (fetcher === undefined || grouped.normalized.length === 0) return;
-    let cancelled = false;
     const pending: Array<{ target: ReferenceTargetSpec; missing: KeyPrimitive[] }> = [];
     for (const item of grouped.normalized) {
       const missing: KeyPrimitive[] = [];
@@ -107,7 +106,11 @@ export function useGridReferenceLookup<T extends object>(
         rows: await fetchReferenceRows(fetcher, target, missing, MAX_REFERENCE_BATCH_SIZE),
       })),
     ).then((batches) => {
-      if (cancelled) return;
+      batches.forEach((b, i) => {
+        for (const id of pending[i]!.missing) {
+          if (!b.rows.has(String(id))) askedRef.current.delete(`${b.path}\0${String(id)}`);
+        }
+      });
       if (!batches.some((b) => b.rows.size > 0)) return;
       setRowsByKey((prev) => {
         const next = new Map(prev);
@@ -119,10 +122,6 @@ export function useGridReferenceLookup<T extends object>(
         return next;
       });
     });
-
-    return () => {
-      cancelled = true;
-    };
   }, [fetcher, grouped.signature]);
 
   return useMemo<GridReferenceLookup>(

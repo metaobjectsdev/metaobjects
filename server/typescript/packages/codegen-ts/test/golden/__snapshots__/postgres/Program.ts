@@ -152,7 +152,9 @@ export const Program = {
   },
 } as const;
 
-export const ProgramFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const ProgramFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const ProgramSortAllowlist = {} as const satisfies SortAllowlist;
 

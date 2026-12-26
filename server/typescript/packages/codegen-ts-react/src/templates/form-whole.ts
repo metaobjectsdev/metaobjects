@@ -83,7 +83,7 @@ import {
   servesReadApi,
   viewForContext,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { humanize, labelForEntry } from "@metaobjectsdev/codegen-ts/templates/field-meta";
+import { humanize, labelForEntry, viewKindForEntry } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import {
   NUMERIC_FIELD_SUBTYPES,
   crossFieldLiteral,
@@ -124,6 +124,7 @@ export interface JoinedSectionSpec {
   readonly viewChecks: readonly WholeFormViewCheck[];
   readonly editableFields: readonly string[];
   readonly blankFields: readonly string[];
+  readonly dependentRules: readonly DependentFieldRuleSpec[];
 }
 
 export type FormLayoutNode =
@@ -448,6 +449,13 @@ function blankableFromEntries(entries: readonly WholeFormFieldEntry[]): string[]
   return out;
 }
 
+/** A joined section draws these as the record page does and never sends them. */
+export function isJoinedDisplayOnly(field: MetaField, view: MetaView | undefined): boolean {
+  return field.subType === FIELD_SUBTYPE_OBJECT
+    || field.resolvedIsArray()
+    || viewKindForEntry(field, view) === VIEW_SUBTYPE_IMAGE;
+}
+
 function buildJoinedSectionSpec(
   entity: MetaObject,
   text: string,
@@ -469,7 +477,8 @@ function buildJoinedSectionSpec(
     if (item.kind !== "field" || item.field === undefined) continue;
     const field = item.field;
     if (isCredentialField(field) || field.name === tenantOwner) continue;
-    const canInput = entryCanInput(field, "update", target, tenantOwner, undefined);
+    const canInput = !isJoinedDisplayOnly(field, item.view)
+      && entryCanInput(field, "update", target, tenantOwner, undefined);
     if (!canInput) {
       entries.push({
         key: item.text,
@@ -529,6 +538,7 @@ function buildJoinedSectionSpec(
     targetUpdatePermission: crudPermission(target, "update"),
     title,
     entries,
+    dependentRules: extractDependentFieldRules(target),
     viewChecks: collectWholeViewValidatorChecks(entries),
     editableFields,
     blankFields: blankableFromEntries(entries),

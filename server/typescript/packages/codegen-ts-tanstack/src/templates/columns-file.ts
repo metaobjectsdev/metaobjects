@@ -581,9 +581,9 @@ function writeEntityListPart(
 
   // Pure data hook (draws nothing).
   w.blank();
-  w.doc(`Pure data hook for ${entityName} lists (accepts \`filter\`, \`group\`, and \`pageSize\`). Draws nothing.`);
+  w.doc(`Pure data hook for ${entityName} lists (accepts \`filter\` and \`pageSize\`). Draws nothing.`);
   w.block(
-    `export function use${entityName}List(opts?: { readonly filter?: ${filterType} | undefined; readonly group?: ${entityName}ListGroupName | undefined; readonly pageSize?: number | undefined; readonly enabled?: boolean | undefined }): ${listDataResultType}<${row}> {`,
+    `export function use${entityName}List(opts?: { readonly filter?: ${filterType} | undefined; readonly pageSize?: number | undefined; readonly enabled?: boolean | undefined }): ${listDataResultType}<${row}> {`,
     () => {
       w.line(`const screens = ${useOptionalScreens}();`);
       w.line(
@@ -632,7 +632,7 @@ function writeEntityListPart(
       w.line(`const groupName = (props.group ?? "list") as ${entityName}ListGroupName;`);
       w.line(`const baseColumns = ${lcEntity}GroupColumns[groupName];`);
       w.line("const resolvedColumns = props.columns !== undefined ? props.columns(baseColumns) : baseColumns;");
-      w.line(`const list = use${entityName}List({ filter: props.filter, group: groupName, pageSize: props.pageSize });`);
+      w.line(`const list = use${entityName}List({ filter: props.filter, pageSize: props.pageSize });`);
       w.line(
         `const gridConfig = { name: groupName, pageSize: props.pageSize ?? ${primaryGrid.pageSize}, filterable: ${String(primaryGrid.filterable)} };`,
       );
@@ -644,8 +644,8 @@ function writeEntityListPart(
       });
       w.line(
         ui !== undefined
-          ? `return <${defaultGrid} data={list.data} rowCount={list.rowCount} state={list.state} onSortingChange={list.onSortingChange} onPaginationChange={list.onPaginationChange} onColumnFiltersChange={list.onColumnFiltersChange} search={list.search} onSearchChange={list.onSearchChange} isLoading={list.isLoading} error={list.error} columns={resolvedColumns} grid={gridConfig} cells={props.cells as Partial<Record<string, ${cellRendererType}<${row}, ${reactNode}>>> | undefined} draw={draw} onRowClick={props.onRowClick} actions={props.actions} emptyState={props.emptyState} />;`
-          : `return <${defaultGrid} {...({ data: list.data, rowCount: list.rowCount, state: list.state, onSortingChange: list.onSortingChange, onPaginationChange: list.onPaginationChange, onColumnFiltersChange: list.onColumnFiltersChange, search: list.search, onSearchChange: list.onSearchChange, isLoading: list.isLoading, error: list.error, columns: resolvedColumns, grid: gridConfig, cells: props.cells, draw, onRowClick: props.onRowClick, actions: props.actions, emptyState: props.emptyState } as unknown as ${propsType}<object, unknown, ${reactNode}>)} /> as ${reactElement};`,
+          ? `return <${defaultGrid} data={list.data} rowCount={list.rowCount} state={list.state} onSortingChange={list.onSortingChange} onPaginationChange={list.onPaginationChange} onColumnFiltersChange={list.onColumnFiltersChange} search={list.search} onSearchChange={list.onSearchChange} isLoading={list.isLoading} error={list.error} columns={resolvedColumns} grid={gridConfig} cells={props.cells as Partial<Record<string, ${cellRendererType}<${row}, ${reactNode}>>> | undefined} draw={draw} screens={effectiveScreens} onRowClick={props.onRowClick} actions={props.actions} emptyState={props.emptyState} />;`
+          : `return <${defaultGrid} {...({ data: list.data, rowCount: list.rowCount, state: list.state, onSortingChange: list.onSortingChange, onPaginationChange: list.onPaginationChange, onColumnFiltersChange: list.onColumnFiltersChange, search: list.search, onSearchChange: list.onSearchChange, isLoading: list.isLoading, error: list.error, columns: resolvedColumns, grid: gridConfig, cells: props.cells, draw, screens: effectiveScreens, onRowClick: props.onRowClick, actions: props.actions, emptyState: props.emptyState } as unknown as ${propsType}<object, unknown, ${reactNode}>)} /> as ${reactElement};`,
       );
     },
   );
@@ -696,7 +696,8 @@ function writeDataGridComponent(
         w.line(`const screens = ${useOptionalScreens}();`);
         w.line(`const draw = props.draw ?? (screens?.draw as ${drawType}) ?? (${appScreens}.draw as ${drawType});`);
       }
-      const drawAttr = appScreens === undefined ? "" : " draw={draw}";
+      const screensAttr = colKeyType === undefined || appScreens === undefined ? "" : ` screens={props.screens ?? screens ?? ${appScreens}}`;
+      const drawAttr = appScreens === undefined ? "" : ` draw={draw}${screensAttr}`;
       if (ui !== undefined) {
         w.line(`return <${gridTag} {...props} columns={${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid}${drawAttr} />;`);
         return;

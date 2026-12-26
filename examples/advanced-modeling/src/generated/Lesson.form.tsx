@@ -40,6 +40,8 @@ export interface LessonFormProps extends WholeFormOptions<LessonRow> {
  * Headless form data hook for Lesson: owns defaults, drafts, unsaved-change
  * warnings, dependent fields, joined-record sections, `If-Match` concurrency locks,
  * and server validation issue mapping without drawing any markup.
+ *
+ * Its state belongs to one record: key the component that calls it by the record id.
  */
 export function useLessonForm(props: LessonFormProps = {}): WholeEntityFormResult<Partial<LessonRow>, typeof Lesson> {
   return useWholeEntityForm<typeof Lesson, LessonRow>(Lesson, LessonInsertSchema, LessonUpdateSchema, WHOLE_FORM_CONFIG, props, appScreens);
@@ -50,6 +52,11 @@ export function useLessonForm(props: LessonFormProps = {}): WholeEntityFormResul
  * joined sections, and `If-Match` saves to `useLessonForm`.
  */
 export function LessonForm(props: LessonFormProps): ReactElement {
+  const recordKey = props.id ?? (props.defaultValues as Record<string, unknown> | undefined)?.["id"];
+  return <LessonFormFields key={String(recordKey ?? "")} {...props} />;
+}
+
+function LessonFormFields(props: LessonFormProps): ReactElement {
   const wf = useLessonForm(props);
   const { form, draw } = wf;
   const recordObj = wf.record ?? ((props.defaultValues ?? props.initialValues) as Readonly<Record<string, unknown>> | undefined);

@@ -79,7 +79,9 @@ export const Customer = {
   },
 } as const;
 
-export const CustomerFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const CustomerFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const CustomerSortAllowlist = {} as const satisfies SortAllowlist;
 

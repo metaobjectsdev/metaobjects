@@ -105,6 +105,7 @@ import {
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   collectJoinedSections,
+  isJoinedDisplayOnly,
   collectLayoutSectionKeys,
   collectWholeViewValidatorChecks,
   extractDependentFieldRules,
@@ -2014,6 +2015,7 @@ function writeWholeFormFile(
   const lockField = isOpInput ? undefined : findLockField(entity);
   const pkField = isOpInput ? undefined : getPkFields(entity)[0];
   const entityPath = isOpInput ? undefined : restPath(entity);
+  const recordKeyField = editable ? pkField : undefined;
 
   const omitTph = (schema: string) => tphPin !== undefined
     ? `${schema}.omit({ ${tphPin.fieldName}: true })`
@@ -2166,6 +2168,7 @@ function writeWholeFormFile(
             w.line(`blankFields: ${JSON.stringify(sec.blankFields)},`);
             w.line(`updateSchema: ${joinedSchemaConstNames[i]!},`);
             w.line(`fieldLabels: ${JSON.stringify(secLabels)},`);
+            if (sec.dependentRules.length > 0) w.line(`dependentRules: ${JSON.stringify(sec.dependentRules)},`);
           }, "},");
         }
       }, "],");
@@ -2202,6 +2205,9 @@ function writeWholeFormFile(
   w.block(`export interface ${entityName}FormProps extends ${wholeFormOptionsType}<${rowType}> {`, () => {
     w.line(`fields?: Partial<Record<${entityName}FormEntryKey, ${drawRendererType}<any, ${reactNodeType}>>> | undefined;`);
     w.line(`sections?: Partial<Record<${entityName}FormSectionKey, ${formSectionRendererType}<Partial<${rowType}>>>> | undefined;`);
+    if (isOpInput) {
+      w.line(`onSubmit: ${w.useType("SubmitHandler", "react-hook-form")}<Partial<${rowType}>>;`);
+    }
   });
 
   // Headless data hook (`use<Entity>Form`) that draws nothing.
@@ -2211,9 +2217,13 @@ function writeWholeFormFile(
     `Headless form data hook for ${entityName}: owns defaults, drafts, unsaved-change`,
     "warnings, dependent fields, joined-record sections, `If-Match` concurrency locks,",
     "and server validation issue mapping without drawing any markup.",
+    ...(recordKeyField === undefined ? [] : [
+      "",
+      "Its state belongs to one record: key the component that calls it by the record id.",
+    ]),
   );
   w.block(
-    `export function use${entityName}Form(props: ${entityName}FormProps = {}): ${wholeEntityFormResultType}<Partial<${rowType}>, typeof ${entityRef}> {`,
+    `export function use${entityName}Form(props: ${entityName}FormProps${isOpInput ? "" : " = {}"}): ${wholeEntityFormResultType}<Partial<${rowType}>, typeof ${entityRef}> {`,
     () => {
       const updateSchemaArg = editable ? updateSchema : "undefined";
       const screensArg = appScreens !== undefined ? `, ${appScreens}` : "";
@@ -2292,7 +2302,16 @@ function writeWholeFormFile(
     ]),
   );
 
-  w.block(`export function ${entityName}Form(props: ${entityName}FormProps): ${reactElementType} {`, () => {
+  if (recordKeyField !== undefined) {
+    w.block(`export function ${entityName}Form(props: ${entityName}FormProps): ${reactElementType} {`, () => {
+      w.line(`const recordKey = props.id ?? (props.defaultValues as Record<string, unknown> | undefined)?.[${str(recordKeyField)}];`);
+      w.line(`return <${entityName}FormFields key={String(recordKey ?? "")} {...props} />;`);
+    }, "}");
+    w.blank();
+  }
+
+  const formFn = recordKeyField === undefined ? `export function ${entityName}Form` : `function ${entityName}FormFields`;
+  w.block(`${formFn}(props: ${entityName}FormProps): ${reactElementType} {`, () => {
     w.line(`const wf = use${entityName}Form(props);`);
     w.line("const { form, draw } = wf;");
     w.line(`const recordObj = wf.record ?? ((props.defaultValues ?? props.initialValues) as Readonly<Record<string, unknown>> | undefined);`);
@@ -2682,6 +2701,7 @@ function writeWholeJoinedSectionNode(
     w.line(`const jState = wf.joined[${str(spec.key)}];`);
     w.line("if (jState === undefined) return null;");
     w.block("const defaultContent = (", () => {
+      const ruled = new Set(spec.dependentRules.map((r) => r.field));
       const writeInner = (): void => {
         w.line(`{jState.status === "loading" && <p className="metaobjects-joined-loading">Loading…</p>}`);
         w.line(`{jState.status === "none" && <p className="metaobjects-joined-none">{wf.word(${str(`${entityName}.${spec.key}.empty`)}, "none", recordObj)}</p>}`);
@@ -2697,7 +2717,13 @@ function writeWholeJoinedSectionNode(
               }, "</div>");
             }, ")}");
             for (const je of spec.entries) {
-              writeJoinedFieldEntry(w, spec, je, ui, resolveDraw);
+              const name = je.field.name;
+              const writeEntry = (): void => writeJoinedFieldEntry(w, spec, je, ui, resolveDraw, ruled.has(name));
+              if (spec.dependentRules.some((r) => r.kind === "presentIff" && r.field === name)) {
+                w.block(`{jState.isVisible(${str(name)}) && (`, writeEntry, ")}");
+              } else {
+                writeEntry();
+              }
             }
           }, "</>");
         }, ")}");
@@ -2725,6 +2751,7 @@ function writeJoinedFieldEntry(
   je: WholeFormFieldEntry,
   ui: string | undefined,
   resolveDraw: string,
+  hasDependentRule: boolean,
 ): void {
   const field = je.field;
   const name = field.name;
@@ -2735,11 +2762,13 @@ function writeJoinedFieldEntry(
   const drawKey = viewKindForEntry(field, je.view);
   const kind = viewKindFor(field, je.view);
   const entryHtmlType = htmlTypeForEntryView(drawKey, field.subType) ?? "text";
-  const formatVal = field.subType === FIELD_SUBTYPE_OBJECT || field.resolvedIsArray()
-    ? `val == null ? "" : JSON.stringify(val)`
-    : `val == null ? "" : String(val)`;
+  const displayOnly = isJoinedDisplayOnly(field, je.view);
+  const reqExpr = `jState.isRequired(${str(name)})`;
 
   const writeBody = (): void => {
+    const shown = displayOnly
+      ? `${w.use("renderRecordFieldValue", "@metaobjectsdev/react")}(draw, ${str(formDrawKey(field, je.view))}, val, { field: ${str(fullKey)}, record: jState.record ?? undefined })`
+      : `val == null ? "" : String(val)`;
     w.block("{(() => {", () => {
       w.line(`const val: unknown = jState.values[${str(name)}];`);
       w.line(`const isRo = jState.readOnly || ${je.mode === "readOnly" ? "true" : "false"};`);
@@ -2748,7 +2777,7 @@ function writeJoinedFieldEntry(
         w.block("if (customRender !== undefined) {", () => {
           w.line(`return customRender(val, { surface: "form", field: ${str(fullKey)}, view: ${str(drawKey)}, label: ${labelExpr}, readOnly: true, record: jState.record ?? undefined });`);
         }, "}");
-        w.line(`return <span className="metaobjects-field-value" data-entry=${str(fullKey)} data-view=${str(drawKey)}>{${formatVal}}</span>;`);
+        w.line(`return <span className="metaobjects-field-value" data-entry=${str(fullKey)} data-view=${str(drawKey)}>{${shown}}</span>;`);
       }, "}");
       w.block("if (customRender !== undefined) {", () => {
         w.line(`return customRender(val, { surface: "form", field: ${str(fullKey)}, view: ${str(drawKey)}, name: ${str(inputName)}, label: ${labelExpr}, readOnly: false, record: jState.record ?? undefined, onChange: (next: unknown) => jState.setValue(${str(name)}, next) });`);
@@ -2802,6 +2831,7 @@ function writeJoinedFieldEntry(
     w.line(`name=${str(inputName)}`);
     w.line(`label={${labelExpr}}`);
     w.line(`htmlFor=${str(inputName)}`);
+    if (hasDependentRule) w.line(`required={${reqExpr}}`);
     w.line(`error={jState.errors[${str(name)}]}`);
     w.reopen(">");
     writeBody();
@@ -2809,7 +2839,8 @@ function writeJoinedFieldEntry(
     return;
   }
   w.block(`<div className="metaobjects-field" key=${str(fullKey)} data-entry=${str(fullKey)}>`, () => {
-    w.line(`<label className="metaobjects-field-label" htmlFor=${str(inputName)}>{${labelExpr}}</label>`);
+    const marker = hasDependentRule ? `{${reqExpr} && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}` : "";
+    w.line(`<label className="metaobjects-field-label" htmlFor=${str(inputName)}>{${labelExpr}}${marker}</label>`);
     writeBody();
     w.block(`{jState.errors[${str(name)}] !== undefined && (`, () => {
       w.line(`<span className="metaobjects-field-error" role="alert">{jState.errors[${str(name)}]}</span>`);

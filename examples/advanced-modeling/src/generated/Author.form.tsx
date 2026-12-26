@@ -39,6 +39,8 @@ export interface AuthorFormProps extends WholeFormOptions<AuthorRow> {
  * Headless form data hook for Author: owns defaults, drafts, unsaved-change
  * warnings, dependent fields, joined-record sections, `If-Match` concurrency locks,
  * and server validation issue mapping without drawing any markup.
+ *
+ * Its state belongs to one record: key the component that calls it by the record id.
  */
 export function useAuthorForm(props: AuthorFormProps = {}): WholeEntityFormResult<Partial<AuthorRow>, typeof Author> {
   return useWholeEntityForm<typeof Author, AuthorRow>(Author, AuthorInsertSchema, AuthorUpdateSchema, WHOLE_FORM_CONFIG, props, appScreens);
@@ -49,6 +51,11 @@ export function useAuthorForm(props: AuthorFormProps = {}): WholeEntityFormResul
  * joined sections, and `If-Match` saves to `useAuthorForm`.
  */
 export function AuthorForm(props: AuthorFormProps): ReactElement {
+  const recordKey = props.id ?? (props.defaultValues as Record<string, unknown> | undefined)?.["id"];
+  return <AuthorFormFields key={String(recordKey ?? "")} {...props} />;
+}
+
+function AuthorFormFields(props: AuthorFormProps): ReactElement {
   const wf = useAuthorForm(props);
   const { form, draw } = wf;
   const recordObj = wf.record ?? ((props.defaultValues ?? props.initialValues) as Readonly<Record<string, unknown>> | undefined);

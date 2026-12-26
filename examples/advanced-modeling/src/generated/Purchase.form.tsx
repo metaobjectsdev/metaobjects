@@ -65,6 +65,8 @@ export interface PurchaseFormProps extends WholeFormOptions<PurchaseRow> {
  * Headless form data hook for Purchase: owns defaults, drafts, unsaved-change
  * warnings, dependent fields, joined-record sections, `If-Match` concurrency locks,
  * and server validation issue mapping without drawing any markup.
+ *
+ * Its state belongs to one record: key the component that calls it by the record id.
  */
 export function usePurchaseForm(props: PurchaseFormProps = {}): WholeEntityFormResult<Partial<PurchaseRow>, typeof Purchase> {
   return useWholeEntityForm<typeof Purchase, PurchaseRow>(Purchase, PurchaseInsertSchema, PurchaseUpdateSchema.pick({ programId: true, amountCents: true, status: true, refundReason: true, promoNote: true, purchasedAt: true }), WHOLE_FORM_CONFIG, props, appScreens);
@@ -75,6 +77,11 @@ export function usePurchaseForm(props: PurchaseFormProps = {}): WholeEntityFormR
  * joined sections, and `If-Match` saves to `usePurchaseForm`.
  */
 export function PurchaseForm(props: PurchaseFormProps): ReactElement {
+  const recordKey = props.id ?? (props.defaultValues as Record<string, unknown> | undefined)?.["id"];
+  return <PurchaseFormFields key={String(recordKey ?? "")} {...props} />;
+}
+
+function PurchaseFormFields(props: PurchaseFormProps): ReactElement {
   const wf = usePurchaseForm(props);
   const { form, draw } = wf;
   const recordObj = wf.record ?? ((props.defaultValues ?? props.initialValues) as Readonly<Record<string, unknown>> | undefined);

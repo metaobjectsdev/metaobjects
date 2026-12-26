@@ -43,6 +43,7 @@ import {
   extractServerFormError,
   formatChoiceLabel,
   formatChoiceOption,
+  isFormValueEqual,
   joinBaseUrl,
   lookupWordOverride,
   mergeFormDefaults,
@@ -124,6 +125,8 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
   const firstRunRef = useRef(true);
 
   const stringValue = value == null || value === "" ? undefined : String(value);
+  const choiceKey = choiceFields.join(",");
+  const fields = useMemo(() => choiceKey.split(","), [choiceKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,7 +143,7 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
         .then((res) => {
           if (cancelled || seq !== reqSeqRef.current) return;
           const rows = extractListRows(res);
-          const next = rows.map((row) => formatChoiceOption(row, pkField, choiceFields));
+          const next = rows.map((row) => formatChoiceOption(row, pkField, fields));
           setOptions(next);
         })
         .catch(() => {
@@ -156,7 +159,7 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [search, targetPath, baseUrl, fetcher, pkField, choiceFields]);
+  }, [search, targetPath, baseUrl, fetcher, pkField, fields]);
 
   // If the current value is not in the loaded page of 20 options, fetch the record once so
   // `selectedLabel` displays its `choice` rather than its raw key.
@@ -176,7 +179,7 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
       .then((res) => {
         if (cancelled) return;
         if (typeof res === "object" && res !== null) {
-          const text = formatChoiceLabel(res as Record<string, unknown>, pkField, choiceFields);
+          const text = formatChoiceLabel(res as Record<string, unknown>, pkField, fields);
           if (text) setSelectedLabel(text);
         }
       })
@@ -186,7 +189,7 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
     return () => {
       cancelled = true;
     };
-  }, [stringValue, options, targetPath, baseUrl, fetcher, pkField, choiceFields]);
+  }, [stringValue, options, targetPath, baseUrl, fetcher, pkField, fields]);
 
   const handleSelect = useCallback(
     (next: string | undefined) => {
@@ -258,6 +261,7 @@ export interface JoinedSectionConfig {
   readonly blankFields: readonly string[];
   readonly updateSchema?: ZodTypeAny | undefined;
   readonly fieldLabels?: Readonly<Record<string, string>> | undefined;
+  readonly dependentRules?: readonly DependentFieldRule[] | undefined;
 }
 
 /** Static metadata emitted by codegen for one entity / operation-input whole form. */
@@ -328,6 +332,8 @@ export interface JoinedSectionState {
   readonly lockValue: unknown;
   readonly refusal?: string | undefined;
   readonly isConflict?: boolean | undefined;
+  readonly isVisible: (field: string) => boolean;
+  readonly isRequired: (field: string) => boolean;
   readonly setValue: (field: string, value: unknown) => void;
   readonly reload: () => Promise<void>;
 }
@@ -422,6 +428,35 @@ function pickKeys(values: Readonly<Record<string, unknown>>, keys: readonly stri
   return out;
 }
 
+interface JoinedDraft {
+  readonly id: unknown;
+  readonly values: Record<string, unknown>;
+  readonly base: Record<string, unknown>;
+}
+
+/** Drafted values whose stored value has not changed since the draft was made. */
+function draftedStillCurrent(
+  drafted: Readonly<Record<string, unknown>>,
+  base: Readonly<Record<string, unknown>>,
+  current: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(drafted)) {
+    const now = current[key] === undefined ? undefined : (JSON.parse(JSON.stringify(current[key])) as unknown);
+    if (isFormValueEqual(base[key], now)) out[key] = value;
+  }
+  return out;
+}
+
+function draftedJoinedValues(
+  drafted: JoinedDraft | undefined,
+  sec: JoinedSectionConfig,
+  row: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  if (drafted === undefined || String(drafted.id) !== String(row[sec.targetPkField])) return {};
+  return draftedStillCurrent(drafted.values, drafted.base, row);
+}
+
 function setNestedError(
   errors: Record<string, unknown>,
   path: readonly (string | number)[],
@@ -507,15 +542,6 @@ export function useWholeEntityForm<
   // Snapshot initial baseline and any saved draft once per form identity (`mode` + `draftKey`).
   const initState = useMemo(() => {
     const rawDraft = draft?.load(draftKey);
-    let draftMain: Record<string, unknown> | undefined;
-    let draftJoined: Record<string, Record<string, unknown>> | undefined;
-    if (rawDraft !== undefined) {
-      const { __joined, ...rest } = rawDraft;
-      if (Object.keys(rest).length > 0) draftMain = rest;
-      if (typeof __joined === "object" && __joined !== null && !Array.isArray(__joined)) {
-        draftJoined = __joined as Record<string, Record<string, unknown>>;
-      }
-    }
     const baseValues = isEdit
       ? { ...(props.defaultValues as Record<string, unknown> | undefined), ...(props.initialValues as Record<string, unknown> | undefined) }
       : mergeFormDefaults(
@@ -524,12 +550,18 @@ export function useWholeEntityForm<
           props.initialValues as Record<string, unknown> | undefined,
           undefined,
         );
-    const startingValues = mergeFormDefaults(baseValues, undefined, undefined, draftMain);
+    const { __joined, __base, ...rest } = rawDraft ?? {};
+    const draftMain = isEdit
+      ? draftedStillCurrent(rest, (__base ?? {}) as Record<string, unknown>, baseValues)
+      : rest;
+    const draftJoined = __joined as Record<string, JoinedDraft> | undefined;
     return {
       baseValues,
-      startingValues,
+      startingValues: mergeFormDefaults(baseValues, undefined, undefined, draftMain),
       draftJoined,
-      hasDraft: rawDraft !== undefined,
+      hasDraft: isEdit
+        ? Object.keys(draftMain).length > 0 || draftJoined !== undefined
+        : rawDraft !== undefined,
     };
     // Intentionally keyed on form identity so typing does not re-seed defaults.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -540,9 +572,13 @@ export function useWholeEntityForm<
   const lockValueRef = useRef<unknown>(
     props.lockValue ?? (config.lockField !== undefined ? initState.baseValues[config.lockField] : undefined),
   );
-  if (props.lockValue !== undefined) {
-    lockValueRef.current = props.lockValue;
+  const lockPropRef = useRef(props.lockValue);
+  if (lockPropRef.current !== props.lockValue) {
+    lockPropRef.current = props.lockValue;
+    if (props.lockValue !== undefined) lockValueRef.current = props.lockValue;
   }
+  const joinedDraftRef = useRef(initState.draftJoined);
+  const joinedSeqRef = useRef<Record<string, number>>({});
 
   const [currentRecord, setCurrentRecord] = useState<Readonly<Record<string, unknown>> | undefined>(
     Object.keys(initState.baseValues).length > 0 ? initState.baseValues : undefined,
@@ -666,12 +702,11 @@ export function useWholeEntityForm<
       if (provided === null) {
         map[sec.key] = { status: "none", record: null, baseline: null, values: {}, errors: {}, lockValue: undefined };
       } else if (provided !== undefined) {
-        const draftOverlay = initState.draftJoined?.[sec.key];
         map[sec.key] = {
           status: "ready",
           record: provided,
           baseline: provided,
-          values: { ...provided, ...(draftOverlay ?? {}) },
+          values: { ...provided, ...draftedJoinedValues(joinedDraftRef.current?.[sec.key], sec, provided) },
           errors: {},
           lockValue: sec.targetLockField !== undefined ? provided[sec.targetLockField] : undefined,
         };
@@ -700,6 +735,8 @@ export function useWholeEntityForm<
 
   const loadJoinedSection = useCallback(
     async (sec: JoinedSectionConfig, fkValue: unknown, applyDraft: boolean): Promise<void> => {
+      const seq = (joinedSeqRef.current[sec.key] ?? 0) + 1;
+      joinedSeqRef.current[sec.key] = seq;
       if (fkValue == null || fkValue === "") {
         setJoinedRecords((prev) => ({
           ...prev,
@@ -724,6 +761,7 @@ export function useWholeEntityForm<
       try {
         const url = joinBaseUrl(baseUrl, `${sec.targetPath}/${encodeURIComponent(String(fkValue))}`);
         const row = await fetcher<Record<string, unknown> | null>(url);
+        if (joinedSeqRef.current[sec.key] !== seq) return;
         if (!row || typeof row !== "object") {
           setJoinedRecords((prev) => ({
             ...prev,
@@ -731,14 +769,14 @@ export function useWholeEntityForm<
           }));
           return;
         }
-        const draftOverlay = applyDraft ? initState.draftJoined?.[sec.key] : undefined;
+        const draftOverlay = applyDraft ? draftedJoinedValues(joinedDraftRef.current?.[sec.key], sec, row) : {};
         setJoinedRecords((prev) => ({
           ...prev,
           [sec.key]: {
             status: "ready",
             record: row,
             baseline: row,
-            values: { ...row, ...(draftOverlay ?? {}) },
+            values: { ...row, ...draftOverlay },
             errors: {},
             lockValue: sec.targetLockField !== undefined ? row[sec.targetLockField] : undefined,
             refusal: undefined,
@@ -746,6 +784,7 @@ export function useWholeEntityForm<
           },
         }));
       } catch (err) {
+        if (joinedSeqRef.current[sec.key] !== seq) return;
         const ps = partStateFromError(err);
         if (ps.status === "gone") {
           setJoinedRecords((prev) => ({
@@ -768,7 +807,7 @@ export function useWholeEntityForm<
         }
       }
     },
-    [baseUrl, fetcher, initState.draftJoined],
+    [baseUrl, fetcher],
   );
 
   useEffect(() => {
@@ -776,6 +815,7 @@ export function useWholeEntityForm<
     for (const sec of joinedConfigs) {
       if (props.joinedValues && Object.prototype.hasOwnProperty.call(props.joinedValues, sec.key)) {
         const provided = props.joinedValues[sec.key];
+        joinedSeqRef.current[sec.key] = (joinedSeqRef.current[sec.key] ?? 0) + 1;
         setJoinedRecords((prev) => {
           const cur = prev[sec.key];
           if (provided === null) {
@@ -788,7 +828,7 @@ export function useWholeEntityForm<
                 status: "ready",
                 record: provided,
                 baseline: provided,
-                values: { ...provided, ...(initState.draftJoined?.[sec.key] ?? {}) },
+                values: { ...provided, ...draftedJoinedValues(joinedDraftRef.current?.[sec.key], sec, provided) },
                 errors: {},
                 lockValue: sec.targetLockField !== undefined ? provided[sec.targetLockField] : undefined,
               },
@@ -820,6 +860,7 @@ export function useWholeEntityForm<
       const heading = rec.status === "ready" && rec.record !== null
         ? (formatChoiceLabel(rec.record, sec.targetPkField, sec.targetChoiceFields) || sec.title)
         : sec.title;
+      const rules = evaluateDependentFields(sec.dependentRules ?? [], { ...rec.baseline, ...rec.values });
       const dirty = rec.status === "ready" && rec.baseline !== null && !readOnly
         ? Object.keys(diffChangedFields(rec.values, rec.baseline, sec.editableFields)).length > 0
         : false;
@@ -836,6 +877,8 @@ export function useWholeEntityForm<
         lockValue: rec.lockValue,
         refusal: rec.refusal,
         isConflict: rec.isConflict,
+        isVisible: (field: string) => !rules.hidden.has(field),
+        isRequired: (field: string) => rules.required.has(field),
         setValue: (field: string, value: unknown) => {
           setJoinedRecords((prev) => {
             const cur = prev[sec.key];
@@ -873,21 +916,36 @@ export function useWholeEntityForm<
   const saveDraftSnapshot = useCallback(
     (mainValues: Record<string, unknown>, joinedMap: Record<string, InternalJoinedRecord>) => {
       if (!draft) return;
-      const payload: Record<string, unknown> = pickKeys(mainValues, editableFields);
-      const joinedDiffs: Record<string, Record<string, unknown>> = {};
+      const payload: Record<string, unknown> = isEdit
+        ? diffChangedFields(mainValues, baselineRef.current, editableFields)
+        : pickKeys(mainValues, editableFields);
+      if (isEdit && Object.keys(payload).length > 0) {
+        payload.__base = pickKeys(baselineRef.current, Object.keys(payload));
+      }
+      const joinedDrafts: Record<string, JoinedDraft> = {};
       for (const sec of joinedConfigs) {
         const cur = joinedMap[sec.key];
         if (!cur || cur.status !== "ready" || !cur.baseline) continue;
         const diff = diffChangedFields(cur.values, cur.baseline, sec.editableFields);
-        if (Object.keys(diff).length > 0) joinedDiffs[sec.key] = diff;
+        if (Object.keys(diff).length === 0) continue;
+        joinedDrafts[sec.key] = {
+          id: cur.baseline[sec.targetPkField],
+          values: diff,
+          base: pickKeys(cur.baseline, Object.keys(diff)),
+        };
       }
-      if (Object.keys(joinedDiffs).length > 0) {
-        payload.__joined = joinedDiffs;
+      if (Object.keys(joinedDrafts).length > 0) {
+        payload.__joined = joinedDrafts;
+      }
+      if (isEdit && Object.keys(payload).length === 0) {
+        draft.clear(draftKey);
+        setHasDraft(false);
+        return;
       }
       draft.save(draftKey, payload);
       setHasDraft(true);
     },
-    [draft, draftKey, editableFields, joinedConfigs],
+    [draft, draftKey, editableFields, isEdit, joinedConfigs],
   );
 
   const joinedRecordsRef = useRef(joinedRecords);
@@ -936,13 +994,25 @@ export function useWholeEntityForm<
   // ---------------------------------------------------------------------------
   const reload = useCallback(async () => {
     let fresh: Record<string, unknown> | undefined;
-    if (props.onReload) {
-      const res = await props.onReload();
-      if (res && typeof res === "object") fresh = res as Record<string, unknown>;
-    } else if (fetcher && config.entityPath && recordId !== undefined) {
-      const url = joinBaseUrl(baseUrl, `${config.entityPath}/${encodeURIComponent(String(recordId))}`);
-      const res = await fetcher<Record<string, unknown>>(url);
-      if (res && typeof res === "object") fresh = res;
+    try {
+      if (props.onReload) {
+        const res = await props.onReload();
+        if (res && typeof res === "object") fresh = res as Record<string, unknown>;
+      } else if (fetcher && config.entityPath && recordId !== undefined) {
+        const url = joinBaseUrl(baseUrl, `${config.entityPath}/${encodeURIComponent(String(recordId))}`);
+        const res = await fetcher<Record<string, unknown>>(url);
+        if (res && typeof res === "object") fresh = res;
+      }
+    } catch (err) {
+      const parsed = extractServerFormError(err, {
+        entity: config.entityName,
+        action: "update",
+        words,
+        record: baselineRef.current,
+      });
+      setError(parsed);
+      setConflict((prev) => (prev === undefined ? prev : { ...prev, message: parsed.message }));
+      return;
     }
     if (fresh !== undefined) {
       baselineRef.current = fresh;
@@ -956,13 +1026,14 @@ export function useWholeEntityForm<
       } finally {
         suppressDraftSaveRef.current = false;
       }
+      joinedDraftRef.current = undefined;
       draft?.clear(draftKey);
       setHasDraft(false);
       setConflict(undefined);
       setError(undefined);
       setPartialSave(undefined);
     }
-  }, [baseUrl, config.entityPath, config.lockField, draft, draftKey, fetcher, props, recordId, rhf]);
+  }, [baseUrl, config.entityName, config.entityPath, config.lockField, draft, draftKey, fetcher, props, recordId, rhf, words]);
 
   const discardDraft = useCallback(() => {
     suppressDraftSaveRef.current = true;
@@ -971,6 +1042,7 @@ export function useWholeEntityForm<
     } finally {
       suppressDraftSaveRef.current = false;
     }
+    joinedDraftRef.current = undefined;
     draft?.clear(draftKey);
     setHasDraft(false);
     setJoinedRecords((prev) => {
@@ -1010,6 +1082,15 @@ export function useWholeEntityForm<
     [config.entityName, isEdit, rhf, words],
   );
 
+  const refuseToSend = useCallback((message: string) => {
+    setError({
+      state: { status: "failed", error: new Error(message), message },
+      message,
+      isConflict: false,
+      fieldIssues: [],
+    });
+  }, []);
+
   const onValidSubmit = useCallback(
     async (validatedValues: Partial<TRow>, event?: unknown): Promise<void> => {
       setError(undefined);
@@ -1031,18 +1112,28 @@ export function useWholeEntityForm<
         const jState = joined[sec.key];
         const jRec = joinedRecordsRef.current[sec.key];
         if (!jState || !jRec || jState.status !== "ready" || jState.readOnly || !jRec.baseline) continue;
-        const normalized = normalizeBlanks(jRec.values, sec.blankFields, true);
+        const { hidden, required } = evaluateDependentFields(sec.dependentRules ?? [], { ...jRec.baseline, ...jRec.values });
+        const withoutHidden = stripHiddenDependentValues(jRec.values, hidden, true, jRec.baseline);
+        const normalized = normalizeBlanks(withoutHidden, sec.blankFields, true);
         const patch = diffChangedFields(normalized, jRec.baseline, sec.editableFields);
         if (Object.keys(patch).length === 0) continue;
 
         const parsed = runSafeParse(sec.updateSchema, patch);
+        const nextErrors: Record<string, string> = {};
         if (!parsed.ok) {
-          joinedValidationFailed = true;
-          const nextErrors: Record<string, string> = {};
           for (const issue of parsed.issues) {
             const key = issue.path.length > 0 ? String(issue.path[0]) : "_section";
-            if (!nextErrors[key]) nextErrors[key] = issue.message;
+            if (!hidden.has(key) && !nextErrors[key]) nextErrors[key] = issue.message;
           }
+        }
+        for (const field of required) {
+          if (!sec.editableFields.includes(field)) continue;
+          if (normalized[field] == null || normalized[field] === "") {
+            nextErrors[field] = `${sec.fieldLabels?.[field] ?? field} is required`;
+          }
+        }
+        if (Object.keys(nextErrors).length > 0) {
+          joinedValidationFailed = true;
           setJoinedRecords((prev) => ({
             ...prev,
             [sec.key]: { ...prev[sec.key]!, errors: nextErrors },
@@ -1053,7 +1144,7 @@ export function useWholeEntityForm<
           sec,
           state: jState,
           id: jRec.baseline[sec.targetPkField],
-          patch: parsed.data,
+          patch: parsed.ok ? parsed.data : patch,
         });
       }
 
@@ -1063,6 +1154,10 @@ export function useWholeEntityForm<
       try {
         // 2. If caller passed an explicit `onSubmit`, honour it directly (and also save joined sections if any changed).
         if (props.onSubmit) {
+          if (joinedPatches.length > 0 && !fetcher) {
+            refuseToSend("Not saved: no fetcher is configured to save the related record.");
+            return;
+          }
           let savedParent: unknown;
           const parentPatch = isEdit
             ? diffChangedFields(mainValues, baselineRef.current, editableFields)
@@ -1082,6 +1177,7 @@ export function useWholeEntityForm<
                 lockValueRef.current = nextBaseline[config.lockField];
               }
               savedParts.push(word(`${config.entityName}.view.title`, config.entityName, nextBaseline));
+              if (joinedPatches.length > 0) saveDraftSnapshot(nextBaseline, joinedRecordsRef.current);
             } catch (err) {
               applyMainServerError(err, mainValues);
               return;
@@ -1089,7 +1185,7 @@ export function useWholeEntityForm<
           }
 
           if (joinedPatches.length > 0 && fetcher) {
-            const ok = await saveJoinedPatches(joinedPatches, savedParts);
+            const ok = await saveJoinedPatches(fetcher, joinedPatches, savedParts);
             if (!ok) return;
           }
 
@@ -1099,6 +1195,7 @@ export function useWholeEntityForm<
           } finally {
             suppressDraftSaveRef.current = false;
           }
+          joinedDraftRef.current = undefined;
           draft?.clear(draftKey);
           setHasDraft(false);
           if (props.onDone) {
@@ -1109,6 +1206,7 @@ export function useWholeEntityForm<
 
         // 3. Standard screens submission through `fetcher`: one request per changed record.
         if (!fetcher || !config.entityPath) {
+          refuseToSend("Not saved: this form has nowhere to send its values.");
           return;
         }
 
@@ -1133,6 +1231,7 @@ export function useWholeEntityForm<
             } finally {
               suppressDraftSaveRef.current = false;
             }
+            joinedDraftRef.current = undefined;
             draft?.clear(draftKey);
             setHasDraft(false);
             props.onDone?.(created);
@@ -1173,6 +1272,7 @@ export function useWholeEntityForm<
               suppressDraftSaveRef.current = false;
             }
             savedParts.push(word(`${config.entityName}.view.title`, config.entityName, latestParent));
+            if (joinedPatches.length > 0) saveDraftSnapshot(latestParent, joinedRecordsRef.current);
           } catch (err) {
             applyMainServerError(err, mainValues);
             return;
@@ -1180,10 +1280,11 @@ export function useWholeEntityForm<
         }
 
         if (joinedPatches.length > 0) {
-          const ok = await saveJoinedPatches(joinedPatches, savedParts);
+          const ok = await saveJoinedPatches(fetcher, joinedPatches, savedParts);
           if (!ok) return;
         }
 
+        joinedDraftRef.current = undefined;
         draft?.clear(draftKey);
         setHasDraft(false);
         props.onDone?.(latestParent as TRow);
@@ -1208,12 +1309,15 @@ export function useWholeEntityForm<
       props.onDone,
       props.onSubmit,
       recordId,
+      refuseToSend,
       rhf,
+      saveDraftSnapshot,
       word,
     ],
   );
 
   async function saveJoinedPatches(
+    send: EntityFetcher,
     patches: ReadonlyArray<{
       sec: JoinedSectionConfig;
       state: JoinedSectionState;
@@ -1222,12 +1326,11 @@ export function useWholeEntityForm<
     }>,
     savedParts: string[],
   ): Promise<boolean> {
-    if (!fetcher) return true;
     for (const item of patches) {
       const { sec, state: jState, id, patch } = item;
       const url = joinBaseUrl(baseUrl, `${sec.targetPath}/${encodeURIComponent(String(id))}`);
       try {
-        const updated = await fetcher<Record<string, unknown>>(url, {
+        const updated = await send<Record<string, unknown>>(url, {
           method: "PATCH",
           headers: buildIfMatchHeaders(jState.lockValue),
           body: JSON.stringify(patch),

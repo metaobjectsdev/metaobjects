@@ -11,7 +11,7 @@ import {
 } from "@metaobjectsdev/react";
 import { type DrawRenderer, resolveDraw } from "@metaobjectsdev/runtime-web";
 import type { ReactElement, ReactNode } from "react";
-import { Controller } from "react-hook-form";
+import { Controller, type SubmitHandler } from "react-hook-form";
 import { screens as appScreens } from "../screens";
 import {
   RefundPurchaseInput,
@@ -35,6 +35,7 @@ export type RefundPurchaseInputFormSectionKey = never;
 export interface RefundPurchaseInputFormProps extends WholeFormOptions<RefundPurchaseInputRow> {
   fields?: Partial<Record<RefundPurchaseInputFormEntryKey, DrawRenderer<any, ReactNode>>> | undefined;
   sections?: Partial<Record<RefundPurchaseInputFormSectionKey, FormSectionRenderer<Partial<RefundPurchaseInputRow>>>> | undefined;
+  onSubmit: SubmitHandler<Partial<RefundPurchaseInputRow>>;
 }
 
 /**
@@ -42,7 +43,7 @@ export interface RefundPurchaseInputFormProps extends WholeFormOptions<RefundPur
  * warnings, dependent fields, joined-record sections, `If-Match` concurrency locks,
  * and server validation issue mapping without drawing any markup.
  */
-export function useRefundPurchaseInputForm(props: RefundPurchaseInputFormProps = {}): WholeEntityFormResult<Partial<RefundPurchaseInputRow>, typeof RefundPurchaseInput> {
+export function useRefundPurchaseInputForm(props: RefundPurchaseInputFormProps): WholeEntityFormResult<Partial<RefundPurchaseInputRow>, typeof RefundPurchaseInput> {
   return useWholeEntityForm<typeof RefundPurchaseInput, RefundPurchaseInputRow>(RefundPurchaseInput, RefundPurchaseInputInsertSchema, undefined, WHOLE_FORM_CONFIG, props, appScreens);
 }
 

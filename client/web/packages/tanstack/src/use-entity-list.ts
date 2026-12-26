@@ -84,13 +84,20 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
   const filterKey = JSON.stringify(opts.filter ?? null);
   const presetKey = JSON.stringify(opts.presetFilter ?? null);
 
+  const resultSetKey = JSON.stringify([presetKey, filterKey, sorting, columnFilters, search]);
+  const [pagedKey, setPagedKey] = useState(resultSetKey);
+  if (pagedKey !== resultSetKey) {
+    setPagedKey(resultSetKey);
+    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+  }
+
   const qs = useMemo(() => {
-    const filterObj: Record<string, unknown> = {
-      ...(opts.presetFilter ?? {}),
-      ...((opts.filter as Record<string, unknown> | undefined) ?? {}),
-    };
+    const filterObj: Record<string, unknown> = { ...(opts.presetFilter ?? {}) };
     for (const f of columnFilters) {
       filterObj[f.id.split(".")[0] ?? f.id] = f.value as unknown;
+    }
+    for (const [key, value] of Object.entries((opts.filter ?? {}) as Record<string, unknown>)) {
+      if (value !== undefined) filterObj[key] = value;
     }
     const sortEntry = sorting[0];
     const sortField = sortEntry ? (sortEntry.id.split(".")[0] ?? sortEntry.id) : undefined;

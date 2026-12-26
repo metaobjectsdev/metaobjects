@@ -117,7 +117,9 @@ export const Workout = {
   },
 } as const;
 
-export const WorkoutFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const WorkoutFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const WorkoutSortAllowlist = {} as const satisfies SortAllowlist;
 

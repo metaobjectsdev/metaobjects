@@ -44,7 +44,7 @@ const reactRuntime = await import(join(REACT_PKG, "src/index.ts"));
 const tanstackRuntime = await import(join(TANSTACK_PKG, "src/index.ts"));
 const runtimeWeb = await import(join(CLIENT, "runtime-web", "src", "index.ts"));
 const React = fromReact("react");
-const { cleanup, fireEvent, render, waitFor } = fromReact("@testing-library/react");
+const { act, cleanup, fireEvent, render, waitFor } = fromReact("@testing-library/react");
 const { QueryClient, QueryClientProvider } = fromTanstack("@tanstack/react-query");
 
 const g = globalThis as Record<string, unknown>;
@@ -261,7 +261,7 @@ const LEARN_MODEL = [
   },
 ];
 
-async function generateLearn(outDir: string) {
+async function generateLearn(outDir: string, gridOpts?: { screens: string }) {
   const loader = new MetaDataLoader();
   const { root, errors } = await loader.load([
     new InMemoryStringSource(
@@ -281,7 +281,7 @@ async function generateLearn(outDir: string) {
         entityFile(),
         recordFile(),
         tanstackQuery(),
-        tanstackGrid(),
+        tanstackGrid(gridOpts),
         tanstackGridHook(),
       ],
     }),
@@ -627,7 +627,7 @@ describe("build 11 — whole TypeScript record screens", () => {
     ]);
     cleanup();
 
-    // TanStack M:N list hook (`useProgramTagsList`) fetches GET /api/programs/7/tags?limit=20&offset=0.
+    // TanStack M:N list hook (`useProgramTagsList`) fetches GET /api/programs/7/tags.
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     function M2mProbe() {
       const list = useProgramTagsList(7);
@@ -651,7 +651,7 @@ describe("build 11 — whole TypeScript record screens", () => {
     await waitFor(() => {
       expect(m2mView.container.querySelector('[data-m2m-probe="ready"]')?.textContent).toBe("ManyToMany");
     });
-    expect(urls.some((u) => u.startsWith("/api/programs/7/tags?") && u.includes("limit=20"))).toBe(true);
+    expect(urls).toContain("/api/programs/7/tags");
   });
 
   test("strict TypeScript compile and negative type-checks for `sections`, `group`, `filter`, and `cells`", async () => {
@@ -716,16 +716,122 @@ export const badListFilter = () => (
   <LessonList filter={{ nonexistentField: 1 }} />
 );
 
+export function useListGroup() {
+  // @ts-expect-error the data hook draws nothing, so it takes no group
+  return useLessonList({ group: "brief" });
+}
+
 export function useDataHooks(id: number) {
   const rec = useProgramRecord(id);
   const rel1 = useProgramLessonsRelatedList(id);
   const relM2m = useProgramTagsRelatedList(id);
   const tsM2m = useProgramTagsList(id);
-  const list = useLessonList({ filter: { programId: id }, group: "brief" });
+  const list = useLessonList({ filter: { programId: id } });
   return { rec, rel1, relM2m, tsM2m, list };
 }
 `,
     );
     expect(compile(outDir, ["check-hooks.tsx"])).toEqual([]);
+  });
+
+  function inQueryClient(fetcher: unknown, element: unknown) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return React.createElement(
+      QueryClientProvider,
+      { client: qc },
+      React.createElement(tanstackRuntime.EntityFetcherProvider, { fetcher, baseUrl: "/api" }, element),
+    );
+  }
+
+  test("the M:N list hook counts the whole related set, reaches page 2, and reports only the state it sends", async () => {
+    const outDir = scratchDir("rec-m2m-pages-");
+    await generateLearn(outDir);
+    const { useProgramTagsList } = makeModuleEvaluator(outDir)("Program.grid") as { useProgramTagsList: any };
+    const tags = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, label: `Tag ${i + 1}` }));
+    const fetcher = async <T,>(path: string): Promise<T> => {
+      const query = new URLSearchParams(path.split("?")[1] ?? "");
+      const offset = Number(query.get("offset") ?? 0);
+      return tags.slice(offset, offset + Number(query.get("limit") ?? tags.length)) as T;
+    };
+    let api: any;
+    function Probe() {
+      api = useProgramTagsList(7);
+      return React.createElement("div", null, api.data.map((r: any) => r.label).join(","));
+    }
+    const { container } = render(inQueryClient(fetcher, React.createElement(Probe)));
+    await waitFor(() => expect(api.rowCount).toBe(25));
+    expect(api.data.length).toBe(20);
+    act(() => api.onPaginationChange({ pageIndex: 1, pageSize: 20 }));
+    await waitFor(() => expect(container.textContent).toBe("Tag 21,Tag 22,Tag 23,Tag 24,Tag 25"));
+    await act(async () => {
+      api.onSortingChange([{ id: "label", desc: true }]);
+      api.onColumnFiltersChange([{ id: "label", value: "x" }]);
+    });
+    expect(api.state.sorting).toEqual([]);
+    expect(api.state.columnFilters).toEqual([]);
+  });
+
+  test("a generated grid hook restarts at page 1 and keeps the caller's filter over a column filter", async () => {
+    const outDir = scratchDir("rec-grid-page-");
+    await generateLearn(outDir);
+    const { useLessonListGrid } = makeModuleEvaluator(outDir)("Lesson.grid") as { useLessonListGrid: any };
+    const paths: string[] = [];
+    const fetcher = async <T,>(path: string): Promise<T> => {
+      paths.push(decodeURIComponent(path));
+      return { rows: [], total: 100 } as T;
+    };
+    let api: any;
+    function Probe() {
+      api = useLessonListGrid({ filter: { programId: 7 } });
+      return null;
+    }
+    render(inQueryClient(fetcher, React.createElement(Probe)));
+    await waitFor(() => expect(paths.length).toBe(1));
+    act(() => api.onPaginationChange({ pageIndex: 2, pageSize: 25 }));
+    await waitFor(() => expect(paths.at(-1)).toContain("offset=50"));
+    act(() => {
+      api.onColumnFiltersChange([{ id: "programId", value: 9 }]);
+      api.onSearchChange("intro");
+    });
+    await waitFor(() => expect(paths.at(-1)).toContain("search=intro"));
+    expect(paths.at(-1)).toContain("offset=0");
+    expect(paths.at(-1)).toContain("filter[programId]=7");
+    expect(paths.filter((u) => u.includes("search=intro") && !u.includes("offset=0"))).toEqual([]);
+  });
+
+  test("a list and a data grid with no provider read references through the app's screens module", async () => {
+    const outDir = scratchDir("rec-app-screens-");
+    await generateLearn(outDir, { screens: "./screens" });
+    writeFileSync(
+      join(outDir, "screens.ts"),
+      `import { defineScreens } from "@metaobjectsdev/runtime-web";
+
+export const screens = defineScreens({
+  baseUrl: "/api",
+  fetcher: async <T,>(path: string): Promise<T> =>
+    (path.startsWith("/api/authors?")
+      ? [{ id: 10, name: "Ada Lovelace" }]
+      : { rows: [{ id: 1, title: "Listed Course", status: "draft", authorId: 10 }], total: 1 }) as T,
+});
+`,
+    );
+    const columns = makeModuleEvaluator(outDir)("Program.columns") as Record<string, any>;
+
+    const list = render(React.createElement(columns.ProgramList, {}));
+    await waitFor(() => expect(list.container.textContent).toContain("Ada Lovelace"));
+    cleanup();
+
+    const gridName = Object.keys(columns).find((name) => name.endsWith("DataGrid"))!;
+    const grid = render(React.createElement(columns[gridName], {
+      data: [{ id: 1, title: "Listed Course", status: "draft", authorId: 10 }],
+      rowCount: 1,
+      state: { sorting: [], pagination: { pageIndex: 0, pageSize: 25 }, columnFilters: [] },
+      onSortingChange: () => {},
+      onPaginationChange: () => {},
+      onColumnFiltersChange: () => {},
+      columns: columns.programListColumns,
+      grid: columns.programListGrid,
+    }));
+    await waitFor(() => expect(grid.container.textContent).toContain("Ada Lovelace"));
   });
 });
