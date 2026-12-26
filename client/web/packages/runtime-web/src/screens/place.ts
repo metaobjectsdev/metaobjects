@@ -363,6 +363,10 @@ function normalizeBasePath(basePath: string | undefined): string {
 }
 
 function splitAddress(address: string): { pathname: string; search: string } {
+  // A hash is never part of a place's address: `browserAddress().current()` reports it, and a
+  // `#` after the path or the query must not leak into a record key or a filter value.
+  const h = address.indexOf("#");
+  if (h !== -1) address = address.slice(0, h);
   const q = address.indexOf("?");
   if (q === -1) return { pathname: normalizeAddress(address), search: "" };
   return { pathname: normalizeAddress(address.slice(0, q)), search: address.slice(q + 1) };

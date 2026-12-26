@@ -272,6 +272,25 @@ describe("webOpen — places, addresses, filters, and presentation", () => {
     });
   });
 
+  test("open.current reads the same place, key and filter with a hash after the path", () => {
+    const hashed = webOpen<AppPlace>({ address: memoryAddress("/work_orders/42#top") });
+    const plain = webOpen<AppPlace>({ address: memoryAddress("/work_orders/42") });
+    expect(hashed.current()).toEqual(plain.current());
+    expect(hashed.current()).toMatchObject({ place: "WorkOrder.view", kind: "record", key: "42" });
+  });
+
+  test("open.current reads the same place, key and filter with a hash after the query", () => {
+    const hashed = webOpen<AppPlace>({ address: memoryAddress("/work_orders/42?filter[status]=open#top") });
+    const plain = webOpen<AppPlace>({ address: memoryAddress("/work_orders/42?filter[status]=open") });
+    expect(hashed.current()).toEqual(plain.current());
+    expect(hashed.current()).toMatchObject({
+      place: "WorkOrder.view",
+      kind: "record",
+      key: "42",
+      filter: { status: "open" },
+    });
+  });
+
   test("webOpen preserves declared filter fields that share a list-option name", () => {
     const open = webOpen<AppPlace>({
       address: memoryAddress("/"),
