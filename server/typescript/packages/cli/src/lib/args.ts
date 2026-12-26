@@ -671,9 +671,10 @@ export interface VerifyFlags {
   noDeprecationLint: boolean;
   /**
    * Suppress the advisory FIELD authoring lint — a reference identity whose
-   * `@fields` names a field the object lacks, and a field name declared twice in
-   * one children list. Advisory only, like its siblings: it has no gate half and
-   * can never fail the build.
+   * `@fields` names a field the object lacks, a field name declared twice in one
+   * children list, a field that restates another without `extends`, and copies
+   * whose lengths differ. Advisory only, like its siblings: it has no gate half
+   * and can never fail the build.
    */
   noFieldLint: boolean;
   /**
