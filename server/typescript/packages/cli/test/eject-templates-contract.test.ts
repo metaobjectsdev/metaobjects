@@ -310,6 +310,8 @@ const CORPORA: Corpus[] = [
       join(FIXTURES, "codegen-noop", "rules", "with", "meta.purchasing.json"),
     ],
   },
+  // Places, menus and view groups for `screens-routes`.
+  { label: "screen-map", files: [join(FIXTURES, "screen-map-conformance", "model.json")] },
 ];
 
 /** The options a factory cannot be called without. `shared-model` publishes nothing until told what to include. */
