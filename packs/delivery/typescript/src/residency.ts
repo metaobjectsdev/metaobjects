@@ -40,16 +40,14 @@
 import {
   API_SUBTYPE_OPERATIONAL,
   APP_ATTR_PROVIDES,
-  APP_ATTR_RUNS_AS,
   APP_SUBTYPE_JOB,
+  GRANT_ATTR_ACCESS,
   GRANT_ATTR_API,
   GRANT_SUBTYPE_API,
   RESIDENCY_CONFINED,
   RESOURCE_ATTR_RESIDENCY,
   TYPE_API,
   TYPE_APP,
-  TYPE_GRANT,
-  TYPE_ROLE,
   type MetaData,
   type MetaRoot,
   type ModelRule,
@@ -65,6 +63,7 @@ import {
   ERR_JURISDICTIONS_SHARE_COUNTRY,
   ERR_RESIDENCY_REACHED_FROM_OUTSIDE,
   ERR_RESIDENCY_SPLIT,
+  ERR_TOKEN_RESOURCE_UNPROVISIONED,
   LOCATION_ATTR_COUNTRIES,
   LOCATION_SUBTYPE_JURISDICTION,
   MODE_ACTIVE_ACTIVE,
@@ -77,11 +76,14 @@ import {
   WARN_ADOPTED_KEY_UNNAMED,
   WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS,
   WARN_PROVISION_UNUSED,
+  WRITE_ACCESSES,
   type NearestCopyRule,
 } from "./constants.js";
 import {
   Estate,
+  appGrants,
   boundUses,
+  grantResource,
   nodeAddress,
   regionNames,
   regionOf,
@@ -187,13 +189,31 @@ function* checkSplits(estate: Estate): Iterable<ModelRuleFinding> {
 }
 
 /**
- * P8, P10 and the unused provisions: what each binding of a placement to a single written
- * provision says. Ambiguous bindings (P6) are skipped for P8 and P10, and count as used.
+ * P8, P10, unprovisioned token-only resources, and the unused provisions: what each binding of a
+ * placement to a written or derived copy says. Own-system uses come from `boundUses`; resources
+ * reached in another system through `role.service @holds` are judged against every copy the
+ * resource has in that environment (written or derived), and only a written copy in the holder's
+ * region counts as used.
  */
 function* checkBindings(estate: Estate, placements: readonly Placement[]): Iterable<ModelRuleFinding> {
   const used = new Set<Provision>();
   const reported = new Set<string>();
-  for (const { placement: pl, use, provisions } of boundUses(estate, placements)) {
+  const ownBounds = boundUses(estate, placements);
+
+  // Track every resource that has an own-system app using it in an environment, plus the regions
+  // where P3 derives a copy of it there (single-region own-system use with no written provision).
+  const ownerUsedInEnv = new Set<string>();
+  const derivedByEnvResource = new Map<string, MetaData[]>();
+  const envResKey = (env: MetaData, resource: MetaData): string => `${nodeAddress(env)}|${nodeAddress(resource)}`;
+
+  for (const { placement: pl, use, provisions } of ownBounds) {
+    const rk = envResKey(pl.deployment.environment, use.resource);
+    ownerUsedInEnv.add(rk);
+    if (provisions.length === 0 && pl.regions.length === 1) {
+      const list = derivedByEnvResource.get(rk) ?? [];
+      if (!list.includes(pl.regions[0]!)) list.push(pl.regions[0]!);
+      derivedByEnvResource.set(rk, list);
+    }
     for (const v of provisions) used.add(v);
     if (provisions.length !== 1) continue;
     const prov = provisions[0]!;
@@ -228,6 +248,120 @@ function* checkBindings(estate: Estate, placements: readonly Placement[]): Itera
       );
     }
   }
+
+  // Cross-system resources reached through `role.service @holds`.
+  for (const pl of placements) {
+    const env = pl.deployment.environment;
+    const d = pl.deployment;
+    const heldCrossSystem = new Map<MetaData, boolean>();
+    for (const { grant, held } of appGrants(pl.app)) {
+      if (!held || grant.subType === GRANT_SUBTYPE_API) continue;
+      const r = grantResource(grant);
+      if (r === undefined || r.parent === pl.app.parent) continue;
+      const access = grant.attr(GRANT_ATTR_ACCESS);
+      heldCrossSystem.set(r, (heldCrossSystem.get(r) ?? false) || (typeof access === "string" && WRITE_ACCESSES.includes(access)));
+    }
+    for (const [resource, writes] of heldCrossSystem) {
+      const written = estate.provisions.filter((v) => v.resource === resource && v.environment === env);
+      const localWritten = written.filter((v) => v.regions.some((r) => pl.regions.includes(r)));
+      // Only a copy in the holder's own region counts as used (case 7).
+      for (const v of localWritten) used.add(v);
+
+      const rk = envResKey(env, resource);
+      const derived = derivedByEnvResource.get(rk) ?? [];
+      const ownerSystem = resource.parent;
+      const ownerDeployedInEnv =
+        ownerSystem !== undefined &&
+        estate.deployments.some((dep) => dep.environment === env && (dep.system === ownerSystem || dep.app?.parent === ownerSystem));
+
+      // Case 10: a resource only tokens reach needs a written provision when owner and holder are both deployed here.
+      if (ownerDeployedInEnv && written.length === 0 && !ownerUsedInEnv.has(rk)) {
+        const k = `${ERR_TOKEN_RESOURCE_UNPROVISIONED}|${nodeAddress(d.node)}|${nodeAddress(pl.app)}|${nodeAddress(resource)}`;
+        if (!reported.has(k)) {
+          reported.add(k);
+          yield error(
+            ERR_TOKEN_RESOURCE_UNPROVISIONED,
+            d.node,
+            `${where(d.node)} runs "${nodeAddress(pl.app)}" in environment "${env.name}", which reaches "${nodeAddress(resource)}" through a held token, and "${nodeAddress(ownerSystem)}" is deployed there with no app using "${nodeAddress(resource)}" and no provision.resource for it. Write a provision.resource for "${nodeAddress(resource)}" in environment "${env.name}" at the locations where "${nodeAddress(ownerSystem)}" keeps it.`,
+          );
+        }
+        continue;
+      }
+
+      // P8 residency: judge against every copy in the environment (written provisions and derived copies).
+      if (isConfined(resource)) {
+        if (localWritten.length === 1) {
+          const prov = localWritten[0]!;
+          const j = provisionJurisdiction(prov);
+          const outside = j === undefined ? [] : pl.regions.filter((r) => jurisdictionOf(r) !== j);
+          const k = `${ERR_RESIDENCY_REACHED_FROM_OUTSIDE}|${nodeAddress(d.node)}|${nodeAddress(prov.node)}`;
+          if (outside.length > 0 && !reported.has(k)) {
+            reported.add(k);
+            yield error(
+              ERR_RESIDENCY_REACHED_FROM_OUTSIDE,
+              d.node,
+              `${where(d.node)} runs "${nodeAddress(pl.app)}" in ${regionNames(outside)}, outside ${j!.name}, and binds it to ${where(prov.node)}, which keeps confined "${nodeAddress(resource)}" inside ${j!.name}. Only apps running inside the jurisdiction may reach confined data directly: keep the deployment inside it, or give the other jurisdiction its own deployment and provision.`,
+            );
+          }
+        } else {
+          // No single local written provision: judge against every written and derived copy in this environment.
+          const copyJurisdictions = new Set<MetaData>();
+          const copyDescriptions: string[] = [];
+          for (const prov of written) {
+            const j = provisionJurisdiction(prov);
+            if (j !== undefined) {
+              copyJurisdictions.add(j);
+              copyDescriptions.push(`${where(prov.node)} (${j.name})`);
+            }
+          }
+          for (const dr of derived) {
+            const j = jurisdictionOf(dr);
+            if (j !== undefined) {
+              copyJurisdictions.add(j);
+              copyDescriptions.push(`derived copy at ${nodeAddress(dr)} (${j.name})`);
+            }
+          }
+          if (copyJurisdictions.size > 0) {
+            const outside = pl.regions.filter((r) => {
+              const j = jurisdictionOf(r);
+              return j === undefined || !copyJurisdictions.has(j);
+            });
+            const k = `${ERR_RESIDENCY_REACHED_FROM_OUTSIDE}|${nodeAddress(d.node)}|${nodeAddress(resource)}`;
+            if (outside.length > 0 && !reported.has(k)) {
+              reported.add(k);
+              yield error(
+                ERR_RESIDENCY_REACHED_FROM_OUTSIDE,
+                d.node,
+                `${where(d.node)} runs "${nodeAddress(pl.app)}" in ${regionNames(outside)}, outside ${[...copyJurisdictions].map((j) => j.name).join(", ")}, and reaches confined "${nodeAddress(resource)}" (${copyDescriptions.join(", ")}) through a held token. Only apps running inside the jurisdiction may reach confined data directly: keep the deployment inside it, or give the other jurisdiction its own deployment and provision.`,
+              );
+            }
+          }
+        }
+      }
+
+      // P10 single-writer advice when bound locally to one standby provision.
+      if (localWritten.length === 1) {
+        const prov = localWritten[0]!;
+        const key = `${WARN_ACTIVE_ACTIVE_SINGLE_WRITER}|${nodeAddress(d.node)}|${nodeAddress(pl.app)}|${nodeAddress(prov.node)}`;
+        if (
+          stringAttr(d.node, DEPLOYMENT_ATTR_MODE) === MODE_ACTIVE_ACTIVE &&
+          pl.regions.length > 1 &&
+          pl.app.subType !== APP_SUBTYPE_JOB &&
+          writes &&
+          stringAttr(prov.node, PROVISION_ATTR_REPLICATION) === REPLICATION_STANDBY &&
+          !reported.has(key)
+        ) {
+          reported.add(key);
+          yield advice(
+            WARN_ACTIVE_ACTIVE_SINGLE_WRITER,
+            d.node,
+            `${where(d.node)} runs "${nodeAddress(pl.app)}" activeActive in ${regionNames(pl.regions)}, and it writes to "${nodeAddress(resource)}", whose ${where(prov.node)} is standby: one site accepts writes, so writes from the others cross regions to it. That is legitimate; this says so for the author to decide.`,
+          );
+        }
+      }
+    }
+  }
+
   for (const p of estate.provisions) {
     if (used.has(p)) continue;
     yield advice(
@@ -301,15 +435,11 @@ export function providers(root: MetaRoot): Map<MetaData, MetaData> {
   return out;
 }
 
-/** The grant.api nodes of an app's @runsAs role, each with the API it names. */
+/** The grant.api nodes an app holds (its `@runsAs` role's and any held `role.token`'s), each with the API it names. */
 export function calls(app: MetaData): { grant: MetaData; api: MetaData }[] {
-  const roleRef = refList(app, APP_ATTR_RUNS_AS)[0];
-  const role = roleRef === undefined ? undefined : resolveIn(app, APP_ATTR_RUNS_AS, roleRef, [TYPE_ROLE]);
-  if (role?.type !== TYPE_ROLE) return [];
   const out: { grant: MetaData; api: MetaData }[] = [];
-  // ADR-0039: resolving, the grants the role effectively holds.
-  for (const grant of role.children()) {
-    if (grant.type !== TYPE_GRANT || grant.subType !== GRANT_SUBTYPE_API) continue;
+  for (const { grant } of appGrants(app)) {
+    if (grant.subType !== GRANT_SUBTYPE_API) continue;
     const raw = refList(grant, GRANT_ATTR_API)[0];
     const api = raw === undefined ? undefined : resolveIn(grant, GRANT_ATTR_API, raw, [TYPE_API]);
     if (api?.type === TYPE_API) out.push({ grant, api });

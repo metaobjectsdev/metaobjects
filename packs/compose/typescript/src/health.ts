@@ -41,8 +41,8 @@ answer() { # <container> <port> <path>
   on_docker_host curl --silent --noproxy '*' --max-time 5 --output /dev/null --write-out '%{http_code}' "http://${LOOPBACK}:\${at##*:}$3" || true
 }
 
-# Waits until every copy of a service answers 2xx on its health page, or, with -, until all have stayed up ${STEADY_SECONDS} seconds.
-healthy() { # <service> <copies> <seconds it may take> <port or -> <path>
+# Waits until every copy of a service answers 2xx on its health page, passes its container healthcheck (cmd), or, with -, stays up ${STEADY_SECONDS} seconds.
+healthy() { # <service> <copies> <seconds it may take> <port, cmd, or -> <path>
   local deadline=$((SECONDS + $3)) since=$SECONDS state last="" id code="" up
   while :; do
     state="$(running "$1")"
@@ -51,6 +51,14 @@ healthy() { # <service> <copies> <seconds it may take> <port or -> <path>
     if [ "$(grep -c . <<<"$state")" -ge "$2" ]; then
       if [ "$4" = - ]; then
         [ $((SECONDS - since)) -lt ${STEADY_SECONDS} ] || return 0
+      elif [ "$4" = cmd ]; then
+        up=1
+        while read -r id _; do
+          code="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id" 2>/dev/null || true)"
+          [ "$code" = healthy ] || { up="" && break; }
+        done <<<"$state"
+        # The same containers are still there, so it was they that passed.
+        [ -z "$up" ] || [ "$(running "$1")" != "$state" ] || return 0
       else
         up=1
         while read -r id _; do
@@ -65,6 +73,8 @@ healthy() { # <service> <copies> <seconds it may take> <port or -> <path>
       [ "$code" != 000 ] || code=""
       if [ "$4" = - ]; then
         echo "$name: service $1 did not stay up for ${STEADY_SECONDS} seconds within $3 seconds" >&2
+      elif [ "$4" = cmd ]; then
+        echo "$name: service $1 was not healthy within $3 seconds (healthcheck: \${code:-none})" >&2
       else
         echo "$name: service $1 was not healthy within $3 seconds (GET $5 on port $4: \${code:-no answer})" >&2
       fi

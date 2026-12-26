@@ -75,5 +75,6 @@ public sealed class SystemsMetaDataProvider : IMetaDataTypeProvider
         registry.RegisterModelRule(SystemsRules.ExtractsRule);
         registry.RegisterModelRule(SystemsRules.SchedulesRule);
         registry.RegisterModelRule(SystemsRules.SecurityRule);
+        registry.RegisterModelRule(SystemsRules.TriggersRule);
     }
 }

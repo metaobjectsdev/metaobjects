@@ -126,6 +126,12 @@ metadata:
               provides:
                 - quillhaven::ledger::api::SettlementFeed
 
+          - app.job:
+              name: deliveryBilling
+              runsAs: api
+              onEvents:
+                - quillhaven::parcels::api::ShipmentEvents.shipmentDelivered
+
     - object.entity:
         name: LedgerEntry
         children:

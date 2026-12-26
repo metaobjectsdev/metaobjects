@@ -4,6 +4,12 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **New: `runtime.process @healthCommand` and job-trigger notes.** A process with `@healthCommand` writes a `cmd`
+  entry into `release/health` and `host.sh` runs it in the health step (`docker exec` for image units; for native
+  units, a `systemd-run` unit with the service unit's account, directory and variables). Job triggers (`@onMessages`, `@onEvents`, `@onFiles`) are listed in
+  `unexpressed.md`.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **New: `control.sh pause` and `resume`.** They hold the processes and timers marked `@pausable`, through a
   deploy, a rollback and a reboot. `resume` starts them on the current release.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**

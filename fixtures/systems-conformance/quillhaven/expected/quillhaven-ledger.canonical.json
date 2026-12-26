@@ -325,6 +325,15 @@
                 "@runsAs": "quillhaven::ledger::Ledger.settlements",
                 "@schedule": "0 5 * * 1"
               }
+            },
+            {
+              "app.job": {
+                "name": "deliveryBilling",
+                "@onEvents": [
+                  "quillhaven::parcels::api::ShipmentEvents.shipmentDelivered"
+                ],
+                "@runsAs": "quillhaven::ledger::Ledger.api"
+              }
             }
           ]
         }

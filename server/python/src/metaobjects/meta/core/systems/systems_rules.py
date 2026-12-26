@@ -104,13 +104,20 @@ from ..api.api_constants import (
 from .cron import Cron, read_cron
 from .systems_constants import (
     APP_ATTR_EXTRACTS,
+    APP_ATTR_ON_EVENTS,
+    APP_ATTR_ON_FILES,
+    APP_ATTR_ON_MESSAGES,
     APP_ATTR_PROVIDES,
     APP_ATTR_RUNS_AS,
     APP_ATTR_SCHEDULE,
     APP_SUBTYPE_CLIENT,
     APP_SUBTYPE_JOB,
     APP_SUBTYPE_SERVICE,
+    GRANT_ACCESS_CONSUME,
+    GRANT_ACCESS_MANAGE,
     GRANT_ACCESS_OWNER,
+    GRANT_ACCESS_READ,
+    GRANT_ACCESS_READ_WRITE,
     GRANT_ATTR_ACCESS,
     GRANT_ATTR_API,
     GRANT_ATTR_CREDENTIAL,
@@ -119,7 +126,10 @@ from .systems_constants import (
     GRANT_ATTR_RESOURCE,
     GRANT_ATTR_SCHEMA,
     GRANT_SUBTYPE_API,
+    GRANT_SUBTYPE_OBJECT_STORE,
+    GRANT_SUBTYPE_QUEUE,
     GRANT_SUBTYPE_RDB,
+    GRANT_SUBTYPE_STREAM,
     RESOURCE_ATTR_CARRIES,
     ROLE_ATTR_CREDENTIAL,
     ROLE_ATTR_MEMBER_OF,
@@ -151,11 +161,14 @@ WARN_SERVICE_RUNS_AS_OWNER = "WARN_SERVICE_RUNS_AS_OWNER"
 WARN_CREDENTIAL_SHARED = "WARN_CREDENTIAL_SHARED"
 #: A ``grant.api`` omits ``@operations`` on an API that declares more than one operation.
 WARN_GRANT_ALL_OPERATIONS = "WARN_GRANT_ALL_OPERATIONS"
+#: A job declares a trigger (@onMessages, @onEvents or @onFiles) without the grant that lets its role consume or read the target.
+ERR_TRIGGER_NOT_GRANTED = "ERR_TRIGGER_NOT_GRANTED"
 
 SYSTEMS_RULE_APIS = "apis"
 SYSTEMS_RULE_EXTRACTS = "extracts"
 SYSTEMS_RULE_SCHEDULES = "schedules"
 SYSTEMS_RULE_SECURITY = "security"
+SYSTEMS_RULE_TRIGGERS = "triggers"
 
 # ---------------------------------------------------------------------------
 # Reading the model
@@ -805,6 +818,131 @@ def security_findings(root: MetaData) -> list[ModelRuleFinding]:
 
 
 # ---------------------------------------------------------------------------
+# triggers
+# ---------------------------------------------------------------------------
+
+_OBJECT_STORE_READ_ACCESSES = (GRANT_ACCESS_READ, GRANT_ACCESS_READ_WRITE, GRANT_ACCESS_MANAGE)
+
+
+def _resolve_on_events(job: MetaData) -> list[tuple[MetaData, MetaData]]:
+    out: list[tuple[MetaData, MetaData]] = []
+    declarer = _declaring_node_for(job, APP_ATTR_ON_EVENTS)
+    top = top_level_node_of(declarer)
+    root = top.parent
+    if root is None:
+        return out
+    table = _table_for(root)
+    pkg = effective_package_of(top)
+    facet = ReferenceFacet(TYPE_OPERATION)
+    for reference in _ref_list(job, APP_ATTR_ON_EVENTS):
+        found = table.lookup(declarer, reference, facet, pkg)
+        if found.ambiguous is not None or not found.path or len(found.path) < 2:
+            continue
+        api = found.path[-2]
+        ev = found.path[-1]
+        if api.type != TYPE_API or ev.type != TYPE_OPERATION:
+            continue
+        if not any(a is api and e is ev for a, e in out):
+            out.append((api, ev))
+    return out
+
+
+def triggers_findings(root: MetaData) -> list[ModelRuleFinding]:
+    out: list[ModelRuleFinding] = []
+    for job in _own_jobs(root):
+        queues = _resolve_all(job, APP_ATTR_ON_MESSAGES, TYPE_RESOURCE)
+        events = _resolve_on_events(job)
+        stores = _resolve_all(job, APP_ATTR_ON_FILES, TYPE_RESOURCE)
+        if not queues and not events and not stores:
+            continue
+
+        role = _resolve_first(job, APP_ATTR_RUNS_AS, TYPE_ROLE)
+        grants = [] if role is None else _held_grants(role)
+
+        for queue in queues:
+            allowed = any(
+                g.sub_type == GRANT_SUBTYPE_QUEUE
+                and _resolve_first(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) is queue
+                and _string_attr(g, GRANT_ATTR_ACCESS) == GRANT_ACCESS_CONSUME
+                for g in grants
+            )
+            if allowed:
+                continue
+            if role is None:
+                msg = (
+                    f'job "{_address(job)}" triggers on queue "{_address(queue)}" (@{APP_ATTR_ON_MESSAGES}), '
+                    f"and declares no @{APP_ATTR_RUNS_AS} role to consume it. Give the job a @{APP_ATTR_RUNS_AS} "
+                    f'role holding grant.queue @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_CONSUME} on "{_address(queue)}".'
+                )
+            else:
+                msg = (
+                    f'job "{_address(job)}" triggers on queue "{_address(queue)}" (@{APP_ATTR_ON_MESSAGES}), '
+                    f'and its role "{_address(role)}" holds no grant.queue with @{GRANT_ATTR_ACCESS}: '
+                    f"{GRANT_ACCESS_CONSUME} on it. Add grant.queue @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_CONSUME} "
+                    f'on "{_address(queue)}" to role "{_address(role)}".'
+                )
+            out.append(_finding(MODEL_RULE_SEVERITY_ERROR, ERR_TRIGGER_NOT_GRANTED, job, msg))
+
+        for api, ev in events:
+            event_address = f"{api.resolution_key()}.{ev.name}"
+            via_api = any(
+                g.sub_type == GRANT_SUBTYPE_API
+                and _resolve_first(g, GRANT_ATTR_API, TYPE_API) is api
+                and (not (ops := _ref_list(g, GRANT_ATTR_OPERATIONS)) or ev.name in ops)
+                for g in grants
+            )
+            via_carrier = any(
+                g.sub_type in (GRANT_SUBTYPE_STREAM, GRANT_SUBTYPE_QUEUE)
+                and _string_attr(g, GRANT_ATTR_ACCESS) == GRANT_ACCESS_CONSUME
+                and (res := _resolve_first(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE)) is not None
+                and any(a is api for a in _resolve_all(res, RESOURCE_ATTR_CARRIES, TYPE_API))
+                for g in grants
+            )
+            if via_api or via_carrier:
+                continue
+            if role is None:
+                msg = (
+                    f'job "{_address(job)}" triggers on event "{event_address}" (@{APP_ATTR_ON_EVENTS}), '
+                    f"and declares no @{APP_ATTR_RUNS_AS} role to consume it. Give the job a @{APP_ATTR_RUNS_AS} "
+                    f'role holding a grant.api covering "{event_address}" or a consuming grant.stream / '
+                    f'grant.queue on the resource carrying "{api.resolution_key()}".'
+                )
+            else:
+                msg = (
+                    f'job "{_address(job)}" triggers on event "{event_address}" (@{APP_ATTR_ON_EVENTS}), '
+                    f'and its role "{_address(role)}" holds no grant that consumes it. Add a grant.api covering '
+                    f'"{event_address}" (or a grant.stream / grant.queue with @{GRANT_ATTR_ACCESS}: '
+                    f'{GRANT_ACCESS_CONSUME} on its carrying resource) to role "{_address(role)}".'
+                )
+            out.append(_finding(MODEL_RULE_SEVERITY_ERROR, ERR_TRIGGER_NOT_GRANTED, job, msg))
+
+        for store in stores:
+            allowed = any(
+                g.sub_type == GRANT_SUBTYPE_OBJECT_STORE
+                and _resolve_first(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) is store
+                and _string_attr(g, GRANT_ATTR_ACCESS) in _OBJECT_STORE_READ_ACCESSES
+                for g in grants
+            )
+            if allowed:
+                continue
+            if role is None:
+                msg = (
+                    f'job "{_address(job)}" triggers on object store "{_address(store)}" (@{APP_ATTR_ON_FILES}), '
+                    f"and declares no @{APP_ATTR_RUNS_AS} role to read it. Give the job a @{APP_ATTR_RUNS_AS} "
+                    f'role holding grant.objectStore with read access on "{_address(store)}".'
+                )
+            else:
+                msg = (
+                    f'job "{_address(job)}" triggers on object store "{_address(store)}" (@{APP_ATTR_ON_FILES}), '
+                    f'and its role "{_address(role)}" holds no grant.objectStore with read access '
+                    f"({', '.join(_OBJECT_STORE_READ_ACCESSES)}) on it. Add a reading grant.objectStore "
+                    f'on "{_address(store)}" to role "{_address(role)}".'
+                )
+            out.append(_finding(MODEL_RULE_SEVERITY_ERROR, ERR_TRIGGER_NOT_GRANTED, job, msg))
+    return out
+
+
+# ---------------------------------------------------------------------------
 # The rules the systems provider registers, in order
 # ---------------------------------------------------------------------------
 
@@ -848,5 +986,12 @@ SECURITY_RULE = _Rule(
     security_findings,
 )
 
+TRIGGERS_RULE = _Rule(
+    SYSTEMS_RULE_TRIGGERS,
+    "ADR-0070 Amendment 9: a job with @onMessages, @onEvents or @onFiles runs as a role holding the "
+    "grant that lets it consume or read each trigger target.",
+    triggers_findings,
+)
+
 #: The systems provider's rules, in registration order.
-SYSTEMS_RULES = (APIS_RULE, EXTRACTS_RULE, SCHEDULES_RULE, SECURITY_RULE)
+SYSTEMS_RULES = (APIS_RULE, EXTRACTS_RULE, SCHEDULES_RULE, SECURITY_RULE, TRIGGERS_RULE)

@@ -68,13 +68,20 @@ import {
 } from "../api/api-constants.js";
 import {
   APP_ATTR_EXTRACTS,
+  APP_ATTR_ON_EVENTS,
+  APP_ATTR_ON_FILES,
+  APP_ATTR_ON_MESSAGES,
   APP_ATTR_PROVIDES,
   APP_ATTR_RUNS_AS,
   APP_ATTR_SCHEDULE,
   APP_SUBTYPE_CLIENT,
   APP_SUBTYPE_JOB,
   APP_SUBTYPE_SERVICE,
+  GRANT_ACCESS_CONSUME,
+  GRANT_ACCESS_MANAGE,
   GRANT_ACCESS_OWNER,
+  GRANT_ACCESS_READ,
+  GRANT_ACCESS_READ_WRITE,
   GRANT_ATTR_ACCESS,
   GRANT_ATTR_API,
   GRANT_ATTR_CREDENTIAL,
@@ -83,7 +90,10 @@ import {
   GRANT_ATTR_RESOURCE,
   GRANT_ATTR_SCHEMA,
   GRANT_SUBTYPE_API,
+  GRANT_SUBTYPE_OBJECT_STORE,
+  GRANT_SUBTYPE_QUEUE,
   GRANT_SUBTYPE_RDB,
+  GRANT_SUBTYPE_STREAM,
   RESOURCE_ATTR_CARRIES,
   ROLE_ATTR_CREDENTIAL,
   ROLE_ATTR_MEMBER_OF,
@@ -128,11 +138,14 @@ export const WARN_SERVICE_RUNS_AS_OWNER = "WARN_SERVICE_RUNS_AS_OWNER";
 export const WARN_CREDENTIAL_SHARED = "WARN_CREDENTIAL_SHARED";
 /** A `grant.api` omits `@operations` on an API that declares more than one operation. */
 export const WARN_GRANT_ALL_OPERATIONS = "WARN_GRANT_ALL_OPERATIONS";
+/** A job declares a trigger (@onMessages, @onEvents or @onFiles) without the grant that lets its role consume or read the target. */
+export const ERR_TRIGGER_NOT_GRANTED = "ERR_TRIGGER_NOT_GRANTED";
 
 export const SYSTEMS_RULE_APIS = "apis";
 export const SYSTEMS_RULE_EXTRACTS = "extracts";
 export const SYSTEMS_RULE_SCHEDULES = "schedules";
 export const SYSTEMS_RULE_SECURITY = "security";
+export const SYSTEMS_RULE_TRIGGERS = "triggers";
 
 
 // ---------------------------------------------------------------------------
@@ -655,6 +668,99 @@ export function* securityFindings(root: MetaRoot): Iterable<ModelRuleFinding> {
 }
 
 // ---------------------------------------------------------------------------
+// triggers
+// ---------------------------------------------------------------------------
+
+const OBJECT_STORE_READ_ACCESSES: readonly string[] = [GRANT_ACCESS_READ, GRANT_ACCESS_READ_WRITE, GRANT_ACCESS_MANAGE];
+
+/** Every `(api, event)` pair named by `job`'s `@onEvents`, in order, each once. */
+function resolveOnEvents(job: MetaData): { readonly api: MetaData; readonly event: MetaData }[] {
+  const out: { readonly api: MetaData; readonly event: MetaData }[] = [];
+  for (const ref of refList(job, APP_ATTR_ON_EVENTS)) {
+    const found = lookupReference(job, APP_ATTR_ON_EVENTS, ref, { targetType: TYPE_OPERATION });
+    if (found.ambiguous !== undefined || found.path === undefined || found.path.length < 2) continue;
+    const api = found.path[found.path.length - 2]!;
+    const event = found.path[found.path.length - 1]!;
+    if (api.type !== TYPE_API || event.type !== TYPE_OPERATION) continue;
+    if (!out.some((e) => e.api === api && e.event === event)) out.push({ api, event });
+  }
+  return out;
+}
+
+export function* triggersFindings(root: MetaRoot): Iterable<ModelRuleFinding> {
+  for (const job of ownJobs(root)) {
+    const queues = resolveAll(job, APP_ATTR_ON_MESSAGES, TYPE_RESOURCE);
+    const events = resolveOnEvents(job);
+    const stores = resolveAll(job, APP_ATTR_ON_FILES, TYPE_RESOURCE);
+    if (queues.length === 0 && events.length === 0 && stores.length === 0) continue;
+
+    const role = resolveFirst(job, APP_ATTR_RUNS_AS, TYPE_ROLE);
+    const grants = role === undefined ? [] : heldGrants(role);
+
+    for (const queue of queues) {
+      const allowed = grants.some(
+        (g) =>
+          g.subType === GRANT_SUBTYPE_QUEUE &&
+          resolveFirst(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) === queue &&
+          stringAttr(g, GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME,
+      );
+      if (allowed) continue;
+      yield finding(
+        "error",
+        ERR_TRIGGER_NOT_GRANTED,
+        job,
+        role === undefined
+          ? `job "${address(job)}" triggers on queue "${address(queue)}" (@${APP_ATTR_ON_MESSAGES}), and declares no @${APP_ATTR_RUNS_AS} role to consume it. Give the job a @${APP_ATTR_RUNS_AS} role holding grant.queue @${GRANT_ATTR_ACCESS}: ${GRANT_ACCESS_CONSUME} on "${address(queue)}".`
+          : `job "${address(job)}" triggers on queue "${address(queue)}" (@${APP_ATTR_ON_MESSAGES}), and its role "${address(role)}" holds no grant.queue with @${GRANT_ATTR_ACCESS}: ${GRANT_ACCESS_CONSUME} on it. Add grant.queue @${GRANT_ATTR_ACCESS}: ${GRANT_ACCESS_CONSUME} on "${address(queue)}" to role "${address(role)}".`,
+      );
+    }
+
+    for (const { api, event } of events) {
+      const eventAddress = `${api.resolutionKey()}.${event.name}`;
+      const viaApi = grants.some((g) => {
+        if (g.subType !== GRANT_SUBTYPE_API) return false;
+        if (resolveFirst(g, GRANT_ATTR_API, TYPE_API) !== api) return false;
+        const ops = refList(g, GRANT_ATTR_OPERATIONS);
+        return ops.length === 0 || ops.includes(event.name);
+      });
+      const viaCarrier = grants.some((g) => {
+        if (g.subType !== GRANT_SUBTYPE_STREAM && g.subType !== GRANT_SUBTYPE_QUEUE) return false;
+        if (stringAttr(g, GRANT_ATTR_ACCESS) !== GRANT_ACCESS_CONSUME) return false;
+        const res = resolveFirst(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE);
+        return res !== undefined && resolveAll(res, RESOURCE_ATTR_CARRIES, TYPE_API).includes(api);
+      });
+      if (viaApi || viaCarrier) continue;
+      yield finding(
+        "error",
+        ERR_TRIGGER_NOT_GRANTED,
+        job,
+        role === undefined
+          ? `job "${address(job)}" triggers on event "${eventAddress}" (@${APP_ATTR_ON_EVENTS}), and declares no @${APP_ATTR_RUNS_AS} role to consume it. Give the job a @${APP_ATTR_RUNS_AS} role holding a grant.api covering "${eventAddress}" or a consuming grant.stream / grant.queue on the resource carrying "${api.resolutionKey()}".`
+          : `job "${address(job)}" triggers on event "${eventAddress}" (@${APP_ATTR_ON_EVENTS}), and its role "${address(role)}" holds no grant that consumes it. Add a grant.api covering "${eventAddress}" (or a grant.stream / grant.queue with @${GRANT_ATTR_ACCESS}: ${GRANT_ACCESS_CONSUME} on its carrying resource) to role "${address(role)}".`,
+      );
+    }
+
+    for (const store of stores) {
+      const allowed = grants.some((g) => {
+        if (g.subType !== GRANT_SUBTYPE_OBJECT_STORE) return false;
+        if (resolveFirst(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) !== store) return false;
+        const access = stringAttr(g, GRANT_ATTR_ACCESS);
+        return access !== undefined && OBJECT_STORE_READ_ACCESSES.includes(access);
+      });
+      if (allowed) continue;
+      yield finding(
+        "error",
+        ERR_TRIGGER_NOT_GRANTED,
+        job,
+        role === undefined
+          ? `job "${address(job)}" triggers on object store "${address(store)}" (@${APP_ATTR_ON_FILES}), and declares no @${APP_ATTR_RUNS_AS} role to read it. Give the job a @${APP_ATTR_RUNS_AS} role holding grant.objectStore with read access on "${address(store)}".`
+          : `job "${address(job)}" triggers on object store "${address(store)}" (@${APP_ATTR_ON_FILES}), and its role "${address(role)}" holds no grant.objectStore with read access (${OBJECT_STORE_READ_ACCESSES.join(", ")}) on it. Add a reading grant.objectStore on "${address(store)}" to role "${address(role)}".`,
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // The rules the systems provider registers, in order
 // ---------------------------------------------------------------------------
 
@@ -683,4 +789,11 @@ export const securityRule: ModelRule = {
   description:
     "ADR-0070: a client app holds no backing-store grant, a running service does not own a database schema, a declared credential is not shared by two roles, and a grant.api over a multi-operation API names its operations.",
   check: (root) => [...securityFindings(root)],
+};
+
+export const triggersRule: ModelRule = {
+  id: SYSTEMS_RULE_TRIGGERS,
+  description:
+    "ADR-0070 Amendment 9: a job with @onMessages, @onEvents or @onFiles runs as a role holding the grant that lets it consume or read each trigger target.",
+  check: (root) => [...triggersFindings(root)],
 };
