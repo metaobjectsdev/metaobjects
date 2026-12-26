@@ -443,7 +443,6 @@ public static class EfCoreFilterDispatch
             if (providerName.Contains("MySql", StringComparison.OrdinalIgnoreCase)
                 || providerName.Contains("MariaDb", StringComparison.OrdinalIgnoreCase)
                 || providerName.Contains("Pomelo", StringComparison.OrdinalIgnoreCase)) return "utf8mb4_bin";
-            if (providerName.Contains("SqlServer", StringComparison.OrdinalIgnoreCase)) return "Latin1_General_100_BIN2";
         }
         return sqliteHint ? "BINARY" : null;
     }

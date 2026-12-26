@@ -20,7 +20,7 @@ import java.util.function.Function;
 public record ListQuerySql(String where, List<Object> parameters, String orderBy) {
 
     /** Database dialect for collation-independent text sorting and NULL ordering. */
-    public enum Dialect { POSTGRES, SQLITE, MYSQL, SQLSERVER }
+    public enum Dialect { POSTGRES, SQLITE, MYSQL }
 
     /**
      * Render {@code query} for Postgres. {@code columns} maps each field to its column; {@code stored} converts
@@ -41,11 +41,11 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
         Dialect d = dialect != null ? dialect : Dialect.POSTGRES;
         List<Object> params = new ArrayList<>();
         List<String> conditions = new ArrayList<>();
-        if (query.filter() != null) conditions.add(condition(query.filter(), columns, stored, params));
+        if (query.filter() != null) conditions.add(condition(query.filter(), columns, stored, d, params));
         if (query.search() != null) {
             List<String> matches = new ArrayList<>();
             for (String field : query.search().fields()) {
-                String col = column(columns, field);
+                String col = column(columns, field, d);
                 if (d == Dialect.POSTGRES) {
                     matches.add(col + " ILIKE ?");
                 } else {
@@ -60,11 +60,11 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
         }
         List<String> order = new ArrayList<>();
         for (ListQuery.Sort key : query.sort()) {
-            String col = column(columns, key.field());
+            String col = column(columns, key.field(), d);
             String expr = sortExpr(col, key.textCase(), d);
             boolean desc = ListQuery.DESC.equals(key.order());
             // Nulls sort as larger than any value.
-            if (d == Dialect.MYSQL || d == Dialect.SQLSERVER) {
+            if (d == Dialect.MYSQL) {
                 String nullRank = desc
                     ? "CASE WHEN " + col + " IS NULL THEN 0 ELSE 1 END ASC"
                     : "CASE WHEN " + col + " IS NULL THEN 1 ELSE 0 END ASC";
@@ -85,7 +85,6 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
             case POSTGRES -> base + " COLLATE \"C\"";
             case SQLITE -> base + " COLLATE BINARY";
             case MYSQL -> base + " COLLATE utf8mb4_bin";
-            case SQLSERVER -> base + " COLLATE Latin1_General_100_BIN2";
         };
     }
 
@@ -96,7 +95,6 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
             case POSTGRES -> ci ? "LOWER(CAST(? AS TEXT)) COLLATE \"C\"" : "CAST(? AS TEXT) COLLATE \"C\"";
             case SQLITE -> ci ? "LOWER(?) COLLATE BINARY" : "? COLLATE BINARY";
             case MYSQL -> ci ? "LOWER(?) COLLATE utf8mb4_bin" : "? COLLATE utf8mb4_bin";
-            case SQLSERVER -> ci ? "LOWER(?) COLLATE Latin1_General_100_BIN2" : "? COLLATE Latin1_General_100_BIN2";
         };
     }
 
@@ -118,7 +116,7 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
             for (int j = 0; j < i; j++) {
                 ListQuery.Sort pKey = sort.get(j);
                 String pField = pKey.field();
-                String pCol = column(columns, pField);
+                String pCol = column(columns, pField, dialect);
                 Object pVal = values.get(j);
                 if (pVal == null) {
                     parts.add(pCol + " IS NULL");
@@ -130,7 +128,7 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
                 }
             }
 
-            String col = column(columns, key.field());
+            String col = column(columns, key.field(), dialect);
             if (desc && val == null) {
                 parts.add(col + " IS NOT NULL");
             } else {
@@ -157,7 +155,7 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
             ListQuery.Sort first = sort.get(0);
             boolean firstDesc = ListQuery.DESC.equals(first.order());
             Object firstVal = values.get(0);
-            String firstCol = column(columns, first.field());
+            String firstCol = column(columns, first.field(), dialect);
             if (firstVal == null) {
                 if (!firstDesc) {
                     return "(" + firstCol + " IS NULL AND " + body + ")";
@@ -203,11 +201,11 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
     }
 
     private static String condition(ListQuery.Node node, Map<String, String> columns,
-                                    Map<String, Function<Object, Object>> stored, List<Object> params) {
-        if (node instanceof ListQuery.And and) return group(and.nodes(), " AND ", columns, stored, params);
-        if (node instanceof ListQuery.Or or) return group(or.nodes(), " OR ", columns, stored, params);
+                                    Map<String, Function<Object, Object>> stored, Dialect dialect, List<Object> params) {
+        if (node instanceof ListQuery.And and) return group(and.nodes(), " AND ", columns, stored, dialect, params);
+        if (node instanceof ListQuery.Or or) return group(or.nodes(), " OR ", columns, stored, dialect, params);
         ListQuery.Leaf leaf = (ListQuery.Leaf) node;
-        String column = column(columns, leaf.field());
+        String column = column(columns, leaf.field(), dialect);
         Function<Object, Object> convert = stored.getOrDefault(leaf.field(), Function.identity());
         switch (leaf.op()) {
             case ListQuery.IS_NULL:
@@ -237,9 +235,9 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
     }
 
     private static String group(List<ListQuery.Node> nodes, String joiner, Map<String, String> columns,
-                                Map<String, Function<Object, Object>> stored, List<Object> params) {
+                                Map<String, Function<Object, Object>> stored, Dialect dialect, List<Object> params) {
         List<String> parts = new ArrayList<>(nodes.size());
-        for (ListQuery.Node child : nodes) parts.add(condition(child, columns, stored, params));
+        for (ListQuery.Node child : nodes) parts.add(condition(child, columns, stored, dialect, params));
         return "(" + String.join(joiner, parts) + ")";
     }
 
@@ -255,9 +253,12 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
         };
     }
 
-    private static String column(Map<String, String> columns, String field) {
+    private static String column(Map<String, String> columns, String field, Dialect dialect) {
         String column = columns.get(field);
         if (column == null) throw new IllegalArgumentException("no column is mapped for field " + field);
+        if (dialect == Dialect.MYSQL) {
+            return "`" + column.replace("`", "``") + "`";
+        }
         return "\"" + column.replace("\"", "\"\"") + "\"";
     }
 }

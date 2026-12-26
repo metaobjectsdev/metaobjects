@@ -368,8 +368,8 @@ To pin letter-case ordering independently of the database's collation, set
   omit it.
 - **Server routes** in every language accept only a mode that a
   `layout.dataGrid` on that entity declares (anything else answers
-  `400 invalid_sort`), apply it identically on PostgreSQL, SQLite, MySQL, and
-  SQL Server, and use the same expression for keyset cursor paging.
+  `400 invalid_sort`), apply it identically on PostgreSQL, SQLite, and MySQL,
+  and use the same expression for keyset cursor paging.
 - **Indexes.** `meta verify` checks that sortable text columns under
   `@textSortCase` have a matching index — an expression index on
   `lower(<col>) COLLATE "C"` (PostgreSQL) / `lower(<col>)` (SQLite) for

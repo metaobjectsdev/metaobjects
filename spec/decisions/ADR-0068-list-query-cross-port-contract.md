@@ -112,12 +112,11 @@ A sort key takes an optional third colon-separated segment carrying the text cas
 2. **Collation-independent ordering.** Both modes produce the same order across every language and
    every database regardless of the database or column collation:
    - `insensitive`: lowercased text in code-point / binary order (`LOWER(col) COLLATE "C"` on
-     PostgreSQL, `LOWER(col) COLLATE BINARY` on SQLite, `LOWER(col) COLLATE utf8mb4_bin` on MySQL,
-     `LOWER(col) COLLATE Latin1_General_100_BIN2` on SQL Server) — `apple, Apricot, banana, Banana`
-     (ties settle on the next sort key and finally on the primary identity ascending).
+     PostgreSQL, `LOWER(col) COLLATE BINARY` on SQLite, `LOWER(col) COLLATE utf8mb4_bin` on MySQL)
+     — `apple, Apricot, banana, Banana` (ties settle on the next sort key and finally on the primary
+     identity ascending).
    - `sensitive`: code-point / binary order (`col COLLATE "C"` on PostgreSQL, `col COLLATE BINARY`
-     on SQLite, `col COLLATE utf8mb4_bin` on MySQL, `col COLLATE Latin1_General_100_BIN2` on SQL
-     Server) — `Apricot, Banana, apple, banana`.
+     on SQLite, `col COLLATE utf8mb4_bin` on MySQL) — `Apricot, Banana, apple, banana`.
 3. **Multi-key sort and keyset paging.** Each key in a multi-key sort carries its own mode
    independently (`sort=aisle:asc:insensitive,name:desc:sensitive`). Keyset pagination
    (`withNext=1`, `after=<marker>`) compares using the same sort expression as `ORDER BY`, keeps
@@ -128,4 +127,5 @@ A sort key takes an optional third colon-separated segment carrying the text cas
    `fixtures/api-contract-conformance/text-sort-case/` (plus
    `list-query/scenarios/sort-text-case-undeclared-refused.yaml`) pins the end-to-end ordering,
    multi-key sort, keyset paging and refusals across all six ports on real PostgreSQL (with a
-   non-C collation) and SQLite.
+   non-C collation) and SQLite, and on MySQL 8.4 in the five ports that emit MySQL list routes
+   (TypeScript, C#, Java, Kotlin, Python).

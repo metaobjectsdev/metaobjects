@@ -22,7 +22,9 @@ import { buildExpectedSchema, diff, emit, introspectPostgres } from "@metaobject
 import { API_CONTRACT_TEXT_SORT_CASE_DIR, API_CONTRACT_TEXT_SORT_CASE_SCENARIOS_DIR } from "../src/paths.ts";
 import { loadScenarios, runScenario } from "../src/api-contract-scenario.ts";
 import { startPostgres } from "../src/postgres-container.ts";
+import { startMysql, type MysqlContainerHandle } from "../src/mysql-container.ts";
 import { executeSql } from "../src/postgres-sql.ts";
+import mysql from "mysql2/promise";
 import { loadMetadataFile } from "../src/load-metadata.ts";
 import { serveApi } from "../src/api-lane.ts";
 
@@ -265,3 +267,109 @@ export const db = drizzle(sqlite);
     }
   });
 }
+
+describe("api contract text-sort-case — MySQL 8.4 (utf8mb4_0900_ai_ci)", () => {
+  let mysqlContainer: MysqlContainerHandle | null = null;
+  let admin: mysql.Connection | null = null;
+  let tmp = "";
+  let pool: mysql.Pool | null = null;
+  let served: Awaited<ReturnType<typeof serveApi>> | null = null;
+
+  beforeAll(async () => {
+    mysqlContainer = await startMysql();
+    const genTmpRoot = join(here, "..", ".gen-tmp");
+    mkdirSync(genTmpRoot, { recursive: true });
+    tmp = mkdtempSync(join(genTmpRoot, "api-contract-text-sort-mysql-"));
+
+    const root = await loadMetadataFile(META_PATH);
+    await runGen({
+      config: defineConfig({
+        outDir: tmp,
+        extStyle: "none",
+        dbImport: "./db",
+        dialect: "mysql",
+        apiPrefix: "/api",
+        generators: [entityFile(), routesFile()],
+      }),
+      metadata: root,
+    });
+
+    writeFileSync(
+      join(tmp, "db.ts"),
+      `import mysql from "mysql2/promise";
+import { drizzle } from "drizzle-orm/mysql2";
+export const pool = mysql.createPool(${JSON.stringify(mysqlContainer.url)});
+export const db = drizzle(pool);
+`,
+      "utf8",
+    );
+
+    admin = await mysql.createConnection(mysqlContainer.url);
+    await admin.query("DROP TABLE IF EXISTS `items`");
+    await admin.query("DROP TABLE IF EXISTS `labels`");
+    await admin.query(`
+      CREATE TABLE \`items\` (
+        \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+        \`name\` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+        \`aisle\` VARCHAR(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+        \`rank\` INT NOT NULL,
+        \`note\` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL,
+        \`memo\` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL,
+        \`grade\` VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+        \`tier\` INT NOT NULL
+      )
+    `);
+    await admin.query(`
+      CREATE TABLE \`labels\` (
+        \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+        \`name\` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL
+      )
+    `);
+
+    const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: mysql.Pool; db: unknown };
+    pool = dbMod.pool;
+    served = await serveApi("routes", tmp, dbMod.db, async (fastify) => {
+      const itemMod = (await import(pathToFileURL(join(tmp, "Item.routes.ts")).href)) as Record<string, (f: FastifyInstance) => Promise<void>>;
+      const labelMod = (await import(pathToFileURL(join(tmp, "Label.routes.ts")).href)) as Record<string, (f: FastifyInstance) => Promise<void>>;
+      await fastify.register(itemMod["itemRoutes"]!);
+      await fastify.register(labelMod["labelRoutes"]!);
+    });
+  }, 240_000);
+
+  afterAll(async () => {
+    if (served) await served.close();
+    if (pool) await pool.end();
+    if (admin) await admin.end();
+    if (mysqlContainer) await mysqlContainer.stop();
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
+  }, 60_000);
+
+  async function reseed(): Promise<void> {
+    await admin!.query("TRUNCATE TABLE `items`");
+    await admin!.query("TRUNCATE TABLE `labels`");
+    for (const r of SEED.items) {
+      await admin!.execute(
+        "INSERT INTO `items` (`id`,`name`,`aisle`,`rank`,`note`,`grade`,`tier`) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [r.id, r.name, r.aisle, r.rank, r.note, r.grade, TIER[r.tier]],
+      );
+    }
+    for (const r of SEED.labels) {
+      await admin!.execute("INSERT INTO `labels` (`id`,`name`) VALUES (?, ?)", [r.id, r.name]);
+    }
+  }
+
+  test("MySQL table genuinely defaults to case-insensitive collation (bare ORDER BY gives apple, Apricot, banana, Banana)", async () => {
+    await reseed();
+    const [rows] = await admin!.query<Array<mysql.RowDataPacket & { name: string }>>(
+      "SELECT `name` FROM `items` ORDER BY `name` ASC, `id` ASC",
+    );
+    expect(rows.map((r) => r.name)).toEqual(["apple", "Apricot", "banana", "Banana"]);
+  });
+
+  for (const scenario of SCENARIOS) {
+    test(scenario.name, async () => {
+      await reseed();
+      await runScenario(scenario, served!.baseUrl);
+    }, { timeout: 60_000 });
+  }
+});

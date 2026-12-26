@@ -7,6 +7,7 @@ import com.metaobjects.generator.kotlin.KotlinExposedTableGenerator
 import com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator
 import com.metaobjects.generator.kotlin.KotlinNamesGenerator
 import com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator
+import com.metaobjects.integration.kotlin.MySqlContainer
 import com.metaobjects.integration.kotlin.PostgresContainer
 import com.metaobjects.integration.kotlin.api.ApiContractAssertions
 import com.metaobjects.integration.kotlin.api.ApiContractScenarioLoader
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
+import kotlin.test.assertEquals
 import kotlin.test.fail
 
 /**
@@ -33,9 +35,37 @@ internal class TextSortCaseApiContractConformanceTest {
 
     @Test
     fun `postgres non-C collation`() {
-        Database.connect(PG.jdbcUrl, user = PG.username, password = PG.password)
-        seedPostgres()
-        runAllScenarios("postgres(en-x-icu)")
+        PostgresContainer().use { pg ->
+            DriverManager.getConnection(pg.jdbcUrl, pg.username, pg.password).use { c ->
+                c.createStatement().use { st ->
+                    for (stmt in PG_DDL.split(';')) if (stmt.isNotBlank()) st.execute(stmt)
+                }
+                insertSeed(c, mysql = false)
+            }
+            Database.connect(pg.jdbcUrl, user = pg.username, password = pg.password)
+            runAllScenarios("postgres(en-x-icu)")
+        }
+    }
+
+    @Test
+    fun `mysql utf8mb4_0900_ai_ci collation`() {
+        MySqlContainer().use { mysql ->
+            DriverManager.getConnection(mysql.jdbcUrl, mysql.username, mysql.password).use { c ->
+                c.createStatement().use { st ->
+                    for (stmt in MYSQL_DDL.split(';')) if (stmt.isNotBlank()) st.execute(stmt)
+                }
+                insertSeed(c, mysql = true)
+                c.createStatement().use { st ->
+                    st.executeQuery("SELECT `name` FROM `items` ORDER BY `name` ASC, `id` ASC").use { rs ->
+                        val bare = ArrayList<String>()
+                        while (rs.next()) bare.add(rs.getString(1))
+                        assertEquals(listOf("apple", "Apricot", "banana", "Banana"), bare)
+                    }
+                }
+            }
+            Database.connect(mysql.jdbcUrl, user = mysql.username, password = mysql.password)
+            runAllScenarios("mysql(utf8mb4_0900_ai_ci)")
+        }
     }
 
     @Test
@@ -65,7 +95,7 @@ internal class TextSortCaseApiContractConformanceTest {
                 c.createStatement().use { st ->
                     for (stmt in ddl.split(';')) if (stmt.isNotBlank()) st.execute(stmt)
                 }
-                insertSeed(c)
+                insertSeed(c, mysql = false)
             }
             Database.connect(url, driver = "org.sqlite.JDBC")
             runAllScenarios("sqlite($label)")
@@ -104,8 +134,26 @@ internal class TextSortCaseApiContractConformanceTest {
     companion object {
         private val MAPPER: ObjectMapper = ObjectMapper().registerKotlinModule()
         private val TIER_MAP = mapOf("low" to 1, "high" to 2)
-        private lateinit var PG: PostgresContainer
         private lateinit var HOST: TomcatHost
+
+        private val MYSQL_DDL = """
+            DROP TABLE IF EXISTS `items`;
+            DROP TABLE IF EXISTS `labels`;
+            CREATE TABLE `items` (
+              `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+              `name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+              `aisle` VARCHAR(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+              `rank` INT NOT NULL,
+              `note` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL,
+              `memo` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL,
+              `grade` VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+              `tier` INT NOT NULL
+            );
+            CREATE TABLE `labels` (
+              `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+              `name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL
+            );
+        """.trimIndent()
 
         private val PG_DDL = """
             DROP TABLE IF EXISTS "items";
@@ -154,7 +202,6 @@ internal class TextSortCaseApiContractConformanceTest {
             } finally {
                 genDir.toFile().deleteRecursively()
             }
-            PG = PostgresContainer()
             HOST = TomcatHost.start(
                 MAPPER,
                 instantiate(classes, "acme.produce.ItemController"),
@@ -166,24 +213,17 @@ internal class TextSortCaseApiContractConformanceTest {
         @JvmStatic
         fun tearDown() {
             if (::HOST.isInitialized) HOST.close()
-            if (::PG.isInitialized) PG.close()
-        }
-
-        private fun seedPostgres() {
-            DriverManager.getConnection(PG.jdbcUrl, PG.username, PG.password).use { c ->
-                c.createStatement().use { st ->
-                    for (stmt in PG_DDL.split(';')) if (stmt.isNotBlank()) st.execute(stmt)
-                }
-                insertSeed(c)
-            }
         }
 
         @Suppress("UNCHECKED_CAST")
-        private fun insertSeed(c: java.sql.Connection) {
+        private fun insertSeed(c: java.sql.Connection, mysql: Boolean = false) {
             val seed = MAPPER.readValue(corpusDir().resolve("seed.json").toFile(), Map::class.java) as Map<String, Any?>
-            c.prepareStatement(
-                """INSERT INTO "items" ("id", "name", "aisle", "rank", "note", "grade", "tier") VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            ).use { st ->
+            val itemSql = if (mysql) {
+                "INSERT INTO `items` (`id`, `name`, `aisle`, `rank`, `note`, `grade`, `tier`) VALUES (?, ?, ?, ?, ?, ?, ?)"
+            } else {
+                """INSERT INTO "items" ("id", "name", "aisle", "rank", "note", "grade", "tier") VALUES (?, ?, ?, ?, ?, ?, ?)"""
+            }
+            c.prepareStatement(itemSql).use { st ->
                 for (row in seed["items"] as List<Map<String, Any?>>) {
                     st.setObject(1, row["id"])
                     st.setObject(2, row["name"])
@@ -196,9 +236,12 @@ internal class TextSortCaseApiContractConformanceTest {
                 }
                 st.executeBatch()
             }
-            c.prepareStatement(
-                """INSERT INTO "labels" ("id", "name") VALUES (?, ?)""",
-            ).use { st ->
+            val labelSql = if (mysql) {
+                "INSERT INTO `labels` (`id`, `name`) VALUES (?, ?)"
+            } else {
+                """INSERT INTO "labels" ("id", "name") VALUES (?, ?)"""
+            }
+            c.prepareStatement(labelSql).use { st ->
                 for (row in seed["labels"] as List<Map<String, Any?>>) {
                     st.setObject(1, row["id"])
                     st.setObject(2, row["name"])

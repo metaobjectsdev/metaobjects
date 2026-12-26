@@ -22,6 +22,7 @@ from metaobjects.codegen.runtime.list_query_sql import render_list_sql
 
 from . import api_contract_assertions
 from .list_query_app import fixture_dir, generated_router
+from .mysql_container import MySqlContainer, connect as connect_mysql, reset_database as reset_mysql
 from .postgres_container import PostgresContainer
 
 _CORPUS = fixture_dir("api-contract-conformance", "text-sort-case")
@@ -58,7 +59,9 @@ class _SqlRepo:
         self._dialect = dialect
         self._decode_tier = decode_tier
         self._ph = "?" if dialect == "sqlite" else "%s"
-        self._select = "SELECT " + ", ".join(f'"{n}"' for n in names) + f' FROM "{table}"'
+        q = (lambda s: f"`{s}`") if dialect == "mysql" else (lambda s: f'"{s}"')
+        self._q = q
+        self._select = "SELECT " + ", ".join(q(n) for n in names) + f" FROM {q(table)}"
 
     def list_query(self, query: ListQuery) -> list[dict[str, Any]]:
         sql = render_list_sql(
@@ -82,7 +85,7 @@ class _SqlRepo:
     def count_query(self, query: ListQuery) -> int:
         sql = render_list_sql(query, self._columns, include_after=False, dialect=self._dialect)
         cur = self._conn.cursor()
-        cur.execute(f'SELECT COUNT(*) FROM "{self._table}"{sql.where}', sql.params)
+        cur.execute(f"SELECT COUNT(*) FROM {self._q(self._table)}{sql.where}", sql.params)
         return int(cur.fetchone()[0])
 
     def list(self, *args: Any) -> list[Any]:
@@ -123,22 +126,30 @@ def _run_scenario(client: TestClient, scenario: dict[str, Any]) -> None:
 
 def _seed_conn(conn: Any, dialect: str) -> None:
     ph = "?" if dialect == "sqlite" else "%s"
+    q = (lambda s: f"`{s}`") if dialect == "mysql" else (lambda s: f'"{s}"')
     cur = conn.cursor()
     if dialect == "sqlite":
         cur.execute('DELETE FROM "items"')
         cur.execute('DELETE FROM "labels"')
+    elif dialect == "mysql":
+        cur.execute("TRUNCATE TABLE `items`")
+        cur.execute("TRUNCATE TABLE `labels`")
     else:
         cur.execute('TRUNCATE TABLE "items", "labels" RESTART IDENTITY')
     item_marks = ", ".join([ph] * len(_ITEM_NAMES))
+    item_cols = ", ".join(q(n) for n in _ITEM_NAMES)
     for row in _SEED["items"]:
         enriched = {"memo": None, **row, "tier": _TIER[row["tier"]]}
         cur.execute(
-            f'INSERT INTO "items" VALUES ({item_marks})',
+            f"INSERT INTO {q('items')} ({item_cols}) VALUES ({item_marks})",
             [enriched[n] for n in _ITEM_NAMES],
         )
     label_marks = ", ".join([ph] * len(_LABEL_NAMES))
+    label_cols = ", ".join(q(n) for n in _LABEL_NAMES)
     for row in _SEED["labels"]:
-        cur.execute(f'INSERT INTO "labels" VALUES ({label_marks})', [row[n] for n in _LABEL_NAMES])
+        cur.execute(f"INSERT INTO {q('labels')} ({label_cols}) VALUES ({label_marks})", [row[n] for n in _LABEL_NAMES])
+    if dialect == "mysql":
+        conn.commit()
 
 
 @pytest.fixture(scope="module")
@@ -230,3 +241,51 @@ def test_text_sort_case_sqlite(collation: str, scenario: dict[str, Any]) -> None
         _run_scenario(client, scenario)
     finally:
         conn.close()
+
+
+def test_text_sort_case_mysql() -> None:
+    """All text-sort-case scenarios on real MySQL 8.4 (utf8mb4_0900_ai_ci default collation),
+    using a single tmpfs-backed container torn down immediately when this test ends."""
+    item_router = generated_router(_CORPUS / "meta.json", "Item", sort="declared")
+    label_router = generated_router(_CORPUS / "meta.json", "Label", sort="declared")
+    with MySqlContainer() as container:
+        info = container.info()
+        reset_mysql(info)
+        conn = connect_mysql(info)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "CREATE TABLE `items` ("
+                    "`id` BIGINT AUTO_INCREMENT PRIMARY KEY, "
+                    "`name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL, "
+                    "`aisle` VARCHAR(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL, "
+                    "`rank` INT NOT NULL, "
+                    "`note` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL, "
+                    "`memo` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL, "
+                    "`grade` VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL, "
+                    "`tier` INT NOT NULL)"
+                )
+                cur.execute(
+                    "CREATE TABLE `labels` ("
+                    "`id` BIGINT AUTO_INCREMENT PRIMARY KEY, "
+                    "`name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL)"
+                )
+            conn.commit()
+            _seed_conn(conn, "mysql")
+            with conn.cursor() as cur:
+                cur.execute("SELECT `name` FROM `items` ORDER BY `name` ASC, `id` ASC")
+                assert [row[0] for row in cur.fetchall()] == ["apple", "Apricot", "banana", "Banana"]
+
+            item_repo = _SqlRepo(conn, "items", _ITEM_NAMES, _ITEM_COLS, _ITEM_NON_NULL, "mysql", decode_tier=True)
+            label_repo = _SqlRepo(conn, "labels", _LABEL_NAMES, _LABEL_COLS, _LABEL_NON_NULL, "mysql")
+            app = FastAPI()
+            app.include_router(item_router.router)
+            app.include_router(label_router.router)
+            app.dependency_overrides[item_router.get_repository] = lambda: item_repo
+            app.dependency_overrides[label_router.get_repository] = lambda: label_repo
+            client = TestClient(app, raise_server_exceptions=False)
+            for scenario in _SCENARIOS:
+                _seed_conn(conn, "mysql")
+                _run_scenario(client, scenario)
+        finally:
+            conn.close()

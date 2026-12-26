@@ -26,4 +26,7 @@ PostgreSQL runners create the text columns with a non-C collation (`COLLATE "en-
 `en_US.utf8`), where the database's default sort order is dictionary order (`apple, Apricot,
 banana, Banana`), proving that `:sensitive` overrides it to code-point order (`Apricot, Banana,
 apple, banana`). SQLite runners prove that `:insensitive` overrides SQLite's default `BINARY`
-collation (and `:sensitive` overrides `COLLATE NOCASE`).
+collation (and `:sensitive` overrides `COLLATE NOCASE`). MySQL 8.4 runners (in TypeScript, C#,
+Java, Kotlin, and Python — the five ports that emit MySQL list routes) create columns with
+`utf8mb4_0900_ai_ci` (case-insensitive default) and prove `:sensitive` and `:insensitive` with
+`COLLATE utf8mb4_bin` produce the same order and keyset cursor paging (including nulls).

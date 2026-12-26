@@ -15,6 +15,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using MySqlConnector;
 using Npgsql;
 using MetaObjects.Codegen;
 using MetaObjects.Codegen.Generators;
@@ -35,7 +36,7 @@ public sealed class ApiContractTextSortCaseConformanceTest
 
     private static readonly Lazy<(Assembly Assembly, IReadOnlyList<string> EntityNames)> Compiled = new(CompileServer);
 
-    private static IReadOnlyList<ApiScenario> LoadAllScenarios() =>
+    internal static IReadOnlyList<ApiScenario> LoadAllScenarios() =>
         Directory.EnumerateFiles(ScenariosDir, "*.yaml", SearchOption.TopDirectoryOnly)
             .OrderBy(p => p, StringComparer.Ordinal)
             .Select(ApiContractScenarioLoader.LoadScenario)
@@ -139,7 +140,7 @@ public sealed class ApiContractTextSortCaseConformanceTest
         }
     }
 
-    private static async Task<WebApplication> StartAppAsync(Action<DbContextOptionsBuilder> configureDb)
+    internal static async Task<WebApplication> StartAppAsync(Action<DbContextOptionsBuilder> configureDb)
     {
         var (assembly, entityNames) = Compiled.Value;
         var dbContextType = assembly.GetType($"{GeneratedNamespace}.AppDbContext")!;
@@ -300,7 +301,7 @@ public sealed class ApiContractTextSortCaseConformanceTest
         return (Assembly.Load(ms.ToArray()), entityNames);
     }
 
-    private static async Task RunScenarioAsync(ApiScenario scenario, string baseUrl)
+    internal static async Task RunScenarioAsync(ApiScenario scenario, string baseUrl)
     {
         using var client = new HttpClient { BaseAddress = new Uri(baseUrl) };
         var captured = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -322,6 +323,41 @@ public sealed class ApiContractTextSortCaseConformanceTest
         }
     }
 
+    internal static async Task SeedMySqlAsync(string cs)
+    {
+        var seed = JsonNode.Parse(File.ReadAllText(SeedPath))!.AsObject();
+        await using var conn = new MySqlConnection(cs);
+        await conn.OpenAsync();
+        await using (var trunc = conn.CreateCommand())
+        {
+            trunc.CommandText = "TRUNCATE TABLE `items`; TRUNCATE TABLE `labels`;";
+            await trunc.ExecuteNonQueryAsync();
+        }
+        foreach (var row in seed["items"]!.AsArray())
+        {
+            var o = row!.AsObject();
+            await using var ins = conn.CreateCommand();
+            ins.CommandText = "INSERT INTO `items` (`id`,`name`,`aisle`,`rank`,`note`,`grade`,`tier`) VALUES (@id,@name,@aisle,@rank,@note,@grade,@tier)";
+            ins.Parameters.AddWithValue("@id", (long)o["id"]!);
+            ins.Parameters.AddWithValue("@name", (string)o["name"]!);
+            ins.Parameters.AddWithValue("@aisle", (string)o["aisle"]!);
+            ins.Parameters.AddWithValue("@rank", (int)o["rank"]!);
+            ins.Parameters.AddWithValue("@note", (object?)o["note"]?.GetValue<string>() ?? DBNull.Value);
+            ins.Parameters.AddWithValue("@grade", (string)o["grade"]!);
+            ins.Parameters.AddWithValue("@tier", (string)o["tier"]! == "low" ? 1 : 2);
+            await ins.ExecuteNonQueryAsync();
+        }
+        foreach (var row in seed["labels"]!.AsArray())
+        {
+            var o = row!.AsObject();
+            await using var ins = conn.CreateCommand();
+            ins.CommandText = "INSERT INTO `labels` (`id`,`name`) VALUES (@id,@name)";
+            ins.Parameters.AddWithValue("@id", (long)o["id"]!);
+            ins.Parameters.AddWithValue("@name", (string)o["name"]!);
+            await ins.ExecuteNonQueryAsync();
+        }
+    }
+
     private static object? ToObject(JsonNode? node) => node switch
     {
         null => null,
@@ -334,4 +370,58 @@ public sealed class ApiContractTextSortCaseConformanceTest
             : jv.ToString(),
         _ => null,
     };
+}
+
+[Collection(MySqlCollection.Name)]
+public sealed class ApiContractTextSortCaseMySqlConformanceTest(MySqlServer mysqlServer)
+{
+    [Fact]
+    public async Task Text_sort_case_mysql_utf8mb4_0900_ai_ci()
+    {
+        await using var db = await mysqlServer.CreateDatabaseAsync();
+        await using (var conn = new MySqlConnection(db.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var ddl = conn.CreateCommand();
+            ddl.CommandText = """
+                CREATE TABLE `items` (
+                  `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+                  `name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+                  `aisle` VARCHAR(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+                  `rank` INT NOT NULL,
+                  `note` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL,
+                  `memo` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL,
+                  `grade` VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
+                  `tier` INT NOT NULL
+                );
+                CREATE TABLE `labels` (
+                  `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+                  `name` VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL
+                );
+                """;
+            await ddl.ExecuteNonQueryAsync();
+        }
+
+        await using var app = await ApiContractTextSortCaseConformanceTest.StartAppAsync(
+            opts => opts.UseMySql(db.ConnectionString, new MySqlServerVersion(new Version(8, 4, 0))));
+        var baseUrl = LoopbackKestrel.BoundUrl(app);
+
+        await ApiContractTextSortCaseConformanceTest.SeedMySqlAsync(db.ConnectionString);
+        await using (var conn = new MySqlConnection(db.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var q = conn.CreateCommand();
+            q.CommandText = "SELECT `name` FROM `items` ORDER BY `name` ASC, `id` ASC";
+            var names = new List<string>();
+            await using var r = await q.ExecuteReaderAsync();
+            while (await r.ReadAsync()) names.Add(r.GetString(0));
+            Assert.Equal(["apple", "Apricot", "banana", "Banana"], names);
+        }
+
+        foreach (var scenario in ApiContractTextSortCaseConformanceTest.LoadAllScenarios())
+        {
+            await ApiContractTextSortCaseConformanceTest.SeedMySqlAsync(db.ConnectionString);
+            await ApiContractTextSortCaseConformanceTest.RunScenarioAsync(scenario, baseUrl);
+        }
+    }
 }

@@ -66,7 +66,6 @@ object KotlinListQueryExposedEmitter {
             w.line("\"postgres\" in name -> \"\\\"C\\\"\"")
             w.line("\"sqlite\" in name -> \"BINARY\"")
             w.line("\"mysql\" in name || \"mariadb\" in name -> \"utf8mb4_bin\"")
-            w.line("\"sqlserver\" in name -> \"Latin1_General_100_BIN2\"")
             w.line("else -> \"\\\"C\\\"\"")
             w.close("}")
             w.close("}").blank()
