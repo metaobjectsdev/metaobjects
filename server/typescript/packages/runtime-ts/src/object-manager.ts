@@ -5,6 +5,7 @@ import {
   OBJECT_SUBTYPE_REPORT,
   isMetaObject, isMetaRoot, isReadOnlySource, reportReadModel,
   FIELD_SUBTYPE_INT, FIELD_SUBTYPE_ENUM, FIELD_ATTR_VALUES, FIELD_ATTR_REQUIRED,
+  FIELD_ATTR_AUTO_SET, AUTO_SET_ON_CREATE, AUTO_SET_ON_UPDATE,
   FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_DECIMAL,
   FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_TIME,
   FIELD_SUBTYPE_TIMESTAMP, FIELD_SUBTYPE_UUID, FIELD_SUBTYPE_DURATION,
@@ -297,7 +298,7 @@ export class ObjectManager {
     const tph = tphSubtypeOf(entity);
     const restricted = tph ? { ...restricted0, [tph.field]: tph.value } : restricted0;
     const ident = resolveIdentity(entity, restricted);
-    const merged: Row = { ...restricted, ...ident.values };
+    const merged: Row = applyAutoSetOnCreate(entity, { ...restricted, ...ident.values });
 
     const validation = runValidators(entity, merged, storeFilledOpts(ident));
     if (!validation.ok) {
@@ -323,6 +324,7 @@ export class ObjectManager {
       const { [tph.field]: _omit, ...rest } = restricted0;
       restricted = rest;
     }
+    restricted = applyAutoSetOnUpdate(entity, restricted);
 
     // Partial mode: only validate fields the caller actually passed; absent keys are untouched.
     const validation = runValidators(entity, restricted, { partial: true });
@@ -373,7 +375,7 @@ export class ObjectManager {
         );
       }
     }
-    const write = { [guard.field]: guard.to };
+    const write = applyAutoSetOnUpdate(entity, { [guard.field]: guard.to });
     const validation = runValidators(entity, write, { partial: true });
     if (!validation.ok) {
       throw new ValidationError(formatValidationMessage(entityName, validation.errors), { entity: entityName, errors: validation.errors });
@@ -408,11 +410,12 @@ export class ObjectManager {
     const validatedRows: Row[] = [];
     // FR-017 TPH: as in `create`, a subtype writes its own discriminator value into every row.
     const tph = tphSubtypeOf(entity);
+    const now = new Date();
     for (const data of dataArray) {
       const restricted0 = this.applyViewRestriction(entity, data, opts.view);
       const restricted = tph ? { ...restricted0, [tph.field]: tph.value } : restricted0;
       const ident = resolveIdentity(entity, restricted);
-      const merged: Row = { ...restricted, ...ident.values };
+      const merged: Row = applyAutoSetOnCreate(entity, { ...restricted, ...ident.values }, now);
       const v = runValidators(entity, merged, storeFilledOpts(ident));
       if (!v.ok) {
         throw new ValidationError(formatValidationMessage(entityName, v.errors), { entity: entityName, errors: v.errors });
@@ -446,6 +449,7 @@ export class ObjectManager {
       const { [tph.field]: _omit, ...rest } = restricted;
       restricted = rest;
     }
+    restricted = applyAutoSetOnUpdate(entity, restricted);
     const v = runValidators(entity, restricted, { partial: true });
     if (!v.ok) {
       throw new ValidationError(formatValidationMessage(entityName, v.errors), { entity: entityName, errors: v.errors });
@@ -737,6 +741,47 @@ function requireNonEmptyFilter(
 /** A driver-generated key is filled by the store on insert, so an absent one is not a required failure. */
 function storeFilledOpts(ident: IdentityResolution): { storeFilled?: readonly string[] } {
   return ident.kind === "driver-generated" ? { storeFilled: ident.fields } : {};
+}
+
+function autoSetStampValue(field: MetaData, now: Date): string {
+  const iso = now.toISOString();
+  if (field.subType === FIELD_SUBTYPE_DATE) return iso.slice(0, 10);
+  if (field.subType === FIELD_SUBTYPE_TIME) return iso.slice(11, 23);
+  return iso;
+}
+
+/** Stamp `@autoSet: onCreate` and `@autoSet: onUpdate` fields with one shared instant, overwriting caller values. */
+function applyAutoSetOnCreate(entity: MetaData, row: Row, now: Date = new Date()): Row {
+  let out: Row | null = null;
+  // ADR-0039: effective children & resolving attr — @autoSet may be inherited via extends.
+  for (const field of entity.children()) {
+    if (field.type !== TYPE_FIELD || field.resolvedIsArray()) continue;
+    const policy = field.attr(FIELD_ATTR_AUTO_SET);
+    if (policy !== AUTO_SET_ON_CREATE && policy !== AUTO_SET_ON_UPDATE) continue;
+    out ??= { ...row };
+    out[field.name] = autoSetStampValue(field, now);
+  }
+  return out ?? row;
+}
+
+/** Drop `@autoSet: onCreate` (immutable after create) and stamp `@autoSet: onUpdate` with one shared instant. */
+function applyAutoSetOnUpdate(entity: MetaData, patch: Row, now: Date = new Date()): Row {
+  let out: Row | null = null;
+  // ADR-0039: effective children & resolving attr — @autoSet may be inherited via extends.
+  for (const field of entity.children()) {
+    if (field.type !== TYPE_FIELD || field.resolvedIsArray()) continue;
+    const policy = field.attr(FIELD_ATTR_AUTO_SET);
+    if (policy === AUTO_SET_ON_CREATE) {
+      if (field.name in patch) {
+        out ??= { ...patch };
+        delete out[field.name];
+      }
+    } else if (policy === AUTO_SET_ON_UPDATE) {
+      out ??= { ...patch };
+      out[field.name] = autoSetStampValue(field, now);
+    }
+  }
+  return out ?? patch;
 }
 
 function formatValidationMessage(entityName: string, errors: { field: string; rule: string }[]): string {

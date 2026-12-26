@@ -1,0 +1,100 @@
+name: auto-set-stamps
+description: |
+  Runtime @autoSet stamping across single and bulk creates and updates.
+  StampedNote declares createdAt (@autoSet: onCreate, @required) and updatedAt
+  (@autoSet: onUpdate, @required):
+    - create / createMany stamp both createdAt and updatedAt to now(), even when
+      omitted or when the caller supplies values.
+    - update / updateMany preserve createdAt (ignoring any value the caller passes)
+      and stamp updatedAt to now() (overwriting any value the caller passes).
+seed-data: |
+  INSERT INTO "stamped_notes" ("id", "title", "createdAt", "updatedAt") VALUES
+    (100, 'SeedSingle', '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z'),
+    (101, 'SeedBulkA',  '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z'),
+    (102, 'SeedBulkB',  '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z'),
+    (103, 'SeedOther',  '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z');
+queries:
+  - name: create-stamps-when-omitted
+    op: create
+    entity: StampedNote
+    data:
+      title: "Omitted"
+    expect:
+      id: "1"
+      title: "Omitted"
+      createdAt: "$recentTimestamp"
+      updatedAt: "$recentTimestamp"
+
+  - name: create-overrides-caller-timestamps
+    op: create
+    entity: StampedNote
+    data:
+      title: "Override"
+      createdAt: "2000-01-01T00:00:00Z"
+      updatedAt: "2000-01-01T00:00:00Z"
+    expect:
+      id: "2"
+      title: "Override"
+      createdAt: "$recentTimestamp"
+      updatedAt: "$recentTimestamp"
+
+  - name: create-many-stamps-every-row
+    op: createMany
+    entity: StampedNote
+    rows:
+      - title: "Bulk1"
+      - title: "Bulk2"
+        createdAt: "2000-01-01T00:00:00Z"
+        updatedAt: "2000-01-01T00:00:00Z"
+    expect:
+      - id: "3"
+        title: "Bulk1"
+        createdAt: "$recentTimestamp"
+        updatedAt: "$recentTimestamp"
+      - id: "4"
+        title: "Bulk2"
+        createdAt: "$recentTimestamp"
+        updatedAt: "$recentTimestamp"
+
+  - name: update-preserves-on-create-and-stamps-on-update
+    op: update
+    entity: StampedNote
+    by: { id: 100 }
+    data:
+      title: "UpdatedSingle"
+      createdAt: "2005-05-05T00:00:00Z"
+      updatedAt: "2005-05-05T00:00:00Z"
+    expect:
+      id: "100"
+      title: "UpdatedSingle"
+      createdAt: "2000-01-01T00:00:00Z"
+      updatedAt: "$recentTimestamp"
+
+  - name: update-many-stamps-matching-rows
+    op: updateMany
+    entity: StampedNote
+    filter: { id: { in: [101, 102] } }
+    data:
+      title: "UpdatedBulk"
+      createdAt: "2005-05-05T00:00:00Z"
+      updatedAt: "2005-05-05T00:00:00Z"
+    expect: 2
+
+  - name: update-many-read-back
+    op: list
+    entity: StampedNote
+    filter: { id: { in: [101, 102, 103] } }
+    sort: [{ field: id, dir: asc }]
+    expect:
+      - id: "101"
+        title: "UpdatedBulk"
+        createdAt: "2000-01-01T00:00:00Z"
+        updatedAt: "$recentTimestamp"
+      - id: "102"
+        title: "UpdatedBulk"
+        createdAt: "2000-01-01T00:00:00Z"
+        updatedAt: "$recentTimestamp"
+      - id: "103"
+        title: "SeedOther"
+        createdAt: "2000-01-01T00:00:00Z"
+        updatedAt: "2000-01-01T00:00:00Z"
