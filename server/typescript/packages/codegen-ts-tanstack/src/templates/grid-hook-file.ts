@@ -223,6 +223,9 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
     if (m2mEntries.length > 0) {
       const pkType = getPkInfo(entity, ctx).tsType;
       const partStateFromResult = w.use("partStateFromResult", "@metaobjectsdev/runtime-web");
+      // One row past the page goes out as the probe for more rows, so the page stops short of the cap.
+      const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit;
+      const maxPageSize = maxLimit === undefined ? undefined : Math.max(1, maxLimit - 1);
       for (const rel of m2mEntries) {
         const targetMod = entityModuleSpecifier(
           ctx.selfTarget,
@@ -236,7 +239,11 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.block(
           `export function use${entityName}${capitalize(rel.name)}List(sourceId: ${pkType} | undefined, opts?: { readonly pageSize?: number | undefined; readonly enabled?: boolean | undefined }) {`,
           () => {
-            w.line(`const [pagination, setPagination] = ${useState}<${w.useType("PaginationState", "@tanstack/react-table")}>({ pageIndex: 0, pageSize: opts?.pageSize ?? 20 });`);
+            const paginationState = maxPageSize === undefined ? "pagination" : "requested";
+            w.line(`const [${paginationState}, setPagination] = ${useState}<${w.useType("PaginationState", "@tanstack/react-table")}>({ pageIndex: 0, pageSize: opts?.pageSize ?? 20 });`);
+            if (maxPageSize !== undefined) {
+              w.line(`const pagination = { pageIndex: requested.pageIndex, pageSize: Math.min(requested.pageSize, ${maxPageSize}) };`);
+            }
             w.line(`const [pagedSourceId, setPagedSourceId] = ${useState}(sourceId);`);
             w.block("if (pagedSourceId !== sourceId) {", () => {
               w.line("setPagedSourceId(sourceId);");

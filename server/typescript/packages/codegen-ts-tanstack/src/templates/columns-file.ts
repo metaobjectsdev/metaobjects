@@ -372,6 +372,7 @@ function columnDef(col: ColumnSpec): Props {
           view: c.view,
           ...(c.currency !== undefined ? { currency: c.currency } : {}),
         })),
+        ...(col.reference.maxLimit !== undefined ? { maxLimit: col.reference.maxLimit } : {}),
       }),
     );
   }

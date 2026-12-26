@@ -112,6 +112,8 @@ export interface ReferencePickerFieldProps {
   readonly pkField: string;
   readonly choiceFields: readonly string[];
   readonly numericKey: boolean;
+  /** The target list route's row cap, when the server configures one. */
+  readonly maxLimit?: number | undefined;
   readonly isEdit: boolean;
   readonly required?: boolean | undefined;
   readonly disabled?: boolean | undefined;
@@ -133,6 +135,7 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
     pkField,
     choiceFields,
     numericKey,
+    maxLimit,
     isEdit,
     required,
     disabled,
@@ -162,7 +165,7 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
 
     const timer = setTimeout(() => {
       setIsLoading(true);
-      const qs = `search=${encodeURIComponent(search)}&limit=20`;
+      const qs = `search=${encodeURIComponent(search)}&limit=${Math.min(20, maxLimit ?? 20)}`;
       const sep = targetPath.includes("?") ? "&" : "?";
       const url = joinBaseUrl(baseUrl, `${targetPath}${sep}${qs}`);
       fetcher<unknown>(url)
@@ -185,7 +188,7 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [search, targetPath, baseUrl, fetcher, pkField, fields]);
+  }, [search, targetPath, baseUrl, fetcher, pkField, fields, maxLimit]);
 
   // If the current value is not in the loaded page of 20 options, fetch the record once so
   // `selectedLabel` displays its `choice` rather than its raw key; report an error if unreadable.
@@ -1388,6 +1391,7 @@ export function useWholeEntityForm<
           }
         } catch (err) {
           if (
+            runRef.current !== null ||
             stateRef.current.identity !== startIdentity ||
             stateRef.current.main.id !== target.id ||
             stateRef.current.main.token !== token
@@ -1404,6 +1408,7 @@ export function useWholeEntityForm<
           return;
         }
         if (
+          runRef.current !== null ||
           stateRef.current.identity !== startIdentity ||
           stateRef.current.main.id !== target.id ||
           stateRef.current.main.token !== token
@@ -1487,6 +1492,7 @@ export function useWholeEntityForm<
         const row = await fetcher<Record<string, unknown> | null>(url);
         const curSlot = stateRef.current.joined[sec.key];
         if (
+          runRef.current !== null ||
           stateRef.current.identity !== startIdentity ||
           curSlot === undefined ||
           curSlot.id !== fkStr ||
@@ -1501,6 +1507,7 @@ export function useWholeEntityForm<
       } catch (err) {
         const curSlot = stateRef.current.joined[sec.key];
         if (
+          runRef.current !== null ||
           stateRef.current.identity !== startIdentity ||
           curSlot === undefined ||
           curSlot.id !== fkStr ||
@@ -1790,15 +1797,24 @@ export function useWholeEntityForm<
   settleRef.current = settle;
 
   const onValidSubmit = useCallback(
-    async (validatedValues: Partial<TRow>, event?: unknown): Promise<void> => {
-      if (runRef.current !== null) return;
-      if (stateRef.current.main.status !== "ready") {
-        if (stateRef.current.main.status !== "loading") {
-          refuseToSend(`${config.entityName}Form: record is not ready to save.`);
+    async (
+      validatedValues: Partial<TRow>,
+      event: unknown,
+      pressed: FormState,
+      run: SaveRun,
+      requests: SaveRequest[],
+    ): Promise<void> => {
+      const live = runRef.current === run;
+      const refuse = (message: string): void => {
+        if (live) refuseToSend(message);
+      };
+      if (pressed.main.status !== "ready") {
+        if (pressed.main.status !== "loading") {
+          refuse(`${config.entityName}Form: record is not ready to save.`);
         }
         return;
       }
-      if (!isEdit && createdSinceLastEditRef.current && Object.keys(stateRef.current.main.edits).length === 0) {
+      if (!isEdit && createdSinceLastEditRef.current && Object.keys(pressed.main.edits).length === 0) {
         return;
       }
 
@@ -1817,7 +1833,7 @@ export function useWholeEntityForm<
       const joinedValidationErrors: Record<string, Record<string, string>> = {};
 
       for (const sec of joinedConfigs) {
-        const slot = stateRef.current.joined[sec.key];
+        const slot = pressed.joined[sec.key];
         const jState = joined[sec.key];
         if (!slot || !jState || slot.status !== "ready" || jState.readOnly || slot.baseline === null) continue;
         const jVals = slotValues(slot);
@@ -1864,12 +1880,12 @@ export function useWholeEntityForm<
       }
 
       if (Object.keys(joinedValidationErrors).length > 0) {
-        applyAction({ type: "JOINED_SET_ERRORS", errorsByKey: joinedValidationErrors });
+        if (live) applyAction({ type: "JOINED_SET_ERRORS", errorsByKey: joinedValidationErrors });
         return;
       }
 
       // 2. Build work list in order: main first, then joined sections in section order.
-      const mainPatch = patchOf(stateRef.current.main, mainValues, {
+      const mainPatch = patchOf(pressed.main, mainValues, {
         editableFields,
         blankFields,
         dependentRules,
@@ -1883,15 +1899,15 @@ export function useWholeEntityForm<
 
       // 6. Nowhere to send: visible refusal, no request, `onDone` not called.
       if (joinedWork.length > 0 && !fetcher) {
-        refuseToSend("Not saved: no fetcher is configured to save the related record.");
+        refuse("Not saved: no fetcher is configured to save the related record.");
         return;
       }
       if (!props.onSubmit && (!fetcher || !config.entityPath)) {
-        refuseToSend("Not saved: this form has nowhere to send its values.");
+        refuse("Not saved: this form has nowhere to send its values.");
         return;
       }
-      if (isEdit && !props.onSubmit && stateRef.current.main.id === undefined && shouldSendMain) {
-        refuseToSend(`${config.entityName}Form: update requires a record id.`);
+      if (isEdit && !props.onSubmit && pressed.main.id === undefined && shouldSendMain) {
+        refuse(`${config.entityName}Form: update requires a record id.`);
         return;
       }
 
@@ -1900,10 +1916,9 @@ export function useWholeEntityForm<
       const capturedFetcher = fetcher;
       const capturedBaseUrl = baseUrl;
       const capturedOnSubmit = props.onSubmit;
-      const requests: SaveRequest[] = [];
 
       if (shouldSendMain) {
-        const mainSlot = stateRef.current.main;
+        const mainSlot = pressed.main;
         const mainId = mainSlot.id;
         const lockVal = config.lockField !== undefined ? mainSlot.baseline?.[config.lockField] : undefined;
         const entityPath = config.entityPath;
@@ -1955,9 +1970,7 @@ export function useWholeEntityForm<
         });
       }
 
-      const run: SaveRun = { draft, draftKey, requests };
-      runRef.current = run;
-      applyAction({ type: "SAVE_START", token: ++nextTokenRef.current });
+      if (live) applyAction({ type: "SAVE_START", token: ++nextTokenRef.current });
       await runSave(run, (step) => settleRef.current(run, step));
     },
     [
@@ -1968,8 +1981,6 @@ export function useWholeEntityForm<
       config.entityPath,
       config.lockField,
       dependentRules,
-      draft,
-      draftKey,
       editableFields,
       fetcher,
       isEdit,
@@ -1990,14 +2001,37 @@ export function useWholeEntityForm<
   }, [isSaving]);
 
   const handleSubmit = useCallback(
-    (event?: unknown): Promise<void> => {
-      if (runRef.current !== null) return Promise.resolve();
+    async (event?: unknown): Promise<void> => {
+      if (runRef.current !== null) {
+        (event as { preventDefault?: () => void } | undefined)?.preventDefault?.();
+        return;
+      }
       submitFocusRef.current = typeof document !== "undefined" ? document.activeElement : null;
-      return rhf.handleSubmit(
-        (vals, ev) => onValidSubmit(vals, ev),
-      )(event as never);
+      const pressed = stateRef.current;
+      const requests: SaveRequest[] = [];
+      const run: SaveRun = { draft, draftKey, requests };
+      runRef.current = run;
+      const validation = Promise.resolve(resolver(rhf.getValues(), undefined, { fields: {}, shouldUseNativeValidation: false }));
+      let finishing: Promise<void> | undefined;
+      const finish = (): Promise<void> =>
+        (finishing ??= (async () => {
+          try {
+            const { values, errors } = await validation;
+            if (Object.keys(errors).length === 0) {
+              await onValidSubmit(values as Partial<TRow>, event, pressed, run, requests);
+            }
+          } finally {
+            if (runRef.current === run) runRef.current = null;
+          }
+        })());
+      // react-hook-form calls neither callback when the form is reset during validation.
+      await rhf.handleSubmit(finish, finish)(event as never);
+      await finish();
+      if (stateRef.current.identity !== pressed.identity && Object.keys((await validation).errors).length > 0) {
+        rhf.clearErrors();
+      }
     },
-    [onValidSubmit, rhf],
+    [draft, draftKey, onValidSubmit, resolver, rhf],
   );
 
   const isVisible = useCallback((field: string) => !depEval.hidden.has(field), [depEval.hidden]);

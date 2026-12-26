@@ -5,6 +5,7 @@
 // `mo-ui-list-whole`) do not collide in `view-context.ts` or `field-meta.ts`.
 
 import {
+  apiPaginationOf,
   CARDINALITY_MANY,
   CARDINALITY_ONE,
   GROUP_ATTR_VIEWS,
@@ -73,6 +74,8 @@ export interface ReferenceTargetMeta {
   readonly path: string;
   readonly pkField: string;
   readonly choice: readonly ChoiceEntryMeta[];
+  /** The configured `api.pagination.maxLimit`, when one is set. */
+  readonly maxLimit?: number | undefined;
 }
 
 /** Compute the ordered `choice` entries for `target` via `groupViews(target, "choice")`. */
@@ -121,6 +124,7 @@ export function referenceTargetForField(
       path: restPath(target),
       pkField: pk.fieldName,
       choice: choiceEntriesFor(target, ctx),
+      maxLimit: apiPaginationOf(ctx.loadedRoot)?.maxLimit,
     };
   }
   return undefined;
@@ -588,6 +592,7 @@ export function buildRecordLayout(entity: MetaObject, ctx: RenderContext): Recor
                   path: restPath(target),
                   pkField: getPkInfo(target, ctx).fieldName,
                   choice: choiceEntriesFor(target, ctx),
+                  maxLimit: apiPaginationOf(ctx.loadedRoot)?.maxLimit,
                 };
                 const relTitle = rel.attr("title");
                 const label =

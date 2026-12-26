@@ -4,6 +4,7 @@
 //   I, J: headless edits and linked-record switches during a save
 //   L: TimestampInput emptying and retyping the same minute preserves stored seconds/fraction
 //   P: parent prop updates during a save (same-id defaultValues ignored; latest onDone called; captured fetcher/onSubmit used)
+//   Q–U: the save is planned at the press (record switch, unmount, second press and refusal during validation)
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -596,5 +597,67 @@ describe("whole-form save ownership and concurrency", () => {
     expect(done2.length).toBe(1);
     expect(s.api.current.record.notes).toBe("typed-42");
     expect(s.api.current.record.updatedAt).toBe("ord-v2");
+  });
+
+  for (const [title, next] of [
+    ["Q. record switched during validation", { defaultValues: ROW_43 }],
+    ["R. record switched during validation while record 2 is still loading", { id: 43 }],
+  ] as const) {
+    test(`${title}: the pressed save goes to record 1 with record 1's lock`, async () => {
+      const never = deferred();
+      const s = await setup((call) => {
+        if (call.method === "PATCH") return { ...ROW_42, ...call.body, updatedAt: "ord-v2" };
+        return call.path === "/api/orders/43" ? never.promise : [];
+      });
+      const done: unknown[] = [];
+      const el = (props: Json) => withScreens(s.screens, React.createElement(s.Headless, { ...props, onDone: (r: unknown) => done.push(r) }));
+      const view = render(el({ defaultValues: ROW_42 }));
+      type(view.container, "notes", "typed-42");
+      void s.api.current.handleSubmit();
+      view.rerender(el(next));
+      await tick();
+
+      expect(patches(s.calls).map((c) => [c.path, c.headers["If-Match"], c.body])).toEqual([["/api/orders/42", "ord-v1", { notes: "typed-42" }]]);
+      expect(done).toEqual([]);
+      expect(s.api.current.isSaving).toBe(false);
+      expect(s.store.get(DRAFT_KEY)).toBeUndefined();
+      expect(s.store.get(KEY_43)).toBeUndefined();
+    });
+  }
+
+  test("S. unmount during validation: the save is sent once and onDone is not called", async () => {
+    const s = await setup((call) => (call.method === "PATCH" ? { ...ROW_42, ...call.body, updatedAt: "ord-v2" } : []));
+    let done = 0;
+    const view = render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: ROW_42, onDone: () => { done += 1; } })));
+    type(view.container, "notes", "typed-42");
+    void s.api.current.handleSubmit();
+    view.unmount();
+    await tick();
+    expect(patches(s.calls).map((c) => [c.path, c.headers["If-Match"], c.body])).toEqual([["/api/orders/42", "ord-v1", { notes: "typed-42" }]]);
+    expect(done).toBe(0);
+    expect(s.store.get(DRAFT_KEY)).toBeUndefined();
+  });
+
+  test("T. a second Save pressed during validation does nothing", async () => {
+    const s = await setup((call) => (call.method === "PATCH" ? { ...ROW_42, ...call.body, updatedAt: "ord-v2" } : []));
+    let done = 0;
+    const view = render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: ROW_42, onDone: () => { done += 1; } })));
+    type(view.container, "notes", "typed-42");
+    await tick(() => { void s.api.current.handleSubmit(); void s.api.current.handleSubmit(); });
+    expect(patches(s.calls).length).toBe(1);
+    expect(done).toBe(1);
+  });
+
+  test("U. a save refused by validation releases the form for the next Save", async () => {
+    const s = await setup((call) => (call.method === "PATCH" ? { ...ROW_42, ...call.body, updatedAt: "ord-v2" } : []));
+    const view = render(withScreens(s.screens, React.createElement(s.OrderForm, { defaultValues: ROW_42 })));
+    fireEvent.change(view.container.querySelector('select[name="status"]')!, { target: { value: "pending" } });
+    await tick(() => submit(view.container));
+    expect(patches(s.calls)).toEqual([]);
+    expect(view.container.textContent).toContain("is required");
+
+    type(view.container, "promoNote", "spring");
+    await tick(() => submit(view.container));
+    expect(patches(s.calls).map((c) => c.body)).toEqual([{ status: "pending", promoNote: "spring" }]);
   });
 });

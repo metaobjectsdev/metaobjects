@@ -2053,7 +2053,7 @@ function writeWholeFormFile(
   const presentIffFields = new Set(
     dependentRules.filter((r) => r.kind === "presentIff").map((r) => r.field),
   );
-  const referencePickers = extractReferencePickers(entity);
+  const referencePickers = extractReferencePickers(entity, ctx.loadedRoot);
   const modelDefaults = extractModelDefaults(entity);
   const lockField = isOpInput ? undefined : findLockField(entity);
   const pkField = isOpInput ? undefined : getPkFields(entity)[0];
@@ -2726,6 +2726,7 @@ function writeWholeInputEntry(
               w.line(`pkField=${str(picker.pkField)}`);
               w.line(`choiceFields={${JSON.stringify(picker.choiceFields)}}`);
               w.line(`numericKey={${picker.numericKey ? "true" : "false"}}`);
+              if (picker.maxLimit !== undefined) w.line(`maxLimit={${picker.maxLimit}}`);
               w.line(`isEdit={${isEditExpr}}`);
               w.line(`required={${reqExpr}}`);
               w.line(`placeholder={${placeholderExpr}}`);
