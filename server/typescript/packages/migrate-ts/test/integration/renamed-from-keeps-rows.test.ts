@@ -333,7 +333,7 @@ function suite(engine: Engine, open: () => Promise<{ db: Db; close: () => Promis
           const actual = knows === "recorded" ? withRecordedOrigins(live, before) : live;
           const r = await diff({ expected: after, actual, dialect: engine, ...(c.allow !== undefined ? { allow: c.allow } : {}) });
           expect(r.blocked).toEqual([]);
-          if (c.plan.length > 0 || !c.name.startsWith("the indexes")) expect(r.changes.map((x) => x.kind)).toEqual(c.plan);
+          if (c.plan.length > 0 || !c.name.startsWith("the indexes")) expect(r.changes.map((x): string => x.kind)).toEqual(c.plan);
           const files = engine === "d1"
             ? renderD1Files(r.changes, after, actual.meta, actual)
             : [emit(r.changes, { dialect: engine, expectedSchema: after, actualSchema: actual })];
