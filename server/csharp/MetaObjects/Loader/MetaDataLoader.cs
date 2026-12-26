@@ -520,6 +520,10 @@ public class MetaDataLoader
             errors.AddRange(attrResult.Errors);
             warnings.AddRange(attrResult.Warnings);
 
+            // ADR-0076 — @renamedFrom: legal keys, full old names, none in use, none claimed
+            // twice, a member's old name in its own object.
+            errors.AddRange(MetaObjects.Core.Renames.RenamedFrom.Validate(root, _registry));
+
             // Pass 6b: generic singleton-cardinality (MaxOccurs) enforcement —
             // ERR_TOO_MANY_OCCURRENCES (e.g. two identity.primary on one object).
             errors.AddRange(ValidationPasses.ValidateMaxOccurs(root, _registry));
