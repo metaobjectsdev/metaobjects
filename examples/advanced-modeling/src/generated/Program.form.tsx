@@ -264,20 +264,20 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
             )}
           </div>
           {(() => {
-            const customDraw = resolveDraw(draw, "object", "form");
+            const customDraw = props.fields?.["syllabus"] ?? resolveDraw(draw, "object", "form");
             if (customDraw !== undefined) {
               return (
                 <div className="metaobjects-field" key="syllabus">
-                  <label className="metaobjects-field-label">Syllabus</label>
+                  <label className="metaobjects-field-label">{Program.syllabus.label}</label>
                   <Controller name={"syllabus" as never} control={form.control} render={({ field: f }) => (
-                    <>{customDraw(f.value, { surface: "form", field: "syllabus", view: "object", name: f.name, label: "Syllabus", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+                    <>{customDraw(f.value, { surface: "form", field: "syllabus", view: "object", name: f.name, label: Program.syllabus.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
                   )} />
                 </div>
               );
             }
             return (
               <div className="metaobjects-field-array" key="syllabus">
-                <span className="metaobjects-field-array-label">Syllabus</span>
+                <span className="metaobjects-field-array-label">{Program.syllabus.label}</span>
                 {syllabusArray.fields.map((item, index) => (
                   <fieldset className="metaobjects-fieldset" key={item.id}>
                     <legend className="metaobjects-fieldset-legend">Syllabus Section {index + 1}</legend>
@@ -341,20 +341,20 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
             );
           })()}
           {(() => {
-            const customDraw = resolveDraw(draw, "object", "form");
+            const customDraw = props.fields?.["instructorProfile"] ?? resolveDraw(draw, "object", "form");
             if (customDraw !== undefined) {
               return (
                 <div className="metaobjects-field" key="instructorProfile">
-                  <label className="metaobjects-field-label">Instructor Profile</label>
+                  <label className="metaobjects-field-label">{Program.instructorProfile.label}</label>
                   <Controller name={"instructorProfile" as never} control={form.control} render={({ field: f }) => (
-                    <>{customDraw(f.value, { surface: "form", field: "instructorProfile", view: "object", name: f.name, label: "Instructor Profile", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+                    <>{customDraw(f.value, { surface: "form", field: "instructorProfile", view: "object", name: f.name, label: Program.instructorProfile.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
                   )} />
                 </div>
               );
             }
             return (
               <fieldset className="metaobjects-fieldset" key="instructorProfile">
-                <legend className="metaobjects-fieldset-legend">Instructor Profile</legend>
+                <legend className="metaobjects-fieldset-legend">{Program.instructorProfile.label}</legend>
                 <div className="metaobjects-field" key="instructorProfile.displayName">
                   <label className="metaobjects-field-label">Display Name</label>
                   {(() => {
@@ -604,20 +604,20 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
             )}
           </div>
           {(() => {
-            const customDraw = resolveDraw(draw, "object", "form");
+            const customDraw = props.fields?.["syllabus"] ?? resolveDraw(draw, "object", "form");
             if (customDraw !== undefined) {
               return (
                 <div className="metaobjects-field" key="syllabus">
-                  <label className="metaobjects-field-label">Syllabus</label>
+                  <label className="metaobjects-field-label">{Program.syllabus.label}</label>
                   <Controller name={"syllabus" as never} control={form.control} render={({ field: f }) => (
-                    <>{customDraw(f.value, { surface: "form", field: "syllabus", view: "object", name: f.name, label: "Syllabus", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+                    <>{customDraw(f.value, { surface: "form", field: "syllabus", view: "object", name: f.name, label: Program.syllabus.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
                   )} />
                 </div>
               );
             }
             return (
               <div className="metaobjects-field-array" key="syllabus">
-                <span className="metaobjects-field-array-label">Syllabus</span>
+                <span className="metaobjects-field-array-label">{Program.syllabus.label}</span>
                 {syllabusArray.fields.map((item, index) => (
                   <fieldset className="metaobjects-fieldset" key={item.id}>
                     <legend className="metaobjects-fieldset-legend">Syllabus Section {index + 1}</legend>
@@ -681,20 +681,20 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
             );
           })()}
           {(() => {
-            const customDraw = resolveDraw(draw, "object", "form");
+            const customDraw = props.fields?.["instructorProfile"] ?? resolveDraw(draw, "object", "form");
             if (customDraw !== undefined) {
               return (
                 <div className="metaobjects-field" key="instructorProfile">
-                  <label className="metaobjects-field-label">Instructor Profile</label>
+                  <label className="metaobjects-field-label">{Program.instructorProfile.label}</label>
                   <Controller name={"instructorProfile" as never} control={form.control} render={({ field: f }) => (
-                    <>{customDraw(f.value, { surface: "form", field: "instructorProfile", view: "object", name: f.name, label: "Instructor Profile", readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
+                    <>{customDraw(f.value, { surface: "form", field: "instructorProfile", view: "object", name: f.name, label: Program.instructorProfile.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
                   )} />
                 </div>
               );
             }
             return (
               <fieldset className="metaobjects-fieldset" key="instructorProfile">
-                <legend className="metaobjects-fieldset-legend">Instructor Profile</legend>
+                <legend className="metaobjects-fieldset-legend">{Program.instructorProfile.label}</legend>
                 <div className="metaobjects-field" key="instructorProfile.displayName">
                   <label className="metaobjects-field-label">Display Name</label>
                   {(() => {

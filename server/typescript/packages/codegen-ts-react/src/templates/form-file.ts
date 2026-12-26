@@ -2252,13 +2252,22 @@ function writeWholeFormFile(
           continue;
         }
         if (resolveValueObject(entry.field, ctx) !== undefined) {
-          const nested = renderNestedField(entry.field, entry.field.name, false, ctx, new Set<string>(), 0, ui, editable, true);
+          const groupEntry: FormGroupEntry = {
+            key: entry.key,
+            field: entry.field,
+            view: entry.view,
+            mode: entry.mode,
+            duplicateOfInput: entry.duplicateOfInput,
+            fromGroup: entry.fromGroup,
+            groupName: entry.groupName,
+          };
+          const nested = renderNestedField(entry.field, entry.field.name, false, ctx, new Set<string>(), 0, ui, editable, true, entity, { entry: groupEntry, entityRef });
           registerHooks(nested.hooks);
           out.push(wrapVisible(nested.write));
           continue;
         }
         const picker = referencePickers.get(entry.field.name);
-        out.push(wrapVisible((fw) => writeWholeInputEntry(fw, entry, entityName, entityRef, ui, editable, picker)));
+        out.push(wrapVisible((fw) => writeWholeInputEntry(fw, entry, entity, entityName, entityRef, ui, editable, picker)));
       } else if (node.kind === "section") {
         const childWriters = buildLayoutWriters(node.items);
         out.push((fw) => writeWholeSectionNode(fw, node.key, node.title, entityName, ui, childWriters));
@@ -2457,6 +2466,7 @@ function writeWholeReadOnlyEntry(
 function writeWholeInputEntry(
   w: TsWriter,
   entry: WholeFormFieldEntry,
+  owner: MetaObject,
   entityName: string,
   entityRef: string,
   ui: string | undefined,
@@ -2478,9 +2488,13 @@ function writeWholeInputEntry(
   const kind = viewKindFor(field, view);
   const drawKey = viewKindForEntry(field, view);
   const entryHtmlType = htmlTypeForEntryView(drawKey, field.subType);
-  const bound = kind === null || kind === VIEW_SUBTYPE_NUMBER || kind === VIEW_SUBTYPE_CURRENCY || !submitsNumber(field);
+  const bound = !submitsNumber(field) || formInputSubmitsNumber(field, owner);
   const rebind = () => bound ? "" : ` ${registerCall()}`;
-  const htmlTypeOverride = entryHtmlType !== undefined ? ` type=${str(entryHtmlType)}` : "";
+  const numeric = drawKey === VIEW_SUBTYPE_NUMBER ? numericInputControl(field.subType) : undefined;
+  const htmlTypeOverride =
+    (entryHtmlType !== undefined ? ` type=${str(entryHtmlType)}` : "") +
+    (numeric?.step !== undefined ? ` step=${str(numeric.step)}` : "") +
+    (numeric?.inputMode !== undefined ? ` inputMode=${str(numeric.inputMode)}` : "");
 
   const writeDefaultControl = (): void => {
     if (view !== undefined && isAppOwnedView(view.subType)) {
