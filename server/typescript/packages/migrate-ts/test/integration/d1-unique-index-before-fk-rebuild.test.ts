@@ -14,9 +14,11 @@
  *   4. Plain SQLite (`dialect: "sqlite"`) with `PRAGMA foreign_keys = ON`.
  *   5. Postgres (`dialect: "postgres"`) DDL ordering (`CREATE UNIQUE INDEX` before
  *      `ADD CONSTRAINT ... FOREIGN KEY`).
+ *   6. An index NAME that moves between tables (SQLite keeps index names per database):
+ *      applied and rolled back over a generated matrix of rebuilds and relations.
  */
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Kysely } from "kysely";
@@ -24,10 +26,11 @@ import { LibsqlDialect, libsql } from "@libsql/kysely-libsql";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { buildExpectedSchema } from "../../src/expected-schema.js";
 import { introspectSqlite } from "../../src/introspect/sqlite.js";
-import { diff } from "../../src/diff/index.js";
+import { diff, type DiffArgs } from "../../src/diff/index.js";
 import { emit } from "../../src/emit/index.js";
+import { applyPending, rollbackTo } from "../../src/apply/apply.js";
 import { splitSqlStatements } from "../../src/sql/split-statements.js";
-import type { Change, Dialect, SchemaSnapshot } from "../../src/types.js";
+import type { Change, Dialect, EmitResult, SchemaSnapshot } from "../../src/types.js";
 
 const ID_PK = { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } };
 const ENUM_KIND = { "field.enum": { name: "kind", "@values": ["A", "B"] } };
@@ -152,6 +155,72 @@ async function applyV1(v1Meta: string, dialect: "d1" | "sqlite"): Promise<void> 
 async function reDiff(expected: SchemaSnapshot, dialect: "d1" | "sqlite"): Promise<Change[]> {
   const d = await diff({ expected, actual: await introspectDb(), dialect });
   return d.changes;
+}
+
+const FIRST = "20260101000000-first";
+const MOVE = "20260102000000-move";
+
+/** Run a migration's up or down as its dialect runs it: D1 one file per transaction, SQLite through the runner. */
+async function run(em: EmitResult, dialect: "d1" | "sqlite", direction: "up" | "down"): Promise<void> {
+  if (dialect === "d1") {
+    expect(await applyD1ImplicitTxn(em[direction])).toEqual({ ok: true });
+    return;
+  }
+  const dir = join(tmpDir, "migrations");
+  for (const [name, up, down] of [[FIRST, "SELECT 1;", "SELECT 1;"], [MOVE, em.up, em.down]] as const) {
+    mkdirSync(join(dir, name), { recursive: true });
+    writeFileSync(join(dir, name, "up.sql"), up);
+    writeFileSync(join(dir, name, "down.sql"), down);
+  }
+  const k = new Kysely<Record<string, unknown>>({ dialect: new LibsqlDialect({ url: `file:${dbPath}` }) });
+  try {
+    if (direction === "up") await applyPending(k, dir, { dryRun: false });
+    else await rollbackTo(k, dir, FIRST);
+  } finally {
+    await k.destroy();
+  }
+}
+
+/** Diff to `v2`, apply, check schema and rows, roll back, check again. Tables in `rows` keep every row. */
+async function applyAndRollBack(
+  v1: string,
+  v2: string,
+  dialect: "d1" | "sqlite",
+  rows: Readonly<Record<string, string>>,
+  renames: NonNullable<DiffArgs["renames"]> = [],
+): Promise<EmitResult> {
+  const readRows = async () => {
+    const out: Record<string, unknown> = {};
+    for (const [table, columns] of Object.entries(rows)) {
+      out[table] = (await queryRows(`SELECT ${columns} FROM ${table} ORDER BY id`)).map((row) => ({ ...row }));
+    }
+    return out;
+  };
+  const seeded = await readRows();
+  const before = await build(v1, dialect);
+  const after = await build(v2, dialect);
+  const actual = await introspectDb();
+  const d = await diff({
+    expected: after, actual, dialect, renames, allow: { dropIndex: true, dropColumn: true, dropTable: true, dropFk: true, dropCheck: true },
+  });
+  expect(d.blocked).toEqual([]);
+  const em = emit(d.changes, {
+    dialect,
+    expectedSchema: after,
+    actualSchema: actual,
+    ...(actual.meta ? { actualMeta: actual.meta } : {}),
+  });
+
+  await run(em, dialect, "up");
+  expect(await reDiff(after, dialect)).toEqual([]);
+  expect(await readRows()).toEqual(seeded);
+  expect(await queryRows("PRAGMA foreign_key_check")).toEqual([]);
+
+  await run(em, dialect, "down");
+  expect(await reDiff(before, dialect)).toEqual([]);
+  expect(await readRows()).toEqual(seeded);
+  expect(await queryRows("PRAGMA foreign_key_check")).toEqual([]);
+  return em;
 }
 
 describe("unique index before foreign key rebuild — D1, SQLite, and Postgres", () => {
@@ -658,20 +727,159 @@ describe("unique index before foreign key rebuild — D1, SQLite, and Postgres",
         "INSERT INTO pushes (id, org_id, estate_id) VALUES (100, 1, 10)",
       ]);
 
-      const expected2 = await build(model(true), dialect);
-      const actual = await introspectDb();
-      const d = await diff({ expected: expected2, actual, dialect, allow: { dropIndex: true } });
-      expect(d.blocked).toEqual([]);
-      const em = emit(d.changes, {
-        dialect,
-        expectedSchema: expected2,
-        actualSchema: actual,
-        ...(actual.meta ? { actualMeta: actual.meta } : {}),
+      await applyAndRollBack(model(false), model(true), dialect, {
+        estates: "id, org_id", pushes: "id, org_id, estate_id",
       });
+    });
+  }
+});
 
-      const res = dialect === "d1" ? await applyD1ImplicitTxn(em.up) : await applySqliteConnection(em.up);
-      expect(res).toEqual({ ok: true });
-      expect(await reDiff(expected2, dialect)).toEqual([]);
+/** How a table changes in the migration: not at all, or rebuilt before / after the index changes. */
+const REBUILDS = ["no", "early", "late"] as const;
+type Rebuild = (typeof REBUILDS)[number];
+/** Who references whom. A referenced table's rebuild is a cascade on D1. */
+const RELATIONS = ["none", "old references new", "new references old", "both referenced"] as const;
+/** What happens to the name `ix_moved` that `old_holders` has and `new_holders` gets. */
+const MOVES = ["move", "swap", "move, old column dropped"] as const;
+
+describe("an index name moved between tables applies and rolls back", () => {
+  const ref = (name: string, field: string, target: string) => [
+    { "field.long": { name: field } },
+    { "identity.reference": { name, "@fields": [field], "@references": target } },
+  ];
+  const index = (name: string, field: string) => ({ "identity.secondary": { name, "@fields": [field] } });
+
+  const model = (v2: boolean, o: {
+    old: Rebuild; new: Rebuild; relation: (typeof RELATIONS)[number]; move: (typeof MOVES)[number];
+  }): string => {
+    const holder = (name: string, table: string, rebuild: Rebuild, rest: unknown[]) =>
+      entity(name, table, [
+        { "field.long": { name: "id" } },
+        ID_PK,
+        { "field.string": { name: "label" } },
+        { "field.enum": { name: "kind", "@values": v2 && rebuild === "late" ? ["A", "B", "C"] : ["A", "B"] } },
+        // Losing only a foreign key is what rebuilds a table early.
+        { "field.long": { name: "rootId" } },
+        ...(rebuild === "early" && !v2
+          ? [{ "identity.reference": { name: "fk_root", "@fields": ["rootId"], "@references": "Root" } }]
+          : []),
+        ...rest,
+      ]);
+    const leaf = entity("Leaf", "leaves", [
+      { "field.long": { name: "id" } },
+      ID_PK,
+      ...ref("fk_old", "oldId", "OldHolder"),
+      ...ref("fk_new", "newId", "NewHolder"),
+    ]);
+    const dropsColumn = o.move === "move, old column dropped";
+    return rootMeta([
+      entity("Root", "roots", [{ "field.long": { name: "id" } }, ID_PK]),
+      holder("OldHolder", "old_holders", o.old, [
+        ...(v2 && dropsColumn ? [] : [{ "field.string": { name: "oldCode" } }]),
+        ...(v2 ? [] : [index("ix_moved", "oldCode")]),
+        ...(v2 && o.move === "swap" ? [index("ix_back", "label")] : []),
+        ...(o.relation === "old references new" ? ref("fk_new", "newId", "NewHolder") : []),
+      ]),
+      holder("NewHolder", "new_holders", o.new, [
+        ...(v2 ? [index("ix_moved", "label")] : []),
+        ...(!v2 && o.move === "swap" ? [index("ix_back", "label")] : []),
+        ...(o.relation === "new references old" ? ref("fk_old", "oldId", "OldHolder") : []),
+      ]),
+      ...(o.relation === "both referenced" ? [leaf] : []),
+    ]);
+  };
+
+  for (const dialect of ["sqlite", "d1"] as const) {
+    for (const relation of RELATIONS) {
+      for (const move of MOVES) {
+        for (const oldRebuild of REBUILDS) {
+          for (const newRebuild of REBUILDS) {
+            test(`${dialect}: ${move}; ${relation}; old holder rebuilt: ${oldRebuild}, new holder rebuilt: ${newRebuild}`, async () => {
+              const o = { old: oldRebuild, new: newRebuild, relation, move };
+              await applyV1(model(false, o), dialect);
+              const oldRef = relation === "old references new";
+              const newRef = relation === "new references old";
+              const insertOld = `INSERT INTO old_holders (id, label, kind, root_id${oldRef ? ", new_id" : ""}) `
+                + `VALUES (10, 'o1', 'A', 1${oldRef ? ", 20" : ""}), (11, 'o2', 'B', 1${oldRef ? ", 21" : ""})`;
+              const insertNew = `INSERT INTO new_holders (id, label, kind, root_id${newRef ? ", old_id" : ""}) `
+                + `VALUES (20, 'n1', 'A', 1${newRef ? ", 10" : ""}), (21, 'n2', 'B', 1${newRef ? ", 11" : ""})`;
+              await execEach([
+                "INSERT INTO roots (id) VALUES (1)",
+                ...(oldRef ? [insertNew, insertOld] : [insertOld, insertNew]),
+                ...(move === "move, old column dropped" ? [] : ["UPDATE old_holders SET old_code = 'c' || id"]),
+                ...(relation === "both referenced" ? ["INSERT INTO leaves (id, old_id, new_id) VALUES (30, 10, 20)"] : []),
+              ]);
+              const em = await applyAndRollBack(model(false, o), model(true, o), dialect, {
+                old_holders: `id, label, kind, root_id${oldRef ? ", new_id" : ""}`
+                  + (move === "move, old column dropped" ? "" : ", old_code"),
+                new_holders: `id, label, kind, root_id${newRef ? ", old_id" : ""}`,
+                ...(relation === "both referenced" ? { leaves: "id, old_id, new_id" } : {}),
+              });
+              // The matrix is only worth its name if each case rebuilds what it says it does.
+              expect(em.recreatedTables.has("old_holders") || oldRebuild === "no").toBe(true);
+              expect(em.recreatedTables.has("new_holders") || newRebuild === "no").toBe(true);
+            });
+          }
+        }
+      }
+    }
+
+    test(`${dialect}: the old holder is dropped, and its index name goes to another table`, async () => {
+      const code = { "field.string": { name: "code" } };
+      const named = index("ix_moved", "code");
+      const table = (name: string, physical: string, has: boolean) =>
+        entity(name, physical, [{ "field.long": { name: "id" } }, ID_PK, code, ...(has ? [named] : [])]);
+      const v1 = rootMeta([table("Gone", "gone", true), table("Kept", "kept", false)]);
+      const v2 = rootMeta([table("Kept", "kept", true)]);
+      await applyV1(v1, dialect);
+      await execEach(["INSERT INTO kept (id, code) VALUES (1, 'a')"]);
+      const actual = await introspectDb();
+      const after = await build(v2, dialect);
+      const d = await diff({ expected: after, actual, dialect, allow: { dropTable: true } });
+      const em = emit(d.changes, { dialect, expectedSchema: after, actualSchema: actual });
+      await run(em, dialect, "up");
+      expect(await reDiff(after, dialect)).toEqual([]);
+      // A dropped table is never recreated by a down; the move must still not stop it.
+      await run(em, dialect, "down");
+      expect((await introspectDb()).tables.map((t) => [t.name, t.indexes])).toEqual([["kept", []]]);
+      expect((await queryRows("SELECT id, code FROM kept")).map((row) => ({ ...row }))).toEqual([{ id: 1, code: "a" }]);
+    });
+
+    test(`${dialect}: the old holder's columns are renamed, and a rebuilt table references them`, async () => {
+      const model = (v2: boolean) =>
+        rootMeta([
+          entity("Estate", "estates", [
+            { "field.long": { name: "id", ...(v2 ? { "@column": "estate_no" } : {}) } },
+            { "field.string": { name: "code", ...(v2 ? { "@column": "estate_code" } : {}) } },
+            ID_PK,
+            ...(v2 ? [] : [index("ix_moved", "code")]),
+          ]),
+          entity("Push", "pushes", [
+            { "field.long": { name: "id" } },
+            { "field.string": { name: "label" } },
+            { "field.enum": { name: "kind", "@values": v2 ? ["A", "B", "C"] : ["A", "B"] } },
+            ID_PK,
+            ...(v2 ? [index("ix_moved", "label")] : []),
+            ...ref("fk_estate", "estateId", "Estate"),
+          ]),
+          entity("PushItem", "push_items", [{ "field.long": { name: "id" } }, ID_PK, ...ref("fk_push", "pushId", "Push")]),
+        ]);
+      await applyV1(model(false), dialect);
+      await execEach([
+        "INSERT INTO estates (id, code) VALUES (10, 'a')",
+        "INSERT INTO pushes (id, label, kind, estate_id) VALUES (20, 'p', 'A', 10)",
+        "INSERT INTO push_items (id, push_id) VALUES (30, 20)",
+      ]);
+      const em = await applyAndRollBack(
+        model(false), model(true), dialect,
+        { pushes: "id, label, kind, estate_id", push_items: "id, push_id" },
+        [
+          { kind: "column", table: "estates", from: "id", to: "estate_no" },
+          { kind: "column", table: "estates", from: "code", to: "estate_code" },
+        ],
+      );
+      expect(em.up).toContain("RENAME COLUMN");
+      expect((await queryRows("SELECT id, code FROM estates")).map((row) => ({ ...row }))).toEqual([{ id: 10, code: "a" }]);
     });
   }
 });
