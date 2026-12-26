@@ -1365,8 +1365,8 @@ generators lay their output out with (`CodeWriter`, `JavaWriter`, `WriterOptions
 `SpringJavaWriter` for Spring source), the code writer the Kotlin generators lay their output
 out with (`KotlinWriter`, on the same `CodeWriter`), and the Kotlin
 `Fr019SharedEnum`. Anything that returns emitted text is handed over; a table or a model
-question is not. The Kotlin `Fr019SharedEnum` writes no output. It answers where a shared or
-`@provided` enum lives, and the type mapper and the generator utilities take its
+question is not. The Kotlin `Fr019SharedEnum` writes no output. It answers where a shared enum or
+`@provided` enum or value object lives, and the type mapper and the generator utilities take its
 `ProvidedEnumConfig` as an argument, so it is the same kind of thing as a type-mapping table.
 The Java `Fr019SharedEnum` is different: it also writes the enum files, so it is handed over.
 

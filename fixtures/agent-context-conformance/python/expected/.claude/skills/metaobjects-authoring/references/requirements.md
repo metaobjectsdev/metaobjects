@@ -104,7 +104,8 @@ reviewer's check: behaviour that lands with no status change beside it is a find
 | `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | verify | a `live`/`partial` architectural requirement that may name the model names nothing | error |
 | `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS` | loader | `@status: retired` with `@implementedBy` | error (load fails) |
 | `ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED` | loader | `@supersededBy` on a status other than `retired` | error (load fails) |
-| `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | verify | a `live`/`partial` functional requirement whose subtree names no node | warn; error under `--require-implementers` (the code keeps its `WARN_` name) |
+| `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | verify | a `live`/`partial` functional requirement whose subtree has no typed link (`@implementedBy` or registry `ref`-facet link) | warn; error under `--require-implementers` (the code keeps its `WARN_` name) |
+| `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` | verify | a `live` L4/L5 functional requirement whose requirement test failed, was skipped, or was absent from `--requirement-results` JUnit XML | warn; error under `--require-verified` or `verify.requirements.verified: "required"` (the code keeps its `WARN_` name) |
 | `WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE` | verify | `@disposition` on a status other than `planned`/`partial` | warn |
 | `WARN_REQUIREMENT_DEFERRED_UNTRACKED` | verify | `@disposition: deferred` with no `@trackedBy` | warn |
 | `WARN_REQUIREMENT_OBJECT_UNCLAIMED` | verify | coverage is measured and no requirement claims a concrete `object.entity` | warn |
@@ -147,7 +148,7 @@ A project with writable entities and no `requirement.*` node of its own gets one
 
 ### Which ports
 
-The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port, and Rust's `verify` gives only the empty-ledger advisory.
+The requirement gate runs in every port; the `requirement-tests` generator ships in every port; the authoring lint runs in TypeScript. The vocabulary loads in every port.
 
 ### End of the shared rules
 

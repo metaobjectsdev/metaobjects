@@ -33,6 +33,10 @@ VERIFY_LIFECYCLE_UNREACHABLE = ("warn", "error", "off")
 #: of its own is advised (``warn``, default) or left alone (``off``). Never an error.
 VERIFY_REQUIREMENTS_MISSING = ("warn", "off")
 
+#: ``verify.requirements.verified``: whether unproven live L4/L5 functional requirements warn
+#: (``warn``, default) or fail the build (``required``).
+VERIFY_REQUIREMENTS_VERIFIED = ("warn", "required")
+
 
 @dataclass(frozen=True)
 class RulesSettings:
@@ -44,6 +48,7 @@ class RulesSettings:
     lifecycle_commands: str = "unclaimed"
     lifecycle_unreachable: str = "warn"
     requirements_missing: str = "warn"
+    requirements_verified: str = "warn"
 
 
 DEFAULT_RULES_SETTINGS = RulesSettings()

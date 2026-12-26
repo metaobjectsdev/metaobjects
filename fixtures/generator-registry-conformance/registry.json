@@ -341,7 +341,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
-      "ports": ["typescript", "java", "kotlin", "python", "csharp"]
+      "ports": ["typescript", "java", "kotlin", "python", "csharp", "rust"]
     },
     "security-tests": {
       "concept": "Generated HTTP security test suite proving each guarded route answers 401 with no actor, 403 without the named permission, and non-401/403 with it, plus 400 limit_too_large above maxLimit on paginated lists and a route-inventory check that fails on undeclared routes (no route inventory on Rust/axum).",

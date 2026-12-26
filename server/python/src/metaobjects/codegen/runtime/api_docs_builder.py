@@ -38,7 +38,7 @@ from .api_docs_model import (
     FieldShape,
 )
 from metaobjects.codegen import type_map
-from metaobjects.codegen.config import DEFAULT_API_PREFIX
+from metaobjects.codegen.config import DEFAULT_API_PREFIX, GenConfig
 from metaobjects.codegen.model_walk import package_of
 from metaobjects.codegen.import_path import OUTPUT_LAYOUT_FLAT, ModuleScope, import_line
 from .m2m_codegen import (
@@ -46,7 +46,12 @@ from .m2m_codegen import (
     resolve_m2m_descriptors,
 )
 from metaobjects.codegen.generators.find_inbound import is_xml, response_shape
-from metaobjects.codegen.value_objects import bound_payload_vo, is_field_required
+from metaobjects.codegen.value_objects import (
+    bound_payload_vo,
+    is_field_required,
+    is_provided_value_object,
+    provided_value_object_module,
+)
 from metaobjects.codegen.instance_artifacts import (
     has_item_route,
     is_abstract,
@@ -97,16 +102,24 @@ class PythonApiModelBuilder:
     """Builds the :class:`ApiModel` SDK-surface IR from a loaded ``MetaRoot``."""
 
     def __init__(
-        self, api_prefix: str = DEFAULT_API_PREFIX, output_layout: str = OUTPUT_LAYOUT_FLAT
+        self,
+        api_prefix: str = DEFAULT_API_PREFIX,
+        output_layout: str = OUTPUT_LAYOUT_FLAT,
+        config: GenConfig | None = None,
     ) -> None:
         #: The path the documented routes mount under (``apiPrefix``; ``""`` = at the root).
         self.api_prefix = api_prefix
         #: The run's output layout: the import lines name the module where it lives.
         self.output_layout = output_layout
+        #: Optional run config for resolving ``@provided`` value object import modules.
+        self._config = config
 
     def _imp(self, node: MetaData, module: str, *names: str) -> str:
         """``from .<dir>.<module> import <names>`` for a module generated for *node*, relative
-        to the generated package's root."""
+        to the generated package's root (or its configured external module for a ``@provided``
+        value object)."""
+        if is_provided_value_object(node) and module == node.name and self._config is not None:
+            return import_line(provided_value_object_module(node, self._config), *names)
         return import_line(
             ModuleScope(self.output_layout, "").sibling(package_of(node), module), *names
         )
@@ -151,6 +164,8 @@ class PythonApiModelBuilder:
     def _build_object_unit(
         self, obj: MetaObject, root: MetaData, object_index: dict[str, MetaObject]
     ) -> ApiUnit | None:
+        if is_provided_value_object(obj):
+            return None
         entity = obj.sub_type == OBJECT_SUBTYPE_ENTITY
         module = naming.snake_case(obj.name)
         unit_kind = "entity" if entity else "value"

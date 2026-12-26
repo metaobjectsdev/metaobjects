@@ -57,7 +57,7 @@ _API_PREFIX_RE = re.compile(r"/[A-Za-z0-9._/-]*")
 #: schema by ``test_schema_and_loader_accept_EXACTLY_the_same_keys``.
 TOP_LEVEL_KEYS: tuple[str, ...] = (
     "metadata", "providers", "libraries", "targets", "requirementTests", "apiDocs",
-    "templates", "apiPrefix", "outputLayout",
+    "templates", "apiPrefix", "outputLayout", "providedEnumNamespace", "providedEnumPackages",
 )
 
 
@@ -249,6 +249,13 @@ class ProjectConfig:
     #: package, ``acme::alpha`` -> ``acme/alpha/``). Same key and values as the TypeScript
     #: config. ``metaobjects init`` writes ``package`` for a new project.
     output_layout: str = OUTPUT_LAYOUT_FLAT
+    #: ``providedEnumNamespace``: single fallback Python import module for ``@provided``
+    #: enums and ``@provided`` value objects when their declaring metadata package is not
+    #: mapped in ``providedEnumPackages`` (ADR-0026 / ADR-0001).
+    provided_enum_namespace: str | None = None
+    #: ``providedEnumPackages``: maps a declaring metadata package (e.g. ``"acme::common"``)
+    #: to the Python import module supplying its ``@provided`` enums and value objects.
+    provided_enum_packages: dict[str, str] = field(default_factory=dict)
 
     def metadata_dir(self) -> str:
         """The metadata dir resolved against ``config_dir`` (absolute path string)."""
@@ -573,6 +580,37 @@ def load_project_config(path: Path) -> ProjectConfig:
             f"got {output_layout!r}."
         )
 
+    provided_enum_namespace = raw.get("providedEnumNamespace")
+    if provided_enum_namespace is not None:
+        if not isinstance(provided_enum_namespace, str) or not re.fullmatch(
+            DOTTED_MODULE_PATTERN, provided_enum_namespace
+        ):
+            raise ConfigError(
+                f"{path}: 'providedEnumNamespace' must be a dotted Python module name "
+                f"(e.g. 'your_app.domain'), got {provided_enum_namespace!r}."
+            )
+
+    provided_enum_packages_raw = raw.get("providedEnumPackages")
+    provided_enum_packages: dict[str, str] = {}
+    if provided_enum_packages_raw is not None:
+        if not isinstance(provided_enum_packages_raw, dict):
+            raise ConfigError(
+                f"{path}: 'providedEnumPackages' must be a mapping of metadata package "
+                "to dotted Python module name."
+            )
+        for pkg_key, mod_val in provided_enum_packages_raw.items():
+            if not isinstance(pkg_key, str):
+                raise ConfigError(
+                    f"{path}: 'providedEnumPackages' keys must be metadata package strings, "
+                    f"got {pkg_key!r}."
+                )
+            if not isinstance(mod_val, str) or not re.fullmatch(DOTTED_MODULE_PATTERN, mod_val):
+                raise ConfigError(
+                    f"{path}: 'providedEnumPackages[{pkg_key!r}]' must be a dotted Python "
+                    f"module name (e.g. 'your_app.domain'), got {mod_val!r}."
+                )
+            provided_enum_packages[pkg_key] = mod_val
+
     return ProjectConfig(
         config_dir=path.parent.resolve(),
         metadata=metadata,
@@ -586,4 +624,6 @@ def load_project_config(path: Path) -> ProjectConfig:
         templates=templates,
         api_prefix=api_prefix,
         output_layout=output_layout,
+        provided_enum_namespace=provided_enum_namespace,
+        provided_enum_packages=provided_enum_packages,
     )

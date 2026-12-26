@@ -16,12 +16,18 @@ const REPO = process.cwd();
  *  nodes each, not the real ledger's live-functional count, so every case must
  *  say what it expects — which is also what lets one case drive the pin WRONG
  *  and prove the count check fires. */
-function runAgainst(yaml: string, expectWarnings = 1): { status: number; output: string } {
+function runAgainst(
+  yaml: string,
+  expectWarnings = 1,
+  maxUnverified?: number,
+): { status: number; output: string } {
   const dir = mkdtempSync(join(tmpdir(), "mo-ledger-"));
   try {
     mkdirSync(join(dir, "metaobjects"), { recursive: true });
     writeFileSync(join(dir, "metaobjects", "meta.requirements.yaml"), yaml);
-    const run = spawnSync("bun", [join(REPO, CHECK), `--expect-warnings=${expectWarnings}`], {
+    const args = [join(REPO, CHECK), `--expect-warnings=${expectWarnings}`];
+    if (maxUnverified !== undefined) args.push(`--max-unverified=${maxUnverified}`);
+    const run = spawnSync("bun", args, {
       cwd: dir,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
@@ -120,6 +126,32 @@ expect(
   "a positional argument is refused, not silently read as a count",
   (stray.status ?? 0) === 2 && `${stray.stderr}`.includes("unexpected argument"),
   `${stray.stdout}${stray.stderr}`,
+);
+
+const LIVE_L4 = `
+metadata.root:
+  package: metaobjects
+  children:
+    - requirement.functional:
+        name: leaf
+        level: 4
+        status: live
+        statement: "A live leaf promise."
+        counterexample: "It fails."
+`;
+
+const aboveCeiling = runAgainst(LIVE_L4, 1, 0);
+expect(
+  "exceeding the unverified-promise ceiling is caught",
+  aboveCeiling.status !== 0 && aboveCeiling.output.includes("exceeding the pinned ceiling of 0"),
+  aboveCeiling.output,
+);
+
+const withinCeiling = runAgainst(LIVE_L4, 1, 2);
+expect(
+  "staying below the unverified-promise ceiling passes (count may only fall)",
+  withinCeiling.status === 0,
+  withinCeiling.output,
 );
 
 if (failures > 0) {

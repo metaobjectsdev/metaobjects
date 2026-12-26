@@ -2,6 +2,7 @@ package com.metaobjects.requirement;
 
 import com.metaobjects.MetaData;
 import com.metaobjects.MetaRoot;
+import com.metaobjects.attr.MetaAttribute;
 import com.metaobjects.config.DependencySet;
 import com.metaobjects.config.RulesSettings;
 import com.metaobjects.io.util.IOUtil;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +51,14 @@ public final class RequirementCheck {
     /** A requirement paired with its ADDRESS: the dotted chain of requirement names from the root. */
     public record Addressed(MetaRequirement node, String path) {}
 
+    public enum VerificationStatus { VERIFIED, FAILED, SKIPPED, MISSING }
+
+    public record VerificationState(VerificationStatus status, List<String> ids,
+                                    Map<String, List<String>> sharedKeys) {}
+
+    private record GrainIdentities(List<RequirementTestIdentities.Identity> concern,
+                                   List<RequirementTestIdentities.Identity> member) {}
+
     /**
      * @param measureCoverage force coverage on or off; {@code null} derives it from who authored
      *                        the requirements (see {@code projectAuthoredRequirements})
@@ -56,11 +66,20 @@ public final class RequirementCheck {
      *                            to an error
      * @param requirementsMissing {@code verify.requirements.missing}; {@code null} reads as the
      *                            default, {@code warn}
+     * @param testResults merged JUnit XML test outcomes, or {@code null} when none were supplied
+     * @param requireVerified raise {@link #WARN_REQUIREMENT_LIVE_NOT_VERIFIED} to an error
      */
     public record Options(Boolean measureCoverage, boolean requireImplementers,
-                          RulesSettings.RequirementsMissing requirementsMissing) {
+                          RulesSettings.RequirementsMissing requirementsMissing,
+                          Map<String, RequirementResults.Outcome> testResults,
+                          boolean requireVerified) {
         public Options(Boolean measureCoverage, boolean requireImplementers) {
-            this(measureCoverage, requireImplementers, RulesSettings.RequirementsMissing.WARN);
+            this(measureCoverage, requireImplementers, RulesSettings.RequirementsMissing.WARN, null, false);
+        }
+
+        public Options(Boolean measureCoverage, boolean requireImplementers,
+                       RulesSettings.RequirementsMissing requirementsMissing) {
+            this(measureCoverage, requireImplementers, requirementsMissing, null, false);
         }
     }
 
@@ -70,7 +89,11 @@ public final class RequirementCheck {
      */
     public record Scan(List<Addressed> addressed, Set<String> claimedObjects, boolean measureCoverage,
                        boolean requireImplementers, SymbolTable symbols,
-                       RulesSettings.RequirementsMissing requirementsMissing) {}
+                       RulesSettings.RequirementsMissing requirementsMissing,
+                       Map<MetaRequirement, Integer> estateLinks,
+                       Map<String, RequirementResults.Outcome> testResults,
+                       boolean requireVerified,
+                       Map<MetaRequirement, VerificationState> verificationByReq) {}
 
     /**
      * Counts behind the summary line printed on every run, clean or not.
@@ -78,7 +101,10 @@ public final class RequirementCheck {
      * not measured: absence is the honest reading of "this project authored no requirement".
      */
     public record Summary(int total, int functional, int architectural, Map<String, Integer> byStatus,
-                          int undecided, int deferredUntracked, Integer entitiesClaimed, Integer entitiesTotal) {}
+                          int undecided, int deferredUntracked, Integer entitiesClaimed, Integer entitiesTotal,
+                          int liveLinked, boolean verificationMeasured, int untouchedStubs,
+                          Integer liveVerified, Integer liveNotVerified, Integer liveFailed,
+                          Integer liveSkipped, Integer liveMissing) {}
 
     public static final String ERR_REQUIREMENT_LINK_ABOVE_FLOOR = "ERR_REQUIREMENT_LINK_ABOVE_FLOOR";
     public static final String ERR_REQUIREMENT_DANGLING_REF = "ERR_REQUIREMENT_DANGLING_REF";
@@ -91,6 +117,7 @@ public final class RequirementCheck {
     public static final String WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE = "WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE";
     public static final String WARN_REQUIREMENT_DEFERRED_UNTRACKED = "WARN_REQUIREMENT_DEFERRED_UNTRACKED";
     public static final String WARN_REQUIREMENT_NOTHING_IMPLEMENTS = "WARN_REQUIREMENT_NOTHING_IMPLEMENTS";
+    public static final String WARN_REQUIREMENT_LIVE_NOT_VERIFIED = "WARN_REQUIREMENT_LIVE_NOT_VERIFIED";
     public static final String WARN_REQUIREMENT_LEDGER_EMPTY = "WARN_REQUIREMENT_LEDGER_EMPTY";
 
     /**
@@ -150,9 +177,172 @@ public final class RequirementCheck {
         boolean measure = options.measureCoverage() != null
             ? options.measureCoverage()
             : projectAuthoredRequirements(addressed, root.getDependencySet());
+        Map<MetaRequirement, Integer> estateLinks = collectEstateTypedLinkCounts(root);
+        Map<MetaRequirement, VerificationState> verificationByReq = options.testResults() != null
+            ? verificationStates(root, options.testResults())
+            : new IdentityHashMap<>();
         return new Scan(addressed, claimedObjectKeys(root, symbols, addressed), measure,
             options.requireImplementers(), symbols,
-            options.requirementsMissing() != null ? options.requirementsMissing() : RulesSettings.RequirementsMissing.WARN);
+            options.requirementsMissing() != null ? options.requirementsMissing() : RulesSettings.RequirementsMissing.WARN,
+            estateLinks, options.testResults(), options.requireVerified(), verificationByReq);
+    }
+
+    /** True when a requirement is a live L4/L5 functional requirement subject to test-result verification. */
+    public static boolean isVerifiableLiveRequirement(MetaRequirement req) {
+        Integer level = req.getLevel();
+        return !req.isArchitectural()
+            && MetaRequirement.STATUS_LIVE.equals(req.getStatus())
+            && level != null
+            && level >= MetaRequirement.LINK_FLOOR_LEVEL;
+    }
+
+    /**
+     * Collect typed ref-facet links between requirements and non-requirement nodes (outgoing
+     * {@code requirement.* -> non-requirement} and incoming {@code non-requirement -> requirement.*}).
+     * Requirement-to-requirement references (such as {@code @supersededBy}) are excluded.
+     */
+    private static Map<MetaRequirement, Integer> collectEstateTypedLinkCounts(MetaRoot root) {
+        Map<MetaRequirement, Integer> counts = new IdentityHashMap<>();
+        walkEstateLinks(root, counts);
+        return counts;
+    }
+
+    private static void walkEstateLinks(MetaData node, Map<MetaRequirement, Integer> counts) {
+        if (!(node instanceof MetaRoot)) {
+            boolean sourceIsReq = node instanceof MetaRequirement;
+            Set<String> seenAttrNames = new HashSet<>();
+            Set<MetaData> seenSupers = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (MetaData cur = node; cur != null && seenSupers.add(cur); cur = cur.hasSuperData() ? cur.getSuperData() : null) {
+                // ADR-0039: own — walking the super chain to implement resolving attribute lookup.
+                for (MetaAttribute<?> attr : cur.getMetaAttrs(false)) {
+                    if (!seenAttrNames.add(attr.getName())) continue;
+                    Object resolved = attr.getResolvedTarget();
+                    if (resolved == null) continue;
+                    if (resolved instanceof MetaData target) {
+                        recordEstateLink(node, sourceIsReq, target, counts);
+                    } else if (resolved instanceof List<?> list) {
+                        for (Object item : list) {
+                            if (item instanceof MetaData target) {
+                                recordEstateLink(node, sourceIsReq, target, counts);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (MetaData child : RequirementClaims.structuralChildren(node)) {
+            walkEstateLinks(child, counts);
+        }
+    }
+
+    private static void recordEstateLink(MetaData source, boolean sourceIsReq, MetaData target,
+                                         Map<MetaRequirement, Integer> counts) {
+        boolean targetIsReq = target instanceof MetaRequirement;
+        if (sourceIsReq && !targetIsReq) {
+            counts.merge((MetaRequirement) source, 1, Integer::sum);
+        } else if (!sourceIsReq && targetIsReq) {
+            counts.merge((MetaRequirement) target, 1, Integer::sum);
+        }
+    }
+
+    private static GrainIdentities identitiesByGrain(RequirementTestIdentities.Walked walked) {
+        return new GrainIdentities(
+            identitiesOf(walked, RequirementTestIdentities.Grain.CONCERN),
+            identitiesOf(walked, RequirementTestIdentities.Grain.MEMBER));
+    }
+
+    private static List<RequirementTestIdentities.Identity> identitiesOf(
+            RequirementTestIdentities.Walked walked, RequirementTestIdentities.Grain grain) {
+        return RequirementTestIdentities.units(walked, grain).keySet().stream()
+            .map(unit -> RequirementTestIdentities.identity(walked, unit))
+            .toList();
+    }
+
+    /** Verification state of every live L4/L5 functional requirement in the ledger. */
+    private static Map<MetaRequirement, VerificationState> verificationStates(
+            MetaRoot root, Map<String, RequirementResults.Outcome> testResults) {
+        List<RequirementTestIdentities.Walked> walked = RequirementTestIdentities.walk(root);
+        Map<MetaRequirement, GrainIdentities> grainsByReq = new IdentityHashMap<>();
+        Map<String, Set<String>> keyOwners = new HashMap<>();
+        for (RequirementTestIdentities.Walked w : walked) {
+            String fqn = RequirementTestIdentities.addressOf(w.view().pkg(), w.view().path());
+            GrainIdentities grains = identitiesByGrain(w);
+            grainsByReq.put(w.node(), grains);
+            for (List<RequirementTestIdentities.Identity> set : List.of(grains.concern(), grains.member())) {
+                for (RequirementTestIdentities.Identity identity : set) {
+                    keyOwners.computeIfAbsent(identity.witnessKey(), k -> new HashSet<>()).add(fqn);
+                }
+            }
+        }
+        Map<MetaRequirement, VerificationState> states = new IdentityHashMap<>();
+        for (RequirementTestIdentities.Walked w : walked) {
+            if (!isVerifiableLiveRequirement(w.node())) continue;
+            String fqn = RequirementTestIdentities.addressOf(w.view().pkg(), w.view().path());
+            states.put(w.node(),
+                evaluateRequirementResults(fqn, grainsByReq.get(w.node()), testResults, keyOwners));
+        }
+        return states;
+    }
+
+    private static VerificationState evaluateRequirementResults(
+            String fqn, GrainIdentities grains,
+            Map<String, RequirementResults.Outcome> testResults, Map<String, Set<String>> keyOwners) {
+        if (allPassed(grains.concern(), testResults, keyOwners)
+                || allPassed(grains.member(), testResults, keyOwners)) {
+            return new VerificationState(VerificationStatus.VERIFIED, List.of(), Map.of());
+        }
+        boolean reportMember =
+            grains.member().stream().anyMatch(i -> outcomeOf(i, testResults, keyOwners) != null)
+                && grains.concern().stream().allMatch(i -> outcomeOf(i, testResults, keyOwners) == null);
+        List<RequirementTestIdentities.Identity> reported =
+            new ArrayList<>(reportMember ? grains.member() : grains.concern());
+        reported.sort((a, b) -> a.id().compareTo(b.id()));
+
+        List<String> failedIds = new ArrayList<>();
+        List<String> skippedIds = new ArrayList<>();
+        List<String> missingIds = new ArrayList<>();
+        Map<String, List<String>> sharedKeys = new LinkedHashMap<>();
+        for (RequirementTestIdentities.Identity identity : reported) {
+            if (isShared(identity, keyOwners) && !testResults.containsKey(identity.id())) {
+                sharedKeys.put(identity.witnessKey(), keyOwners.get(identity.witnessKey()).stream()
+                    .filter(owner -> !owner.equals(fqn))
+                    .sorted()
+                    .toList());
+            }
+            RequirementResults.Outcome outcome = outcomeOf(identity, testResults, keyOwners);
+            if (outcome == RequirementResults.Outcome.PASSED) continue;
+            if (outcome == RequirementResults.Outcome.FAILED) failedIds.add(identity.id());
+            else if (outcome == RequirementResults.Outcome.SKIPPED) skippedIds.add(identity.id());
+            else missingIds.add(identity.id());
+        }
+        if (!failedIds.isEmpty()) {
+            return new VerificationState(VerificationStatus.FAILED, List.copyOf(failedIds), sharedKeys);
+        }
+        if (!skippedIds.isEmpty()) {
+            return new VerificationState(VerificationStatus.SKIPPED, List.copyOf(skippedIds), sharedKeys);
+        }
+        return new VerificationState(VerificationStatus.MISSING, List.copyOf(missingIds), sharedKeys);
+    }
+
+    private static boolean isShared(RequirementTestIdentities.Identity identity,
+                                    Map<String, Set<String>> keyOwners) {
+        return keyOwners.get(identity.witnessKey()).size() > 1;
+    }
+
+    private static RequirementResults.Outcome outcomeOf(
+            RequirementTestIdentities.Identity identity,
+            Map<String, RequirementResults.Outcome> testResults, Map<String, Set<String>> keyOwners) {
+        RequirementResults.Outcome byId = testResults.get(identity.id());
+        RequirementResults.Outcome byKey =
+            isShared(identity, keyOwners) ? null : testResults.get(identity.witnessKey());
+        return byKey == null ? byId : RequirementResults.merge(byId, byKey);
+    }
+
+    private static boolean allPassed(List<RequirementTestIdentities.Identity> identities,
+                                     Map<String, RequirementResults.Outcome> testResults,
+                                     Map<String, Set<String>> keyOwners) {
+        return identities.stream()
+            .allMatch(i -> outcomeOf(i, testResults, keyOwners) == RequirementResults.Outcome.PASSED);
     }
 
     /**
@@ -405,14 +595,41 @@ public final class RequirementCheck {
             }
 
             // -- functional existence, SUBTREE-scoped -----------------------------
-            // The strict switch raises the SEVERITY only; the code keeps its WARN_ name because it
-            // identifies the finding.
-            if (!architectural && live && !subtreeClaimsAnything(req)) {
+            // Counts @implementedBy and estate ref-facet links. The strict switch raises
+            // the SEVERITY only; the code keeps its WARN_ name because it identifies the finding.
+            if (!architectural && live && !subtreeHasTypedLink(req, scan.estateLinks())) {
                 out.add(new Diagnostic(scan.requireImplementers() ? Severity.ERROR : Severity.WARN,
                     WARN_REQUIREMENT_NOTHING_IMPLEMENTS, reqPath,
-                    "is '" + show(status) + "' but neither it nor anything nested under it names an "
-                        + "implementing node. A functional requirement's check is existence — a subtree that claims "
-                        + "nothing is a capability nobody built."));
+                    "is '" + show(status) + "' but neither it nor anything nested under it has a "
+                        + "typed link. A functional requirement's check is existence — a subtree with "
+                        + "no typed link is connected to nothing in the model."));
+            }
+
+            // -- test-result verification for live L4/L5 functional requirements --
+            if (isVerifiableLiveRequirement(req)) {
+                if (scan.testResults() != null) {
+                    VerificationState state = scan.verificationByReq().get(req);
+                    if (state != null && state.status() != VerificationStatus.VERIFIED) {
+                        String idsText = String.join(", ", state.ids().stream().map(i -> "'" + i + "'").toList());
+                        String reason = switch (state.status()) {
+                            case FAILED -> "failed (" + idsText + ")";
+                            case SKIPPED -> "was skipped (" + idsText + ")";
+                            default -> "is not in the results (" + idsText + ")";
+                        };
+                        StringBuilder shared = new StringBuilder();
+                        state.sharedKeys().forEach((key, others) -> shared
+                            .append(" Witness key '").append(key).append("' is shared with ")
+                            .append(String.join(", ", others.stream().map(o -> "'" + o + "'").toList()))
+                            .append(", so only the full id counts."));
+                        out.add(new Diagnostic(scan.requireVerified() ? Severity.ERROR : Severity.WARN,
+                            WARN_REQUIREMENT_LIVE_NOT_VERIFIED, reqPath,
+                            "is 'live' but its requirement test " + reason + "." + shared));
+                    }
+                } else if (scan.requireVerified()) {
+                    out.add(new Diagnostic(Severity.ERROR,
+                        WARN_REQUIREMENT_LIVE_NOT_VERIFIED, reqPath,
+                        "is 'live' and verification is required, but no test results file was supplied."));
+                }
             }
 
             if (MetaRequirement.DISPOSITION_DEFERRED.equals(disposition) && req.getTrackedBy().isEmpty()) {
@@ -466,17 +683,28 @@ public final class RequirementCheck {
     }
 
     /**
-     * True when this requirement, or anything nested beneath it, names an implementing node.
-     * Subtree-scoped deliberately: a parent that delegates everything to its children implements
-     * nothing directly, and flagging that would fire on the correct shape of every tree.
-     * Existence is about NAMING, not resolving.
+     * True when this requirement, or anything nested beneath it, has a typed link
+     * ({@code @implementedBy} or an estate {@code ref}-facet link).
      */
-    private static boolean subtreeClaimsAnything(MetaRequirement req) {
-        if (!req.getImplementedBy().isEmpty()) return true;
+    private static boolean subtreeHasTypedLink(MetaRequirement req, Map<MetaRequirement, Integer> estateLinks) {
+        if (!req.getImplementedBy().isEmpty() || estateLinks.getOrDefault(req, 0) > 0) return true;
         for (MetaRequirement child : req.getChildRequirements()) {
-            if (subtreeClaimsAnything(child)) return true;
+            if (subtreeHasTypedLink(child, estateLinks)) return true;
         }
         return false;
+    }
+
+    /** True when a live requirement itself has at least one cleanly resolving typed link and no dangling @implementedBy. */
+    private static boolean isCleanlyLinked(MetaRoot root, SymbolTable symbols, MetaRequirement req,
+                                           Map<MetaRequirement, Integer> estateLinks) {
+        List<String> refs = req.getImplementedBy();
+        int estateCount = estateLinks.getOrDefault(req, 0);
+        if (refs.isEmpty() && estateCount == 0) return false;
+        String referrerPkg = effectivePackage(req);
+        for (String ref : refs) {
+            if (RequirementClaims.resolveClaim(root, symbols, ref, referrerPkg) == null) return false;
+        }
+        return true;
     }
 
     /**
@@ -527,6 +755,9 @@ public final class RequirementCheck {
         }
 
         int functional = 0, architectural = 0, undecided = 0, deferredUntracked = 0;
+        int liveLinked = 0;
+        boolean measured = scan.testResults() != null;
+        int liveVerified = 0, liveNotVerified = 0, liveFailed = 0, liveSkipped = 0, liveMissing = 0;
         Map<String, Integer> byStatus = new LinkedHashMap<>();
         for (Addressed a : scan.addressed()) {
             MetaRequirement req = a.node();
@@ -535,6 +766,21 @@ public final class RequirementCheck {
             if (req.getStatus() != null) byStatus.merge(req.getStatus(), 1, Integer::sum);
             if (req.hasOutstandingWork() && req.getDisposition() == null && !rollUpAncestors.contains(a.path())) undecided++;
             if (MetaRequirement.DISPOSITION_DEFERRED.equals(req.getDisposition()) && req.getTrackedBy().isEmpty()) deferredUntracked++;
+            if (MetaRequirement.STATUS_LIVE.equals(req.getStatus())
+                    && isCleanlyLinked(root, scan.symbols(), req, scan.estateLinks())) {
+                liveLinked++;
+            }
+            if (measured && isVerifiableLiveRequirement(req)) {
+                VerificationState state = scan.verificationByReq().get(req);
+                if (state != null && state.status() == VerificationStatus.VERIFIED) {
+                    liveVerified++;
+                } else {
+                    liveNotVerified++;
+                    if (state != null && state.status() == VerificationStatus.FAILED) liveFailed++;
+                    else if (state != null && state.status() == VerificationStatus.SKIPPED) liveSkipped++;
+                    else liveMissing++;
+                }
+            }
         }
 
         Integer entitiesClaimed = null;
@@ -549,7 +795,13 @@ public final class RequirementCheck {
             entitiesTotal = total;
         }
         return new Summary(scan.addressed().size(), functional, architectural, byStatus, undecided,
-            deferredUntracked, entitiesClaimed, entitiesTotal);
+            deferredUntracked, entitiesClaimed, entitiesTotal,
+            liveLinked, measured, 0,
+            measured ? liveVerified : null,
+            measured ? liveNotVerified : null,
+            measured ? liveFailed : null,
+            measured ? liveSkipped : null,
+            measured ? liveMissing : null);
     }
 
     // ------------------------------------------------------------------
@@ -557,7 +809,7 @@ public final class RequirementCheck {
     // ------------------------------------------------------------------
 
     /**
-     * {@code requirements: <total> entries (...) — <n> <status>, ...; } then either the
+     * {@code requirements: <total> entries (...) — <n> live: <L> linked, ...; } then either the
      * not-measured sentence or {@code <claimed>/<total> entities claimed, counted over <files>
      * metadata file(s).} Statuses appear in declaration order, zero counts omitted.
      */
@@ -565,7 +817,28 @@ public final class RequirementCheck {
         List<String> parts = new ArrayList<>();
         for (String status : MetaRequirement.STATUSES) {
             int n = s.byStatus().getOrDefault(status, 0);
-            if (n > 0) parts.add(n + " " + status);
+            if (n <= 0) continue;
+            if (!MetaRequirement.STATUS_LIVE.equals(status)) {
+                parts.add(n + " " + status);
+                continue;
+            }
+            List<String> details = new ArrayList<>();
+            details.add(s.liveLinked() + " linked");
+            if (s.verificationMeasured()) {
+                int verified = s.liveVerified() != null ? s.liveVerified() : 0;
+                int notVerified = s.liveNotVerified() != null ? s.liveNotVerified() : 0;
+                details.add(verified + " verified");
+                if (notVerified > 0) {
+                    List<String> breakdown = new ArrayList<>();
+                    if (s.liveFailed() != null && s.liveFailed() > 0) breakdown.add(s.liveFailed() + " failed");
+                    if (s.liveSkipped() != null && s.liveSkipped() > 0) breakdown.add(s.liveSkipped() + " skipped");
+                    if (s.liveMissing() != null && s.liveMissing() > 0) breakdown.add(s.liveMissing() + " not in results");
+                    details.add(notVerified + " not verified (" + String.join(", ", breakdown) + ")");
+                }
+            } else {
+                details.add("verified: not measured");
+            }
+            parts.add(n + " live: " + String.join(", ", details));
         }
         return "requirements: " + s.total() + " entries (" + s.functional() + " functional, "
             + s.architectural() + " architectural) — " + String.join(", ", parts) + "; "

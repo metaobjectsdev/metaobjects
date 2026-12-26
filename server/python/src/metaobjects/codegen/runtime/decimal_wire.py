@@ -322,6 +322,12 @@ def _render(value: Any, decimal: Callable[[Decimal], str], duration: DurationFor
     dump = getattr(value, "model_dump", None)
     if callable(dump):
         return _render(dump(), decimal, duration)
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return _render(
+            {f.name: getattr(value, f.name) for f in dataclasses.fields(value)},
+            decimal,
+            duration,
+        )
     return value
 
 
@@ -405,6 +411,8 @@ def _shape_members(value: Any, wire: WireOutput) -> Any:
 def _shape_vo(value: Any, shape: dict[str, Any], mode: str) -> Any:
     if isinstance(value, list):
         return [_shape_vo(v, shape, mode) for v in value]
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        value = {f.name: getattr(value, f.name) for f in dataclasses.fields(value)}
     if not isinstance(value, dict):
         return value
     if "m" in shape:

@@ -641,6 +641,10 @@ export interface VerifyFlags {
    * flag modifies a gate that is already selected.
    */
   requireImplementers: boolean;
+  /** JUnit XML test-results files to match against live L4/L5 functional requirements. */
+  requirementResults: string[];
+  /** Raise WARN_REQUIREMENT_LIVE_NOT_VERIFIED to severity "error" (and fail with no results). */
+  requireVerified: boolean;
   /**
    * Suppress the advisory overlay AUTHORING lint (FR-023 §11.1 item 4) — the
    * finding that an unflagged cross-file redeclaration works today only
@@ -731,6 +735,8 @@ export const VERIFY_OPTIONS = {
   "no-antipatterns": { type: "boolean", default: false },
   "no-requirement-lint": { type: "boolean", default: false },
   "require-implementers": { type: "boolean", default: false },
+  "requirement-results": { type: "string", multiple: true },
+  "require-verified": { type: "boolean", default: false },
   "no-overlay-lint": { type: "boolean", default: false },
   "no-name-lint": { type: "boolean", default: false },
   "no-deprecation-lint": { type: "boolean", default: false },
@@ -841,6 +847,8 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
     noAntipatterns: !!values["no-antipatterns"],
     noRequirementLint: !!values["no-requirement-lint"],
     requireImplementers: !!values["require-implementers"],
+    requirementResults: (values["requirement-results"] as string[] | undefined) ?? [],
+    requireVerified: !!values["require-verified"],
     noOverlayLint: !!values["no-overlay-lint"],
     noNameLint: !!values["no-name-lint"],
     noDeprecationLint: !!values["no-deprecation-lint"],

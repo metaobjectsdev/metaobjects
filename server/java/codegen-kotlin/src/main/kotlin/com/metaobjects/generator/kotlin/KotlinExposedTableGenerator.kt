@@ -1546,8 +1546,9 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                 val ref = readObjectRef(field)
                 val target = ref?.let { KotlinGenUtil.lookupCanonicalObject(loader, it) }
                 val decode = if (target != null) {
-                    // Fully-qualify the VO (Kotlin dotted form) so the emitted column needs no extra import.
-                    val voFqn = PackageMapping.toKotlin(target.name)
+                    // Fully-qualify the VO (Kotlin dotted form, or configured external package when @provided)
+                    // so the emitted column needs no extra import.
+                    val voFqn = Fr019SharedEnum.valueObjectRef(target, providedEnums)
                     if (field.isArrayType) {
                         // List<VO> → a Jackson TypeReference captures the erased generic.
                         "metaJsonbMapper.readValue(it, object : com.fasterxml.jackson.core.type.TypeReference<List<$voFqn>>() {})"
@@ -1591,7 +1592,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
      */
     private fun mapValueTypeFqn(field: MapField, loader: MetaDataLoader): String {
         val target = readObjectRef(field)?.let { KotlinGenUtil.lookupCanonicalObject(loader, it) }
-        if (target != null) return PackageMapping.toKotlin(target.name)
+        if (target != null) return Fr019SharedEnum.valueObjectRef(target, providedEnums)
         return KotlinTypeMapper.mapValueScalarTypeName(field)?.toString() ?: "Any"
     }
 

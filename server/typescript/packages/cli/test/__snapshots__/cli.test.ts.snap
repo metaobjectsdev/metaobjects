@@ -144,10 +144,20 @@ VERIFY FLAGS (ADR-0021 D2 — explicit subverbs; combine any; exit 1 on ANY drif
                         model" pass (aggregate/currency/enum hints; warnings only)
   --no-requirement-lint Suppress the advisory requirement AUTHORING lint (not the gate)
   --require-implementers
-                        Fail (exit 1) when a live functional requirement has nothing
-                        implementing it. That finding is a warning without this flag;
-                        with it, the same WARN_REQUIREMENT_NOTHING_IMPLEMENTS code is
-                        reported as an error. Also: META_REQUIRE_IMPLEMENTERS=1.
+                        Fail (exit 1) when a live functional requirement has no typed
+                        link. That finding is a warning without this flag; with it, the
+                        same WARN_REQUIREMENT_NOTHING_IMPLEMENTS code is reported as an
+                        error. Also: META_REQUIRE_IMPLEMENTERS=1.
+  --requirement-results <file>
+                        JUnit XML test-results file(s) (repeatable). Matches testcase
+                        names by exact equality against each live L4/L5 functional
+                        requirement's generated identity or witness key; reports
+                        WARN_REQUIREMENT_LIVE_NOT_VERIFIED when failed, skipped, or
+                        missing.
+  --require-verified    Fail (exit 1) on WARN_REQUIREMENT_LIVE_NOT_VERIFIED — or when
+                        no --requirement-results file is given for live L4/L5 functional
+                        requirements. Also: META_REQUIRE_VERIFIED=1, or
+                        verify.requirements.verified: "required" in config.
   --no-overlay-lint     Suppress the advisory overlay-redeclaration AUTHORING lint
                         (never a gate — this lint can't fail the build)
   --no-name-lint        Suppress the advisory node-name AUTHORING lint (whitespace

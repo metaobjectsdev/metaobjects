@@ -1,0 +1,30 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_REQUIREMENT_LIVE_NOT_VERIFIED",
+      "path": "Orders_Recorded",
+      "message": "is 'live' but its requirement test is not in the results ('acme::shop::Orders_Recorded [object.entity]'). Witness key 'req_acme_shop_Orders_Recorded__object_entity' is shared with 'acme::shop::Orders.Recorded', so only the full id counts."
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "functional": 4,
+    "architectural": 0,
+    "byStatus": {
+      "live": 4
+    },
+    "undecided": 0,
+    "deferredUntracked": 0,
+    "liveLinked": 3,
+    "verificationMeasured": true,
+    "untouchedStubs": 0,
+    "liveVerified": 2,
+    "liveNotVerified": 1,
+    "liveFailed": 0,
+    "liveSkipped": 0,
+    "liveMissing": 1,
+    "entitiesClaimed": 2,
+    "entitiesTotal": 2
+  }
+}

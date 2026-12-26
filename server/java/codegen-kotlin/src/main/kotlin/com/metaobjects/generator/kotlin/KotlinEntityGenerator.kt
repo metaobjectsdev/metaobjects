@@ -124,6 +124,9 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         }
         for (obj in toEmit) {
             if (!emitsDataClass(obj)) continue
+            // ADR-0026: @provided value objects are supplied externally — emit NO data class/file
+            // for them. Own-only check (ADR-0039): a non-provided VO extending a @provided VO IS materialized.
+            if (Fr019SharedEnum.isProvidedValueObject(obj)) continue
             if (KotlinGenUtil.isAbstractEntity(obj)) {
                 if (emitAbstractShapes) emitAbstractShape(obj, outRoot, loader, emittedEnumFqns)
                 continue
@@ -172,6 +175,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
             // A report's row carries no deserializer (it is never bound from a request), so
             // a report is not counted here.
             if (obj.subType !in EMITTED_SUBTYPES) continue
+            if (Fr019SharedEnum.isProvidedValueObject(obj)) continue
             if (KotlinGenUtil.isAbstractEntity(obj)) continue
             if (KotlinTphPlan.isTphSubtype(obj)) continue
             if (obj.metaFields.any { isStrictNetField(it) }) {
@@ -385,6 +389,8 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         // entity with no read view never reads a derived field back at all, so it defaults too:
         // its primary source is always writable (the loader refuses a read-only primary).
         val entityHost = obj.subType == MetaObject.SUBTYPE_ENTITY
+        val providedVos = if (!tphBase && !reportRow) KotlinCrossFieldRules.providedValueObjectsIn(obj.metaFields, loader) else emptyMap()
+        val providedStems = KotlinCrossFieldRules.providedVoCheckStems(providedVos)
 
         val params = mutableListOf<PropertyParam>()
         for (field in obj.metaFields) {
@@ -439,6 +445,11 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
                 if (field is ObjectField || (field is MapField && readObjectRef(field) != null)) {
                     annotations += constraint(VALID)
                 }
+                // ADR-0026: a @provided value object has no Jakarta annotations on the external
+                // class, so attach the nested @Provided<Stem>Check constraint to enforce model rules.
+                KotlinCrossFieldRules.providedVoCheckSimpleName(field, loader, providedStems)?.let { annName ->
+                    annotations += AnnotationUse(KotlinClassName("", annName), SITE_FIELD)
+                }
             }
             annotations += decimalWireAnnotations(field, pkg, declaredRange = obj.subType == MetaObject.SUBTYPE_VALUE)
             annotations += durationWireAnnotations(field, pkg)
@@ -466,7 +477,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         else KotlinTphPlan.hierarchyCredentialNames(obj, loader)
         val names = params.map { it.name }
         val hides = KotlinRedaction.hides(names, credentials)
-        val hasBody = hides || crossField.isNotEmpty() || builder
+        val hasBody = hides || crossField.isNotEmpty() || builder || providedVos.isNotEmpty()
         writeConstructor(w, "data class $self(", params, hasBody)
         if (hasBody) {
             KotlinRedaction.writeToString(w, shortName, names, credentials)
@@ -478,7 +489,11 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
             }
             if (builder) {
                 if (!first) w.blank()
+                first = false
                 writeJavaBuilder(w, self, params)
+            }
+            if (providedVos.isNotEmpty()) {
+                KotlinCrossFieldRules.writeProvidedVoValidationMembers(w, providedVos, providedStems, loader)
             }
             w.close("}")
         }
@@ -662,8 +677,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
             val ref = readObjectRef(field)
             val target = ref?.let { KotlinGenUtil.lookupCanonicalObject(loader, it) }
             if (target != null) {
-                val (targetPkg, targetShort) = PackageMapping.splitFqn(target.name)
-                return KotlinClassName(targetPkg, targetShort)
+                return Fr019SharedEnum.valueObjectClassName(target, fr019Config)
             }
         }
         // field.map → Map<String, V>. The value is the @valueType scalar (handled by
@@ -673,8 +687,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
             val ref = readObjectRef(field)
             val target = ref?.let { KotlinGenUtil.lookupCanonicalObject(loader, it) }
             if (target != null) {
-                val (targetPkg, targetShort) = PackageMapping.splitFqn(target.name)
-                return KotlinTypes.MAP.parameterizedBy(KotlinTypes.STRING, KotlinClassName(targetPkg, targetShort))
+                return KotlinTypes.MAP.parameterizedBy(KotlinTypes.STRING, Fr019SharedEnum.valueObjectClassName(target, fr019Config))
             }
         }
         return KotlinTypeMapper.kotlinTypeName(field)

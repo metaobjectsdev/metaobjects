@@ -462,31 +462,42 @@ Exposed 0.x), and a write-through entity read through a view, insert and then re
 by key. Many-to-many reads select the target's columns only, not the junction's. A request the
 controller refuses with a 400 opens no transaction.
 
-### `@provided` enums (`providedEnumNamespace` / `providedEnumPackages`)
+### `@provided` enums and value objects (`providedEnumNamespace` / `providedEnumPackages`)
 
-A `field.enum` declared `@provided` is your own enum class: MetaObjects never generates it,
-and every generated reference points at the namespace you configure. Every Kotlin generator
-that types an enum reads the same two args: `KotlinEntityGenerator`,
-`KotlinExposedTableGenerator`, `KotlinSpringControllerGenerator`, `KotlinRelationsGenerator`,
-`KotlinRepositoryGenerator` (for a finder), `KotlinOutputParserGenerator`, and `KotlinApiDocsGenerator`. Set them once,
-in the plugin's `<globals>`, so no generator can be left out:
+A `field.enum` or concrete `object.value` declared `@provided: true` is your own Kotlin (or Java)
+class: MetaObjects never generates it, and every generated reference points at the package you
+configure. Every Kotlin generator that types an enum or value object reads the same two args:
+`KotlinEntityGenerator`, `KotlinExposedTableGenerator`, `KotlinSpringControllerGenerator`,
+`KotlinRelationsGenerator`, `KotlinRepositoryGenerator`, `KotlinRenderHelperGenerator`,
+`KotlinOutputParserGenerator`, `KotlinExtractorGenerator`, `KotlinServiceGenerator`,
+`KotlinServiceRoutesGenerator`, and `KotlinApiDocsGenerator`. Set them once, in the plugin's
+`<globals>`, so no generator can be left out:
 
 ```xml
 <configuration>
   <globals>
-    <!-- One namespace for every @provided enum ... -->
-    <providedEnumNamespace>com.acme.enums</providedEnumNamespace>
+    <!-- One package for every @provided enum or value object ... -->
+    <providedEnumNamespace>com.acme.domain</providedEnumNamespace>
     <!-- ... or one per metadata package: <metaPackage>=<namespace>, separated by ';'. -->
-    <providedEnumPackages>acme::shop=com.acme.shop.enums;acme::billing=com.acme.money</providedEnumPackages>
+    <providedEnumPackages>acme::shop=com.acme.shop.enums;acme::common=com.acme.money</providedEnumPackages>
   </globals>
 </configuration>
 ```
 
 `providedEnumPackages` is consulted first and `providedEnumNamespace` is the fallback. A model
-with a `@provided` enum and neither arg fails at generate time, in whichever generator reaches
-the enum first, with an error naming the enum, its package and both args. It applies to a
-field that reaches the provided enum through another field as well as one that extends it
-directly.
+with a `@provided` enum or value object and neither arg fails at generate time, in whichever
+generator reaches it first, with an error naming the type, its declaring metadata package, and
+both args. For enums, it applies to a field that reaches the provided enum through another field
+as well as one that extends it directly; for value objects, `@provided` is read own-only so a
+subclass value object materializes unless it also sets `@provided: true`.
+
+**What your Kotlin value-object class must provide.** Export a `public` `data class` or `class` in
+the configured package under the declared short name that is Jackson-serializable/deserializable
+for the declared field names and exposes each declared field as a public property/getter. No
+Jakarta Validation annotations and no MetaObjects imports are required: model validation still
+runs through generated Jakarta `@Constraint` validators on consuming data classes and service
+routes. See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
+for the cross-language guide.
 
 A generator you ejected before 1.1.0 keeps compiling: the helper signatures it calls remain as
 deprecated forms. Those forms take no config, so they name a `@provided` enum by the class in

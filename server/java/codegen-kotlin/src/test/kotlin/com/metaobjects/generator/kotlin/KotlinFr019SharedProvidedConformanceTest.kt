@@ -1,18 +1,28 @@
 package com.metaobjects.generator.kotlin
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.metaobjects.field.EnumField
 import com.metaobjects.field.MetaField
-import com.metaobjects.metadata.ktx.loadString
+import com.metaobjects.generator.GeneratorException
+import com.metaobjects.loader.LoaderOptions
 import com.metaobjects.loader.MetaDataLoader
+import com.metaobjects.loader.uri.URIHelper
+import com.metaobjects.metadata.ktx.loadString
 import com.metaobjects.`object`.MetaObject
+import com.metaobjects.render.FilesystemProvider
+import com.tschuchort.compiletesting.KotlinCompilation
+import com.tschuchort.compiletesting.SourceFile
+import jakarta.validation.Validation
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -267,6 +277,426 @@ class KotlinFr019SharedProvidedConformanceTest {
             assertInline("Subtask", "phase", "phase")
             assertInline("Subtask", "weight", "weight")
             assertInline("Refund", "orderStatus", "orderStatus")
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
+
+    // =========================================================================
+    // ADR-0026: @provided on object.value (shared fixture provided-value-object)
+    // =========================================================================
+
+    private fun providedVoFixtureDir(): Path {
+        val dir = Path.of(System.getProperty("user.dir"))
+            .resolve("../../..").normalize()
+            .resolve("fixtures/codegen-conformance/provided-value-object")
+        assertTrue(Files.exists(dir), "shared provided-value-object fixture missing at $dir")
+        return dir
+    }
+
+    private fun loadProvidedVoFixture(): MetaDataLoader {
+        val inputDir = providedVoFixtureDir().resolve("input")
+        val uris = listOf(
+            URIHelper.toURI("model:file:" + inputDir.resolve("meta.common.json").toAbsolutePath().toString().replace('\\', '/')),
+            URIHelper.toURI("model:file:" + inputDir.resolve("meta.geo.json").toAbsolutePath().toString().replace('\\', '/')),
+            URIHelper.toURI("model:file:" + inputDir.resolve("meta.shop.json").toAbsolutePath().toString().replace('\\', '/')),
+        )
+        val loader = MetaDataLoader(
+            LoaderOptions.create(false, false, true),
+            MetaDataLoader.SUBTYPE_MANUAL,
+            "kotlin-test-provided-vo-" + System.nanoTime(),
+        )
+        loader.setSourceURIs<MetaDataLoader>(uris)
+        loader.init()
+        return loader
+    }
+
+    @Test
+    fun `provided value object decision table matches shared fixture expectation`() {
+        val loader = loadProvidedVoFixture()
+        val expected = ObjectMapper().readTree(
+            Files.readString(providedVoFixtureDir().resolve("expected-value-objects.json"))
+        ).get("valueObjects")
+
+        val out = Files.createTempDirectory("kgen-provided-vo-dt-")
+        try {
+            KotlinEntityGenerator().apply {
+                setArgs(mapOf(
+                    "outputDir" to out.toString(),
+                    "providedEnumPackages" to "acme::common=com.example.ext.money;acme::geo=com.example.ext.geo",
+                ))
+            }.execute(loader)
+
+            val keys = expected.fieldNames().asSequence().toList()
+            assertEquals(4, keys.size)
+            for (fqn in keys) {
+                val entry = expected.get(fqn)
+                val mo = loader.getMetaObjectByName(fqn)
+                assertNotNull(mo, "value object must load: $fqn")
+                assertEquals(entry.get("provided").asBoolean(), Fr019SharedEnum.isProvidedValueObject(mo),
+                    "own-only @provided mismatch for $fqn")
+                val (pkg, shortName) = PackageMapping.splitFqn(fqn)
+                val emitted = Files.exists(out.resolve(pkg.replace('.', '/')).resolve("$shortName.kt"))
+                assertEquals(entry.get("materialized").asBoolean(), emitted,
+                    "materialized file mismatch for $fqn")
+            }
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `provided value objects are not materialized and every Kotlin generator references configured package`() {
+        val loader = loadProvidedVoFixture()
+        val out = Files.createTempDirectory("kgen-provided-vo-all-")
+        val pkgMap = "acme::common=com.example.ext.money;acme::geo=com.example.ext.geo"
+        val promptsDir = providedVoFixtureDir().resolve("prompts").toString()
+        try {
+            val baseArgs = mapOf("outputDir" to out.toString(), "providedEnumPackages" to pkgMap)
+            val tmplArgs = baseArgs + ("templateRoot" to promptsDir)
+            KotlinEntityGenerator().apply { setArgs(baseArgs) }.execute(loader)
+            KotlinExposedTableGenerator().apply { setArgs(baseArgs) }.execute(loader)
+            KotlinSpringControllerGenerator().apply { setArgs(baseArgs) }.execute(loader)
+            KotlinNamesGenerator().apply { setArgs(baseArgs) }.execute(loader)
+            KotlinRenderHelperGenerator().apply { setArgs(tmplArgs) }.execute(loader)
+            KotlinOutputPromptGenerator().apply { setArgs(baseArgs) }.execute(loader)
+            KotlinOutputParserGenerator().apply { setArgs(baseArgs) }.execute(loader)
+            KotlinExtractorGenerator().apply { setArgs(baseArgs) }.execute(loader)
+
+            // NO Money.kt or Address.kt emitted anywhere.
+            val forbidden = Files.walk(out).use { s ->
+                s.filter { it.isRegularFile() }
+                    .map { it.fileName.toString() }
+                    .filter { it == "Money.kt" || it == "Address.kt" }
+                    .toList()
+            }
+            assertTrue(forbidden.isEmpty(), "@provided VOs must never be materialized; saw $forbidden")
+
+            // LineItem & DiscountedMoney ARE materialized.
+            val lineItemSrc = out.resolve("acme/shop/LineItem.kt").readText()
+            assertTrue("import com.example.ext.money.Money" in lineItemSrc && "val price: Money" in lineItemSrc,
+                "LineItem.price must reference external Money; saw:\n$lineItemSrc")
+
+            val discountedSrc = out.resolve("acme/shop/DiscountedMoney.kt").readText()
+            assertTrue("val amount: Long" in discountedSrc && "val currency: String" in discountedSrc && "val discountBps: Int" in discountedSrc,
+                "DiscountedMoney must materialize all effective fields; saw:\n$discountedSrc")
+
+            // Order data class, Exposed Table, and Controller reference external Money.
+            val orderSrc = out.resolve("acme/shop/Order.kt").readText()
+            assertTrue("import com.example.ext.money.Money" in orderSrc
+                && "val total: Money" in orderSrc
+                && "val adjustments: List<Money>?" in orderSrc
+                && "val breakdown: Map<String, Money>?" in orderSrc
+                && "val items: List<LineItem>?" in orderSrc,
+                "Order data class must reference external Money for single/list/map; saw:\n$orderSrc")
+
+            val orderTableSrc = out.resolve("acme/shop/OrderTable.kt").readText()
+            assertTrue("com.example.ext.money.Money::class.java" in orderTableSrc
+                && "TypeReference<List<com.example.ext.money.Money>>" in orderTableSrc
+                && "TypeReference<Map<String, com.example.ext.money.Money>>" in orderTableSrc,
+                "OrderTable jsonb columns must reference external Money; saw:\n$orderTableSrc")
+
+            val orderCtrlSrc = out.resolve("acme/shop/OrderController.kt").readText()
+            assertTrue("com.example.ext.money.Money" in orderCtrlSrc && "acme.common.Money" !in orderCtrlSrc,
+                "OrderController must reference external Money; saw:\n$orderCtrlSrc")
+
+            // Flattened Shipment data class + Exposed table + Names.
+            val shipmentSrc = out.resolve("acme/shop/Shipment.kt").readText()
+            assertTrue("import com.example.ext.geo.Address" in shipmentSrc && "val destination: Address" in shipmentSrc,
+                "Shipment.destination must reference external Address; saw:\n$shipmentSrc")
+
+            val shipmentTableSrc = out.resolve("acme/shop/ShipmentTable.kt").readText()
+            assertTrue("destinationStreet" in shipmentTableSrc && "destination_street" in shipmentTableSrc
+                && "destinationCity" in shipmentTableSrc && "destination_city" in shipmentTableSrc,
+                "ShipmentTable must flatten Address columns; saw:\n$shipmentTableSrc")
+
+            // Projection OrderSummary inherits total -> external Money.
+            val summarySrc = out.resolve("acme/shop/OrderSummary.kt").readText()
+            assertTrue("import com.example.ext.money.Money" in summarySrc && "val total: Money" in summarySrc,
+                "OrderSummary.total must reference external Money; saw:\n$summarySrc")
+            val summaryTableSrc = out.resolve("acme/shop/OrderSummaryTable.kt").readText()
+            assertTrue("com.example.ext.money.Money::class.java" in summaryTableSrc,
+                "OrderSummaryTable must decode external Money; saw:\n$summaryTableSrc")
+
+            // Prompt render helper + output parser + extractor reference external Money.
+            val renderSrc = out.resolve("acme/shop/prompts/SummarizeOrderRenderHelper.kt").readText()
+            assertTrue("payload: com.example.ext.money.Money" in renderSrc,
+                "SummarizeOrderRenderHelper must accept external Money; saw:\n$renderSrc")
+
+            val parserSrc = out.resolve("acme/shop/prompts/SummarizeOrderParser.kt").readText()
+            assertTrue("fun parseSummarizeOrder(text: String): com.example.ext.money.Money" in parserSrc,
+                "SummarizeOrderParser must parse into external Money; saw:\n$parserSrc")
+
+            val extractorSrc = out.resolve("acme/shop/prompts/SummarizeOrderExtractor.kt").readText()
+            assertTrue(": com.example.ext.money.Money {" in extractorSrc,
+                "SummarizeOrderExtractor must extract into external Money; saw:\n$extractorSrc")
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `provided value object with missing namespace config throws naming value object and package`() {
+        val loader = loadProvidedVoFixture()
+        val out = Files.createTempDirectory("kgen-provided-vo-missing-")
+        try {
+            for (gen in listOf(
+                KotlinEntityGenerator(),
+                KotlinExposedTableGenerator(),
+                KotlinOutputParserGenerator(),
+                KotlinExtractorGenerator(),
+            )) {
+                val ex = assertThrows<GeneratorException>("${gen::class.simpleName}") {
+                    gen.setArgs(mapOf("outputDir" to out.toString()))
+                    gen.execute(loader)
+                }
+                val msg = ex.message.orEmpty()
+                assertTrue("Money" in msg, "${gen::class.simpleName}: error must name Money; was: $msg")
+                assertTrue("acme::common" in msg, "${gen::class.simpleName}: error must name acme::common; was: $msg")
+                assertTrue("providedEnumPackages" in msg, "${gen::class.simpleName}: error must name providedEnumPackages; was: $msg")
+            }
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
+
+    @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
+    @Test
+    fun `provided value objects compile with kotlinc and enforce model validation at runtime`() {
+        val loader = loadProvidedVoFixture()
+        val out = Files.createTempDirectory("kgen-provided-vo-compile-")
+        val pkgMap = "acme::common=com.example.ext.money;acme::geo=com.example.ext.geo"
+        val promptsDir = providedVoFixtureDir().resolve("prompts").toString()
+        try {
+            val baseArgs = mapOf("outputDir" to out.toString(), "providedEnumPackages" to pkgMap)
+            val tmplArgs = baseArgs + ("templateRoot" to promptsDir)
+            KotlinEntityGenerator().apply { setArgs(baseArgs) }.execute(loader)
+            KotlinExposedTableGenerator().apply { setArgs(baseArgs) }.execute(loader)
+            KotlinNamesGenerator().apply { setArgs(baseArgs) }.execute(loader)
+            KotlinRenderHelperGenerator().apply { setArgs(tmplArgs) }.execute(loader)
+            KotlinOutputPromptGenerator().apply { setArgs(baseArgs) }.execute(loader)
+            KotlinOutputParserGenerator().apply { setArgs(baseArgs) }.execute(loader)
+            KotlinExtractorGenerator().apply { setArgs(baseArgs) }.execute(loader)
+
+            val generated = Files.walk(out).use { s -> s.filter { it.isRegularFile() }.sorted().toList() }
+            // Hand-written external classes with ZERO Jakarta annotations and ZERO MetaObjects imports.
+            val extMoney = SourceFile.kotlin(
+                "ProvidedMoney.kt",
+                """
+                package com.example.ext.money
+                data class Money(val amount: Long?, val currency: String?)
+                """.trimIndent(),
+            )
+            val extAddress = SourceFile.kotlin(
+                "ProvidedAddress.kt",
+                """
+                package com.example.ext.geo
+                class Address(val street: String?, val city: String?)
+                """.trimIndent(),
+            )
+
+            val result = KotlinCompilation().apply {
+                sources = generated.mapIndexed { i, p -> SourceFile.kotlin("g${i}_${p.fileName}", p.readText()) } +
+                    listOf(extMoney, extAddress)
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode,
+                "generated Kotlin with @provided VOs failed to compile:\n${result.messages}")
+
+            val cl = result.classLoader
+            val mapper = ObjectMapper().findAndRegisterModules().registerKotlinModule()
+            val validator = Validation.buildDefaultValidatorFactory().validator
+
+            val moneyCls = cl.loadClass("com.example.ext.money.Money")
+            val orderCls = cl.loadClass("acme.shop.Order")
+            val lineItemCls = cl.loadClass("acme.shop.LineItem")
+            val shipmentCls = cl.loadClass("acme.shop.Shipment")
+            val discountedCls = cl.loadClass("acme.shop.DiscountedMoney")
+
+            // 1. Valid Order passes validation.
+            val validOrder = mapper.readValue(
+                """
+                {
+                  "id": 1,
+                  "total": { "amount": 2500, "currency": "USD" },
+                  "adjustments": [ { "amount": 0, "currency": "USD" } ],
+                  "breakdown": { "tax": { "amount": 200, "currency": "USD" } },
+                  "items": [ { "sku": "SKU-1", "price": { "amount": 2300, "currency": "USD" } } ]
+                }
+                """,
+                orderCls,
+            )
+            val validViolations = validator.validate(validOrder)
+            assertTrue(validViolations.isEmpty(), "valid Order must pass; saw: $validViolations")
+
+            // 2. Invalid Money in total (negative amount + wrong-length currency).
+            val badTotal = mapper.readValue(
+                """{ "id": 1, "total": { "amount": -5, "currency": "US" } }""",
+                orderCls,
+            )
+            val totalPaths = validator.validate(badTotal).map { it.propertyPath.toString() }.toSet()
+            assertTrue("total.amount" in totalPaths, "expected total.amount violation; saw: $totalPaths")
+            assertTrue("total.currency" in totalPaths, "expected total.currency violation; saw: $totalPaths")
+
+            // 3. Missing currency (null), invalid adjustments[0], breakdown[tax], and nested items[0].price.
+            val nestedBad = mapper.readValue(
+                """
+                {
+                  "id": 2,
+                  "total": { "amount": 100, "currency": null },
+                  "adjustments": [ { "amount": -1, "currency": "USD" } ],
+                  "breakdown": { "tax": { "amount": 10, "currency": "TOOLONG" } },
+                  "items": [ { "sku": "SKU-2", "price": { "amount": -9, "currency": "EUR" } } ]
+                }
+                """,
+                orderCls,
+            )
+            val nestedPaths = validator.validate(nestedBad).map { it.propertyPath.toString() }.toSet()
+            assertTrue("total.currency" in nestedPaths, "expected total.currency violation; saw: $nestedPaths")
+            assertTrue("adjustments[0].amount" in nestedPaths, "expected adjustments[0].amount violation; saw: $nestedPaths")
+            assertTrue("breakdown[tax].currency" in nestedPaths, "expected breakdown[tax].currency violation; saw: $nestedPaths")
+            assertTrue("items[0].price.amount" in nestedPaths, "expected items[0].price.amount violation; saw: $nestedPaths")
+
+            // 4. Flattened @provided Address on Shipment (plain Kotlin class, not data class) validates!
+            val validShipment = mapper.readValue(
+                """{ "id": 1, "destination": { "street": "123 Main St", "city": "Boston" } }""",
+                shipmentCls,
+            )
+            assertTrue(validator.validate(validShipment).isEmpty(), "valid Shipment must pass")
+            val badShipment = mapper.readValue(
+                """{ "id": 1, "destination": { "street": "", "city": null } }""",
+                shipmentCls,
+            )
+            val shipPaths = validator.validate(badShipment).map { it.propertyPath.toString() }.toSet()
+            assertTrue("destination.street" in shipPaths && "destination.city" in shipPaths,
+                "expected destination.street & destination.city violations; saw: $shipPaths")
+
+            // 5. Materialized LineItem + DiscountedMoney validate properly.
+            val badLineItem = mapper.readValue(
+                """{ "sku": "A", "price": { "amount": -1, "currency": "USD" } }""",
+                lineItemCls,
+            )
+            assertFalse(validator.validate(badLineItem).isEmpty(), "LineItem with negative Money must fail")
+
+            val badDiscount = mapper.readValue(
+                """{ "amount": -1, "currency": "USD", "discountBps": 20000 }""",
+                discountedCls,
+            )
+            assertEquals(2, validator.validate(badDiscount).size, "DiscountedMoney must enforce inherited + own rules")
+
+            // 6. SummarizeOrderParser, SummarizeOrderExtractor, SummarizeOrderRenderHelper run against external Money.
+            val parserInst = cl.loadClass("acme.shop.prompts.SummarizeOrderParser").getField("INSTANCE").get(null)
+            val parsed = parserInst.javaClass.getMethod("parseSummarizeOrder", String::class.java)
+                .invoke(parserInst, """{"amount":500,"currency":"USD"}""")
+            assertTrue(moneyCls.isInstance(parsed), "parseSummarizeOrder must return external Money")
+
+            val extractorInst = cl.loadClass("acme.shop.prompts.SummarizeOrderExtractor").getField("INSTANCE").get(null)
+            val extracted = extractorInst.javaClass.getMethod("extract", MetaDataLoader::class.java, String::class.java)
+                .invoke(extractorInst, loader, """{"amount":750,"currency":"EUR"}""")
+            assertTrue(moneyCls.isInstance(extracted), "extract must return external Money")
+
+            val renderInst = cl.loadClass("acme.shop.prompts.SummarizeOrderRenderHelper").getField("INSTANCE").get(null)
+            val rendered = renderInst.javaClass.getMethod("render", moneyCls, com.metaobjects.render.Provider::class.java)
+                .invoke(renderInst, parsed, FilesystemProvider(Path.of(promptsDir))) as String
+            assertEquals("Amount: 500 USD", rendered.trim())
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
+
+    @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
+    @Test
+    fun `provided value object refuses every shared bad value`() {
+        val fixture = Path.of(System.getProperty("user.dir"))
+            .resolve("../../..").normalize()
+            .resolve("fixtures/codegen-conformance/provided-value-object-rules")
+        val loader = loadString("providedRulesFixture", fixture.resolve("input/meta.rules.json").readText())
+        val out = Files.createTempDirectory("kgen-provided-rules-")
+        try {
+            val args = mapOf("outputDir" to out.toString(), "providedEnumPackages" to "acme::rules=com.example.ext.rules")
+            KotlinEntityGenerator().apply { setArgs(args) }.execute(loader)
+            val generated = Files.walk(out).use { s -> s.filter { it.isRegularFile() }.sorted().toList() }
+            val extTicket = SourceFile.kotlin(
+                "ProvidedTicket.kt",
+                """
+                package com.example.ext.rules
+                data class Ticket(val code: String?, val status: String?, val weight: Int?, val replies: List<Ticket>?)
+                """.trimIndent(),
+            )
+            val result = KotlinCompilation().apply {
+                sources = generated.mapIndexed { i, p -> SourceFile.kotlin("g${i}_${p.fileName}", p.readText()) } + extTicket
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+
+            val mapper = ObjectMapper().registerKotlinModule()
+            val validator = Validation.buildDefaultValidatorFactory().validator
+            val deskCls = result.classLoader.loadClass("acme.rules.Desk")
+            val cases = mapper.readTree(fixture.resolve("cases.json").readText())
+            fun violations(ticket: com.fasterxml.jackson.databind.JsonNode) =
+                validator.validate(mapper.treeToValue(mapper.createObjectNode().put("id", 1).set("ticket", ticket), deskCls))
+
+            assertTrue(violations(cases["valid"]).isEmpty(), "the valid case must pass")
+            for ((name, bad) in cases["invalid"].fields()) {
+                assertFalse(violations(bad).isEmpty(), "accepted: $name")
+            }
+
+            val badReply = cases["valid"].deepCopy<com.fasterxml.jackson.databind.JsonNode>()
+            (badReply["replies"][0] as com.fasterxml.jackson.databind.node.ObjectNode).put("weight", -1)
+            assertEquals(listOf("ticket.replies[0].weight"), violations(badReply).map { it.propertyPath.toString() })
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
+
+    @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
+    @Test
+    fun `provided response value object with an inline enum compiles and keeps the member strings`() {
+        val loader = loadString(
+            "providedInlineEnumFixture",
+            """
+            { "metadata.root": { "package": "acme::rules", "children": [
+              { "object.value": { "name": "Ticket", "@provided": true, "children": [
+                { "field.enum": { "name": "status", "@values": ["OPEN", "CLOSED"], "@required": true } },
+                { "field.enum": { "name": "marks", "@values": ["RED", "BLUE"], "isArray": true } }
+              ]}},
+              { "template.prompt": { "name": "TriageTicket", "@payloadRef": "Ticket", "@responseRef": "Ticket",
+                "@textRef": "triage", "@format": "text" } }
+            ]}}
+            """.trimIndent(),
+        )
+        val out = Files.createTempDirectory("kgen-provided-inline-enum-")
+        try {
+            val args = mapOf("outputDir" to out.toString(), "providedEnumPackages" to "acme::rules=com.example.ext.rules")
+            KotlinOutputParserGenerator().apply { setArgs(args) }.execute(loader)
+            val generated = Files.walk(out).use { s -> s.filter { it.isRegularFile() }.sorted().toList() }
+            val extTicket = SourceFile.kotlin(
+                "ProvidedTicket.kt",
+                """
+                package com.example.ext.rules
+                data class Ticket(val status: String?, val marks: List<String>?)
+                """.trimIndent(),
+            )
+            val result = KotlinCompilation().apply {
+                sources = generated.mapIndexed { i, p -> SourceFile.kotlin("g${i}_${p.fileName}", p.readText()) } + extTicket
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+
+            val parser = result.classLoader.loadClass("acme.rules.prompts.TriageTicketParser")
+            val extraction = parser.methods.single { it.name == "extractLenient" }.invoke(
+                parser.getField("INSTANCE").get(null),
+                loader,
+                """{"status":"CLOSED","marks":["BLUE"]}""",
+                com.metaobjects.render.extract.ExtractOptions.defaults(),
+            )
+            val mirror = extraction.javaClass.getMethod("data").invoke(extraction)
+            val ticket = mirror.javaClass.getMethod("toStrict").invoke(mirror)
+            assertEquals("CLOSED", ticket.javaClass.getMethod("getStatus").invoke(ticket))
+            assertEquals(listOf("BLUE"), ticket.javaClass.getMethod("getMarks").invoke(ticket))
         } finally {
             out.toFile().deleteRecursively()
         }

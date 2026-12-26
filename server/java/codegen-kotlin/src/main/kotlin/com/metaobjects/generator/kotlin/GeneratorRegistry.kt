@@ -216,7 +216,7 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
         layer = GeneratorLayer.API,
         factory = ::KotlinServiceRoutesGenerator,
         ejectResourcePath = ejectPath("KotlinServiceRoutesGenerator"),
-        ejectWith = DECIMAL_WIRE_EMIT + VALIDATION_ISSUES_EMIT + REDACTION_EMIT,
+        ejectWith = DECIMAL_WIRE_EMIT + CROSS_FIELD_EMIT + VALIDATION_ISSUES_EMIT + REDACTION_EMIT,
         requires = listOf("service"),
     ),
     "repository" to GeneratorInfo(

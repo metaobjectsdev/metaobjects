@@ -33,6 +33,7 @@ Core metaobjects metamodel types and subtypes.
 - `object.base`: `@object`, `@objectAdapter`
 - `object.entity`: `@collectionName`, `@discriminator`, `@discriminatorValue`
 - `object.projection`: `@collectionName`, `@filter`
+- `object.value`: `@provided`
 - `origin.aggregate`: `@agg`, `@distinct`, `@filter`, `@of`, `@orderBy`, `@via`
 - `origin.computed`: `@expr`
 - `origin.first`: `@filter`, `@of`, `@orderBy`, `@via`

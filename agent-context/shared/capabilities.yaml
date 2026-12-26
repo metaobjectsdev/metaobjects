@@ -982,19 +982,14 @@ rows:
     capability: The requirement gate in `verify`
     requirements: [governanceVocabulary]
     types: [requirement.functional, requirement.architectural]
-    ports: [typescript, csharp, java, kotlin, python]
+    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/requirement-check-conformance]
     aliases: [requirement gate]
-    whenMissing: >-
-      Rust's `verify` gives only the empty-ledger advisory. A Rust project's ledger is still
-      checked when the Node `meta verify` reads the same model.
   - id: requirement-tests
     capability: One generated test per requirement claim
     requirements: [requirementFunctional]
     types: [requirement.functional]
     generators: [requirement-tests]
-    whenMissing: >-
-      A port without the generator has its claims' witnesses written by hand.
   - id: requirement-authoring-lint
     capability: The requirement authoring lint
     requirements: [governanceVocabulary]

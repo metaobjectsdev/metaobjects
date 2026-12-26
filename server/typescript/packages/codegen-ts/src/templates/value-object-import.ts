@@ -12,6 +12,7 @@
 import { posix } from "node:path";
 import type { MetaData } from "@metaobjectsdev/metadata";
 import { effectivePackage } from "../docs-paths.js";
+import { isProvidedValueObject, providedValueObjectImportSpecifierFromPath } from "../enum-import.js";
 import { DEFAULT_OUTPUT_LAYOUT, entityModuleSpecifier, entityOutputPath } from "../import-path.js";
 import { localTypeName, withExt, type ExtStyle, type RenderContext } from "../render-context.js";
 import type { TsWriter } from "../writer/ts-writer.js";
@@ -57,6 +58,19 @@ export function valueObjectImport(
   const name = emittedVoName(ctx, vo);
   const exported = vo.name;
   const pkg = effectivePackage(vo);
+  if (isProvidedValueObject(vo)) {
+    if (ctx === undefined) {
+      throw new Error(
+        `provided value object "${vo.name}" (${pkg ? `package "${pkg}"` : "the root package"}) ` +
+        `requires a RenderContext with "providedEnumModule" configured.`,
+      );
+    }
+    return {
+      name,
+      exported,
+      specifier: providedValueObjectImportSpecifierFromPath(ctx, vo, fromPath, extStyle),
+    };
+  }
   if (ctx && ctx.selfTarget.name !== ctx.entityModuleTarget.name) {
     return { name, exported, specifier: entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, pkg, exported, extStyle) };
   }

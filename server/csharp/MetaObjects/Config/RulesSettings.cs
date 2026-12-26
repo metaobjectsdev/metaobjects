@@ -13,12 +13,14 @@ namespace MetaObjects.Config;
 /// <param name="LifecycleCommands"><c>rules.lifecycle.commands</c>: <c>unclaimed</c> (default), <c>all</c>, <c>none</c>.</param>
 /// <param name="LifecycleUnreachable"><c>verify.lifecycle.unreachable</c>: <c>warn</c> (default), <c>error</c>, <c>off</c>.</param>
 /// <param name="RequirementsMissing"><c>verify.requirements.missing</c>: <c>warn</c> (default) or <c>off</c>. Never <c>error</c>.</param>
+/// <param name="RequirementsVerified"><c>verify.requirements.verified</c>: <c>warn</c> (default) or <c>required</c>.</param>
 public sealed record RulesSettings(
     string PermissionNames = "derive",
     string LifecycleCreate = "initial",
     string LifecycleCommands = "unclaimed",
     string LifecycleUnreachable = "warn",
-    string RequirementsMissing = "warn")
+    string RequirementsMissing = "warn",
+    string RequirementsVerified = "warn")
 {
     public static readonly string[] PermissionNameValues = ["derive", "advise", "require"];
     public static readonly string[] LifecycleCreateValues = ["initial", "any"];
@@ -26,6 +28,7 @@ public sealed record RulesSettings(
     public static readonly string[] LifecycleUnreachableValues = ["warn", "error", "off"];
 
     public static readonly string[] RequirementsMissingValues = ["warn", "off"];
+    public static readonly string[] RequirementsVerifiedValues = ["warn", "required"];
 
     /// <summary>Every key at its default.</summary>
     public static readonly RulesSettings Default = new();

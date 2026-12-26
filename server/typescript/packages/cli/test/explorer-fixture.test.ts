@@ -185,7 +185,7 @@ describe("meta verify --format json — requirementLedger rows", () => {
         code: "WARN_REQUIREMENT_NOTHING_IMPLEMENTS",
         severity: "warn",
         source: "gate",
-        message: expect.stringContaining("is 'live' but neither it nor anything nested under it names an implementing node"),
+        message: expect.stringContaining("is 'live' but neither it nor anything nested under it has a typed link"),
       },
     ]);
     expect(r.get("Shop.Checkout.Orders.Recorded")?.verdict).toBe("clean");

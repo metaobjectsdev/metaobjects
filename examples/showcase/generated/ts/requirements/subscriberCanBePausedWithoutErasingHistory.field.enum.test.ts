@@ -15,9 +15,9 @@ import { test, expect } from "bun:test";
  * Claims:
  *   - acme::Subscriber.status  (field.enum)
  */
-test("subscriberCanBePausedWithoutErasingHistory [field.enum]", () => {
+test("acme::subscriberCanBePausedWithoutErasingHistory [field.enum]", () => {
   expect.unreachable(
-    "unimplemented requirement stub: subscriberCanBePausedWithoutErasingHistory [field.enum] — " +
+    "unimplemented requirement stub: acme::subscriberCanBePausedWithoutErasingHistory [field.enum] — " +
     "replace this with an assertion that fails when: A subscriber who can only be stopped by deletion, taking every record of their activity with them.",
   );
 });

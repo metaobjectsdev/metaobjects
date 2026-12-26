@@ -238,6 +238,20 @@ pub const REFERENCES: &[Reference] = &[
         source: include_str!("output_prompt.rs"),
     },
     Reference {
+        name: "requirement-tests",
+        tier: "native",
+        opt_in: true,
+        package_only: false,
+        layer: "capability",
+        module: "requirement_tests",
+        type_name: "RequirementTestsGenerator",
+        needs: &[],
+        summary: "requirement test crate (`meta_requirement_tests`): one top-level #[test] fn \
+                  <witnessKey>() per requirement claim, over a RequirementWitnesses trait \
+                  (ADR-0057)",
+        source: include_str!("requirement_tests.rs"),
+    },
+    Reference {
         name: "security-tests",
         tier: "native",
         opt_in: true,

@@ -39,11 +39,11 @@ use metaobjects_codegen::generator::{
 use metaobjects_codegen::names::{PRELUDE_TYPES, crate_name, literal, type_ident};
 use metaobjects_codegen::plan::{
     CONTRACT_CRATE, EnumPlan, FieldPlan, NullMembers, Plan, SUPPORT_CRATE, StructPlan, Ty,
-    is_served_read,
+    dep_spec, is_served_read,
 };
 use metaobjects_codegen::sent_secrets::{debug_derive, debug_impl};
 use metaobjects_codegen::writer::{
-    CodeWriter, Manifest, RUSTFMT_TOML, file, fixed, item, list, sibling_dep, toml_string,
+    CodeWriter, Manifest, RUSTFMT_TOML, file, fixed, item, list, toml_string,
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
@@ -160,8 +160,10 @@ pub struct ContractCrate {
     /// types it exports.
     pub shapes: Vec<(String, String, Vec<String>)>,
     pub operations: Vec<OperationContract>,
-    /// The generated crates it names.
+    /// The generated and external crates it names.
     pub deps: BTreeSet<String>,
+    /// Cargo dependency specifiers for external crates in `deps`.
+    pub external_deps: BTreeMap<String, String>,
 }
 
 /// The Rust path of the planned object `node`, from the crate `current`.
@@ -170,13 +172,21 @@ fn type_path(
     node: NodeId,
     current: &str,
     deps: &mut BTreeSet<String>,
+    external_deps: &mut BTreeMap<String, String>,
 ) -> Option<String> {
-    let s = plan.structs.iter().find(|s| s.node == node)?;
-    if s.crate_name == current {
-        return Some(format!("crate::{}", s.type_name));
+    if let Some(s) = plan.structs.iter().find(|s| s.node == node) {
+        if s.crate_name == current {
+            return Some(format!("crate::{}", s.type_name));
+        }
+        deps.insert(s.crate_name.clone());
+        return Some(format!("{}::{}", s.crate_name, s.type_name));
     }
-    deps.insert(s.crate_name.clone());
-    Some(format!("{}::{}", s.crate_name, s.type_name))
+    let p = plan.provided_struct_by_node(node)?;
+    deps.insert(p.type_ref.crate_name.clone());
+    if let Some(ext) = plan.external_deps.get(&p.type_ref.crate_name) {
+        external_deps.insert(p.type_ref.crate_name.clone(), ext.clone());
+    }
+    Some(p.type_ref.external_rust_path())
 }
 
 fn is_true(tree: &Tree, node: NodeId, attr: &str) -> bool {
@@ -246,6 +256,7 @@ pub fn render<P: ContractTypesParts + ?Sized>(
         let mut stems: BTreeMap<String, String> = BTreeMap::new();
         let mut ops = Vec::new();
         let mut deps = BTreeSet::new();
+        let mut external_deps = BTreeMap::new();
         for o in p.operations {
             let stem = type_ident(&o.name);
             if let Some(other) = stems.insert(stem.clone(), o.name.clone()) {
@@ -257,25 +268,27 @@ pub fn render<P: ContractTypesParts + ?Sized>(
                     ),
                 ));
             }
-            let resolve = |attr: &str, deps: &mut BTreeSet<String>| {
-                match index
-                .ref_target(tree, o.node, attr)
-            {
-                None => Ok(None),
-                Some(target) => type_path(&plan, target, &name, deps).map(Some).ok_or_else(|| {
-                    GenError::new(
-                        ERR_UNSUPPORTED,
-                        format!(
-                            "the operation {} names {} in @{attr}, which is not a concrete entity, value object or projection the Rust generators write",
-                            o.name,
-                            tree.resolution_key(target)
-                        ),
-                    )
-                }),
-            }
+            let resolve = |attr: &str,
+                           deps: &mut BTreeSet<String>,
+                           external_deps: &mut BTreeMap<String, String>| {
+                match index.ref_target(tree, o.node, attr) {
+                    None => Ok(None),
+                    Some(target) => type_path(&plan, target, &name, deps, external_deps)
+                        .map(Some)
+                        .ok_or_else(|| {
+                            GenError::new(
+                                ERR_UNSUPPORTED,
+                                format!(
+                                    "the operation {} names {} in @{attr}, which is not a concrete entity, value object or projection the Rust generators write",
+                                    o.name,
+                                    tree.resolution_key(target)
+                                ),
+                            )
+                        }),
+                }
             };
-            let input = resolve(ATTR_INPUT_REF, &mut deps)?;
-            let output = resolve(ATTR_OUTPUT_REF, &mut deps)?;
+            let input = resolve(ATTR_INPUT_REF, &mut deps, &mut external_deps)?;
+            let output = resolve(ATTR_OUTPUT_REF, &mut deps, &mut external_deps)?;
             let mut variants: BTreeMap<String, String> = BTreeMap::new();
             let mut errors = Vec::new();
             for code in &o.errors {
@@ -309,6 +322,7 @@ pub fn render<P: ContractTypesParts + ?Sized>(
                 shapes: Vec::new(),
                 operations: ops,
                 deps,
+                external_deps,
             },
         );
     }
@@ -335,6 +349,7 @@ pub fn render<P: ContractTypesParts + ?Sized>(
                 shapes: Vec::new(),
                 operations: Vec::new(),
                 deps: BTreeSet::new(),
+                external_deps: BTreeMap::new(),
             });
         // A std type the crate's own types shadow is spelled by its full path.
         let shadowed: BTreeSet<String> = cplan
@@ -361,6 +376,12 @@ pub fn render<P: ContractTypesParts + ?Sized>(
         }
         c.shapes.sort_by(|a, b| a.0.cmp(&b.0));
         c.deps.extend(cplan.deps.iter().cloned());
+        c.external_deps.extend(
+            cplan
+                .external_deps
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone())),
+        );
         if support {
             c.deps.insert(SUPPORT_CRATE.to_string());
         }
@@ -467,7 +488,7 @@ pub fn cargo_toml(c: &ContractCrate) -> String {
     let mut deps = c.deps.clone();
     deps.insert(CONTRACT_CRATE.to_string());
     for dep in &deps {
-        m.entry(dep, &sibling_dep(dep));
+        m.entry(dep, &dep_spec(&c.external_deps, dep));
     }
     m.finish()
 }
@@ -522,8 +543,7 @@ fn ty_text(ty: &Ty, current: &str, shadowed: &BTreeSet<String>) -> String {
         Ty::Ip => "std::net::IpAddr".to_string(),
         Ty::Decimal => format!("{SUPPORT_CRATE}::wire::Decimal"),
         Ty::Duration => format!("{SUPPORT_CRATE}::wire::Duration"),
-        Ty::Ref(r) if r.crate_name == current => format!("crate::{}", r.type_name),
-        Ty::Ref(r) => format!("{}::{}", r.crate_name, r.type_name),
+        Ty::Ref(r) => r.rust_path(current),
         Ty::Map(v) => format!(
             "std::collections::BTreeMap<{}, {}>",
             std_name(shadowed, "String", "std::string::String"),

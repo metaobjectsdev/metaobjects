@@ -1,0 +1,14 @@
+{
+  "valid": { "code": "AB-12", "status": "OPEN", "weight": 1, "replies": [{ "code": "CD-34", "status": "CLOSED", "weight": 0 }] },
+  "invalid": {
+    "number below the minimum": { "code": "AB-12", "status": "OPEN", "weight": -1 },
+    "text with a trailing newline": { "code": "AB-12\n", "status": "OPEN", "weight": 1 },
+    "value outside the enum": { "code": "AB-12", "status": "BOGUS", "weight": 1 },
+    "bad value two levels down": {
+      "code": "AB-12",
+      "status": "OPEN",
+      "weight": 1,
+      "replies": [{ "code": "CD-34", "status": "CLOSED", "weight": 0, "replies": [{ "code": "EF-56", "status": "OPEN", "weight": -1 }] }]
+    }
+  }
+}

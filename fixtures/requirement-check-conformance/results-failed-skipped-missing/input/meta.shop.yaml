@@ -1,0 +1,64 @@
+metadata:
+  package: acme::shop
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.uuid: { name: id }
+          - field.string: { name: reference }
+          - identity.primary: { name: pk, fields: [id] }
+    - requirement.functional:
+        name: Orders
+        level: 3
+        status: live
+        statement: Every placed order is kept.
+        counterexample: A placed order is lost.
+        children:
+          - requirement.functional:
+              name: Recorded
+              level: 4
+              status: live
+              statement: An order is recorded when it is placed.
+              counterexample: A placed order has no row.
+              implementedBy: [Order]
+          - requirement.functional:
+              name: Confirmed
+              level: 4
+              status: live
+              statement: A recorded order is confirmed.
+              counterexample: An order left unconfirmed.
+              implementedBy: [Order]
+          - requirement.functional:
+              name: Cancelled
+              level: 4
+              status: live
+              statement: A cancelled order is marked cancelled.
+              counterexample: A cancelled order still active.
+              implementedBy: [Order]
+          - requirement.functional:
+              name: Quotable
+              level: 5
+              status: live
+              statement: An order carries a reference the customer can quote.
+              counterexample: An order nobody can quote back.
+              implementedBy: [Order.reference]
+          - requirement.functional:
+              name: PlannedCap
+              level: 4
+              status: planned
+              statement: A planned capability is not built yet.
+              counterexample: A planned capability that fails verification.
+          - requirement.functional:
+              name: PartialCap
+              level: 4
+              status: partial
+              disposition: accepted
+              statement: A partial capability is partly built.
+              counterexample: A partial capability raising not-verified.
+              implementedBy: [Order]
+          - requirement.functional:
+              name: RetiredCap
+              level: 4
+              status: retired
+              statement: A retired capability is never rebuilt.
+              counterexample: A retired capability rebuilt later.

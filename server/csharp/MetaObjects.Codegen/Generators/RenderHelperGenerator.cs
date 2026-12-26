@@ -162,6 +162,8 @@ public class RenderHelperGenerator : IGenerator
         // emitted RenderRequest.Verify so the runtime check matches the gate.
         var fields = DerivePayloadFieldTree(vo, new HashSet<string>(StringComparer.Ordinal));
         var ft = FieldTreeLiteral(fields);
+        var providedClosure = ProvidedPayloadClosure(vo);
+        var payloadArg = providedClosure.Count > 0 ? $"{PayloadMapperName(vo, ctx.Root)}(payload)" : "payload";
 
         // ADR-0039: resolving — @kind may be inherited via an abstract template base.
         var kind = (tmpl.Attr(TEMPLATE_ATTR_KIND) as string ?? TEMPLATE_KIND_DEFAULT).ToLowerInvariant();
@@ -202,10 +204,10 @@ public class RenderHelperGenerator : IGenerator
                     w.Line("new global::MetaObjects.Render.EmailDocument(");
                     using (w.Hanging())
                     {
-                        w.Line($"global::MetaObjects.Render.Renderer.Render(new global::MetaObjects.Render.RenderRequest {{ Ref = {Quote(subjectRef)}, Payload = payload, Provider = provider, Format = \"text\", Verify = {ft} }}),");
-                        w.Line($"global::MetaObjects.Render.Renderer.Render(new global::MetaObjects.Render.RenderRequest {{ Ref = {Quote(htmlBodyRef)}, Payload = payload, Provider = provider, Format = \"html\", Verify = {ft} }}),");
+                        w.Line($"global::MetaObjects.Render.Renderer.Render(new global::MetaObjects.Render.RenderRequest {{ Ref = {Quote(subjectRef)}, Payload = {payloadArg}, Provider = provider, Format = \"text\", Verify = {ft} }}),");
+                        w.Line($"global::MetaObjects.Render.Renderer.Render(new global::MetaObjects.Render.RenderRequest {{ Ref = {Quote(htmlBodyRef)}, Payload = {payloadArg}, Provider = provider, Format = \"html\", Verify = {ft} }}),");
                         if (textBodyRef is not null)
-                            w.Line($"global::MetaObjects.Render.Renderer.Render(new global::MetaObjects.Render.RenderRequest {{ Ref = {Quote(textBodyRef)}, Payload = payload, Provider = provider, Format = \"text\", Verify = {ft} }}));");
+                            w.Line($"global::MetaObjects.Render.Renderer.Render(new global::MetaObjects.Render.RenderRequest {{ Ref = {Quote(textBodyRef)}, Payload = {payloadArg}, Provider = provider, Format = \"text\", Verify = {ft} }}));");
                         else
                             w.Line("null);");
                     }
@@ -227,10 +229,104 @@ public class RenderHelperGenerator : IGenerator
                 w.Line($"/// <summary>Render the {templateName} document from a typed {payloadType} payload.</summary>");
                 w.Line($"public static string Render({payloadType} payload, global::MetaObjects.Render.IProvider provider) =>");
                 using (w.Hanging())
-                    w.Line($"global::MetaObjects.Render.Renderer.Render(new global::MetaObjects.Render.RenderRequest {{ Ref = {Quote(textRef)}, Payload = payload, Provider = provider, Format = {Quote(format)}, Verify = {ft}{maxCharsArg} }});");
+                    w.Line($"global::MetaObjects.Render.Renderer.Render(new global::MetaObjects.Render.RenderRequest {{ Ref = {Quote(textRef)}, Payload = {payloadArg}, Provider = provider, Format = {Quote(format)}, Verify = {ft}{maxCharsArg} }});");
+            }
+            if (providedClosure.Count > 0)
+            {
+                var closureKeys = providedClosure.Select(v => v.ResolutionKey()).ToHashSet(StringComparer.Ordinal);
+                foreach (var node in providedClosure)
+                {
+                    w.Blank();
+                    WriteProvidedPayloadMapper(w, node, closureKeys, ctx);
+                }
             }
         }
         return new EmittedFile(OutputPaths.Of(tmpl, ctx, $"{templateName}.render.cs"), w.ToString()) { SourceNode = tmpl.ResolutionKey() };
+    }
+
+    // Hand-written @provided value objects carry no [JsonPropertyName] attributes, so
+    // PayloadAccessors would look up their C# property names case-sensitively instead of the
+    // metadata field names the template uses (`{{amount}}` vs `Amount`). Projecting the
+    // @provided payload graph into wire-keyed dictionaries lets plain PascalCase classes render
+    // cleanly without requiring attributes or changing output for non-@provided payloads.
+    private static List<MetaData> ProvidedPayloadClosure(MetaData rootVo)
+    {
+        var memo = new Dictionary<string, bool>(StringComparer.Ordinal);
+        bool NeedsMapper(MetaData node, HashSet<string> stack)
+        {
+            var key = node.ResolutionKey();
+            if (memo.TryGetValue(key, out var cached)) return cached;
+            if (!stack.Add(key)) return false;
+            var needs = ValueObjectNames.IsProvided(node);
+            foreach (var f in node.Children().Where(c => c.Type == TYPE_FIELD))
+            {
+                if (f.SubType == FIELD_SUBTYPE_OBJECT && f.Attr(FIELD_ATTR_OBJECT_REF) is string)
+                {
+                    var target = global::MetaObjects.NamingRefs.RefTarget(f, FIELD_ATTR_OBJECT_REF);
+                    if (target is not null && target.SubType == OBJECT_SUBTYPE_VALUE && NeedsMapper(target, stack))
+                        needs = true;
+                }
+            }
+            stack.Remove(key);
+            memo[key] = needs;
+            return needs;
+        }
+
+        if (!NeedsMapper(rootVo, new HashSet<string>(StringComparer.Ordinal))) return [];
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<MetaData>();
+        void Collect(MetaData node)
+        {
+            var key = node.ResolutionKey();
+            if (!memo.GetValueOrDefault(key) || !seen.Add(key)) return;
+            result.Add(node);
+            foreach (var f in node.Children().Where(c => c.Type == TYPE_FIELD))
+            {
+                if (f.SubType == FIELD_SUBTYPE_OBJECT && f.Attr(FIELD_ATTR_OBJECT_REF) is string)
+                {
+                    var target = global::MetaObjects.NamingRefs.RefTarget(f, FIELD_ATTR_OBJECT_REF);
+                    if (target is not null && target.SubType == OBJECT_SUBTYPE_VALUE) Collect(target);
+                }
+            }
+        }
+        Collect(rootVo);
+        return result;
+    }
+
+    private static string PayloadMapperName(MetaData vo, MetaData root) =>
+        $"ToRenderPayload_{ValueObjectNames.MemberKey(vo, root)}";
+
+    private static void WriteProvidedPayloadMapper(
+        CsWriter w, MetaData vo, HashSet<string> mappedKeys, GenContext ctx)
+    {
+        var typeRef = ValueObjectNames.TypeRef(vo, ctx.Root, ctx.Config, ctx.Config.Namespace);
+        var mapper = PayloadMapperName(vo, ctx.Root);
+        w.Line($"private static global::System.Collections.Generic.Dictionary<string, object?>? {mapper}({typeRef}? v) =>");
+        using (w.Hanging())
+        {
+            w.Line("v is null ? null : new global::System.Collections.Generic.Dictionary<string, object?>(global::System.StringComparer.Ordinal)");
+            using (w.Block("{", "};"))
+            {
+                foreach (var f in vo.Children().OfType<MetaField>())
+                {
+                    var prop = CSharpNaming.PropertyName(f, ctx.Config);
+                    string valExpr = $"v.{prop}";
+                    if (f.SubType == FIELD_SUBTYPE_OBJECT && f.Attr(FIELD_ATTR_OBJECT_REF) is string)
+                    {
+                        var target = global::MetaObjects.NamingRefs.RefTarget(f, FIELD_ATTR_OBJECT_REF);
+                        if (target is not null && target.SubType == OBJECT_SUBTYPE_VALUE && mappedKeys.Contains(target.ResolutionKey()))
+                        {
+                            var childMapper = PayloadMapperName(target, ctx.Root);
+                            valExpr = f.ResolvedIsArray()
+                                ? $"v.{prop} is null ? null : global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(v.{prop}, {childMapper}))"
+                                : $"{childMapper}(v.{prop})";
+                        }
+                    }
+                    w.Line($"[{Quote(f.Name)}] = {valExpr},");
+                }
+            }
+        }
     }
 
     // -------------------------------------------------------------------------

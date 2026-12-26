@@ -144,6 +144,14 @@ export const OBJECT_DEFINITION: ProviderDefinition = {
           "name": "*",
           "min": 0,
           "max": null
+        },
+        {
+          "type": "attr",
+          "subType": "boolean",
+          "name": "provided",
+          "min": 0,
+          "max": 1,
+          "description": "ADR-0026: marks this object.value as externally provided — codegen writes no class, schema type or file for it and references the outside type (resolved via per-port codegen config bound to the declaring metadata package) wherever the model uses it. Default false. The declared fields remain in metadata so validation, storage and the API contract do not change."
         }
       ]
     },

@@ -42,6 +42,7 @@ import { SHELL_ERROR_CODES } from "./rules-walk.js";
 import { entityOutputPath, packageToPath, type OutputLayout } from "./import-path.js";
 import { withExtIfRelative, type ExtStyle } from "./render-context.js";
 import { effectivePackage } from "./docs-paths.js";
+import { isProvidedValueObject } from "./enum-import.js";
 import { hasAnyRdbSource } from "./source-detect.js";
 import { isAbstract } from "./instance-artifacts.js";
 import { tphConcreteSubtypes } from "./templates/tph-discriminator.js";
@@ -164,7 +165,7 @@ export function contractTypesOf(root: MetaData, opts: ContractWalkOpts = {}): Co
 
   return {
     objects,
-    values: all.filter((o) => reached.has(o)),
+    values: all.filter((o) => reached.has(o) && !isProvidedValueObject(o)),
     packages: [...packages.keys()].sort().map((pkg) => ({ package: pkg, operations: packages.get(pkg)! })),
   };
 }
@@ -244,5 +245,5 @@ export function plainContractObjects(root: MetaRoot, opts: ContractWalkOpts = {}
       if (target !== undefined) queue.push(target);
     }
   }
-  return all.filter((o) => kept.has(o));
+  return all.filter((o) => kept.has(o) && !isProvidedValueObject(o));
 }

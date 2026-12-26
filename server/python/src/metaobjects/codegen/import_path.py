@@ -13,9 +13,15 @@ No generator builds a generated-module path or a relative import by hand; each a
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from metaobjects.codegen.value_objects import local_name, pkg_of
+from metaobjects.codegen.config import GenConfig
+from metaobjects.codegen.value_objects import (
+    is_provided_value_object,
+    local_name,
+    pkg_of,
+    provided_value_object_import,
+)
 from metaobjects.codegen.writer import PyWriter
 from metaobjects.meta.meta_data import MetaData
 from metaobjects.shared.separators import PACKAGE_SEP
@@ -86,6 +92,7 @@ class ModuleScope:
 
     layout: str = OUTPUT_LAYOUT_FLAT
     pkg: str = ""
+    config: GenConfig | None = field(default=None, compare=False, hash=False)
 
     def sibling(self, to_pkg: str, module: str) -> str:
         """The relative specifier of the per-object module *module* of package *to_pkg*."""
@@ -105,5 +112,11 @@ class ModuleScope:
     def import_object(self, obj: MetaData, suffix: str = "") -> str:
         """``from <spec> import <Name><suffix>`` for the object *obj*'s model module, bound
         under its package-qualified alias (``... as AcmeAlphaNote``) when another object
-        shares its short name (:func:`~metaobjects.codegen.value_objects.local_name`)."""
+        shares its short name (:func:`~metaobjects.codegen.value_objects.local_name`).
+
+        When *obj* is a ``@provided`` value object, resolves its external Python module from
+        ``self.config`` (never emitting a sibling import or a ``Create`` suffix, because no
+        generated module or ``<Name>Create`` class exists for a provided type)."""
+        if is_provided_value_object(obj):
+            return provided_value_object_import(obj, self.config or GenConfig(out_dir=""))
         return self.import_named(pkg_of(obj), obj.name, local_name(obj), suffix)

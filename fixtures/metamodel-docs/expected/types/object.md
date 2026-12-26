@@ -150,6 +150,7 @@ A value object — pure shape with NO identity and NO source, ever. Constructed 
 | `@normalize` | string | no | `strip` | `none`, `collapse`, `strip` | metaobjects-prompt | ASCII normalization mode for tolerant enum extract (none\|collapse\|strip, default strip). On field.enum it is per-field; on object.value it is the default for the object's enum fields. |
 | `@object` | string | no |  |  | metaobjects-core-types | JVM-only (ADR-0001): the native class an object binds to, in place of its default runtime class, a fully-qualified class name. Every port loads and type-checks it; only Java and Kotlin (the JVM runtime) act on it. |
 | `@objectAdapter` | string | no |  |  | metaobjects-core-types | JVM-only (ADR-0005): the fully-qualified name of an ObjectAdapter that takes over value access for this object's instances. Every port loads and type-checks it; only Java and Kotlin act on it. |
+| `@provided` | boolean | no |  |  | metaobjects-core-types | ADR-0026: marks this object.value as externally provided — codegen writes no class, schema type or file for it and references the outside type (resolved via per-port codegen config bound to the declaring metadata package) wherever the model uses it. Default false. The declared fields remain in metadata so validation, storage and the API contract do not change. |
 
 **Allowed children**
 

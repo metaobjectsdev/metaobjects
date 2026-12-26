@@ -146,6 +146,7 @@ import { buildPkMap } from "../pk-resolver.js";
 import { buildRelationMap, type RelationEntry, type RelationMap } from "../relation-resolver.js";
 import { generatableObjects } from "../source-detect.js";
 import { effectivePackage } from "../docs-paths.js";
+import { isProvidedValueObject } from "../enum-import.js";
 import { DEFAULT_OUTPUT_LAYOUT, entityOutputPath, type OutputLayout } from "../import-path.js";
 import type { RenderContext } from "../render-context.js";
 import type { GenContext } from "../generator.js";
@@ -350,6 +351,7 @@ export function buildApiModel(root: MetaRoot, ctx: ApiModelContext): ApiModel {
   // every symbol documents is the derived one. `generatableObjects` is the same swap
   // `runGen` hands the generators, so the units are the objects code was emitted for.
   for (const obj of generatableObjects(root.objects(), root)) {
+    if (isProvidedValueObject(obj)) continue;
     // An object whose entity module no generator in this run emits has neither that module
     // nor the query helpers built on it, so the reference must not tell readers to import
     // either (the runner skips its queries and routes for the same reason).

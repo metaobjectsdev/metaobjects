@@ -314,10 +314,11 @@ public final class GeneratorRegistry {
             Fr019SharedEnum.class.getName(), SpringEnumWriter.class.getName());
 
     /** The rest of {@code api-docs}: the page IR, the builder that fills it, the renderer, the page
-     *  paths and the template provider. {@code GeneratorApplicability} is the engine. */
+     *  paths, the template provider, and the shared/provided type resolver. {@code GeneratorApplicability} is the engine. */
     private static final List<String> API_DOCS_EMIT = List.of(
             ApiSymbol.class.getName(), ApiSymbolKind.class.getName(), ApiUnit.class.getName(),
             ClasspathTemplateProvider.class.getName(), DocsPaths.class.getName(), FieldShape.class.getName(),
+            Fr019SharedEnum.class.getName(), SpringEnumWriter.class.getName(),
             JavaApiDocsRenderer.class.getName(), JavaApiModel.class.getName(),
             JavaApiModelBuilder.class.getName(), JavaFieldShapes.class.getName(), UnitExample.class.getName());
 
@@ -425,7 +426,7 @@ public final class GeneratorRegistry {
                 ejectPath(SpringOutputPromptGenerator.class), List.of(), null, PROMPT_EMIT);
         register(m, "render-helper", SpringRenderHelperGenerator.class.getName(),
                 "Per-renderable-template render helper (typed wrappers; document/email for a template.output, the document shape for a template.prompt).", Tier.NATIVE, Layer.CAPABILITY,
-                ejectPath(SpringRenderHelperGenerator.class));
+                ejectPath(SpringRenderHelperGenerator.class), List.of(), null, ENUM_EMIT);
         // "extractor" is the one thing that writes the <Name>Extractor classes. Through 8.0
         // "entity" wrote them for a pom that listed no extractor; a file nothing declares is
         // what ADR-0034 Amendment 9 rules out. The note is what eject prints: a pom carried
@@ -493,13 +494,13 @@ public final class GeneratorRegistry {
                     + "implements, the <Stem>Policy permission point and the generated <Stem>Service that asks "
                     + "the policy, then calls the body.",
                 Tier.NATIVE, Layer.SERVICE, ejectPath(SpringServiceGenerator.class), List.of("BodyContext",
-                        "PermissionRequest", "ServiceRefusal"));
+                        "PermissionRequest", "ServiceRefusal"), null, ENUM_EMIT);
         register(m, "service-routes", SpringServiceRoutesGenerator.class.getName(),
                 "Per-package Spring @RestController mounting each declared operation at its binding.rest method "
                     + "and path: reads and validates the input, resolves the actor, calls the <Stem>Service.",
                 Tier.NATIVE, Layer.API, ejectPath(SpringServiceRoutesGenerator.class), List.of("CanonicalDecimal",
                         "PatchValidationException", "RecordComponentNames", "ServiceRefusal", "UnknownBodyKeys", "UnreadableBody",
-                        "ValidationIssues"), null, REDACTION_EMIT);
+                        "ValidationIssues"), null, List.of(SpringRedaction.class.getName(), Fr019SharedEnum.class.getName(), SpringEnumWriter.class.getName()));
         register(m, "requirement-tests", JUnitRequirementTestsGenerator.class.getName(),
                 "Per-package JUnit Jupiter tests, one per tested requirement, each calling a project-owned "
                     + "witness class through a generated interface; a live test with no witness fails and a "

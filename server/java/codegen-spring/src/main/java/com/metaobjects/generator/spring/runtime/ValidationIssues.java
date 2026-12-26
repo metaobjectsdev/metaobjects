@@ -82,12 +82,18 @@ public final class ValidationIssues {
     }
 
     /**
-     * Add every violation of a single-property {@code validateValue} at exactly {@code path} (the
+     * Add every violation of a single-property {@code validateValue} at {@code path} (the
      * caller knows the wire name; the violation's own path names the escaped record component).
+     * When a property-level constraint (such as a {@code @provided} value-object check) reports a
+     * nested sub-path (e.g. {@code total.amount} or {@code adjustments[0].currency}), the nested
+     * suffix after the top-level property is preserved after {@code path}.
      */
     public ValidationIssues addAt(Collection<? extends ConstraintViolation<?>> violations, Object... path) {
         for (ConstraintViolation<?> v : violations) {
-            add(codeOf(v), Arrays.asList(path), v.getMessage());
+            List<Object> full = pathOf(v.getPropertyPath());
+            List<Object> out = new ArrayList<>(Arrays.asList(path));
+            if (full.size() > 1) out.addAll(full.subList(1, full.size()));
+            add(codeOf(v), out, v.getMessage());
         }
         return this;
     }
@@ -170,6 +176,21 @@ public final class ValidationIssues {
             case "URL":
                 return INVALID_FORMAT;
             default:
+                if (name.startsWith("Provided")) {
+                    String msg = v.getMessage();
+                    if (msg != null) {
+                        if (msg.startsWith("must not be null")) return INVALID_TYPE;
+                        if (msg.startsWith("length must be at least")
+                                || msg.startsWith("size must be at least")
+                                || msg.startsWith("must be >=")) return TOO_SMALL;
+                        if (msg.startsWith("length must be at most")
+                                || msg.startsWith("size must be at most")
+                                || msg.startsWith("must be <=")) return TOO_BIG;
+                        if (msg.startsWith("must match")
+                                || msg.startsWith("must be a valid")) return INVALID_FORMAT;
+                        if (msg.startsWith("must be one of")) return INVALID_VALUE;
+                    }
+                }
                 return CUSTOM;
         }
     }
