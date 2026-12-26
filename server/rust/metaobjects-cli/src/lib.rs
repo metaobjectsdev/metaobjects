@@ -24,6 +24,7 @@ use metaobjects::dependency_check::{
     CheckStatus, check_dependencies, format_check_line, summary_line,
 };
 use metaobjects::naming::NamingRegistry;
+use metaobjects::requirement_check::format_requirement_summary;
 use metaobjects::rules_check::Severity;
 use metaobjects::sources::{CONFIG_FILE, DEFAULT_METADATA_DIR, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::{LoadTimings, ms, render_table};
@@ -112,6 +113,16 @@ OPTIONS (verify):
                          those.
     --prompts <dir>      Where template bodies live, relative to the project root.
                          Default: prompts
+    --require-implementers
+                         Raise WARN_REQUIREMENT_NOTHING_IMPLEMENTS to an error
+                         (META_REQUIRE_IMPLEMENTERS=1 does the same).
+    --requirement-results <file>
+                         JUnit XML test results file to check against live functional
+                         requirements (repeatable; matches <testcase name> strictly
+                         against requirement id or witnessKey).
+    --require-verified   Raise WARN_REQUIREMENT_LIVE_NOT_VERIFIED to an error
+                         (META_REQUIRE_VERIFIED=1 or verify.requirements.verified:
+                         required does the same).
     --full               Render and compare even when a local run could answer from the
                          stored key. Always on when CI is set.
 
@@ -178,6 +189,9 @@ const VERIFY_FLAGS: &[Flag] = &[
     valued("--out"),
     valued("--project"),
     valued("--prompts"),
+    switch("--require-implementers"),
+    switch("--require-verified"),
+    valued("--requirement-results"),
     switch("--strict"),
     switch("--templates"),
     switch("--timings"),
@@ -645,6 +659,41 @@ fn model_rules_lines(r: &VerifyReport) -> Vec<String> {
     lines
 }
 
+fn requirement_lines(r: &VerifyReport) -> Vec<String> {
+    let req = &r.requirements;
+    if let Some(msg) = &req.results_error {
+        return vec![format!("{TOOL} verify — requirements: {msg}")];
+    }
+    let mut lines = Vec::new();
+    if let Some(s) = &req.summary {
+        lines.push(format_requirement_summary(
+            &format!("{TOOL} verify — requirements:"),
+            s,
+            req.metadata_files,
+            req.dependency_count,
+        ));
+        if s.undecided > 0 {
+            lines.push(format!(
+                "{TOOL} verify — requirements: {} recorded gap(s) with no @disposition. These are known problems nobody has ruled on — set 'accepted' or 'deferred' to close the question.",
+                s.undecided
+            ));
+        }
+    }
+    let errors = req.errors().count();
+    for severity in [Severity::Error, Severity::Warn] {
+        for d in req.diagnostics.iter().filter(|d| d.severity == severity) {
+            lines.push(match &d.path {
+                Some(path) => format!("  {} [{path}]: {}", d.code, d.message),
+                None => format!("  {}: {}", d.code, d.message),
+            });
+        }
+    }
+    if errors > 0 {
+        lines.push(format!("{TOOL} verify — requirements: {errors} error(s)."));
+    }
+    lines
+}
+
 fn cmd_verify(
     args: &[String],
     cwd: &Path,
@@ -665,6 +714,15 @@ fn cmd_verify(
     }
     let mut options = run_options(&s, cwd, generators)?;
     options.force = s.has("--full") || ci_forces_render(std::env::var_os("CI"));
+    options.require_implementers = s.has("--require-implementers")
+        || std::env::var("META_REQUIRE_IMPLEMENTERS").as_deref() == Ok("1");
+    options.require_verified = s.has("--require-verified")
+        || std::env::var("META_REQUIRE_VERIFIED").as_deref() == Ok("1");
+    options.requirement_results = s
+        .values("--requirement-results")
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
     // Naming a gate runs only the named ones; a bare `verify` runs them all but the
     // dependency check, which is opt-in (it reads the publishers' directories).
     let named = s.has("--codegen") || s.has("--templates") || s.has("--deps");
@@ -807,9 +865,8 @@ fn verify_codegen(
                 for line in rules_lines(&report) {
                     let _ = writeln!(err, "{line}");
                 }
-                for d in &report.requirements {
-                    // The advisory has no node to point at, so no `[path]`.
-                    let _ = writeln!(err, "  {}: {}", d.code, d.message);
+                for line in requirement_lines(&report) {
+                    let _ = writeln!(err, "{line}");
                 }
                 if let Some(d) = &report.routes_unguarded {
                     let _ = writeln!(err, "  {}: {}", d.code, d.message);
@@ -823,7 +880,10 @@ fn verify_codegen(
                 print_timings(out, &report.timings);
             }
             if report.in_sync()
-                && !(rules && (report.rules_failed() || report.model_rules_failed()))
+                && !(rules
+                    && (report.rules_failed()
+                        || report.requirements_failed()
+                        || report.model_rules_failed()))
             {
                 0
             } else {

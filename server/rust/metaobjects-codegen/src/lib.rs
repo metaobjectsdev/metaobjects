@@ -44,6 +44,7 @@ pub mod plan;
 pub mod project;
 pub mod render_helper;
 pub mod repository;
+pub mod requirement_tests;
 pub mod requirements_docs;
 pub mod rules_names;
 pub mod security_tests;
@@ -73,6 +74,7 @@ pub use output_parser::OutputParserGenerator;
 pub use output_prompt::OutputPromptGenerator;
 pub use render_helper::{RenderHelperGenerator, TemplateCheck, check_templates};
 pub use repository::RepositoryGenerator;
+pub use requirement_tests::{ConfiguredRequirementTests, RequirementTestsGenerator};
 pub use requirements_docs::RequirementsGenerator;
 pub use rules_names::RulesNamesGenerator;
 pub use security_tests::{ConfiguredSecurityTests, SecurityTestsGenerator};
@@ -94,6 +96,7 @@ pub fn shipped_generators() -> Vec<Box<dyn Generator>> {
         Box::new(RenderHelperGenerator),
         Box::new(OutputParserGenerator),
         Box::new(OutputPromptGenerator),
+        Box::new(RequirementTestsGenerator),
         Box::new(SecurityTestsGenerator),
         Box::new(SharedModelGenerator),
         Box::new(MetamodelDocsGenerator),

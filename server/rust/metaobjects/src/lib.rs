@@ -33,6 +33,8 @@ pub mod reference;
 pub mod registry;
 pub mod report_shape;
 pub mod requirement_check;
+pub mod requirement_results;
+pub mod requirement_walk;
 pub mod rules_check;
 pub mod rules_names;
 pub mod scope;
