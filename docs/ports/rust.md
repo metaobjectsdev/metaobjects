@@ -628,7 +628,7 @@ List it with its options:
 | `title` | the project directory's name | The header and the home page title |
 | `stamp` | none | Footer text, such as a version; none keeps the site a function of the model alone |
 | `prompts` | none | A directory, relative to the project, of prompt `.mustache` sources outside the metadata directories and `templates/` (those two are always searched) |
-| `verifyFile` | none | A `verify --format json` payload whose requirement rows the explorer shows. `cargo meta verify` has no requirement gate, so write it with another port's `verify` |
+| `verifyFile` | none | A `verify --format json` payload whose requirement rows the explorer shows. `cargo meta verify` has no `verifyFile` input of its own; write the payload with the port whose `verify` you run |
 | `routesFile` | none | The routes the application mounts, `[{ node, method, path }]` with `node` a resolution key |
 
 Each node's page lists the files generated for it, read from the provenance the generators record
@@ -716,7 +716,7 @@ outright.
 | `source-resolution-conformance` | all 30 cases |
 | `provider-composition-conformance` | all 18 cases (11 error-shape, 4 compose-load, 3 attr-ownership): the provider error codes and `ERR_REGISTRY_SEALED` through `providers::compose_registry`, a consumer provider's `extend` of a core subtype surviving a strict load, and the owner `TypeRegistry::attr_owner` and `common_attr_owner` report for each attribute (ADR-0062), from the corpus's canonical named providers (`metaobjects/tests/provider_composition_conformance.rs`) |
 | `reference-source-conformance` | all 6 cases: a `reference: true` source loads so references resolve against it, a node declared only in reference files is a reference node no generator emits, and a `template.*` declared only there is refused (`ERR_REFERENCE_SOURCE_TEMPLATE`) |
-| `dependency-conformance` | the resolution arm, all 40 cases: a declared dependency loads from its committed snapshot (`.metaobjects/deps/<name>/`), verified against `.metaobjects/deps.lock.json` (a stale, missing or mismatched snapshot is `ERR_DEPENDENCY_SNAPSHOT_STALE`), its objects are left out of generation unless `scope.include` names their package (except reached dependency value objects and their shared enums, which are generated with the app and refused if `scope.exclude` rules one out; pinned by the 3 codegen cases in `imported_nodes.rs`), and a new node declared into its package is refused (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). The rules case is asserted through `rules_check::check_rules`: a dependency's own operations and derived commands are not reported. The 7 ledger cases are asserted through `dependencies::requirement_ledger`, since the port has no requirement gate yet. The check arm, all 11 cases, through `dependency_check::check_dependencies`, the engine behind `verify --deps` |
+| `dependency-conformance` | the resolution arm, all 40 cases: a declared dependency loads from its committed snapshot (`.metaobjects/deps/<name>/`), verified against `.metaobjects/deps.lock.json` (a stale, missing or mismatched snapshot is `ERR_DEPENDENCY_SNAPSHOT_STALE`), its objects are left out of generation unless `scope.include` names their package (except reached dependency value objects and their shared enums, which are generated with the app and refused if `scope.exclude` rules one out; pinned by the 3 codegen cases in `imported_nodes.rs`), and a new node declared into its package is refused (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). The rules case is asserted through `rules_check::check_rules`: a dependency's own operations and derived commands are not reported. The 7 ledger cases are asserted through `metaobjects::requirement_check::scan_requirements`, the same scan the requirement gate applies. The check arm, all 11 cases, through `dependency_check::check_dependencies`, the engine behind `verify --deps` |
 | `scope-conformance` | all 10 cases, through `metaobjects::scope`, the matcher `migrate.scope` is read with |
 | `shared-model-conformance` | all 15 cases (9 publish, 6 refusal), through `metaobjects::shared_model`, the engine the `shared-model` generator calls (`metaobjects/tests/shared_model_conformance.rs`) |
 | `naming-conformance` | all of it |
@@ -790,7 +790,7 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   and `operations` (declared operations over hand-written bodies,
   which the transport serves under `rules`; the probe does not carry that corpus's bodies yet).
 - **Other gates.** `verify --codegen`, `verify --templates`, `verify --deps`, the business-rules gate
-  and the model-rules gate are the ones it has. There is no requirement gate and no `fmt`.
+  and the model-rules gate and the requirement gate are the ones it has. There is no `fmt`.
 - **A three-way merge.** A hand-edited generated file is refused by name, as in every port but
   TypeScript; change the model or own the generator instead.
 - **A metadata-driven runtime.** No `ObjectManager` and no web adapter over it: data access is the
