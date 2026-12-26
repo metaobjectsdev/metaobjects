@@ -38,6 +38,7 @@ internal static class CorpusPaths
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string> Deferred = new Dictionary<string, string>
     {
+        ["auto-set-stamps"] = "generated AppDbContext and EF entities do not stamp @autoSet (stamping is generated only in RoutesGenerator for HTTP endpoints, which also has no bulk createMany or filtered updateMany)",
         ["guarded-update"] = "op: guardedUpdate: the guarded update on the generated context is not built yet (1.3.0 row L-CS-2)",
     };
 

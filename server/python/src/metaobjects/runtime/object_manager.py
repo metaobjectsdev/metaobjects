@@ -7,8 +7,8 @@ DB-API one (Postgres, SQLite, MySQL).
 
 What lives here is what does not depend on a store:
 
-* the method-based API (``find_by_id`` / ``find_many`` / ``count`` / ``create`` / ``update`` /
-  ``update_many`` / ``delete`` / ``relate``) and the Filter shape;
+* the method-based API (``find_by_id`` / ``find_many`` / ``count`` / ``create`` / ``create_many`` /
+  ``update`` / ``update_many`` / ``delete`` / ``relate``) and the Filter shape;
 * looking an object up by name and refusing what a report cannot do;
 * ``@autoSet`` stamping (#203);
 * :meth:`transaction`, which a store implements;
@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import datetime as _dt
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from typing import Any
 
@@ -207,6 +207,36 @@ class ObjectManager(ABC):
         row = self._insert_row(entity, entity_name, stamped)
         self._notify("on_after_create", entity_name, row)
         return row
+
+    def create_many(
+        self, entity_name: str, rows: Sequence[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """INSERT every row in *rows* in one transaction, returning the inserted rows.
+
+        #203 — ``@autoSet`` stamping: EVERY ``onCreate`` AND ``onUpdate`` temporal
+        column on every row is stamped with a single shared ``now()`` for the batch,
+        OVERRIDING any caller-supplied value — matching :meth:`create` and the TS
+        ``om.createMany``.
+        """
+        self._refuse_report("create_many", entity_name)
+        entity = self._require_entity(entity_name)
+        if not rows:
+            return []
+        on_create, on_update = auto_set_fields(entity)
+        base = _dt.datetime.now(_dt.timezone.utc) if (on_create or on_update) else None
+        created: list[dict[str, Any]] = []
+        with self.transaction():
+            for data in rows:
+                self._notify("on_before_create", entity_name, data)
+                stamped = data
+                if base is not None:
+                    stamped = {**data}
+                    for f in (*on_create, *on_update):
+                        stamped[f.name] = auto_set_stamp(f, base)
+                row = self._insert_row(entity, entity_name, stamped)
+                self._notify("on_after_create", entity_name, row)
+                created.append(row)
+        return created
 
     def insert_preserving(self, entity_name: str, data: dict[str, Any]) -> dict[str, Any]:
         """#203 escape hatch — INSERT that writes the ``@autoSet`` columns VERBATIM

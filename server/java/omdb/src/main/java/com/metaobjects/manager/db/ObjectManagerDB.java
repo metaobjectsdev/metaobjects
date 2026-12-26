@@ -655,12 +655,13 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         Set<MetaField> fields = new LinkedHashSet<>();
         for (Map.Entry<String, Object> e : values.entrySet()) {
             MetaField f = mc.getMetaField(e.getKey()); // throws on a name the class does not have
+            if (isAutoSetField(f)) continue; // onCreate is immutable; onUpdate is stamped below
             f.setObject(carrier, e.getValue());
             fields.add(f);
         }
         handleAutoFields(c, mc, carrier, AUTO_PRIOR, UPDATE);
         for (MetaField f : getAutoFields(mc)) {
-            if (AUTO_UPDATE.equals(f.getMetaAttr(AUTO).getValue())) fields.add(f);
+            if (isAutoUpdateField(f)) fields.add(f);
         }
 
         TphHelper.TphSubtype tph = TphHelper.tphSubtypeOf(mc);
@@ -896,6 +897,12 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         if (mc instanceof StateAwareMetaObject) {
             fields = getModifiedPersistableFields((StateAwareMetaObject) mc, fields, obj);
         }
+        // @autoSet: onCreate is write-once on insert — never overwrite it on update.
+        java.util.List<MetaField> writableFields = new java.util.ArrayList<>(fields.size());
+        for (MetaField f : fields) {
+            if (!isAutoSetOnCreate(f)) writableFields.add(f);
+        }
+        fields = writableFields;
 
         // If nothing needs to be persisted, then don't bother
         if (fields.size() == 0) {
@@ -1030,7 +1037,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
                 field = mc.getMetaField(mc.getMetaAttr(DIRTY_WRITE_CHECK_FIELD).getValue().toString());
             } else {
                 for (MetaField f : getAutoFields(mc)) {
-                    if (AUTO_UPDATE.equals(f.getMetaAttr(AUTO).getValue())) {
+                    if (isAutoUpdateField(f)) {
                         field = f;
                         break;
                     }
@@ -1282,6 +1289,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         try {
             // Use database driver for bulk creation if supported
             if (getDatabaseDriver() instanceof BulkOperationSupport bulkDriver) {
+                for (Object obj : objects) handleAutoFields(c, mc, obj, AUTO_PRIOR, CREATE);
                 bulkDriver.createBulk(conn, mc, mapping, objects);
             } else {
                 // Fallback to individual creates inside a single transaction
@@ -1314,6 +1322,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         try {
             // Use database driver for bulk updates if supported
             if (getDatabaseDriver() instanceof BulkOperationSupport bulkDriver) {
+                for (Object obj : objects) handleAutoFields(c, mc, obj, AUTO_PRIOR, UPDATE);
                 bulkDriver.updateBulk(conn, mc, mapping, objects);
             } else {
                 // Fallback to individual updates

@@ -119,6 +119,8 @@ final class QueryScenarioTests {
         bindings.put("fitness::Worksheet",   ValueObject.class);
         // Extended object with writable table and read-only replica view.
         bindings.put("fitness::EnrollmentExtended", ValueObject.class);
+        // @autoSet onCreate/onUpdate runtime timestamp stamping.
+        bindings.put("fitness::StampedNote", ValueObject.class);
         reg.register(() -> bindings);
         ObjectClassRegistry.setGlobal(reg);
     }

@@ -185,6 +185,13 @@ CREATE TABLE "ledger_entries" (
   "memo" VARCHAR(40)
 );
 
+CREATE TABLE "stamped_notes" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+  "title" VARCHAR(80) NOT NULL,
+  "createdAt" TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  "updatedAt" TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
 CREATE UNIQUE INDEX "byTitle" ON "programs" ("title");
 
 CREATE INDEX "idx_programs_title_status" ON "programs" ("title", "status");
