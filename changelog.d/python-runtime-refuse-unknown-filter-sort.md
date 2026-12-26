@@ -7,8 +7,9 @@
   subtypes map to different columns is refused. Exact physical column names keep working and now
   map to their declaring field so filter values are encoded through the field's codec. Generated
   FastAPI routes keep their 400 refusals, and `repository_rows` / `repository_count` answer 400
-  when `ObjectManagerDb` refuses a filter or sort name that the client sent. A refused name that
-  the client did not send stays a server error.
+  when `ObjectManagerDb` refuses an unknown filter or sort name that the client sent. A refused name
+  that the client did not send stays a server error, and so does an ambiguous name (a TPH subtype
+  pair that maps one field name to different columns), which is raised as a plain `ValueError`.
 
   Upgrading: callers passing an unknown filter or sort name to `ObjectManagerDb` now get a
   `ValueError` before any SQL is sent instead of the raw name being quoted into SQL.
