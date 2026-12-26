@@ -51,7 +51,7 @@ const EXPECTED_UNVERIFIED_WARNING = "WARN_REQUIREMENT_LIVE_NOT_VERIFIED";
  *  the neighbour — became `Number("metaobjects")`, i.e. NaN. Every comparison against
  *  NaN is unequal, so the gate failed reporting "expected NaN" and a remedy paragraph
  *  about updating the pin. */
-const DEFAULT_EXPECTED_WARNING_COUNT = 246;
+const DEFAULT_EXPECTED_WARNING_COUNT = 247;
 
 interface Flags {
   expectWarnings: number;
