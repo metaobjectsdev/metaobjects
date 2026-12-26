@@ -272,6 +272,17 @@ public final class Lifecycles {
         return out;
     }
 
+    /** Whether a field of the value borrows a primary key field of {@code entity} as an array. */
+    private static boolean borrowsKeyList(MetaData value, MetaData entity) {
+        List<String> keys = primaryKeyFields(entity);
+        for (MetaData f : value.getChildren(MetaData.class, true)) {
+            if (!(f instanceof MetaField<?> field) || !field.isArrayType()) continue;
+            Extended ext = extendedMember(f);
+            if (ext != null && ext.owner() == entity && keys.contains(ext.member())) return true;
+        }
+        return false;
+    }
+
     /**
      * The base entity of a projection: the entity its extended identity names, else the one
      * entity its extended fields name. {@code null} when there is none or more than one.
@@ -331,12 +342,16 @@ public final class Lifecycles {
     /**
      * Whether the operation addresses one row of its target by key: its input borrows the
      * target's key, or it is a query with no input and no {@code @many} whose target comes from
-     * its output (a get by key).
+     * its output (a get by key). A borrowed key field that is an array names many rows, so it
+     * never binds the one-row key.
      */
     public static boolean operationIsKeyed(MetaData op) {
         DerivedTarget derived = deriveOperationTarget(op);
         if (derived == null) return false;
-        if (derived.viaInput()) return true;
+        if (derived.viaInput()) {
+            MetaData input = resolveObjectOn(op, stringValue(op, ApiConstants.ATTR_INPUT_REF));
+            return input != null && !borrowsKeyList(input, derived.entity());
+        }
         return ApiConstants.OPERATION_SUBTYPE_QUERY.equals(op.getSubType())
             && stringValue(op, ApiConstants.ATTR_INPUT_REF) == null
             && !Boolean.TRUE.equals(op.hasMetaAttr(ApiConstants.ATTR_MANY) ? op.getMetaAttr(ApiConstants.ATTR_MANY).getValue() : null);

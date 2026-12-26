@@ -920,8 +920,16 @@ function tenantMember(w: TsWriter, runtime: string, type: string): string {
 
 /** A declared command or query (ADR-0066 §1): the shell around its hand-written body. */
 function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: RenderContext, pkg: ServicePackage): string {
-  if (op.transitions.length > 0 && !op.keyed) {
+  const keyList = op.inputKeyListField;
+  // Whether the shell loads rows of the target: the one the path names, or each one the input's key list does.
+  const loads = op.keyed || keyList !== undefined;
+  if (op.transitions.length > 0 && !loads) {
     throw new Error(`service: command ${op.name} lists @transitions but addresses no row by key, so it has no row to move`);
+  }
+  if (keyList !== undefined && outputIsTargetRow(op)) {
+    throw new Error(
+      `service: command ${op.name} acts on every ${op.target!.obj.name} its ${op.input!.name}.${keyList} names and answers one ${op.target!.obj.name} (@outputRef); answer a value object instead`,
+    );
   }
   const w = new TsWriter();
   header(w, `${pkg.package === "" ? "the model" : pkg.package} — ${op.kind} ${op.name}, a service operation (ADR-0066 §1)`);
@@ -932,9 +940,9 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   const dialect = str(ctx.dialect);
   const target = op.target;
   // The target's table and row type, imported only by an operation that reads or answers its row.
-  const usesRow = op.keyed || outputIsTargetRow(op);
+  const usesRow = loads || outputIsTargetRow(op);
   const command = op.kind === "command";
-  const rowCheck = pkg.rowCheck && op.keyed && op.permission !== undefined;
+  const rowCheck = pkg.rowCheck && loads && op.permission !== undefined;
   // A row-checked query of an extended object reads its view alone, so it names no table.
   const viewQuery = !command && rowCheck && target?.readView === true;
   const addressed = target === undefined || !usesRow || viewQuery ? undefined : addressedOf(w, target, path, ctx, runtime);
@@ -944,11 +952,11 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   // carry one needs it; any other may run without, as the operation that creates a tenant does.
   const hasTenant = pkg.tenantId !== undefined;
   const needsTenant = operationNeedsTenant(op);
-  const keyedTenant = op.keyed ? target?.tenant : undefined;
+  const keyedTenant = loads ? target?.tenant : undefined;
   const builtIns = command && keyedTenant !== undefined && readsBuiltIns(keyedTenant);
   // A keyed operation with a tenant or the row check asks the permission point before the row is
   // read; the row check asks again with the row and the input (ADR-0073 §3).
-  const gateFirst = (hasTenant && op.keyed) || rowCheck;
+  const gateFirst = (hasTenant && loads) || rowCheck;
   const emitPermission = (rowArg: string, valuesArg: string) => {
     if (op.permission === undefined) w.line("// @public: the policy is not asked.");
     else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(op.permission)}, opts.actor, ${rowArg}, ${valuesArg}, tx);`);
@@ -980,10 +988,16 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
     ...(op.keyed ? [command ? "load the target row under a row lock (`not_found`)" : "read the target row (`not_found`)"] : []),
     ...(op.input !== undefined ? ["validate the input"] : []),
     ...(gateFirst ? [] : [permissionStep, ...tenantStep]),
-    ...(rowCheck ? ["the permission point again, with the row (`forbidden`)"] : []),
-    ...(op.transitions.length > 0 ? ["the state check (`invalid_transition`)"] : []),
+    ...(keyList !== undefined
+      ? [
+          `load every ${target!.obj.name} \`${keyList}\` names${command ? " under a row lock" : ""} (\`not_found\` for the whole request when one is missing)`,
+          ...(op.permission === undefined ? [] : ["the permission point again for each row (`forbidden`)"]),
+        ]
+      : []),
+    ...(rowCheck && op.keyed ? ["the permission point again, with the row (`forbidden`)"] : []),
+    ...(op.transitions.length > 0 ? [`the state check${keyList === undefined ? "" : " of each row"} (\`invalid_transition\`)`] : []),
     "the body",
-    ...(op.transitions.length > 0 ? ["the guarded update"] : []),
+    ...(op.transitions.length > 0 ? [`the guarded update${keyList === undefined ? "" : " of each row"}`] : []),
     ...(command ? ["the event hook"] : []),
   ];
   w.doc(
@@ -999,13 +1013,16 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         emitPermission("undefined", "undefined");
         emitTenant();
       }
-      if (op.keyed) {
-        const readView = rowCheck && target !== undefined && target.readView
-          ? w.use(`${lowerFirst(target.obj.name)}View`, modulesOf(path, target.obj, ctx).entity)
-          : undefined;
+      // The condition on the row `id` names, and `current`, that row: the one the path names, or each one of a key list.
+      const readView = rowCheck && target !== undefined && target.readView
+        ? w.use(`${lowerFirst(target.obj.name)}View`, modulesOf(path, target.obj, ctx).entity)
+        : undefined;
+      const emitCond = () => {
+        w.line(`const cond = ${viewQuery ? addressedCond(w, target!, readView!, readView!, runtime, "read") : addressed!.cond(command ? "write" : "read")};`);
+      };
+      const emitLoad = () => {
         if (builtIns) w.line(`const readable = ${addressed!.cond("read")};`);
-        const cond = viewQuery ? addressedCond(w, target!, readView!, readView!, runtime, "read") : addressed!.cond(command ? "write" : "read");
-        w.line(`const cond = ${cond};`);
+        emitCond();
         if (readView !== undefined && command) {
           w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
           w.line(`if (locked === undefined) ${w.use("notFound", runtime)}();`);
@@ -1020,7 +1037,8 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
           w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
           if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(keyedTenant!.ownerField)});`);
         }
-      }
+      };
+      if (op.keyed) emitLoad();
       let values = "undefined";
       if (op.input !== undefined) {
         const schema = w.use(`${toPascalCase(op.name)}InputSchema`, operationsSpecifier(path, pkg, ctx));
@@ -1032,12 +1050,28 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         emitPermission(op.keyed ? "current" : "undefined", values);
         emitTenant();
       }
-      if (rowCheck) emitPermission("current", values);
-      if (op.transitions.length > 0) w.line(`${w.use("checkState", runtime)}(current, Object.values(moves));`);
+      const emitCheckState = () => w.line(`${w.use("checkState", runtime)}(current, Object.values(moves));`);
+      if (keyList !== undefined) {
+        w.line(`// All or nothing: one ${target!.obj.name} that is missing or refused refuses the whole request.`);
+        w.line(`const rows: ${row}[] = [];`);
+        w.block(`for (const id of ${w.use("distinctKeys", runtime)}(values.${keyList})) {`, () => {
+          emitLoad();
+          w.line("rows.push(current);");
+        });
+        if (op.permission !== undefined || op.transitions.length > 0) {
+          w.block("for (const current of rows) {", () => {
+            if (op.permission !== undefined) emitPermission("current", values);
+            if (op.transitions.length > 0) emitCheckState();
+          });
+        }
+      } else {
+        if (rowCheck) emitPermission("current", values);
+        if (op.transitions.length > 0) emitCheckState();
+      }
       const bodyArgs = [
         ...(op.input !== undefined ? ["values"] : []),
         ...(op.kind === "query" && op.many ? ["query"] : []),
-        op.keyed ? `{ ...${contextCall(w, runtime, hasTenant)}, row: current }` : contextCall(w, runtime, hasTenant),
+        loads ? `{ ...${contextCall(w, runtime, hasTenant)}, ${op.keyed ? "row: current" : "rows"} }` : contextCall(w, runtime, hasTenant),
       ];
       const call = `await deps.bodies.${op.name}(${bodyArgs.join(", ")})`;
       if (!command) {
@@ -1046,14 +1080,14 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
       }
       w.line(`const outcome = ${call};`);
       const entity = target === undefined ? "undefined" : str(target.obj.name);
-      const key = op.keyed ? `current.${target!.keyField}` : "undefined";
-      const commandEvent = emitWriteCall(w, runtime, `{ kind: "command", operation: ${str(op.name)}, entity: ${entity}, key: ${key}, actor: opts.actor, at: new Date() }`, hasTenant);
+      const key = loads ? `current.${target!.keyField}` : "undefined";
+      const commandKey = keyList === undefined ? key : `rows.map((r) => r.${target!.keyField})`;
+      const commandEvent = emitWriteCall(w, runtime, `{ kind: "command", operation: ${str(op.name)}, entity: ${entity}, key: ${commandKey}, actor: opts.actor, at: new Date() }`, hasTenant);
       if (op.transitions.length > 0) {
         const both = op.output !== undefined && !outputIsTargetRow(op);
         w.line(`const made = ${both ? "outcome.transition" : "outcome"};`);
         w.block(`if (made === "none") {`, () => w.line(commandEvent));
-        w.block(`if (made !== "none") {`, () => {
-          w.line("const move = moves[made]!;");
+        const emitMove = () => {
           w.line(`await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect});`);
           w.line(
             emitWriteCall(
@@ -1063,6 +1097,15 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
               hasTenant,
             ),
           );
+        };
+        w.block(`if (made !== "none") {`, () => {
+          w.line("const move = moves[made]!;");
+          if (keyList === undefined) return emitMove();
+          w.block("for (const current of rows) {", () => {
+            w.line(`const id = current.${target!.keyField};`);
+            emitCond();
+            emitMove();
+          });
         });
         if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond)) as ${row};`);
         else if (both) w.line("return outcome.output;");
@@ -1170,6 +1213,9 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
       "after the row, the input and the permission point are checked: a command's body in the write",
       "transaction, a query's in the read scope. A command with `@transitions` returns the move to make",
       "or `\"none\"`; `ctx.refuse(code)` answers one of its `@errors` (409) and rolls everything back.",
+      ...(pkg.operations.some((op) => op.inputKeyListField !== undefined)
+        ? ["An operation whose input holds a list of its target's keys finds each row they name in `ctx.rows`, once."]
+        : []),
     );
     w.block(`export interface ${stem}Bodies<A> {`, () => {
       for (const op of pkg.operations) {
@@ -1178,8 +1224,9 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
         const errors = op.errors.length === 0 ? "never" : w.useType(`${toPascalCase(op.name)}BusinessError`, operationsSpecifier(path, pkg, ctx));
         const tenantType = pkg.tenantId === undefined || operationNeedsTenant(op) ? pkg.tenantId : `${pkg.tenantId} | undefined`;
         const bodyCtx = `${w.useType("BodyContext", runtime)}<A, Db, ${errors}>${tenantType === undefined ? "" : ` & ${tenantMember(w, runtime, tenantType)}`}`;
-        const rowType = op.keyed ? w.useType(op.target!.obj.name, modulesOf(path, op.target!.obj, ctx).contract) : undefined;
-        const ctxType = rowType === undefined ? bodyCtx : `${bodyCtx} & { readonly row: ${rowType} }`;
+        const loads = op.keyed || op.inputKeyListField !== undefined;
+        const rowType = loads ? w.useType(op.target!.obj.name, modulesOf(path, op.target!.obj, ctx).contract) : undefined;
+        const ctxType = rowType === undefined ? bodyCtx : `${bodyCtx} & { readonly ${op.keyed ? `row: ${rowType}` : `rows: readonly ${rowType}[]`} }`;
         const args = [
           ...(op.input !== undefined ? [`input: ${inputType(w, op, path, pkg, ctx)}`] : []),
           ...(op.kind === "query" && op.many ? [`query: ${query}`] : []),

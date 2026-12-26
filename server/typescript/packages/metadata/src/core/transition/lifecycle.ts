@@ -204,6 +204,16 @@ function borrowedKeyEntities(value: MetaData): MetaData[] {
     .map(([owner]) => owner);
 }
 
+/** The fields of a value object that borrow a primary key field of `entity` (by `extends`). */
+export function borrowedKeyFieldsOf(value: MetaData, entity: MetaData): MetaData[] {
+  const keys = primaryKeyFields(entity);
+  return value.children().filter((f) => {
+    if (f.type !== TYPE_FIELD) return false;
+    const ext = extendedMember(f);
+    return ext !== undefined && ext.owner === entity && keys.includes(ext.member);
+  });
+}
+
 /** The base entity of a projection: the entity its extended identity names, else the one
  *  entity its extended fields name. Undefined when there is none or more than one. */
 export function projectionBaseEntity(projection: MetaData): MetaData | undefined {
@@ -270,12 +280,17 @@ export function operationTarget(op: MetaData): MetaData | undefined {
 /**
  * Whether the operation addresses one row of its target by key, so its derived path is
  * `/<collection>/{key}/<operation>`: its input borrows the target's key, or it is a
- * query with no input and no @many whose target comes from its output (a get by key).
+ * query with no input and no @many whose target comes from its output (a get by key). A
+ * borrowed key field that is an array names many rows, so it never binds the one-row key.
  */
 export function operationIsKeyed(op: MetaData): boolean {
   const derived = deriveOperationTarget(op);
   if (derived === undefined) return false;
-  if (derived.via === "input") return true;
+  if (derived.via === "input") {
+    const input = resolveObjectOn(op, stringValue(op, OPERATION_ATTR_INPUT_REF)!);
+    return input !== undefined &&
+      !borrowedKeyFieldsOf(input, derived.entity).some((f) => f.resolvedIsArray());
+  }
   return op.subType === OPERATION_SUBTYPE_QUERY &&
     stringValue(op, OPERATION_ATTR_INPUT_REF) === undefined &&
     op.attr(OPERATION_ATTR_MANY) !== true;

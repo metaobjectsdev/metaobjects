@@ -297,6 +297,30 @@
       },
       {
         "object.value": {
+          "name": "RetitleManyInput",
+          "children": [
+            {
+              "field.long": {
+                "name": "noteIds",
+                "isArray": true,
+                "extends": "Note.id",
+                "@filterable": false,
+                "@sortable": false,
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "title",
+                "@required": true,
+                "@maxLength": 80
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
           "name": "RetitleInput",
           "children": [
             {
@@ -319,6 +343,20 @@
         "api.operational": {
           "name": "Files",
           "children": [
+            {
+              "operation.command": {
+                "name": "retitleNotes",
+                "@inputRef": "RetitleManyInput",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/notes/titles"
+                    }
+                  }
+                ]
+              }
+            },
             {
               "operation.command": {
                 "name": "retitleNote",

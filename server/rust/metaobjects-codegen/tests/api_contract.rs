@@ -5,7 +5,8 @@
 //! scenario expects.
 //!
 //! The Rust lane runs `core` (the root corpus), `declared-sort`, `write-through`, `extended`,
-//! `secret-fields`, `list-query`, `key-types`, `guarded` and `rules` with its settings variants. The rest are on [`LEDGER`]: what
+//! `secret-fields`, `list-query`, `key-types`, `guarded`, `operations` (two of its scenarios are on
+//! [`SCENARIO_LEDGER`]) and `rules` with its settings variants. The rest are on [`LEDGER`]: what
 //! each needs is a capability the Rust port does not have yet, and `docs/ports/rust.md` lists the
 //! same set.
 
@@ -43,12 +44,23 @@ const LEDGER: &[(&str, &str)] = &[
     ),
     ("enum-default", "an enum's declared default on create"),
     (
-        "operations",
-        "the corpus's hand-written bodies and policy in the probe (declared operations are served under `rules`)",
-    ),
-    (
         "tenant",
         "tenant scoping: the port refuses to generate data access while `tenancy` is set",
+    ),
+];
+
+/// Scenarios of a corpus the lane runs that the transport does not answer yet, by scenario
+/// directory and name, and why.
+const SCENARIO_LEDGER: &[(&str, &str, &str)] = &[
+    (
+        "operations/scenarios",
+        "command-input-refused",
+        "an operation's input is bound member by member: an undeclared key is dropped, not refused, and the first missing member ends the check",
+    ),
+    (
+        "operations/scenarios",
+        "query-input-from-query-string",
+        "a query bound to GET reads its input from the body, not from the query string",
     ),
 ];
 
@@ -473,6 +485,160 @@ const GUARDED_CRATES: &[&str] = &[
     "acme_catalog_http",
 ];
 
+const OPERATIONS_SCHEMA: &str = r#"CREATE TABLE "notes" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "title" TEXT NOT NULL,
+    "pinned" INTEGER NOT NULL,
+    "editKey" TEXT
+);
+"#;
+
+/// The operations corpus's hand-written pieces (its README): the actor, the policy and the bodies.
+const OPERATIONS_MODULE: &str = r#"
+use acme_notes::{
+    MessageReceipt, Note, NoteCount, NoteDigest, NoteRef, PinNotesInput, PostMessageInput, SearchHits, SearchInput,
+};
+use acme_notes_contract::operations::{PostMessageBusinessError, RenameNoteBusinessError, RenameNoteInput};
+use acme_notes_service::{
+    BodyError, ClearDraftsAnswer, Cx, NoteCountAnswer, NoteDigestAnswer, NoteRecordAnswer, NoteRecordsAnswer,
+    NotesBodies, NotesError, NotesPolicy, NotesService, PinNotesAnswer, PostMessageAnswer, RenameNoteAnswer,
+    SearchNotesAnswer,
+};
+use sqlx::SqliteConnection;
+
+pub const TABLES: &[(&str, &meta_store::Table)] = &[("notes", &acme_notes_store::note::TABLE)];
+
+pub struct Actor {
+    grants: Vec<String>,
+}
+
+fn header(h: &axum::http::HeaderMap, name: &str) -> String {
+    h.get(name).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+}
+
+fn read_actor(h: &axum::http::HeaderMap) -> Option<Actor> {
+    if header(h, "x-actor").is_empty() {
+        return None;
+    }
+    let grants = header(h, "x-grants");
+    Some(Actor { grants: grants.split(',').map(|g| g.trim().to_string()).collect() })
+}
+
+struct Grants;
+
+impl NotesPolicy<Actor, SqliteConnection> for Grants {
+    async fn allows<'a>(
+        &'a self,
+        permission: acme_notes_rules::Permission,
+        actor: Option<&'a Actor>,
+        _row: Option<&'a serde_json::Value>,
+        _input: Option<&'a serde_json::Value>,
+        _conn: &'a mut SqliteConnection,
+    ) -> Result<bool, NotesError> {
+        Ok(actor.is_some_and(|a| a.grants.iter().any(|g| g == permission.name())))
+    }
+}
+
+struct Bodies;
+async fn count(conn: &mut SqliteConnection) -> NoteCount {
+    let sql = "SELECT count(*), coalesce(sum(\"pinned\"), 0) FROM \"notes\"";
+    let (count, pinned): (i64, i64) = sqlx::query_as(sql).fetch_one(conn).await.unwrap();
+    NoteCount { count: Some(count), pinned: Some(pinned) }
+}
+
+fn digest(id: i64, title: &str) -> NoteDigest {
+    NoteDigest { id: Some(id), title: Some(title.to_string()), length: Some(title.chars().count() as i64) }
+}
+
+impl NotesBodies<Actor, SqliteConnection> for Bodies {
+    async fn note_count<'a>(&'a self, cx: Cx<'a, Actor, SqliteConnection>) -> NoteCountAnswer {
+        Ok(count(cx.conn).await)
+    }
+
+    async fn search_notes<'a>(
+        &'a self,
+        input: &'a SearchInput,
+        cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> SearchNotesAnswer {
+        let sql = "SELECT count(*) FROM \"notes\" WHERE instr(lower(\"title\"), lower(?)) > 0";
+        let hits: i64 = sqlx::query_scalar(sql).bind(&input.q).fetch_one(cx.conn).await.unwrap();
+        Ok(SearchHits { hits: Some(hits) })
+    }
+
+    async fn post_message<'a>(
+        &'a self,
+        input: &'a PostMessageInput,
+        _cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> PostMessageAnswer {
+        if input.to == "nobody" {
+            return Err(BodyError::Business(PostMessageBusinessError::RecipientUnknown));
+        }
+        let length = input.text.chars().count() as i64;
+        Ok(MessageReceipt { to: Some(input.to.clone()), length: Some(length) })
+    }
+
+    async fn clear_drafts<'a>(&'a self, _cx: Cx<'a, Actor, SqliteConnection>) -> ClearDraftsAnswer {
+        Ok(())
+    }
+
+    async fn rename_note<'a>(
+        &'a self,
+        input: &'a RenameNoteInput,
+        row: &'a Note,
+        cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> RenameNoteAnswer {
+        if row.title == input.title {
+            return Err(BodyError::Business(RenameNoteBusinessError::TitleUnchanged));
+        }
+        let sql = "UPDATE \"notes\" SET \"title\" = ? WHERE \"id\" = ?";
+        sqlx::query(sql).bind(&input.title).bind(row.id).execute(cx.conn).await.unwrap();
+        Ok(digest(row.id, &input.title))
+    }
+
+    async fn pin_notes<'a>(
+        &'a self,
+        _input: &'a PinNotesInput,
+        rows: &'a [Note],
+        cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> PinNotesAnswer {
+        for row in rows {
+            let sql = "UPDATE \"notes\" SET \"pinned\" = 1 WHERE \"id\" = ?";
+            sqlx::query(sql).bind(row.id).execute(&mut *cx.conn).await.unwrap();
+        }
+        Ok(count(cx.conn).await)
+    }
+
+    async fn note_digest<'a>(
+        &'a self,
+        _input: &'a NoteRef,
+        row: &'a Note,
+        _cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> NoteDigestAnswer {
+        Ok(digest(row.id, &row.title))
+    }
+
+    async fn note_record<'a>(
+        &'a self,
+        _input: &'a NoteRef,
+        row: &'a Note,
+        _cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> NoteRecordAnswer {
+        Ok(row.clone())
+    }
+
+    async fn note_records<'a>(
+        &'a self,
+        query: &'a meta_store::Query,
+        cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> NoteRecordsAnswer {
+        Ok(acme_notes_store::note::list(cx.conn, query).await.unwrap())
+    }
+}
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_notes_http::router(NotesService::new(pool, Grants, Bodies), meta_http::ActorFn(read_actor))
+}
+"#;
+
 fn corpora() -> Vec<Corpus> {
     let rules = |tag, config, scenarios| Corpus {
         tag,
@@ -619,6 +785,22 @@ fn corpora() -> Vec<Corpus> {
             schema: GUARDED_SCHEMA,
             module: GUARDED_MODULE,
             crates: GUARDED_CRATES,
+        },
+        Corpus {
+            tag: "operations",
+            dir: "operations",
+            config: Some(ROOT_CONFIG),
+            scenarios: "operations/scenarios",
+            schema: OPERATIONS_SCHEMA,
+            module: OPERATIONS_MODULE,
+            crates: &[
+                "acme_notes",
+                "acme_notes_contract",
+                "acme_notes_rules",
+                "acme_notes_service",
+                "acme_notes_store",
+                "acme_notes_http",
+            ],
         },
         rules("rules", None, "rules/scenarios"),
         rules(
@@ -1211,7 +1393,18 @@ fn run_corpus(c: &Corpus) {
     assert_pinned(&ws);
     let binary = target_dir().join("debug").join(&package);
     let mut faults = Vec::new();
-    let list = scenarios(&root.join(c.scenarios));
+    let mut list = scenarios(&root.join(c.scenarios));
+    for (dir, name, _) in SCENARIO_LEDGER {
+        if *dir == c.scenarios {
+            let before = list.len();
+            list.retain(|(n, _)| n != name);
+            assert_eq!(
+                list.len() + 1,
+                before,
+                "the ledger names no scenario {dir}/{name}"
+            );
+        }
+    }
     assert!(!list.is_empty(), "{} has no scenarios", c.scenarios);
     let mut requests = 0;
     for (name, doc) in &list {

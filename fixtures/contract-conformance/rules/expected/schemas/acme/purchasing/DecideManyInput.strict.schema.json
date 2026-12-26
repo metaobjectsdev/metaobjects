@@ -1,0 +1,20 @@
+{
+  "title": "DecideManyInput",
+  "type": "object",
+  "properties": {
+    "requestIds": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "approve": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "requestIds",
+    "approve"
+  ],
+  "additionalProperties": false
+}

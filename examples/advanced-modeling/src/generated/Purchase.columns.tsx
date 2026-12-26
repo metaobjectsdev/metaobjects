@@ -314,7 +314,7 @@ export const purchaseList: ListSpec = {
       on: "selection",
       method: "POST",
       path: "/purchases/archivePurchases",
-      keysField: "ids",
+      keysField: "purchaseIds",
       permission: "acme::learn.archivePurchases",
     },
     {

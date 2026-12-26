@@ -932,6 +932,92 @@
         }
       }
     },
+    "/api/purchase-requests/decisions": {
+      "post": {
+        "operationId": "decideMany",
+        "tags": [
+          "Purchasing"
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A top-level key the input does not declare is refused with 400 unknown_fields.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideManyInputCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was refused: an id the key column cannot hold answers error \"invalid_id\"; an input key the input does not declare answers error \"unknown_fields\", and an input that fails validation error \"validation\" with an issue for every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No actor was supplied: error \"unauthenticated\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The policy refused the permission purchasing.decide: error \"forbidden\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused, and nothing is written. Error \"constraint_violation\" when the database refuses a write, or the code a hook refuses with. The codes the model declares: invalid_transition, transition_condition_failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "invalid_transition": {
+                    "value": {
+                      "error": "invalid_transition"
+                    }
+                  },
+                  "transition_condition_failed": {
+                    "value": {
+                      "error": "transition_condition_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/purchase_requests/requestTotals": {
       "get": {
         "operationId": "requestTotals",
@@ -1115,6 +1201,46 @@
             "maxLength": 200
           }
         }
+      },
+      "DecideManyInput": {
+        "title": "DecideManyInput",
+        "type": "object",
+        "properties": {
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "approve": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requestIds",
+          "approve"
+        ]
+      },
+      "DecideManyInputCreate": {
+        "title": "DecideManyInputCreate",
+        "type": "object",
+        "properties": {
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "approve": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requestIds",
+          "approve"
+        ]
       },
       "DecideRequest": {
         "title": "DecideRequest",

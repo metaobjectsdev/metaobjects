@@ -1,0 +1,41 @@
+name: key-list-command
+description: >
+  A command whose input borrows its target's key as an array (`PinNotesInput.noteIds extends
+  Note.id`) acts on many rows, so it has the address of a command on no one row,
+  `POST /notes/pinNotes`, and the body holds the keys. The one-row address is not mounted. A key
+  given twice counts once, and an empty list acts on no rows.
+requests:
+  - id: r1
+    method: POST
+    path: /api/notes/pinNotes
+    headers: { x-actor: "ann", x-grants: "notes.write" }
+    body: { noteIds: [] }
+    expect:
+      status: 200
+      body:
+        equals: { count: 3, pinned: 1 }
+  - id: r2
+    method: POST
+    path: /api/notes/pinNotes
+    headers: { x-actor: "ann", x-grants: "notes.write" }
+    body: { noteIds: [2, 2] }
+    expect:
+      status: 200
+      body:
+        equals: { count: 3, pinned: 2 }
+  - id: r3
+    method: POST
+    path: /api/notes/pinNotes
+    headers: { x-actor: "ann", x-grants: "notes.write" }
+    body: { noteIds: [3, 1] }
+    expect:
+      status: 200
+      body:
+        equals: { count: 3, pinned: 3 }
+  - id: r4
+    method: POST
+    path: /api/notes/2/pinNotes
+    headers: { x-actor: "ann", x-grants: "notes.write" }
+    body: { noteIds: [2] }
+    expect:
+      status: 404

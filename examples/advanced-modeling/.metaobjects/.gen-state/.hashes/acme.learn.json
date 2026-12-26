@@ -1,11 +1,11 @@
 {
   "src/generated/ArchivePurchasesInput.form.tsx": {
-    "hash": "24d968f3d912b744874b891999abda7696b1ea2088678c22d9ffbe7121d8d5cb",
+    "hash": "add0b619ae017b17f33c50a44168dc09773694cebd94c941cc34a21ad28ef85f",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::ArchivePurchasesInput"
   },
   "src/generated/ArchivePurchasesInput.ts": {
-    "hash": "c11cce4c943ba99f95f94a828662c306882edf214deddae4c62d7964e0236c24",
+    "hash": "45422ca0f7684f78b32a6cb247264b3e846c490d43f0fa4ef7a78bdf1d0c3a39",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::ArchivePurchasesInput"
   },
@@ -96,7 +96,7 @@
     "sourceNode": "acme::learn::ProgramSummary"
   },
   "src/generated/Purchase.columns.tsx": {
-    "hash": "a1ab851aed94984c1e7d7a596423f1c15a03e372b02568e1cdd06869ae40ebb6",
+    "hash": "20d0510313dd0c04e579cdb139ee9507de3e818a89d5e1105442a7ed6fedcfc4",
     "generatedBy": "tanstack-grid",
     "sourceNode": "acme::learn::Purchase"
   },

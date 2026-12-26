@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted** (2026-11-13), **amended 2026-12-19** (see "Amendment 1" at the end). Both vocabulary slices are agreed under ADR-0023 §3: slice A
+**Accepted** (2026-11-13), **amended 2026-12-19 and 2026-12-26** (see "Amendment 1" and "Amendment 2" at the end). Both vocabulary slices are agreed under ADR-0023 §3: slice A
 (operations and permission points) and slice B (lifecycles). This ADR registers the names
 ADR-0030 reserved, adds `transition.*`, eleven loader error codes and a `verify` gate, in all five
 ports in one change. `metamodelVersion` stays `1.3`, because this lands in the unpublished 1.3.0.
@@ -175,7 +175,8 @@ An operation's target entity is the first of these that exists:
 
 An operation **addresses one row by key** in two cases:
 
-- its input borrows the target's key;
+- its input borrows the target's key, as single fields (a list of keys addresses many rows:
+  Amendment 2);
 - it is a query with no `@inputRef` and no `@many` whose target comes from its output, which
   is a get by key.
 
@@ -444,3 +445,25 @@ and the 401 rule in its own PR; once all ports carry the 401 rule, the existing 
 in `operations/scenarios/command-permission-refused.yaml` (`r1`) and `rules/scenarios/`
 (`derived-command-forbidden.yaml` `r2`, `declared-command-transitions.yaml` `r3`) flip from `403`
 to `401`.
+
+## Amendment 2 (2026-12-26): a list of keys addresses many rows
+
+§3 said an operation addresses one row when its input borrows the target's key, and every port read
+a borrowed field that is an array the same way: the route took one key from the path for an input
+that carries many.
+
+- **The rule.** A borrowed key field that is an array (resolved through `extends`) still derives the
+  target, and never binds the one-row key. The operation is unkeyed: its address is
+  `/<collection>/<operation>`, the one any unkeyed operation on that entity has, and the list stays
+  in the body. One array among the fields of a composite key is enough. The rule is one function per
+  port (`operationIsKeyed`), and a `binding.rest` `path` with a key placeholder on such an operation
+  is `ERR_BINDING_PATH_MISMATCH`.
+- **No check is lost.** A service that enforces row checks (TypeScript and Rust) applies them to
+  every key, once each and in key order, in one transaction: tenant scoping, the permission point
+  with the row, the state check of `@transitions`. It is all or nothing. A key that is missing or
+  hidden is `404` for the request. A port whose service refuses to generate under those settings
+  still refuses.
+- **The answer.** Such a command may not have its target entity as `@outputRef`: there is no one row
+  to answer with. The generators that load the rows refuse it.
+- **Order.** The input is validated and the permission point is asked with no row before any row is
+  loaded, since the keys are in the body.
