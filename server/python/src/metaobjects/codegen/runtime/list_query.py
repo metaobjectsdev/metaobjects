@@ -18,7 +18,7 @@ import json
 import math
 import re
 import uuid as _uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field, replace
 from typing import Any, Literal
 from urllib.parse import unquote
@@ -795,35 +795,67 @@ def simple_leaves(query: ListQuery) -> Sequence[FilterLeaf]:
 LegacyArgs = Callable[[ListQuery], tuple[Any, list[Any]]]
 
 
+def _filter_fields(node: FilterNode | None) -> Iterator[str]:
+    if isinstance(node, FilterLeaf):
+        yield node.field
+    elif node is not None:
+        for child in node.nodes:
+            yield from _filter_fields(child)
+
+
+def _unknown_field_refusal(exc: ValueError, query: ListQuery) -> ListQueryRefusal | None:
+    """The contract's 400 refusal for an unknown filter/sort field ``ValueError`` from the
+    runtime, when the client sent that name; ``None`` for a name only the server used."""
+    kind = getattr(exc, "query_field_kind", None)
+    field = getattr(exc, "query_field_name", None)
+    if kind == "filter" and field in _filter_fields(query.filter):
+        return ListQueryRefusal(ERROR_FILTER_FIELD, field=field)
+    if kind == "sort" and any(s.field == field for s in query.sort):
+        return ListQueryRefusal(ERROR_SORT, field=field)
+    return None
+
+
 def repository_rows(
     repo: object, query: ListQuery, limit: int, offset: int, legacy: LegacyArgs, *scope: Any
 ) -> Any:
     """``repo.list_query(*scope, query)`` when the repository has it, else the old
     ``repo.list(*scope, limit, offset, sort, predicates)``."""
     method = getattr(repo, "list_query", None)
-    if method is not None:
-        return method(*scope, replace(query, limit=limit, offset=offset))
-    if query.with_next or query.after is not None:
-        raise ListQueryRefusal(
-            ERROR_MARKER_UNSUPPORTED,
-            param="after" if query.after is not None else "withNext",
-            message="This repository does not support paging from a marker: give it a list_query() method.",
-        )
-    if len(query.sort) > 1:
-        raise ListQueryRefusal(ERROR_SORT, field=query.sort[0].field)
-    sort, predicates = legacy(query)
-    return getattr(repo, "list")(*scope, limit, offset, sort, predicates)
+    try:
+        if method is not None:
+            return method(*scope, replace(query, limit=limit, offset=offset))
+        if query.with_next or query.after is not None:
+            raise ListQueryRefusal(
+                ERROR_MARKER_UNSUPPORTED,
+                param="after" if query.after is not None else "withNext",
+                message="This repository does not support paging from a marker: give it a list_query() method.",
+            )
+        if len(query.sort) > 1:
+            raise ListQueryRefusal(ERROR_SORT, field=query.sort[0].field)
+        sort, predicates = legacy(query)
+        return getattr(repo, "list")(*scope, limit, offset, sort, predicates)
+    except ValueError as exc:
+        refusal = _unknown_field_refusal(exc, query)
+        if refusal is not None:
+            raise refusal from exc
+        raise
 
 
 def repository_count(repo: object, query: ListQuery, legacy: LegacyArgs, *scope: Any) -> Any:
     """``repo.count_query(*scope, query)`` when the repository has it, else
     ``repo.count(*scope, predicates)``."""
     method = getattr(repo, "count_query", None)
-    if method is not None:
-        return method(*scope, replace(query, after=None))
-    # The sort does not change a count.
-    _, predicates = legacy(replace(query, sort=(), after=None))
-    return getattr(repo, "count")(*scope, predicates)
+    try:
+        if method is not None:
+            return method(*scope, replace(query, after=None))
+        # The sort does not change a count.
+        _, predicates = legacy(replace(query, sort=(), after=None))
+        return getattr(repo, "count")(*scope, predicates)
+    except ValueError as exc:
+        refusal = _unknown_field_refusal(exc, query)
+        if refusal is not None:
+            raise refusal from exc
+        raise
 
 
 # ---------------------------------------------------------------------------

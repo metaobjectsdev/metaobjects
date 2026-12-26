@@ -54,7 +54,7 @@
         "node": "",
         "severity": "warn",
         "source": "gate",
-        "message": "is 'live' but neither it nor anything nested under it names an implementing node. A functional requirement's check is existence — a subtree that claims nothing is a capability nobody built."
+        "message": "is 'live' but neither it nor anything nested under it has a typed link. A functional requirement's check is existence — a subtree with no typed link is connected to nothing in the model."
       },
       {
         "code": "WARN_REQUIREMENT_OBJECT_UNCLAIMED",
@@ -114,6 +114,9 @@
       }
     ],
     "undecided": 1,
+    "liveLinked": 4,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
     "entitiesClaimed": 2,
     "entitiesTotal": 3,
     "metadataFiles": 1
@@ -263,7 +266,7 @@
           "code": "WARN_REQUIREMENT_NOTHING_IMPLEMENTS",
           "severity": "warn",
           "source": "gate",
-          "message": "is 'live' but neither it nor anything nested under it names an implementing node. A functional requirement's check is existence — a subtree that claims nothing is a capability nobody built."
+          "message": "is 'live' but neither it nor anything nested under it has a typed link. A functional requirement's check is existence — a subtree with no typed link is connected to nothing in the model."
         }
       ],
       "verdict": "warn"

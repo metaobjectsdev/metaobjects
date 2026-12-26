@@ -1,0 +1,12 @@
+metadata:
+  package: acme::rules
+  children:
+    - constant.int:
+        name: maxRetries
+        literal: 3
+    - requirement.architectural:
+        name: boundedRetries
+        status: live
+        statement: Every retry loop is bounded.
+        counterexample: A retry loop runs forever.
+        dependsOnValue: [maxRetries]

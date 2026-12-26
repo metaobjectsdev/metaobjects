@@ -243,9 +243,9 @@ def test_an_unchanged_ejected_requirement_tests_copy_generates_identical_output(
     # The NON-default block is what proves the owned copy still reads its options.
     text = a[Path("requirements/test_acme_shop_requirements.py")].decode("utf-8")
     assert '_WITNESS_MODULE = "app.witnesses"' in text
-    assert "def test_req_acme_shop_Orders_Recorded__Order():" not in text  # the renderer replaced it
+    assert "def req_acme_shop_Orders_Recorded__Order():" not in text  # the renderer replaced it
     assert "def test_mine():" in text and "import json" in text  # the project renderer ran
-    assert "def test_req_acme_shop_Orders_Refunded():" in text  # None kept the default (planned)
+    assert "def req_acme_shop_Orders_Refunded():" in text  # None kept the default (planned)
     assert main(["verify", "--codegen"]) == 0
 
 

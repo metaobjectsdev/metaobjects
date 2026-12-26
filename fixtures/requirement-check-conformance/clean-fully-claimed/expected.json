@@ -9,6 +9,9 @@
     },
     "undecided": 0,
     "deferredUntracked": 0,
+    "liveLinked": 3,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
     "entitiesClaimed": 2,
     "entitiesTotal": 2
   }

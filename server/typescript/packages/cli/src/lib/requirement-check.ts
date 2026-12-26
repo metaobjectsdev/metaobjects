@@ -27,6 +27,9 @@ import {
   OBJECT_SUBTYPE_ENTITY,
   PACKAGE_SEPARATOR,
   REQUIREMENT_SUBTYPE_ARCHITECTURAL,
+  REQUIREMENT_SUBTYPE_FUNCTIONAL,
+  REQUIREMENT_STATUS_LIVE,
+  REQUIREMENT_STATUSES,
   REQUIREMENT_LINK_FLOOR_LEVEL,
   REQUIREMENT_MIN_LEVEL,
   REQUIREMENT_MAX_LEVEL,
@@ -37,19 +40,30 @@ import {
   // ADR-0042 package-local binding, so these moved to @metaobjectsdev/metadata rather
   // than being reimplemented there.
   effectiveRequirementPackage,
+  resolveClaim,
   resolveClaimTarget,
   resolveMember,
   didYouMeanHint,
   isWritableSource,
+  type MetaAttr,
   type MetaData,
   type VerifyRequirementsMissing,
   type MetaRequirement,
   type RequirementStatus,
 } from "@metaobjectsdev/metadata";
+import {
+  concernOf,
+  requirementTestIdentity,
+  requirementTestUnits,
+  type RequirementTestIdentity,
+  type ResolvedClaim,
+  type WalkedRequirement,
+} from "@metaobjectsdev/codegen-ts";
 // FR-043 §5.4 — the provenance key for coverage activation. A node-only subpath, which
 // is why it is a second import rather than a name on the barrel above: the library
 // module reaches the filesystem and the root barrel stays browser-safe.
 import { libraryPackages } from "@metaobjectsdev/metadata/library";
+import { mergeTestOutcome, type TestOutcome } from "./requirement-results.js";
 
 export type Severity = "error" | "warn";
 
@@ -85,6 +99,7 @@ export const WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE = "WARN_REQUIREMENT_DIS
 export const WARN_REQUIREMENT_DEFERRED_UNTRACKED = "WARN_REQUIREMENT_DEFERRED_UNTRACKED";
 export const WARN_REQUIREMENT_NOTHING_IMPLEMENTS = "WARN_REQUIREMENT_NOTHING_IMPLEMENTS";
 export const WARN_REQUIREMENT_LEDGER_EMPTY = "WARN_REQUIREMENT_LEDGER_EMPTY";
+export const WARN_REQUIREMENT_LIVE_NOT_VERIFIED = "WARN_REQUIREMENT_LIVE_NOT_VERIFIED";
 
 /** Counts behind the summary line `meta verify` prints on every run, clean or
  *  not. A clean run that says nothing cannot distinguish "checked, all good"
@@ -99,6 +114,29 @@ export interface RequirementSummary {
   undecided: number;
   /** deferred entries naming no ticket, so nobody will be reminded. */
   deferredUntracked: number;
+  /** Count of `live` requirements with at least one resolved typed link (`@implementedBy`
+   *  or an estate `ref`-facet link in either direction) and no dangling `@implementedBy`. */
+  liveLinked: number;
+  /** True when one or more `--requirement-results` JUnit XML files were read. */
+  verificationMeasured: boolean;
+  /** Count of `live` L4/L5 functional requirements whose generated stub is untouched per
+   *  the hash manifest (only among not-verified entries when results are measured). */
+  untouchedStubs: number;
+  /** Present only when `verificationMeasured` is true: how many `live` L4/L5 functional
+   *  requirements passed all of their generated requirement tests. */
+  liveVerified?: number;
+  /** Present only when `verificationMeasured` is true: how many `live` L4/L5 functional
+   *  requirements did not pass (equals `untouchedStubs + liveFailed + liveSkipped + liveMissing`). */
+  liveNotVerified?: number;
+  /** Present only when `verificationMeasured` is true: not-verified (excluding untouched
+   *  stubs) because a test failed. */
+  liveFailed?: number;
+  /** Present only when `verificationMeasured` is true: not-verified (excluding untouched
+   *  stubs) because a test was skipped. */
+  liveSkipped?: number;
+  /** Present only when `verificationMeasured` is true: not-verified (excluding untouched
+   *  stubs) because no matching test appeared in the results. */
+  liveMissing?: number;
   /** ABSENT when coverage was not measured — FR-043 §5.4. A number here is a
    *  ratio the project is held to; absence is the honest reading of "this project
    *  has authored no requirement of its own, so it asked to be held to none". */
@@ -172,17 +210,235 @@ function subtypesOf(root: MetaData, ancestor: MetaData): string[] {
   return out;
 }
 
-/** True when this requirement, or anything nested beneath it, names an
- *  implementing node. Subtree-scoped deliberately: an L1 solution that delegates
- *  everything to its children implements nothing directly, and flagging that
- *  would fire on the correct shape of every tree. */
-function subtreeClaimsAnything(req: MetaRequirement): boolean {
-  if (req.implementedBy().length > 0) return true;
+/** Resolving attribute nodes on `node` along its `superData` chain (ADR-0039). */
+function resolvingMetaAttrs(node: MetaData): MetaAttr[] {
+  const out: MetaAttr[] = [];
+  const seenNames = new Set<string>();
+  const seenNodes = new Set<MetaData>();
+  let cur: MetaData | undefined = node;
+  while (cur !== undefined && !seenNodes.has(cur)) {
+    seenNodes.add(cur);
+    // ADR-0039: own — walking the superData chain to implement resolving MetaAttr lookup.
+    for (const a of cur.ownMetaAttrs()) {
+      if (seenNames.has(a.name)) continue;
+      seenNames.add(a.name);
+      out.push(a);
+    }
+    cur = cur.superData;
+  }
+  return out;
+}
+
+/** Resolved target nodes recorded on one `MetaAttr` by the loader's reference pass. */
+function resolvedTargetsOf(attr: MetaAttr): MetaData[] {
+  const rt = attr.resolvedTarget;
+  if (rt === undefined) return [];
+  if (Array.isArray(rt)) return rt.filter((t): t is MetaData => t !== undefined);
+  return [rt as MetaData];
+}
+
+/**
+ * Count estate typed links per requirement, read from the loader's resolved `ref`-facet
+ * attributes in BOTH directions:
+ *   - outgoing: a `ref`-facet attribute on a `requirement.*` pointing to a non-requirement node;
+ *   - incoming: a `ref`-facet attribute on a non-requirement node pointing to a `requirement.*`.
+ * Requirement-to-requirement references (such as `@supersededBy`) are excluded.
+ */
+function collectEstateTypedLinkCounts(root: MetaData): Map<MetaRequirement, number> {
+  const counts = new Map<MetaRequirement, number>();
+  const bump = (req: MetaRequirement, delta: number): void => {
+    if (delta > 0) counts.set(req, (counts.get(req) ?? 0) + delta);
+  };
+  const walk = (node: MetaData): void => {
+    if (node !== root) {
+      const isReq = node.type === TYPE_REQUIREMENT;
+      for (const attr of resolvingMetaAttrs(node)) {
+        const targets = resolvedTargetsOf(attr);
+        if (targets.length === 0) continue;
+        if (isReq) {
+          const nonReqTargets = targets.filter((t) => t.type !== TYPE_REQUIREMENT);
+          bump(node as MetaRequirement, nonReqTargets.length);
+        } else {
+          for (const t of targets) {
+            if (t.type === TYPE_REQUIREMENT) bump(t as MetaRequirement, 1);
+          }
+        }
+      }
+    }
+    for (const child of node.children()) walk(child);
+  };
+  walk(root);
+  return counts;
+}
+
+/** True when this requirement has at least one typed link (`@implementedBy` or an estate
+ *  `ref`-facet link in either direction). */
+function hasAnyTypedLink(
+  req: MetaRequirement,
+  estateLinks: ReadonlyMap<MetaRequirement, number>,
+): boolean {
+  return req.implementedBy().length > 0 || (estateLinks.get(req) ?? 0) > 0;
+}
+
+/** True when this requirement, or anything nested beneath it, has a typed link. Subtree-scoped
+ *  deliberately: an L1 solution that delegates everything to its children links nothing directly,
+ *  and flagging that would fire on the correct shape of every tree. */
+function subtreeHasTypedLink(
+  req: MetaRequirement,
+  estateLinks: ReadonlyMap<MetaRequirement, number>,
+): boolean {
+  if (hasAnyTypedLink(req, estateLinks)) return true;
   for (const child of req.children()) {
     if (child.type !== TYPE_REQUIREMENT) continue;
-    if (subtreeClaimsAnything(child as MetaRequirement)) return true;
+    if (subtreeHasTypedLink(child as MetaRequirement, estateLinks)) return true;
   }
   return false;
+}
+
+/** True when `req` has at least one typed link AND every `@implementedBy` ref on it resolves. */
+function isCleanlyLinked(
+  root: MetaData,
+  req: MetaRequirement,
+  estateLinks: ReadonlyMap<MetaRequirement, number>,
+): boolean {
+  const refs = req.implementedBy();
+  const estateCount = estateLinks.get(req) ?? 0;
+  if (refs.length === 0 && estateCount === 0) return false;
+  const referrerPkg = effectiveRequirementPackage(req);
+  for (const ref of refs) {
+    const { owner, path } = splitMemberRef(ref);
+    const node = resolveClaimTarget(root, owner, referrerPkg);
+    if (node === undefined) return false;
+    if (path.length > 0 && resolveMember(node, path) === undefined) return false;
+  }
+  return true;
+}
+
+/** True when `req` is a `live` level 4 or 5 functional requirement subject to test verification. */
+function isVerifiableLiveRequirement(req: MetaRequirement): boolean {
+  if (req.subType !== REQUIREMENT_SUBTYPE_FUNCTIONAL) return false;
+  if (req.status() !== REQUIREMENT_STATUS_LIVE) return false;
+  const level = req.level();
+  return level === REQUIREMENT_LINK_FLOOR_LEVEL || level === REQUIREMENT_LEVEL_MEMBER;
+}
+
+/** One requirement's complete test identity set under each grain the generators emit. */
+interface GrainIdentities {
+  readonly concern: readonly RequirementTestIdentity[];
+  readonly member: readonly RequirementTestIdentity[];
+}
+
+function identitiesByGrain(root: MetaData, entry: AddressedRequirement): GrainIdentities {
+  const req = entry.node;
+  const referrerPkg = effectiveRequirementPackage(req);
+  const targets: ResolvedClaim[] = [];
+  for (const ref of req.implementedBy()) {
+    const target = resolveClaim(root, ref, referrerPkg);
+    if (target === undefined) continue;
+    targets.push({ ref, node: target, concern: concernOf(target) });
+  }
+  const walked: WalkedRequirement = {
+    node: req,
+    view: {
+      subType: req.subType,
+      level: req.level(),
+      status: req.status(),
+      path: entry.path,
+      package: referrerPkg,
+      implementedByTypes: [...new Set(targets.map((t) => t.concern))],
+    },
+    targets,
+  };
+  const of = (grain: "concern" | "member"): RequirementTestIdentity[] =>
+    [...requirementTestUnits(walked, grain).keys()].map((unit) => requirementTestIdentity(walked, unit));
+  return { concern: of("concern"), member: of("member") };
+}
+
+export type RequirementVerificationState =
+  | { readonly status: "verified" }
+  | {
+      readonly status: "failed" | "skipped" | "missing";
+      readonly ids: readonly string[];
+      /** Witness keys that could not count, each with the other requirements sharing it. */
+      readonly sharedKeys: ReadonlyMap<string, readonly string[]>;
+    };
+
+/**
+ * Evaluate one requirement against a JUnit XML result map. It is verified when the complete
+ * identity set of either grain passed. Matching is exact equality on `identity.id`, or on
+ * `identity.witnessKey` when no other requirement has that key.
+ */
+function evaluateRequirementResults(
+  fqn: string,
+  grains: GrainIdentities,
+  testResults: ReadonlyMap<string, TestOutcome>,
+  keyOwners: ReadonlyMap<string, ReadonlySet<string>>,
+): RequirementVerificationState {
+  const isShared = (identity: RequirementTestIdentity): boolean =>
+    (keyOwners.get(identity.witnessKey)?.size ?? 0) > 1;
+  const outcomeOf = (identity: RequirementTestIdentity): TestOutcome | undefined => {
+    const byId = testResults.get(identity.id);
+    const byKey = isShared(identity) ? undefined : testResults.get(identity.witnessKey);
+    return byKey === undefined ? byId : mergeTestOutcome(byId, byKey);
+  };
+  const passes = (set: readonly RequirementTestIdentity[]): boolean =>
+    set.every((identity) => outcomeOf(identity) === "passed");
+  if (passes(grains.concern) || passes(grains.member)) return { status: "verified" };
+
+  const reportMember =
+    grains.member.some((identity) => outcomeOf(identity) !== undefined) &&
+    grains.concern.every((identity) => outcomeOf(identity) === undefined);
+  const reported = [...(reportMember ? grains.member : grains.concern)].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+
+  const failedIds: string[] = [];
+  const skippedIds: string[] = [];
+  const missingIds: string[] = [];
+  const sharedKeys = new Map<string, readonly string[]>();
+  for (const identity of reported) {
+    if (isShared(identity) && !testResults.has(identity.id)) {
+      sharedKeys.set(
+        identity.witnessKey,
+        [...(keyOwners.get(identity.witnessKey) ?? [])].filter((owner) => owner !== fqn).sort(),
+      );
+    }
+    const outcome = outcomeOf(identity);
+    if (outcome === "passed") continue;
+    if (outcome === "failed") failedIds.push(identity.id);
+    else if (outcome === "skipped") skippedIds.push(identity.id);
+    else missingIds.push(identity.id);
+  }
+  if (failedIds.length > 0) return { status: "failed", ids: failedIds, sharedKeys };
+  if (skippedIds.length > 0) return { status: "skipped", ids: skippedIds, sharedKeys };
+  return { status: "missing", ids: missingIds, sharedKeys };
+}
+
+/** Verification state of every live L4/L5 functional requirement in `addressed`. */
+function verificationStates(
+  root: MetaData,
+  addressed: readonly AddressedRequirement[],
+  testResults: ReadonlyMap<string, TestOutcome>,
+): Map<MetaRequirement, RequirementVerificationState> {
+  const walked = addressed.map((entry) => ({
+    node: entry.node,
+    fqn: requirementFqn(effectiveRequirementPackage(entry.node), entry.path),
+    grains: identitiesByGrain(root, entry),
+  }));
+  const keyOwners = new Map<string, Set<string>>();
+  for (const { fqn, grains } of walked) {
+    for (const identity of [...grains.concern, ...grains.member]) {
+      const owners = keyOwners.get(identity.witnessKey);
+      if (owners === undefined) keyOwners.set(identity.witnessKey, new Set([fqn]));
+      else owners.add(fqn);
+    }
+  }
+  const states = new Map<MetaRequirement, RequirementVerificationState>();
+  for (const { node, fqn, grains } of walked) {
+    if (!isVerifiableLiveRequirement(node)) continue;
+    states.set(node, evaluateRequirementResults(fqn, grains, testResults, keyOwners));
+  }
+  return states;
 }
 
 /** A requirement paired with its ADDRESS — the dotted child-name path from the
@@ -299,6 +555,21 @@ export interface RequirementScan {
   /** `verify.requirements.missing` — `warn` (default) reports `WARN_REQUIREMENT_LEDGER_EMPTY`
    *  on a project with writable entities and no requirement of its own; `off` does not. */
   readonly requirementsMissing: VerifyRequirementsMissing;
+  /** Estate typed links per requirement, read from the loader's resolved `ref`-facet
+   *  attributes in both directions (excluding requirement-to-requirement references). */
+  readonly estateLinks: ReadonlyMap<MetaRequirement, number>;
+  /** Parsed JUnit XML test outcomes (`name -> outcome`), or undefined when no results file
+   *  was supplied on this run. */
+  readonly testResults?: ReadonlyMap<string, TestOutcome>;
+  /** `--require-verified`, `META_REQUIRE_VERIFIED=1`, or `verify.requirements.verified: required`.
+   *  Raises `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` to severity `error`, and fails when live L4/L5
+   *  functional requirements exist with no results file supplied. */
+  readonly requireVerified: boolean;
+  /** Qualified paths (`<pkg>::<path>` or `<path>`) of live L4/L5 functional requirements whose
+   *  generated stub still matches the hash recorded in `.metaobjects/.gen-state/.hashes/`. */
+  readonly untouchedStubs: ReadonlySet<string>;
+  /** Per-requirement verification state, computed once when `testResults` is defined. */
+  readonly verificationByReq: ReadonlyMap<MetaRequirement, RequirementVerificationState>;
 }
 
 /**
@@ -356,6 +627,14 @@ export function scanRequirements(
     requireImplementers?: boolean;
     /** `verify.requirements.missing`. Default `warn`. */
     requirementsMissing?: VerifyRequirementsMissing;
+    /** Parsed JUnit XML test outcomes (`name -> outcome`). Undefined when no results file
+     *  was supplied. */
+    testResults?: ReadonlyMap<string, TestOutcome>;
+    /** Raise `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` to severity "error" and fail when no
+     *  results file is given for live L4/L5 functional requirements. Default false. */
+    requireVerified?: boolean;
+    /** Requirement qualified paths whose generated stub is untouched per the hash manifest. */
+    untouchedStubs?: ReadonlySet<string>;
     /** FR-023 — which requirements are this project's ledger (`Collection.inLedger`), read
      *  with `<package>::<path>`. One left out is still loaded, so an overlay of it resolves,
      *  but nothing here addresses it: not checked, summarised, linted or claimed. Undefined
@@ -370,13 +649,23 @@ export function scanRequirements(
   const addressed = collectAddressedRequirements(root).filter(
     (r) => inLedger === undefined || inLedger(requirementFqn(effectiveRequirementPackage(r.node), r.path)),
   );
+  const estateLinks = collectEstateTypedLinkCounts(root);
+  const verificationByReq =
+    opts?.testResults === undefined
+      ? new Map<MetaRequirement, RequirementVerificationState>()
+      : verificationStates(root, addressed, opts.testResults);
   return {
     addressed,
     claimedObjects: claimedObjectKeys(root, addressed.map((r) => r.node)),
     measureCoverage: opts?.measureCoverage ?? projectAuthoredRequirements(addressed, opts?.imported),
     requireImplementers: opts?.requireImplementers ?? false,
     requirementsMissing: opts?.requirementsMissing ?? "warn",
+    estateLinks,
+    requireVerified: opts?.requireVerified ?? false,
+    untouchedStubs: opts?.untouchedStubs ?? new Set<string>(),
+    verificationByReq,
     // `exactOptionalPropertyTypes` — an omitted key, never an explicit `undefined`.
+    ...(opts?.testResults !== undefined ? { testResults: opts.testResults } : {}),
     ...(opts?.coverable !== undefined ? { coverable: opts.coverable } : {}),
   };
 }
@@ -654,7 +943,7 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
     // because it already encodes "is this tier allowed to name the model at
     // all": true for a flat policy (the original form), false for L1-L3 of a
     // levelled one, true again at the link floor.
-    if (architectural && live && refs.length === 0 && req.mayReferenceModel()) {
+    if (architectural && live && req.implementedBy().length === 0 && req.mayReferenceModel()) {
       report({
         severity: "error", code: ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS, path: reqPath,
         message: `architectural requirement is '${String(status)}' but nothing implements it. ` +
@@ -674,25 +963,57 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
     }
     // -- functional existence, SUBTREE-scoped ---------------------------------
     // A functional requirement's check is EXISTENCE: it is flagged when nothing
-    // implements it — a WARNING, deliberately (a ledger authored ahead of its links
-    // is the normal incremental state). But an organisational tier legitimately implements nothing
-    // ITSELF — it delegates to children, and that is the whole shape of the
-    // tree. So the question is not "does this node claim anything" but "does
-    // anything in this subtree claim anything". A live L1 whose entire subtree
-    // is empty is a capability declared and built by nobody.
+    // links to it — a WARNING, deliberately (a ledger authored ahead of its links
+    // is the normal incremental state). Counts both `@implementedBy` and any
+    // estate `ref`-facet link in either direction.
     //
     // The strict switch (ADR-0057, `meta verify --require-implementers`) raises the
     // SEVERITY for a project whose ledger has caught up with its links. The code
     // keeps its `WARN_` name on purpose: it identifies the finding, and one finding
     // under two codes would split every suppression and corpus case that keys on it.
-    if (!architectural && live && !subtreeClaimsAnything(req)) {
+    if (!architectural && live && !subtreeHasTypedLink(req, scan.estateLinks)) {
       report({
         severity: scan.requireImplementers ? "error" : "warn",
         code: WARN_REQUIREMENT_NOTHING_IMPLEMENTS, path: reqPath,
-        message: `is '${String(status)}' but neither it nor anything nested under it names an ` +
-          `implementing node. A functional requirement's check is existence — a subtree that claims ` +
-          `nothing is a capability nobody built.`,
+        message: `is '${String(status)}' but neither it nor anything nested under it has a typed link. ` +
+          `A functional requirement's check is existence — a subtree with no typed link is connected ` +
+          `to nothing in the model.`,
       });
+    }
+
+    // -- test-result verification for live L4/L5 functional requirements -------
+    // A link proves both ends exist; only a passing test bound to the requirement
+    // proves the behaviour ran and passed. `planned`, `partial` and `retired` raise
+    // nothing here.
+    if (isVerifiableLiveRequirement(req)) {
+      if (scan.testResults !== undefined) {
+        const state = scan.verificationByReq.get(req);
+        if (state !== undefined && state.status !== "verified") {
+          const idsText = state.ids.map((id) => `'${id}'`).join(", ");
+          const reason = state.status === "failed"
+            ? `failed (${idsText})`
+            : state.status === "skipped"
+              ? `was skipped (${idsText})`
+              : `is not in the results (${idsText})`;
+          const shared = [...state.sharedKeys]
+            .map(([key, others]) =>
+              ` Witness key '${key}' is shared with ${others.map((o) => `'${o}'`).join(", ")}, so only the full id counts.`)
+            .join("");
+          report({
+            severity: scan.requireVerified ? "error" : "warn",
+            code: WARN_REQUIREMENT_LIVE_NOT_VERIFIED,
+            path: reqPath,
+            message: `is 'live' but its requirement test ${reason}.${shared}`,
+          });
+        }
+      } else if (scan.requireVerified) {
+        report({
+          severity: "error",
+          code: WARN_REQUIREMENT_LIVE_NOT_VERIFIED,
+          path: reqPath,
+          message: `is 'live' and verification is required, but no test results file was supplied.`,
+        });
+      }
     }
 
     if (disposition === REQUIREMENT_DISPOSITION_DEFERRED && req.trackedBy().length === 0) {
@@ -757,6 +1078,7 @@ export function summariseRequirements(
   const reqs = scan.addressed.map((r) => r.node);
   if (reqs.length === 0) return undefined; // opt-in by declaration
 
+  const measured = scan.testResults !== undefined;
   const summary: RequirementSummary = {
     total: reqs.length,
     functional: 0,
@@ -764,6 +1086,10 @@ export function summariseRequirements(
     byStatus: {},
     undecided: 0,
     deferredUntracked: 0,
+    liveLinked: 0,
+    verificationMeasured: measured,
+    untouchedStubs: 0,
+    ...(measured ? { liveVerified: 0, liveNotVerified: 0, liveFailed: 0, liveSkipped: 0, liveMissing: 0 } : {}),
     // The coverage pair is filled in below only when the run measures coverage —
     // `exactOptionalPropertyTypes`, so the keys are absent rather than undefined.
   };
@@ -823,6 +1149,32 @@ export function summariseRequirements(
     if (req.disposition() === REQUIREMENT_DISPOSITION_DEFERRED && req.trackedBy().length === 0) {
       summary.deferredUntracked++;
     }
+    if (status === REQUIREMENT_STATUS_LIVE && isCleanlyLinked(root, req, scan.estateLinks)) {
+      summary.liveLinked++;
+    }
+    if (isVerifiableLiveRequirement(req)) {
+      const qual = requirementFqn(effectiveRequirementPackage(req), path);
+      const isUntouched = scan.untouchedStubs.has(qual);
+      if (measured) {
+        const state = scan.verificationByReq.get(req);
+        if (state?.status === "verified") {
+          summary.liveVerified = (summary.liveVerified ?? 0) + 1;
+        } else {
+          summary.liveNotVerified = (summary.liveNotVerified ?? 0) + 1;
+          if (isUntouched) {
+            summary.untouchedStubs++;
+          } else if (state?.status === "failed") {
+            summary.liveFailed = (summary.liveFailed ?? 0) + 1;
+          } else if (state?.status === "skipped") {
+            summary.liveSkipped = (summary.liveSkipped ?? 0) + 1;
+          } else {
+            summary.liveMissing = (summary.liveMissing ?? 0) + 1;
+          }
+        }
+      } else if (isUntouched) {
+        summary.untouchedStubs++;
+      }
+    }
   }
 
   // Both sides of the ratio come from the SAME scan the gate read, so the printed
@@ -841,4 +1193,62 @@ export function summariseRequirements(
   }
 
   return summary;
+}
+
+/**
+ * Format the one-line requirements summary printed on every `verify` run.
+ * Shared across the CLI and tests so every surface uses the same wording.
+ *
+ * Example (with results):
+ *   `meta verify — requirements: 6 entries (6 functional, 0 architectural) — 1 planned, 5 live: 3 linked, 1 verified, 3 not verified (2 untouched stubs, 1 failed); 2/2 entities claimed, counted over 1 metadata file(s).`
+ * Example (without results):
+ *   `meta verify — requirements: 6 entries (6 functional, 0 architectural) — 1 planned, 5 live: 3 linked, verified: not measured (2 untouched stubs); 2/2 entities claimed, counted over 1 metadata file(s).`
+ */
+export function formatRequirementSummary(
+  prefix: string,
+  s: RequirementSummary,
+  metadataFiles: number,
+  dependencyCount = 0,
+): string {
+  const order = [...REQUIREMENT_STATUSES];
+  const parts = order
+    .filter((k) => (s.byStatus[k] ?? 0) > 0)
+    .map((k) => {
+      const count = s.byStatus[k] ?? 0;
+      if (k !== REQUIREMENT_STATUS_LIVE) return `${count} ${k}`;
+      const details: string[] = [`${s.liveLinked} linked`];
+      if (s.verificationMeasured) {
+        details.push(`${s.liveVerified ?? 0} verified`);
+        const notVerified = s.liveNotVerified ?? 0;
+        if (notVerified > 0) {
+          const breakdown: string[] = [];
+          if (s.untouchedStubs > 0) {
+            breakdown.push(`${s.untouchedStubs} untouched ${s.untouchedStubs === 1 ? "stub" : "stubs"}`);
+          }
+          if ((s.liveFailed ?? 0) > 0) breakdown.push(`${s.liveFailed} failed`);
+          if ((s.liveSkipped ?? 0) > 0) breakdown.push(`${s.liveSkipped} skipped`);
+          if ((s.liveMissing ?? 0) > 0) breakdown.push(`${s.liveMissing} not in results`);
+          details.push(`${notVerified} not verified (${breakdown.join(", ")})`);
+        }
+      } else if (s.untouchedStubs > 0) {
+        details.push(
+          `verified: not measured (${s.untouchedStubs} untouched ${s.untouchedStubs === 1 ? "stub" : "stubs"})`,
+        );
+      } else {
+        details.push("verified: not measured");
+      }
+      return `${count} live: ${details.join(", ")}`;
+    });
+
+  const coverage =
+    s.entitiesTotal === undefined
+      ? `coverage: not measured (no project-authored requirements).`
+      : `${s.entitiesClaimed}/${s.entitiesTotal} entities claimed, ` +
+        `counted over ${metadataFiles} metadata file(s)` +
+        (dependencyCount > 0 ? `, ${dependencyCount} from dependencies.` : `.`);
+
+  return (
+    `${prefix} ${s.total} entries (${s.functional} functional, ` +
+    `${s.architectural} architectural) — ${parts.join(", ")}; ${coverage}`
+  );
 }

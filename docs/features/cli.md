@@ -185,7 +185,9 @@ Rules of the contract:
   A model with one gets the ledger summary on every
   run, and an error (a link above the floor, a dangling reference on a `live` or `partial`
   requirement, a live policy applied to nothing) exits non-zero. Unlike the lints above,
-  this one can fail the build. One of its warnings can be raised to an error, per port:
+  this one can fail the build. Its warnings can be raised to errors, per port. The
+  `--require-verified` switch for unverified requirements is documented with
+  `--requirement-results` in [requirements.md](requirements.md#verifying-against-test-results---requirement-results):
 
   | CLI | Flag | Environment |
   |---|---|---|
@@ -193,6 +195,7 @@ Rules of the contract:
   | `dotnet meta verify` | `--require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
   | `mvn metaobjects:verify` | `-Dmeta.verify.requireImplementers=true` | `META_REQUIRE_IMPLEMENTERS=1` |
   | `metaobjects verify` | `--require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
+  | `cargo meta verify` | `--require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
 
   The switch reports `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` (a live functional requirement
   that nothing implements) at severity `error`, under the same code, and changes no other

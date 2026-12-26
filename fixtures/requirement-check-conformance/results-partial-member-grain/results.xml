@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="requirements">
+  <testcase name="acme::shop::Orders.Failing [Order]" classname="requirements"/>
+  <testcase name="acme::shop::Orders.Failing [Customer]" classname="requirements">
+    <failure/>
+  </testcase>
+  <testcase name="acme::shop::Orders.Skipping [Order]" classname="requirements"/>
+  <testcase name="acme::shop::Orders.Skipping [Customer]" classname="requirements">
+    <skipped/>
+  </testcase>
+  <testcase name="acme::shop::Orders.Missing [Order]" classname="requirements"/>
+</testsuite>

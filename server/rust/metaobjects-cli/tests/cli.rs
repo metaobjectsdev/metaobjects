@@ -279,7 +279,7 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
         "{out}"
     );
     assert_eq!(out.matches("[configured]").count(), 10, "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 7, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 8, "{out}");
     assert!(
         out.contains("(layer: docs) [not configured] [package-only]"),
         "docs-site is listed as package-only: {out}"
@@ -296,7 +296,7 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
     );
     let out = ok(&p.run(&["meta", "gen", "--list"]));
     assert!(out.contains("runs: entity\n"), "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 16, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 17, "{out}");
 }
 
 #[test]
@@ -599,7 +599,7 @@ fn eject_copies_the_generator_never_overwrites_and_undo_takes_back_only_identica
     assert_eq!(r.status.code(), Some(2));
     assert!(
         text(&r.stderr).contains(
-            "unknown or non-ejectable generator(s): nope; ejectable: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, security-tests, shared-model, metamodel-docs, requirements, agent-docs"
+            "unknown or non-ejectable generator(s): nope; ejectable: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, requirement-tests, security-tests, shared-model, metamodel-docs, requirements, agent-docs"
         ),
         "{}",
         text(&r.stderr)
@@ -1015,6 +1015,280 @@ fn verify_advises_an_absent_requirement_ledger_and_a_setting_turns_it_off() {
     )
     .unwrap();
     assert_ne!(p.run(&["meta", "verify"]).status.code(), Some(0));
+}
+
+#[test]
+fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_test() {
+    let p = Project::new("req-results");
+    p.write(
+        "metaobjects/meta.shop.yaml",
+        r#"metadata:
+  package: acme::shop
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.uuid: { name: id }
+          - identity.primary: { name: pk, fields: [id] }
+    - requirement.functional:
+        name: Passes
+        level: 4
+        status: live
+        statement: A passing requirement.
+        counterexample: A passing requirement fails.
+        implementedBy: [Order]
+    - requirement.functional:
+        name: Fails
+        level: 4
+        status: live
+        statement: A failing requirement.
+        counterexample: "GET /orders/{id} answers {} to another tenant."
+        implementedBy: [Order]
+    - requirement.functional:
+        name: Unrun
+        level: 4
+        status: live
+        statement: An unrun requirement.
+        counterexample: Never executed.
+        implementedBy: [Order]
+    - requirement.functional:
+        name: Later
+        level: 4
+        status: planned
+        statement: Planned later.
+        counterexample: Built early.
+"#,
+    );
+    p.write(
+        "metaobjects.config.json",
+        r#"{ "generators": ["requirement-tests"] }"#,
+    );
+    ok(&p.run(&["meta", "gen"]));
+
+    // Confirm generated crate builds and executes with real `cargo test`, emitting exact witnessKey names.
+    let gen_crate = p.0.join("generated/meta_requirement_tests/Cargo.toml");
+    assert!(
+        gen_crate.is_file(),
+        "generated requirement tests crate missing"
+    );
+    let cargo_out = std::process::Command::new("cargo")
+        .args(["test", "--manifest-path"])
+        .arg(&gen_crate)
+        .env("CARGO_TARGET_DIR", p.0.join("target"))
+        .args(["--", "--list"])
+        .output()
+        .expect("run cargo test --list");
+    let list_stdout = text(&cargo_out.stdout);
+    assert!(
+        cargo_out.status.success(),
+        "cargo test --list failed:\n{}",
+        text(&cargo_out.stderr)
+    );
+    assert!(
+        list_stdout.contains("req_acme_shop_Passes__object_entity: test"),
+        "{list_stdout}"
+    );
+    assert!(
+        list_stdout.contains("req_acme_shop_Fails__object_entity: test"),
+        "{list_stdout}"
+    );
+    assert!(
+        list_stdout.contains("req_acme_shop_Later: test"),
+        "{list_stdout}"
+    );
+
+    // Without results: "verified: not measured", exit 0.
+    let r0 = p.run(&["meta", "verify"]);
+    let err0 = text(&r0.stderr);
+    assert_eq!(r0.status.code(), Some(0), "{err0}");
+    assert!(
+        err0.contains("3 live: 3 linked, verified: not measured"),
+        "{err0}"
+    );
+
+    // Feed JUnit XML matching witnessKey names (as cargo-nextest / cargo2junit emits).
+    let junit = p.0.join("results.xml");
+    std::fs::write(
+        &junit,
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="acme_shop_requirements">
+    <testcase name="req_acme_shop_Passes__object_entity"/>
+    <testcase name="req_acme_shop_Fails__object_entity"><failure message="boom">panicked</failure></testcase>
+    <testcase name="req_acme_shop_Later"><skipped message="planned - not built yet"/></testcase>
+  </testsuite>
+</testsuites>"#,
+    )
+    .unwrap();
+
+    // Default: warns, exit 0.
+    let r1 = p.run(&["meta", "verify", "--requirement-results", "results.xml"]);
+    let err1 = text(&r1.stderr);
+    assert_eq!(r1.status.code(), Some(0), "{err1}");
+    assert!(
+        err1.contains("3 live: 3 linked, 1 verified, 2 not verified (1 failed, 1 not in results)"),
+        "{err1}"
+    );
+    assert!(
+        err1.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Fails]:"),
+        "{err1}"
+    );
+    assert!(
+        err1.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Unrun]:"),
+        "{err1}"
+    );
+    assert!(!err1.contains("[Passes]"), "{err1}");
+    assert!(!err1.contains("[Later]"), "{err1}");
+
+    // --require-verified: errors, exit 1.
+    let r2 = p.run(&[
+        "meta",
+        "verify",
+        "--requirement-results",
+        "results.xml",
+        "--require-verified",
+    ]);
+    let err2 = text(&r2.stderr);
+    assert_eq!(r2.status.code(), Some(1), "{err2}");
+    assert!(
+        err2.contains("cargo meta verify — requirements: 2 error(s)."),
+        "{err2}"
+    );
+
+    // Naming another gate does not drop the requirement gate the flags ask for.
+    for gate in ["--codegen", "--templates", "--deps"] {
+        let r = p.run(&[
+            "meta",
+            "verify",
+            gate,
+            "--requirement-results",
+            "results.xml",
+            "--require-verified",
+        ]);
+        let err = text(&r.stderr);
+        assert_eq!(r.status.code(), Some(1), "{gate}: {err}");
+        assert!(
+            err.contains("cargo meta verify — requirements: 2 error(s)."),
+            "{gate}: {err}"
+        );
+    }
+
+    // Missing and non-JUnit files error naming the file.
+    let r_miss = p.run(&["meta", "verify", "--requirement-results", "no-such.xml"]);
+    let err_miss = text(&r_miss.stderr);
+    assert_eq!(r_miss.status.code(), Some(1), "{err_miss}");
+    assert!(
+        err_miss.contains("no-such.xml") && err_miss.contains("does not exist"),
+        "{err_miss}"
+    );
+
+    p.write("bad.xml", "<report><row/></report>");
+    let r_bad = p.run(&["meta", "verify", "--requirement-results", "bad.xml"]);
+    let err_bad = text(&r_bad.stderr);
+    assert_eq!(r_bad.status.code(), Some(1), "{err_bad}");
+    assert!(
+        err_bad.contains("bad.xml") && err_bad.contains("not valid JUnit XML"),
+        "{err_bad}"
+    );
+
+    // Config `verify.requirements.verified: required` fails with no results file.
+    p.write(
+        ".metaobjects/config.json",
+        r#"{ "schema_version": 1, "verify": { "requirements": { "verified": "required" } } }"#,
+    );
+    let r_cfg = p.run(&["meta", "verify"]);
+    let err_cfg = text(&r_cfg.stderr);
+    assert_eq!(r_cfg.status.code(), Some(1), "{err_cfg}");
+    assert!(
+        err_cfg.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Passes]:"),
+        "{err_cfg}"
+    );
+    assert!(
+        err_cfg.contains("no test results file was supplied"),
+        "{err_cfg}"
+    );
+}
+
+#[test]
+fn a_project_owned_witness_proves_a_requirement_from_real_junit_output() {
+    let p = Project::new("req-witness");
+    p.write(
+        "metaobjects/meta.shop.yaml",
+        r#"metadata:
+  package: acme::shop
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.uuid: { name: id }
+          - identity.primary: { name: pk, fields: [id] }
+    - requirement.functional:
+        name: Passes
+        level: 4
+        status: live
+        statement: A passing requirement.
+        counterexample: A passing requirement fails.
+        implementedBy: [Order]
+"#,
+    );
+    p.write(
+        "metaobjects.config.json",
+        r#"{ "generators": [ { "name": "requirement-tests", "options": { "witness": {
+  "type": "shop_witnesses::Witnesses", "path": "../../witnesses", "crate": "shop-witnesses"
+} } } ] }"#,
+    );
+    p.write(
+        "witnesses/Cargo.toml",
+        r#"[package]
+name = "shop-witnesses"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+meta_requirement_tests = { path = "../generated/meta_requirement_tests" }
+"#,
+    );
+    p.write(
+        "witnesses/src/lib.rs",
+        r#"#[derive(Default)]
+pub struct Witnesses;
+
+impl meta_requirement_tests::RequirementWitnesses for Witnesses {
+    #[allow(non_snake_case)]
+    fn req_acme_shop_Passes__object_entity(&self) {}
+}
+"#,
+    );
+    ok(&p.run(&["meta", "gen"]));
+
+    let tests = std::process::Command::new("cargo")
+        .args(["test", "--manifest-path"])
+        .arg(p.0.join("generated/meta_requirement_tests/Cargo.toml"))
+        .args(["--test", "acme_shop_requirements"])
+        .args(["--", "-Z", "unstable-options", "--format", "junit"])
+        .env("RUSTC_BOOTSTRAP", "1")
+        .env("CARGO_TARGET_DIR", p.0.join("target"))
+        .output()
+        .expect("run cargo test");
+    assert!(
+        tests.status.success(),
+        "cargo test failed:\n{}\n{}",
+        text(&tests.stdout),
+        text(&tests.stderr)
+    );
+    p.write("results.xml", &text(&tests.stdout));
+
+    let r = p.run(&[
+        "meta",
+        "verify",
+        "--requirement-results",
+        "results.xml",
+        "--require-verified",
+    ]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "{err}");
+    assert!(err.contains("1 live: 1 linked, 1 verified"), "{err}");
 }
 
 #[test]

@@ -56,9 +56,17 @@ if (args.Length == 0 || helpRequested)
         "                                                                    rejects an unregistered @attr (ADR-0023)\n" +
         "                                                       --require-implementers\n" +
         "                                                                    the requirement gate runs on every verify;\n" +
-        "                                                                    this raises a functional requirement nothing\n" +
-        "                                                                    implements to an error (or\n" +
+        "                                                                    this raises a functional requirement with no\n" +
+        "                                                                    typed link to an error (or\n" +
         "                                                                    META_REQUIRE_IMPLEMENTERS=1)\n" +
+        "                                                       --requirement-results <file>\n" +
+        "                                                                    JUnit XML test results file (repeatable);\n" +
+        "                                                                    matches <testcase name> strictly against\n" +
+        "                                                                    requirement id or witnessKey\n" +
+        "                                                       --require-verified\n" +
+        "                                                                    raise WARN_REQUIREMENT_LIVE_NOT_VERIFIED to\n" +
+        "                                                                    an error (or META_REQUIRE_VERIFIED=1 or\n" +
+        "                                                                    verify.requirements.verified: required)\n" +
         "    eject <name>... [--force] [--root <dir>]        copy a reference generator into\n" +
         "                                                     codegen/generators/ to own (ADR-0034);\n" +
         "                                                     see `dotnet meta gen --list`\n" +
@@ -383,7 +391,8 @@ static int RunVerify(string[] rest)
     string? entitiesCsv = null;
     string? templateRoot = null;
     string? columnNamingRaw = null;
-    bool templates = false, codegen = false, deps = false, db = false, lax = false, noFieldLint = false, noOverlayLint = false, noNameLint = false, noDeprecationLint = false, requireImplementers = false, full = false;
+    var requirementResults = new List<string>();
+    bool templates = false, codegen = false, deps = false, db = false, lax = false, noFieldLint = false, noOverlayLint = false, noNameLint = false, noDeprecationLint = false, requireImplementers = false, requireVerified = false, full = false;
 
     for (int i = 0; i < rest.Length; i++)
     {
@@ -422,6 +431,8 @@ static int RunVerify(string[] rest)
         // Raises WARN_REQUIREMENT_NOTHING_IMPLEMENTS to an error (ADR-0057) — for a project whose
         // ledger has caught up with its links. META_REQUIRE_IMPLEMENTERS=1 does the same.
         else if (a == "--require-implementers") requireImplementers = true;
+        else if (a == "--require-verified") requireVerified = true;
+        else if (a == "--requirement-results" && i + 1 < rest.Length) requirementResults.Add(rest[++i]);
         else if (a == "--out" && i + 1 < rest.Length) outDir = rest[++i];
         else if (a == "--namespace" && i + 1 < rest.Length) { ns = rest[++i]; }
         else if (a == "--generators" && i + 1 < rest.Length) generatorsCsv = rest[++i];
@@ -661,7 +672,8 @@ static int RunVerify(string[] rest)
     // printed that (result.LoadFailureReported). The handed-off codegen runner is another process
     // whose output this one cannot read, so its report is never assumed: when both it and this
     // load refuse the metadata, each says so.
-    var requirementExit = VerifyCommand.RunRequirementGate(opts, requireImplementers, Console.Error, result.LoadFailureReported);
+    var requirementExit = VerifyCommand.RunRequirementGate(
+        opts, requireImplementers, Console.Error, result.LoadFailureReported, requirementResults, requireVerified);
 
     // The business-rules gate (ADR-0066): operations and lifecycles are metadata too, so it runs on
     // EVERY verify and is opt-in by declaration. A model with no operation and no transition sees no
@@ -750,8 +762,8 @@ partial class Program
         ["--out", "--namespace", "--generators", "--template-root", "--template-spec", "--column-naming", "--baseline", "--entities"];
     static readonly string[] GenBoolFlags = ["--list", "--emit-abstract-shapes", "--strict", "--force"];
     static readonly string[] VerifyValueFlags =
-        ["--prompts", "--out", "--namespace", "--generators", "--template-root", "--column-naming", "--entities"];
-    static readonly string[] VerifyBoolFlags = ["--templates", "--codegen", "--deps", "--db", "--lax", "--no-field-lint", "--no-overlay-lint", "--no-name-lint", "--no-deprecation-lint", "--require-implementers", "--full"];
+        ["--prompts", "--out", "--namespace", "--generators", "--template-root", "--column-naming", "--entities", "--requirement-results"];
+    static readonly string[] VerifyBoolFlags = ["--templates", "--codegen", "--deps", "--db", "--lax", "--no-field-lint", "--no-overlay-lint", "--no-name-lint", "--no-deprecation-lint", "--require-implementers", "--require-verified", "--full"];
 
     /// <summary>Each command's usage, printed by <c>dotnet meta &lt;command&gt; --help</c>.</summary>
     static readonly Dictionary<string, string> CommandUsage = new()
@@ -771,7 +783,7 @@ partial class Program
                   "  column/table naming: \"naming\" in .metaobjects/config.json (ADR-0058), not a flag here",
         ["init"] = "usage: dotnet meta init [--root <dir>] [--with-docs]\n" +
                   "  --with-docs lists the api-docs generator in codegen/Generators.cs (written to docs/csharp)",
-        ["verify"] = "usage: dotnet meta verify <metadataDir> [--templates [--prompts <dir>]] [--codegen --out <dir> [--namespace <ns>] [--generators <a,b,c>] [--entities <A,B>] [--template-root <dir>]] [--deps] [--db] [--lax] [--no-field-lint] [--no-overlay-lint] [--no-name-lint] [--no-deprecation-lint] [--require-implementers] [--full]\n" +
+        ["verify"] = "usage: dotnet meta verify <metadataDir> [--templates [--prompts <dir>]] [--codegen --out <dir> [--namespace <ns>] [--generators <a,b,c>] [--entities <A,B>] [--template-root <dir>]] [--deps] [--db] [--lax] [--no-field-lint] [--no-overlay-lint] [--no-name-lint] [--no-deprecation-lint] [--require-implementers] [--requirement-results <file>] [--require-verified] [--full]\n" +
                     "  --full: render and compare even when a local run could answer from the stored key (CI always renders)",
         ["fmt"] = "usage: dotnet meta fmt [<metadataDir>] [--check]",
         ["agent-docs"] = AgentDocsCommand.Usage,
