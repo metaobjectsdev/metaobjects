@@ -43,7 +43,7 @@ What the delivery pack's two model rules say about the unchanged estate:
 - `derivedProvisions`: the provisions nobody wrote (rule P3), each `(environment, resource,
   location)` as resolution keys, sorted. A resource an app uses from a single region where no
   `provision.resource` of it is kept is provisioned there. There are **52**.
-- `addresses`: the address list, **34** entries, sorted: every API an app calls in an
+- `addresses`: the address list, **33** entries, sorted: every API an app calls in an
   environment, and where its address comes from. Thirteen leave what the model deploys there, each
   `(environment, app, api, kind, credential)`: six are `adopted`, providers the model deploys
   nowhere (Larkspur's payments API, and Tidewell's customs intake, from Staging and Production;
@@ -68,7 +68,7 @@ deployment in the same region, else the one in the same jurisdiction, else the o
 more than one is left, the consumer is given an address for each. It asked for the rule to be
 tried on this fixture before it is fixed: 19 lookups, 17 resolving to one copy, and 2 left with
 several. The rule is now adopted, with the two corrections the trial recommended, and its result
-rides in `expected/verify.json`'s `addresses` as `resolved` entries — 16 of the 27, each saying
+rides in `expected/verify.json`'s `addresses` as `resolved` entries — 20 of the 33, each saying
 the region the call is made from, how the copy was chosen (`rule`) and the copies reached
 (`reaches`). The trial's file `expected/nearest-copy.json` is gone with the trial.
 
