@@ -28,7 +28,7 @@ The loader is the `metaobjects` crate, and the workspace at `server/rust/` adds 
 | Loading | Reads canonical JSON and sigil-free authoring YAML ([ADR-0006](../../spec/decisions/ADR-0006-ai-first-yaml-authoring.md)): packages, children, subtypes, attributes, `extends` and references, with a line and column on every error from a YAML file. |
 | Project resolution | Reads `.metaobjects/config.json` and resolves sources the way every port does: the four source kinds, directory discovery (symlinks followed, `_pending` skipped), and the `iam`, `ai` and `audit` library sources, which are embedded in the crate so a library resolves with no file on disk. See [Metadata sources](../features/metadata-sources.md). |
 | Naming | The naming strategies, the pluralizers and the collection-name collision check ([ADR-0058](../../spec/decisions/ADR-0058-one-physical-naming-setting.md)). |
-| Registry | The type registry and the built-in providers. It is strict and sealed after bootstrap, with the same `ERR_*` codes as the other ports. |
+| Registry | The type registry and the built-in providers. It is strict and sealed after bootstrap, with the same `ERR_*` codes as the other ports. A project adds its own vocabulary with [a provider](#a-provider-of-your-own). |
 | Validation | All 41 validation passes the TypeScript loader runs, in the same order, the business-rules pass among them (operations, permission names and lifecycles, [ADR-0066](../../spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md)). The ordered list is `PASSES` in `server/rust/metaobjects/src/validate/mod.rs`. |
 | Serializer | The canonical serializer. A tree it loads serializes to the same bytes the other ports write. |
 | Prompt rendering | `metaobjects_render::render` renders a `template.*` body over a JSON payload as every port does: partials expanded ahead of time, each `{{value}}` escaped for the template's format (`text`, `markdown`, `html`, `xml`, `csv`, `spreadsheet`, `json`), derived `has<Field>` and `-last` accessors, and a fail-closed `maxChars` budget. The Mustache engine is the crate's own, following the reference renderer's name lookup, truthiness and whitespace rules. |
@@ -67,7 +67,7 @@ and the same `git` + `rev` on a `metaobjects` dependency). The candidate log
 | `cargo meta init [--project <dir>] [--transport]` | Scaffolds `.metaobjects/config.json` (with `"api": { "guard": "required", ... }`), `.metaobjects/.gitignore` (which keeps `.gen-state/.hashes/` committed), a first `metaobjects/meta.app.yaml` and `metaobjects.config.json`, the list of generators to run (see [Choosing generators](#choosing-generators)). `--transport` adds the opt-in `service-routes` generator to that list. It writes only what is missing, and never adds an empty metadata file to a project that already has metadata. |
 | `cargo meta gen [ENTITY...]` | Generates the crates. It skips the whole run when the model, the project config and the generators are unchanged ([ADR-0064](../../spec/decisions/ADR-0064-skip-codegen-when-nothing-changed.md)), writes only files whose bytes changed, removes a generated file nothing emits any more, and refuses to overwrite or delete a generated file that was edited by hand. It prints what it created, updated and removed, and the crates to re-check. |
 | `cargo meta verify [--codegen] [--templates] [--deps] [--full]` | The codegen drift gate: renders in memory, compares with disk, writes nothing, and exits 1 on drift, naming each file. Locally it may answer from the stored skip key; `--full`, or a set `CI` variable, always renders. `--codegen` runs that gate alone. `--templates` is the template drift gate: each `template.*` body (under `prompts/`, or `--prompts <dir>`) against its payload value object, and each prompt's `@responseRef` reply; a bare `verify` runs it too, and a Jinja body is refused (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`). A bare `verify` also runs the requirement gate ([ADR-0057](../../spec/decisions/ADR-0057-requirement-checks-and-tests-in-every-port.md), including Amendment 2's `--requirement-results <file>`, `--require-verified`, `META_REQUIRE_VERIFIED=1`, `verify.requirements.verified: required`, `--require-implementers` and `META_REQUIRE_IMPLEMENTERS=1`); any of those flags, environment variables or config strictness settings also runs the requirement gate when `verify` is narrowed to `--codegen`, `--templates` or `--deps`. A bare `verify` also runs the business-rules gate ([ADR-0066](../../spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md)) on the loaded model, and prints nothing about it when the model declares no operation and no transition; an error-severity finding (a `rules.permissions.names` of `require`, or `verify.lifecycle.unreachable` of `error`) exits 1. A bare `verify` also runs the model-rules gate: each whole-model rule a provider registers (`TypeRegistry::register_model_rule`), among them the systems rules `apis`, `extracts` and `schedules` ([ADR-0070](../../spec/decisions/ADR-0070-systems-estates-and-apis.md) Amendment 5); it prints `cargo meta verify — model rules: N rule(s) from M provider(s).` and its findings, and an `error` finding exits 1. A bare `verify` also advises `WARN_ROUTES_UNGUARDED` when `service-routes` is wired and `api.guard` is absent in `.metaobjects/config.json` (explicit `"open"` is silent). `--deps` is the dependency check (FR-023), opt-in and never part of a bare `verify`: each declared dependency's publisher artifact (its `metaobjects.pkg.json` and the artifact beside it) is hashed and compared with `.metaobjects/deps.lock.json`, and a `drifted` or `unresolved` one exits 1 with `ERR_DEPENDENCY_UPSTREAM_DRIFT` (an unreadable config or lock, or a `--project` that is not a project, exits 2); it resolves the `path` transport only, and reports any other dependency `unresolved`, naming the Node `meta deps check`. `--db` exits 2 with the reason and where that check lives. |
-| `cargo meta eject <generator>...` | Copies a shipped generator into the project to own. An existing copy is refused; `--force` replaces it with the reference, and leaves a copy that already matches untouched. `--undo` takes back copies still identical to the shipped source; `--list` shows what can be ejected and how each owned copy compares. See [Owning a generator](#owning-a-generator). |
+| `cargo meta eject <generator>...` | Copies a shipped generator into the project to own. An existing copy is refused; `--force` replaces it with the reference, and leaves a copy that already matches untouched. `--undo` takes back copies still identical to the shipped source; `--list` shows what can be ejected and how each owned copy compares. `--provider` writes `codegen/providers.rs` instead, for the project's own metamodel vocabulary. See [Owning a generator](#owning-a-generator) and [A provider of your own](#a-provider-of-your-own). |
 | `cargo meta agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]` | Writes the static agent files, `.metaobjects/AGENTS.md`, the `metaobjects-*` skills under `.claude/skills/`, the per-change conformance check (`.metaobjects/conformance-check.sh`, `.metaobjects/conformance-review.md`) and the `.metaobjects/.agent-context.json` manifest, byte for byte what every other port's `agent-docs` writes (`fixtures/agent-context-conformance/`), with no Node: the files are embedded in the crate. With no `--server` and no `--client` it reuses the stack the last run recorded, else `rust`. A re-run writes nothing for an unchanged file and puts fresh text beside a hand-edited one as `<file>.new`; it also adds the `@.metaobjects/AGENTS.md` import to the root `AGENTS.md` / `CLAUDE.md` unless `--no-wire-root`. An unknown stack exits 2. |
 
 `gen` and `verify` share `--project <dir>`, `--out <dir>` (default `generated`), `--generators <a,b>`,
@@ -464,8 +464,8 @@ The store is held to the shared persistence corpus (`fixtures/persistence-confor
 `tests/persistence_conformance.rs` generates the corpus model, starts a throwaway Postgres
 (`docker run --rm` on a tmpfs, removed when the test ends; without docker the test says so and
 passes), and runs every scenario through the generated functions, normalized as
-`normalization.md` says. All 56 run, `guarded-update` among them; a scenario this port could not run would go on the
-ledger in that file, which is empty and only shrinks. `tests/repository.rs` runs the same
+`normalization.md` says. All of them run, `guarded-update` among them, except `update-many`: the store has no filtered
+update, so that scenario is on the ledger in that file. `tests/repository.rs` runs the same
 rows on SQLite in memory, and the guarded update on the rules model.
 
 ### `service`: the operations, with the rules
@@ -657,6 +657,7 @@ codegen/
   Cargo.toml             depends on the engine; written once, then yours
   main.rs                the generator list; written once, then yours
   generators/<name>.rs   one owned copy per ejected generator
+  providers.rs           your own metamodel vocabulary, written by `eject --provider`
 ```
 
 While that crate exists, `cargo meta gen` and `cargo meta verify` build and run it, so there is still
@@ -692,6 +693,33 @@ your team's own generator. Write it against `metaobjects-codegen`'s authoring su
 surface is versioned with the crate under the [compatibility policy](../compatibility-policy.md); the
 rest of the crate is internal and may change in any release (ADR-0065 Amendment 5). An owned copy is
 pinned to the exact engine its `Cargo.toml` names.
+
+### A provider of your own
+
+A type or attribute the core does not ship is declared by a provider
+([Extending with providers](../features/extending-with-providers.md#rust)), and in Rust it goes
+in that same owned crate. A project that owns no generator gets the crate from:
+
+```bash
+cargo meta eject --provider    # codegen/{Cargo.toml,main.rs,providers.rs}
+```
+
+`providers.rs` holds `pub fn providers() -> Vec<Provider>`, empty of words until you add them,
+and `main.rs` passes it on beside the generator list:
+
+```rust
+std::process::exit(metaobjects_cli::owned_main_with_providers(generators, providers));
+```
+
+Every load of `gen` and `verify` then composes the built-in providers plus these, so the words
+load, a wrong link from one is refused, and the generated metamodel pages list them. The
+generators stay the shipped ones, so the generated crates do not change. A crate whose `main.rs`
+calls `owned_main(generators)` has no providers and works as before. `eject --provider` never
+edits a file you already have: beside an existing `main.rs` it prints the two lines to change.
+A copy of `metamodel-docs` or `shared-model` ejected before this existed reads the built-in
+vocabulary only; eject it again to see yours.
+
+### The engine the owned crate names
 
 The owned crate's `Cargo.toml` names no machine. By default the three engine crates are the crates.io
 release the tool is, pinned exactly (`metaobjects = "=<version>"`), since an owned copy is that release's
@@ -852,6 +880,9 @@ Use the crate from a checkout, as a path dependency:
 [dependencies]
 metaobjects = { path = "<repo-root>/server/rust/metaobjects" }
 ```
+
+With vocabulary of your own, `providers::registry_with(&[...])` takes the place of
+`default_registry()`.
 
 ```rust
 use metaobjects::collection::resolve_collection;

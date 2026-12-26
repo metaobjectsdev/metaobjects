@@ -37,8 +37,10 @@
     }
   ],
   "exitCode": 0,
-  "summary": "3 gate(s) ran, all clean; 2 requirement diagnostic(s)",
-  "help": [],
+  "summary": "3 gate(s) ran, all clean; 2 requirement diagnostic(s); 1 field authoring finding(s)",
+  "help": [
+    "1 field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, a field name declared twice in one children list, an unlinked copy of another field, or differing @maxLength for one field name"
+  ],
   "antiPatterns": {
     "status": "ran",
     "total": 0,
@@ -83,8 +85,16 @@
   },
   "fields": {
     "status": "ran",
-    "total": 0,
-    "rows": []
+    "total": 1,
+    "rows": [
+      {
+        "code": "WARN_UNLINKED_FIELD_COPY",
+        "path": "acme::shop::OrderNoteRequest.reference",
+        "severity": "warn",
+        "source": "lint",
+        "message": "a template reads OrderNoteRequest, and its field \"reference\" has the name of Order.reference with no link to it. If it carries that value, declare extends: \"Order.reference\", so its type, length and members follow the entity. If the caller computes it, leave it."
+      }
+    ]
   },
   "modelRules": {
     "status": "ran",

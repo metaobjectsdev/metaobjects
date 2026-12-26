@@ -5,7 +5,7 @@ metadata-driven query/CRUD engine that reads the same metadata at runtime and dr
 persistence with no per-entity ORM boilerplate. It is the DB-API implementation of the
 abstract `ObjectManager` contract and the cross-port analog of Java's `ObjectManagerDB`
 (OMDB): a method-based API (`find_by_id` / `find_many` / `count` / `create` / `update` /
-`delete` / `relate`) that compiles a Filter dict to parameterized SQL and runs it via a
+`update_many` / `delete` / `relate`) that compiles a Filter dict to parameterized SQL and runs it via a
 pluggable driver. It is **pure data-access** (CRUD / query / codec); schema migrations run
 in your own tool or the Node `meta migrate` reference helper, not the runtime.
 
@@ -55,8 +55,9 @@ rows = om.find_many("Author", {"name": {"like": "Ada%"}},
                     sort=[("createdAt", "desc")], limit=25, offset=0)
 n    = om.count("Author", {"name": {"eq": "Ada"}})
 
-# Update (partial, by PK) / Delete
+# Update (partial, by PK), update by filter, delete
 om.update("Author", author["id"], {"name": "Ada Lovelace"})   # None if no row matched
+om.update_many("Author", {"name": "Ada"}, {"name": "Ada Lovelace"})  # rows written
 om.delete("Author", author["id"])                             # bool
 ```
 
@@ -166,29 +167,27 @@ the column a row lands in.
 
 ## Enum members and guarded status writes
 
-A shared enum (a package-level abstract `field.enum` the field `extends`) generates a
-`class OrderStatus(str, Enum)` in `enums.py`. Its member names are upper-cased and `.value` is
-the declared member. An enum declared inline is only a `Literal[...]` type, with nothing to
-import: share it when code writes or compares it.
+An enum declared on a field generates `class OrderStatusEnum(str, Enum)` (`<Entity><Field>Enum`)
+in the entity's module, beside the field, which stays typed `Literal[...]`. A shared enum (a
+package-level abstract `field.enum` the field `extends`) generates `class OrderStatus(str, Enum)`
+in `enums.py`. Member names are upper-cased and `.value` is the declared member.
 
 No generated Python service enforces a lifecycle yet, and `om.update` is by primary key, so a
-status change is one parameterised statement that names the state it moves from.
-`execute_rowcount` is on the driver you built the `ObjectManager` with (`%s` on Postgres and
-MySQL, `?` on SQLite) and commits unless a `transaction()` is open:
+status change is an `om.update_many` whose filter names the state it moves from. It is one
+statement and returns how many rows it wrote:
 
 ```python
-from generated.enums import OrderStatus
-from generated.order_names import (
-    ORDER_ID_COLUMN, ORDER_SOURCE_PRIMARY_TABLE, ORDER_STATUS_COLUMN,
-)
+from generated.Order import OrderStatusEnum
 
-moved = driver.execute_rowcount(
-    f"UPDATE {ORDER_SOURCE_PRIMARY_TABLE} SET {ORDER_STATUS_COLUMN} = %s "
-    f"WHERE {ORDER_ID_COLUMN} = %s AND {ORDER_STATUS_COLUMN} = %s",
-    (OrderStatus.PAID.value, order_id, OrderStatus.PENDING.value),
+moved = om.update_many(
+    "Order",
+    {"id": order_id, "status": OrderStatusEnum.PENDING.value},
+    {"status": OrderStatusEnum.PAID.value},
 )
 if moved == 0:
     ...  # it was not PENDING: refuse or skip, never ignore
 ```
 
-An enum with `@intValueMap` stores its mapped integer, so bind that integer instead of `.value`.
+A read-only object, an empty filter and data with no column are refused with `ValueError`.
+`updatedAt`-style `@autoSet` columns are stamped as `update()` does. An enum with `@intValueMap` is
+passed as its member here too.

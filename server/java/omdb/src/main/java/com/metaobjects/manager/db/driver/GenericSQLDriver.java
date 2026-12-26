@@ -24,6 +24,7 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -742,7 +743,13 @@ public class GenericSQLDriver implements DatabaseDriver {
     public int updateMany(Connection c, MetaObject mc, ObjectMappingDB mapping,
             Map<MetaField, Object> values, Expression exp) throws SQLException {
 
-        throw new UnsupportedOperationException("UpdateMany not supported by this Driver");
+        PreparedStatement s = getUpdateStatement(c, mapping, values, mc, exp);
+
+        try {
+            return s.executeUpdate();
+        } finally {
+            s.close();
+        }
     }
 
     @Override
@@ -1614,6 +1621,22 @@ public class GenericSQLDriver implements DatabaseDriver {
             Collection<MetaField> fields, MetaObject mc, Object o, Expression exp)
             throws SQLException {
 
+        Map<MetaField, Object> values = new LinkedHashMap<>();
+        for (MetaField f : fields) {
+            values.put(f, f.getObject(o));
+        }
+        return getUpdateStatement(c, omdb, values, mc, exp);
+    }
+
+    /**
+     * Gets the update statement that writes {@code values} to every row matching {@code exp}
+     */
+    protected PreparedStatement getUpdateStatement(Connection c, ObjectMappingDB omdb,
+            Map<MetaField, Object> values, MetaObject mc, Expression exp)
+            throws SQLException {
+
+        Collection<MetaField> fields = values.keySet();
+
         // WARNING: The query construction should be cached for each MetaClass &
         // field combo
 
@@ -1662,7 +1685,7 @@ public class GenericSQLDriver implements DatabaseDriver {
                 //	f.setDate( o, new Date() );
                 //}
 
-                setStatementValue(s, f, j++, f.getObject(o));
+                setStatementValue(s, f, j++, values.get(f));
 
                 if (bound != null) {
                     bound.append(j > 2 ? ", " : "").append(f.getName());

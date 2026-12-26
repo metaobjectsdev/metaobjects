@@ -443,6 +443,7 @@ import com.metaobjects.object.value.ValueObject;
 import javax.sql.DataSource;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.Map;
 
 public class App {
     public static void main(String[] args) throws Exception {
@@ -473,6 +474,12 @@ public class App {
 
             // LOAD by primary key — re-reads the row into the object
             om.loadObject(oc, match);
+
+            // FILTERED UPDATE — one statement; returns the rows written. A guarded change puts
+            // the value you expect in the Expression: 0 means no row held it.
+            int renamed = om.updateObjects(oc, author,
+                    new Expression("name", "Ada"), Map.of("name", "Ada Lovelace"));
+            oc.commit();
         } finally {
             om.releaseConnection(oc);
         }

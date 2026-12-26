@@ -52,7 +52,7 @@ This `llms.txt` is the short index; the deep, version-matched how-to is the scaf
 
 MetaObjects pillars are capabilities of one metadata model, not separate products. Each carries a maturity label — what ships, in which ports, at what stability:
 
-- **Codegen, Runtime metadata, Drift detection, Prompt construction** — codegen, drift detection and prompt construction ship in all six ports (TS / Java / Kotlin / C# / Python / Rust), and runtime metadata ships in TS / Java / Kotlin / Python (roadmap for C#, not planned for Rust), gated by the cross-port conformance corpora, though not uniformly deep: see the [capability matrix](https://github.com/metaobjectsdev/metaobjects#capability-matrix) for per-port coverage, and note the field ranking is drift > codegen > prompts > runtime metadata (the youngest of the four).
+- **Codegen, Runtime metadata, Drift detection, Prompt construction** — codegen, drift detection and prompt construction ship in all six ports (TS / Java / Kotlin / C# / Python / Rust), and runtime metadata ships in TS / Java / Kotlin / Python (roadmap for C#, not built yet for Rust), gated by the cross-port conformance corpora, though not uniformly deep: see the [capability matrix](https://github.com/metaobjectsdev/metaobjects#capability-matrix) for per-port coverage, and note the field ranking is drift > codegen > prompts > runtime metadata (the youngest of the four).
 - **Requirements and testing** — vocabulary in all six ports; the `verify` checks and a `requirement-tests` generator in all six ports; the authoring lint is TypeScript-only; dogfooded on maintainer-owned projects, no outside adopter yet.
 - **Libraries** — since 1.0.4, in all six ports: `ai` is `stable`, `iam` is `preview` (the same labels `meta gen --list` prints).
 

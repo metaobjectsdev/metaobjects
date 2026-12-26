@@ -21,6 +21,9 @@
 #   scripts/integration-test.sh java       # only java
 #   scripts/integration-test.sh python     # only python
 #   scripts/integration-test.sh kotlin     # only kotlin
+#   scripts/integration-test.sh kotlin-compile|kotlin-rest|kotlin-exposed1x
+#                                          # one part of `kotlin`; together they are all of it
+#                                          # (scripts/lib/java-shards.sh)
 #   scripts/integration-test.sh cube       # the cube-model live check (NOT in `all`)
 #
 # `cube` is not a persistence runner: it loads the TypeScript cube-model generator's output
@@ -47,6 +50,8 @@ FAIL=0
 # shellcheck source=scripts/lib/maven-private-repo.sh
 . "$REPO_ROOT/scripts/lib/maven-private-repo.sh"
 mo_maven_private_repo
+# shellcheck source=scripts/lib/java-shards.sh
+. "$REPO_ROOT/scripts/lib/java-shards.sh"
 trap '[ -z "$MO_M2_OWNED" ] || rm -rf "$MO_M2_OWNED"' EXIT
 
 if ! docker info >/dev/null 2>&1; then
@@ -176,17 +181,23 @@ run_cube() {
   ( cd server/typescript/packages/integration-tests && bun run test:cube ) || FAIL=1
 }
 
-run_kotlin() {
+# The first part's install already holds everything the second needs.
+run_kotlin() { run_kotlin_integration; MO_CI_JAVA_INSTALLED=1 run_kotlin_exposed1x; }
+
+run_kotlin_integration() { # run_kotlin_integration [<surefire argument that selects a part>]
   echo "==> Kotlin persistence conformance"
   # See run_java: install the SNAPSHOT module deps (serially, privately) before the
   # docker-only integration-tests-kotlin module (also excluded from the reactor).
   # Every metaobjects-* artifact either out-of-reactor module below depends on is
-  # listed, so a standalone `kotlin` run resolves from a repository that has none of them:
-  # integration-tests-kotlin needs core-spring and om beside codegen-kotlin, and
-  # codegen-kotlin-exposed1x-check needs metadata-ktx.
+  # listed, so a standalone run resolves from a repository that has none of them:
+  # integration-tests-kotlin needs core-spring and om beside codegen-kotlin.
   ( cd server/java \
       && { [ "${MO_CI_JAVA_INSTALLED:-0}" = "1" ] || mvn -q -DskipTests install -pl metadata,metadata-ktx,om,core-spring,codegen-kotlin -am; } \
-      && mvn -f integration-tests-kotlin/pom.xml test $(jvm_test_args) ) || FAIL=1
+      && mvn -f integration-tests-kotlin/pom.xml test $(jvm_test_args) "$@" ) || FAIL=1
+}
+
+run_kotlin_exposed1x() {
+  echo "==> Kotlin codegen against Exposed 1.x"
   # Issue #390 — exposedApi=1 (Exposed 1.x) compile + round-trip check. Same
   # docker-only / excluded-from-the-reactor shape as integration-tests-kotlin
   # above (and the SAME reason: its round-trip test needs a real Postgres), but
@@ -194,9 +205,11 @@ run_kotlin() {
   # than codegen-kotlin itself (>= 2.2, vs. the project's usual 2.0.21) to read
   # Exposed 1.3.x's metadata — see that module's pom for the full rationale.
   ( cd server/java \
+      && { [ "${MO_CI_JAVA_INSTALLED:-0}" = "1" ] || mvn -q -DskipTests install -pl metadata-ktx,codegen-kotlin -am; } \
       && mvn -f codegen-kotlin-exposed1x-check/pom.xml test $(jvm_test_args) ) || FAIL=1
 }
 
+# shellcheck disable=SC2086 # INTEGRATION_KOTLIN_COMPILE is a space-separated list of package directories
 case "$WHICH" in
   all)    run_ts; run_csharp; run_java; run_python; run_kotlin ;;
   ts)     run_ts ;;
@@ -204,8 +217,11 @@ case "$WHICH" in
   java)   run_java ;;
   python) run_python ;;
   kotlin) run_kotlin ;;
+  kotlin-compile)   run_kotlin_integration "$(java_tests_in $INTEGRATION_KOTLIN_COMPILE)" ;;
+  kotlin-rest)      run_kotlin_integration "$(java_tests_not_in $INTEGRATION_KOTLIN_COMPILE)" ;;
+  kotlin-exposed1x) run_kotlin_exposed1x ;;
   cube)   run_cube ;;
-  *)      echo "unknown runner: $WHICH (expected: all|ts|csharp|java|python|kotlin|cube)" >&2; exit 2 ;;
+  *)      echo "unknown runner: $WHICH (expected: all|ts|csharp|java|python|kotlin|kotlin-compile|kotlin-rest|kotlin-exposed1x|cube)" >&2; exit 2 ;;
 esac
 
 if [ "$FAIL" -ne 0 ]; then

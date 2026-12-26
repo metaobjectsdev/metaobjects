@@ -33,6 +33,7 @@ import {
   starViewRows,
   advisoryHelpLines,
   RULE_ENUM_LITERAL,
+  RULE_TABLE_NAME,
   RULE_UNCONSUMED_GENERATOR,
 } from "../lib/advisory.js";
 import { scanForUnprovenancedLibraryPrefix } from "../lib/library-prefix-advisory.js";
@@ -55,6 +56,8 @@ import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
 import { scanSourceForAntiPatterns } from "../lib/anti-patterns.js";
 import { scanForMissingBaseUrl, type BaseUrlFinding } from "../lib/base-url-advisory.js";
 import { enumLiteralFields } from "../lib/enum-literal-advisory.js";
+import { declaredTables } from "../lib/table-name-advisory.js";
+import { lintCopiedFields } from "../lib/copied-field-lint.js";
 import { scanShipScripts } from "../lib/ship-script-advisory.js";
 import { scanForRemovedProps, type RemovedPropFinding } from "../lib/removed-prop-advisory.js";
 import { replayRemedy } from "../lib/replay-remedy.js";
@@ -1178,6 +1181,7 @@ export async function verifyCommand(
       findings = [
         ...lintReferenceFields(root),
         ...(await lintDuplicateFields(collection.ownFiles, (path) => new FileSource(path))),
+        ...lintCopiedFields(root, collection.imported),
       ];
     } catch (err) {
       // Never let an advisory scan break verify — and never report it as clean.
@@ -1235,11 +1239,13 @@ export async function verifyCommand(
     for (const line of ignoreList.refused) log.warn(`meta verify — ${line}`);
     let findings;
     try {
+      const generatorNames = forgeConfig && declaredGeneratorNames(forgeConfig, composeCatalog());
       findings = scanSourceForAntiPatterns(projectRoot, {
         ignore: ignoreList.globs,
-        // The constants are TypeScript output, so the rule needs a loaded TypeScript config.
-        ...(forgeConfig !== undefined && {
-          enums: enumLiteralFields(root, declaredGeneratorNames(forgeConfig, composeCatalog()), collection.imported),
+        // The constants are TypeScript output, so these rules need a loaded TypeScript config.
+        ...(generatorNames !== undefined && {
+          enums: enumLiteralFields(root, generatorNames, collection.imported),
+          tables: declaredTables(root, generatorNames, collection.imported),
         }),
       });
     } catch (err) {
@@ -1451,12 +1457,16 @@ export async function verifyCommand(
       textLines?: (rows: readonly AdvisoryFindingRow[]) => string[];
     }[] = [
       {
-        rows: antiPatternRows(findings.filter((f) => f.rule !== RULE_ENUM_LITERAL)),
+        rows: antiPatternRows(findings.filter((f) => f.rule !== RULE_ENUM_LITERAL && f.rule !== RULE_TABLE_NAME)),
         header: (n) => `${n} place(s) hand-roll what MetaObjects can model`,
       },
       {
         rows: antiPatternRows(findings.filter((f) => f.rule === RULE_ENUM_LITERAL)),
         header: (n) => `${n} enum member(s) typed as a string beside the generated constant`,
+      },
+      {
+        rows: antiPatternRows(findings.filter((f) => f.rule === RULE_TABLE_NAME)),
+        header: (n) => `${n} declared table name(s) typed inside SQL`,
       },
       { rows: shipScripts, header: (n) => `${n} package.json script problem(s) with where meta verify runs` },
       {
@@ -2916,7 +2926,7 @@ function buildVerifyPayload(input: {
   }
   if (input.fields.total > 0) {
     help.push(
-      `${input.fields.total} field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, or a field name declared twice in one children list`,
+      `${input.fields.total} field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, a field name declared twice in one children list, an unlinked copy of another field, or differing @maxLength for one field name`,
     );
   }
   if (rulesTotal > 0) {

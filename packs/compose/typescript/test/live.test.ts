@@ -26,7 +26,7 @@ const PASSWORDS: Record<string, string> = {
   TIDES_SESSIONS_ADMIN_PASSWORD: `ses "adm\\ $x`,
   TIDES_MIGRATOR_DB_PASSWORD: `mig 'r"\\$`,
   TIDES_SWEEPER_DB_PASSWORD: "sweep er",
-  TIDES_SWEEPER_SESSIONS_PASSWORD: "sweep kv",
+  TIDES_SWEEPER_SESSIONS_PASSWORD: `sweep 'kv"\\ $w`,
   TIDES_WEB_DB_PASSWORD: `web "db\\ $y'`,
   TIDES_WEB_SESSIONS_PASSWORD: `web "kv\\ $z'`,
 };
@@ -96,14 +96,22 @@ function check(): void {
     expect(login(role, PASSWORDS[variable]!).stdout.trim()).toBe(role);
     expect(login(role, "not the password").stderr).toContain("password authentication failed");
   }
-  const kv = (): string =>
-    run("docker", ["compose", "exec", "-T", "-e", "REDISCLI_AUTH", "sessions", "valkey-cli", "--user", "tides_web", "--no-auth-warning"], {
-      REDISCLI_AUTH: PASSWORDS["TIDES_WEB_SESSIONS_PASSWORD"]!,
-    }, "SET session:1 a\nSET other b\n").stdout;
-  expect(kv()).toMatch(/^OK\n.*NOPERM/s);
+  const kv = (user: string, variable: string, commands: string): string =>
+    run("docker", ["compose", "exec", "-T", "-e", "REDISCLI_AUTH", "sessions", "valkey-cli", "--user", user, "--no-auth-warning"], {
+      REDISCLI_AUTH: PASSWORDS[variable]!,
+    }, commands).stdout;
+  // The web app writes its own keys and no others; the sweeper reads those keys and writes none.
+  const cacheUsers = (): void => {
+    expect(kv("tides_web", "TIDES_WEB_SESSIONS_PASSWORD", "SET session:1 a\nSET other b\n")).toMatch(/^OK\n.*NOPERM/s);
+    const sweeper = (command: string): string => kv("tides_sweeper", "TIDES_SWEEPER_SESSIONS_PASSWORD", `${command}\n`);
+    expect(sweeper("GET session:1").trim()).toBe("a");
+    expect(sweeper("GET other")).toContain("NOPERM");
+    expect(sweeper("SET session:1 b")).toContain("NOPERM");
+  };
+  cacheUsers();
   expect(run("docker", ["compose", "restart", "sessions"]).status).toBe(0);
   expect(run("docker", ["compose", "up", "-d", "--wait", "sessions"]).status).toBe(0);
-  expect(kv()).toMatch(/^OK\n.*NOPERM/s);
+  cacheUsers();
 
   // A resource.volume of a standing project: what an app writes is there after its container restarts, and after a new one replaces it.
   // The file declares a plain named volume, kept until `down -v`, and mounts it; the override only moves it to RAM.

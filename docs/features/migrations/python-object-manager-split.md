@@ -17,8 +17,8 @@ coupling the split removes.
 | `metaobjects.runtime.object_manager._coerce_write_value`, `_decode_read_value`, `_coerce_key_value`, `_coerce_filter_value` (private) | `metaobjects.runtime.values.coerce_write_value`, `decode_read_value`, `coerce_key_value`, `coerce_filter_value` (public) |
 
 Nothing else about the constructor changed: the driver and the loaded root are the same, and so
-is every method (`create`, `insert_preserving`, `update`, `delete`, `find_by_id`, `find_many`,
-`count`, `relate`, `validate`, `primary_key_field`). Hand-written code that only calls those
+is every method (`create`, `insert_preserving`, `update`, `update_many`, `delete`, `find_by_id`,
+`find_many`, `count`, `relate`, `validate`, `primary_key_field`). Hand-written code that only calls those
 methods should be typed against `ObjectManager`, so it runs against any manager.
 
 A search that finds every site: `grep -rn "ObjectManager(" .`

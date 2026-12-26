@@ -116,6 +116,7 @@ On TypeScript the advice covers:
 - `retyped-generated-name`: a string literal equal to a name a generated names module
   exports, in a file that does not import it. Import the constant.
 - `enum-literal`: a declared enum member typed as a string. Use the generated enum constant.
+- `table-name`: a declared table name typed inside SQL text. Use the names constant.
 - `ship-without-verify`: a deploy, release or publish script in `package.json` that never runs
   `meta verify`.
 - `gen-before-verify`: a script that runs `meta gen` before `meta verify`, so it can only pass.
@@ -242,8 +243,8 @@ with `@dbColumnType: uuid`: the generated property is a string, the column reall
 so `verify --db` passes while every consumer converts between string and UUID (the
 `metaobjects-authoring` skill covers the smell). Nothing drifted; the model is wrong.
 
-For a rule like that, or for "no physical name as a literal" in the code you wrote (which no
-`verify` check reads), add a project-local grep to CI as a ratchet. Both scripts are in
+For a rule like that, or for "no physical name as a literal" in the code you wrote (where
+`verify` only advises, and only on TypeScript), add a project-local grep to CI as a ratchet. Both scripts are in
 `references/migration.md`, "Ratchet lints for what `verify` cannot see".
 
 ## Reading conformance and test failures

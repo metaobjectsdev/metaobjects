@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -61,7 +62,8 @@ final class SqliteObjectManagerTest {
         previousZone = java.util.TimeZone.getDefault();
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/New_York"));
         ObjectClassRegistry reg = new ObjectClassRegistry();
-        reg.register(() -> Map.of("shop::Product", ValueObject.class));
+        reg.register(() -> Map.of("shop::Product", ValueObject.class,
+            "shop::Payment", ValueObject.class, "shop::CardPayment", ValueObject.class));
         ObjectClassRegistry.setGlobal(reg);
 
         loader = MetaDataLoader.fromUris("sqlite-shop",
@@ -84,6 +86,8 @@ final class SqliteObjectManagerTest {
                   localAt TEXT,
                   externalId TEXT
                 )""");
+            s.execute("CREATE TABLE payments (id INTEGER PRIMARY KEY NOT NULL, method TEXT NOT NULL, "
+                + "state TEXT NOT NULL, last4 TEXT)");
         }
     }
 
@@ -165,6 +169,40 @@ final class SqliteObjectManagerTest {
             assertEquals(2, omdb.getObjects(oc, product, new QueryOptions()).size());
         } finally {
             omdb.releaseConnection(oc);
+        }
+    }
+
+    @Test
+    void aFilteredUpdateOnASubtypeWritesOnlyThatSubtypesRows() throws Exception {
+        ObjectManagerDB omdb = new ObjectManagerDB();
+        omdb.setDatabaseDriver(new SQLiteDriver());
+        omdb.setDataSource(dataSource());
+        omdb.init();
+        try (Connection c = open(); Statement s = c.createStatement()) {
+            s.execute("INSERT INTO payments VALUES (1, 'card', 'open', '1111'), (2, 'card', 'held', '2222'), "
+                + "(3, 'cash', 'held', NULL), (4, 'cash', 'open', NULL)");
+        }
+
+        MetaObject card = loader.getMetaObjectByName("shop::CardPayment");
+        // An OR must not escape the subtype: row 3 is 'held' too, but it is cash.
+        Expression openOrHeld = new Expression("state", "open").or(new Expression("state", "held"));
+        ObjectConnection oc = omdb.getConnection();
+        try {
+            assertEquals(2, omdb.getObjectsCount(oc, card, openOrHeld), "a count is scoped the same way");
+            assertEquals(2, omdb.updateObjects(oc, card, openOrHeld,
+                Map.of("state", "settled", "method", "cash")), "the discriminator is not written");
+            assertThrows(IllegalArgumentException.class,
+                () -> omdb.updateObjects(oc, card, openOrHeld, Map.of("method", "cash")),
+                "the discriminator alone leaves nothing to set");
+            assertEquals(0, omdb.deleteObjects(oc, card, openOrHeld), "a delete is scoped the same way");
+        } finally {
+            omdb.releaseConnection(oc);
+        }
+        try (Connection c = open(); Statement s = c.createStatement();
+             java.sql.ResultSet rs = s.executeQuery(
+                 "SELECT group_concat(method || ':' || state, ' ') FROM (SELECT * FROM payments ORDER BY id)")) {
+            assertTrue(rs.next());
+            assertEquals("card:settled card:settled cash:held cash:open", rs.getString(1));
         }
     }
 

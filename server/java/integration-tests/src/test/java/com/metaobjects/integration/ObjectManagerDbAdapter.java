@@ -71,6 +71,10 @@ final class ObjectManagerDbAdapter {
 
         Expression filter = buildFilter(spec.by(), spec.filter(), omdb.readObjectFor(mc));
 
+        if ("updateMany".equals(spec.op())) {
+            return omdb.updateObjects(conn, mc, filter, spec.data());
+        }
+
         if ("count".equals(spec.op())) {
             return omdb.getObjectsCount(conn, mc, filter);
         }

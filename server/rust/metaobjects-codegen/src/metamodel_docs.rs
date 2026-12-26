@@ -1,8 +1,8 @@
-//! The `metamodel-docs` generator: the reference of the built-in metamodel, every type,
-//! subtype and attribute the build registers, by provider.
+//! The `metamodel-docs` generator: the reference of the metamodel the run loads with, every
+//! type, subtype and attribute it registers, by provider: the built-in ones and the project's.
 //!
-//! It reads no model object. The page data comes from this build's registry manifest and its
-//! embedded provider definitions (`metaobjects::metamodel_docs::build_pages`, the core: it
+//! It reads no model object. The page data comes from the run's registry: its manifest and
+//! its provider definitions (`metaobjects::metamodel_docs::build_pages`, the core: it
 //! decides what there is to write), and the pages are the shared `templates/metamodel/`
 //! Mustache set rendered over it. A project's own `templates/metamodel/<page>.mustache`
 //! (`index.md`, `providers.md`, `type-page.md`) wins over the shipped one. Writes, under
@@ -13,8 +13,7 @@
 //! ```
 
 use metaobjects::manifest::build_manifest;
-use metaobjects::metamodel_docs::{build_pages, parse_definitions};
-use metaobjects::providers::default_registry;
+use metaobjects::metamodel_docs::{build_pages, definitions_for};
 use metaobjects_codegen::generator::{
     EmittedFile, GenContext, GenError, Generator, Options, unknown_options,
 };
@@ -99,12 +98,16 @@ impl Generator for ConfiguredMetamodelDocs {
 
 /// Every page, rendered, under `dir` of the output (`""` for its root).
 pub fn pages_under(dir: &str, ctx: &GenContext<'_>) -> Result<Vec<EmittedFile>, GenError> {
-    let registry =
-        default_registry().map_err(|e| GenError::new(ERR_METAMODEL_DOCS, e.to_string()))?;
+    let mut descriptions = shipped_provider_descriptions();
+    for (id, description) in ctx.registry.providers() {
+        descriptions
+            .entry(id.to_string())
+            .or_insert_with(|| description.to_string());
+    }
     let pages = build_pages(
-        &build_manifest(&registry),
-        &parse_definitions(),
-        &shipped_provider_descriptions(),
+        &build_manifest(ctx.registry),
+        &definitions_for(ctx.registry),
+        &descriptions,
     );
     let templates = Templates {
         project_templates: ctx.collection.config_dir.join(TEMPLATE_DIR),

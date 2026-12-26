@@ -46,6 +46,7 @@ fn a_reference_node_is_loaded_and_not_generated() {
         reference_nodes: &loaded.reference_nodes,
         generated_files: None,
         provided_packages: None,
+        registry: &loaded.registry,
     };
     let files = EntityGenerator.generate(&ctx).expect("generates");
     let all: String = files.iter().map(|f| f.content.as_str()).collect();
@@ -99,6 +100,7 @@ fn the_agent_schema_page_leaves_a_reference_node_out() {
         reference_nodes: &loaded.reference_nodes,
         generated_files: None,
         provided_packages: None,
+        registry: &loaded.registry,
     };
     let files = AgentDocsGenerator.generate(&ctx).expect("generates");
     let schema = files

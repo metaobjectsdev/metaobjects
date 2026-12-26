@@ -1,6 +1,7 @@
 package com.metaobjects.validation;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * The reference facet ({@code spec/metamodel-definitions.md}, "The reference facet"): what a
@@ -41,6 +42,33 @@ public record ReferenceFacet(List<String> targetTypes, List<String> targetSubTyp
     public ReferenceFacet {
         targetTypes = List.copyOf(targetTypes);
         targetSubTypes = targetSubTypes == null ? null : List.copyOf(targetSubTypes);
+        requireNames(targetTypes, "targetTypes must name one or more distinct types, never \"*\"");
+        if (targetSubTypes != null) {
+            requireNames(targetSubTypes, "targetSubTypes must list one or more distinct subtypes, never \"*\"");
+        }
+        if (fieldPath && sameSystem) {
+            throw new IllegalArgumentException("fieldPath and sameSystem cannot both be true");
+        }
+        if (within != null && (within.isEmpty() || fieldPath || sameSystem)) {
+            throw new IllegalArgumentException(
+                "within must name another attribute, and cannot be used with fieldPath or sameSystem");
+        }
+        if (sameSystem != (wrongSystemCode != null)) {
+            throw new IllegalArgumentException("wrongSystemCode is present exactly when sameSystem is true");
+        }
+    }
+
+    /** A facet on {@code targetTypes} with the shared codes, {@link #UNRESOLVED_CODE} and
+     *  {@link #WRONG_KIND_CODE}. */
+    public static ReferenceFacet to(String... targetTypes) {
+        return new ReferenceFacet(List.of(targetTypes), null, false, false, null, null);
+    }
+
+    private static void requireNames(List<String> names, String rule) {
+        if (names.isEmpty() || Set.copyOf(names).size() != names.size()
+                || names.contains("") || names.contains("*")) {
+            throw new IllegalArgumentException(rule);
+        }
     }
 
     /** A facet on {@code targetType} that raises {@code errorCode} — the shape the core object references use. */

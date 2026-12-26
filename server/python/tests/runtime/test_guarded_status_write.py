@@ -14,36 +14,32 @@ import metaobjects.core_types  # noqa: F401  — side-effect: registers attr cla
 from metaobjects import InMemoryStringSource, MetaDataFormat, MetaDataLoader
 from metaobjects.codegen.config import GenConfig
 from metaobjects.codegen.generators.entity_model import entity_model
-from metaobjects.codegen.generators.names_generator import names_generator
 from metaobjects.codegen.runner import run_gen
-from metaobjects.runtime import SqliteDriver
+from metaobjects.runtime import ObjectManagerDb, SqliteDriver
 
 _META = {
     "metadata.root": {
         "package": "acme",
         "children": [
-            {"field.enum": {"name": "OrderStatus", "abstract": True, "@values": ["pending", "paid"]}},
             {"object.entity": {"name": "Order", "children": [
                 {"source.rdb": {"@table": "orders"}},
                 {"field.long": {"name": "id"}},
-                {"field.enum": {"name": "status", "extends": "OrderStatus", "@required": True}},
+                {"field.enum": {"name": "status", "@values": ["pending", "paid"], "@required": True}},
                 {"identity.primary": {"name": "pk", "@fields": "id"}},
             ]}},
         ],
     }
 }
 
-# The skill's example, with SQLite's `?` for Postgres' `%s`.
 _EXAMPLE = '''
-from {enums} import OrderStatus
-from {names} import ORDER_ID_COLUMN, ORDER_SOURCE_PRIMARY_TABLE, ORDER_STATUS_COLUMN
+from {order} import OrderStatusEnum
 
 
-def mark_paid(driver, order_id: int) -> bool:
-    moved = driver.execute_rowcount(
-        f"UPDATE {{ORDER_SOURCE_PRIMARY_TABLE}} SET {{ORDER_STATUS_COLUMN}} = ? "
-        f"WHERE {{ORDER_ID_COLUMN}} = ? AND {{ORDER_STATUS_COLUMN}} = ?",
-        (OrderStatus.PAID.value, order_id, OrderStatus.PENDING.value),
+def mark_paid(om, order_id: int) -> bool:
+    moved = om.update_many(
+        "Order",
+        {{"id": order_id, "status": OrderStatusEnum.PENDING.value}},
+        {{"status": OrderStatusEnum.PAID.value}},
     )
     return moved > 0
 '''
@@ -57,14 +53,14 @@ def test_the_taught_guarded_write_moves_a_row_once(
     )
     assert [str(e) for e in result.errors] == []
     out = tmp_path / "guarded_write_gen"
-    run_gen(GenConfig(out_dir=str(out)), result.root, generators=[entity_model(), names_generator()])
+    run_gen(GenConfig(out_dir=str(out)), result.root, generators=[entity_model()])
 
     def module(name: str) -> str:
         path = next(out.rglob(name))
         return ".".join(path.relative_to(tmp_path).with_suffix("").parts)
 
     (tmp_path / "guarded_write_payments.py").write_text(
-        _EXAMPLE.format(enums=module("enums.py"), names=module("order_names.py"))
+        _EXAMPLE.format(order=module("Order.py"))
     )
     before = set(sys.modules)
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -73,9 +69,9 @@ def test_the_taught_guarded_write_moves_a_row_once(
         db = sqlite3.connect(":memory:")
         db.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT)")
         db.execute("INSERT INTO orders VALUES (1, 'pending')")
-        driver = SqliteDriver(db)  # type: ignore[arg-type]
-        assert mark_paid(driver, 1) is True
-        assert mark_paid(driver, 1) is False
+        om = ObjectManagerDb(result.root, SqliteDriver(db))  # type: ignore[arg-type]
+        assert mark_paid(om, 1) is True
+        assert mark_paid(om, 1) is False
         assert db.execute("SELECT status FROM orders").fetchall() == [("paid",)]
     finally:
         for name in set(sys.modules) - before:

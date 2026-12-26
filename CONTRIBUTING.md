@@ -138,6 +138,8 @@ scripts/ci-local.sh --quick    # hygiene.yml in full + the TypeScript half of
                                # conformance.yml; skips the C#/Java/Kotlin/Python
                                # ports, the java reactor and the docker suite
 scripts/ci-local.sh --affected # only the lanes this change needs (see below)
+scripts/ci-local.sh --only java-slow --java-shard reactor   # one of the parts the pull request
+                               # checks run side by side (scripts/lib/java-shards.sh)
 MO_CI_LIST_ONLY=1 scripts/ci-local.sh --quick   # print the steps, run nothing
 ```
 
