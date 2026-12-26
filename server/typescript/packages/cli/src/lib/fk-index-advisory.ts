@@ -344,10 +344,6 @@ export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): I
   return { unindexedFks, unindexedQueryFields, unindexedSymmetricM2m };
 }
 
-export function scanForUnindexedForeignKeys(root: MetaData, opts: UnindexedFkOptions): UnindexedFkFinding[] {
-  return scanIndexAdvisories(root, opts).unindexedFks;
-}
-
 /**
  * Every unindexed foreign key as ONE finding. The keys share a cause and a fix, so a model
  * with 25 of them read as 25 separate problems and buried everything else `meta verify`
