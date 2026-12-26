@@ -689,6 +689,7 @@ export {
   presentNamePath,
   presentFullName,
   nameKeys,
+  formerNameHints,
 } from "./core/renames/renamed-from.js";
 export type { OldName, RenamedFromEntry } from "./core/renames/renamed-from.js";
 

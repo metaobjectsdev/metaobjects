@@ -304,3 +304,96 @@ function allNamePaths(node: MetaData): string[] {
   if (isTopLevel(node)) return [node.resolutionKey(), ...own].map((n) => formatOldName([n]));
   return allNamePaths(node.parent!).flatMap((p) => [node.name, ...own].map((n) => `${p}.${formatOldName([n])}`));
 }
+
+// ---------------------------------------------------------------------------
+// What an old name is called now, for any error that quotes one.
+// ---------------------------------------------------------------------------
+
+/** One quoted reference in a message: `"Customer"`, `'acme::crm::Customer.email'`, `"..::x::Y"`. */
+const QUOTED_REFERENCE = /(['"])((?:\.\.::|::)*)([A-Za-z0-9_$-]+(?:(?:::|\.)[A-Za-z0-9_$-]+)*)\1/g;
+
+/** The names in use and the old ones, each old one with what it is called now. */
+interface FormerNames {
+  /** Old full name, or old name without its package, to the present full name. */
+  readonly paths: Map<string, string>;
+  /** A member's old name alone, with the owner's present short name. */
+  readonly members: { readonly owner: string; readonly oldName: string; readonly now: string }[];
+  readonly inUse: Set<string>;
+}
+
+function withoutPackage(fullName: string): string {
+  const [head, ...rest] = fullName.split(".");
+  const at = head!.lastIndexOf(PACKAGE_SEPARATOR);
+  return [at === -1 ? head! : head!.slice(at + PACKAGE_SEPARATOR.length), ...rest].join(".");
+}
+
+function formerNames(root: MetaData): FormerNames {
+  const paths = new Map<string, string>();
+  const members: FormerNames["members"] = [];
+  const inUse = new Set<string>();
+
+  // `names` holds every full name the node has or had, the present one first.
+  const visit = (node: MetaData, names: readonly string[]): void => {
+    const now = names[0]!;
+    inUse.add(now).add(withoutPackage(now));
+    for (const old of names.slice(1)) {
+      for (const key of [old, withoutPackage(old)]) if (!paths.has(key)) paths.set(key, now);
+    }
+    // Resolving: a reference may name an inherited member under any object that has it.
+    const children = node.children().filter((c) => c.name !== "");
+    const present = new Set(children.map((c) => c.name));
+    for (const child of children) {
+      const own = oldNamesOf(child, RENAMED_FROM_KEY_NAME).map((n) => n[n.length - 1]!);
+      for (const oldName of own) {
+        if (!present.has(oldName)) members.push({ owner: node.name, oldName, now: `${now}.${child.name}` });
+      }
+      visit(child, names.flatMap((p) => [child.name, ...own].map((n) => `${p}.${n}`)));
+    }
+  };
+  for (const node of root.children()) {
+    if (node.name === "") continue;
+    const old = oldNamesOf(node, RENAMED_FROM_KEY_NAME).map((n) => n[0]!);
+    visit(node, [node.resolutionKey(), ...old]);
+  }
+  return { paths, members, inUse };
+}
+
+/** The renamed item a quoted reference names: itself, or the nearest owner on its path. */
+function renamedTo(reference: string, former: FormerNames): { old: string; now: string } | undefined {
+  for (let path = reference; ; path = path.slice(0, path.lastIndexOf("."))) {
+    // A name that exists is not an old one, whatever an item elsewhere was called.
+    if (former.inUse.has(path)) return undefined;
+    const now = former.paths.get(path);
+    if (now !== undefined) return { old: path, now };
+    if (!path.includes(".")) return undefined;
+  }
+}
+
+/**
+ * A function giving the sentence to put after a message that quotes a former name, or "" when it
+ * quotes none. One rule for every check that reports a name it cannot find, so no check has to
+ * know about renames. A member's old name written alone counts only when the message also names
+ * its owner. A message about `@renamedFrom` itself gets nothing.
+ */
+export function formerNameHints(root: MetaData): (message: string) => string {
+  const former = formerNames(root);
+  if (former.paths.size === 0) return () => "";
+  return (message) => {
+    if (message.includes(`@${ATTR_RENAMED_FROM}`)) return "";
+    const words = new Set(message.split(/[^A-Za-z0-9_$-]+/));
+    const found = new Map<string, string>();
+    for (const [, , climb, name] of message.matchAll(QUOTED_REFERENCE)) {
+      // A relative reference has no full name of its own: look it up without its package.
+      const reference = climb === "" ? name! : withoutPackage(name!);
+      const hit = renamedTo(reference, former);
+      if (hit !== undefined) found.set(hit.old, hit.now);
+      else if (!reference.includes(".") && !reference.includes(PACKAGE_SEPARATOR)) {
+        const member = former.members.find((m) => m.oldName === reference && words.has(m.owner));
+        if (member !== undefined) found.set(reference, member.now);
+      }
+    }
+    if (found.size === 0) return "";
+    const end = /[.!?]$/.test(message) ? "" : ".";
+    return end + [...found].map(([old, now]) => ` '${old}' is an old name: it was renamed to '${now}'.`).join("");
+  };
+}

@@ -1,4 +1,5 @@
 import { resolve as resolvePath } from "node:path";
+import { checkRenames } from "../lib/renames-check.js";
 import { ENUM_LENGTH_HINT, isEnumLengthRefusal } from "../lib/enum-length-refusal.js";
 import { mkdir, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -496,6 +497,13 @@ function refuseDeclaredRenameError(
   return rc;
 }
 
+/** Print what a rename in the model leaves for a person to do (`checkRenames`), one warning each. */
+function warnRenames(root: MetaRoot, collection: Collection): string[] {
+  const messages = checkRenames(root, collection.rulesSettings).map((d) => d.message);
+  for (const m of messages) log.warn(`migrate: ${m}`);
+  return messages;
+}
+
 /** Print the diff's advice that is not drift (`schemaAdvisoryLines`), one warning each. */
 function warnAdvisories(advisories: DiffResult["advisories"] | undefined): string[] {
   const lines = schemaAdvisoryLines(advisories);
@@ -967,6 +975,7 @@ export async function migrateCommand(
   // rc.21 part B (I2): an extender whose view now returns every row of a TPH base.
   warnWidenedExtenders(metadata, (line) => log.warn(line));
   warnReferentialActionConflicts(metadata, collection, schema);
+  const renameWarnings = warnRenames(metadata, collection);
 
   let kysely;
   try {
@@ -989,7 +998,7 @@ export async function migrateCommand(
   let appliedNames: string[] = [];
   let applyFailed = false;
   let blocked: BlockedEntry[] = [];
-  let hazardWarnings: string[] = [];
+  let warnings: string[] = renameWarnings;
   let changeCounts: Record<string, number> = {};
 
   try {
@@ -1096,7 +1105,7 @@ export async function migrateCommand(
     }
 
     changeCounts = summarizeChanges(diffResult.changes);
-    hazardWarnings = [...warnDataHazards(diffResult.hazards), ...warnAdvisories(diffResult.advisories)];
+    warnings = [...renameWarnings, ...warnDataHazards(diffResult.hazards), ...warnAdvisories(diffResult.advisories)];
 
     // #313 — refuse to AUTHOR a drop for an object the committed snapshot never
     // contained. This path diffs metadata against introspection and never reads the
@@ -1317,7 +1326,7 @@ export async function migrateCommand(
     format: config.format,
     applied: appliedNames,
     applyFailed,
-    warnings: hazardWarnings,
+    warnings,
     notes,
     ...(dryRunSql !== undefined ? { sql: dryRunSql } : {}),
   };
@@ -2119,6 +2128,7 @@ export async function runOfflineGenerate(
   const schema = resolveSchemaBuild(collection, offlineGenConfig, fmt);
   if (typeof schema === "number") return schema;
   warnReferentialActionConflicts(metadata, collection, schema);
+  const renameWarnings = warnRenames(metadata, collection);
   warnDecimalPrecision(metadata, collection, config.dialect);
 
   const offlineDialect = config.dialect;
@@ -2217,14 +2227,14 @@ export async function runOfflineGenerate(
   if (refused.length > 0) {
     const blocked = blockedEntriesFor(refused, diffResult.changes, buildOffline(), renameEditor(metadata, collection));
     logBlocked(blocked);
-    if (fmt !== "text") emitStructured(migrateResultToData(offlineResult({ blocked })), fmt);
+    if (fmt !== "text") emitStructured(migrateResultToData(offlineResult({ blocked, warnings: renameWarnings })), fmt);
     return 1;
   }
   if (diffResult.changes.length === 0) {
-    finishMigrate(fmt, [`migrate: no changes`, ...narratedNotes(offlineNotes)], migrateResultToData(offlineResult({})));
+    finishMigrate(fmt, [`migrate: no changes`, ...narratedNotes(offlineNotes)], migrateResultToData(offlineResult({ warnings: renameWarnings })));
     return 0;
   }
-  const offlineWarnings = [...warnDataHazards(diffResult.hazards), ...warnAdvisories(diffResult.advisories)];
+  const offlineWarnings = [...renameWarnings, ...warnDataHazards(diffResult.hazards), ...warnAdvisories(diffResult.advisories)];
 
   const emitResult = emit(diffResult.changes, {
     dialect: config.dialect,
@@ -2431,6 +2441,7 @@ async function runD1Migrate(
   const schema = resolveSchemaBuild(collection, d1GenConfig, fmt);
   if (typeof schema === "number") return schema;
   warnReferentialActionConflicts(metadata, collection, schema);
+  warnRenames(metadata, collection);
   warnDecimalPrecision(metadata, collection, "d1");
 
   // 4. Build expected schema + introspect actual.

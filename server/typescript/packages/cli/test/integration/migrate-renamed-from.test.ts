@@ -80,13 +80,15 @@ const DIALECTS = [
   ...(PG_URL ? [{ dialect: "postgres", url: () => PG_URL }] : []),
 ] as const;
 
-async function captured(args: string[]): Promise<{ exit: number; out: string }> {
+async function captured(args: string[]): Promise<{ exit: number; out: string; stdout: string }> {
   const lines: string[] = [];
+  const stdout: string[] = [];
   const keep = (...a: unknown[]) => { lines.push(a.map(String).join(" ")); };
-  const spies = [spyOn(console, "log").mockImplementation(keep), spyOn(console, "error").mockImplementation(keep),
+  const keepStdout = (...a: unknown[]) => { stdout.push(a.map(String).join(" ")); keep(...a); };
+  const spies = [spyOn(console, "log").mockImplementation(keepStdout), spyOn(console, "error").mockImplementation(keep),
     spyOn(console, "warn").mockImplementation(keep)];
   try {
-    return { exit: await run(args), out: lines.join("\n") };
+    return { exit: await run(args), out: lines.join("\n"), stdout: stdout.join("\n") };
   } finally {
     for (const s of spies) s.mockRestore();
   }
@@ -234,6 +236,24 @@ If the column and its data should be deleted:
         expect(base.exit, base.out).toBe(0);
         p.write({ ...BEFORE, field: "contactEmail" });
         expect(printed((await p.offline()).out)).toEqual(['    "@renamedFrom": { "name": "acme::crm::Customer.email" }']);
+      });
+
+      test("a renamed name no tool here changes is said by migrate and by verify, and fails neither", async () => {
+        const p = await project(BEFORE);
+        p.write({ ...BEFORE, objectLine: '    "@collectionName": "clientList",\n    "@renamedFrom": { "collectionName": "customerList" }'
+          .replace(format === "yaml" ? /,\n/ : /$^/, "\n    ") });
+        const says = 'acme::crm::Customer @collectionName was renamed from "customerList" to "clientList". '
+          + "MetaObjects has no tool that renames an object.entity @collectionName. Nothing was changed.";
+        const migrated = await captured(["migrate", "--cwd", p.root, "--dialect", dialect]);
+        expect(migrated.exit, migrated.out).toBe(0);
+        expect(migrated.out).toContain(says);
+        const verified = await captured(["verify", "--cwd", p.root]);
+        expect(verified.out).toContain(`WARN_RENAMED_FROM_NOT_APPLIED [acme::crm::Customer]: ${says}`);
+        expect(verified.exit, verified.out).toBe(0);
+        const structured = await captured(["verify", "--cwd", p.root, "--format", "json"]);
+expect(JSON.parse(structured.stdout).renames.rows).toEqual([
+          { code: "WARN_RENAMED_FROM_NOT_APPLIED", path: "acme::crm::Customer", severity: "warn", source: "lint", message: says },
+        ]);
       });
 
       test("meta schema --as json lists the former database names", async () => {

@@ -46,7 +46,7 @@ import { validateSubtypeRules } from "../subtype-rules.js";
 import { validateMaxOccurs } from "../validate-max-occurs.js";
 import { validateIdentityPassthrough } from "../core/identity/validate-identity-passthrough.js";
 import { validateAttrSchema } from "../attr-schema-validate.js";
-import { validateRenamedFrom } from "../core/renames/renamed-from.js";
+import { formerNameHints, validateRenamedFrom } from "../core/renames/renamed-from.js";
 import type { MetaDataFormat, MetaDataSource } from "./meta-data-source.js";
 import { InMemoryStringSource } from "./meta-data-source.js";
 import type { ParseOptions, ParseResult, PendingOverlay } from "../parser-core.js";
@@ -821,6 +821,12 @@ export class MetaDataLoader {
       // ADR-0059 R5 — after the last validation pass, before freeze: resolve every
       // reference once, record its target and rewrite it to its canonical spelling.
       resolveReferences(root, this._registry);
+
+      // ADR-0076 — an error that quotes a former name says what the item is called now.
+      if (errors.length > 0) {
+        const hint = formerNameHints(root);
+        for (const e of errors) e.message += hint(e.message);
+      }
     }
 
     // If nothing parsed successfully, synthesize an empty root so callers
