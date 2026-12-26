@@ -202,11 +202,16 @@ export function normalizeCheckExpr(expr: string, textColumns: ReadonlySet<string
   // case, a regex's character class, a `(` in a pattern) must stay distinct. Reading them
   // as equal is this file's failure in the worse direction: a real change reported clean.
   const stripped = mapOutsideLiterals(foldNotDistinctFrom(unwrapBacktickIdentifiers(expr)), (part, index) =>
-    // Drop `::text` / `::"MyType"` type casts PG adds to literals. Only a cast that
-    // immediately follows a CLOSING single quote (`'open'::text`) is one, which is exactly
-    // the head of an outside part that follows a literal — so a `::` INSIDE a regex pattern
-    // literal (`slug ~ 'a::foo'`) is never seen here.
-    (index > 0 ? part.replace(/^::\s*"?\w+"?/, "") : part)
+    // Drop `::text` / `::character varying` / `::"MyType"` type casts PG adds to literals.
+    // Only a cast that immediately follows a CLOSING single quote (`'open'::text`) is one,
+    // which is exactly the head of an outside part that follows a literal — so a `::` INSIDE
+    // a regex pattern literal (`slug ~ 'a::foo'`) is never seen here.
+    (index > 0
+      ? part.replace(
+          /^::\s*(?:character\s+varying|double\s+precision|timestamp\s+(?:with|without)\s+time\s+zone|time\s+(?:with|without)\s+time\s+zone|bit\s+varying|"?\w+"?)/i,
+          "",
+        )
+      : part)
       .toLowerCase()
       // Unwrap double-quoted IDENTIFIERS only (`"enumval"` → `enumval`). We emit a
       // quoted column (`"enumVal" IN (...)`) so a mixed-case column is valid SQL;
@@ -218,6 +223,9 @@ export function normalizeCheckExpr(expr: string, textColumns: ReadonlySet<string
         const column = parenthesised ?? bare!;
         return textColumns.has(column) ? column : whole;
       })
+      // Drop array-level text casts PG appends to IN-lists over varchar columns:
+      // `((ARRAY['A'::character varying, 'B'::character varying])::text[])`.
+      .replace(/\]\s*\)*\s*::\s*(?:text|character\s+varying|varchar)\[\]/g, "]")
       .replace(/[()[\]]/g, " ")     // drop parens AND square brackets (ARRAY[…])
       .replace(/\s+/g, " ")
       // PG stores `col IN (…)` as `col = ANY (ARRAY[…])`; after the bracket strip above

@@ -11,12 +11,12 @@
 import { test, expect, describe } from "bun:test";
 import { diff } from "../../src/diff/index.js";
 import { emit } from "../../src/emit/index.js";
-import type { SchemaSnapshot, TableDescriptor, ColumnDescriptor, CheckDescriptor } from "../../src/types.js";
+import type { SchemaSnapshot, TableDescriptor, ColumnDescriptor, CheckDescriptor, IndexDescriptor } from "../../src/types.js";
 
 const id: ColumnDescriptor = { name: "id", sqlType: { kind: "integer", bits: 64 }, nullable: false };
 
-function table(cols: ColumnDescriptor[], checks: CheckDescriptor[] = []): TableDescriptor {
-  return { name: "shipment", columns: [id, ...cols], indexes: [], foreignKeys: [], primaryKey: ["id"], checks };
+function table(cols: ColumnDescriptor[], checks: CheckDescriptor[] = [], indexes: IndexDescriptor[] = []): TableDescriptor {
+  return { name: "shipment", columns: [id, ...cols], indexes, foreignKeys: [], primaryKey: ["id"], checks };
 }
 const snap = (t: TableDescriptor): SchemaSnapshot => ({ tables: [t], views: [] });
 const text = (name: string, extra: Partial<ColumnDescriptor> = {}): ColumnDescriptor =>
@@ -56,6 +56,25 @@ describe("diff reports data hazards", () => {
     });
     expect(r.hazards).toEqual([{ kind: "set-not-null", table: "shipment", column: "mode" }]);
   });
+
+  test("a unique index added to an existing table (but not a brand-new table or non-unique index)", async () => {
+    const uniq: IndexDescriptor = { name: "shipment_mode_uq", columns: ["mode"], unique: true, where: `"kind" = 'air'` };
+    const plain: IndexDescriptor = { name: "shipment_mode_idx", columns: ["mode"], unique: false };
+    const rExisting = await diff({
+      expected: snap(table([text("mode")], [], [uniq, plain])),
+      actual: snap(table([text("mode")])),
+      dialect: "postgres",
+    });
+    expect(rExisting.hazards).toEqual([
+      { kind: "add-unique-index", table: "shipment", index: "shipment_mode_uq", columns: ["mode"], where: `"kind" = 'air'` },
+    ]);
+    const rNew = await diff({
+      expected: snap(table([text("mode")], [], [uniq])),
+      actual: { tables: [], views: [] },
+      dialect: "postgres",
+    });
+    expect(rNew.hazards).toEqual([]);
+  });
 });
 
 describe("postgres emit says how to prepare the data", () => {
@@ -82,5 +101,21 @@ describe("postgres emit says how to prepare the data", () => {
   test("a nullable added column carries no comment", async () => {
     const r = await diff({ expected: snap(table([text("mode")])), actual: snap(table([])) });
     expect(emit(r.changes, { dialect: "postgres" }).up).not.toContain("WARNING");
+  });
+
+  test("a unique index added to an existing table carries a WARNING comment with the duplicate-finding SELECT", async () => {
+    const uniq: IndexDescriptor = { name: "shipment_mode_uq", columns: ["mode"], unique: true, where: `"kind" = 'air'` };
+    const r = await diff({
+      expected: snap(table([text("mode")], [], [uniq])),
+      actual: snap(table([text("mode")])),
+      dialect: "postgres",
+    });
+    const { up } = emit(r.changes, { dialect: "postgres" });
+    expect(up).toContain(
+      `-- WARNING: fails if existing rows of "shipment" where ("kind" = 'air') have duplicate keys for "shipment_mode_uq". Find them first:`,
+    );
+    expect(up).toContain(
+      `-- SELECT * FROM (SELECT *, COUNT(*) OVER (PARTITION BY "mode") AS _dup_count FROM "shipment" WHERE ("kind" = 'air') AND ("mode") IS NOT NULL) AS _dups WHERE _dup_count > 1;`,
+    );
   });
 });
