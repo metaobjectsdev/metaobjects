@@ -59,13 +59,18 @@ const DISCRIMINATOR: Record<string, ExpectedAttr> = {
 };
 
 // object.value carries @normalize (the object-level default normalization mode,
-// contributed by metaobjects-prompt).
-const NORMALIZE: Record<string, ExpectedAttr> = {
+// contributed by metaobjects-prompt) and @provided (ADR-0026: externally supplied
+// value object type, default false).
+const VALUE_ATTRS: Record<string, ExpectedAttr> = {
   normalize: {
     valueType: "string",
     required: false,
     default: "strip",
     allowedValues: ["none", "collapse", "strip"],
+  },
+  provided: {
+    valueType: "boolean",
+    required: false,
   },
 };
 
@@ -105,7 +110,7 @@ const JVM_BINDING: Record<string, ExpectedAttr> = {
 
 function expectedAttrsFor(subType: string): Record<string, ExpectedAttr> {
   if (subType === OBJECT_SUBTYPE_ENTITY) return { ...DISCRIMINATOR, ...DB_SET_NAME, ...JVM_BINDING };
-  if (subType === OBJECT_SUBTYPE_VALUE) return { ...NORMALIZE, ...JVM_BINDING };
+  if (subType === OBJECT_SUBTYPE_VALUE) return { ...VALUE_ATTRS, ...JVM_BINDING };
   if (subType === OBJECT_SUBTYPE_PROJECTION) return { ...PROJECTION_FILTER, ...DB_SET_NAME, ...JVM_BINDING };
   if (subType === OBJECT_SUBTYPE_REPORT) return { ...REPORT_ATTRS, ...DB_SET_NAME, ...JVM_BINDING };
   // base carries only the JVM bindings (discriminator moved to entity only).
@@ -235,6 +240,45 @@ describe("object provider — strict per-subtype completeness (FR-033 S1-object)
               name: "Money",
               "@discriminator": "kind",
               children: [{ "field.int": { name: "amount" } }],
+            },
+          },
+        ],
+      },
+    });
+    expect(errors.some((e) => (e as { code?: string }).code === "ERR_UNKNOWN_ATTR")).toBe(true);
+  });
+
+  test("@provided on object.entity → ERR_UNKNOWN_ATTR (value-only attr)", async () => {
+    const { errors } = await load({
+      "metadata.root": {
+        package: "test::strict",
+        children: [
+          {
+            "object.entity": {
+              name: "Order",
+              "@provided": true,
+              children: [
+                { "field.long": { name: "id" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(errors.some((e) => (e as { code?: string }).code === "ERR_UNKNOWN_ATTR")).toBe(true);
+  });
+
+  test("@provided on object.projection → ERR_UNKNOWN_ATTR (value-only attr)", async () => {
+    const { errors } = await load({
+      "metadata.root": {
+        package: "test::strict",
+        children: [
+          {
+            "object.projection": {
+              name: "OrderView",
+              "@provided": true,
+              children: [{ "field.long": { name: "id" } }],
             },
           },
         ],

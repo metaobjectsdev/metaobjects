@@ -26,7 +26,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 677 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (677 / 677, empty ledger) |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 681 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (681 / 681, empty ledger) |
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 22 | 22 / 22 | 22 / 22 | inherits via Java | 21 / 22 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 22 / 22 | 22 / 22 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
@@ -42,7 +42,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/validation-conformance/`](../fixtures/validation-conformance/) | 42 cases + 43 cross-field cases (`cross-field-cases.json`, generated record model only) | ✓ (generated Zod + run-time `runValidators`) | ✓ | ✓ | ✓ | ✓ (generated Pydantic + run-time `run_validators`) | ✓ (the generated `validate()`) |
 | [`fixtures/registry-conformance/`](../fixtures/registry-conformance/) | 1 canonical manifest | ✓ (reference emitter) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`fixtures/object-model-conformance/`](../fixtures/object-model-conformance/) | 1 shared metadata fixture (per-port scenarios) | ✓ | ✓ | ✓ | ✓ | ✓ | — |
-| [`fixtures/codegen-conformance/`](../fixtures/codegen-conformance/) | 7 shared inputs; `shared-provided-enum` carries the enum-type decision table and `cross-package-binding` the reference-binding decision table (ADR-0059) every port answers; `xpkg-value-object-refs` (ruling R52) is run by every port but Rust (C# and TypeScript compile the routes, Java and Kotlin compile everything but the Spring controller and assert its type references, Python imports the package and runs ruff) | ✓ | ✓ | ✓ | ✓ | ✓ | — |
+| [`fixtures/codegen-conformance/`](../fixtures/codegen-conformance/) | 9 shared inputs; `provided-value-object-rules` carries the values a `@provided` value object must be refused for (`cases.json`); `shared-provided-enum` carries the enum-type decision table and `cross-package-binding` the reference-binding decision table (ADR-0059) every port answers; `xpkg-value-object-refs` (ruling R52) is run by every port but Rust (C# and TypeScript compile the routes, Java and Kotlin compile everything but the Spring controller and assert its type references, Python imports the package and runs ruff) | ✓ | ✓ | ✓ | ✓ | ✓ | — |
 | [`fixtures/template-codegen-conformance/`](../fixtures/template-codegen-conformance/) | 3 + the `docs-view/` case (16 files: the docs-view scopes, `{path}`, `subDir`, assets and the link check) | ✓ (both) | ✓ (root case; `docs-view/` planned) | ✓ (root case; `docs-view/` planned) | ✓ (root case; `docs-view/` planned) | ✓ (root case; `docs-view/` planned) | — |
 | [`fixtures/template-output-render-conformance/`](../fixtures/template-output-render-conformance/) | 5 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (generated `render-helper` crates) |
 | [`fixtures/generator-registry-conformance/`](../fixtures/generator-registry-conformance/) | 1 canonical manifest | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -460,7 +460,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (677)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (681)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -1091,7 +1091,7 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 677 + yaml 22 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 681 + yaml 22 + verify 45
 + render 26 + persistence 72 + api-contract 278 + source-resolution 30 + scope 10 +
 dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `shared-table-conformance`, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining

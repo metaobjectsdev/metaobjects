@@ -36,8 +36,9 @@ import { responseShape } from "./find-inbound.js";
 import { templateSymbolBase } from "../naming.js";
 import { fields, isArray } from "./fr010-field-mapping.js";
 import { mirrorName } from "./extract-delegate-emitter.js";
-import { enumUnionAliasName } from "./inferred-types.js";
+import { enumUnionAliasName, enumUnionString } from "./inferred-types.js";
 import { enumValues } from "../enum-meta.js";
+import { isProvidedValueObject } from "../enum-import.js";
 import type { RenderContext } from "../render-context.js";
 import { emittedVoName, valueObjectImport } from "./value-object-import.js";
 import type { CodeWriter } from "../writer/code-writer.js";
@@ -99,7 +100,7 @@ function mapperName(vo: MetaData, ctx?: RenderContext): string {
  * `f?: T` (= `T | undefined`, never `T | null`), so an absent optional maps to `undefined`.
  * Nested single/array objects recurse into their toStrict<Type> mapper, guarding when optional.
  */
-function strictArg(field: MetaData, root: MetaData, ownerName: string, ctx?: RenderContext): string {
+function strictArg(field: MetaData, root: MetaData, ownerName: string, ctx?: RenderContext, ownerProvided = false): string {
   const name = field.name;
   const required = isFieldRequired(field);
 
@@ -132,7 +133,11 @@ function strictArg(field: MetaData, root: MetaData, ownerName: string, ctx?: Ren
   // `tsc --strict` TS2322 error. So the null-filtered result is CAST to `<Alias>[]`. The cast is
   // sound: the engine validated each present element is a member of the closed set (else the field
   // is lost/MALFORMED and extract throws), so the runtime string IS a valid union member.
-  const alias = enumAlias(field, ownerName);
+  const alias = ownerProvided
+    ? (field.subType === FIELD_SUBTYPE_ENUM && enumValues(field as MetaField) !== undefined
+        ? `(${enumUnionString(enumValues(field as MetaField)!)})`
+        : undefined)
+    : enumAlias(field, ownerName);
   if (isArray(field)) {
     if (required) {
       const filtered = `(m.${name} ?? []).filter((x): x is NonNullable<typeof x> => x != null)`;
@@ -176,10 +181,11 @@ function writeMapper(w: CodeWriter, vo: MetaData, root: MetaData, seen: Set<stri
   const fn = mapperName(vo, ctx);
   const strict = emittedVoName(ctx, vo);
   const mir = mirrorName(vo, ctx);
+  const provided = isProvidedValueObject(vo);
   w.blank().line(`/** Map the all-nullable \`${mir}\` mirror onto the strict \`${strict}\` payload. Generated. */`);
   w.block(`function ${fn}(m: ${mir}): ${strict} {`, () => {
     w.block("return {", () => {
-      for (const f of fields(vo)) w.line(`${f.name}: ${strictArg(f, root, strict, ctx)},`);
+      for (const f of fields(vo)) w.line(`${f.name}: ${strictArg(f, root, strict, ctx, provided)},`);
     }, "};");
   });
 
@@ -219,9 +225,11 @@ function usePayloadTypes(
     // another object shares the short name (`Note as AcmeAlphaNote`).
     const { name: localName, exported, specifier } = valueObjectImport(ctx, cur, outPath);
     w.useType(exported, specifier, localName);
-    for (const f of fields(cur)) {
-      const alias = enumAlias(f, localName);
-      if (alias !== undefined) w.useType(enumAlias(f, exported)!, specifier, alias);
+    if (!isProvidedValueObject(cur)) {
+      for (const f of fields(cur)) {
+        const alias = enumAlias(f, localName);
+        if (alias !== undefined) w.useType(enumAlias(f, exported)!, specifier, alias);
+      }
     }
     // Recurse into nested object refs (their interfaces live in their own modules).
     for (const f of fields(cur)) {

@@ -16,6 +16,7 @@ failing, silently dropping the section. Gated cross-port by the
 
 from __future__ import annotations
 
+import dataclasses
 import numbers
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -113,6 +114,8 @@ def with_derived_accessors(payload: Any, depth: int = 0) -> Any:
     dump = getattr(payload, "model_dump", None)
     if callable(dump) and not isinstance(payload, type):
         payload = dump(mode="json")
+    elif dataclasses.is_dataclass(payload) and not isinstance(payload, type):
+        payload = {f.name: getattr(payload, f.name) for f in dataclasses.fields(payload)}
     if isinstance(payload, Mapping):
         out: dict[str, Any] = {
             k: with_derived_accessors(v, depth + 1) for k, v in payload.items()

@@ -1,0 +1,78 @@
+{
+  "metadata.root": {
+    "package": "acme::shop",
+    "children": [
+      {
+        "object.value": {
+          "name": "LineItem",
+          "children": [
+            { "field.string": { "name": "sku", "@required": true, "@maxLength": 40 } },
+            { "field.object": { "name": "price", "@objectRef": "acme::common::Money", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "DiscountedMoney",
+          "extends": "acme::common::Money",
+          "children": [
+            {
+              "field.int": {
+                "name": "discountBps",
+                "@required": true,
+                "children": [
+                  { "validator.numeric": { "name": "bpsRange", "@min": 0, "@max": 10000 } }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            { "field.long": { "name": "id", "@required": true } },
+            { "field.object": { "name": "total", "@objectRef": "acme::common::Money", "@storage": "jsonb", "@required": true } },
+            { "field.object": { "name": "adjustments", "@objectRef": "acme::common::Money", "@storage": "jsonb", "isArray": true } },
+            { "field.map": { "name": "breakdown", "@objectRef": "acme::common::Money" } },
+            { "field.object": { "name": "items", "@objectRef": "acme::shop::LineItem", "@storage": "jsonb", "isArray": true } },
+            { "source.rdb": { "@table": "orders" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "children": [
+            { "field.long": { "name": "id", "@required": true } },
+            { "field.object": { "name": "destination", "@objectRef": "acme::geo::Address", "@storage": "flattened", "@required": true } },
+            { "source.rdb": { "@table": "shipments" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "OrderSummary",
+          "children": [
+            { "source.rdb": { "@kind": "view", "@view": "v_order_summary" } },
+            { "field.long": { "name": "id", "extends": "acme::shop::Order.id" } },
+            { "field.object": { "name": "total", "extends": "acme::shop::Order.total" } },
+            { "identity.primary": { "name": "pk", "extends": "acme::shop::Order.pk" } }
+          ]
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "SummarizeOrder",
+          "@payloadRef": "acme::common::Money",
+          "@responseRef": "acme::common::Money",
+          "@textRef": "summarize-order",
+          "@format": "text"
+        }
+      }
+    ]
+  }
+}

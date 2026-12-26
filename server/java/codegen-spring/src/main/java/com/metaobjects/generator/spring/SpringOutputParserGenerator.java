@@ -180,7 +180,9 @@ public class SpringOutputParserGenerator extends MultiFileDirectGeneratorBase<Me
         // PascalCase the class name — templates authored in camelCase (e.g. `npcTurn`)
         // yield a Java-idiomatic `NpcTurnParser`.
         String parserClass = SpringNaming.parserName(templateShort);
-        SpringNaming.requireReferenceable(outPkg, payloadVo, "template '" + template.getName() + "'");
+        if (!Fr019SharedEnum.isProvidedValueObject(payloadVo)) {
+            SpringNaming.requireReferenceable(outPkg, payloadVo, "template '" + template.getName() + "'");
+        }
         // Per-template coercion state. Carried as fields rather than added parameters so every
         // protected seam here (emitMapperMethods / emitMapper / mapperArgForField — ADR-0002
         // extension points) can participate without a signature change for them. Reset per
@@ -188,13 +190,15 @@ public class SpringOutputParserGenerator extends MultiFileDirectGeneratorBase<Me
         this.usedCoercions = new java.util.LinkedHashSet<>();
         this.currentParserClass = parserClass;
         // ADR-0052: the shape parsed INTO is @responseRef — the reply — never @payloadRef,
-        // which types the request this prompt renders outbound. ADR-0056: it is the response
-        // value object's own record, referenced fully qualified.
-        String payloadClass = SpringNaming.valueObjectRef(payloadVo);
+        // which types the request this prompt renders outbound. ADR-0056 / ADR-0026: it is the
+        // response value object's own record (or its configured external class when @provided),
+        // referenced fully qualified.
+        String payloadClass = Fr019SharedEnum.valueObjectTypeReference(payloadVo, fr019Config);
         // The mapper-name map is a PURE function of the response VO — threaded through the
         // emit chain rather than parked on the instance (ADR-0056's name rule; a field here
         // would let an emitMapper called outside emit() read a stale template's names).
         Map<String, String> mapperNames = mapperNames(payloadVo);
+        boolean hasProvidedInClosure = hasProvidedVoInClosure(payloadVo);
 
         SpringJavaWriter w = new SpringJavaWriter();
         w.header("// GENERATED — DO NOT EDIT — response parser for template.prompt `" + template.getName() + "`");
@@ -210,15 +214,18 @@ public class SpringOutputParserGenerator extends MultiFileDirectGeneratorBase<Me
         // XML reply gets the tolerant extract and nothing strict. Every responding prompt
         // gets the tolerant tier — declaring a response shape IS the request for one.
         boolean emitStrict = !FindInbound.isXml(format);
+        boolean needsMapper = emitStrict || hasProvidedInClosure;
         if (emitStrict) {
             w.use("com.fasterxml.jackson.core.JsonProcessingException");
+        }
+        if (needsMapper) {
             w.use("com.fasterxml.jackson.databind.ObjectMapper");
         }
         w.use("com.metaobjects.render.extract.Format");
         w.use("com.metaobjects.render.extract.ExtractMap");
         w.line("/** Parser for LLM responses matching the `" + templateShort + "` template.prompt. */");
         try (var cls = w.block("public final class " + parserClass + " {")) {
-            if (emitStrict) {
+            if (needsMapper) {
                 // Fails on an unknown property (Jackson's default). findAndRegisterModules picks up
                 // jackson-datatype-jsr310 when present, so a java.time component binds.
                 w.line("private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();");
@@ -331,21 +338,33 @@ public class SpringOutputParserGenerator extends MultiFileDirectGeneratorBase<Me
         // for static methods, but keeping a stable post-order is tidy + deterministic).
         List<MetaObject> nestedVos = new ArrayList<>();
 
-        String payloadClass = SpringNaming.valueObjectRef(vo);
+        String payloadClass = Fr019SharedEnum.valueObjectTypeReference(vo, fr019Config);
         w.blank();
         w.line("/** Map an assembled ValueObject (Map) into a typed {@link " + payloadClass
             + "}. Generated; null-tolerant. */");
         try (var m = w.block("private static " + payloadClass + " from" + mapperNames.get(vo.getName())
                 + "(java.util.Map<String, Object> d) {")) {
             w.line("if (d == null) return null;");
-            w.line("return new " + payloadClass + "(");
             List<MetaField> fields = new ArrayList<>(vo.getMetaFields());
-            for (int i = 0; i < fields.size(); i++) {
-                MetaField<?> field = fields.get(i);
-                String arg = mapperArgForField(field, vo, payloadClass, mapperNames, nestedVos);
-                w.continuation(arg + (i < fields.size() - 1 ? "," : ""));
+            if (Fr019SharedEnum.isProvidedValueObject(vo)) {
+                // ADR-0026: construct a @provided VO via Jackson so a hand-written POJO or a
+                // record with any constructor parameter order binds without needing an exact
+                // positional all-args constructor.
+                w.line("java.util.Map<String, Object> __m = new java.util.LinkedHashMap<>();");
+                for (MetaField<?> field : fields) {
+                    String arg = mapperArgForField(field, vo, payloadClass, mapperNames, nestedVos);
+                    w.line("__m.put(\"" + escapeJava(field.getName()) + "\", " + arg + ");");
+                }
+                w.line("return MAPPER.convertValue(__m, " + payloadClass + ".class);");
+            } else {
+                w.line("return new " + payloadClass + "(");
+                for (int i = 0; i < fields.size(); i++) {
+                    MetaField<?> field = fields.get(i);
+                    String arg = mapperArgForField(field, vo, payloadClass, mapperNames, nestedVos);
+                    w.continuation(arg + (i < fields.size() - 1 ? "," : ""));
+                }
+                w.line(");");
             }
-            w.line(");");
         }
 
         // Recurse into nested value objects (post-order, deduped).
@@ -399,6 +418,10 @@ public class SpringOutputParserGenerator extends MultiFileDirectGeneratorBase<Me
         // constants and the engine validated the member.
         if (field instanceof EnumField ef) {
             Fr019SharedEnum.SharedEnum shared = Fr019SharedEnum.sharedEnumForField(ef);
+            if (shared == null && Fr019SharedEnum.isProvidedValueObject(owner)) {
+                return (field.isArrayType() ? "ExtractMap.asStringList" : "ExtractMap.asString")
+                    + "(d, \"" + name + "\")";
+            }
             String enumType = shared != null
                 ? Fr019SharedEnum.qualifiedTypeReference(shared, fr019Config)
                 : payloadClass + "." + SpringTypeMapper.enumTypeName(owner, ef);
@@ -541,6 +564,15 @@ public class SpringOutputParserGenerator extends MultiFileDirectGeneratorBase<Me
             names.put(vo.getName(), name);
         }
         return names;
+    }
+
+    private static boolean hasProvidedVoInClosure(MetaObject rootVo) {
+        List<MetaObject> closure = new ArrayList<>();
+        collectClosure(rootVo, closure, new LinkedHashSet<>());
+        for (MetaObject vo : closure) {
+            if (Fr019SharedEnum.isProvidedValueObject(vo)) return true;
+        }
+        return false;
     }
 
     private static void collectClosure(MetaObject vo, List<MetaObject> out, Set<String> seen) {

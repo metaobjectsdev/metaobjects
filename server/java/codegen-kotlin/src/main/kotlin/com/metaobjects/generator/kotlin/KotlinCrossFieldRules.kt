@@ -1,6 +1,18 @@
 package com.metaobjects.generator.kotlin
 
+// Eject note (ADR-0034 Amendment 8): `mvn metaobjects:eject` copies this file with the generators
+// that call it. These engine siblings stay in com.metaobjects.generator.kotlin, so each is imported
+// by name — a bare same-package reference would not resolve from the copy.
+import com.metaobjects.generator.kotlin.Fr019SharedEnum
+import com.metaobjects.generator.kotlin.KotlinGenUtil
+import com.metaobjects.generator.kotlin.KotlinNaming
+import com.metaobjects.generator.kotlin.KotlinTphPlan
+import com.metaobjects.generator.kotlin.PackageMapping
+
 import com.metaobjects.MetaData
+import com.metaobjects.api.ApiConstants
+import com.metaobjects.api.Lifecycles
+import com.metaobjects.api.RulesCheck
 import com.metaobjects.database.CoreDBMetaDataProvider
 import com.metaobjects.field.BooleanField
 import com.metaobjects.field.CurrencyField
@@ -14,18 +26,27 @@ import com.metaobjects.field.FloatField
 import com.metaobjects.field.InetField
 import com.metaobjects.field.IntegerField
 import com.metaobjects.field.LongField
+import com.metaobjects.field.MapField
 import com.metaobjects.field.MetaField
+import com.metaobjects.field.ObjectField
 import com.metaobjects.field.StringField
 import com.metaobjects.field.TimeField
 import com.metaobjects.field.TimestampField
 import com.metaobjects.field.UriField
 import com.metaobjects.field.UuidField
+import com.metaobjects.loader.MetaDataLoader
+import com.metaobjects.loader.References
 import com.metaobjects.`object`.MetaObject
+import com.metaobjects.validator.ArrayValidator
 import com.metaobjects.validator.AtLeastOneValidator
 import com.metaobjects.validator.ComparisonValidator
 import com.metaobjects.validator.ExactlyOneValidator
+import com.metaobjects.validator.LengthValidator
 import com.metaobjects.validator.MetaValidator
+import com.metaobjects.validator.NumericValidator
 import com.metaobjects.validator.PresentIffValidator
+import com.metaobjects.validator.RegexValidator
+import com.metaobjects.validator.RequiredValidator
 import com.metaobjects.validator.RequiredWhenValidator
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 
@@ -273,4 +294,465 @@ object KotlinCrossFieldRules {
         }
         return out
     }
+
+    // =========================================================================
+    // ADR-0026: model-driven validation for @provided object.value types
+    // =========================================================================
+
+    private const val EMAIL_REGEX = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    private const val HOSTNAME_REGEX =
+        "^(?=.{1,253}\$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\$"
+
+    /**
+     * Collect every distinct `@provided` `object.value` directly referenced by [fields] (single
+     * `field.object`, array `field.object`, or `field.map @objectRef`), keyed by FQN.
+     */
+    fun providedValueObjectsIn(fields: Collection<MetaField<*>>, loader: MetaDataLoader): Map<String, MetaObject> {
+        val out = LinkedHashMap<String, MetaObject>()
+        for (field in fields) {
+            val vo = valueObjectTargetOf(field, loader) ?: continue
+            if (Fr019SharedEnum.isProvidedValueObject(vo)) {
+                out.putIfAbsent(vo.name, vo)
+            }
+        }
+        return out
+    }
+
+    /**
+     * The Kotlin packages whose generated validation can meet a `@provided` value object, through an
+     * object's fields (TPH subtypes and nested value objects included) or an operation's input. Both
+     * generators that write a package's `MetaValidationIssues` answer from this.
+     */
+    fun packagesReachingProvidedVos(loader: MetaDataLoader): Set<String> {
+        fun reaches(fields: Collection<MetaField<*>>, seen: MutableSet<String>): Boolean =
+            fields.any { field ->
+                val vo = valueObjectTargetOf(field, loader) ?: return@any false
+                Fr019SharedEnum.isProvidedValueObject(vo) || (seen.add(vo.name) && reaches(vo.metaFields, seen))
+            }
+
+        val out = LinkedHashSet<String>()
+        for (obj in loader.metaObjects) {
+            val fields = obj.metaFields + KotlinTphPlan.collectSubtypeFields(obj, loader)
+            if (reaches(fields, HashSet())) out.add(PackageMapping.splitFqn(obj.name).first)
+        }
+        for (op in RulesCheck.modelOperations(loader.root)) {
+            val ref = Lifecycles.stringValue(op, ApiConstants.ATTR_INPUT_REF) ?: continue
+            val input = Lifecycles.resolveObjectOn(op, ref) as? MetaObject ?: continue
+            if (Fr019SharedEnum.isProvidedValueObject(input) || reaches(input.metaFields, HashSet())) {
+                out.add(PackageMapping.toKotlin(References.effectivePackageOf(op)))
+            }
+        }
+        return out
+    }
+
+    /** Assign a unique, deterministic stem per `@provided` value object FQN. */
+    fun providedVoCheckStems(providedVos: Map<String, MetaObject>): Map<String, String> {
+        val shortCounts = HashMap<String, Int>()
+        for (vo in providedVos.values) {
+            val shortName = PackageMapping.splitFqn(vo.name).second
+            shortCounts[shortName] = (shortCounts[shortName] ?: 0) + 1
+        }
+        val stems = LinkedHashMap<String, String>()
+        for (vo in providedVos.values) {
+            val (pkg, shortName) = PackageMapping.splitFqn(vo.name)
+            val stem = if (shortCounts[shortName] == 1) {
+                KotlinNaming.capitalizeFirst(shortName)
+            } else {
+                pkg.split('.').filter { it.isNotEmpty() }.joinToString("") { KotlinNaming.capitalizeFirst(it) } +
+                    KotlinNaming.capitalizeFirst(shortName)
+            }
+            stems[vo.name] = stem
+        }
+        return stems
+    }
+
+    /** Simple name of the nested Jakarta constraint annotation for [field], or null if not a `@provided` VO. */
+    fun providedVoCheckSimpleName(field: MetaField<*>, loader: MetaDataLoader, checkStems: Map<String, String>): String? {
+        if (checkStems.isEmpty()) return null
+        val vo = valueObjectTargetOf(field, loader) ?: return null
+        val stem = checkStems[vo.name] ?: return null
+        return "Provided${stem}Check"
+    }
+
+    /**
+     * Emit the nested Jakarta `@Constraint` annotations, `ConstraintValidator` classes, and
+     * reflection property reader enforcing every model-declared field rule on each `@provided`
+     * value object in [providedVos]. Works on Kotlin `data class`, plain Kotlin `class`, Java
+     * `record`, and Java POJO with ZERO annotations or MetaObjects imports on the external class.
+     */
+    fun writeProvidedVoValidationMembers(
+        w: KotlinWriter,
+        providedVos: Map<String, MetaObject>,
+        checkStems: Map<String, String>,
+        loader: MetaDataLoader,
+    ) {
+        if (providedVos.isEmpty()) return
+        val closure = LinkedHashMap<String, MetaObject>()
+        for (vo in providedVos.values) collectVoClosure(vo, loader, closure)
+        val closureStems = LinkedHashMap(providedVoCheckStems(closure))
+        closureStems.putAll(checkStems)
+
+        for (vo in providedVos.values) {
+            val stem = checkStems.getValue(vo.name)
+            val ann = "Provided${stem}Check"
+            val validatorCls = "Provided${stem}Validator"
+            w.blank()
+            w.doc("Model-declared validation constraint for @provided value object ${vo.shortName}.")
+            w.line("@Target(AnnotationTarget.FIELD, AnnotationTarget.PROPERTY_GETTER)")
+            w.line("@Retention(AnnotationRetention.RUNTIME)")
+            w.line("@jakarta.validation.Constraint(validatedBy = [$validatorCls::class])")
+            w.line("annotation class $ann(")
+            w.indented {
+                w.line("val message: String = ${KotlinWriter.str("invalid ${vo.shortName}")},")
+                w.line("val groups: Array<kotlin.reflect.KClass<*>> = [],")
+                w.line("val payload: Array<kotlin.reflect.KClass<out jakarta.validation.Payload>> = [],")
+            }
+            w.line(")")
+            w.blank()
+            w.block("class $validatorCls : jakarta.validation.ConstraintValidator<$ann, Any?> {") {
+                w.block("override fun isValid(value: Any?, ctx: jakarta.validation.ConstraintValidatorContext): Boolean {") {
+                    w.line("if (value == null) return true")
+                    w.block("if (value is Collection<*>) {") {
+                        w.line("var ok = true")
+                        w.block("value.forEachIndexed { idx, el ->") {
+                            w.line("if (el != null && !__ProvidedValidation.validate$stem(el, ctx, listOf(idx))) ok = false")
+                        }
+                        w.line("return ok")
+                    }
+                    w.block("if (value is Map<*, *>) {") {
+                        w.line("var ok = true")
+                        w.block("for ((k, v) in value) {") {
+                            w.line("if (v != null && !__ProvidedValidation.validate$stem(v, ctx, listOf(arrayOf(k.toString())))) ok = false")
+                        }
+                        w.line("return ok")
+                    }
+                    w.line("return __ProvidedValidation.validate$stem(value, ctx, emptyList())")
+                }
+            }
+        }
+
+        w.blank()
+        w.block("private object __ProvidedValidation {") {
+            for (vo in closure.values) {
+                val stem = closureStems.getValue(vo.name)
+                w.block("fun validate$stem(__v: Any, __ctx: jakarta.validation.ConstraintValidatorContext, __prefix: List<Any>): Boolean {") {
+                    w.line("var __ok = true")
+                    writeProvidedVoFieldChecks(w, vo, closureStems, loader, directIssues = false)
+                    w.line("return __ok")
+                }
+                w.blank()
+            }
+            writeProvidedViolationHelper(w)
+            w.blank()
+            writeProvidedPropReader(w)
+        }
+    }
+
+    /**
+     * Write direct `MetaValidationIssues.Collector`-populating validators for standalone `@provided`
+     * value object inputs (used by `KotlinServiceRoutesGenerator`).
+     */
+    fun writeProvidedVoDirectValidators(
+        w: KotlinWriter,
+        providedVos: Map<String, MetaObject>,
+        checkStems: Map<String, String>,
+        loader: MetaDataLoader,
+    ) {
+        if (providedVos.isEmpty()) return
+        val closure = LinkedHashMap<String, MetaObject>()
+        for (vo in providedVos.values) collectVoClosure(vo, loader, closure)
+        val closureStems = LinkedHashMap(providedVoCheckStems(closure))
+        closureStems.putAll(checkStems)
+
+        for (vo in closure.values) {
+            val stem = closureStems.getValue(vo.name)
+            w.blank()
+            w.block("private fun __validateProvided$stem(__v: Any?, __issues: MetaValidationIssues.Collector, __prefix: List<Any>) {") {
+                w.line("if (__v == null) return")
+                writeProvidedVoFieldChecks(w, vo, closureStems, loader, directIssues = true)
+            }
+        }
+        w.blank()
+        writeProvidedPropReader(w)
+    }
+
+    private fun collectVoClosure(vo: MetaObject, loader: MetaDataLoader, out: MutableMap<String, MetaObject>) {
+        if (out.containsKey(vo.name)) return
+        out[vo.name] = vo
+        for (field in vo.metaFields) {
+            val nested = valueObjectTargetOf(field, loader) ?: continue
+            collectVoClosure(nested, loader, out)
+        }
+    }
+
+    private fun valueObjectTargetOf(field: MetaField<*>, loader: MetaDataLoader): MetaObject? {
+        if (field !is ObjectField && field !is MapField) return null
+        if (!field.hasMetaAttr(ObjectField.ATTR_OBJECTREF, true)) return null
+        val ref = runCatching { field.getMetaAttr(ObjectField.ATTR_OBJECTREF, true).valueAsString }.getOrNull() ?: return null
+        val target = KotlinGenUtil.lookupCanonicalObject(loader, ref) ?: return null
+        return target.takeIf { it.subType == MetaObject.SUBTYPE_VALUE }
+    }
+
+    private fun writeProvidedVoFieldChecks(
+        w: KotlinWriter,
+        vo: MetaObject,
+        closureStems: Map<String, String>,
+        loader: MetaDataLoader,
+        directIssues: Boolean,
+    ) {
+        var idx = 0
+        for (field in vo.metaFields) {
+            val fName = field.name
+            val fLit = KotlinWriter.str(fName)
+            val vName = "__f${idx++}"
+            val isArray = field.isArrayType
+            val isString = field is StringField
+            val required = KotlinGenUtil.isRequiredField(field) || hasFieldValidator(field, RequiredValidator::class.java)
+            val nestedVo = valueObjectTargetOf(field, loader)
+
+            var lengthMin: Int? = null
+            var lengthMax: Int? = null
+            if (isString && !isArray) {
+                fieldValidator(field, LengthValidator::class.java)?.let { lv ->
+                    lengthMin = attrIntVal(lv, LengthValidator.ATTR_MIN)
+                    lengthMax = attrIntVal(lv, LengthValidator.ATTR_MAX)
+                }
+                attrIntVal(field, StringField.ATTR_MAX_LENGTH)?.let { cap ->
+                    lengthMax = lengthMax?.let { minOf(it, cap) } ?: cap
+                }
+                if (required) {
+                    lengthMin = when (lengthMin) {
+                        null -> 1
+                        0 -> null
+                        else -> lengthMin
+                    }
+                }
+            }
+            val regex = fieldValidator(field, RegexValidator::class.java)?.resolvePattern()
+            val nv = fieldValidator(field, NumericValidator::class.java)
+            val numMin = nv?.takeIf { it.hasMetaAttr(NumericValidator.ATTR_MIN) }
+                ?.getMetaAttr(NumericValidator.ATTR_MIN)?.valueAsString?.trim()
+            val numMax = nv?.takeIf { it.hasMetaAttr(NumericValidator.ATTR_MAX) }
+                ?.getMetaAttr(NumericValidator.ATTR_MAX)?.valueAsString?.trim()
+
+            val av = fieldValidator(field, ArrayValidator::class.java)
+            val arrMin = av?.let { attrIntVal(it, ArrayValidator.ATTR_MIN) }
+            val arrMax = av?.let { attrIntVal(it, ArrayValidator.ATTR_MAX) }
+
+            val stringFormat = if (isString && !isArray && field.hasMetaAttr(StringField.ATTR_STRING_FORMAT)) {
+                field.getMetaAttr(StringField.ATTR_STRING_FORMAT).value?.toString()?.trim()
+            } else null
+
+            val enumValues: List<String> = if (field is EnumField && field.hasMetaAttr(EnumField.ATTR_VALUES)) {
+                (runCatching { field.getMetaAttr(EnumField.ATTR_VALUES).value }.getOrNull() as? List<*>)
+                    ?.mapNotNull { it?.toString() } ?: emptyList()
+            } else emptyList()
+
+            val hasAny = required || lengthMin != null || lengthMax != null || regex != null ||
+                numMin != null || numMax != null || arrMin != null || arrMax != null ||
+                stringFormat == StringField.STRING_FORMAT_EMAIL || stringFormat == StringField.STRING_FORMAT_HOSTNAME ||
+                enumValues.isNotEmpty() || nestedVo != null
+            if (!hasAny) continue
+
+            w.line("val $vName = __readProvidedProp(__v, $fLit)")
+            if (required) {
+                w.block("if ($vName == null) {") {
+                    emitProvidedFail(w, directIssues, "\"invalid_type\"", fLit, "\"must not be null\"")
+                }
+            }
+            w.block("if ($vName != null) {") {
+                if (lengthMin != null || lengthMax != null || regex != null ||
+                    stringFormat == StringField.STRING_FORMAT_EMAIL || stringFormat == StringField.STRING_FORMAT_HOSTNAME) {
+                    w.block("if ($vName is CharSequence) {") {
+                        if (lengthMin != null) {
+                            w.block("if ($vName.length < $lengthMin) {") {
+                                emitProvidedFail(w, directIssues, "\"too_small\"", fLit, "\"length must be at least $lengthMin\"")
+                            }
+                        }
+                        if (lengthMax != null) {
+                            w.block("if ($vName.length > $lengthMax) {") {
+                                emitProvidedFail(w, directIssues, "\"too_big\"", fLit, "\"length must be at most $lengthMax\"")
+                            }
+                        }
+                        if (regex != null) {
+                            w.block("if (!java.util.regex.Pattern.compile(${KotlinWriter.str(regex)}).matcher($vName).matches()) {") {
+                                emitProvidedFail(w, directIssues, "\"invalid_format\"", fLit, "\"must match pattern\"")
+                            }
+                        }
+                        if (stringFormat == StringField.STRING_FORMAT_EMAIL) {
+                            w.block("if (!java.util.regex.Pattern.compile(${KotlinWriter.str(EMAIL_REGEX)}).matcher($vName).matches()) {") {
+                                emitProvidedFail(w, directIssues, "\"invalid_format\"", fLit, "\"must be a valid email\"")
+                            }
+                        } else if (stringFormat == StringField.STRING_FORMAT_HOSTNAME) {
+                            w.block("if (!java.util.regex.Pattern.compile(${KotlinWriter.str(HOSTNAME_REGEX)}).matcher($vName).matches()) {") {
+                                emitProvidedFail(w, directIssues, "\"invalid_format\"", fLit, "\"must be a valid hostname\"")
+                            }
+                        }
+                    }
+                }
+                if (numMin != null || numMax != null) {
+                    w.block("if ($vName is Number) {") {
+                        w.line("val __bd = java.math.BigDecimal($vName.toString())")
+                        if (numMin != null) {
+                            w.block("if (__bd.compareTo(java.math.BigDecimal(${KotlinWriter.str(numMin)})) < 0) {") {
+                                emitProvidedFail(w, directIssues, "\"too_small\"", fLit, KotlinWriter.str("must be >= $numMin"))
+                            }
+                        }
+                        if (numMax != null) {
+                            w.block("if (__bd.compareTo(java.math.BigDecimal(${KotlinWriter.str(numMax)})) > 0) {") {
+                                emitProvidedFail(w, directIssues, "\"too_big\"", fLit, KotlinWriter.str("must be <= $numMax"))
+                            }
+                        }
+                    }
+                }
+                if (arrMin != null || arrMax != null) {
+                    w.line("val __sz = when { $vName is Collection<*> -> $vName.size; $vName.javaClass.isArray -> java.lang.reflect.Array.getLength($vName); else -> -1 }")
+                    if (arrMin != null) {
+                        w.block("if (__sz in 0 until $arrMin) {") {
+                            emitProvidedFail(w, directIssues, "\"too_small\"", fLit, "\"size must be at least $arrMin\"")
+                        }
+                    }
+                    if (arrMax != null) {
+                        w.block("if (__sz > $arrMax) {") {
+                            emitProvidedFail(w, directIssues, "\"too_big\"", fLit, "\"size must be at most $arrMax\"")
+                        }
+                    }
+                }
+                if (enumValues.isNotEmpty()) {
+                    val setExpr = enumValues.joinToString(", ", "setOf(", ")") { KotlinWriter.str(it) }
+                    val msgLit = KotlinWriter.str("must be one of ${enumValues.joinToString(", ")}")
+                    if (isArray) {
+                        w.block("if ($vName is Collection<*>) {") {
+                            w.line("val __allowed = $setExpr")
+                            w.block("for (__ev in $vName) {") {
+                                w.line("if (__ev == null) continue")
+                                w.line("val __es = if (__ev is Enum<*>) __ev.name else __ev.toString()")
+                                w.block("if (__es !in __allowed) {") {
+                                    emitProvidedFail(w, directIssues, "\"invalid_value\"", fLit, msgLit)
+                                }
+                            }
+                        }
+                    } else {
+                        w.line("val __es = if ($vName is Enum<*>) $vName.name else $vName.toString()")
+                        w.block("if (__es !in $setExpr) {") {
+                            emitProvidedFail(w, directIssues, "\"invalid_value\"", fLit, msgLit)
+                        }
+                    }
+                }
+                if (nestedVo != null) {
+                    val nStem = closureStems.getValue(nestedVo.name)
+                    val callTarget = if (directIssues) "__validateProvided$nStem" else "validate$nStem"
+                    if (field is MapField) {
+                        w.block("if ($vName is Map<*, *>) {") {
+                            w.block("for ((__nk, __nv) in $vName) {") {
+                                w.line("if (__nv == null) continue")
+                                w.line("val __np = __prefix + listOf($fLit, arrayOf(__nk.toString()))")
+                                if (directIssues) w.line("$callTarget(__nv, __issues, __np)")
+                                else w.line("if (!$callTarget(__nv, __ctx, __np)) __ok = false")
+                            }
+                        }
+                    } else if (isArray) {
+                        w.block("if ($vName is Collection<*>) {") {
+                            w.block("$vName.forEachIndexed { __ni, __nel ->") {
+                                w.block("if (__nel != null) {") {
+                                    w.line("val __np = __prefix + listOf($fLit, __ni)")
+                                    if (directIssues) w.line("$callTarget(__nel, __issues, __np)")
+                                    else w.line("if (!$callTarget(__nel, __ctx, __np)) __ok = false")
+                                }
+                            }
+                        }
+                    } else {
+                        w.line("val __np = __prefix + listOf($fLit)")
+                        if (directIssues) w.line("$callTarget($vName, __issues, __np)")
+                        else w.line("if (!$callTarget($vName, __ctx, __np)) __ok = false")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun emitProvidedFail(w: KotlinWriter, directIssues: Boolean, codeExpr: String, fLit: String, msgLit: String) {
+        if (directIssues) {
+            w.line("val __p = __prefix.map { if (it is Array<*>) it[0]!! else it } + listOf($fLit)")
+            w.line("__issues.add($codeExpr, __p, $msgLit)")
+        } else {
+            w.line("__addProvidedViolation(__ctx, __prefix, $fLit, $msgLit)")
+            w.line("__ok = false")
+        }
+    }
+
+    private fun writeProvidedViolationHelper(w: KotlinWriter) {
+        w.text(
+            """
+            private fun __addProvidedViolation(ctx: jakarta.validation.ConstraintValidatorContext, prefix: List<Any>, prop: String, msg: String) {
+                ctx.disableDefaultConstraintViolation()
+                val b = ctx.buildConstraintViolationWithTemplate(msg)
+                var add: (String) -> jakarta.validation.ConstraintValidatorContext.ConstraintViolationBuilder.NodeBuilderCustomizableContext = b::addPropertyNode
+                var end: (() -> jakarta.validation.ConstraintValidatorContext)? = null
+                var pendingIter: Any? = null
+                for (seg in prefix + prop) {
+                    if (seg is Int || seg is Array<*>) { pendingIter = seg; continue }
+                    val node = add(seg.toString())
+                    val iter = pendingIter
+                    if (iter == null) {
+                        add = node::addPropertyNode
+                        end = node::addConstraintViolation
+                    } else {
+                        val at = if (iter is Int) node.inIterable().atIndex(iter) else node.inIterable().atKey((iter as Array<*>)[0])
+                        add = at::addPropertyNode
+                        end = at::addConstraintViolation
+                        pendingIter = null
+                    }
+                }
+                end!!()
+            }
+            """
+        )
+    }
+
+    private fun writeProvidedPropReader(w: KotlinWriter) {
+        w.text(
+            """
+            private fun __readProvidedProp(target: Any, name: String): Any? {
+                val cls = target.javaClass
+                try {
+                    val m = cls.getMethod(name)
+                    if (m.parameterCount == 0) return m.invoke(target)
+                } catch (_: NoSuchMethodException) {
+                } catch (e: ReflectiveOperationException) {
+                    throw IllegalStateException("failed reading property '" + name + "' on " + cls.name, e)
+                }
+                val cap = name.replaceFirstChar { it.uppercaseChar() }
+                for (pfx in listOf("get", "is")) {
+                    try {
+                        val m = cls.getMethod(pfx + cap)
+                        if (m.parameterCount == 0) return m.invoke(target)
+                    } catch (_: NoSuchMethodException) {
+                    } catch (e: ReflectiveOperationException) {
+                        throw IllegalStateException("failed reading property '" + name + "' on " + cls.name, e)
+                    }
+                }
+                try {
+                    return cls.getField(name).get(target)
+                } catch (_: NoSuchFieldException) {
+                } catch (e: IllegalAccessException) {
+                    throw IllegalStateException("failed reading field '" + name + "' on " + cls.name, e)
+                }
+                throw IllegalStateException("provided value object " + cls.name + " has no public accessor '" + name + "()', 'get" + cap + "()', 'is" + cap + "()', or public field '" + name + "'")
+            }
+            """
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <V : MetaValidator> fieldValidator(field: MetaField<*>, type: Class<V>): V? {
+        for (child in field.children) if (type.isInstance(child)) return child as V
+        return null
+    }
+
+    private fun hasFieldValidator(field: MetaField<*>, type: Class<out MetaValidator>): Boolean =
+        fieldValidator(field, type) != null
+
+    private fun attrIntVal(node: MetaData, attr: String): Int? =
+        if (node.hasMetaAttr(attr)) node.getMetaAttr(attr).valueAsString?.trim()?.toIntOrNull() else null
 }
