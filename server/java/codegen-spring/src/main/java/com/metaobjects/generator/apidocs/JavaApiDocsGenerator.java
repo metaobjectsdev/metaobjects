@@ -6,6 +6,7 @@ package com.metaobjects.generator.apidocs;
 import com.metaobjects.generator.FileEmittingGenerator;
 import com.metaobjects.generator.GeneratorException;
 import com.metaobjects.generator.apidocs.GeneratorApplicability;
+import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.loader.MetaDataLoader;
 
 import java.util.ArrayList;
@@ -62,8 +63,10 @@ public final class JavaApiDocsGenerator extends FileEmittingGenerator {
         // Keyed by package unless the entry asks for flat: a page named by its short name alone
         // collides with a same-named node of another package.
         DocsPaths.Layout layout = layoutOf(getArg(ARG_LAYOUT, LAYOUT_PACKAGE));
+        Fr019SharedEnum.ProvidedEnumConfig fr019Config = Fr019SharedEnum.ProvidedEnumConfig.of(
+            getArg("providedEnumNamespace"), getArg("providedEnumPackages"));
 
-        JavaApiModel model = new JavaApiModelBuilder(applicability).build(loader, project);
+        JavaApiModel model = new JavaApiModelBuilder(applicability, fr019Config).build(loader, project);
         JavaApiDocsRenderer renderer = new JavaApiDocsRenderer();
 
         List<EmittedFile> pages = new ArrayList<>();

@@ -213,7 +213,7 @@ export function writeProjectionDecl(
     });
   }
   w.blank();
-  writeViewReadZodObject(w, allFields, { dialect, columnNamingStrategy, timestampMode, voRef, pkFieldNames },
+  writeViewReadZodObject(w, allFields, { dialect, columnNamingStrategy, timestampMode, voRef, pkFieldNames, ctx, fromPkg: projectionPkg },
     `export const ${projName}Schema = `, ";");
   w.blank();
   w.line(`export type ${projName} = ${w.use("z", "zod")}.infer<typeof ${projName}Schema>;`);

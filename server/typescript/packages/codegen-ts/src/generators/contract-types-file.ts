@@ -9,6 +9,7 @@ import {
   contractValuePath,
   hasObjectContract,
 } from "../contract-walk.js";
+import { isProvidedValueObject, providedValueObjectImportSpecifierFromPath } from "../enum-import.js";
 import { DEFAULT_OUTPUT_LAYOUT } from "../import-path.js";
 import { claimModuleNames } from "../naming/name-claims.js";
 import { renderValueObjectFile } from "../templates/value-object-file.js";
@@ -77,12 +78,20 @@ export function contractTypes(opts?: ContractTypesFileOpts): Generator {
         // own (a report) is left out rather than imported from a file this run did not write.
         const shape = (obj: MetaObject | undefined, name: string): ContractShapeRef | undefined => {
           if (obj === undefined) return undefined;
-          if (obj.subType === OBJECT_SUBTYPE_VALUE) return { name, from: contractSpecifier(path, contractValuePath(layout, obj), rc.extStyle) };
+          if (obj.subType === OBJECT_SUBTYPE_VALUE) {
+            if (isProvidedValueObject(obj)) {
+              return { name: obj.name, from: providedValueObjectImportSpecifierFromPath(rc, obj, path) };
+            }
+            return { name, from: contractSpecifier(path, contractValuePath(layout, obj), rc.extStyle) };
+          }
           if (!hasObjectContract(obj)) return undefined;
           return { name, from: contractSpecifier(path, contractObjectPath(layout, obj), rc.extStyle) };
         };
         const operations = pkg.operations.map((o) => {
-          const input = o.input && shape(o.input, `${rc.valueObjectEmittedName(o.input)}InsertSchema`);
+          const providedInput = o.input !== undefined && isProvidedValueObject(o.input) ? o.input : undefined;
+          const input = providedInput === undefined && o.input
+            ? shape(o.input, `${rc.valueObjectEmittedName(o.input)}InsertSchema`)
+            : undefined;
           const output = o.output && shape(o.output, o.output.subType === OBJECT_SUBTYPE_VALUE ? rc.valueObjectEmittedName(o.output) : o.output.name);
           return {
             name: o.name,
@@ -90,11 +99,12 @@ export function contractTypes(opts?: ContractTypesFileOpts): Generator {
             many: o.many,
             errors: o.errors,
             ...(input !== undefined ? { input } : {}),
+            ...(providedInput !== undefined ? { providedInput } : {}),
             ...(output !== undefined ? { output } : {}),
           };
         });
         const errors = contractSpecifier(path, CONTRACT_ERRORS_FILE, rc.extStyle);
-        files.push({ path, content: renderOperationsContract(pkg.package, operations, errors) });
+        files.push({ path, content: renderOperationsContract(pkg.package, operations, errors, rc, path) });
       }
 
       if (files.length === 0) return [];

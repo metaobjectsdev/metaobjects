@@ -8,6 +8,8 @@
 // get a useFieldArray-based repeatable group.
 
 import { describe, test, expect } from "bun:test";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { join, dirname } from "node:path";
 import {
   MetaDataLoader,
   InMemoryStringSource,
@@ -124,5 +126,43 @@ describe("issue #95 — nested value-object sub-forms", () => {
     expect(out).toContain("toolName");
     expect(out).toContain("enabled");
     expect(out).toContain("tools.${index}.toolName");
+  });
+
+  test("formFile works unchanged for entities referencing @provided value objects (jsonb + flattened)", async () => {
+    let repoRoot = import.meta.dir;
+    while (!existsSync(join(repoRoot, "fixtures")) || !existsSync(join(repoRoot, "server"))) {
+      repoRoot = dirname(repoRoot);
+    }
+    const fxDir = join(repoRoot, "fixtures", "codegen-conformance", "provided-value-object", "input");
+    const sources = readdirSync(fxDir)
+      .filter((f) => f.endsWith(".json"))
+      .sort()
+      .map((f) => new InMemoryStringSource(readFileSync(join(fxDir, f), "utf-8"), { id: f, format: "json" }));
+    const { root, errors } = await new MetaDataLoader().load(sources);
+    expect(errors).toEqual([]);
+
+    const ctx = makeRenderContext({
+      dialect: "postgres",
+      loadedRoot: root,
+      outDir: "/x",
+      dbImport: "../db",
+      extStyle: "none",
+      apiPrefix: "/api",
+      pkMap: buildPkMap(root),
+      relationMap: buildRelationMap(root),
+      providedEnumModule: { "acme::common": "@acme/money", "acme::geo": "@acme/geo" },
+    });
+
+    const order = root.objects().find((o) => o.name === "Order")! as MetaObject;
+    const orderForm = renderFormFile(order, ctx);
+    expect(orderForm).toContain('form.register("total.amount"');
+    expect(orderForm).toContain('form.register("total.currency")');
+    expect(orderForm).not.toContain("./Money");
+
+    const shipment = root.objects().find((o) => o.name === "Shipment")! as MetaObject;
+    const shipmentForm = renderFormFile(shipment, ctx);
+    expect(shipmentForm).toContain("destinationStreet");
+    expect(shipmentForm).toContain("destinationCity");
+    expect(shipmentForm).not.toContain("./Address");
   });
 });

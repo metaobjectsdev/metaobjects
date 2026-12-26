@@ -49,12 +49,14 @@
 
 use std::collections::HashSet;
 
+use metaobjects::node::NodeId;
 use metaobjects_codegen::emitted::{PATTERN_RS, VALIDATION_RS, WIRE_RS};
 use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generator};
-use metaobjects_codegen::names::{PRELUDE_TYPES, literal, module_name};
+use metaobjects_codegen::names::{PRELUDE_TYPES, crate_name, literal, module_name};
 use metaobjects_codegen::plan::{
     Class, CmpOp, Cond, CratePlan, CrossKind, CrossRule, EnumPlan, FieldPlan, Format, Kind,
-    Literal, NullMembers, Operand, Plan, Presence, SUPPORT_CRATE, StructPlan, Ty,
+    Literal, NullMembers, Operand, Plan, Presence, ProvidedStructPlan, SUPPORT_CRATE, StructPlan,
+    Ty, dep_spec,
 };
 use metaobjects_codegen::sent_secrets::{debug_derive, debug_impl};
 use metaobjects_codegen::writer::{
@@ -304,7 +306,7 @@ pub fn cargo_toml(name: &str, c: &CratePlan) -> String {
     m.entry("serde", r#"{ version = "1", features = ["derive"] }"#);
     m.entry(SUPPORT_CRATE, &sibling_dep(SUPPORT_CRATE));
     for dep in &c.deps {
-        m.entry(dep, &sibling_dep(dep));
+        m.entry(dep, &dep_spec(&c.external_deps, dep));
     }
     m.finish()
 }
@@ -341,6 +343,7 @@ fn text(s: impl Into<String>) -> Piece {
 
 /// Spells a std type by its short name, or by its full path in a crate that declares a type
 /// with the same name (an object called `Option` must not capture the field types).
+#[derive(Default)]
 pub struct Qualifier<'a> {
     shadowed: HashSet<&'a str>,
 }
@@ -387,8 +390,7 @@ fn render_ty(ty: &Ty, current: &str, q: &Qualifier<'_>) -> String {
         Ty::Ip => "std::net::IpAddr".to_string(),
         Ty::Decimal => format!("{WIRE}::Decimal"),
         Ty::Duration => format!("{WIRE}::Duration"),
-        Ty::Ref(r) if r.crate_name == current => format!("crate::{}", r.type_name),
-        Ty::Ref(r) => format!("{}::{}", r.crate_name, r.type_name),
+        Ty::Ref(r) => r.rust_path(current),
         Ty::Map(v) => format!(
             "std::collections::BTreeMap<{}, {}>",
             q.std("String", "std::string::String"),
@@ -624,13 +626,13 @@ fn bind(name: &str, function: &str, args: Vec<String>) -> Stmt {
     )
 }
 
-fn member(f: &FieldPlan) -> String {
-    format!("self.{}", f.ident)
+fn member(recv: &str, f: &FieldPlan) -> String {
+    format!("{recv}.{}", f.ident)
 }
 
 /// `Option<&str>` of a text member.
-fn str_value(f: &FieldPlan, a: Access) -> String {
-    let m = member(f);
+fn str_value(recv: &str, f: &FieldPlan, a: Access) -> String {
+    let m = member(recv, f);
     match a {
         Access::Plain => format!("Some({m}.as_str())"),
         Access::Opt => format!("{m}.as_deref()"),
@@ -639,8 +641,8 @@ fn str_value(f: &FieldPlan, a: Access) -> String {
 }
 
 /// `Option<T>` of a `Copy` member.
-fn copy_value(f: &FieldPlan, a: Access) -> String {
-    let m = member(f);
+fn copy_value(recv: &str, f: &FieldPlan, a: Access) -> String {
+    let m = member(recv, f);
     match a {
         Access::Plain => format!("Some({m})"),
         Access::Opt => m,
@@ -649,8 +651,8 @@ fn copy_value(f: &FieldPlan, a: Access) -> String {
 }
 
 /// `Option<T>` of a member that is cloned to be compared.
-fn clone_value(f: &FieldPlan, a: Access) -> String {
-    let m = member(f);
+fn clone_value(recv: &str, f: &FieldPlan, a: Access) -> String {
+    let m = member(recv, f);
     match a {
         Access::Plain => format!("Some({m}.clone())"),
         Access::Opt => format!("{m}.clone()"),
@@ -711,19 +713,80 @@ fn format_check(format: Format) -> (&'static str, &'static str) {
     }
 }
 
+/// Helper function name validating an externally-provided value object `p`, qualified by its
+/// package when another provided value object has the same type name.
+pub(crate) fn provided_validate_fn_name(plan: &Plan, p: &ProvidedStructPlan) -> String {
+    let name = module_name(&p.type_name);
+    let shared = plan
+        .provided_structs
+        .iter()
+        .any(|o| o.node != p.node && module_name(&o.type_name) == name);
+    if shared {
+        format!("validate_{}_{name}", crate_name(&p.package))
+    } else {
+        format!("validate_{name}")
+    }
+}
+
 /// The checks of one member's own rules.
-fn member_checks(plan: &Plan, f: &FieldPlan, a: Access, out: &mut Vec<Stmt>) {
+fn member_checks(plan: &Plan, recv: &str, f: &FieldPlan, a: Access, out: &mut Vec<Stmt>) {
     let name = literal(&f.wire);
-    let m = member(f);
+    let m = member(recv, f);
     let rules = &f.rules;
     // A nested value object carries rules of its own. An entity reached by value is a row
     // the server returned, which has none.
-    let nested =
+    let nested_gen =
         f.ty.type_ref()
             .filter(|_| f.kind == Kind::Object)
             .and_then(|t| plan.struct_of(t))
             .is_some_and(|i| !plan.structs[i].is_entity);
+    let nested_provided =
+        f.ty.type_ref()
+            .filter(|_| f.kind == Kind::Object)
+            .and_then(|t| plan.provided_struct_of(t));
+    let map_provided =
+        f.ty.type_ref()
+            .filter(|_| f.kind == Kind::Map)
+            .and_then(|t| plan.provided_struct_of(t));
+    let over_items = |each: &dyn Fn(&str) -> Stmt| match a {
+        Access::Plain => each(&format!("{m}.iter()")),
+        Access::Opt => each(&format!("{m}.iter().flatten()")),
+        Access::Tri => Stmt::Block(
+            format!("if let Some(items) = {WIRE}::set(&{m}) {{"),
+            vec![each("items.iter()")],
+        ),
+    };
+    let item_prefix = || {
+        Stmt::Line(text(format!(
+            "let prefix = format!(\"{}[{{at}}]\");",
+            f.wire
+        )))
+    };
+    let one_of = |field: &str, value: String| {
+        let members: Vec<String> = rules.one_of.iter().map(|v| literal(v)).collect();
+        call(
+            "format",
+            vec![
+                "&mut out".into(),
+                field.to_string(),
+                value,
+                format!("|v| matches!(v, {})", members.join(" | ")),
+                literal(&format!("be one of {}", rules.one_of.join(", "))),
+            ],
+        )
+    };
     if f.array {
+        if !rules.one_of.is_empty() {
+            out.push(over_items(&|items| {
+                Stmt::Block(
+                    format!("for (at, value) in {items}.enumerate() {{"),
+                    vec![
+                        item_prefix(),
+                        one_of("&prefix", "Some(value.as_str())".into()),
+                    ],
+                )
+            }));
+        }
         if rules.min_items.is_some() || rules.max_items.is_some() {
             let count = match a {
                 Access::Plain => format!("Some({m}.len())"),
@@ -741,34 +804,23 @@ fn member_checks(plan: &Plan, f: &FieldPlan, a: Access, out: &mut Vec<Stmt>) {
                 ],
             ));
         }
-        if nested {
-            let each = |items: &str| {
+        if nested_gen || nested_provided.is_some() {
+            let validate_expr = match nested_provided {
+                Some(p) => format!("{}(value)", provided_validate_fn_name(plan, p)),
+                None => "value.validate()".to_string(),
+            };
+            out.push(over_items(&|items| {
                 Stmt::Block(
                     format!("for (at, value) in {items}.enumerate() {{"),
                     vec![
-                        Stmt::Line(text(format!(
-                            "let prefix = format!(\"{}[{{at}}]\");",
-                            f.wire
-                        ))),
+                        item_prefix(),
                         call(
                             "nested",
-                            vec![
-                                "&mut out".into(),
-                                "&prefix".into(),
-                                "value.validate()".into(),
-                            ],
+                            vec!["&mut out".into(), "&prefix".into(), validate_expr.clone()],
                         ),
                     ],
                 )
-            };
-            out.push(match a {
-                Access::Plain => each(&format!("{m}.iter()")),
-                Access::Opt => each(&format!("{m}.iter().flatten()")),
-                Access::Tri => Stmt::Block(
-                    format!("if let Some(items) = {WIRE}::set(&{m}) {{"),
-                    vec![each("items.iter()")],
-                ),
-            });
+            }));
         }
         return;
     }
@@ -778,7 +830,7 @@ fn member_checks(plan: &Plan, f: &FieldPlan, a: Access, out: &mut Vec<Stmt>) {
             vec![
                 "&mut out".into(),
                 name.clone(),
-                str_value(f, a),
+                str_value(recv, f, a),
                 opt_usize(rules.min_len),
                 opt_usize(rules.max_len),
             ],
@@ -790,16 +842,16 @@ fn member_checks(plan: &Plan, f: &FieldPlan, a: Access, out: &mut Vec<Stmt>) {
             vec![
                 "&mut out".into(),
                 name.clone(),
-                str_value(f, a),
+                str_value(recv, f, a),
                 literal(pattern),
             ],
         ));
     }
     if rules.min.is_some() || rules.max.is_some() {
         let value = if f.kind == Kind::Decimal {
-            clone_value(f, a)
+            clone_value(recv, f, a)
         } else {
-            copy_value(f, a)
+            copy_value(recv, f, a)
         };
         out.push(call(
             "range",
@@ -812,6 +864,9 @@ fn member_checks(plan: &Plan, f: &FieldPlan, a: Access, out: &mut Vec<Stmt>) {
             ],
         ));
     }
+    if !rules.one_of.is_empty() {
+        out.push(one_of(&name, str_value(recv, f, a)));
+    }
     if let Some(format) = rules.format {
         let (check, must) = format_check(format);
         out.push(call(
@@ -819,13 +874,13 @@ fn member_checks(plan: &Plan, f: &FieldPlan, a: Access, out: &mut Vec<Stmt>) {
             vec![
                 "&mut out".into(),
                 name.clone(),
-                str_value(f, a),
+                str_value(recv, f, a),
                 format!("{CHECK}::{check}"),
                 literal(must),
             ],
         ));
     }
-    if nested {
+    if nested_gen {
         let nested_call = |value: &str| {
             call(
                 "nested",
@@ -849,13 +904,69 @@ fn member_checks(plan: &Plan, f: &FieldPlan, a: Access, out: &mut Vec<Stmt>) {
                 vec![nested_call("value")],
             )),
         }
+    } else if let Some(p) = nested_provided {
+        let fn_name = provided_validate_fn_name(plan, p);
+        let nested_call = |value: &str| {
+            call(
+                "nested",
+                vec![
+                    "&mut out".into(),
+                    name.clone(),
+                    format!("{fn_name}({value})"),
+                ],
+            )
+        };
+        match a {
+            Access::Plain => out.push(nested_call(&format!("&{m}"))),
+            Access::Opt => {
+                out.push(Stmt::Block(
+                    format!("if let Some(value) = &{m} {{"),
+                    vec![nested_call("value")],
+                ));
+            }
+            Access::Tri => out.push(Stmt::Block(
+                format!("if let Some(value) = {WIRE}::set(&{m}) {{"),
+                vec![nested_call("value")],
+            )),
+        }
+    } else if let Some(p) = map_provided {
+        let fn_name = provided_validate_fn_name(plan, p);
+        let each = |entries: &str| {
+            Stmt::Block(
+                format!("for (key, value) in {entries} {{"),
+                vec![
+                    Stmt::Line(text(format!(
+                        "let prefix = format!(\"{}.{{key}}\");",
+                        f.wire
+                    ))),
+                    call(
+                        "nested",
+                        vec![
+                            "&mut out".into(),
+                            "&prefix".into(),
+                            format!("{fn_name}(value)"),
+                        ],
+                    ),
+                ],
+            )
+        };
+        match a {
+            Access::Plain => out.push(each(&format!("{m}.iter()"))),
+            Access::Opt => out.push(Stmt::Block(
+                format!("if let Some(map) = &{m} {{"),
+                vec![each("map.iter()")],
+            )),
+            Access::Tri => out.push(Stmt::Block(
+                format!("if let Some(map) = {WIRE}::set(&{m}) {{"),
+                vec![each("map.iter()")],
+            )),
+        }
     }
 }
 
 /// `Option<X>` of a create member, where `X` is the type its comparison class compares.
-fn operand_field(f: &FieldPlan, class: Class) -> String {
-    let a = access(f, Shape::Create);
-    let m = member(f);
+fn operand_field(recv: &str, f: &FieldPlan, a: Access, class: Class) -> String {
+    let m = member(recv, f);
     let plain = a == Access::Plain;
     let mapped = |map: &str, direct: &str| {
         if plain {
@@ -866,16 +977,16 @@ fn operand_field(f: &FieldPlan, class: Class) -> String {
     };
     match class {
         Class::Int if f.kind == Kind::Int => mapped("i64::from", &format!("i64::from({m})")),
-        Class::Int => copy_value(f, a),
+        Class::Int => copy_value(recv, f, a),
         Class::Float => match f.kind {
-            Kind::Double => copy_value(f, a),
+            Kind::Double => copy_value(recv, f, a),
             Kind::Float | Kind::Int => mapped("f64::from", &format!("f64::from({m})")),
             _ => mapped("|v| v as f64", &format!("{m} as f64")),
         },
         Class::Decimal => {
             let decimal = format!("{WIRE}::Decimal");
             match f.kind {
-                Kind::Decimal => clone_value(f, a),
+                Kind::Decimal => clone_value(recv, f, a),
                 Kind::Int => mapped(
                     &format!("|v| {decimal}::from(i64::from(v))"),
                     &format!("{decimal}::from(i64::from({m}))"),
@@ -890,10 +1001,10 @@ fn operand_field(f: &FieldPlan, class: Class) -> String {
                 _ => format!("{m}.and_then({decimal}::from_f64)"),
             }
         }
-        Class::Text => str_value(f, a),
-        Class::Time => format!("{CHECK}::time_key({})", str_value(f, a)),
-        Class::Instant => format!("{CHECK}::instant_key({})", str_value(f, a)),
-        Class::Duration | Class::Bool => copy_value(f, a),
+        Class::Text => str_value(recv, f, a),
+        Class::Time => format!("{CHECK}::time_key({})", str_value(recv, f, a)),
+        Class::Instant => format!("{CHECK}::instant_key({})", str_value(recv, f, a)),
+        Class::Duration | Class::Bool => copy_value(recv, f, a),
         Class::Symbol => mapped("|v| v.as_str()", &format!("{m}.as_str()")),
         Class::Uuid if plain => format!("Some({m}.to_ascii_lowercase())"),
         Class::Uuid => format!("{m}.as_deref().map(|v| v.to_ascii_lowercase())"),
@@ -920,37 +1031,40 @@ fn operand_literal(lit: &Literal, class: Class) -> String {
     }
 }
 
-fn operand(s: &StructPlan, op: &Operand, class: Class) -> String {
+fn operand(recv: &str, fields: &[FieldPlan], shape: Shape, op: &Operand, class: Class) -> String {
     match op {
-        Operand::Field(i) => operand_field(&s.fields[*i], class),
+        Operand::Field(i) => {
+            let f = &fields[*i];
+            operand_field(recv, f, access(f, shape), class)
+        }
         Operand::Value(lit) => operand_literal(lit, class),
         Operand::Coalesce(parts) => {
-            let mut parts = parts.iter().map(|p| operand(s, p, class));
+            let mut parts = parts.iter().map(|p| operand(recv, fields, shape, p, class));
             let first = parts.next().unwrap_or_else(|| "None".to_string());
             parts.fold(first, |acc, next| format!("{acc}.or({next})"))
         }
     }
 }
 
-/// Whether a create member is present, as a `bool` expression.
-fn present(f: &FieldPlan) -> String {
-    match access(f, Shape::Create) {
+/// Whether a member is present, as a `bool` expression.
+fn present(recv: &str, f: &FieldPlan, shape: Shape) -> String {
+    match access(f, shape) {
         Access::Plain => "true".to_string(),
-        _ => format!("{}.is_some()", member(f)),
+        _ => format!("{}.is_some()", member(recv, f)),
     }
 }
 
 /// Whether an operand holds nothing, as a `bool` expression.
-fn absent(s: &StructPlan, op: &Operand) -> String {
+fn absent(recv: &str, fields: &[FieldPlan], shape: Shape, op: &Operand) -> String {
     match op {
-        Operand::Field(i) => match access(&s.fields[*i], Shape::Create) {
+        Operand::Field(i) => match access(&fields[*i], shape) {
             Access::Plain => "false".to_string(),
-            _ => format!("{}.is_none()", member(&s.fields[*i])),
+            _ => format!("{}.is_none()", member(recv, &fields[*i])),
         },
         Operand::Value(_) => "false".to_string(),
         Operand::Coalesce(parts) => parts
             .iter()
-            .map(|p| absent(s, p))
+            .map(|p| absent(recv, fields, shape, p))
             .collect::<Vec<_>>()
             .join(" && "),
     }
@@ -977,7 +1091,14 @@ const VERDICTS_PER_CALL: usize = 6;
 
 /// Lowers a condition to statements and returns the name its verdict is bound to. Every
 /// part gets a name of its own, so no line outgrows the width however deep the condition.
-fn condition(s: &StructPlan, c: &Cond, n: &mut usize, out: &mut Vec<Stmt>) -> String {
+fn condition(
+    recv: &str,
+    fields: &[FieldPlan],
+    shape: Shape,
+    c: &Cond,
+    n: &mut usize,
+    out: &mut Vec<Stmt>,
+) -> String {
     let mut fresh = |prefix: &str| {
         *n += 1;
         format!("{prefix}{n}")
@@ -990,24 +1111,30 @@ fn condition(s: &StructPlan, c: &Cond, n: &mut usize, out: &mut Vec<Stmt>) -> St
             right,
         } => {
             let (l, r, name) = (fresh("l"), fresh("r"), fresh("c"));
-            out.push(set(&l, operand(s, left, *class)));
-            out.push(set(&r, operand(s, right, *class)));
+            out.push(set(&l, operand(recv, fields, shape, left, *class)));
+            out.push(set(&r, operand(recv, fields, shape, right, *class)));
             let (function, args) = comparison(*op, *class, &l, &r);
             out.push(bind(&name, function, args));
             name
         }
         Cond::IsNull(op) => {
             let name = fresh("c");
-            out.push(set(&name, format!("Some({})", absent(s, op))));
+            out.push(set(
+                &name,
+                format!("Some({})", absent(recv, fields, shape, op)),
+            ));
             name
         }
         Cond::IsNotNull(op) => {
             let name = fresh("c");
-            out.push(set(&name, format!("Some(!({}))", absent(s, op))));
+            out.push(set(
+                &name,
+                format!("Some(!({}))", absent(recv, fields, shape, op)),
+            ));
             name
         }
         Cond::Not(inner) => {
-            let arg = condition(s, inner, n, out);
+            let arg = condition(recv, fields, shape, inner, n, out);
             let name = {
                 *n += 1;
                 format!("c{n}")
@@ -1021,7 +1148,10 @@ fn condition(s: &StructPlan, c: &Cond, n: &mut usize, out: &mut Vec<Stmt>) -> St
             } else {
                 "any"
             };
-            let mut names: Vec<String> = parts.iter().map(|p| condition(s, p, n, out)).collect();
+            let mut names: Vec<String> = parts
+                .iter()
+                .map(|p| condition(recv, fields, shape, p, n, out))
+                .collect();
             // Both are associative, so a long list is folded a few verdicts at a time.
             loop {
                 let mut folded = Vec::new();
@@ -1043,19 +1173,33 @@ fn condition(s: &StructPlan, c: &Cond, n: &mut usize, out: &mut Vec<Stmt>) -> St
     }
 }
 
-/// The check of one rule across the members of a create body.
-fn cross_check(s: &StructPlan, rule: &CrossRule, n: &mut usize, out: &mut Vec<Stmt>) {
+/// The check of one rule across the members of a create body (or provided value object).
+fn cross_check(
+    recv: &str,
+    fields: &[FieldPlan],
+    shape: Shape,
+    rule: &CrossRule,
+    n: &mut usize,
+    out: &mut Vec<Stmt>,
+) {
     let applies = match &rule.condition {
-        Some(c) => condition(s, c, n, out),
+        Some(c) => condition(recv, fields, shape, c, n, out),
         None => "Some(true)".to_string(),
     };
     let gate = |when: usize, class: Class, equals: &Literal, out: &mut Vec<Stmt>| {
-        out.push(set("when", operand_field(&s.fields[when], class)));
+        let wf = &fields[when];
+        out.push(set(
+            "when",
+            operand_field(recv, wf, access(wf, shape), class),
+        ));
         out.push(set("equals", operand_literal(equals, class)));
         out.push(bind("gate", "same", vec!["when".into(), "equals".into()]));
     };
-    let presence = |fields: &[usize]| {
-        let each: Vec<String> = fields.iter().map(|&i| present(&s.fields[i])).collect();
+    let presence = |indices: &[usize]| {
+        let each: Vec<String> = indices
+            .iter()
+            .map(|&i| present(recv, &fields[i], shape))
+            .collect();
         Stmt::Assign("let present =".to_string(), list("[", each, "];"))
     };
     let (subject, constant) = match &rule.kind {
@@ -1065,8 +1209,16 @@ fn cross_check(s: &StructPlan, rule: &CrossRule, n: &mut usize, out: &mut Vec<St
             right,
             class,
         } => {
-            out.push(set("left", operand_field(&s.fields[*left], *class)));
-            out.push(set("right", operand_field(&s.fields[*right], *class)));
+            let lf = &fields[*left];
+            let rf = &fields[*right];
+            out.push(set(
+                "left",
+                operand_field(recv, lf, access(lf, shape), *class),
+            ));
+            out.push(set(
+                "right",
+                operand_field(recv, rf, access(rf, shape), *class),
+            ));
             let (function, args) = comparison(*op, *class, "left", "right");
             out.push(bind("holds", function, args));
             (*left, "RULE_COMPARISON")
@@ -1078,7 +1230,7 @@ fn cross_check(s: &StructPlan, rule: &CrossRule, n: &mut usize, out: &mut Vec<St
             equals,
         } => {
             gate(*when, *class, equals, out);
-            out.push(set("present", present(&s.fields[*field])));
+            out.push(set("present", present(recv, &fields[*field], shape)));
             out.push(bind(
                 "holds",
                 "required_when",
@@ -1093,7 +1245,7 @@ fn cross_check(s: &StructPlan, rule: &CrossRule, n: &mut usize, out: &mut Vec<St
             equals,
         } => {
             gate(*when, *class, equals, out);
-            out.push(set("present", present(&s.fields[*field])));
+            out.push(set("present", present(recv, &fields[*field], shape)));
             out.push(bind(
                 "holds",
                 "present_iff",
@@ -1101,22 +1253,22 @@ fn cross_check(s: &StructPlan, rule: &CrossRule, n: &mut usize, out: &mut Vec<St
             ));
             (*field, "RULE_PRESENT_IFF")
         }
-        CrossKind::AtLeastOne { fields } => {
-            out.push(presence(fields));
+        CrossKind::AtLeastOne { fields: indices } => {
+            out.push(presence(indices));
             out.push(bind("holds", "at_least_one", vec!["&present".into()]));
-            (fields[0], "RULE_AT_LEAST_ONE")
+            (indices[0], "RULE_AT_LEAST_ONE")
         }
-        CrossKind::ExactlyOne { fields } => {
-            out.push(presence(fields));
+        CrossKind::ExactlyOne { fields: indices } => {
+            out.push(presence(indices));
             out.push(bind("holds", "exactly_one", vec!["&present".into()]));
-            (fields[0], "RULE_EXACTLY_ONE")
+            (indices[0], "RULE_EXACTLY_ONE")
         }
     };
     out.push(call(
         "rule",
         vec![
             "&mut out".into(),
-            literal(&s.fields[subject].wire),
+            literal(&fields[subject].wire),
             format!("{CHECK}::{constant}"),
             literal(&rule.name),
             applies,
@@ -1140,12 +1292,12 @@ pub fn validate_item(
     };
     let mut stmts = Vec::new();
     for f in s.fields.iter().filter(|f| in_shape(f, shape)) {
-        member_checks(plan, f, access(f, shape), &mut stmts);
+        member_checks(plan, "self", f, access(f, shape), &mut stmts);
     }
     if shape == Shape::Create {
         let mut n = 0;
         for rule in &s.cross {
-            cross_check(s, rule, &mut n, &mut stmts);
+            cross_check("self", &s.fields, Shape::Create, rule, &mut n, &mut stmts);
         }
     }
     let vec = q.vec();
@@ -1167,6 +1319,63 @@ pub fn validate_item(
     });
 }
 
+/// Collect every `@provided` value object transitively referenced by `fields`, in first-seen order.
+pub(crate) fn referenced_provided_vos<'a>(
+    plan: &'a Plan,
+    fields: &[FieldPlan],
+) -> Vec<&'a ProvidedStructPlan> {
+    let mut out: Vec<&'a ProvidedStructPlan> = Vec::new();
+    let mut seen: HashSet<NodeId> = HashSet::new();
+    let mut queue: Vec<&FieldPlan> = fields.iter().collect();
+    while let Some(f) = queue.pop() {
+        if matches!(f.kind, Kind::Object | Kind::Map)
+            && let Some(t) = f.ty.type_ref()
+            && let Some(p) = plan.provided_struct_of(t)
+            && seen.insert(p.node)
+        {
+            out.push(p);
+            queue.extend(p.fields.iter());
+        }
+    }
+    out
+}
+
+/// Emit a private free validator for an externally-provided value object so model rules run
+/// without requiring the external type to implement `.validate()`.
+pub(crate) fn validate_provided_item(
+    w: &mut CodeWriter,
+    plan: &Plan,
+    p: &ProvidedStructPlan,
+    current: &str,
+    q: &Qualifier<'_>,
+) {
+    let mut stmts = Vec::new();
+    for f in &p.fields {
+        member_checks(plan, "value", f, access(f, Shape::Read), &mut stmts);
+    }
+    let mut n = 0;
+    for rule in &p.cross {
+        cross_check("value", &p.fields, Shape::Read, rule, &mut n, &mut stmts);
+    }
+    let fn_name = provided_validate_fn_name(plan, p);
+    let ty_path = p.type_ref.rust_path(current);
+    let vec = q.vec();
+    w.block(
+        format!("fn {fn_name}(value: &{ty_path}) -> {vec}<{VALIDATION}::Violation> {{"),
+        |w| {
+            if stmts.is_empty() {
+                w.line("let _ = value;");
+                w.line(format!("{vec}::new()"));
+            } else {
+                w.line(format!("use {VALIDATION} as {CHECK};"));
+                w.line(format!("let mut out = {vec}::new();"));
+                write_stmts(w, stmts);
+                w.line("out");
+            }
+        },
+    );
+}
+
 /// The shipped [`EntityParts::struct_file`], through `parts`.
 pub fn struct_file<P: EntityParts + ?Sized>(
     parts: &P,
@@ -1185,6 +1394,9 @@ pub fn struct_file<P: EntityParts + ?Sized>(
         }
     } else {
         items.push(item(|w| parts.validate_item(w, plan, s, Shape::Read, q))?);
+    }
+    for p in referenced_provided_vos(plan, &s.fields) {
+        items.push(item(|w| validate_provided_item(w, plan, p, current, q))?);
     }
     for e in &s.enums {
         items.push(item(|w| parts.enum_item(w, e))?);

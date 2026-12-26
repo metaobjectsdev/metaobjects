@@ -51,6 +51,14 @@ public static class ObjectConstants
     public const string OBJECT_ATTR_COLLECTION_NAME = "collectionName";
 
     /// <summary>
+    /// ADR-0026: marks an object.value as externally provided — codegen writes no class,
+    /// schema type or file for it and references the outside type (resolved via per-port
+    /// codegen config bound to the declaring metadata package) wherever the model uses it.
+    /// Default false.
+    /// </summary>
+    public const string OBJECT_ATTR_PROVIDED = "provided";
+
+    /// <summary>
     /// The native class an object binds to (ADR-0001). Cross-port vocabulary only
     /// Java implements so far: C# loads and type-checks it, and does not act on it yet.
     /// </summary>

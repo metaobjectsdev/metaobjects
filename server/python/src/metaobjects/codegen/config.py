@@ -71,11 +71,12 @@ class GenConfig:
     # --emit-abstract-shapes`), so False is REFUSED rather than silently ignored.
     emit_abstract_shapes: bool = True
     emit_package_init: bool = True  # emit an @generated __init__.py so the out dir imports as a package
-    # FR-019 (ADR-0026): per-port resolution of a @provided enum's import module. The module
-    # never lives in metadata (ADR-0001) — it is codegen config. ``provided_enum_packages``
-    # maps a declaring metadata package ("acme::shop") to the Python import module; with a
-    # single ``provided_enum_namespace`` fallback for the one-module case. A referenced
-    # @provided enum whose package resolves to no module is a codegen-time error.
+    # FR-019 (ADR-0026): per-port resolution of a @provided enum's or @provided value
+    # object's import module. The module never lives in metadata (ADR-0001) — it is codegen
+    # config. ``provided_enum_packages`` maps a declaring metadata package ("acme::shop")
+    # to the Python import module; with a single ``provided_enum_namespace`` fallback for
+    # the one-module case. A referenced @provided enum or @provided value object whose
+    # package resolves to no module is a codegen-time error.
     # The column-naming strategy: read by the ``names`` generator
     # (codegen/generators/names_generator.py) for any field with no explicit
     # ``@column``. The CLI fills it from ``naming.columns`` in

@@ -367,6 +367,15 @@
           "allowed": "",
           "provider": "metaobjects-core-types",
           "description": "JVM-only (ADR-0005): the fully-qualified name of an ObjectAdapter that takes over value access for this object's instances. Every port loads and type-checks it; only Java and Kotlin act on it."
+        },
+        {
+          "name": "provided",
+          "type": "boolean",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-core-types",
+          "description": "ADR-0026: marks this object.value as externally provided — codegen writes no class, schema type or file for it and references the outside type (resolved via per-port codegen config bound to the declaring metadata package) wherever the model uses it. Default false. The declared fields remain in metadata so validation, storage and the API contract do not change."
         }
       ],
       "hasChildren": true,
