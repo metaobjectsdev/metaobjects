@@ -278,7 +278,7 @@ fn render_lib(planned: &[PlannedTest]) -> Result<String, GenError> {
                 "unimplemented requirement: {} - implement RequirementWitnesses::{}() so that it fails when: {}",
                 t.identity.id, t.identity.witness_key, t.counterexample
             );
-            w.line(format!("panic!({});", literal(&msg)));
+            w.line(format!("panic!(\"{{}}\", {});", literal(&msg)));
             w.close("}");
         }
         w.close("}");

@@ -1042,7 +1042,7 @@ fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_tes
         level: 4
         status: live
         statement: A failing requirement.
-        counterexample: A failing requirement passes.
+        counterexample: "GET /orders/{id} answers {} to another tenant."
         implementedBy: [Order]
     - requirement.functional:
         name: Unrun
