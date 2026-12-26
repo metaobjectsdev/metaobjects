@@ -261,11 +261,11 @@ const LEARN_MODEL = [
   },
 ];
 
-async function generateLearn(outDir: string, gridOpts?: { screens: string }) {
+async function generateLearn(outDir: string, gridOpts?: { screens: string }, model: readonly unknown[] = LEARN_MODEL) {
   const loader = new MetaDataLoader();
   const { root, errors } = await loader.load([
     new InMemoryStringSource(
-      JSON.stringify({ "metadata.root": { package: "learn", children: LEARN_MODEL } }),
+      JSON.stringify({ "metadata.root": { package: "learn", children: model } }),
       { id: "learn.json" },
     ),
   ]);
@@ -429,12 +429,12 @@ describe("build 11 — whole TypeScript record screens", () => {
     // Request verification: limit=20 on 1:N related lists, M:N traversal on tags, batched filter[id][in] on authors.
     const decodedReqs = requests.map(decodeURIComponent);
     expect(decodedReqs.some((r) => r.startsWith("/api/lessons?") && r.includes("filter[programId]=1") && r.includes("limit=20"))).toBe(true);
-    expect(decodedReqs.some((r) => r === "/api/programs/1/tags")).toBe(true);
+    expect(decodedReqs.some((r) => r === "/api/programs/1/tags?limit=21")).toBe(true);
     const authorReqs = decodedReqs.filter((r) => r.startsWith("/api/authors?"));
     expect(authorReqs.every((r) => r.includes("filter[id][in]="))).toBe(true);
   });
 
-  test("many-to-many related list with more than 20 rows omits 'See all', renders 20 rows, and shows '20 of N' beside the title", async () => {
+  test("many-to-many related list with more than 20 rows omits 'See all', renders 20 rows, and shows '20+' beside the title", async () => {
     const outDir = scratchDir("rec-m2m-over20-");
     await generateLearn(outDir);
     const load = makeModuleEvaluator(outDir);
@@ -450,7 +450,7 @@ describe("build 11 — whole TypeScript record screens", () => {
 
     const fetcher = async <T,>(path: string): Promise<T> => {
       const decoded = decodeURIComponent(path);
-      if (decoded.startsWith("/api/programs/1/tags")) return manyTags as T;
+      if (decoded.startsWith("/api/programs/1/tags")) return manyTags.slice(0, 21) as T;
       if (decoded.startsWith("/api/authors?")) return [{ id: 10, name: "Ada Lovelace" }] as T;
       if (decoded.startsWith("/api/lessons?")) return { rows: [], total: 0 } as T;
       if (decoded.startsWith("/api/secret_notes?")) return { rows: [], total: 0 } as T;
@@ -476,13 +476,54 @@ describe("build 11 — whole TypeScript record screens", () => {
     await waitFor(() => {
       const tagSection = container.querySelector('section[data-section="tags"]');
       expect(tagSection?.querySelectorAll("tbody tr").length).toBe(20);
-      expect(tagSection?.querySelector("h3")?.textContent).toContain("20 of 25");
+      expect(tagSection?.querySelector("h3")?.textContent).toContain("20+");
     });
 
     const tagSection = container.querySelector('section[data-section="tags"]')!;
     expect(tagSection.querySelector("a.metaobjects-related-list-see-all")).toBeNull();
     expect(tagSection.textContent).toContain("Tag 20");
     expect(tagSection.textContent).not.toContain("Tag 21");
+  });
+
+  test("a section draws every block it names: two related lists, a trailing field and a nested section", async () => {
+    type Node = Record<string, { name: string; "@views"?: string[]; children: Node[] }>;
+    const model = JSON.parse(JSON.stringify(LEARN_MODEL)) as Node[];
+    const program = model.map((n) => n["object.entity"]!).find((o) => o.name === "Program")!;
+    program.children.find((c) => c["group.views"]?.name === "view")!["group.views"]!["@views"] = ["activity", "outer"];
+    const group = (name: string, title: string, views: string[]) =>
+      ({ "group.views": { name, "@title": title, "@views": views } }) as unknown as Node;
+    program.children.push(
+      group("activity", "Activity", ["lessons", "tags", "priceCents"]),
+      group("outer", "Outer", ["title", "inner"]),
+      group("inner", "Inner", ["status"]),
+    );
+
+    const outDir = scratchDir("rec-nested-");
+    await generateLearn(outDir, undefined, model);
+    expect(compile(outDir, ["Program.record.tsx"])).toEqual([]);
+
+    const { ProgramRecord } = makeModuleEvaluator(outDir)("Program.record") as { ProgramRecord: any };
+    const fetcher = async <T,>(path: string): Promise<T> => {
+      if (path.startsWith("/api/lessons?")) return { rows: [], total: 0 } as T;
+      return [] as T;
+    };
+    const { container } = render(
+      React.createElement(
+        reactRuntime.ScreensProvider,
+        { screens: runtimeWeb.defineScreens({ fetcher, baseUrl: "/api" }) },
+        React.createElement(ProgramRecord, {
+          record: { id: 1, title: "Nested Course", status: "published", priceCents: 4200, authorId: 10 },
+        }),
+      ),
+    );
+
+    const activity = container.querySelector('section[data-section="activity"]')!;
+    expect([...activity.querySelectorAll("section[data-section]")].map((s) => s.getAttribute("data-section")))
+      .toEqual(expect.arrayContaining(["lessons", "tags"]));
+    expect(activity.textContent).toContain("$42.00");
+    const inner = container.querySelector('section[data-section="outer"] section[data-section="inner"]')!;
+    expect(inner.textContent).toContain("published");
+    expect(container.querySelector('section[data-section="outer"]')!.textContent).toContain("Nested Course");
   });
 
   test("list batches 115 unique reference ids into 2 filter[id][in] requests (100 + 15) and falls back to id on 403", async () => {

@@ -48,6 +48,7 @@ import {
   FIELD_SUBTYPE_DATE,
   FIELD_SUBTYPE_TIME,
   FIELD_SUBTYPE_TIMESTAMP,
+  FIELD_ATTR_LOCAL_TIME,
   FIELD_ATTR_FORM_EXCLUDE,
   FIELD_ATTR_VALUES,
   FIELD_ATTR_REQUIRED,
@@ -309,6 +310,45 @@ function pathAttr(path: string, dynamic: boolean): string {
   return dynamic ? `{\`${path}\`}` : str(path);
 }
 
+/** What the enclosing form gives a nested control. */
+interface NestedForm {
+  /** The record a custom draw reads. */
+  readonly recordExpr: string;
+  /** Whether this is the screens whole form, which shows an instant timestamp in local time. */
+  readonly wholeForm: boolean;
+}
+
+/** {@link NestedForm} of the flat form, whose record is its `defaultValues`. */
+function flatForm(editable: boolean): NestedForm {
+  return {
+    recordExpr: editable ? "props.defaultValues as Readonly<Record<string, unknown>> | undefined" : "undefined",
+    wholeForm: false,
+  };
+}
+
+/** Whether a field is one timestamp drawn as a `datetime-local` input. */
+function isDatetimeControl(field: MetaField, htmlType: string | undefined): boolean {
+  return field.subType === FIELD_SUBTYPE_TIMESTAMP && !field.resolvedIsArray() && htmlType === "datetime-local";
+}
+
+/** A timestamp in the whole form's own values: an instant in local time, or a `@localTime` wall clock. */
+function writeTimestampControl(w: TsWriter, field: MetaField, nameAttr: string, attrs: readonly string[], ui: string | undefined): void {
+  const controller = w.use("Controller", "react-hook-form");
+  const timestampInput = w.use("TimestampInput", "@metaobjectsdev/react");
+  w.block(`<${controller} name=${nameAttr} control={form.control} render={({ field: f }) => (`, () => {
+    w.open(`<${timestampInput}`);
+    w.line("name={f.name}");
+    w.line("value={f.value}");
+    w.line("onChange={f.onChange}");
+    w.line("onBlur={f.onBlur}");
+    w.line("inputRef={f.ref}");
+    if (field.attr(FIELD_ATTR_LOCAL_TIME) === true) w.line("localTime");
+    w.line(ui !== undefined ? `as={${ui}.TextInput}` : `className="metaobjects-field-input"`);
+    for (const a of attrs) w.line(a);
+    w.close("/>");
+  }, ")} />");
+}
+
 /** Wrap a nested field control in a `resolveDraw(draw, drawKey, "form")` check when `useDraw` is active. */
 function writeNestedDrawBranch(
   w: TsWriter,
@@ -317,7 +357,7 @@ function writeNestedDrawBranch(
   path: string,
   dynamic: boolean,
   head: NestedHead,
-  editable: boolean,
+  recordExpr: string,
   wrapLabeled: boolean,
   ui: string | undefined,
   writeFallback: (w: TsWriter) => void,
@@ -331,7 +371,6 @@ function writeNestedDrawBranch(
   );
   const pathExpr = registerArg(path, dynamic);
   const fieldExpr = entry !== undefined ? str(entry.key) : pathExpr;
-  const recordExpr = editable ? "props.defaultValues as Readonly<Record<string, unknown>> | undefined" : "undefined";
   const writeController = () => {
     w.block(`<${controller} name={${pathExpr} as never} control={form.control} render={({ field: f }) => (`, () => {
       w.line(`<>{customDraw(f.value, { surface: "form", field: ${fieldExpr}, view: ${str(drawKey)}, name: f.name, label: ${label.expr}, readOnly: false, record: ${recordExpr}, onChange: f.onChange, onBlur: f.onBlur })}</>`);
@@ -378,7 +417,7 @@ function renderNestedField(
   visited: Set<string>,
   depth: number,
   ui: string | undefined,
-  editable: boolean,
+  form: NestedForm,
   useDraw: boolean,
   owner: MetaObject,
   groupEntry?: { readonly entry: FormGroupEntry; readonly entityRef: string },
@@ -414,6 +453,10 @@ function renderNestedField(
       return submitsNumber(field) ? `, ${numberOptions(w, "false")}` : "";
     };
     const writeDefaultInput = (w: TsWriter): void => {
+      if (form.wholeForm && !appOwned && isDatetimeControl(field, htmlType)) {
+        writeTimestampControl(w, field, pathAttr(path, dynamic), ui !== undefined ? [`aria-label=${str(label)}`] : [], ui);
+        return;
+      }
       if (ui !== undefined) {
         if (!appOwned && field.subType === FIELD_SUBTYPE_BOOLEAN) {
           w.line(`<${ui}.Checkbox {...form.register(${registerArg(path, dynamic)})} aria-label=${str(label)} />`);
@@ -432,7 +475,7 @@ function renderNestedField(
               writeDefaultInput(w);
               return;
             }
-            writeNestedDrawBranch(w, field, owner, path, dynamic, head, editable, false, ui, writeDefaultInput);
+            writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, false, ui, writeDefaultInput);
           }, `</${ui}.Field>`),
         hooks: [],
       };
@@ -445,7 +488,7 @@ function renderNestedField(
             writeDefaultInput(w);
             return;
           }
-          writeNestedDrawBranch(w, field, owner, path, dynamic, head, editable, false, ui, writeDefaultInput);
+          writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, false, ui, writeDefaultInput);
         }, "</div>"),
       hooks: [],
     };
@@ -464,7 +507,7 @@ function renderNestedField(
           writeFallback(w);
           return;
         }
-        writeNestedDrawBranch(w, field, owner, path, dynamic, head, editable, true, ui, writeFallback);
+        writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, writeFallback);
       },
       hooks: [],
     };
@@ -475,7 +518,7 @@ function renderNestedField(
   if (!field.resolvedIsArray()) {
     // Single nested value object → a fieldset recursing into its fields (or a custom `draw` Controller when drawn).
     const inner = vo.fields().map((sub) =>
-      renderNestedField(sub, `${path}.${sub.name}`, dynamic, ctx, nextVisited, depth + 1, ui, editable, useDraw, vo),
+      renderNestedField(sub, `${path}.${sub.name}`, dynamic, ctx, nextVisited, depth + 1, ui, form, useDraw, vo),
     );
     const writeSubForm = (w: TsWriter) =>
       writeFieldset(w, head.key, head.label, () => {
@@ -487,7 +530,7 @@ function renderNestedField(
           writeSubForm(w);
           return;
         }
-        writeNestedDrawBranch(w, field, owner, path, dynamic, head, editable, true, ui, writeSubForm);
+        writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, writeSubForm);
       },
       hooks: inner.flatMap((r) => r.hooks),
     };
@@ -508,7 +551,7 @@ function renderNestedField(
           writeFallback(w);
           return;
         }
-        writeNestedDrawBranch(w, field, owner, path, dynamic, head, editable, true, ui, writeFallback);
+        writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, writeFallback);
       },
       hooks: [],
     };
@@ -518,7 +561,7 @@ function renderNestedField(
   const hookVar = arrayHookVar(path);
   const elementPath = `${path}.\${index}`;
   const inner = vo.fields().map((sub) =>
-    renderNestedField(sub, `${elementPath}.${sub.name}`, true, ctx, nextVisited, depth + 1, ui, editable, useDraw, vo),
+    renderNestedField(sub, `${elementPath}.${sub.name}`, true, ctx, nextVisited, depth + 1, ui, form, useDraw, vo),
   );
   const itemLabel = humanize(vo.name);
   const writeRepeatable = (w: TsWriter): void => {
@@ -564,7 +607,7 @@ function renderNestedField(
         writeRepeatable(w);
         return;
       }
-      writeNestedDrawBranch(w, field, owner, path, dynamic, head, editable, true, ui, writeRepeatable);
+      writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, writeRepeatable);
     },
     hooks: [{ hookVar, path }, ...inner.flatMap((r) => r.hooks)],
   };
@@ -1167,7 +1210,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
         };
       }
       if (resolveValueObject(entry.field, ctx) !== undefined) {
-        return renderNestedField(entry.field, entry.field.name, false, ctx, new Set<string>(), 0, ui, editable, useDraw, entity, { entry, entityRef });
+        return renderNestedField(entry.field, entry.field.name, false, ctx, new Set<string>(), 0, ui, flatForm(editable), useDraw, entity, { entry, entityRef });
       }
       return {
         write: (fw: TsWriter) => writeGroupFieldControl(fw, entry, entity, entityRef, ui, editable),
@@ -1193,7 +1236,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
       }
       const inputRender: FieldRender = resolveValueObject(f, ctx) === undefined
         ? { write: (fw: TsWriter) => writeFieldControl(fw, f, entity, entityRef, ui, editable, useDraw), hooks: [] }
-        : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0, ui, editable, useDraw, entity);
+        : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0, ui, flatForm(editable), useDraw, entity);
       if (onCreate && editable && !onUpdate) {
         renders.push({
           write: (fw: TsWriter) => {
@@ -1631,7 +1674,7 @@ function writeGroupFieldControl(
       return;
     }
     if (field.subType === FIELD_SUBTYPE_CURRENCY && !field.resolvedIsArray()) {
-      writeCurrencyControl(w, field, view, ui, editable);
+      writeCurrencyControl(w, field, view, ui, isEdit);
       return;
     }
     if (ui !== undefined && kind !== VIEW_SUBTYPE_IMAGE) {
@@ -1756,7 +1799,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, owner: MetaObject, ent
     }
     // An array of amounts is not one amount: it keeps the control other array scalars get.
     if (field.subType === FIELD_SUBTYPE_CURRENCY && !field.resolvedIsArray()) {
-      writeCurrencyControl(w, field, view, ui, editable);
+      writeCurrencyControl(w, field, view, ui, isEdit);
       return;
     }
     if (ui !== undefined && kind !== VIEW_SUBTYPE_IMAGE) {
@@ -1831,7 +1874,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, owner: MetaObject, ent
  * It is a controlled input, so react-hook-form binds it through `<Controller>`, as it binds an
  * image. Catalog v0 has no currency control, so a mapped form keeps it inside the map's `Field`.
  */
-function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | undefined, ui: string | undefined, editable: boolean): void {
+function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | undefined, ui: string | undefined, isEdit: string): void {
   const controller = w.use("Controller", "react-hook-form");
   const currencyInput = w.use("CurrencyInput", "@metaobjectsdev/react");
   // ADR-0039: resolving — @currency and the view may be inherited via extends.
@@ -1842,14 +1885,14 @@ function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | un
     "name={f.name}",
     "value={f.value as number | null | undefined}",
     "onChange={f.onChange}",
-    `onClear={() => f.onChange(${editable ? "props.defaultValues !== undefined ? null : undefined" : "undefined"})}`,
+    `onClear={() => f.onChange(${isEdit === "false" ? "undefined" : `${isEdit} ? null : undefined`})}`,
   ];
   if (typeof code === "string") attrs.push(`currency=${str(code)}`);
   if (typeof locale === "string") attrs.push(`locale=${str(locale)}`);
   // A @default or @dbDefault fills a blank on create, so the browser must not refuse the blank first.
   if (field.attr(FIELD_ATTR_REQUIRED) === true) {
     if (!hasStartingValue(field)) attrs.push("required");
-    else if (editable) attrs.push("required={props.defaultValues !== undefined}");
+    else if (isEdit !== "false") attrs.push(`required={${isEdit}}`);
   }
   if (ui === undefined) attrs.push(`className="metaobjects-field-input"`);
   w.block(`<${controller} name=${str(field.name)} control={form.control} render={({ field: f }) => (`, () => {
@@ -2271,7 +2314,7 @@ function writeWholeFormFile(
             fromGroup: entry.fromGroup,
             groupName: entry.groupName,
           };
-          const nested = renderNestedField(entry.field, entry.field.name, false, ctx, new Set<string>(), 0, ui, editable, true, entity, { entry: groupEntry, entityRef });
+          const nested = renderNestedField(entry.field, entry.field.name, false, ctx, new Set<string>(), 0, ui, { recordExpr: "recordObj", wholeForm: true }, true, entity, { entry: groupEntry, entityRef });
           registerHooks(nested.hooks);
           out.push(wrapVisible(nested.write));
           continue;
@@ -2451,6 +2494,14 @@ function writeWholeFormFile(
       }, ")}");
     };
 
+    const writeControls = (fw: TsWriter): void => {
+      fw.block(`<fieldset className="metaobjects-form-controls" disabled={wf.isSaving} style={{ display: "contents" }}>`, () => {
+        writeNotices(fw);
+        writeBody(fw);
+      }, "</fieldset>");
+    };
+    const submitText = `{wf.isSaving ? wf.word(${str(`${entityName}.save.saving`)}, "Saving…", recordObj) : (props.submitLabel ?? "Submit")}`;
+
     w.block("return (", () => {
       if (ui !== undefined) {
         w.open(`<${ui}.Form`);
@@ -2458,11 +2509,10 @@ function writeWholeFormFile(
         w.line("className={props.className}");
         w.line("onSubmit={(e) => { void wf.handleSubmit(e); }}");
         w.reopen(">");
-        writeNotices(w);
-        writeBody(w);
+        writeControls(w);
         w.block(`<${ui}.FormActions>`, () => {
           w.block(`<${ui}.Button type="submit" variant="primary" disabled={wf.isSubmitting || wf.status !== "ready"}>`, () => {
-            w.line(`{props.submitLabel ?? "Submit"}`);
+            w.line(submitText);
           }, `</${ui}.Button>`);
         }, `</${ui}.FormActions>`);
         w.close(`</${ui}.Form>`);
@@ -2473,11 +2523,10 @@ function writeWholeFormFile(
       w.line(`data-entity={${entityRef}.$entity}`);
       w.line("onSubmit={(e) => { void wf.handleSubmit(e); }}");
       w.reopen(">");
-      writeNotices(w);
-      writeBody(w);
+      writeControls(w);
       w.block(`<div className="metaobjects-form-actions">`, () => {
         w.block(`<button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status !== "ready"}>`, () => {
-          w.line(`{props.submitLabel ?? "Submit"}`);
+          w.line(submitText);
         }, "</button>");
       }, "</div>");
       w.close("</form>");
@@ -2583,8 +2632,14 @@ function writeWholeInputEntry(
       }
       return;
     }
+    if (isDatetimeControl(field, entryHtmlType)) {
+      const attrs = [ariaLabel, `placeholder={${placeholderExpr}}`];
+      if (ui === undefined) attrs.push(`aria-required={${reqExpr} || undefined}`);
+      writeTimestampControl(w, field, str(name), attrs, ui);
+      return;
+    }
     if (field.subType === FIELD_SUBTYPE_CURRENCY && !field.resolvedIsArray()) {
-      writeCurrencyControl(w, field, view, ui, editable);
+      writeCurrencyControl(w, field, view, ui, isEditExpr);
       return;
     }
     if (ui !== undefined && kind !== VIEW_SUBTYPE_IMAGE) {
@@ -2874,6 +2929,17 @@ function writeJoinedFieldEntry(
             w.line(`<label className="metaobjects-field-radio"><input type="radio" name=${str(inputName)} value=${str(v)} checked={val === ${str(v)}} onChange={() => jState.setValue(${str(name)}, ${str(v)})} /> {wf.word(${str(`${spec.target.name}.${name}.${v}`)}, ${str(v)}, jState.record ?? undefined)}</label>`);
           }
         }, "</fieldset>);");
+      } else if (isDatetimeControl(field, entryHtmlType)) {
+        const timestampInput = w.use("TimestampInput", "@metaobjectsdev/react");
+        w.open(`return (<${timestampInput}`);
+        w.line(`id=${str(inputName)}`);
+        w.line(`name=${str(inputName)}`);
+        w.line(`aria-label={${labelExpr}}`);
+        w.line("value={val}");
+        w.line(`onChange={(next) => jState.setValue(${str(name)}, next)}`);
+        if (field.attr(FIELD_ATTR_LOCAL_TIME) === true) w.line("localTime");
+        w.line(`className="metaobjects-field-input"`);
+        w.close("/>);");
       } else if (submitsNumber(field)) {
         const numAs = w.use("numberValueAs", "@metaobjectsdev/react");
         const step = numericInputControl(field.subType)?.step;

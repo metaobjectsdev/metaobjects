@@ -120,9 +120,13 @@ describe("record-runtime hooks and parts", () => {
     expect(container.querySelector("button")).toBeNull();
   });
 
-  test("many-to-many RecordRelatedListSection omits See all and shows '20 of N' when >20 rows", async () => {
+  test("many-to-many RecordRelatedListSection asks for one row past its page and shows '20+'", async () => {
     const manyRows = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, label: `Tag ${i + 1}` }));
-    const fetcher: EntityFetcher = async <T,>() => manyRows as T;
+    const requested: string[] = [];
+    const fetcher: EntityFetcher = async <T,>(path: string) => {
+      requested.push(path);
+      return manyRows.slice(0, Number(new URL(path, "http://app.test").searchParams.get("limit"))) as T;
+    };
     const screens = defineScreens({
       fetcher,
       baseUrl: "/api",
@@ -148,8 +152,9 @@ describe("record-runtime hooks and parts", () => {
 
     await waitFor(() => {
       expect(container.querySelectorAll("tbody tr").length).toBe(20);
-      expect(container.querySelector("h3")?.textContent).toContain("20 of 25");
+      expect(container.querySelector("h3")?.textContent).toContain("20+");
     });
+    expect(requested).toEqual(["/api/programs/1/tags?limit=21"]);
     expect(container.querySelector("a.metaobjects-related-list-see-all")).toBeNull();
   });
 
@@ -278,29 +283,29 @@ describe("record-runtime lookups, links, counts and missing inputs", () => {
     expect(opened).toEqual(["Product.view:A-1"]);
   });
 
-  test("no count is claimed when a capped many-to-many page does not say how many rows exist", async () => {
+  test("a many-to-many read returns one page and says whether rows exist past it", async () => {
+    let available = 0;
+    const requested: string[] = [];
     const fetcher: EntityFetcher = async <T,>(path: string): Promise<T> => {
-      if (!path.includes("limit=")) {
-        throw Object.assign(new Error("Too large"), { status: 400, body: { error: "limit_too_large" } });
-      }
-      return Array.from({ length: 20 }, (_, i) => ({ id: i + 1, label: `Tag ${i + 1}` })) as T;
+      requested.push(path);
+      const limit = Number(new URL(path, "http://app.test").searchParams.get("limit"));
+      return Array.from({ length: Math.min(available, limit) }, (_, i) => ({ id: i + 1 })) as T;
     };
-    const { container } = render(
-      <ScreensProvider screens={defineScreens({ fetcher })}>
-        <RecordRelatedListSection
-          parentEntity="Program"
-          relationName="tags"
-          targetEntity="Tag"
-          targetGroup="list"
-          targetPkField="id"
-          title="Tags"
-          fetchSpec={{ kind: "manyToMany", sourcePath: "/programs", relationName: "tags", parentId: 5 }}
-          columns={[{ key: "label", field: "label", label: "Label", view: "text" }]}
-        />
-      </ScreensProvider>,
-    );
-    await waitFor(() => expect(container.querySelectorAll("tbody tr").length).toBe(20));
-    expect(container.querySelector("h3")?.textContent).toBe("Tags");
+    function Related() {
+      const { rows, total, hasMore } = useRelatedListData(
+        { kind: "manyToMany", sourcePath: "/programs", relationName: "tags", parentId: 5, limit: 3 },
+        { screens: defineScreens({ fetcher }) },
+      );
+      return <div>{`${rows.length}|${total}|${hasMore}`}</div>;
+    }
+    available = 3;
+    const whole = render(<Related />);
+    await waitFor(() => expect(whole.container.textContent).toBe("3|3|false"));
+    cleanup();
+    available = 9;
+    const cut = render(<Related />);
+    await waitFor(() => expect(cut.container.textContent).toBe("3|undefined|true"));
+    expect(requested).toEqual(["/programs/5/tags?limit=4", "/programs/5/tags?limit=4"]);
   });
 
   test("a read with no fetcher or no id fails with the reason instead of loading for ever", () => {

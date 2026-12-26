@@ -276,7 +276,7 @@ describe("whole generated TypeScript forms (build 12)", () => {
 
     // Create: [core, notes, stamps] -> stamps has only autoSet fields so omitted; core then notes.
     const createView = render(React.createElement(OrderForm, { onSubmit: () => {} }));
-    const createChildren = [...createView.container.querySelector("form")!.children];
+    const createChildren = [...createView.container.querySelector("form > fieldset")!.children];
     expect(createChildren[0]!.getAttribute("data-section")).toBe("core");
     expect(createChildren[0]!.querySelector("legend")?.textContent).toBe("Order Details");
     expect(createChildren[1]!.getAttribute("data-entry")).toBe("notes");
@@ -300,7 +300,7 @@ describe("whole generated TypeScript forms (build 12)", () => {
         onSubmit: () => {},
       }),
     );
-    const updateChildren = [...updateView.container.querySelector("form")!.children];
+    const updateChildren = [...updateView.container.querySelector("form > fieldset")!.children];
     expect(updateChildren[0]!.getAttribute("data-section")).toBe("core");
     expect(updateChildren[1]!.getAttribute("data-entry")).toBe("notes");
     expect(updateChildren[2]!.getAttribute("data-section")).toBe("customer.contact");
@@ -1648,6 +1648,83 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
     expect(done).toBe(0);
   });
 
+  test("clearing an amount on an update form loaded by id alone sends null", async () => {
+    const { load } = await generateShop([
+      {
+        "object.entity": {
+          name: "Item",
+          children: [
+            { "source.rdb": { "@table": "items" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { name: "name", "@required": true } },
+            { "field.currency": { name: "priceCents", "@currency": "USD" } },
+            { "group.views": { name: "update", "@views": ["name", "priceCents"] } },
+          ],
+        },
+      },
+    ]);
+    const ItemForm = load("Item.form").ItemForm as any;
+    const calls: Call[] = [];
+    const row = { id: 5, name: "Widget", priceCents: 1250 };
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) => (call.method === "PATCH" ? { ...row, ...call.body } : row)),
+      baseUrl: "/api",
+    });
+    const { container } = render(withScreens(screens, React.createElement(ItemForm, { mode: "update", id: 5 })));
+    await waitFor(() => expect(valueOf(container, "priceCents")).toBe("$12.50"));
+
+    const price = container.querySelector('[name="priceCents"]')!;
+    fireEvent.focus(price);
+    fireEvent.change(price, { target: { value: "" } });
+    fireEvent.blur(price);
+    submit(container);
+    await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ priceCents: null }));
+  });
+
+  test("every control is disabled while a save runs, and a refused linked save gives them back with the edits", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { act } = fromReact("@testing-library/react");
+    const calls: Call[] = [];
+    let answerOrder: (() => void) | undefined;
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) => {
+        if (call.method === "PATCH" && call.path === "/api/orders/42") {
+          return new Promise((r) => { answerOrder = () => r({ ...ORDER_ROW, ...call.body, updatedAt: "ord-v2" }); });
+        }
+        if (call.method === "PATCH") {
+          throw { status: 400, body: { error: "validation", issues: [{ path: ["email"], message: "Domain blocked" }] } };
+        }
+        if (call.path === "/api/customers/7") return ACME;
+        return [{ id: 7, name: "Acme Corp" }];
+      }),
+      baseUrl: "/api",
+    });
+    const { container } = render(withScreens(screens, React.createElement(OrderForm, {
+      defaultValues: ORDER_ROW,
+      joinedValues: { [JOINED_KEY]: ACME },
+    })));
+    const names = ["notes", "customerId", "customer.contact.email"];
+    const disabled = () => names.map((n) => container.querySelector(`[name="${n}"]`)!.matches(":disabled"));
+
+    type(container, "notes", "v2");
+    type(container, "customer.contact.email", "new@acme.test");
+    submit(container);
+    await waitFor(() => expect(answerOrder).toBeDefined());
+    expect(disabled()).toEqual([true, true, true]);
+    expect(container.querySelector("button[type=submit]")!.textContent).toBe("Saving…");
+
+    await act(async () => {
+      answerOrder!();
+      await settle();
+    });
+    await waitFor(() => expect(container.querySelector('[data-notice="partial-save"]')).not.toBeNull());
+    expect(disabled()).toEqual([false, false, false]);
+    expect(valueOf(container, "customer.contact.email")).toBe("new@acme.test");
+    expect(calls.filter((c) => c.method === "PATCH").at(-1)?.body).toEqual({ email: "new@acme.test" });
+  });
+
   test("reference picker shows an error message when its selected label cannot be read", async () => {
     const { load } = await generateShop();
     const OrderForm = load("Order.form").OrderForm as any;
@@ -1685,7 +1762,7 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
     submit(container);
     await waitFor(() => expect(done).toBe(1));
     expect(calls.filter((c) => c.method === "POST").length).toBe(1);
-    expect(valueOf(container, "orderNumber")).toBe("");
+    await waitFor(() => expect(valueOf(container, "orderNumber")).toBe(""));
 
     // Pressing Save again without entering a new record must not post a second record.
     submit(container);

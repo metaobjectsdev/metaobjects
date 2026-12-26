@@ -750,15 +750,9 @@ function writeGroupedRecordFile(
       if (block.nestedBlocks.length === 0) {
         p.set("content", `${hasOverride} ? props.sections![${str(block.key)}]!(record) : undefined`);
       } else {
-        const nestedJsx = block.nestedBlocks
-          .map((nb) => {
-            if (nb.kind === "relatedList" || nb.kind === "toOneGroup") {
-              return `(props.sections?.[${str(nb.key)}] !== undefined ? props.sections[${str(nb.key)}]!(record) : (${renderBlockContentExpr(nb)}))`;
-            }
-            return "null";
-          })
-          .join(", ");
-        p.set("content", `${hasOverride} ? props.sections![${str(block.key)}]!(record) : (<>{${nestedJsx}}</>)`);
+        const RecordSection = w.use("RecordSection", "@metaobjectsdev/react");
+        const nestedJsx = block.nestedBlocks.map((nb) => frag(`<${RecordSection} section={`, renderSectionProp(nb), "} />"));
+        p.set("content", frag(`${hasOverride} ? props.sections![${str(block.key)}]!(record) : (<>`, ...nestedJsx, "</>)"));
       }
       return p;
     }

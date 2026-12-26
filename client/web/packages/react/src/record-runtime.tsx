@@ -217,6 +217,8 @@ export interface UseRelatedListDataResult<Row> {
   readonly state: PartState<readonly Row[]>;
   readonly rows: readonly Row[];
   readonly total: number | undefined;
+  /** Whether rows exist past the ones returned here. */
+  readonly hasMore: boolean;
   readonly isLoading: boolean;
   readonly error: Error | null;
   readonly refetch: () => void;
@@ -235,14 +237,12 @@ function buildRelatedListUrl(spec: RelatedListFetchSpec): string | undefined {
     });
     return `${spec.targetPath}?${qs}`;
   }
-  const hasExplicitPage = spec.limit !== undefined || spec.offset !== undefined;
-  const qs = hasExplicitPage
-    ? buildFilterQs({
-        ...(spec.limit !== undefined ? { limit: spec.limit } : {}),
-        ...(spec.offset !== undefined ? { offset: spec.offset } : {}),
-      })
-    : "";
-  return `${spec.sourcePath}/${encodeRecordKey(spec.parentId)}/${spec.relationName}${qs ? `?${qs}` : ""}`;
+  // The many-to-many route counts nothing, so one row past the page says whether more exist.
+  const qs = buildFilterQs({
+    limit: (spec.limit ?? DEFAULT_RELATED_LIST_LIMIT) + 1,
+    ...(spec.offset !== undefined ? { offset: spec.offset } : {}),
+  });
+  return `${spec.sourcePath}/${encodeRecordKey(spec.parentId)}/${spec.relationName}?${qs}`;
 }
 
 function unpackListPayload<Row>(payload: unknown): { rows: readonly Row[]; total: number | undefined } {
@@ -268,46 +268,37 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
 ): UseRelatedListDataResult<Row> {
   const fetcher = useResolvedEntityFetcher(opts.screens);
   const [reloadTick, setReloadTick] = useState(0);
-  const [result, setResult] = useState<{ state: PartState<readonly Row[]>; total: number | undefined }>({
-    state: { status: "reading" },
-    total: undefined,
-  });
+  const [result, setResult] = useState<{
+    state: PartState<readonly Row[]>;
+    total: number | undefined;
+    hasMore: boolean;
+  }>({ state: { status: "reading" }, total: undefined, hasMore: false });
   const url = buildRelatedListUrl(spec);
   const enabled = opts.enabled !== false && url !== undefined && fetcher !== undefined;
 
   useEffect(() => {
     if (!enabled || fetcher === undefined || url === undefined) return;
     let cancelled = false;
-    setResult({ state: { status: "reading" }, total: undefined });
-    const onSuccess = (payload: unknown, pageSize: number | undefined): void => {
-      if (cancelled) return;
-      const { rows, total } = unpackListPayload<Row>(payload);
-      const complete = !spec.offset && (pageSize === undefined || rows.length < pageSize);
-      setResult({ state: { status: "ready", data: rows }, total: total ?? (complete ? rows.length : undefined) });
-    };
-    const onError = (err: unknown): void => {
-      if (cancelled) return;
-      const errState = partStateFromError(err);
-      if (
-        spec.kind === "manyToMany" &&
-        spec.limit === undefined &&
-        spec.offset === undefined &&
-        errState.status === "refused" &&
-        errState.code === "limit_too_large"
-      ) {
-        const cappedQs = buildFilterQs({ limit: DEFAULT_RELATED_LIST_LIMIT });
-        fetcher<unknown>(`${url}?${cappedQs}`).then(
-          (payload) => onSuccess(payload, DEFAULT_RELATED_LIST_LIMIT),
-          (retryErr) => {
-            if (!cancelled) setResult({ state: partStateFromError(retryErr), total: undefined });
-          },
-        );
-        return;
-      }
-      setResult({ state: errState, total: undefined });
-    };
-    const pageSize = spec.kind === "oneToMany" ? (spec.limit ?? DEFAULT_RELATED_LIST_LIMIT) : spec.limit;
-    fetcher<unknown>(url).then((payload) => onSuccess(payload, pageSize), onError);
+    setResult({ state: { status: "reading" }, total: undefined, hasMore: false });
+    const pageSize = spec.limit ?? DEFAULT_RELATED_LIST_LIMIT;
+    fetcher<unknown>(url).then(
+      (payload) => {
+        if (cancelled) return;
+        const { rows: fetched, total } = unpackListPayload<Row>(payload);
+        const offset = spec.offset ?? 0;
+        const manyToMany = spec.kind === "manyToMany";
+        const rows = manyToMany ? fetched.slice(0, pageSize) : fetched;
+        const complete = offset === 0 && (manyToMany ? fetched.length <= pageSize : fetched.length < pageSize);
+        const count = total ?? (complete ? rows.length : undefined);
+        const hasMore = manyToMany
+          ? fetched.length > pageSize
+          : count !== undefined && offset + rows.length < count;
+        setResult({ state: { status: "ready", data: rows }, total: count, hasMore });
+      },
+      (err) => {
+        if (!cancelled) setResult({ state: partStateFromError(err), total: undefined, hasMore: false });
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -331,6 +322,7 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
     state,
     rows,
     total: result.total,
+    hasMore: result.hasMore,
     isLoading: state.status === "reading",
     error,
     refetch,
@@ -629,7 +621,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
   const RelatedListPart = parts?.RelatedList ?? defaultComponents.RelatedList;
   const DataGridPart = parts?.DataGrid as ComponentType<UiDataGridProps<any, any, ReactNode>> | undefined;
 
-  const { state, rows, total } = useRelatedListData<Readonly<Record<string, unknown>>>(props.fetchSpec, {
+  const { state, rows, total, hasMore } = useRelatedListData<Readonly<Record<string, unknown>>>(props.fetchSpec, {
     screens: effectiveScreens,
   });
 
@@ -724,10 +716,12 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
 
   const isEmpty = state.status === "ready" && visibleRows.length === 0;
   const totalCount = state.status === "ready" ? total : undefined;
-  const countLabel =
-    !canSeeAll && totalCount !== undefined && totalCount > visibleRows.length
-      ? `${visibleRows.length} of ${totalCount}`
-      : undefined;
+  let countLabel: string | undefined;
+  if (!canSeeAll && totalCount !== undefined && totalCount > visibleRows.length) {
+    countLabel = `${visibleRows.length} of ${totalCount}`;
+  } else if (!canSeeAll && totalCount === undefined && hasMore) {
+    countLabel = `${visibleRows.length}+`;
+  }
   const onRowClick =
     open !== undefined
       ? (row: Readonly<Record<string, unknown>>) => {

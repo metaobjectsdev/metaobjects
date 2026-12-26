@@ -198,6 +198,7 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
     }
     let cancelled = false;
     setLabelError(undefined);
+    setSelectedLabel(undefined);
     const url = joinBaseUrl(baseUrl, `${targetPath}/${encodeURIComponent(stringValue)}`);
     fetcher<unknown>(url)
       .then((res) => {
@@ -406,6 +407,8 @@ export interface WholeEntityFormResult<
   readonly isEdit: boolean;
   readonly isDirty: boolean;
   readonly isSubmitting: boolean;
+  /** True from the first request of a save until the main and every joined request has settled. */
+  readonly isSaving: boolean;
   readonly hasDraft: boolean;
   readonly overwrites: readonly string[];
   readonly hiddenFields: ReadonlySet<string>;
@@ -1674,6 +1677,9 @@ export function useWholeEntityForm<
         readonly sec: JoinedSectionConfig;
         readonly heading: string;
         readonly patch: Record<string, unknown>;
+        readonly targetId: string;
+        readonly lockVal: unknown;
+        readonly record: Readonly<Record<string, unknown>>;
       }> = [];
       const joinedValidationErrors: Record<string, Record<string, string>> = {};
 
@@ -1711,10 +1717,15 @@ export function useWholeEntityForm<
           joinedValidationErrors[sec.key] = errs;
           continue;
         }
+        const targetId = slot.id ?? toIdString(slot.baseline[sec.targetPkField]);
+        if (targetId === undefined) continue;
         joinedWork.push({
           sec,
           heading: jState.heading,
           patch: parsed.ok ? parsed.data : rawPatch,
+          targetId,
+          lockVal: sec.targetLockField !== undefined ? slot.baseline[sec.targetLockField] : undefined,
+          record: jVals,
         });
       }
 
@@ -1817,12 +1828,7 @@ export function useWholeEntityForm<
       }
 
       for (const item of joinedWork) {
-        const { sec, heading, patch } = item;
-        const slot = stateRef.current.joined[sec.key];
-        if (!slot || slot.baseline === null) continue;
-        const targetId = slot.id ?? toIdString(slot.baseline[sec.targetPkField]);
-        if (targetId === undefined) continue;
-        const lockVal = sec.targetLockField !== undefined ? slot.baseline[sec.targetLockField] : undefined;
+        const { sec, heading, patch, targetId, lockVal, record } = item;
 
         try {
           const url = joinBaseUrl(baseUrl, `${sec.targetPath}/${encodeURIComponent(targetId)}`);
@@ -1845,7 +1851,7 @@ export function useWholeEntityForm<
             entity: sec.targetEntity,
             action: "update",
             words,
-            record: slotValues(slot),
+            record,
           });
           const fieldErrors: Record<string, string> = {};
           for (const issue of parsed.fieldIssues) {
@@ -1910,8 +1916,18 @@ export function useWholeEntityForm<
     ],
   );
 
+  const submitFocusRef = useRef<Element | null>(null);
+  const isSaving = activeState.save.phase === "saving";
+  useEffect(() => {
+    if (isSaving) return;
+    const el = submitFocusRef.current;
+    submitFocusRef.current = null;
+    if (el instanceof HTMLElement && el.isConnected && document.activeElement === document.body) el.focus();
+  }, [isSaving]);
+
   const handleSubmit = useCallback(
     (event?: unknown): Promise<void> => {
+      submitFocusRef.current = typeof document !== "undefined" ? document.activeElement : null;
       return rhf.handleSubmit(
         (vals, ev) => onValidSubmit(vals, ev),
       )(event as never);
@@ -1967,7 +1983,8 @@ export function useWholeEntityForm<
     status: activeState.main.status,
     isEdit,
     isDirty,
-    isSubmitting: activeState.save.phase === "saving" || rhf.formState.isSubmitting,
+    isSubmitting: isSaving || rhf.formState.isSubmitting,
+    isSaving,
     hasDraft,
     overwrites,
     hiddenFields: depEval.hidden,

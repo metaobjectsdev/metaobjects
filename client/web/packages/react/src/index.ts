@@ -15,6 +15,7 @@ export {
 } from "./use-entity-form.js";
 export {
   defaultComponents,
+  RecordSection,
   type UiComponentMap,
   type FullUiComponentMap,
   type DefaultUiComponents,
@@ -68,6 +69,7 @@ export {
   type ToOneGroupFieldSpec,
 } from "./record-runtime.js";
 export { CurrencyInput, type CurrencyInputProps } from "./currency-input.js";
+export { TimestampInput, type TimestampInputProps } from "./timestamp-input.js";
 export {
   ImageUploadAdapterProvider,
   useImageUploadAdapter,

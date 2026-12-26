@@ -39,6 +39,7 @@ import type {
   UiMenuItem,
   UiFrameProps,
   UiRecordField,
+  UiRecordSection,
   UiRecordProps,
   UiRelatedListProps,
   UiActionProps,
@@ -321,6 +322,17 @@ function renderRecordFields(fields: readonly UiRecordField<ReactNode>[]): ReactE
   );
 }
 
+/** One section of a record: its title, its fields, then its content. */
+export function RecordSection({ section }: { readonly section: UiRecordSection<ReactNode> }): ReactElement {
+  return (
+    <section className="metaobjects-record-section" data-section={section.key}>
+      {section.title !== undefined && <h3 className="metaobjects-record-section-title">{section.title}</h3>}
+      {section.fields !== undefined && section.fields.length > 0 && renderRecordFields(section.fields)}
+      {section.content}
+    </section>
+  );
+}
+
 function Record(props: UiRecordProps<ReactNode>): ReactElement {
   return (
     <article className="metaobjects-record" data-entity={props.entity}>
@@ -331,13 +343,7 @@ function Record(props: UiRecordProps<ReactNode>): ReactElement {
         </header>
       )}
       {props.fields !== undefined && props.fields.length > 0 && renderRecordFields(props.fields)}
-      {props.sections?.map((sec) => (
-        <section key={sec.key} className="metaobjects-record-section" data-section={sec.key}>
-          {sec.title !== undefined && <h3 className="metaobjects-record-section-title">{sec.title}</h3>}
-          {sec.fields !== undefined && sec.fields.length > 0 && renderRecordFields(sec.fields)}
-          {sec.content}
-        </section>
-      ))}
+      {props.sections?.map((sec) => <RecordSection key={sec.key} section={sec} />)}
       {props.children}
     </article>
   );
