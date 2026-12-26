@@ -23,7 +23,7 @@ function packedFiles(pkg: string, tree: string[]): string[] {
   }
 }
 
-describe.each(["codegen-ts", "codegen-ts-react", "codegen-ts-tanstack", "cli", "metadata", "sdk"])("the published %s package", (pkg) => {
+describe.each(["codegen-ts", "codegen-ts-react", "codegen-ts-tanstack", "cli", "metadata", "runtime-ts", "sdk"])("the published %s package", (pkg) => {
   test("leaves out JavaScript source maps, stale ones from an earlier build included", () => {
     const kept = ["dist/index.js", "dist/index.d.ts", "dist/index.d.ts.map", "dist/generators/index.js", "src/index.ts"];
     const maps = ["dist/index.js.map", "dist/generators/index.js.map"];
