@@ -12,6 +12,6 @@
     field individually. A field declared only on a single-table (TPH) subtype has no declarable
     `index.lookup` today, so its finding is informational and can be declined.
   - `unindexed-symmetric-m2m`: symmetric many-to-many junction tables (`@symmetric: true`) with
-    no index leading with the reverse FK column, printed on its own line with the exact
+    no full (non-expression, non-partial) index leading with the reverse FK column, printed on its own line with the exact
     `index.lookup` edit and small-table note (skipped on MySQL and when
     `migrate.foreignKeyIndexes` already indexes the reverse FK).

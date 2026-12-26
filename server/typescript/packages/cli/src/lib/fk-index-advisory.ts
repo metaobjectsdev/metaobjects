@@ -6,11 +6,11 @@
 //      is set, no index on its columns.
 //   2. Unindexed `@sortable` / `@filterable` fields (`unindexed-query-field`): fields marked for
 //      sorting or filtering on a table whose expected schema has no primary key, unique key or
-//      non-expression index leading with that column. Skips views, objects with no table,
+//      full (non-expression, non-partial) index leading with that column. Skips views, objects with no table,
 //      `@db.indexed: true` fields, and fields already reported as an unindexed foreign key.
 //   3. Symmetric many-to-many tables (`unindexed-symmetric-m2m`): a junction table referenced by a
 //      `@symmetric: true` M:N relationship whose reverse FK column is not the first column of any
-//      primary key, unique key or non-expression index.
+//      primary key, unique key or full (non-expression, non-partial) index.
 //
 // Coverage is read off the EXPECTED SCHEMA migrate itself builds (primary key, every
 // `identity.secondary`, every `index.lookup`, every `@unique` field, plus FK indexes when
