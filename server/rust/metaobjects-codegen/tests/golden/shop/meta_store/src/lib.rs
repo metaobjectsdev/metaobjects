@@ -105,6 +105,8 @@ pub struct Table {
     pub name: &'static str,
     /// The field of the primary key; `None` for a keyless view.
     pub key: Option<&'static str>,
+    /// Every field of the primary identity, which ends a list's order; empty for a keyless view.
+    pub identity: &'static [&'static str],
     pub columns: &'static [Column],
     pub writable: bool,
     /// For a subtype of a single-table hierarchy: the discriminator field and this subtype's
@@ -443,14 +445,12 @@ pub struct Query {
     pub after: Option<Vec<Value>>,
 }
 
-/// The sort keys followed by `key` (when present and not already named), in the direction of the
-/// last sort key (`asc` when `sort` is empty).
-pub fn effective_sort(sort: &[Sort], key: Option<&str>) -> Vec<Sort> {
+/// The sort keys followed by the `identity` fields not already named, ascending.
+pub fn effective_sort(sort: &[Sort], identity: &[&str]) -> Vec<Sort> {
     let mut keys = sort.to_vec();
-    if let Some(k) = key {
-        if !keys.iter().any(|s| s.field == k) {
-            let descending = keys.last().is_some_and(|s| s.descending);
-            keys.push(Sort { field: k.to_string(), descending });
+    for field in identity {
+        if !keys.iter().any(|s| s.field == *field) {
+            keys.push(Sort { field: field.to_string(), descending: false });
         }
     }
     keys
@@ -1508,7 +1508,7 @@ fn where_keyset(
             sql.param(b, &fc);
             sql.push(" AND ");
             has_leading_bound = true;
-        } else if table.key == Some(first_key.field.as_str()) {
+        } else if table.identity.contains(&first_key.field.as_str()) {
             let b = scalar_bind(sql.engine, &first_key.field, fc.kind, first_val)?;
             sql.push(&format!("({fcol} >= "));
             sql.param(b, &fc);
@@ -1549,7 +1549,7 @@ fn where_keyset(
         let col = quote(c.column);
         if !key.descending {
             let b = scalar_bind(sql.engine, &key.field, c.kind, val)?;
-            if table.key == Some(key.field.as_str()) {
+            if table.identity.contains(&key.field.as_str()) {
                 sql.push(&format!("{col} > "));
                 sql.param(b, &c);
             } else {
@@ -1591,7 +1591,7 @@ pub async fn list<T: DeserializeOwned, C: Conn + ?Sized>(
         where_filter(&mut sql, table, f)?;
         has_where = true;
     }
-    let keys = effective_sort(&query.sort, table.key);
+    let keys = effective_sort(&query.sort, table.identity);
     if let Some(after) = &query.after {
         sql.push(if has_where { " AND " } else { " WHERE " });
         where_keyset(&mut sql, table, &keys, after)?;

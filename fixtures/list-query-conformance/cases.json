@@ -1920,6 +1920,30 @@
     },
     {
       "group": "sort-and-page",
+      "name": "with-more-true",
+      "query": "limit=10&withMore=true",
+      "why": "withMore accepts true as well as 1",
+      "expect": {
+        "list": {
+          "limit": 10,
+          "withMore": true
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "with-next-true",
+      "query": "limit=10&withNext=true",
+      "why": "withNext accepts true as well as 1",
+      "expect": {
+        "list": {
+          "limit": 10,
+          "withNext": true
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
       "name": "with-next",
       "query": "limit=10&withNext=1",
       "why": "withNext=1 opts into the opaque next marker",

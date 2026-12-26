@@ -199,15 +199,16 @@ pub fn list_with_export(
     spec: &ListSpec,
     export_max_rows: Option<u64>,
 ) -> Result<Listed, Response> {
-    let parsed = list_query::parse(raw.unwrap_or(""), spec)
+    let parsed = list_query::parse_served(raw.unwrap_or(""), spec, export_max_rows.is_some())
         .map_err(|r| reply(StatusCode::BAD_REQUEST, r.body()))?;
     let mut export_csv = false;
     let mut cap = None;
-    if let (Some(max_rows), Some(fmt)) = (export_max_rows, parsed.format.as_deref()) {
+    let format = parsed.format.as_deref().filter(|fmt| *fmt != "json");
+    if let (Some(max_rows), Some(fmt)) = (export_max_rows, format) {
         if fmt != "csv" {
             return Err(reply(
                 StatusCode::BAD_REQUEST,
-                json!({ "error": "invalid_format", "expected": ["csv"] }),
+                json!({ "error": "invalid_format", "expected": ["csv", "json"] }),
             ));
         }
         let wc = parsed.raw_with_count.as_deref().unwrap_or("");

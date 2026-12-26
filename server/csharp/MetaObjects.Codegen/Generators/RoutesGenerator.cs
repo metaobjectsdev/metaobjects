@@ -616,7 +616,7 @@ public class RoutesGenerator : PerEntityGenerator
         WriteListQuery(w, readCls, $"{cls}FilterAllowlist", fm, "SortRules",
             "IdentityProps", "NonNullProps",
             $"ApplySort{cls}(q, __effectiveSort{sqliteArg})",
-            hasIdentity: p.IdentityProps.Count > 0);
+            hasIdentity: p.IdentityProps.Count > 0, servesExport: p.ExportMaxRows is not null);
         w.Blank();
         if (p.IsReport)
         {
@@ -1065,7 +1065,7 @@ public class RoutesGenerator : PerEntityGenerator
         if (ctx.ReportExportMaxRows is not null)
             WriteEntityFormatCheck(w, export is not null);
         w.Line($"IQueryable<{baseCls}> q = db.{dbSet}.AsNoTracking();");
-        WriteListQuery(w, baseCls, $"{baseCls}FilterAllowlist", fmB, "SortRules", "IdentityProps", "NonNullProps", "ApplySort(q, __effectiveSort)", hasIdentity: p.IdentityProps.Count > 0);
+        WriteListQuery(w, baseCls, $"{baseCls}FilterAllowlist", fmB, "SortRules", "IdentityProps", "NonNullProps", "ApplySort(q, __effectiveSort)", hasIdentity: p.IdentityProps.Count > 0, servesExport: ctx.ReportExportMaxRows is not null);
         if (export is not null)
             WriteEntityCsvExportBranch(w, $"{baseCls}Export", p.BaseRoute, export.Value);
         WriteListPageAndAnswer(w, ctx.Root.Api.Pagination, $"db.{dbSet}.AsNoTracking()", $"{baseCls}FilterAllowlist", fmB, p.BaseCredentials);
@@ -1462,10 +1462,11 @@ public class RoutesGenerator : PerEntityGenerator
     // `__effectiveSort` in scope for paging, CSV export and the additive envelope.
     protected virtual void WriteListQuery(
         CsWriter w, string entityType, string allowlist, string fm, string sortRules,
-        string identityPropsExpr, string nonNullPropsExpr, string sortExpr, bool hasIdentity)
+        string identityPropsExpr, string nonNullPropsExpr, string sortExpr, bool hasIdentity, bool servesExport)
     {
         w.Line("// ?filter[...] (or/and groups), ?search, ?sort (up to 3 keys), ?after and page bounds, against the allowlist.");
-        w.Line($"var __parsed = ListQueryParser.Parse(http.Request.QueryString.Value, {allowlist}.Rules, {sortRules}, {allowlist}.FieldNames);");
+        var exportArg = servesExport ? ", servesExport: true" : "";
+        w.Line($"var __parsed = ListQueryParser.Parse(http.Request.QueryString.Value, {allowlist}.Rules, {sortRules}, {allowlist}.FieldNames{exportArg});");
         w.Line("if (__parsed.Error is { } __refused) return Results.BadRequest(__refused.Body());");
         w.Line("var listQuery = __parsed.Query!;");
         w.Line($"if (EfCoreFilterDispatch.Validate<{entityType}>(listQuery{fm}) is {{ }} __invalid) return Results.BadRequest(__invalid.Body());");
@@ -2035,7 +2036,8 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line($"IQueryable<{subType}> q = db.{dbSet}.OfType<{subType}>().AsNoTracking();");
         var fmS = FilterMapArg(subAllowlist, st.Entity, config);
         WriteListQuery(w, subType, subAllowlist, fmS, $"{subCls}SortRules", "IdentityProps", $"{subCls}NonNullProps",
-            $"EfCoreFilterDispatch.ApplySort(q, __effectiveSort, {subCls}NonNullProps{fmS})", hasIdentity: true);
+            $"EfCoreFilterDispatch.ApplySort(q, __effectiveSort, {subCls}NonNullProps{fmS})", hasIdentity: true,
+            servesExport: exportMaxRows is not null);
         if (exported && exportMaxRows is { } cap)
             WriteEntityCsvExportBranch(w, subExport, seg, cap);
         WriteListPageAndAnswer(w, root.Api.Pagination, $"db.{dbSet}.OfType<{subType}>().AsNoTracking()", subAllowlist, fmS, credentials);

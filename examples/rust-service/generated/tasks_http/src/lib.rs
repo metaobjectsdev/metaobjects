@@ -16,13 +16,13 @@ use axum::routing::{get, post};
 use meta_http::ActorSource;
 use tasks_service::TasksService;
 
-/// The service and the actor source every route shares.
+/// The service, actor source, and CSV export row cap every route shares.
 struct App<S, X> {
     service: S,
     actor: X,
+    export_max_rows: u64,
 }
 
-#[rustfmt::skip]
 /// The package's routes, to mount under the API root. `actor` reads who a request
 /// runs for; `()` reads no one.
 pub fn router<D, A, P, H, E, X>(service: TasksService<D, A, P, H, E>, actor: X) -> Router
@@ -34,12 +34,26 @@ where
     E: tasks_service::TasksEvents<A, D::Conn> + 'static,
     X: ActorSource<A>,
 {
-    let app = Arc::new(App { service, actor });
+    router_with_export_max_rows(service, actor, meta_http::DEFAULT_EXPORT_MAX_ROWS)
+}
+
+#[rustfmt::skip]
+/// Like [`router`], setting the maximum number of rows `?format=csv` may export.
+pub fn router_with_export_max_rows<D, A, P, H, E, X>(service: TasksService<D, A, P, H, E>, actor: X, export_max_rows: u64) -> Router
+where
+    D: meta_service::Db + 'static,
+    A: Send + Sync + 'static,
+    P: tasks_service::TasksPolicy<A, D::Conn> + 'static,
+    H: tasks_service::TasksHooks<A, D::Conn> + 'static,
+    E: tasks_service::TasksEvents<A, D::Conn> + 'static,
+    X: ActorSource<A>,
+{
+    let app = Arc::new(App { service, actor, export_max_rows });
 
     let a = app.clone();
     let on_list_task = move |RawQuery(raw): RawQuery| async move {
-        let l = meta_http::list(raw.as_deref(), &task::LIST)?;
-        meta_http::page(a.service.list_task(&l.query, l.with_count).await, &[])
+        let l = meta_http::list_with_export(raw.as_deref(), &task::LIST, Some(a.export_max_rows))?;
+        meta_http::page_with_export(a.service.list_task_page(&l.query, &l.opts).await, &[], l.export_csv.then_some(&task::EXPORT))
     };
 
     let a = app.clone();

@@ -40,9 +40,11 @@ from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import generated_header_lines
 from metaobjects.codegen.writer import PyWriter, call, group, str_lit
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
+from metaobjects.codegen.generators.tph_plan import tph_credential_names
 from metaobjects.codegen.import_path import ModuleScope
 from metaobjects.codegen.instance_artifacts import is_abstract, is_served_report
 from metaobjects.codegen.name_claims import claimed_module_path
+from metaobjects.codegen.runtime.m2m_codegen import build_object_index
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.type_map import field_is_array
 from metaobjects.meta.core.field.credential import is_credential_field
@@ -73,14 +75,18 @@ def _column_kind(field: MetaField) -> str:
     return "string" if field.sub_type in _STRING_SUBTYPES else "scalar"
 
 
-def list_export_columns(obj: MetaObject) -> list[MetaField]:
+def list_export_columns(
+    obj: MetaObject, object_index: dict[str, MetaObject] | None = None
+) -> list[MetaField]:
     """The columns a list CSV export writes for *obj* (entity, projection, or report).
 
     Single source of truth for Python: ``layout.dataGrid @columns`` when present and non-empty
     (excluding reports, which always export their derived fields in declaration order), else
-    every field in declaration order. Never includes a credential (``@secret`` or ``view.password``).
+    every field in declaration order. Never includes a credential (``@secret`` or ``view.password``),
+    its own or, given *object_index*, a mark anywhere in its TPH hierarchy.
     A later PR adds the object's ``list`` view group here."""
-    fields = [f for f in obj.fields() if not is_credential_field(f)]
+    hidden = tph_credential_names(obj, object_index or {})
+    fields = [f for f in obj.fields() if not is_credential_field(f) and f.name not in hidden]
     if is_served_report(obj):
         return fields
     by_name = {f.name: f for f in fields}
@@ -269,7 +275,12 @@ class ReportExportGenerator:
         )
         return w.to_string()
 
-    def render_report(self, report: MetaObject, scope: ModuleScope = ModuleScope()) -> str:
+    def render_report(
+        self,
+        report: MetaObject,
+        scope: ModuleScope = ModuleScope(),
+        object_index: dict[str, MetaObject] | None = None,
+    ) -> str:
         """The export module of one served report, entity, or projection."""
         is_report = is_served_report(report)
         w = PyWriter()
@@ -290,7 +301,7 @@ class ReportExportGenerator:
             w.line(f"EXPORT_ROOT = {str_lit(report.name)}")
         cols = [
             call("ExportColumn", [str_lit(f.name), str_lit(_column_kind(f))])
-            for f in list_export_columns(report)
+            for f in list_export_columns(report, object_index)
         ]
         w.line("EXPORT_COLUMNS = ", group("[", cols, "]"))
         w.gap()
@@ -312,6 +323,7 @@ class ReportExportGenerator:
                 content=self.render_writer(),
             )
         ]
+        object_index = build_object_index(ctx.entities)
         for obj in targets:
             if not ctx.is_selected(obj):
                 continue  # the writers module is shared; an object's own module is per-entity
@@ -322,7 +334,7 @@ class ReportExportGenerator:
                         obj.resolution_key(),
                     ),
                     content=self.render_report(
-                        obj, ModuleScope(ctx.config.output_layout, pkg_of(obj))
+                        obj, ModuleScope(ctx.config.output_layout, pkg_of(obj)), object_index
                     ),
                     source_node=obj.resolution_key(),
                 )

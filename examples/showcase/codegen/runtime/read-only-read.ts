@@ -13,7 +13,7 @@ import { quoteIdent, type SqlDialect } from "./sql-dialect.js";
 import { parsePageBound, parseReportPage, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, type PageSize } from "./drizzle-fastify/filter-parser.js";
 import type { ReportExportSpec } from "./drizzle-fastify/report-export.js";
 import type { FilterAllowlist, SortAllowlist } from "./drizzle-fastify/filter-allowlist.js";
-import { isTruthyFlag, coerceIdForColumn, rawIdLiteral, viewBaseConfig } from "./drizzle-fastify/util.js";
+import { isPagingFlag, isTruthyFlag, coerceIdForColumn, rawIdLiteral, viewBaseConfig } from "./drizzle-fastify/util.js";
 import { identityOf, noIdentityError, readListPage, type ListReadPage } from "./list-read.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic dispatch over user-supplied views and driver handles
@@ -138,9 +138,9 @@ export async function readOnlyList(db: Any, view: Any, query: Record<string, unk
     const reportPage = isReport ? parseReportPage(query, reportMaxRows) : undefined;
     const limit = reportPage?.limit ?? parsePageBound(query, "limit", RAW_VIEW_MAX_LIMIT) ?? RAW_VIEW_MAX_LIMIT;
     const offset = reportPage?.offset ?? parsePageBound(query, "offset") ?? 0;
-    const withMore = isTruthyFlag(query["withMore"]);
+    const withMore = isPagingFlag(query["withMore"]);
     for (const param of ["withNext", "after"]) {
-      if (param === "after" ? query[param] !== undefined : isTruthyFlag(query[param])) throw noIdentityError(param);
+      if (param === "after" ? query[param] !== undefined : isPagingFlag(query[param])) throw noIdentityError(param);
     }
     const fetched = await rawRows(db, spec.dialect, sql.raw(`SELECT * FROM ${quoteIdent(spec.dialect, viewName)} LIMIT ${withMore ? limit + 1 : limit} OFFSET ${offset}`));
     if (reportPage?.unbounded && fetched.length > reportMaxRows) throw new ReportTooLargeError(reportMaxRows);

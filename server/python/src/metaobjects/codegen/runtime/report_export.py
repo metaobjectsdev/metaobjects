@@ -44,7 +44,7 @@ def requested_format(query_params: Mapping[str, str]) -> str | None:
 
 
 def is_truthy_flag(value: str | None) -> bool:
-    """Whether a ``withCount`` query value is truthy: ``1`` or ``true`` (any case)."""
+    """Whether a list flag (``withCount``, ``withMore``, ``withNext``) is truthy: ``1`` or ``true`` (any case)."""
     return value is not None and value.lower() in _TRUTHY_FLAGS
 
 
@@ -75,7 +75,7 @@ def export_with_paging_envelope(param: str) -> dict[str, Any]:
 def export_paging_refusal(query_params: Mapping[str, str]) -> dict[str, Any] | None:
     """Return ``export_with_paging`` if ``withMore``, ``withNext``, or ``after`` is set, else ``None``."""
     for param in ("withMore", "withNext"):
-        if query_params.get(param) == "1":
+        if is_truthy_flag(query_params.get(param)):
             return export_with_paging_envelope(param)
     if "after" in query_params:
         return export_with_paging_envelope("after")

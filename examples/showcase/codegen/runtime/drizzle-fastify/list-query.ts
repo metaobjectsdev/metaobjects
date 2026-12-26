@@ -13,7 +13,7 @@ import qs from "qs";
 import { FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DURATION, FIELD_SUBTYPE_TIMESTAMP } from "@metaobjectsdev/metadata";
 import type { FilterAllowlist, FilterFieldRule, FilterOp, SortAllowlist } from "./filter-allowlist.js";
 import { sortOrderSpec } from "./filter-allowlist.js";
-import { AFTER_EXPECTED, FilterParseError, isTruthyFlag, MARKER_LIMIT_EXPECTED, parsePageBound, SORT_EXPECTED, SORT_REPEATED_EXPECTED } from "./list-params.js";
+import { AFTER_EXPECTED, FilterParseError, isPagingFlag, MARKER_LIMIT_EXPECTED, parsePageBound, SORT_EXPECTED, SORT_REPEATED_EXPECTED } from "./list-params.js";
 import {
   ANY_TEMPORAL_EXPECTED, FORMAT_EXPECTED, PLUS_OFFSET_HINT,
   looksLikeUnencodedPlusOffset, matchesAnyTemporal, matchesFormat, utcIsoIfZoned, utcIsoInstant,
@@ -149,8 +149,8 @@ export function parseListQuery(opts: ParseListQueryOpts): ListQuery {
     if (fields.length > 0) out.search = { term: opts.query.search, fields };
   }
 
-  if (isTruthyFlag(opts.query.withMore)) out.withMore = true;
-  if (isTruthyFlag(opts.query.withNext)) out.withNext = true;
+  if (isPagingFlag(opts.query.withMore)) out.withMore = true;
+  if (isPagingFlag(opts.query.withNext)) out.withNext = true;
   const after = opts.query.after;
   if (out.withNext || after !== undefined) {
     // A page of no rows has no last row for the next page to start behind.

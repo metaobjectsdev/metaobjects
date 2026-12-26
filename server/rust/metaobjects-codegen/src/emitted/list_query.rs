@@ -259,8 +259,9 @@ pub fn parse_served(raw: &str, spec: &ListSpec, export: bool) -> Result<ListQuer
         out.with_count = text == "true" || text == "1";
         out.raw_with_count = Some(text);
     }
-    out.with_more = matches!(q.get("withMore"), Some(Param::Scalar(s)) if s == "1");
-    out.with_next = matches!(q.get("withNext"), Some(Param::Scalar(s)) if s == "1");
+    let flag = |name: &str| matches!(q.get(name), Some(Param::Scalar(s)) if s == "1" || s.eq_ignore_ascii_case("true"));
+    out.with_more = flag("withMore");
+    out.with_next = flag("withNext");
     if let Some(fmt) = q.get("format") {
         out.format = Some(fmt.text());
     }

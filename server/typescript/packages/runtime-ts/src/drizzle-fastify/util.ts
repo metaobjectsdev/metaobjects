@@ -66,7 +66,7 @@ export function rawIdLiteral(raw: string): string | undefined {
 }
 
 // Accepts "1" or boolean true (the qs serialization of withCount: 1 from buildFilterQs).
-export { isTruthyFlag } from "./list-params.js";
+export { isPagingFlag, isTruthyFlag } from "./list-params.js";
 
 // Cross-port REST contract error envelope (FR-008/009). The internal
 // FilterParseError carries fine-grained dotted codes (filter.unknown_field,

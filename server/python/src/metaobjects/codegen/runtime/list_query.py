@@ -23,6 +23,8 @@ from dataclasses import dataclass, field as dc_field, replace
 from typing import Any, Literal
 from urllib.parse import unquote
 
+from metaobjects.codegen.runtime.report_export import is_truthy_flag
+
 MAX_NESTING = 5
 MAX_IN_LIST = 100
 MAX_SORT_KEYS = 3
@@ -199,8 +201,15 @@ class ListQueryRefusal(ValueError):
         super().__init__(str(self.body))
 
 
-class UnsupportedListQuery(NotImplementedError):
+class UnsupportedListQuery(ListQueryRefusal):
     """The query needs ``list_query`` / ``count_query`` on the repository."""
+
+    def __init__(self, param: str) -> None:
+        super().__init__(
+            "filter.unsupported",
+            param=param,
+            message=f"This repository does not support {param}: give it list_query() and count_query() methods.",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -592,8 +601,9 @@ def parse_list_query(raw_query: str, rules: ListRules) -> ListQuery:
         fields = search_fields(rules)
         if fields:
             search = ListSearch(term, fields)
-    with_more = query.get(PARAM_WITH_MORE) == "1"
-    with_next = query.get(PARAM_WITH_NEXT) == "1"
+    more, following = query.get(PARAM_WITH_MORE), query.get(PARAM_WITH_NEXT)
+    with_more = isinstance(more, str) and is_truthy_flag(more)
+    with_next = isinstance(following, str) and is_truthy_flag(following)
     has_after = PARAM_AFTER in query
     if (with_next or has_after) and limit == 0:
         raise ListQueryRefusal(
@@ -764,10 +774,7 @@ def _flat_and(node: FilterNode) -> list[FilterLeaf]:
         return [node]
     if isinstance(node, FilterAnd):
         return [leaf for child in node.nodes for leaf in _flat_and(child)]
-    raise UnsupportedListQuery(
-        "this list query has an `or` filter, which list()/count() cannot express: "
-        "give the repository list_query()/count_query()"
-    )
+    raise UnsupportedListQuery("filter[or]")
 
 
 def simple_leaves(query: ListQuery) -> Sequence[FilterLeaf]:
@@ -775,15 +782,9 @@ def simple_leaves(query: ListQuery) -> Sequence[FilterLeaf]:
     key, no search); raises :class:`UnsupportedListQuery` for any other, so no condition is
     dropped."""
     if query.search is not None:
-        raise UnsupportedListQuery(
-            "this list query has `?search=`, which list()/count() cannot express: "
-            "give the repository list_query()/count_query()"
-        )
+        raise UnsupportedListQuery("search")
     if len(query.sort) > 1:
-        raise UnsupportedListQuery(
-            "this list query has several sort keys, which list() cannot express: "
-            "give the repository list_query()"
-        )
+        raise UnsupportedListQuery("sort")
     return [] if query.filter is None else _flat_and(query.filter)
 
 

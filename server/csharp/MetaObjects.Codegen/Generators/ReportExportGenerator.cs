@@ -89,11 +89,13 @@ public class ReportExportGenerator : IGenerator
     /// <summary>
     /// The columns exported as CSV for an entity or projection list: <c>layout.dataGrid @columns</c>
     /// when declared and non-empty, else every field of <paramref name="obj"/>. Never a credential
-    /// (<c>@secret</c> or <c>view.password</c>). Kept in one function so a later change that reads an
+    /// (<c>@secret</c> or <c>view.password</c>), its own or a mark anywhere in its TPH hierarchy. Kept in one function so a later change that reads an
     /// object's <c>list</c> view group only changes this spot.
     /// </summary>
-    public static List<MetaField> ListExportColumns(MetaObject obj)
+    public static List<MetaField> ListExportColumns(MetaObject obj, MetaRoot root)
     {
+        var hidden = TphPlanBuilder.HierarchyCredentialNames(obj, root);
+        bool Exported(MetaField f) => !InstanceArtifacts.IsCredentialField(f) && !hidden.Contains(f.Name);
         var fields = obj.Fields().ToList();
         var byName = new Dictionary<string, MetaField>(StringComparer.Ordinal);
         foreach (var f in fields) byName[f.Name] = f;
@@ -104,12 +106,12 @@ public class ReportExportGenerator : IGenerator
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var col in grid.Columns)
             {
-                if (byName.TryGetValue(col, out var f) && !InstanceArtifacts.IsCredentialField(f) && seen.Add(f.Name))
+                if (byName.TryGetValue(col, out var f) && Exported(f) && seen.Add(f.Name))
                     chosen.Add(f);
             }
             if (chosen.Count > 0) return chosen;
         }
-        return fields.Where(f => !InstanceArtifacts.IsCredentialField(f)).ToList();
+        return fields.Where(Exported).ToList();
     }
 
     public IEnumerable<EmittedFile> Generate(GenContext ctx)
@@ -130,7 +132,7 @@ public class ReportExportGenerator : IGenerator
     {
         var cls = CSharpNaming.Pascal(obj.Name);
         var readCls = obj.IsWriteThrough() ? CSharpNaming.ViewModelClassName(obj) : cls;
-        var fields = ListExportColumns(obj);
+        var fields = ListExportColumns(obj, ctx.Root);
         var pkgMode = ctx.Config.PackageNamespacesFromMetadata;
         var ns = ValueObjectNames.CompanionNamespace(obj, ctx.Config);
         var writer = pkgMode ? ValueObjectNames.Global(ctx.Config.Namespace, "ReportExportWriter") : "ReportExportWriter";

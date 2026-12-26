@@ -495,10 +495,10 @@ each handler they register instead; an `HTTPException` is rethrown to your
 - `withCount=1` — opt-in flag that switches the list response from
   `[<row>...]` to `{ rows: [<row>...], total: <N> }` (needed for grid
   pagination). The grid hook always sends `withCount=1`.
-- `withMore=1` — opt-in flag (since 1.4.0) that switches the list response to
+- `withMore=1` (or `true`) — opt-in flag (since 1.4.0) that switches the list response to
   `{ rows: [<row>...], more: <boolean> }`. The server reads `limit + 1` rows and answers
   `more: true` when a further row exists, without paying for a `COUNT(*)`.
-- `withNext=1` and `after=<marker>` — opt-in keyset pagination (since 1.4.0) that answers
+- `withNext=1` (or `true`) and `after=<marker>` — opt-in keyset pagination (since 1.4.0) that answers
   `{ rows: [<row>...], next: <string | null> }` (`next` is `null` on the last page; sending
   `after=<marker>` without `withNext=1` also returns `{ rows, next }`). The marker is opaque and
   built from the effective sort keys and primary identity (null values included); its bytes need

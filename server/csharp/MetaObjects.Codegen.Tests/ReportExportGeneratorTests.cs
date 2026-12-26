@@ -136,8 +136,41 @@ public class ReportExportGeneratorTests
             """);
         var item = root.Objects().Single(o => o.Name == "Item");
         var note = root.Objects().Single(o => o.Name == "Note");
-        Assert.Equal(["name", "stock"], ReportExportGenerator.ListExportColumns(item).Select(f => f.Name));
-        Assert.Equal(["id", "body"], ReportExportGenerator.ListExportColumns(note).Select(f => f.Name));
+        Assert.Equal(["name", "stock"], ReportExportGenerator.ListExportColumns(item, root).Select(f => f.Name));
+        Assert.Equal(["id", "body"], ReportExportGenerator.ListExportColumns(note, root).Select(f => f.Name));
+    }
+
+    [Fact]
+    public void A_shared_TPH_column_one_subtype_marks_secret_is_exported_by_none_of_them()
+    {
+        var root = Load("""
+            { "metadata.root": { "package": "acme", "children": [
+              { "object.entity": { "name": "Account", "@discriminator": "type", "children": [
+                { "source.rdb": { "@table": "accounts" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.string": { "name": "type", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+              ] } },
+              { "object.entity": { "name": "Staff", "extends": "Account", "@discriminatorValue": "staff", "children": [
+                { "field.string": { "name": "pinHash", "@secret": true } }
+              ] } },
+              { "object.entity": { "name": "Guest", "extends": "Account", "@discriminatorValue": "guest", "children": [
+                { "field.string": { "name": "pinHash" } }
+              ] } }
+            ] } }
+            """);
+        var guest = root.Objects().Single(o => o.Name == "Guest");
+        Assert.Equal(["id", "type"], ReportExportGenerator.ListExportColumns(guest, root).Select(f => f.Name).Order());
+    }
+
+    [Fact]
+    public void A_field_named_format_does_not_claim_the_format_parameter_of_a_list_that_serves_an_export()
+    {
+        var rules = new Dictionary<string, FilterFieldRule>(StringComparer.Ordinal);
+        var sorts = new Dictionary<string, SortFieldRule>(StringComparer.Ordinal);
+        var fields = new HashSet<string>(StringComparer.Ordinal) { "format" };
+        Assert.Null(ListQueryParser.Parse("format=csv", rules, sorts, fields, servesExport: true).Error);
+        Assert.Equal("filter.bare_field", ListQueryParser.Parse("format=csv", rules, sorts, fields).Error?.Error);
     }
 
     // A report whose package maps to a namespace other than the configured one gets that namespace as a

@@ -11,7 +11,7 @@
 // generator; without one a mount has no `format` branch and `?format=` is ignored like any other
 // unknown query parameter. Accept headers are never consulted.
 
-import { FilterParseError, isTruthyFlag, parsePageBound, ReportTooLargeError, parseReportPage, type ReportPage } from "./list-params.js";
+import { FilterParseError, isPagingFlag, parsePageBound, ReportTooLargeError, parseReportPage, type ReportPage } from "./list-params.js";
 
 /** Every format the contract names, in the order `invalid_format.expected` lists them. */
 export const EXPORT_FORMATS = ["csv", "json", "xml"] as const;
@@ -106,7 +106,7 @@ export function exportWithPagingError(param: string): ReportExportError {
 export function assertExportAlone(query: Record<string, unknown>, format: ExportFormat): void {
   if (format === "json") return;
   if (isExportCountFlag(query["withCount"])) throw exportWithCountError();
-  for (const param of ["withMore", "withNext"]) if (isTruthyFlag(query[param])) throw exportWithPagingError(param);
+  for (const param of ["withMore", "withNext"]) if (isPagingFlag(query[param])) throw exportWithPagingError(param);
   if (query["after"] !== undefined) throw exportWithPagingError("after");
 }
 

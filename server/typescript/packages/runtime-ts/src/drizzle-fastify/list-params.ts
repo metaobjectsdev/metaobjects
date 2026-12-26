@@ -126,11 +126,16 @@ export const AFTER_EXPECTED = "a marker from this list's `next`, sent with the s
 /** The `expected` member of the answer to `limit=0` beside `withNext` or `after`. */
 export const MARKER_LIMIT_EXPECTED = "an integer of 1 or more when paging with withNext or after";
 
-/** Whether an opt-in flag of a list (`withCount`, `withMore`, `withNext`) is set: `1`. */
+/** Whether `withCount` is set on a list: `1`. */
 export function isTruthyFlag(v: unknown): boolean {
   if (v === undefined || v === null) return false;
   if (typeof v === "boolean") return v;
   return String(v) === "1";
+}
+
+/** Whether a paging opt-in (`withMore`, `withNext`) is set: `1` or `true`. */
+export function isPagingFlag(v: unknown): boolean {
+  return isTruthyFlag(typeof v === "string" && v.toLowerCase() === "true" ? true : v);
 }
 
 /** The refusal of `withNext` or `after` on a list whose rows nothing tells apart. */
