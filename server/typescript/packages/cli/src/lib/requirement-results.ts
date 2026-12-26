@@ -305,8 +305,9 @@ export function detectUntouchedRequirementStubs(projectRoot: string): Set<string
       if (typeof rec.generatedBy === "string") generatedBy = rec.generatedBy;
     }
     if (hash === undefined) continue;
-    const norm = relPath.replace(/\\/g, "/");
-    if (generatedBy !== "requirement-tests" && !norm.includes("requirements/")) continue;
+    // Model-scope generators record plain hash strings without `generatedBy`, so accept
+    // entries whose `generatedBy` is absent or `"requirement-tests"`, never guessing by path.
+    if (generatedBy !== undefined && generatedBy !== "requirement-tests") continue;
 
     const absPath = isAbsolute(relPath) ? relPath : join(projectRoot, relPath);
     let disk: string;
@@ -317,7 +318,7 @@ export function detectUntouchedRequirementStubs(projectRoot: string): Set<string
       continue;
     }
     if (contentHash(disk) !== hash) continue;
-    for (const testName of disk.matchAll(/["'`]([^"'`\n]+) \[[^\]\n]*\]["'`]/g)) {
+    for (const testName of disk.matchAll(/\b(?:test|it)(?:\.skip)?\(\s*["'`]([^"'`\n]+) \[[^\]\n]*\]["'`]/g)) {
       untouched.add(testName[1]!);
     }
   }
