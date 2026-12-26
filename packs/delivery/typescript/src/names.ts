@@ -67,7 +67,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import type { Settings } from "@metaobjectsdev/sdk";
 import { PHASE_BUILD, readAppSettings, type AppSetting, type Phase } from "@metaobjectsdev/pack-config";
-import { ADDRESS_RESOLVED, ERR_NAMES_CLASH, GRANT_ACCESS_CONSUME, RECORDED_VARIABLES, RELEASE_VARIABLES } from "./constants.js";
+import { ADDRESS_RESOLVED, ERR_NAMES_CLASH, GRANT_ACCESS_CONSUME, OUTPUT_PATH, RECORDED_VARIABLES, RELEASE_VARIABLES } from "./constants.js";
 import { credentialKey, derivedCredentialKey, grantCredential } from "./credentials.js";
 import { Estate, appGrants, carriedApis, grantResource, grantedApis, heldTokens, nodeAddress, roleOf, rolesHeldBy, stringAttr, where } from "./placement.js";
 import { refList, resolveIn } from "./refs.js";
@@ -219,7 +219,7 @@ const OUTPUTS: Readonly<Record<string, readonly Output[]>> = {
   ],
   [RESOURCE_SUBTYPE_QUEUE]: [HOST, PORT, { output: "name", fixed: "queue" }, LOGIN, PASSWORD],
   [RESOURCE_SUBTYPE_STREAM]: [HOST, PORT, LOGIN, PASSWORD],
-  [RESOURCE_SUBTYPE_VOLUME]: [],
+  [RESOURCE_SUBTYPE_VOLUME]: [{ output: OUTPUT_PATH }],
 };
 
 const upper = (s: string): string => toSnakeCase(s).toUpperCase();
@@ -502,6 +502,8 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
         if (consumes) out.push({ variable: { name: `${prefix}_GROUP`, of, output: "group", value: appGroupName(app) }, source });
       }
     } else {
+      // A token is presented over a network, and another system's disk is not reached over one.
+      if (resource.subType === RESOURCE_SUBTYPE_VOLUME && resource.parent !== system) continue;
       const seen = heldResourcesByToken.get(owner) ?? new Set<MetaData>();
       heldResourcesByToken.set(owner, seen);
       if (seen.has(resource)) continue;

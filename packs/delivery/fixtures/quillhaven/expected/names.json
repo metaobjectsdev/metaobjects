@@ -66,6 +66,11 @@
               "value": "wayfinder_solver"
             },
             {
+              "name": "ROAD_GRAPH_PATH",
+              "of": "corvid::wayfinder::Wayfinder.roadGraph",
+              "output": "path"
+            },
+            {
               "name": "ROUTING_MAPS_API_KEY",
               "of": "corvid::wayfinder::Routing",
               "output": "mapsApiKey",

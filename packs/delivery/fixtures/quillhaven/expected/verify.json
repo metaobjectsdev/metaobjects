@@ -129,6 +129,16 @@
     },
     {
       "environment": "quillhaven::estate::Production",
+      "resource": "corvid::wayfinder::Wayfinder.roadGraph",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
+      "resource": "corvid::wayfinder::Wayfinder.roadGraph",
+      "location": "quillhaven::estate::US.UsEast"
+    },
+    {
+      "environment": "quillhaven::estate::Production",
       "resource": "quillhaven::parcels::Parcels.cache",
       "location": "quillhaven::estate::EU.EuWest"
     },
@@ -170,6 +180,11 @@
     {
       "environment": "quillhaven::estate::Staging",
       "resource": "corvid::wayfinder::Wayfinder.db",
+      "location": "quillhaven::estate::EU.EuWest"
+    },
+    {
+      "environment": "quillhaven::estate::Staging",
+      "resource": "corvid::wayfinder::Wayfinder.roadGraph",
       "location": "quillhaven::estate::EU.EuWest"
     },
     {
