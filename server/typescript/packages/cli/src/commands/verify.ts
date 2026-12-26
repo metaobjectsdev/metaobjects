@@ -22,6 +22,8 @@ import {
   type AdvisoryDiagnosticRow, type AdvisoryFindingRow, type AdvisorySection,
   libraryPrefixRows,
   unindexedFkRows,
+  unindexedQueryFieldRows,
+  unindexedSymmetricM2mRows,
   warnAdvisory,
   referentialActionConflictRows,
   unenforcedLifecycleRows,
@@ -34,7 +36,14 @@ import {
   RULE_UNCONSUMED_GENERATOR,
 } from "../lib/advisory.js";
 import { scanForUnprovenancedLibraryPrefix } from "../lib/library-prefix-advisory.js";
-import { scanForUnindexedForeignKeys, summarizeUnindexedFks, type UnindexedFkFinding } from "../lib/fk-index-advisory.js";
+import {
+  scanIndexAdvisories,
+  summarizeUnindexedFks,
+  summarizeUnindexedQueryFieldsText,
+  type UnindexedFkFinding,
+  type UnindexedQueryFieldFinding,
+  type UnindexedSymmetricM2mFinding,
+} from "../lib/fk-index-advisory.js";
 import { scanForReferentialActionConflicts, type ReferentialActionConflictFinding } from "../lib/referential-action-advisory.js";
 import { scanForUnenforcedLifecycles, type GeneratorEntry, type UnenforcedLifecycleFinding } from "../lib/unenforced-lifecycle-advisory.js";
 import { scanForStarViews, type ViewStarFinding } from "../lib/view-star-advisory.js";
@@ -1269,22 +1278,23 @@ export async function verifyCommand(
       // Same discipline as its siblings: an advisory scan never breaks verify.
     }
 
-    // Foreign keys migrate emits with no index on the referencing columns. Advisory: the
-    // index is opt-in (`migrate.foreignKeyIndexes`), since turning it on proposes a migration
-    // to an existing project, so this names each one and says how to index it. Read off the
-    // SAME expected schema `meta migrate` builds, so with the option on there is none.
+    // Schema index advisories read off the SAME expected schema `meta migrate` builds:
+    //   - unindexed foreign keys (skipped on MySQL, where InnoDB indexes every FK itself)
+    //   - unindexed `@sortable`/`@filterable` fields on tables (not views or sourceless objects)
+    //   - symmetric many-to-many junction tables with no index for their reverse side
     let unindexedFks: UnindexedFkFinding[] = [];
-    // Skipped on MySQL: MetaObjects emits no DDL there, and InnoDB indexes every foreign
-    // key itself.
+    let unindexedQueryFields: UnindexedQueryFieldFinding[] = [];
+    let unindexedSymmetricM2m: UnindexedSymmetricM2mFinding[] = [];
     const scanDialect = flags.dialect ?? forgeConfig?.dialect ?? "postgres";
     try {
-      if (scanDialect !== "mysql") {
-        unindexedFks = scanForUnindexedForeignKeys(root, {
-          dialect: scanDialect,
-          skip: collection.imported,
-          schema,
-        });
-      }
+      const indexAdvisories = scanIndexAdvisories(root, {
+        dialect: scanDialect,
+        skip: collection.imported,
+        schema,
+      });
+      unindexedFks = indexAdvisories.unindexedFks;
+      unindexedQueryFields = indexAdvisories.unindexedQueryFields;
+      unindexedSymmetricM2m = indexAdvisories.unindexedSymmetricM2m;
     } catch {
       // Same discipline as its siblings: an advisory scan never breaks verify. A model the
       // schema builder refuses is migrate's to report, with its own message.
@@ -1435,6 +1445,8 @@ export async function verifyCommand(
       header: (n: number) => string;
       suffix?: string;
       summarize?: (rows: readonly AdvisoryFindingRow[]) => AdvisoryFindingRow[];
+      /** Optional text-only summary lines; structured output still carries every row in `shown`. */
+      textLines?: (rows: readonly AdvisoryFindingRow[]) => string[];
     }[] = [
       {
         rows: antiPatternRows(findings.filter((f) => f.rule !== RULE_ENUM_LITERAL)),
@@ -1463,6 +1475,18 @@ export async function verifyCommand(
           const summary = summarizeUnindexedFks(unindexedFks.filter((f) => left.has(f.construct)));
           return unindexedFkRows(summary === undefined ? [] : [summary]);
         },
+      },
+      {
+        rows: unindexedQueryFieldRows(unindexedQueryFields),
+        header: (n) => `${n} @sortable/@filterable field(s) with no covering index`,
+        textLines: (rows) => {
+          const left = new Set(rows.map((r) => r.construct));
+          return summarizeUnindexedQueryFieldsText(unindexedQueryFields.filter((f) => left.has(f.construct)));
+        },
+      },
+      {
+        rows: unindexedSymmetricM2mRows(unindexedSymmetricM2m),
+        header: (n) => `${n} symmetric many-to-many table(s) with no index for the reverse side`,
       },
       {
         rows: referentialActionConflictRows(actionConflicts),
@@ -1519,7 +1543,8 @@ export async function verifyCommand(
     for (const g of reported) {
       if (g.rows.length === 0) continue;
       log.warn(`meta verify — ${g.header(g.rows.length)} ${g.suffix ?? "(advisory — does not fail the build)"}:`);
-      warnAdvisory(g.shown.map((r) => `  ${r.message}`), flags.limit, { structured });
+      const lines = g.textLines ? g.textLines(g.rows) : g.shown.map((r) => r.message);
+      warnAdvisory(lines.map((line) => `  ${line}`), flags.limit, { structured });
     }
     if (unconsumedUnchecked?.unresolved !== undefined) {
       const u = unconsumedUnchecked.unresolved;

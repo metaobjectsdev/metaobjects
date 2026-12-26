@@ -777,6 +777,9 @@ before the verify:
 
 | Rule | What it finds | The change it names |
 |---|---|---|
+| `unindexed-foreign-key` | An enforced foreign key with no covering index on its referencing columns (skipped when `migrate.foreignKeyIndexes` is on, or on MySQL) | `"migrate": { "foreignKeyIndexes": true }` or an `index.lookup` |
+| `unindexed-query-field` | A `@sortable` or `@filterable` field on a table with no primary key, unique key (`@unique` / `identity.secondary`), or non-expression index leading with it. Skips views, objects without a table, `@db.indexed: true` fields, and fields already reported as `unindexed-foreign-key`. Text output prints one summary line naming one edit and pointing at `--format json`; `--format json`, declines and baselines judge every field individually. A small table does not need an index | an `index.lookup` whose first field is that column |
+| `unindexed-symmetric-m2m` | A symmetric many-to-many junction table (`@symmetric: true`) whose reverse FK column leads no primary key, unique key or index (printed on its own line; skipped on MySQL and when `migrate.foreignKeyIndexes` is on). A small table does not need an index | an `index.lookup` whose first field is the reverse FK column |
 | `unconsumed-generator` | A generator category (every file one generator wrote) that nothing outside generated code and tests imports. Judged a whole category at a time, never file by file; documentation generators are not judged | `generatorsOff: ["<name>"]` in `metaobjects.config.ts` |
 | `stock-generator-copy` | An owned copy in `codegen/generators/` identical to the shipped generator | the package import line, and `meta eject --undo` |
 | `retyped-generated-name` | A string literal equal to a name a generated names module exports (`<Entity>.names.ts`, `rules.names.ts`), in a file that does not import it | import the constant |
@@ -810,6 +813,19 @@ files the category wrote before (an edited one is kept and named, like any orpha
 file of the category again. `--generators` naming an off category is refused with the line
 to change. Narrowing inside a category (a generator's `filter`, an entity filter) stays
 available and is never required.
+
+**Relation to the loader's `[filterable-without-index]` warning.** Every port's metadata loader
+also emits a load-time `[filterable-without-index]` warning when a `@filterable` or `@sortable`
+field is not part of an `identity.*`, does not lead an `index.lookup`, and does not set
+`@db.indexed: true`. That check runs on the metadata tree alone — before any expected schema is
+built — so it does not know which objects have tables, which columns `@unique` or
+`migrate.foreignKeyIndexes` indexes, or whether a column is the first column of an identity.
+`meta verify`'s `unindexed-query-field` advisory is its schema-aware counterpart in the Node CLI:
+it reads the expected schema `meta migrate` builds, skips views and objects with no table, checks
+leading columns of primary keys, unique keys and non-expression indexes, respects `@db.indexed: true`
+and `migrate.foreignKeyIndexes`, and avoids reporting a field already covered by
+`unindexed-foreign-key`. Both checks advise adding an `index.lookup` starting with the field (or
+leaving a small table unindexed), and neither fails the build.
 
 **Only new findings: the advisory baseline.** `meta verify --write-advisory-baseline`
 records the current advisory findings, counted per rule, file and construct (each unindexed
