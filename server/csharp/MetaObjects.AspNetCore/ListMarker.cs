@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace MetaObjects.AspNetCore;
 
@@ -134,25 +135,29 @@ public static class ListMarker
         }
     }
 
-    /// <summary>Build the additive list envelope: <c>{ rows, total?, more?, next? }</c>. Returns an
-    /// anonymous object rather than a dictionary so the host's <c>JsonSerializerOptions.PropertyNamingPolicy</c>
-    /// applies to the envelope's property names.</summary>
+    /// <summary>Build the additive list envelope: <c>{ rows, total?, more?, next? }</c>. Returns a typed
+    /// object rather than a dictionary so the host's <c>JsonSerializerOptions.PropertyNamingPolicy</c>
+    /// applies to the envelope's property names. A member the request asked for is written under any
+    /// <c>DefaultIgnoreCondition</c>: <c>next</c> is <c>null</c> on the last page.</summary>
     public static object PageBody<T>(
         IReadOnlyList<T> rows,
         long? total,
         bool? more,
         bool includeNext,
-        string? next) => (total, more, includeNext) switch
-    {
-        (long t, bool m, true) => new { rows, total = t, more = m, next },
-        (long t, bool m, false) => new { rows, total = t, more = m },
-        (long t, null, true) => new { rows, total = t, next },
-        (long t, null, false) => new { rows, total = t },
-        (null, bool m, true) => new { rows, more = m, next },
-        (null, bool m, false) => new { rows, more = m },
-        (null, null, true) => new { rows, next },
-        (null, null, false) => new { rows },
-    };
+        string? next) => includeNext
+            ? new PageWithNext<T>(rows, total, more, next)
+            : new Page<T>(rows, total, more);
+
+    private sealed record Page<T>(
+        IReadOnlyList<T> rows,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? total,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? more);
+
+    private sealed record PageWithNext<T>(
+        IReadOnlyList<T> rows,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? total,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? more,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? next);
 
     private static object? NormalizeForMarker(object? raw) => raw switch
     {
