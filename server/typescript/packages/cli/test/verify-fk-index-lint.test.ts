@@ -692,4 +692,46 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
       (sqSensClean.json.antiPatterns as { rows: { rule: string }[] }).rows.filter((r) => r.rule === "unindexed-query-field"),
     ).toEqual([]);
   });
+
+  test("a TPH subtype-only @sortable text field under @textSortCase advises the expression index on the subtype, and goes silent once declared", async () => {
+    const makeTphGridModel = (withSubtypeIndex: boolean) => JSON.stringify({
+      "metadata.root": {
+        package: "fleet",
+        children: [
+          { "object.entity": { name: "Vehicle", "@discriminator": "kind", children: [
+            { "source.rdb": { "@table": "vehicles" } },
+            { "field.long": { name: "id" } },
+            { "field.enum": { name: "kind", "@values": ["truck", "van"], "@required": true } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+          ] } },
+          { "object.entity": { name: "Truck", extends: "Vehicle", "@discriminatorValue": "truck", children: [
+            { "field.string": { name: "plate", "@sortable": true } },
+            { "layout.dataGrid": { name: "default", "@columns": ["plate"], "@textSortCase": "insensitive" } },
+            ...(withSubtypeIndex
+              ? [{ "index.lookup": { name: "truckByPlateLower", "@expr": 'lower(plate) COLLATE "C"' } }]
+              : []),
+          ] } },
+        ],
+      },
+    });
+
+    const root = await mkdtemp(join(tmpdir(), "verify-tph-text-sort-"));
+    dirs.push(root);
+    await mkdir(join(root, "metaobjects"), { recursive: true });
+    await writeFile(join(root, "metaobjects", "meta.fleet.json"), makeTphGridModel(false), "utf8");
+
+    const { json } = await captureJson(() => verifyCommand([], root, undefined, "json"));
+    const rows = (json.antiPatterns as { rows: { rule: string; construct: string; message: string }[] }).rows
+      .filter((r) => r.rule === "unindexed-query-field");
+    expect(rows.map((r) => r.construct)).toEqual(["fleet::Truck.plate"]);
+    expect(rows[0]!.message).toContain(
+      'declare on Truck: index.lookup: { name: truckByPlateLower, expr: "lower(plate) COLLATE \\"C\\"" }',
+    );
+
+    await writeFile(join(root, "metaobjects", "meta.fleet.json"), makeTphGridModel(true), "utf8");
+    const silenced = await captureJson(() => verifyCommand([], root, undefined, "json"));
+    expect(
+      (silenced.json.antiPatterns as { rows: { rule: string }[] }).rows.filter((r) => r.rule === "unindexed-query-field"),
+    ).toEqual([]);
+  });
 });
