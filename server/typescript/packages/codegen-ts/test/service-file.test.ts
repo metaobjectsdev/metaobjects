@@ -482,6 +482,18 @@ describe("service generators — lifecycles and declared operations (ADR-0066)",
     const root = await load("acme::shop", [order([pay]), api(unkeyed)]);
     await expect(gen(root, tier())).rejects.toThrow(/command settle lists @transitions but addresses no row by key/);
   });
+
+  test("a command that addresses no row by key and answers its target entity is refused, naming the command and what to change", async () => {
+    const noInput = { "operation.command": { name: "openNext", "@outputRef": "Order", "@public": true } };
+    await expect(gen(await load("acme::shop", [order([pay]), api(noInput)]), tier())).rejects.toThrow(
+      /command openNext addresses no row by key and answers one Order \(@outputRef\); give it a key or answer a value object instead/,
+    );
+    const noteInput = { "object.value": { name: "NoteInput", children: [{ "field.string": { name: "note" } }] } };
+    const withUnkeyedInput = { "operation.command": { name: "reopenLatest", "@inputRef": "NoteInput", "@outputRef": "Order", "@public": true } };
+    await expect(gen(await load("acme::shop", [order([pay]), noteInput, api(withUnkeyedInput)]), tier())).rejects.toThrow(
+      /command reopenLatest addresses no row by key and answers one Order \(@outputRef\); give it a key or answer a value object instead/,
+    );
+  });
 });
 
 describe("service generators — commands and keyed operations address the object's own storage", () => {

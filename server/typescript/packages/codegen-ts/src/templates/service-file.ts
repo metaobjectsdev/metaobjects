@@ -944,6 +944,11 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
       `service: command ${op.name} acts on every ${op.target!.obj.name} its ${op.input!.name}.${keyList} names and answers one ${op.target!.obj.name} (@outputRef); answer a value object instead`,
     );
   }
+  if (!op.keyed && outputIsTargetRow(op)) {
+    throw new Error(
+      `service: command ${op.name} addresses no row by key and answers one ${op.target!.obj.name} (@outputRef); give it a key or answer a value object instead`,
+    );
+  }
   const w = new TsWriter();
   header(w, `${pkg.package === "" ? "the model" : pkg.package} — ${op.kind} ${op.name}, a service operation (ADR-0066 §1)`);
   const runtime = runtimeSpecifierFrom(path, "service", ctx);
