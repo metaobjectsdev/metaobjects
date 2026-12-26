@@ -1,17 +1,21 @@
 package com.metaobjects.metadata.ktx
 
+import com.metaobjects.MetaData
+import com.metaobjects.MetaDataException
 import com.metaobjects.field.StringField
 import com.metaobjects.io.json.CanonicalJsonSerializer
 import com.metaobjects.layout.MetaLayout
 import com.metaobjects.loader.LoaderOptions
 import com.metaobjects.registry.MetaDataRegistry
 import com.metaobjects.registry.MetaDataTypeProvider
+import com.metaobjects.requirement.FunctionalRequirement
 import com.metaobjects.source.JsonSource
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -43,6 +47,50 @@ class ProviderVocabularyTest {
                 def.optionalAttributeWithConstraints("valueLabels").ofType("string").asArray()
             }
         }
+    }
+
+    /** A project's own root type; the registry builds it with (type, subType, name). */
+    class ConstantNode(type: String, subType: String, name: String) : MetaData(type, subType, name)
+
+    /** `constant.number`, and a checked link to it from a requirement, declared in code. */
+    class ConstantVocabulary : MetaDataTypeProvider {
+        override fun getProviderId() = "project-constants"
+
+        override fun getDependencies() = arrayOf("core-types", "requirement-types")
+
+        override fun registerTypes(registry: MetaDataRegistry) {
+            registry.registerType(ConstantNode::class.java) { def ->
+                def.type("constant").subType("number").description("A named number.")
+                def.optionalAttributeWithConstraints("amount").ofType("string").asSingle()
+            }
+            registry.extendStructuralChild("metadata", "root", "constant", "*")
+            registry.extendType(FunctionalRequirement::class.java) { def ->
+                def.optionalAttributeWithConstraints("usesConstant").ofType("string")
+                    .references("constant").asSingle()
+            }
+        }
+    }
+
+    private fun loadLinked(link: String) = loadString(
+        "linked",
+        """{ "metadata.root": { "package": "acme", "children": [
+          { "constant.number": { "name": "MaxLength", "@amount": "200" } },
+          { "object.value": { "name": "Note", "children": [ { "field.string": { "name": "text" } } ] } },
+          { "requirement.functional": { "name": "NotesAreShort", "@level": 1, "@status": "planned",
+            "@statement": "A note is short.", "@counterexample": "A note of 201 letters is saved.",
+            "@usesConstant": "$link" } }
+        ] } }""",
+        opts = strict(), providers = listOf(ConstantVocabulary()),
+    )
+
+    /** The code of the refusal: a failed reference check fails the load with it as the cause. */
+    private fun refusal(link: String): String =
+        (assertFailsWith<MetaDataException> { loadLinked(link) }.cause as MetaDataException).codeName.get()
+
+    @Test fun `a link declared in code accepts its target and refuses a missing or wrong-kind one`() {
+        assertTrue(loadLinked("MaxLength").errors.isEmpty())
+        assertEquals("ERR_REF_UNRESOLVED", refusal("MaxLenght"))
+        assertEquals("ERR_REF_WRONG_KIND", refusal("Note"))
     }
 
     private fun fixtures(): Path {

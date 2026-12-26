@@ -29,6 +29,7 @@ fn generate_named(
         reference_nodes: &loaded.reference_nodes,
         generated_files: None,
         provided_packages: None,
+        registry: &loaded.registry,
     };
     EntityGenerator
         .generate(&ctx)
@@ -413,6 +414,7 @@ fn a_secret_attr_without_view_password_is_a_credential_on_entity_and_report() {
         reference_nodes: &loaded.reference_nodes,
         generated_files: None,
         provided_packages: None,
+        registry: &loaded.registry,
     };
     let entity_files: BTreeMap<String, String> = EntityGenerator
         .generate(&ctx)

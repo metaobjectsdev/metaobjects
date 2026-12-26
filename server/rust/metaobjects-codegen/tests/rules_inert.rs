@@ -105,6 +105,7 @@ fn emit_where(variant: &str, keep: impl Fn(&str) -> bool) -> BTreeMap<String, St
         reference_nodes: &loaded.reference_nodes,
         generated_files: None,
         provided_packages: None,
+        registry: &loaded.registry,
     };
     let mut files = BTreeMap::new();
     for g in shipped_generators()

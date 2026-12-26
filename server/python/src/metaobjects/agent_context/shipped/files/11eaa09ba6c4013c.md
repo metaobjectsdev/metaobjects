@@ -479,7 +479,8 @@ configuration and every command that loads metadata (gen and its docs generators
 fmt) composes it. Where each port lists it, with a worked example (only this stack's are
 installed): TypeScript `references/typescript-providers.md`, Python
 `references/python-providers.md`, C# `references/csharp-providers.md`, Java
-`references/java-providers.md`, Kotlin `references/kotlin-providers.md`.
+`references/java-providers.md`, Kotlin `references/kotlin-providers.md`,
+Rust `references/rust-providers.md`.
 
 Every port whose tools load the metadata needs its own copy: a TypeScript-only provider
 leaves the Java, Python or C# side, and its docs build, failing with `ERR_UNKNOWN_SUBTYPE` /

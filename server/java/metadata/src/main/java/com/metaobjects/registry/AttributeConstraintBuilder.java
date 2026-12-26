@@ -2,8 +2,10 @@ package com.metaobjects.registry;
 
 import com.metaobjects.MetaData;
 import com.metaobjects.attr.MetaAttribute;
+import com.metaobjects.attr.StringAttribute;
 import com.metaobjects.constraint.PlacementConstraint;
 import com.metaobjects.constraint.CustomConstraint;
+import com.metaobjects.validation.ReferenceFacet;
 
 import java.util.Arrays;
 import java.util.function.Predicate;
@@ -73,6 +75,7 @@ public class AttributeConstraintBuilder {
         private final String attributeName;
         private final String attributeSubType;
         private final boolean required;
+        private ReferenceFacet ref;
 
         /**
          * Create an attribute type builder
@@ -88,6 +91,42 @@ public class AttributeConstraintBuilder {
             this.attributeName = attributeName;
             this.attributeSubType = attributeSubType;
             this.required = required;
+        }
+
+        // ==================== REFERENCE SPECIFICATION ====================
+
+        /**
+         * Make this attribute a checked link: its value must name a node of one of
+         * {@code targetTypes}. The loader refuses a value that names nothing with
+         * {@code ERR_REF_UNRESOLVED} and one that names another kind of node with
+         * {@code ERR_REF_WRONG_KIND}.
+         *
+         * <pre>{@code
+         * def.optionalAttributeWithConstraints("usesConstant").ofType("string").references("constant").asSingle();
+         * }</pre>
+         *
+         * @param targetTypes one or more type names, never {@code *}
+         * @return This builder, for the cardinality method that registers the attribute
+         */
+        public AttributeTypeBuilder references(String... targetTypes) {
+            return references(ReferenceFacet.to(targetTypes));
+        }
+
+        /**
+         * Make this attribute a checked link with a full reference facet: target subtypes, a
+         * {@code Target.field} path, a scope or the provider's own error codes.
+         *
+         * @param facet What the value must resolve to
+         * @return This builder, for the cardinality method that registers the attribute
+         * @throws IllegalStateException if the attribute is not a string
+         */
+        public AttributeTypeBuilder references(ReferenceFacet facet) {
+            if (!StringAttribute.SUBTYPE_STRING.equals(attributeSubType)) {
+                throw new IllegalStateException("only a string attr may be a reference (@" + attributeName
+                    + " is \"" + attributeSubType + "\")");
+            }
+            this.ref = facet;
+            return this;
         }
 
         // ==================== CARDINALITY SPECIFICATION ====================
@@ -185,6 +224,10 @@ public class AttributeConstraintBuilder {
                 parent.requiredChild(MetaAttribute.TYPE_ATTR, attributeSubType, attributeName);
             } else {
                 parent.optionalChild(MetaAttribute.TYPE_ATTR, attributeSubType, attributeName);
+            }
+
+            if (ref != null) {
+                parent.attrRef(attributeName, ref);
             }
 
             // 2. Generate cardinality constraints

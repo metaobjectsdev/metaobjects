@@ -797,6 +797,186 @@ fn an_ejected_generator_builds_and_writes_what_the_shipped_one_writes() {
     );
 }
 
+/// Point the project's owned crate at this checkout's engine, offline.
+fn pin_the_repository_lockfile(p: &Project) {
+    std::fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../Cargo.lock"),
+        p.0.join("codegen/Cargo.lock"),
+    )
+    .unwrap();
+}
+
+fn this_checkout() -> String {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    dir.to_str().unwrap().to_string()
+}
+
+/// [`MODEL`] plus a root node of the project's own type and a requirement linked to `link`.
+fn constant_model(link: &str) -> String {
+    MODEL.replace(
+        "\n] } }",
+        &format!(
+            r#",
+  {{ "constant.number": {{ "name": "MaxNoteLength", "@amount": "200" }} }},
+  {{ "requirement.functional": {{ "name": "NotesAreShort", "@level": 1, "@statement": "A note is short.",
+    "@counterexample": "A note of 201 letters is saved.",
+    "@status": "planned", "@usesConstant": "{link}" }} }}
+] }} }}"#
+        ),
+    )
+}
+
+const CONSTANT_PROVIDER: &str = r#""provider": "project-vocabulary",
+            "types": [{
+                "type": "constant", "subType": "number", "parents": ["metadata.root"],
+                "description": "A named number the business owns.",
+                "children": [{ "type": "attr", "subType": "string", "name": "amount",
+                               "max": 1, "description": "The number." }]
+            }],
+            "extends": [
+                { "type": "metadata", "subType": "root",
+                  "children": [{ "type": "constant", "subType": "*", "name": "*" }] },
+                { "type": "requirement", "subType": "functional",
+                  "children": [{ "type": "attr", "subType": "string", "name": "usesConstant", "max": 1,
+                                 "description": "The constant this requirement states.",
+                                 "ref": { "targetType": "constant" } }] }
+            ]
+"#;
+
+/// A project's own vocabulary, end to end: the provider lives in the owned crate, `gen` and
+/// `verify` load every model with it, its links are checked, and editing it regenerates.
+#[test]
+fn a_projects_own_provider_reaches_every_load_of_gen_and_verify() {
+    let p = Project::new("own-provider");
+    p.write(
+        "metaobjects.config.json",
+        r#"{ "generators": ["entity", "metamodel-docs", "requirements", "agent-docs", "docs-site",
+          { "name": "shared-model", "options": { "name": "shop", "include": ["shop::Order"], "version": "1.0.0" } }] }"#,
+    );
+    p.write(
+        "metaobjects/meta.shop.json",
+        &constant_model("MaxNoteLength"),
+    );
+
+    // With nowhere to register it, the word is refused, and the error says where it goes.
+    for command in [
+        &["meta", "gen"][..],
+        &["meta", "verify"],
+        &["meta", "verify", "--templates"],
+        &["meta", "verify", "--deps", "--require-implementers"],
+    ] {
+        let r = p.run(command);
+        let err = text(&r.stderr);
+        assert_eq!(r.status.code(), Some(1), "{command:?}: {err}");
+        assert!(err.contains("ERR_UNKNOWN_TYPE"), "{command:?}: {err}");
+        assert!(
+            err.contains("`cargo meta eject --provider` writes codegen/providers.rs"),
+            "{command:?}: {err}"
+        );
+    }
+
+    ok(&p.run(&["meta", "eject", "--provider", "--engine", &this_checkout()]));
+    ok(&p.run(&["meta", "eject", "entity", "--engine", &this_checkout()]));
+    p.write(
+        "codegen/main.rs",
+        &p.read("codegen/main.rs")
+            .replace("mod generators {", "mod generators {\n    pub mod entity;")
+            .replace(
+                "Box::new(metaobjects_codegen::EntityGenerator)",
+                "Box::new(generators::entity::EntityGenerator)",
+            ),
+    );
+    let starter = p.read("codegen/providers.rs");
+    let provider = starter.replace(
+        "\"provider\": \"project-vocabulary\",\n            \"types\": [],\n            \"extends\": []\n",
+        CONSTANT_PROVIDER,
+    );
+    assert_ne!(provider, starter, "the starter still has the empty lists");
+    p.write("codegen/providers.rs", &provider);
+    pin_the_repository_lockfile(&p);
+
+    ok(&p.run(&["meta", "gen"]));
+    assert!(p.exists("generated/shop/src/order.rs"));
+    let page = p.read("generated/metamodel/types/constant.md");
+    assert!(page.contains("project-vocabulary"), "{page}");
+    let providers = p.read("generated/metamodel/providers.md");
+    assert!(
+        providers.contains("This project's own types and attributes.")
+            && providers.contains("`constant.number`")
+            && providers.contains("@usesConstant"),
+        "{providers}"
+    );
+    assert!(p.exists("generated/shop.metaobjects.json"));
+    ok(&p.run(&["meta", "verify", "--full"]));
+    ok(&p.run(&["meta", "verify", "--templates"]));
+    let out = ok(&p.run(&["meta", "gen"]));
+    assert!(out.contains("skipped, nothing changed"), "{out}");
+
+    // The project's own link is checked like a built-in one, by both commands.
+    for (link, code) in [
+        ("MaxNoteLenght", "ERR_REF_UNRESOLVED"),
+        ("Order", "ERR_REF_WRONG_KIND"),
+    ] {
+        p.write("metaobjects/meta.shop.json", &constant_model(link));
+        for command in ["gen", "verify"] {
+            let r = p.run(&["meta", command]);
+            let err = text(&r.stderr);
+            assert_eq!(r.status.code(), Some(1), "{command} {link}: {err}");
+            assert!(err.contains(code), "{command} {link}: {err}");
+        }
+    }
+    p.write(
+        "metaobjects/meta.shop.json",
+        &constant_model("MaxNoteLength"),
+    );
+
+    // An edit to the provider alone regenerates.
+    p.write(
+        "codegen/providers.rs",
+        &provider.replace("A named number the business owns.", "A number with a name."),
+    );
+    let out = ok(&p.run(&["meta", "gen"]));
+    assert!(out.contains("did not skip: an input changed"), "{out}");
+    assert!(
+        p.read("generated/metamodel/types/constant.md")
+            .contains("A number with a name.")
+    );
+}
+
+/// `eject --provider` alone: every generator stays the shipped one, so the output does too,
+/// and nothing the adopter wrote is changed.
+#[test]
+fn eject_provider_scaffolds_a_crate_that_generates_what_the_shipped_one_does() {
+    let shipped = Project::new("provider-shipped");
+    ok(&shipped.run(&["meta", "gen"]));
+    let p = Project::new("provider-only");
+    let out = ok(&p.run(&["meta", "eject", "--provider", "--engine", &this_checkout()]));
+    assert!(out.contains("wrote codegen/providers.rs"), "{out}");
+    pin_the_repository_lockfile(&p);
+    ok(&p.run(&["meta", "gen"]));
+    assert_eq!(p.generated(), shipped.generated());
+
+    let r = p.run(&["meta", "eject", "--provider"]);
+    assert_eq!(r.status.code(), Some(1));
+    assert!(text(&r.stderr).contains("already exists and is yours"));
+    let r = p.run(&["meta", "eject", "--provider", "entity"]);
+    assert_eq!(r.status.code(), Some(2));
+
+    // Beside an owned generator the crate is the adopter's: only the lines to add are printed.
+    let q = Project::new("provider-second");
+    ok(&q.run(&["meta", "eject", "entity"]));
+    let main = q.read("codegen/main.rs");
+    let out = ok(&q.run(&["meta", "eject", "--provider"]));
+    assert!(
+        out.contains("add `mod providers;`") && out.contains("owned_main_with_providers"),
+        "{out}"
+    );
+    assert_eq!(q.read("codegen/main.rs"), main);
+    // And taking the generator back does not advise deleting the vocabulary with it.
+    let out = ok(&q.run(&["meta", "eject", "--undo"]));
+    assert!(out.contains("Keep the codegen/ directory"), "{out}");
+}
+
 /// A stand-in owned crate with no dependencies, so the build is the compiler alone.
 fn own_a_crate(p: &Project, package: &str, main: &str) {
     p.write(
