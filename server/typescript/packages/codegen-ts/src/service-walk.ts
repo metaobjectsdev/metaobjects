@@ -50,17 +50,16 @@ import {
   TYPE_API,
   TYPE_BINDING,
   TYPE_CREDENTIAL,
-  TYPE_FIELD,
   TYPE_GRANT,
   TYPE_OPERATION,
   TYPE_TRANSITION,
   apiGuardOf,
+  borrowedKeyFieldsOf,
   claimedTransitions,
   commandPermission,
   crudPermission,
   derivedCommandsOf,
   effectivePackageOf,
-  entityLineage,
   isMetaObject,
   isPublicPoint,
   lifecyclesOf,
@@ -419,15 +418,6 @@ function entityRules(obj: MetaObject, claimed: ReturnType<typeof claimedTransiti
   return { lifecycles: lifecycles.map((l) => ({ field: l.field.name, initial: l.initial })), commands };
 }
 
-/** The input fields that extend `target`'s key field (the borrowed key, ADR-0066 §3). */
-function borrowedKeyFields(input: MetaObject, target: MetaObject, keyField: string): MetaData[] {
-  const lineage = entityLineage(target);
-  return input.children().filter((f) => {
-    const sup = f.type === TYPE_FIELD ? f.superResolved : undefined;
-    return sup?.name === keyField && sup.parent !== undefined && lineage.includes(sup.parent);
-  });
-}
-
 function asObject(node: MetaData | undefined): MetaObject | undefined {
   return node !== undefined && isMetaObject(node) ? node : undefined;
 }
@@ -437,7 +427,7 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
   requireDeclared(settings, op, `operation ${op.name}`, operationPermission(op));
   const input = asObject(refTarget(op, OPERATION_ATTR_INPUT_REF));
   const keyed = target !== undefined && operationIsKeyed(op);
-  const borrowed = target === undefined || input === undefined ? [] : borrowedKeyFields(input, target.obj, target.keyField);
+  const borrowed = target === undefined || input === undefined ? [] : borrowedKeyFieldsOf(input, target.obj);
   const lifecycles = target === undefined ? [] : lifecyclesOf(target.obj);
   const names = new Set(kind === "command" ? stringsOf(op, OPERATION_ATTR_TRANSITIONS) : []);
   const transitions = lifecycles.flatMap((l) => l.transitions.filter((t) => names.has(t.name)).map((t) => transitionOf(t, l.field.name)));

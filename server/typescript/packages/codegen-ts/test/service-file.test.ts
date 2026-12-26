@@ -540,6 +540,22 @@ describe("service generators — commands and keyed operations address the objec
     const cond = 'const cond = scoped(keyCondition(tickets, "id", id), scopeCondition(tickets, "type", "Bug"));';
     expect(op.split(cond)).toHaveLength(3); // once to load each row, once to move it
   });
+
+  test("a sibling subtype's key in the input leaves the command's list of keys on its own target", async () => {
+    const task = { "object.entity": { name: "TaskTicket", extends: "Ticket", "@discriminatorValue": "Task" } };
+    const input = {
+      "object.value": {
+        name: "CloseAllInput",
+        children: [
+          { "field.long": { name: "bugIds", extends: "BugTicket.id", isArray: true } },
+          { "field.long": { name: "parentTaskId", extends: "TaskTicket.id" } },
+        ],
+      },
+    };
+    const closeAll = { "operation.command": { name: "closeAll", "@objectRef": "BugTicket", "@inputRef": "CloseAllInput", "@transitions": ["close"], "@public": true } };
+    const files = await gen(await load("acme::desk", [ticket, bug, task, input, api(closeAll)]), tier());
+    expect(files["acme/desk/service/closeAll.ts"]!).toContain("for (const id of distinctKeys(values.bugIds)) {");
+  });
 });
 
 describe("service generators — a command whose input lists its target's keys", () => {
