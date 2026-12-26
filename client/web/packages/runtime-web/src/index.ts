@@ -80,7 +80,7 @@ export type {
   GroupWordKey, FieldWordKey, EnumWordKey, ActionWordKey,
   WordValue, WordRecordForKey, WordsTable, CreateWordsOptions, WordsLookup,
 } from "./screens/words.js";
-export { defineScreens, resolveDraw, sessionDraft, sharedScreensContext } from "./screens/define-screens.js";
+export { defineScreens, resolveDraw, sessionDraft, sharedScreensContext, sharedEntityFetcherContext } from "./screens/define-screens.js";
 export type {
   ScreenComponent, PageBindingObject, PageBinding, ScreenPages,
   DrawSurface, BuiltinDrawKey, DrawContext, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,
@@ -88,3 +88,11 @@ export type {
   FormDraftAdapter, SessionDraftOptions, ScreenFormConfig,
   ScreenModelSpec, ScreensConfig,
 } from "./screens/define-screens.js";
+export {
+  MAX_REFERENCE_BATCH_SIZE,
+  chunkReferenceIds,
+  buildReferenceBatchUrl,
+  fetchReferenceRows,
+  formatChoiceValue,
+} from "./screens/references.js";
+export type { ChoiceEntrySpec, ReferenceTargetSpec } from "./screens/references.js";

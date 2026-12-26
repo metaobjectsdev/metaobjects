@@ -86,7 +86,7 @@
     "sourceNode": "acme::learn::ProgramSummary"
   },
   "src/generated/Purchase.columns.tsx": {
-    "hash": "97e90f9e6779e4f2a03a157f476fe99494ff7e1edce52b9a6f2b17ebb6813c95",
+    "hash": "1668d50bdfe01ab4b51c0931398d08639ad1fe86d5bcb1011c55d4c1e7176011",
     "generatedBy": "tanstack-grid",
     "sourceNode": "acme::learn::Purchase"
   },
@@ -101,7 +101,7 @@
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/Purchase.record.tsx": {
-    "hash": "6be89c3c345fe265cd7ae1118cf8b0f91fabc87e76b53edbfbc48d2c549a63a3",
+    "hash": "86bd14c5e97ab2fc4eb9886b40c2dfdf87b2c3b3be40cf1a52316e9ee8bd9550",
     "generatedBy": "record-file",
     "sourceNode": "acme::learn::Purchase"
   },

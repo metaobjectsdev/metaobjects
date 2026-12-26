@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { Fragment, createContext, useContext, useMemo, type ReactNode } from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -15,11 +15,14 @@ import {
   sharedScreensContext,
   type DrawRenderer,
   type GridConfig,
+  type OpenFn,
+  type ReferenceTargetSpec,
   type ScreenDraw,
   type ScreenModelSpec,
   type ScreensConfig,
 } from "@metaobjectsdev/runtime-web";
 import { useCellRenderers } from "./cell-renderer-provider.js";
+import { useGridReferenceLookup, type GridReferenceColumn } from "./reference-batch.js";
 
 const ScreensContext = sharedScreensContext(() => createContext<ScreensConfig<any> | null>(null));
 
@@ -86,6 +89,31 @@ export function EntityGrid<T extends object>(
   const renderers = useCellRenderers();
   const screensCtx = useContext(ScreensContext);
   const draw = props.draw ?? (screensCtx?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
+  const open = screensCtx?.open as OpenFn<any, any> | undefined;
+
+  const refColumns = useMemo<GridReferenceColumn[]>(() => {
+    const out: GridReferenceColumn[] = [];
+    for (const col of props.columns) {
+      if (col.cell) continue;
+      const colKey =
+        col.id ??
+        (typeof (col as { accessorKey?: unknown }).accessorKey === "string"
+          ? (col as { accessorKey: string }).accessorKey
+          : undefined);
+      if (colKey !== undefined && props.cells?.[colKey] !== undefined) continue;
+      const ref = (col.meta as { reference?: ReferenceTargetSpec } | undefined)?.reference;
+      const accessorKey =
+        typeof (col as { accessorKey?: unknown }).accessorKey === "string"
+          ? (col as { accessorKey: string }).accessorKey
+          : colKey;
+      if (ref !== undefined && accessorKey !== undefined) {
+        out.push({ accessorKey, reference: ref });
+      }
+    }
+    return out;
+  }, [props.columns, props.cells]);
+
+  const refLookup = useGridReferenceLookup(refColumns, props.data, screensCtx ?? undefined);
 
   const columns = useMemo<ColumnDef<T>[]>(() => {
     const base: ColumnDef<T>[] = props.columns.map((col): ColumnDef<T> => {
@@ -102,7 +130,65 @@ export function EntityGrid<T extends object>(
         } as ColumnDef<T>;
       }
       if (col.cell) return col;
-      const viewKey = (col.meta as { view?: string } | undefined)?.view;
+      const colMeta = col.meta as { view?: string; reference?: ReferenceTargetSpec } | undefined;
+      const viewKey = colMeta?.view;
+      if (colMeta?.reference !== undefined) {
+        const refTarget = colMeta.reference;
+        return {
+          ...col,
+          cell: (ctx) => {
+            const raw = ctx.getValue();
+            if (raw === null || raw === undefined || raw === "") return "";
+            const targetRow = refLookup(refTarget.path, raw);
+            let display: ReactNode = "";
+            if (targetRow !== undefined) {
+              const parts: ReactNode[] = [];
+              for (const entry of refTarget.choice) {
+                const v = targetRow[entry.field];
+                if (v === null || v === undefined || v === "") continue;
+                const drawFn = resolveDraw(draw, entry.view, "grid");
+                parts.push(
+                  drawFn !== undefined
+                    ? drawFn(v, { surface: "grid", field: entry.key, view: entry.view, record: targetRow })
+                    : formatFieldValue(entry.view, v, entry.currency).text,
+                );
+              }
+              if (parts.length === 1) {
+                display = parts[0];
+              } else if (parts.length > 1) {
+                display = (
+                  <>
+                    {parts.map((p, i) => (
+                      <Fragment key={i}>
+                        {i > 0 ? " " : null}
+                        {p}
+                      </Fragment>
+                    ))}
+                  </>
+                );
+              }
+            }
+            const content = display !== "" ? display : String(raw);
+            if (viewKey === "hotlink" && open !== undefined && (typeof raw === "string" || typeof raw === "number")) {
+              const place = `${refTarget.entity}.view`;
+              return (
+                <a
+                  href={open.href(place, raw)}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    open(place, raw);
+                  }}
+                >
+                  {content}
+                </a>
+              );
+            }
+            return content;
+          },
+        } as ColumnDef<T>;
+      }
       const drawFn = resolveDraw(draw, viewKey, "grid");
       if (drawFn !== undefined) {
         return {
@@ -139,7 +225,7 @@ export function EntityGrid<T extends object>(
       });
     }
     return base;
-  }, [props.columns, props.actions, props.cells, renderers, draw]);
+  }, [props.columns, props.actions, props.cells, renderers, draw, refLookup, open]);
 
   // A generated grid hook returns 0 until the first response, so a 0 while loading is no total.
   const total = props.isLoading && props.rowCount === 0 ? undefined : props.rowCount;
