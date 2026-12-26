@@ -18,6 +18,7 @@ import com.metaobjects.loader.MetaDataSource;
 import com.metaobjects.registry.AttrRefs;
 import com.metaobjects.registry.MetaDataRegistry;
 import com.metaobjects.registry.MetaDataTypeProvider;
+import com.metaobjects.requirement.ArchitecturalRequirement;
 import com.metaobjects.requirement.FunctionalRequirement;
 import com.metaobjects.requirement.MetaRequirement;
 import com.metaobjects.requirement.RequirementCheck;
@@ -97,14 +98,16 @@ public class RequirementCheckConformanceTest {
             });
             registry.extendStructuralChild("metadata", "root", "constant", "*");
             registry.extendStructuralChild("metadata", "root", "tool", "*");
-            registry.extendType(FunctionalRequirement.class, def -> {
-                def.optionalAttributeWithConstraints("dependsOnValue")
-                    .ofType(StringAttribute.SUBTYPE_STRING).asArray();
-                AttrRefs.give(def, "dependsOnValue", new ReferenceFacet(List.of("constant"), null, false, false, null, null));
-                def.optionalAttributeWithConstraints("relatesTo")
-                    .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
-                AttrRefs.give(def, "relatesTo", new ReferenceFacet(List.of(MetaRequirement.TYPE_REQUIREMENT), null, false, false, null, null));
-            });
+            for (Class<? extends MetaRequirement> reqClass : List.of(FunctionalRequirement.class, ArchitecturalRequirement.class)) {
+                registry.extendType(reqClass, def -> {
+                    def.optionalAttributeWithConstraints("dependsOnValue")
+                        .ofType(StringAttribute.SUBTYPE_STRING).asArray();
+                    AttrRefs.give(def, "dependsOnValue", new ReferenceFacet(List.of("constant"), null, false, false, null, null));
+                    def.optionalAttributeWithConstraints("relatesTo")
+                        .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
+                    AttrRefs.give(def, "relatesTo", new ReferenceFacet(List.of(MetaRequirement.TYPE_REQUIREMENT), null, false, false, null, null));
+                });
+            }
         }
         @Override public String getDescription() { return "Test-only estate links provider for requirement-check conformance."; }
     };

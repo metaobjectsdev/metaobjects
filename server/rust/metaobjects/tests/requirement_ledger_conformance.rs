@@ -134,6 +134,29 @@ fn estate_links_provider() -> Provider {
                                 "ref": { "targetType": "requirement" }
                             }
                         ]
+                    },
+                    {
+                        "type": "requirement",
+                        "subType": "architectural",
+                        "children": [
+                            {
+                                "type": "attr",
+                                "subType": "string",
+                                "name": "dependsOnValue",
+                                "isArray": true,
+                                "min": 0,
+                                "max": 1,
+                                "ref": { "targetType": "constant" }
+                            },
+                            {
+                                "type": "attr",
+                                "subType": "string",
+                                "name": "relatesTo",
+                                "min": 0,
+                                "max": 1,
+                                "ref": { "targetType": "requirement" }
+                            }
+                        ]
                     }
                 ]
             });
