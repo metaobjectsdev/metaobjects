@@ -10,4 +10,4 @@ import { test, expect } from "bun:test";
  * Claims:
  *   - acme::Subscriber.status  (field.enum)
  */
-test("subscriberCanBePausedWithoutErasingHistory [field.enum]", () => {
+test("acme::subscriberCanBePausedWithoutErasingHistory [field.enum]", () => {

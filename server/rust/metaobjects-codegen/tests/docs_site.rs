@@ -49,14 +49,14 @@ fn the_model_script_is_typescripts_bytes() {
     // The title carries U+2028, which JSON.stringify leaves unescaped.
     // explorerModelScript({ title: "Shop \u2028<x>", footer: "v1", texts, templates, view }) in
     // @metaobjectsdev/docs-site, over the same shop view, gives this stamp and these bytes.
-    assert_eq!(stamp, "33fd741544d5a480");
+    assert_eq!(stamp, "357d187133b43f94");
     assert_eq!(
         sha256_hex(script.as_bytes()),
-        "c649aa99ef4c570149d6ce06f102738524db766915829a889b39f884af061070"
+        "1771fa41a1bde025a772a2ff1a116036f5bcf001bb42e49960e6ff8065136cc0"
     );
     assert_eq!(
         metaobjects::docs_view::stamp_script(&stamp),
-        "window.MO_STAMP = \"33fd741544d5a480\";\n"
+        "window.MO_STAMP = \"357d187133b43f94\";\n"
     );
 }
 

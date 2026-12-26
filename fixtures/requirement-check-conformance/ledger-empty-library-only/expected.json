@@ -15,6 +15,9 @@
       "partial": 5
     },
     "undecided": 0,
-    "deferredUntracked": 0
+    "deferredUntracked": 0,
+    "liveLinked": 13,
+    "verificationMeasured": false,
+    "untouchedStubs": 0
   }
 }

@@ -22,12 +22,16 @@ use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use metaobjects::dependencies::requirement_ledger;
+use metaobjects::config::VerifyRequirementsVerified;
 use metaobjects::errors::MetaError;
 use metaobjects::model_rules::{
     ModelRuleContext, ModelRulesCheckResult, ModelView, check_model_rules,
 };
-use metaobjects::requirement_check::ledger_empty_diagnostic;
+use metaobjects::requirement_check::{
+    RequirementCheckResult, RequirementScanOptions, check_requirements, scan_requirements,
+    summarise_requirements,
+};
+use metaobjects::requirement_results::read_junit_results;
 use metaobjects::rules_check::{Diagnostic, RulesCheckResult, Severity, check_rules};
 use metaobjects::sources::{CONFIG_FILE, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::LoadTimings;
@@ -83,6 +87,12 @@ pub struct RunOptions {
     pub entities: Vec<String>,
     /// Generator names to run; `None` runs them all.
     pub generators: Option<Vec<String>>,
+    /// Raise `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` to an error (`--require-implementers`).
+    pub require_implementers: bool,
+    /// Raise `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` to an error (`--require-verified`).
+    pub require_verified: bool,
+    /// JUnit XML test results files (`--requirement-results <file>`, repeatable).
+    pub requirement_results: Vec<PathBuf>,
 }
 
 impl RunOptions {
@@ -95,6 +105,9 @@ impl RunOptions {
             strict: false,
             entities: Vec::new(),
             generators: None,
+            require_implementers: false,
+            require_verified: false,
+            requirement_results: Vec::new(),
         }
     }
 }
@@ -1185,9 +1198,9 @@ pub struct VerifyReport {
     /// The business-rules gate (ADR-0066) over the loaded model. It does not depend on
     /// generated files, so it is part of every `verify`, rendered or not.
     pub rules: RulesCheckResult,
-    /// The requirement advisories the port computes (only `WARN_REQUIREMENT_LEDGER_EMPTY`
-    /// until the requirement gate lands, RS-V2). A warning: it never changes the exit code.
-    pub requirements: Vec<Diagnostic>,
+    /// The requirement gate (ADR-0057 + Amendment 2) over the loaded model. Runs on every
+    /// `verify`, rendered or not.
+    pub requirements: RequirementCheckResult,
     /// Advisory emitted when `service-routes` is wired and `api.guard` is absent in
     /// `.metaobjects/config.json` (ADR-0066 Amendment 1 §1). Never changes the exit code.
     pub routes_unguarded: Option<Diagnostic>,
@@ -1207,6 +1220,11 @@ impl VerifyReport {
     /// Whether the rules gate has an error-severity finding (a warning never fails a run).
     pub fn rules_failed(&self) -> bool {
         self.rules.errors().next().is_some()
+    }
+
+    /// Whether the requirement gate has an error-severity finding or a results-file error.
+    pub fn requirements_failed(&self) -> bool {
+        self.requirements.has_errors()
     }
 
     /// Whether the model-rules gate has an error-severity finding (a warning never fails a run).
@@ -1245,7 +1263,7 @@ pub fn verify(
                 extra: Vec::new(),
                 timings: p.timings,
                 rules: rules_of(&p.loaded),
-                requirements: requirements_of(&p.loaded),
+                requirements: requirements_of(&p.loaded, opts),
                 routes_unguarded: routes_unguarded_of(&p.loaded, p.transport_wired),
                 model_rules: model_rules_of(&p.loaded),
                 warnings: p.warnings,
@@ -1298,7 +1316,7 @@ pub fn verify(
         extra,
         timings: p.timings,
         rules: rules_of(&p.loaded),
-        requirements: requirements_of(&p.loaded),
+        requirements: requirements_of(&p.loaded, opts),
         routes_unguarded: routes_unguarded_of(&p.loaded, p.transport_wired),
         model_rules: model_rules_of(&p.loaded),
         warnings: p.warnings,
@@ -1331,25 +1349,58 @@ pub fn model_rules_of(loaded: &LoadedProject) -> ModelRulesCheckResult {
     check_model_rules(&view, &result.model_rules, &ModelRuleContext::default())
 }
 
-/// The requirement advisories over a loaded project, under its `verify.requirements` setting.
-fn requirements_of(loaded: &LoadedProject) -> Vec<Diagnostic> {
+/// The requirement gate alone, for a `verify` that runs no codegen comparison. `opts` gives
+/// the project to load and the requirement switches.
+pub fn verify_requirements(opts: &RunOptions) -> Result<RequirementCheckResult, Vec<MetaError>> {
+    let loaded = load_project(&opts.start_dir, opts.project_dir.as_deref(), opts.strict)?;
+    Ok(requirements_of(&loaded, opts))
+}
+
+/// The requirement gate (ADR-0057 + Amendment 2) over a loaded project.
+fn requirements_of(loaded: &LoadedProject, opts: &RunOptions) -> RequirementCheckResult {
     let result = &loaded.result;
     let collection = &loaded.collection;
-    let ledger = requirement_ledger(
+    let test_results = if opts.requirement_results.is_empty() {
+        None
+    } else {
+        match read_junit_results(&opts.requirement_results, Some(&opts.start_dir)) {
+            Ok(parsed) => Some(parsed),
+            Err(err) => {
+                return RequirementCheckResult {
+                    results_error: Some(err.to_string()),
+                    ..RequirementCheckResult::default()
+                };
+            }
+        }
+    };
+    let require_verified = opts.require_verified
+        || collection.config.rules.requirements_verified == VerifyRequirementsVerified::Required;
+    let in_scope = |key: &str| collection.in_scope(key);
+    let in_ledger = |fqn: &str| collection.in_ledger(fqn);
+    let imported = |fqn: &str| collection.imported(fqn);
+    let scan = scan_requirements(
         &result.tree,
         result.root,
-        |f| collection.in_ledger(f),
-        |f| collection.imported(f),
+        &RequirementScanOptions {
+            measure_coverage: None,
+            require_implementers: opts.require_implementers,
+            requirements_missing: collection.config.rules.requirements_missing,
+            test_results: test_results.as_ref(),
+            require_verified,
+            coverable: Some(&in_scope),
+            in_ledger: Some(&in_ledger),
+            imported: Some(&imported),
+        },
     );
-    ledger_empty_diagnostic(
-        &result.tree,
-        result.root,
-        &collection.config.rules,
-        &ledger,
-        |f| collection.in_scope(f),
-    )
-    .into_iter()
-    .collect()
+    let summary = summarise_requirements(&result.tree, result.root, &scan, Some(&in_scope));
+    let diagnostics = check_requirements(&result.tree, result.root, &scan, Some(&in_scope));
+    RequirementCheckResult {
+        summary,
+        diagnostics,
+        metadata_files: collection.files.len(),
+        dependency_count: collection.dependencies.len(),
+        results_error: None,
+    }
 }
 
 /// The unguarded-routes advisory (ADR-0066 Amendment 1 §1): `Some` (always `warn`, no path)

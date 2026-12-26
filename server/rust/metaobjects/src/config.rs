@@ -135,6 +135,11 @@ string_enum!(
     /// `verify.requirements.missing`: whether an absent requirement ledger is advised.
     VerifyRequirementsMissing { Warn => "warn", Off => "off" }
 );
+string_enum!(
+    /// `verify.requirements.verified`: whether an unproven live L4/L5 functional
+    /// requirement is a warning (`warn`) or an error (`required`).
+    VerifyRequirementsVerified { Warn => "warn", Required => "required" }
+);
 
 /// The business-rules settings (ADR-0066), from the `rules` and `verify` blocks, each
 /// absent key at its default. Every port reads the same keys with the same defaults.
@@ -148,6 +153,7 @@ pub struct RulesSettings {
     pub lifecycle_commands: RulesLifecycleCommands,
     pub lifecycle_unreachable: VerifyLifecycleUnreachable,
     pub requirements_missing: VerifyRequirementsMissing,
+    pub requirements_verified: VerifyRequirementsVerified,
 }
 
 impl Default for RulesSettings {
@@ -158,6 +164,7 @@ impl Default for RulesSettings {
             lifecycle_commands: RulesLifecycleCommands::Unclaimed,
             lifecycle_unreachable: VerifyLifecycleUnreachable::Warn,
             requirements_missing: VerifyRequirementsMissing::Warn,
+            requirements_verified: VerifyRequirementsVerified::Warn,
         }
     }
 }
@@ -1315,9 +1322,14 @@ pub fn parse_config(
                             cfg.rules.lifecycle_unreachable = u;
                         }
                         if let Some(r) = vo.get("requirements")
-                            && let Some(ro) =
-                                strict_object(r, "verify.requirements", &["missing"], &mut issues)
-                            && let Some(m) = enum_key(
+                            && let Some(ro) = strict_object(
+                                r,
+                                "verify.requirements",
+                                &["missing", "verified"],
+                                &mut issues,
+                            )
+                        {
+                            if let Some(m) = enum_key(
                                 ro,
                                 "verify.requirements",
                                 "missing",
@@ -1325,8 +1337,20 @@ pub fn parse_config(
                                 &mut issues,
                             )
                             .and_then(|s| VerifyRequirementsMissing::parse(&s))
-                        {
-                            cfg.rules.requirements_missing = m;
+                            {
+                                cfg.rules.requirements_missing = m;
+                            }
+                            if let Some(v) = enum_key(
+                                ro,
+                                "verify.requirements",
+                                "verified",
+                                VerifyRequirementsVerified::ALL,
+                                &mut issues,
+                            )
+                            .and_then(|s| VerifyRequirementsVerified::parse(&s))
+                            {
+                                cfg.rules.requirements_verified = v;
+                            }
                         }
                         if let Some(h) = vo.get("handEdits") {
                             let list: Vec<String> = HandEditsPolicy::ALL

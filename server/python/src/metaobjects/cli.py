@@ -113,9 +113,11 @@ from metaobjects.requirement_check import (
     SEVERITY_ERROR,
     Diagnostic,
     check_requirements,
+    format_requirement_summary,
     scan_requirements,
     summarise_requirements,
 )
+from metaobjects.requirement_results import RequirementResultsError, read_junit_results
 from metaobjects.codegen.config import DEFAULT_API_PREFIX, CaptureKeys, GenConfig, PlanRecord
 from metaobjects.codegen.overwrite_policy import (
     STATUS_SKIPPED,
@@ -3470,6 +3472,10 @@ def _run_routes_unguarded_advisory(args: argparse.Namespace, model: "_VerifyMode
 #: (Node `meta` parity, ADR-0057).
 REQUIRE_IMPLEMENTERS_ENV = "META_REQUIRE_IMPLEMENTERS"
 
+#: Raises ``WARN_REQUIREMENT_LIVE_NOT_VERIFIED`` to an error, beside ``--require-verified``
+#: (ADR-0057 Amendment 2).
+REQUIRE_VERIFIED_ENV = "META_REQUIRE_VERIFIED"
+
 
 def _format_requirement_diagnostic(d: Diagnostic) -> str:
     return f"  {d.code}{'' if d.path is None else f' [{d.path}]'}: {d.message}"
@@ -3489,6 +3495,21 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
     if model is None:
         return 0
     collection = model.collection
+    result_files = list(getattr(args, "requirement_results", None) or ())
+    test_results: dict[str, str] | None = None
+    if result_files:
+        try:
+            test_results = read_junit_results(result_files)
+        except RequirementResultsError as exc:
+            print(f"metaobjects verify — requirements: {exc}", file=sys.stderr)
+            return 1
+
+    rules_settings = rules_settings_of(model.root)
+    require_verified = (
+        bool(getattr(args, "require_verified", False))
+        or os.environ.get(REQUIRE_VERIFIED_ENV) == "1"
+        or rules_settings.requirements_verified == "required"
+    )
     scan = scan_requirements(
         model.root,
         coverable=collection.in_scope if collection is not None else None,
@@ -3496,7 +3517,9 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
         imported=collection.imported if collection is not None else None,
         require_implementers=bool(getattr(args, "require_implementers", False))
         or os.environ.get(REQUIRE_IMPLEMENTERS_ENV) == "1",
-        requirements_missing=rules_settings_of(model.root).requirements_missing,
+        requirements_missing=rules_settings.requirements_missing,
+        test_results=test_results,
+        require_verified=require_verified,
     )
     summary = summarise_requirements(model.root, scan)
     if summary is None:
@@ -3506,27 +3529,14 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
             print(_format_requirement_diagnostic(d), file=sys.stderr)
         return 0
 
-    statuses = ", ".join(
-        f"{summary.by_status[k]} {k}" for k in REQUIREMENT_STATUSES if summary.by_status.get(k, 0) > 0
-    )
-    if summary.entities_total is None:
-        coverage = "coverage: not measured (no project-authored requirements)."
-    else:
-        # The file count is the DENOMINATOR'S PROVENANCE: `entities_total` is only ever taken
-        # over what actually loaded, so a spine that covers half an estate reports the
-        # covered half as fully claimed unless the count says what it was taken over.
-        from_dependencies = (
-            f", {len(collection.dependencies)} from dependencies."
-            if collection is not None and collection.dependencies
-            else "."
-        )
-        coverage = (
-            f"{summary.entities_claimed}/{summary.entities_total} entities claimed, "
-            f"counted over {model.loaded_files} metadata file(s)" + from_dependencies
-        )
+    dependency_count = len(collection.dependencies) if collection is not None else 0
     print(
-        f"metaobjects verify — requirements: {summary.total} entries ({summary.functional} functional, "
-        f"{summary.architectural} architectural) — {statuses}; {coverage}",
+        format_requirement_summary(
+            "metaobjects verify — requirements:",
+            summary,
+            model.loaded_files,
+            dependency_count,
+        ),
         file=sys.stderr,
     )
     if summary.undecided > 0:
@@ -4010,8 +4020,26 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "raise WARN_REQUIREMENT_NOTHING_IMPLEMENTS (a live functional requirement whose "
-            "subtree names no implementing node) from a warning to an error. "
+            "subtree has no typed link) from a warning to an error. "
             "META_REQUIRE_IMPLEMENTERS=1 does the same."
+        ),
+    )
+    verify.add_argument(
+        "--requirement-results",
+        action="append",
+        metavar="FILE",
+        help=(
+            "JUnit XML test results file to check against live functional requirements "
+            "(repeatable; matches <testcase name> strictly against requirement id or witnessKey)."
+        ),
+    )
+    verify.add_argument(
+        "--require-verified",
+        action="store_true",
+        help=(
+            "raise WARN_REQUIREMENT_LIVE_NOT_VERIFIED (a live L4/L5 functional requirement "
+            "with no passing test in --requirement-results) from a warning to an error. "
+            "META_REQUIRE_VERIFIED=1 or verify.requirements.verified: required does the same."
         ),
     )
     verify.add_argument(

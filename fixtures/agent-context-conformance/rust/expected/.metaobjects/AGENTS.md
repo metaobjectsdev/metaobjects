@@ -14,8 +14,8 @@ Requirements are opt-in, and a ledger is what makes "is it built?" checkable. Wh
 
 - Before building a feature, declare one `requirement.functional` node for it, `@status: planned`, nested under the ledger's level-1 node (add one first), at `@level: 2` or `3`. It carries no link.
 - Put each claim on an `@level: 4` (an object) or `@level: 5` (a member) child; only these carry `@implementedBy`. A behaviour claim is L5 and points at the transition or operation that does it, not only at the entity it touches: a table exists whether or not the rule is built.
-- No port in this stack generates requirement tests: write one test per functional L4/L5
-  claim yourself, skipped while it is `planned`.
+- Wire the `requirement-tests` generator: every functional L4/L5 claim gets a test stub,
+  skipped while it is `planned` and failing once it is `live` until you write it.
 - Update `@status` in the same commit that builds the claim (`live` once built, never before).
 
 ### Rust: generate with `cargo meta gen`

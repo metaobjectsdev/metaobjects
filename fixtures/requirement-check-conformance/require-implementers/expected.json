@@ -4,19 +4,19 @@
       "severity": "error",
       "code": "WARN_REQUIREMENT_NOTHING_IMPLEMENTS",
       "path": "Returns",
-      "message": "is 'live' but neither it nor anything nested under it names an implementing node. A functional requirement's check is existence — a subtree that claims nothing is a capability nobody built."
+      "message": "is 'live' but neither it nor anything nested under it has a typed link. A functional requirement's check is existence — a subtree with no typed link is connected to nothing in the model."
     },
     {
       "severity": "error",
       "code": "WARN_REQUIREMENT_NOTHING_IMPLEMENTS",
       "path": "Returns.Refunds",
-      "message": "is 'partial' but neither it nor anything nested under it names an implementing node. A functional requirement's check is existence — a subtree that claims nothing is a capability nobody built."
+      "message": "is 'partial' but neither it nor anything nested under it has a typed link. A functional requirement's check is existence — a subtree with no typed link is connected to nothing in the model."
     },
     {
       "severity": "error",
       "code": "WARN_REQUIREMENT_NOTHING_IMPLEMENTS",
       "path": "Returns.Refunds.Refunded",
-      "message": "is 'live' but neither it nor anything nested under it names an implementing node. A functional requirement's check is existence — a subtree that claims nothing is a capability nobody built."
+      "message": "is 'live' but neither it nor anything nested under it has a typed link. A functional requirement's check is existence — a subtree with no typed link is connected to nothing in the model."
     }
   ],
   "summary": {
@@ -29,6 +29,9 @@
     },
     "undecided": 1,
     "deferredUntracked": 0,
+    "liveLinked": 1,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
     "entitiesClaimed": 1,
     "entitiesTotal": 1
   }

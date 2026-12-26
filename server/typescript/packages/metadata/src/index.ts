@@ -584,12 +584,13 @@ export type { WireFormat, WireDecimals, WireNullMembers, WireDurations } from ".
 
 // ADR-0066: the `rules` and `verify` blocks of .metaobjects/config.json.
 export {
-  RULES_PERMISSION_NAMES, RULES_LIFECYCLE_CREATE, RULES_LIFECYCLE_COMMANDS, VERIFY_LIFECYCLE_UNREACHABLE, VERIFY_REQUIREMENTS_MISSING,
+  RULES_PERMISSION_NAMES, RULES_LIFECYCLE_CREATE, RULES_LIFECYCLE_COMMANDS, VERIFY_LIFECYCLE_UNREACHABLE,
+  VERIFY_REQUIREMENTS_MISSING, VERIFY_REQUIREMENTS_VERIFIED,
   DEFAULT_RULES_SETTINGS, rulesSettingsOf, rulesSettingsOfModel,
 } from "./rules-settings.js";
 export type {
   RulesSettings, RulesConfigBlocks, RulesPermissionNames, RulesLifecycleCreate, RulesLifecycleCommands,
-  VerifyLifecycleUnreachable, VerifyRequirementsMissing,
+  VerifyLifecycleUnreachable, VerifyRequirementsMissing, VerifyRequirementsVerified,
 } from "./rules-settings.js";
 
 // Retired vocabulary: the map the loader reads to explain a retirement, and the raw-document

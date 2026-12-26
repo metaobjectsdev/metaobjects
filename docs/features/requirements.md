@@ -4,9 +4,9 @@ _`requirement.functional` / `requirement.architectural` — record what your sys
 supposed to do, as metadata, checked by `verify` in every port that ships the gate._
 
 **Status:** registered vocabulary in all six ports (TypeScript, Java, C#, Python, Kotlin, Rust).
-The requirement gate runs in every port's `verify` but Rust's, where it is planned (RS-V2),
-and every port but Rust ships a
-`requirement-tests` generator. The authoring lint is TypeScript-only. The vocabulary is a
+The requirement gate runs in every port's `verify` (including `--requirement-results` JUnit XML
+verification), and every port ships an ejectable `requirement-tests` generator. The authoring
+lint is TypeScript-only. The vocabulary is a
 provider pack, composed by default; what leaving it out does is in
 [Where vocabulary lives](extending-with-providers.md#where-vocabulary-lives).
 
@@ -271,26 +271,25 @@ every port; if your agents never read them, restoring the entry buys you a coin 
 them: once a `gen` has written the agent pages, the always-on `.metaobjects/AGENTS.md` that
 `meta init --refresh-docs` (or your port's agent-docs command) writes names each one.
 
-> **`@verifiedBy` was retired in `0.24.0`, and `verify` no longer looks at your tests.** It asked
-> you to name a test and then checked only that the **name** occurred somewhere in the test
-> corpus — as a whole word, in any language. That generosity was deliberate (a "missing" verdict
-> then meant the name appeared in no test file at all, which is broken in any ecosystem) but it
-> meant the check **could not tell whether the named test verified the claim.** Auditing a real
-> 19-name ledger found four that did not: one matched a **comment**, one a **dependency-injection
-> key** in test setup, one a **real test of a different claim**, and one a test of the entry's
-> *output* where the claim was about its *source text*. `verify` reported clean throughout. The
-> author picks the string, so the cheapest way to satisfy the check was always to find a name that
-> already existed. Tying a requirement to a test is instead the job of a generator that emits the
-> test **from** the requirement, making the link structural rather than chosen. Migration:
+> **`@verifiedBy` was retired in `0.24.0` — and stays retired.** It asked you to name a test
+> in prose and checked only that the string occurred somewhere in the test corpus as a whole
+> word, which matched comments, DI keys, and tests of unrelated claims. Reading test results in
+> `verify` ([`--requirement-results`](#verifying-against-test-results---requirement-results))
+> does **not** bring `@verifiedBy` back: it joins JUnit XML `<testcase name>` strictly and
+> verbatim against the typed identity (`id` or `witnessKey`) that `requirement-tests` derives
+> from the model. Migration from `@verifiedBy`:
 > [`docs/features/migrations/verified-by-retirement.md`](migrations/verified-by-retirement.md).
 
 **Every run prints a summary**, clean or not:
 
 ```
 meta verify — requirements: 235 entries (226 functional, 9 architectural) —
-  173 live, 62 partial; 55/55 entities claimed, counted over 14 metadata file(s).
+  173 live: 140 linked, verified: not measured, 62 partial; 55/55 entities claimed, counted over 14 metadata file(s).
 meta verify — requirements: 62 recorded gap(s) with no @disposition.
 ```
+
+With `--requirement-results`, `verified: not measured` is replaced by the measured counts
+(`173 live: 140 linked, 120 verified, 53 not verified (3 failed, 2 skipped, 48 not in results)`).
 
 A gate that says nothing when it passes cannot be told apart from a gate that checked
 nothing — and a ledger that skipped an entire grain reads exactly like a complete one.
@@ -343,10 +342,9 @@ judgements the ledger exists to record, and no check reaches them.
 
 ## The gate in every port
 
-The gate is the same in the five ports that have it (TypeScript, Java, Kotlin, C#, Python;
-Rust's is planned, RS-V2). Each port's `verify` runs it on every run, with no
-subverb to ask for it, from the port's own core library
-([ADR-0057](../../spec/decisions/ADR-0057-requirement-checks-and-tests-in-every-port.md)).
+The gate is the same in all six ports (TypeScript, Java, Kotlin, C#, Python, Rust). Each
+port's `verify` runs it on every run, with no subverb to ask for it, from the port's own core
+library ([ADR-0057](../../spec/decisions/ADR-0057-requirement-checks-and-tests-in-every-port.md)).
 A shared corpus,
 [`fixtures/requirement-check-conformance/`](../../fixtures/requirement-check-conformance/README.md),
 holds every port to the TypeScript reference: the code, severity, requirement path and
@@ -358,7 +356,7 @@ message text of each diagnostic, and the summary counts.
 | Python | `metaobjects verify` | `metaobjects verify — requirements:` |
 | Java, Kotlin | `mvn metaobjects:verify` (one goal for both, in either mode) | `metaobjects:verify — requirements:` |
 | C# | `dotnet meta verify` | `dotnet meta verify — requirements:` |
-| Rust | planned (RS-V2) | — |
+| Rust | `cargo meta verify` | `cargo meta verify — requirements:` |
 
 A bare `dotnet meta verify` runs the requirement gate with the other default gates, and needs a
 `prompts/` or `templates/` directory (else it exits 2 before any gate runs); naming
@@ -376,12 +374,13 @@ the summary at `info`, warnings as warnings and errors as errors.
 | `ERR_REQUIREMENT_L4_NOT_OBJECT` | error | A functional L4 names a member. |
 | `ERR_REQUIREMENT_L5_NOT_MEMBER` | error | A functional L5 names an object. |
 | `ERR_REQUIREMENT_DANGLING_REF` | error | An `@implementedBy` reference does not resolve on `live` or `partial`, or `@supersededBy` does not name a requirement in the ledger. |
-| `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | error | A `live` or `partial` architectural requirement that may name the model (a flat policy, or one at L4 or L5) names nothing. |
+| `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | error | A `live` or `partial` architectural requirement that may name the model (a flat policy, or one at L4 or L5) has an empty `@implementedBy`. A registry `ref`-facet link does not count here. |
 | `WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE` | warn | `@disposition` on a status other than `planned` or `partial`. |
-| `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | warn | A `live` or `partial` functional requirement where neither it nor anything nested under it names a node. An error under [the strict switch](#requiring-implementers). |
+| `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | warn | A `live` or `partial` functional requirement where neither it nor anything nested under it has a typed link (`@implementedBy` or any registry `ref`-facet link between a requirement and a non-requirement node). An error under [the strict switch](#requiring-implementers). |
+| `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` | warn | A `live` functional requirement at L4 or L5 whose requirement test failed, was skipped, or was absent from the `--requirement-results` JUnit XML. An error under [`--require-verified`](#verifying-against-test-results---requirement-results). |
 | `WARN_REQUIREMENT_DEFERRED_UNTRACKED` | warn | `@disposition: deferred` with no `@trackedBy`. |
 | `WARN_REQUIREMENT_OBJECT_UNCLAIMED` | warn | Coverage is measured and no requirement claims a concrete entity. The line has no requirement path, because its subject is the entity. Its `--format json` row names the entity in `node`. |
-| `WARN_REQUIREMENT_LEDGER_EMPTY` | warn, always | Coverage is not measured and the project has a writable entity. Reported once, with no path; see [A project with no requirements](#a-project-with-no-requirements). Rust's `cargo meta verify` reports this one code, although it has no gate yet. |
+| `WARN_REQUIREMENT_LEDGER_EMPTY` | warn, always | Coverage is not measured and the project has a writable entity. Reported once, with no path; see [A project with no requirements](#a-project-with-no-requirements). |
 
 A diagnostic prints as `  <code> [<path>]: <message>`.
 
@@ -433,12 +432,21 @@ counted like your own, and still never switch coverage on. See
 **The summary**, one line whenever the model declares a requirement:
 
 ```
-<prefix> <total> entries (<n> functional, <n> architectural) — <n> planned, <n> live,
+<prefix> <total> entries (<n> functional, <n> architectural) — <n> planned,
+  <n> live: <l> linked, <v> verified, <u> not verified (<f> failed, <k> skipped, <m> not in results),
   <n> partial, <n> retired; <claimed>/<total> entities claimed, counted over <n> metadata file(s).
 ```
 
-A status with no entry is left out. When coverage is not measured the line ends
-`coverage: not measured (no project-authored requirements).` TypeScript and Python end it
+A status with no entry is left out. When no `--requirement-results` file is passed, the `live`
+segment reads `<n> live: <l> linked, verified: not measured` (and in TypeScript adds
+`(<s> untouched stub(s))` when `.metaobjects/.gen-state/.hashes/` shows unmodified generated
+stubs). When all live L4/L5 functional tests pass, the `<u> not verified (...)` clause is
+omitted; when some do not, only the non-zero breakdown counts appear (plus `<s> untouched
+stub(s)` in TypeScript when applicable). `linked` counts every `live` requirement that resolves
+`@implementedBy` cleanly or has any resolved typed link declared via a registry `ref` facet
+between a requirement and a non-requirement node (in either direction; requirement-to-requirement
+links do not count). When coverage is not measured the line ends
+`coverage: not measured (no project-authored requirements).` TypeScript, Python and Rust end it
 `, <n> from dependencies.` when the project declares metadata dependencies. A second line
 counts the recorded gaps with no `@disposition`, when there are any. Then come the
 diagnostics, and when any is an error, `<prefix> <n> error(s).` and a non-zero exit.
@@ -480,6 +488,7 @@ more than it links. A project whose ledger has caught up can make it fail the bu
 | Python | `metaobjects verify --require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
 | Java, Kotlin | `mvn metaobjects:verify -Dmeta.verify.requireImplementers=true` | `META_REQUIRE_IMPLEMENTERS=1` |
 | C# | `dotnet meta verify --require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
+| Rust | `cargo meta verify --require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
 
 **Recommended once the ledger is clean:** set the switch in the project's verify script or
 pre-push hook. Every adopter ledger we measured passed the default gate, because the gate
@@ -491,6 +500,74 @@ The switch raises that one finding to an error and keeps its code, so a report o
 suppression keyed on the code still matches. No other warning changes severity. It is not
 called `--strict`, because `verify` already has `--lax` on a different axis and a `--strict`
 beside it would read as that flag's opposite.
+
+## Verifying against test results (`--requirement-results`)
+
+Pass one or more JUnit XML files to `verify` and the gate checks every `live` functional
+requirement at level 4 or 5 against the test outcomes:
+
+| Port | Results flag | Require-verified flag | Environment |
+|---|---|---|---|
+| TypeScript | `meta verify --requirement-results <file>` (repeatable) | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
+| Python | `metaobjects verify --requirement-results <file>` (repeatable) | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
+| Java, Kotlin | `mvn metaobjects:verify -Dmeta.verify.requirementResults=<file>[,<file>...]` | `-Dmeta.verify.requireVerified=true` | `META_REQUIRE_VERIFIED=1` |
+| C# | `dotnet meta verify --requirement-results <file>` (repeatable) | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
+| Rust | `cargo meta verify --requirement-results <file>` (repeatable) | `--require-verified` | `META_REQUIRE_VERIFIED=1` |
+
+You can also require verification in `.metaobjects/config.json` (in every port):
+
+```json
+{ "verify": { "requirements": { "verified": "required" } } }
+```
+
+`verified` takes `"warn"` (the default) or `"required"`; any other value is refused at config
+load.
+
+In Rust, any of the three requirement flags runs the requirement gate, including when
+`--codegen`, `--templates` or `--deps` names another gate.
+
+**Strict identity join only.** A JUnit `<testcase>` matches a requirement test **only** when
+its `name` attribute equals the generated test's full `id` (`<package>::<path> [<unit>]`) or
+its `witnessKey` (`req_...`) verbatim. No substring match, no regex, no classname heuristic.
+A file that does not exist, cannot be read, is malformed XML, or whose root element is not
+`<testsuite>` or `<testsuites>` fails the run with an error naming the file.
+
+A witness key is the id with punctuation folded to `_`, so two requirements can share one.
+A shared witness key proves none of them: only the full `id` counts, and the warning names
+the requirements that share the key.
+
+**Outcomes.**
+- A `live` L4/L5 functional requirement is **verified** when one of its two sets of test
+  identities passed completely: the set `grain: concern` generates, or the set
+  `grain: member` generates. A partly passing set does not verify it.
+- Otherwise `verify` emits `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` stating whether its test
+  `failed`, `was skipped`, or `is not in the results` (and naming the test id(s)).
+  Passing `--require-verified` (or setting `META_REQUIRE_VERIFIED=1` or
+  `verify.requirements.verified: "required"`) raises `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` to an
+  error and also fails when no `--requirement-results` file is supplied.
+- `planned`, `partial` and `retired` requirements never raise
+  `WARN_REQUIREMENT_LIVE_NOT_VERIFIED`.
+
+### Producing JUnit XML in each language
+
+MetaObjects adds **no** test-logger package to any adopter project. Use your runner's built-in
+JUnit XML flag, or add the documented package yourself where the runner lacks one:
+
+| Port | Test runner command | Extra package needed? |
+|---|---|---|
+| TypeScript (Bun) | `bun test --reporter=junit --reporter-outfile=junit.xml` | None (built in) |
+| TypeScript (Vitest) | `vitest run --reporter=junit --outputFile=junit.xml` | None (built in) |
+| TypeScript (Jest) | `JEST_JUNIT_TITLE_TEMPLATE="{title}" jest --reporters=default --reporters=jest-junit` | `jest-junit` (adopter adds if using Jest) |
+| Python (pytest) | `pytest --junitxml=junit.xml` | None (built in; generated `requirements/conftest.py` lets pytest collect `req_*` tests automatically) |
+| Java (Maven Surefire) | `mvn test` (reads `target/surefire-reports/TEST-*.xml`) | None (built in) |
+| Kotlin (Maven Surefire) | `mvn test` (reads `target/surefire-reports/TEST-*.xml`) | None (built in) |
+| C# (xUnit / `dotnet test`) | `dotnet test --logger "junit;LogFilePath=junit.xml"` | `JunitXml.TestLogger` NuGet package in the test project (`dotnet test` only writes TRX out of the box) |
+| Rust (`cargo test`) | `cargo nextest run --profile ci` (with `[profile.ci.junit]` in `.config/nextest.toml`) or `cargo +nightly test -- -Z unstable-options --format json \| cargo2junit > junit.xml` (needs a nightly toolchain) | `cargo-nextest` or `cargo2junit` (stable `cargo test` has no built-in JUnit XML writer) |
+
+**Jest needs the title template.** `jest-junit` writes `{classname} {title}` as each
+`<testcase name>` by default, which is not the test's own name, so no requirement matches.
+Set `JEST_JUNIT_TITLE_TEMPLATE="{title}"`, or `"titleTemplate": "{title}"` in the reporter's
+options.
 
 ## Recording gaps: `partial` is a feature, not a failure
 
@@ -557,7 +634,7 @@ Pair it with `@trackedBy` to link the ticket it will be built under.
 **This is a recommended approach, not a contract.** The `requirement-tests` generator, its
 default renderer and the witness model described here are a reference helper
 ([ADR-0034 Amendment 3](../../spec/decisions/ADR-0034-codegen-scaffold-and-own.md#amendment-3-2026-09-22--generators-are-reference-helpers-the-core-is-what-metaobjects-guarantees)).
-Every port but Rust ships one and every port that ships it can eject it, and an application may change its copy or
+Every port ships one and every port can eject it, and an application may change its copy or
 replace it. The checks in `verify` are the part MetaObjects guarantees. They are not
 ejectable in any port, because they are the contract the ports share.
 
@@ -566,7 +643,7 @@ functional requirement at L4 or L5. A `live` or `partial` requirement gets a tes
 fails until the project supplies the proof; a `planned` or `retired` one gets a skipped
 test.
 
-Each test has an identity, and the identity is the same in all five ports:
+Each test has an identity, and the identity is the same in all six ports:
 
 | Part | What it is |
 |---|---|
@@ -577,19 +654,20 @@ Each test has an identity, and the identity is the same in all five ports:
 
 [`fixtures/requirement-test-identity-conformance/`](../../fixtures/requirement-test-identity-conformance/README.md)
 pins those identities in every port. It does not pin the text of a generated file, which is
-each port's own language and the application's to change. TypeScript's default stub keeps
-the test name it always had, `<path> [<concern>]`, with no package; there the identity is
-what a renderer receives.
+each port's own language and the application's to change. TypeScript's default stub names each
+test by the full `id` (`<package>::<path> [<unit>]`), and every other port names each test
+method or function by its exact `witnessKey` so JUnit XML reports match verbatim.
 
 ### What each port writes
 
 | Port | Framework | Files | The project supplies |
 |---|---|---|---|
 | TypeScript | the project's runner: vitest when `package.json` depends on it, else jest, else `bun:test` (or `framework: "vitest" \| "jest" \| "bun"`) | One stub per test, in the generator's output directory: `requirements/<path>.<concern>.test.ts`, or `requirements/<path>.test.ts` for a requirement that resolves no reference. | The assertion, written into the stub. The three-way merge keeps it. |
-| Python | pytest | `requirements/test_<pkgKey>_requirements.py`, one per metamodel package. | A function named by the witness key, in the witness module (`tests.requirement_witnesses` by default). |
+| Python | pytest | `requirements/conftest.py` (collects `req_*` functions) and `requirements/test_<pkgKey>_requirements.py`, one per metamodel package. | A function named by the witness key, in the witness module (`tests.requirement_witnesses` by default). |
 | Java | JUnit Jupiter | `Requirements_<pkgKey>_Witnesses.java` and `Requirements_<pkgKey>_Test.java`, in `testPackage`. | The class `witnessClass` names, implementing each generated interface. |
 | Kotlin | JUnit Jupiter | `Requirements_<pkgKey>_Witnesses.kt` and `Requirements_<pkgKey>_Test.kt`, in `testPackage`. | As Java. |
 | C# | xUnit | `Requirements_<pkgKey>_Witnesses.g.cs` and `Requirements_<pkgKey>_Tests.g.cs`. | The class `WitnessClass` names, implementing each generated interface. |
+| Rust | `cargo test` | `meta_requirement_tests/` crate (`Cargo.toml`, `src/lib.rs` with `RequirementWitnesses` trait + `DefaultWitnesses`, and `tests/<pkgKey>_requirements.rs` with top-level `#[test] fn <witnessKey>()`). | A type implementing `RequirementWitnesses`, named by the `witness` option. |
 
 The TypeScript stubs land under the generator's output directory (`outDir`, or the directory
 of the `target` it names), not in the project's test folder. **The test runner's include
@@ -610,7 +688,7 @@ hook or ejects the generator. Generated tests import their test framework (and, 
 ### Witnesses
 
 TypeScript keeps the model it had: you fill in the stub, and regeneration preserves what
-you wrote. In the other four ports the generated file is machine-owned and rewritten whole
+you wrote. In the other five ports the generated file is machine-owned and rewritten whole
 on every run, so your code goes somewhere else: in a **witness**, a function or method you
 own that the generated test calls. A `live` or `partial` requirement with no witness is a
 failing test that names what to write:
@@ -676,12 +754,49 @@ public class RequirementWitnesses : Requirements_acme_shop_Witnesses
 }
 ```
 
-In the three compiled ports a requirement that becomes `live` adds an interface member with
+**Rust.** The generator writes a `RequirementWitnesses` trait with one method per test that
+is not skipped, each with a default body that panics. With no `witness` option the tests call
+the generated `DefaultWitnesses`, so each of them fails. To supply witnesses, write a crate
+of yours that depends on `meta_requirement_tests`, implement the trait on a type that
+implements `Default`, and name that type in `metaobjects.config.json`:
+
+```json
+{ "generators": [ { "name": "requirement-tests", "options": { "witness": {
+  "type": "shop_witnesses::Witnesses",
+  "path": "../../witnesses",
+  "crate": "shop-witnesses"
+} } } ] }
+```
+
+| Key | Meaning |
+|---|---|
+| `type` | The path of your witness type. Its first segment is the dependency name the generated crate declares. |
+| `path` | The directory of your witness crate, relative to the generated `meta_requirement_tests/` directory. |
+| `crate` | The Cargo package name of your witness crate, when it differs from the first segment of `type`. Optional. |
+
+The generator adds your crate to `[dev-dependencies]` of the generated `Cargo.toml`, and each
+generated test calls the method on `shop_witnesses::Witnesses::default()`.
+
+```rust
+#[derive(Default)]
+pub struct Witnesses;
+
+impl meta_requirement_tests::RequirementWitnesses for Witnesses {
+    #[allow(non_snake_case)]
+    fn req_acme_shop_Orders_Recorded__object_entity(&self) {
+        let order = place_order();
+        assert!(find_order_row(order.id).is_some());
+    }
+}
+```
+
+In the four compiled ports a requirement that becomes `live` adds an interface member with
 a failing default, which is a red test and not a compile break. A requirement that is
 retired or deleted removes its member, and whether a witness left behind then stops
 compiling depends on how it was written:
 
 - **Kotlin:** always. `override` is mandatory.
+- **Rust:** always. A trait implementation cannot hold a method the trait does not declare.
 - **Java:** only when the method carries `@Override`. Without it a stale method is an
   ordinary method and compiles.
 - **C#:** only when the member is implemented explicitly, as above. A `public void req_…()`
@@ -703,22 +818,24 @@ test.
 
 ### Choosing which requirements get a test
 
-Every port offers the same seams. Only the spelling differs.
+The ports offer the same seams, and only the spelling differs. Rust has no filter or renderer
+option: eject the generator to change either.
 
-| Seam | TypeScript | Python | Java, Kotlin | C# |
-|---|---|---|---|---|
-| Grain: `concern` (default) or `member` | `grain` | `grain` | `<grain>` | `Grain` |
-| Filter: a predicate that **replaces** the default | `filter` | `filter`, a `module:symbol` | `<filter>`, a class implementing `RequirementTestFilter` | `Filter`, an `IRequirementTestFilter` |
-| The uncovered warning, on by default | `warnUncovered: false` | `warnUncovered: false` | `<warnUncovered>false</warnUncovered>` | `WarnUncovered = false` |
-| Renderer: replaces the text of one test | `renderers`, `resolveRenderer` | `renderer`, a `module:symbol` | `<renderer>`, a class implementing `RequirementTestRenderer` | `Renderer`, an `IRequirementTestRenderer` |
-| Where the witnesses are | not applicable | `witnessModule` | `<testPackage>`, `<witnessClass>` | `TestNamespace`, `WitnessClass` |
+| Seam | TypeScript | Python | Java, Kotlin | C# | Rust |
+|---|---|---|---|---|---|
+| Grain: `concern` (default) or `member` | `grain` | `grain` | `<grain>` | `Grain` | `grain` |
+| Filter: a predicate that **replaces** the default | `filter` | `filter`, a `module:symbol` | `<filter>`, a class implementing `RequirementTestFilter` | `Filter`, an `IRequirementTestFilter` | eject |
+| The uncovered warning, on by default | `warnUncovered: false` | `warnUncovered: false` | `<warnUncovered>false</warnUncovered>` | `WarnUncovered = false` | `warnUncovered: false` |
+| Renderer: replaces the text of one test | `renderers`, `resolveRenderer` | `renderer`, a `module:symbol` | `<renderer>`, a class implementing `RequirementTestRenderer` | `Renderer`, an `IRequirementTestRenderer` | eject |
+| Where the witnesses are | not applicable | `witnessModule` | `<testPackage>`, `<witnessClass>` | `TestNamespace`, `WitnessClass` | `witness` |
 
 Where they are set: in TypeScript, the options of `requirementTests({ … })` in
 `metaobjects.config.ts`. In Python, the `requirementTests` block of
 `metaobjects.config.yaml` (with no block, the generator runs with its defaults). In Java and
 Kotlin, the `<args>` of the `<generator>` entry. In C#, init properties on its entry in
 `codegen/Generators.cs`, the generator list `dotnet meta gen` runs; its `OutDir` puts the
-xUnit tests in the test project in that same run. The per-port pages have a worked configuration each:
+xUnit tests in the test project in that same run. In Rust, the `options` of the
+`requirement-tests` entry in `metaobjects.config.json`. The per-port pages have a worked configuration each:
 [TypeScript](../ports/typescript.md#requirement-tests),
 [Python](../ports/python.md#requirement-tests),
 [Java](../ports/java.md#requirement-tests--junitrequirementtestsgenerator),
@@ -771,6 +888,7 @@ per requirement in the same way, removing the stub of a requirement that is gone
 | Java | `mvn metaobjects:eject -Dnames=requirement-tests -Dport=java` | `JUnitRequirementTestsGenerator.java`, in a `codegen/` Maven module under your package |
 | Kotlin | `mvn metaobjects:eject -Dnames=requirement-tests -Dport=kotlin` | `KotlinRequirementTestsGenerator.kt`, likewise |
 | C# | `dotnet meta eject requirement-tests` | `codegen/generators/RequirementTestsGenerator.cs` |
+| Rust | `cargo meta eject requirement-tests` | `codegen/generators/requirement_tests.rs` |
 
 The copy holds the generator and its default renderer, so the text of a generated test is
 yours to change. What stays in the package is what the ports agree on: the walk over the
@@ -782,15 +900,18 @@ Each command prints what to wire. See [Own your codegen](own-your-codegen.md).
 
 ## What a green run does not prove
 
-It proves **referential integrity**. It cannot prove a status is *true*, or that a node
-genuinely implements the requirement claiming it — no test can.
+Without `--requirement-results`, a green `verify` proves **referential integrity** and
+nothing else: every typed link resolves, no live architectural policy applies to nothing, and
+the generated test files match the ledger. The summary line says `verified: not measured`.
 
-The generated tests do not change that. `verify` never reads test results: it checks the
-ledger, the drift gate checks that the generated tests match it, and your own test run
-supplies "passing". A generated test that passes proves the witness ran, not that the
-witness tests the claim. And a witness written without the compile signal (a Java method
-with no `@Override`, a C# member implemented implicitly, any Python function) goes stale
-silently when its requirement is retired or deleted.
+With `--requirement-results`, a green `verify` (including under `--require-verified`) proves
+that **every `live` L4/L5 functional requirement has a test whose exact identity appeared in
+the JUnit XML and passed** — and it still does **not** prove that the status is true or that
+the test actually checks the claim. **A passing test proves the test ran, not that it tests
+the claim.** An empty test body, a tautological assertion, or a stale JUnit XML file from an
+earlier commit all appear as passing `<testcase>` entries. Likewise, a witness written without
+the compile signal (a Java method with no `@Override`, a C# member implemented implicitly, any
+Python function) goes stale silently when its requirement is retired or deleted.
 
 Coverage is also narrower than it sounds: entity grain only. `object.value` and
 `object.projection` are exempt, and fields, views, validators and identities are never

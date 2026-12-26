@@ -385,7 +385,7 @@ fn extract_and_confidence_thresholds_ignore_unknown_keys_as_the_typescript_reade
 fn the_business_rules_settings_default_and_are_kept() {
     use metaobjects::config::{
         RulesLifecycleCommands, RulesLifecycleCreate, RulesPermissionNames, RulesSettings,
-        VerifyLifecycleUnreachable, VerifyRequirementsMissing,
+        VerifyLifecycleUnreachable, VerifyRequirementsMissing, VerifyRequirementsVerified,
     };
     let parse = |doc: Value| {
         parse_config(&doc, "c.json", &NamingRegistry::builtin())
@@ -403,7 +403,7 @@ fn the_business_rules_settings_default_and_are_kept() {
     let c = parse(json!({
         "schema_version": 1,
         "rules": {"permissions": {"names": "require"}, "lifecycle": {"create": "any", "commands": "none"}},
-        "verify": {"handEdits": "fail", "lifecycle": {"unreachable": "error"}, "requirements": {"missing": "off"}}
+        "verify": {"handEdits": "fail", "lifecycle": {"unreachable": "error"}, "requirements": {"missing": "off", "verified": "required"}}
     }));
     assert_eq!(
         c.rules,
@@ -413,6 +413,7 @@ fn the_business_rules_settings_default_and_are_kept() {
             lifecycle_commands: RulesLifecycleCommands::NoneDerived,
             lifecycle_unreachable: VerifyLifecycleUnreachable::Error,
             requirements_missing: VerifyRequirementsMissing::Off,
+            requirements_verified: VerifyRequirementsVerified::Required,
         }
     );
     assert_eq!(c.hand_edits, Some(HandEditsPolicy::Fail));

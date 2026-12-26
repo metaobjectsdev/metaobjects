@@ -70,6 +70,9 @@
       }
     ],
     "undecided": 0,
+    "liveLinked": 2,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
     "entitiesClaimed": 2,
     "entitiesTotal": 2,
     "metadataFiles": 2

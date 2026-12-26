@@ -40,8 +40,6 @@ filter parsing beside generated routes, a hand parser for a responding `template
 | Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`) | TypeScript | C#, Java, Kotlin, Python, Rust | Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), and the config pack is a TypeScript pack (ADR-0069): the files are written by the Node `meta gen` for a project in any language. |
 | CSV, JSON and XML report export | TypeScript, C#, Java, Kotlin, Python | Rust | A port without the generator serves no report route either; a hand-written export there is expected. |
 | Cube data model export | TypeScript | C#, Java, Kotlin, Python, Rust | A project on another port can still run the Node `meta` CLI's generator over the same model. |
-| The requirement gate in `verify` | TypeScript, C#, Java, Kotlin, Python | Rust | Rust's `verify` gives only the empty-ledger advisory. A Rust project's ledger is still checked when the Node `meta verify` reads the same model. |
-| One generated test per requirement claim | TypeScript, C#, Java, Kotlin, Python | Rust | A port without the generator has its claims' witnesses written by hand. |
 | The requirement authoring lint | TypeScript | C#, Java, Kotlin, Python, Rust | Its findings are advisories that never fail a build; another port simply does not print them. |
 | Systems, apps, resources, roles and grants | none | TypeScript, C#, Java, Kotlin, Python, Rust | The vocabulary loads and verifies; the core generates no code from it. |
 | Data residency rules and the address list | TypeScript | C#, Java, Kotlin, Python, Rust | The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected. |
