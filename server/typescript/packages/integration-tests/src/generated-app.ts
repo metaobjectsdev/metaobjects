@@ -18,6 +18,7 @@ import { buildExpectedSchema, diff, emit } from "@metaobjectsdev/migrate-ts";
 import { barrel, entityFile, queriesFile, routesFile } from "@metaobjectsdev/codegen-ts/generators";
 import type pg from "pg";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { indexEmitted, type EmittedFiles, type OutputLayout } from "./output-layout.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -76,9 +77,9 @@ export const db = drizzle(pool);
 `,
   );
 
-  let pool: pg.Pool | undefined;
   const importModule = async (path: string) =>
     (await import(pathToFileURL(join(dir, path)).href)) as Record<string, unknown>;
+  const closePool = pgPoolCloser((await importModule("db.ts")).pool as pg.Pool);
 
   return {
     dir,
@@ -101,12 +102,11 @@ export const db = drizzle(pool);
           }
         }
       }
-      pool = (await importModule("db.ts")).pool as pg.Pool;
       await fastify.ready();
       return fastify;
     },
     close: async () => {
-      await pool?.end();
+      await closePool();
       rmSync(dir, { recursive: true, force: true });
     },
   };

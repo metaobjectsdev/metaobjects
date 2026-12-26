@@ -18,6 +18,7 @@ import { generateCanonicalSchemaSql } from "./canonical-schema.ts";
 import { loadMetadataFile } from "./load-metadata.ts";
 import type { OutputLayout } from "./output-layout.ts";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 
 export type TenantLane = Exclude<ApiLane, "routes">;
 
@@ -130,6 +131,7 @@ export const db = drizzle(pool);
   await executeSql(connectionUri, `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`);
   await executeSql(connectionUri, await generateCanonicalSchemaSql(root));
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
   const served = await serveApi(
     lane,
     tmp,
@@ -158,7 +160,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await served.close();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };

@@ -19,6 +19,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type pg from "pg";
 import type { OutputLayout } from "./output-layout.ts";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { applyNearestNaming, loadMetadataFile } from "./load-metadata.ts";
 
 export interface RulesSeed {
@@ -130,6 +131,7 @@ export const db = drizzle(pool);
   );
 
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
   // What the app writes by hand; the database is passed beside it.
   const deps = {
     // Allowed exactly when the actor holds the permission by name.
@@ -198,7 +200,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await served.close();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };

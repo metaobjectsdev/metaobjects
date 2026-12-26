@@ -191,7 +191,7 @@ public class SpringServiceGeneratorTest extends SharedRegistryTestBase {
             "\"name\": \"clearDrafts\", \"@outputRef\": \"Note\",");
         GeneratorException e1 = refusalOf(unkeyed);
         assertTrue(e1.getMessage(), e1.getMessage().contains(
-            "addresses no row by key and answers one Note (@outputRef); give it a key or answer a value object instead"));
+            "addresses no row by key and answers one Note (@outputRef); answer a value object instead"));
         assertFalse(e1.getMessage(), e1.getMessage().contains("TypeScript or Rust"));
 
         // renameNote takes RenameInput (borrowing Note.id); swap its outputRef to Note.
