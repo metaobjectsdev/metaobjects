@@ -1341,7 +1341,11 @@ fn run_corpus(c: &Corpus) {
         if *dir == c.scenarios {
             let before = list.len();
             list.retain(|(n, _)| n != name);
-            assert_eq!(list.len() + 1, before, "the ledger names no scenario {dir}/{name}");
+            assert_eq!(
+                list.len() + 1,
+                before,
+                "the ledger names no scenario {dir}/{name}"
+            );
         }
     }
     assert!(!list.is_empty(), "{} has no scenarios", c.scenarios);
