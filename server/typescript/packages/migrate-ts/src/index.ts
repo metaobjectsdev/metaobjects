@@ -60,6 +60,7 @@ export type { PlanOfflineArgs, PlanOfflineResult } from "./snapshot/plan.js";
 // Errors
 export {
   BlockedChangesError, SetNullNotNullableError, PrimaryKeyChangeError, DeclaredRenameError,
+  ModelRenameError, isModelRenameError,
   DuplicateSqlNameError,
   allowOptionFor, isBlockedChangesError, isPrimaryKeyChangeError, isDeclaredRenameError,
   isDuplicateSqlNameError,
@@ -152,7 +153,8 @@ export { adoptGeneratedSpelling } from "./snapshot/adopt-generated-spelling.js";
 // renderD1 is exported directly (unlike renderSqlite/renderPostgres) so
 // consumers writing raw wrangler batch scripts can apply the safety pass
 // independently without going through emit().
-export { renderD1 } from "./emit/d1.js";
+export { withRecordedOrigins } from "./recorded-origins.js";
+export { renderD1, renderD1Files } from "./emit/d1.js";
 export { applyD1SafetyPass, D1UnsupportedStatementError } from "./emit/d1-safety-pass.js";
 export {
   findReferencedRebuilds, D1ReferencedTableRebuildError, D1CyclicForeignKeyError, D1RenamedTableRebuildError,

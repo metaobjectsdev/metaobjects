@@ -116,6 +116,7 @@ function blockFor(
       }
       // Identity, not bare name — see viewIdentity().
       if (recreatedViews.has(viewIdentity(c.view, c.schema))) return null; // recreate pair — view survives
+      if (c.replacedBy !== undefined) return null; // renamed in the model — the new one takes its place
       return gate(allow, "dropView", "destructive: drop-view not allowed (pass allow.dropView)");
     }
 

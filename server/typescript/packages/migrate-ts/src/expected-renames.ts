@@ -30,6 +30,7 @@ import {
   type MetaSource,
   type OldName,
 } from "@metaobjectsdev/metadata";
+import { qualifiedDbName } from "./qualified-name.js";
 import type { StoredField } from "./expected-schema.js";
 import type { OldNameCandidate, OldNames } from "./types.js";
 
@@ -73,6 +74,12 @@ export function relationOldNames(
     });
   }
   return candidates.length > 0 ? { candidates, origins: objectNames(object) } : undefined;
+}
+
+/** The qualified names a table or view may still have in a database that was not migrated. */
+export function oldRelationNames(relation: { schema?: string | undefined; oldNames?: OldNames | undefined }): string[] {
+  return (relation.oldNames?.candidates ?? []).map((c) =>
+    qualifiedDbName({ name: c.table!, schema: c.schema ?? relation.schema }));
 }
 
 /** The `source.rdb` of `object` that names its relation of `kind`, for its `table` or `view` key. */

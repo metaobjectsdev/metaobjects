@@ -49,10 +49,11 @@ const STAGE_ORDER: Record<Change["kind"], number> = {
   "drop-fk": 1, "drop-check": 1,
   "create-table": 1,
   "drop-index": 1.5,
+  // Before the column changes, which name a renamed column as it is called afterwards.
+  "rename-column": 1.7,
   "add-column": 2, "drop-column": 2,
   "change-column-type": 2, "change-column-nullable": 2, "change-column-default": 2,
   "change-column-identity": 2, "change-comment": 2, "alter-sequence": 2,
-  "rename-column": 3,
   "add-index": 4,
   "add-fk": 5,
   "add-check": 5,

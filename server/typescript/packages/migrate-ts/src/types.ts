@@ -321,6 +321,12 @@ export type Change =
   | {
       kind: "rename-table"; from: string; to: string; schema?: string;
       /**
+       * The schema the table is in now, when the rename also moves it to another one
+       * (`schema` is where it ends up). Always spelled out, `public` included; absent when the
+       * table stays in its schema. Postgres only. Read it through `renameSource`.
+       */
+      fromSchema?: string;
+      /**
        * Constraints (FK / CHECK / constraint-backed index) the renamed table carries whose
        * NAME changes with it — typically the table-derived `<table>_<col>_fk` / `_chk`.
        * `ALTER TABLE … RENAME TO` keeps the constraint, so it is renamed, never re-created.
@@ -481,6 +487,11 @@ export type Change =
        * do not manage — so this is blocked pending `allow.dropViewCascade`.
        */
       dependents?: readonly DependentRelation[];
+      /**
+       * The view that takes this one's place: the model says it was renamed. A view holds no
+       * rows, so replacing it needs no `allow.dropView`.
+       */
+      replacedBy?: string;
       /**
        * This drop is the drop half of adopting an UNMANAGED view (no fingerprint)
        * whose shape changed too much for a legal `CREATE OR REPLACE` (#239). It is
@@ -744,7 +755,9 @@ export interface DiffResult {
 export type SchemaAdvisory =
   | { kind: "interval-as-string"; table: string; schema?: string; column: string }
   | { kind: "sequence-not-applied"; table: string; schema?: string; column: string }
-  | { kind: "view-names-renamed-column"; table: string; schema?: string; column: string; to: string; view: string };
+  | { kind: "view-names-renamed-column"; table: string; schema?: string; column: string; to: string; view: string }
+  /** `@renamedFrom` lists old names, and this database has none of them: `added` is created new. */
+  | { kind: "old-name-not-found"; item: string; oldNames: readonly string[]; added: string };
 
 /**
  * Where Postgres's own spelling of an expected expression came from.
@@ -785,7 +798,8 @@ export type DataHazard =
  * the target database table name — the new database name when the table is renamed in
  * the same run. `schema` defaults to the dialect's default.
  *
- * Not metadata: a rename is an event in the migration history, not a fact about the model.
+ * The model's own `@renamedFrom` does the same and stays with it, so a second database is
+ * renamed too; where both name the same table or column and differ, the flag wins.
  */
 export type DeclaredRename =
   | { kind: "table"; from: string; to: string; schema?: string }
