@@ -1,5 +1,5 @@
 import type { Change, EmitResult, SchemaSnapshot, SnapshotMeta } from "../types.js";
-import { renderSqlite, changeTable } from "./sqlite.js";
+import { renderSqlite, renderSqlitePart, frameIndexNameMoves, changeTable } from "./sqlite.js";
 import { applyD1SafetyPass } from "./d1-safety-pass.js";
 import {
   findReferencedRebuilds,
@@ -9,6 +9,7 @@ import {
 } from "./d1-fk-refuse.js";
 import { buildFkEdges, unionEdges } from "./fk-graph.js";
 import { emitD1Cascade } from "./d1-cascade.js";
+import { indexNameMoves } from "./index-name-moves.js";
 
 const EMPTY_SCHEMA: SchemaSnapshot = { tables: [], views: [] };
 
@@ -65,7 +66,7 @@ export function renderD1(
   // before any native CREATE TABLE referencing them. `defer_foreign_keys = ON`
   // persists across the whole implicit transaction, so FK checks defer to commit
   // where the final state is consistent.
-  const { up: cascadeUp, downWarning, affected, handledViews } = cascade;
+  const { up: cascadeUp, downWarning, renderReverse, affected, handledViews } = cascade;
   const renamedInCascade = changes.filter(
     (c): c is Extract<Change, { kind: "rename-table" }> =>
       c.kind === "rename-table"
@@ -101,15 +102,16 @@ export function renderD1(
         c.kind === "create-table" && parentsOfAffected.has(c.table.name))
       .map((c) => c.table.name),
   );
-  const indexesAddedBeforeRest = changes.filter(
-    (c): c is Extract<Change, { kind: "add-index" }> =>
-      c.kind === "add-index" && (affected.has(c.table) || parentsOfAffected.has(c.table)),
-  );
+  const moves = indexNameMoves(changes);
+  // An index redefined on a parent is dropped where it is re-added. A moved one is dropped
+  // around the whole migration (frameIndexNameMoves); its old holder may get it back only
+  // after the parents' columns, so the change belongs with theirs.
   const freesIndexName = (c: Change): boolean =>
     c.kind === "drop-index"
-    && indexesAddedBeforeRest.some((a) =>
-      a.index.name === c.index && (a.table !== c.table || !affected.has(c.table)));
-  const preChanges: Change[] = changes.filter(freesIndexName);
+    && (moves.isDrop(c)
+      || nonAffected.some((a) =>
+        a.kind === "add-index" && a.table === c.table && a.index.name === c.index && parentsOfAffected.has(a.table)));
+  const preChanges: Change[] = nonAffected.filter(freesIndexName);
   const postChanges: Change[] = [];
   for (const c of nonAffected) {
     if (freesIndexName(c)) continue;
@@ -121,22 +123,22 @@ export function renderD1(
   }
 
   const preRest = preChanges.length > 0
-    ? renderSqlite(preChanges, expectedSchema, actualMeta, actualSchema)
+    ? renderSqlitePart(preChanges, moves, expectedSchema, actualMeta, actualSchema)
     : undefined;
-  const postRest = renderSqlite(postChanges, expectedSchema, actualMeta, actualSchema);
+  const postRest = renderSqlitePart(postChanges, moves, expectedSchema, actualMeta, actualSchema);
 
-  const up = [preRest?.up ?? "", cascadeUp, postRest.up].filter((s) => s.length > 0).join("\n\n");
-  const down = [postRest.down, downWarning, preRest?.down ?? ""].filter((s) => s.length > 0).join("\n\n");
-
-  return {
-    up: applyD1SafetyPass(up),
-    down: applyD1SafetyPass(down),
+  const cascadeDown = moves.none ? downWarning : renderReverse(preChanges);
+  const whole = frameIndexNameMoves({
+    up: [preRest?.up ?? "", cascadeUp, postRest.up].filter((s) => s.length > 0).join("\n\n"),
+    down: [postRest.down, cascadeDown, preRest?.down ?? ""].filter((s) => s.length > 0).join("\n\n"),
     recreatedTables: new Set([
       ...affected,
       ...(preRest?.recreatedTables ?? []),
       ...postRest.recreatedTables,
     ]),
-  };
+  }, moves);
+
+  return { ...whole, up: applyD1SafetyPass(whole.up), down: applyD1SafetyPass(whole.down) };
 }
 
 /** Non-affected tables transitively referenced by `affected` along `edges` (child → parent). */

@@ -5,11 +5,13 @@
 import { z } from "zod";
 
 export interface RefundPurchaseInput {
+  purchaseId?: string | undefined;
   contactEmail: string;
   reason: string;
 }
 
 export const RefundPurchaseInputInsertSchema = z.object({
+  purchaseId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid").optional(),
   contactEmail: z.string().min(1).max(320).regex(new RegExp("^(?:[^@]+@[^@]+)$")),
   reason: z.string().min(1).max(500),
 });
@@ -20,6 +22,12 @@ export const RefundPurchaseInputInsertSchema = z.object({
  */
 export const RefundPurchaseInput = {
   $entity: "RefundPurchaseInput",
+  purchaseId: {
+    name: "purchaseId",
+    label: "Purchase Id",
+    view: "text",
+    htmlType: "text",
+  },
   contactEmail: {
     name: "contactEmail",
     label: "Contact Email",

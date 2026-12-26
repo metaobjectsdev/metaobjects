@@ -415,4 +415,92 @@ public class SpringControllerGeneratorTest extends SharedRegistryTestBase {
         assertTrue("the body must carry the cross-port error + constraint pair; saw:\n" + src,
             src.contains("Map.of(\"error\", failure.error(), \"constraint\", failure.constraint())"));
     }
+
+    @Test
+    public void listSortDeclaredCoversEntityTphProjectionAndReport() throws Exception {
+        String model = """
+            {
+              "metadata.root": { "package": "acme::sort", "children": [
+                { "object.entity": { "name": "Order", "children": [
+                    { "source.rdb": { "@table": "orders" } },
+                    { "field.long": { "name": "id" } },
+                    { "field.string": { "name": "code", "@filterable": true } },
+                    { "field.int": { "name": "rank", "@sortable": true } },
+                    { "field.string": { "name": "memo", "@filterable": true, "@sortable": false } },
+                    { "field.string": { "name": "region" } },
+                    { "field.string": { "name": "secret", "@sortable": true, "@secret": true } },
+                    { "identity.primary": { "name": "pk", "@fields": "id" } },
+                    { "dimension.attribute": { "name": "region", "@of": "Order.region" } },
+                    { "measure.aggregate": { "name": "orders", "@agg": "count", "@of": "Order.id" } }
+                ] } },
+                { "object.projection": { "name": "OrderView", "children": [
+                    { "source.rdb": { "@kind": "view", "@table": "v_orders" } },
+                    { "field.long": { "name": "id", "extends": "Order.id" } },
+                    { "field.string": { "name": "code", "extends": "Order.code" } },
+                    { "field.string": { "name": "region", "extends": "Order.region" } },
+                    { "identity.primary": { "name": "pk", "extends": "Order.pk" } }
+                ] } },
+                { "object.report": { "name": "OrderTotals", "@from": "Order", "@dimensions": ["region"], "@measures": ["orders"], "children": [
+                    { "source.rdb": { "@kind": "view", "@view": "v_order_totals" } }
+                ] } },
+                { "object.entity": { "name": "Pay", "@discriminator": "kind", "children": [
+                    { "source.rdb": { "@table": "pays" } },
+                    { "field.long": { "name": "id" } },
+                    { "field.enum": { "name": "kind", "@values": ["CARD"] } },
+                    { "field.string": { "name": "ref", "@filterable": true } },
+                    { "field.string": { "name": "note" } },
+                    { "identity.primary": { "name": "pk", "@fields": "id" } }
+                ] } },
+                { "object.entity": { "name": "Card", "extends": "Pay", "@discriminatorValue": "CARD", "children": [
+                    { "field.string": { "name": "brand", "@sortable": true } }
+                ] } }
+              ] }
+            }
+            """;
+        Path outDir = tempFolder.newFolder("ctrl-declared-sort").toPath();
+        Path workspace = tempFolder.newFolder("ctrl-declared-sort-fx").toPath();
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(workspace, "sort-declared", model);
+
+        SpringFilterAllowlistGenerator allowGen = new SpringFilterAllowlistGenerator();
+        allowGen.setArgs(Map.of("outputDir", outDir.toString()));
+        allowGen.execute(loader);
+
+        SpringControllerGenerator ctrlGen = new SpringControllerGenerator();
+        ctrlGen.setArgs(Map.of("outputDir", outDir.toString(), SpringControllerGenerator.ARG_LIST_SORT, SpringControllerGenerator.LIST_SORT_DECLARED));
+        ctrlGen.execute(loader);
+
+        // Entity controller delegates directly to FilterAllowlist.RULES (declared sort only).
+        String orderCtrl = Files.readString(outDir.resolve("acme/sort/OrderController.java"));
+        assertTrue(orderCtrl, orderCtrl.contains("LIST_RULES = OrderFilterAllowlist.RULES;"));
+        String orderAllow = Files.readString(outDir.resolve("acme/sort/OrderFilterAllowlist.java"));
+        assertTrue(orderAllow, orderAllow.contains(".sort(\"code\")"));
+        assertTrue(orderAllow, orderAllow.contains(".sort(\"rank\")"));
+        assertFalse(orderAllow, orderAllow.contains(".sort(\"memo\""));
+        assertFalse(orderAllow, orderAllow.contains(".sort(\"region\""));
+        assertFalse(orderAllow, orderAllow.contains(".sort(\"id\""));
+        assertFalse(orderAllow, orderAllow.contains(".sort(\"secret\""));
+
+        // Projection follows the declared rule (inherits @filterable on code, excludes unmarked id and region).
+        String viewCtrl = Files.readString(outDir.resolve("acme/sort/OrderViewController.java"));
+        assertTrue(viewCtrl, viewCtrl.contains("LIST_RULES = OrderViewFilterAllowlist.RULES;"));
+        String viewAllow = Files.readString(outDir.resolve("acme/sort/OrderViewFilterAllowlist.java"));
+        assertTrue(viewAllow, viewAllow.contains(".sort(\"code\")"));
+        assertFalse(viewAllow, viewAllow.contains(".sort(\"region\""));
+        assertFalse(viewAllow, viewAllow.contains(".sort(\"id\""));
+
+        // Report keeps all derived fields sortable under declared sort.
+        String reportCtrl = Files.readString(outDir.resolve("acme/sort/OrderTotalsController.java"));
+        assertTrue(reportCtrl, reportCtrl.contains("LIST_RULES = OrderTotalsFilterAllowlist.RULES;"));
+        String reportAllow = Files.readString(outDir.resolve("acme/sort/OrderTotalsFilterAllowlist.java"));
+        assertTrue(reportAllow, reportAllow.contains(".sort(\"region\")"));
+        assertTrue(reportAllow, reportAllow.contains(".sort(\"orders\")"));
+
+        // TPH base narrows to declared sortable base fields only.
+        String payCtrl = Files.readString(outDir.resolve("acme/sort/PayController.java"));
+        assertTrue(payCtrl, payCtrl.contains("LIST_RULES = PayFilterAllowlist.RULES;"));
+        String payAllow = Files.readString(outDir.resolve("acme/sort/PayFilterAllowlist.java"));
+        assertTrue(payAllow, payAllow.contains(".sort(\"ref\")"));
+        assertFalse(payAllow, payAllow.contains(".sort(\"note\""));
+        assertFalse(payAllow, payAllow.contains(".sort(\"id\""));
+    }
 }

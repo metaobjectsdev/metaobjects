@@ -25,6 +25,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from metaobjects.codegen.generators.router_generator import SORT_DECLARED
+
 from . import api_contract_assertions
 from .generated_router_app import build_generated_app
 
@@ -44,9 +46,9 @@ def _find_corpus_root(start: Path | None = None) -> Path:
 _CORPUS = _find_corpus_root()
 
 
-def _load_scenarios() -> list[tuple[str, dict[str, Any]]]:
+def _load_scenarios(subdir: Path) -> list[tuple[str, dict[str, Any]]]:
     out: list[tuple[str, dict[str, Any]]] = []
-    for path in sorted((_CORPUS / "scenarios").glob("*.yaml")):
+    for path in sorted(subdir.glob("*.yaml")):
         raw = yaml.safe_load(path.read_text())
         out.append((raw["name"], raw))
     return out
@@ -61,11 +63,14 @@ def _load_seed_rows() -> list[dict[str, Any]]:
 
 
 _SEED_ROWS = _load_seed_rows()
-_SCENARIOS = _load_scenarios()
+_SCENARIOS = _load_scenarios(_CORPUS / "scenarios")
+_DECLARED_SORT_SCENARIOS = _load_scenarios(_CORPUS / "declared-sort" / "scenarios")
 
 # Build the generated app + repo once; reset/seed the in-memory repo per scenario.
 _APP, _REPO = build_generated_app(_CORPUS)
 _CLIENT = TestClient(_APP)
+_DECLARED_APP, _DECLARED_REPO = build_generated_app(_CORPUS, sort=SORT_DECLARED)
+_DECLARED_CLIENT = TestClient(_DECLARED_APP)
 
 
 @pytest.mark.parametrize(
@@ -80,10 +85,25 @@ def test_api_contract_generated_scenario(scenario_name: str, scenario: dict[str,
     if not setup.get("truncate"):
         _REPO.seed(_SEED_ROWS)
     for req in scenario.get("requests", []):
-        _run_request(scenario_name, req)
+        _run_request(_CLIENT, scenario_name, req)
 
 
-def _run_request(scenario_name: str, req: dict[str, Any]) -> None:
+@pytest.mark.parametrize(
+    "scenario_name,scenario",
+    _DECLARED_SORT_SCENARIOS,
+    ids=[name for name, _ in _DECLARED_SORT_SCENARIOS],
+)
+def test_api_contract_declared_sort_scenario(scenario_name: str, scenario: dict[str, Any]) -> None:
+    """Run one declared-sort scenario against the GENERATED router with sort='declared'."""
+    _DECLARED_REPO.reset()
+    setup = scenario.get("setup") or {}
+    if not setup.get("truncate"):
+        _DECLARED_REPO.seed(_SEED_ROWS)
+    for req in scenario.get("requests", []):
+        _run_request(_DECLARED_CLIENT, scenario_name, req)
+
+
+def _run_request(client: TestClient, scenario_name: str, req: dict[str, Any]) -> None:
     method = str(req["method"]).upper()
     path = str(req["path"])
     body = req.get("body")
@@ -94,7 +114,7 @@ def _run_request(scenario_name: str, req: dict[str, Any]) -> None:
     kwargs: dict[str, Any] = {}
     if body is not None:
         kwargs["json"] = body
-    response = _CLIENT.request(method, path, **kwargs)
+    response = client.request(method, path, **kwargs)
     parsed = _parse_response_body(response.text)
     api_contract_assertions.assert_response(
         scenario_name=scenario_name,

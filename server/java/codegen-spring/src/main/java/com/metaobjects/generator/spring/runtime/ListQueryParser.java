@@ -336,9 +336,8 @@ public final class ListQueryParser {
         Set<String> seen = new java.util.HashSet<>();
         List<String> allowed = List.copyOf(rules.sorts().keySet());
         for (String part : parts) {
-            int colon = part.indexOf(':');
-            String field = colon < 0 ? part : part.substring(0, colon);
-            String sent = colon < 0 ? null : part.substring(colon + 1);
+            String[] segs = part.split(":", -1);
+            String field = segs[0];
             String defaultOrder = rules.sorts().get(field);
             if (defaultOrder == null) {
                 throw new Refusal("invalid_sort", "field", field, "expected", SORT_EXPECTED, "allowed", allowed);
@@ -346,11 +345,24 @@ public final class ListQueryParser {
             if (!seen.add(field)) {
                 throw new Refusal("invalid_sort", "field", field, "expected", SORT_REPEATED_EXPECTED, "allowed", allowed);
             }
+            if (segs.length > 3) {
+                throw new Refusal("invalid_sort", "field", field, "expected", SORT_EXPECTED, "allowed", allowed);
+            }
+            String sent = segs.length >= 2 ? segs[1] : null;
             String order = sent != null ? sent.toLowerCase(java.util.Locale.ROOT) : defaultOrder;
             if (!ListQuery.ASC.equals(order) && !ListQuery.DESC.equals(order)) {
                 throw new Refusal("invalid_sort", "field", field, "expected", SORT_EXPECTED, "allowed", allowed);
             }
-            out.add(new ListQuery.Sort(field, order));
+            String textCase = null;
+            if (segs.length == 3) {
+                String mode = segs[2];
+                if ((!ListQuery.TEXT_SORT_CASE_INSENSITIVE.equals(mode) && !ListQuery.TEXT_SORT_CASE_SENSITIVE.equals(mode))
+                        || !rules.textSortCasesFor(field).contains(mode)) {
+                    throw new Refusal("invalid_sort", "field", field, "expected", SORT_EXPECTED, "allowed", allowed);
+                }
+                textCase = mode;
+            }
+            out.add(new ListQuery.Sort(field, order, textCase));
         }
         return List.copyOf(out);
     }

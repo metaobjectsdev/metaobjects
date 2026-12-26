@@ -1,0 +1,22 @@
+name: ordinary-reference-refused
+description: >
+  An ordinary unmarked reference (`instructorId` has an identity.reference to Instructor,
+  but Instructor declares no to-many relationship back to Lesson) and an unmarked plain
+  field (`name`) stay refused with 400 invalid_filter_field.
+requests:
+  - id: r1
+    method: GET
+    path: /api/lessons?filter[instructorId][eq]=1
+    expect:
+      status: 400
+      body:
+        error: "invalid_filter_field"
+        field: "instructorId"
+  - id: r2
+    method: GET
+    path: /api/lessons?filter[name][eq]=Squat
+    expect:
+      status: 400
+      body:
+        error: "invalid_filter_field"
+        field: "name"

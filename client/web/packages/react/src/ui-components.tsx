@@ -16,7 +16,7 @@
 // element. These defaults use `forwardRef`, which works on React 18 and 19; a React 19
 // component may take `ref` as an ordinary prop instead.
 
-import { forwardRef, useId, useState, type ComponentType, type KeyboardEvent, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from "react";
+import { forwardRef, useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from "react";
 import type {
   UiOption,
   UiCatalogV0Name,
@@ -390,8 +390,15 @@ function Action(props: UiActionProps<ReactNode>): ReactElement {
   const needsDialog = props.confirm !== undefined || props.input !== undefined;
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = props.open ?? internalOpen;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // The question is asked where a keyboard already is, and leaves it where it was.
+  useEffect(() => {
+    if (internalOpen) dialogRef.current?.querySelector<HTMLElement>("input,select,textarea,button")?.focus();
+  }, [internalOpen]);
 
   const trigger = (): void => {
+    if (props.pending) return;
     if (needsDialog) {
       setInternalOpen(true);
     } else {
@@ -401,11 +408,13 @@ function Action(props: UiActionProps<ReactNode>): ReactElement {
 
   const confirmRun = (): void => {
     setInternalOpen(false);
+    triggerRef.current?.focus();
     props.onRun();
   };
 
   const cancel = (): void => {
     setInternalOpen(false);
+    triggerRef.current?.focus();
     props.onCancel?.();
   };
 
@@ -413,15 +422,24 @@ function Action(props: UiActionProps<ReactNode>): ReactElement {
   return (
     <div className="metaobjects-action" data-action={props.name}>
       <button
+        ref={triggerRef}
         type="button"
         className={`metaobjects-button metaobjects-button-${variant} metaobjects-action-trigger`}
-        disabled={props.disabled || props.pending}
+        disabled={props.disabled}
+        // Not `disabled` while it runs: that would drop the focus, and a refusal is said right here.
+        aria-disabled={props.pending === true}
         onClick={trigger}
       >
         {props.pending ? (props.pendingLabel ?? props.label) : props.label}
       </button>
       {needsDialog && isOpen && (
-        <div className="metaobjects-action-dialog" role="dialog" aria-label={props.label}>
+        <div
+          ref={dialogRef}
+          className="metaobjects-action-dialog"
+          role="dialog"
+          aria-label={props.label}
+          onKeyDown={(e) => { if (e.key === "Escape") cancel(); }}
+        >
           {props.confirm !== undefined && <p className="metaobjects-action-confirm">{props.confirm}</p>}
           {props.input !== undefined && <div className="metaobjects-action-input">{props.input}</div>}
           <div className="metaobjects-action-dialog-buttons">

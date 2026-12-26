@@ -10,13 +10,12 @@ import {
   MAX_REFERENCE_BATCH_SIZE,
   chunkReferenceIds,
   fetchReferenceRows,
-  joinBaseUrl,
   type EntityFetcher,
   type KeyPrimitive,
   type ReferenceTargetSpec,
   type ScreensConfig,
 } from "@metaobjectsdev/runtime-web";
-import { useOptionalEntityPathFetcher } from "./entity-fetcher.js";
+import { bindFetcher, useOptionalEntityPathFetcher } from "./entity-fetcher.js";
 
 export interface GridReferenceColumn {
   readonly accessorKey: string;
@@ -38,8 +37,7 @@ export function useResolvedGridFetcher(
   return useMemo<EntityFetcher | undefined>(() => {
     if (ctxFetcher !== undefined) return ctxFetcher;
     if (rawFetcher !== undefined) {
-      return (<T,>(path: string, init?: RequestInit) =>
-        rawFetcher<T>(joinBaseUrl(baseUrl, path), init)) as EntityFetcher;
+      return bindFetcher(rawFetcher, baseUrl);
     }
     return undefined;
   }, [ctxFetcher, rawFetcher, baseUrl]);

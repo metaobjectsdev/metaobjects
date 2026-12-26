@@ -566,6 +566,30 @@ const REFUSAL_CASES: RefusalCase[] = [
     ],
   },
   {
+    id: 25.7,
+    title: "model name of a field resolves to a column already claimed (CLAIMED)",
+    before: [E("T", "t", "a", "b")],
+    after: [E("T", "t", { name: "newValue", column: "c" })],
+    renames: [colFlag("t", "a", "c"), colFlag("t", "b", "newValue")],
+    contains: [
+      "--rename-column t.b=newValue was not applied.",
+      "An earlier rename flag in this command already uses column t.c. A column can be renamed once. Remove this flag.",
+    ],
+    notContains: ["Columns this run drops"],
+  },
+  {
+    id: 25.8,
+    title: "model name of an object resolves to a table already claimed (CLAIMED)",
+    before: [E("A", "a"), E("B", "b")],
+    after: [E("Order", "orders")],
+    renames: [tblFlag("a", "orders"), tblFlag("b", "Order")],
+    contains: [
+      "--rename-table b=Order was not applied.",
+      "An earlier rename flag in this command already uses table public.orders. A table can be renamed once. Remove this flag.",
+    ],
+    notContains: ["Tables this run drops"],
+  },
+  {
     id: 27,
     title: "typed name that is both a real column and another column's field name stays as typed",
     before: [E("Customer", "customers", "email", { name: "legacyNote", column: "note" })],

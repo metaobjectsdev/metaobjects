@@ -14,6 +14,7 @@
 
 import { CodegenError } from "@metaobjectsdev/codegen-ts/engine";
 import {
+  apiPaginationOf,
   AUTO_SET_ON_UPDATE,
   CARDINALITY_MANY,
   CARDINALITY_ONE,
@@ -156,6 +157,8 @@ export interface ReferencePickerSpec {
   readonly numericKey: boolean;
   readonly choiceFields: readonly string[];
   readonly targetLabel: string;
+  /** The configured `api.pagination.maxLimit`, when one is set. */
+  readonly maxLimit?: number | undefined;
 }
 
 /** True when `entity` is a concrete `object.value` referenced by any operation's `@inputRef`. */
@@ -316,7 +319,7 @@ export function extractDependentFieldRules(entity: MetaObject): DependentFieldRu
 }
 
 /** Extract reference picker metadata for single-field `identity.reference` fields on `entity`. */
-export function extractReferencePickers(entity: MetaObject): Map<string, ReferencePickerSpec> {
+export function extractReferencePickers(entity: MetaObject, root: MetaRoot): Map<string, ReferencePickerSpec> {
   const out = new Map<string, ReferencePickerSpec>();
   for (const ref of entity.referenceIdentities()) {
     if (ref.fields.length !== 1) continue;
@@ -344,6 +347,7 @@ export function extractReferencePickers(entity: MetaObject): Map<string, Referen
       numericKey,
       choiceFields,
       targetLabel,
+      maxLimit: apiPaginationOf(root)?.maxLimit,
     });
   }
   return out;

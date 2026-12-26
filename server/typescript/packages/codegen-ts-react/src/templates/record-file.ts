@@ -22,6 +22,7 @@
 
 import { arr, frag, json, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
 import {
+  apiPaginationOf,
   FIELD_SUBTYPE_OBJECT,
   GROUP_NAME_VIEW,
   VIEW_SUBTYPE_HIDDEN,
@@ -439,6 +440,7 @@ function serializeReferenceTarget(ref: ReferenceTargetMeta): Record<string, unkn
       view: c.view,
       ...(c.currency !== undefined ? { currency: c.currency } : {}),
     })),
+    ...(ref.maxLimit !== undefined ? { maxLimit: ref.maxLimit } : {}),
   };
 }
 
@@ -510,6 +512,9 @@ function writeGroupedRecordFile(
   const appScreens = opts.screens !== undefined
     ? w.use("screens", relativeModuleSpecifier(ctx.outputLayout, pkg, opts.screens, ctx.extStyle), "appScreens")
     : undefined;
+
+  const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit;
+  const maxLimitProp = maxLimit === undefined ? "" : `, maxLimit: ${maxLimit}`;
 
   w.header(
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
@@ -614,8 +619,8 @@ function writeGroupedRecordFile(
         () => {
           const specExpr =
             rel.kind === "oneToMany"
-              ? `{ kind: "oneToMany", targetPath: ${str(rel.targetPath)}, fkField: ${str(rel.backRefField!)}, parentId, limit: opts?.limit, offset: opts?.offset }`
-              : `{ kind: "manyToMany", sourcePath: ${str(rel.sourcePath)}, relationName: ${str(rel.relationName)}, parentId, limit: opts?.limit, offset: opts?.offset }`;
+              ? `{ kind: "oneToMany", targetPath: ${str(rel.targetPath)}, fkField: ${str(rel.backRefField!)}, parentId, limit: opts?.limit, offset: opts?.offset${maxLimitProp} }`
+              : `{ kind: "manyToMany", sourcePath: ${str(rel.sourcePath)}, relationName: ${str(rel.relationName)}, parentId, limit: opts?.limit, offset: opts?.offset${maxLimitProp} }`;
           w.line(
             appScreens !== undefined
               ? `return ${useRelatedListData}<${targetRowType}>(${specExpr}, { enabled: opts?.enabled, screens: ${appScreens} });`
@@ -701,8 +706,8 @@ function writeGroupedRecordFile(
       const parentIdExpr = pkInfo !== undefined ? `record.${pkInfo.fieldName}` : "undefined";
       const fetchSpecExpr =
         spec.kind === "oneToMany"
-          ? `{ kind: "oneToMany", targetPath: ${str(spec.targetPath)}, fkField: ${str(spec.backRefField!)}, parentId: ${parentIdExpr} }`
-          : `{ kind: "manyToMany", sourcePath: ${str(spec.sourcePath)}, relationName: ${str(spec.relationName)}, parentId: ${parentIdExpr} }`;
+          ? `{ kind: "oneToMany", targetPath: ${str(spec.targetPath)}, fkField: ${str(spec.backRefField!)}, parentId: ${parentIdExpr}${maxLimitProp} }`
+          : `{ kind: "manyToMany", sourcePath: ${str(spec.sourcePath)}, relationName: ${str(spec.relationName)}, parentId: ${parentIdExpr}${maxLimitProp} }`;
       const attrs: string[] = [
         `parentEntity=${str(entityName)}`,
         `relationName=${str(spec.relationName)}`,

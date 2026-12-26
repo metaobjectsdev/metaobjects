@@ -381,7 +381,13 @@ function resolveWrittenPlace(
 }
 
 type PlaceResolution =
-  | { readonly status: "ok"; readonly placeName: string }
+  | {
+      readonly status: "ok";
+      readonly placeName: string;
+      /** The object whose derived place this is; absent for a place written by hand. */
+      readonly object?: MetaData;
+      readonly screenKind?: DerivedScreenKind;
+    }
   | { readonly status: "ok-abstract-template" }
   | { readonly status: "abstract"; readonly objectName: string }
   | { readonly status: "no-store"; readonly objectName: string }
@@ -407,7 +413,9 @@ function resolveDerivedPlace(
 
   const derived = index.derivedByObject.get(obj) ?? [];
   const hit = derived.find((d) => d.groupName === groupName);
-  if (hit !== undefined) return { status: "ok", placeName: hit.placeName };
+  if (hit !== undefined) {
+    return { status: "ok", placeName: hit.placeName, object: obj, screenKind: hit.screenKind };
+  }
   return { status: "no-group", objectName: obj.name, groupName };
 }
 
@@ -442,7 +450,9 @@ function resolveOpensTarget(
     if (isDrawnObject(shortFormOwner)) {
       const derived = index.derivedByObject.get(shortFormOwner) ?? [];
       const hit = derived.find((d) => d.groupName === ref);
-      if (hit !== undefined) return { status: "ok", placeName: hit.placeName };
+      if (hit !== undefined) {
+        return { status: "ok", placeName: hit.placeName, object: shortFormOwner, screenKind: hit.screenKind };
+      }
     } else if (shortFormOwner.isAbstract && shortFormMatchesAbstractObject(shortFormOwner, ref)) {
       return { status: "ok-abstract-template" };
     }
@@ -527,10 +537,19 @@ export function resolveGroupPlaceEntry(
   obj: MetaData,
   entry: string,
 ): MetaData | undefined {
+  return resolveGroupPlace(root, obj, entry)?.node;
+}
+
+/** The name `open` takes for the written place a group entry names, when it names one. */
+export function groupPlaceName(root: MetaData, obj: MetaData, entry: string): string | undefined {
+  return resolveGroupPlace(root, obj, entry)?.name;
+}
+
+function resolveGroupPlace(root: MetaData, obj: MetaData, entry: string): WrittenPlaceInfo | undefined {
   if (entry.length === 0 || entry.includes(".")) return undefined;
   const index = buildPlaceIndex(root);
   if (objectHasOwnNamedMember(index, obj, entry)) return undefined;
-  return resolveWrittenPlace(index, entry, obj)?.node;
+  return resolveWrittenPlace(index, entry, obj);
 }
 
 /**
@@ -661,21 +680,19 @@ export function validatePlaces(root: MetaData): ParseError[] {
 }
 
 /**
- * Derive the target record place for a `view.hotlink` without `@opens` (section 4.3):
+ * Derive the object whose record place is the target of a `view.hotlink` without `@opens` (section 4.3):
  *   - object's key field -> this object's `view` place
  *   - reference field (`identity.reference`) -> referenced drawn object's `view` place
  *   - joined field (`origin.passthrough` with `@via`, or `@from` another entity) -> that drawn object's `view` place
  *   - anything else -> `undefined` (external URL; not an arrow of the map)
  */
 function derivedHotlinkTarget(
-  index: PlaceIndex,
   obj: MetaData,
   field: MetaData,
-  selfViewPlace: string,
-): string | undefined {
+): MetaData | undefined {
   // 1. Key field -> this object's record.
   if (primaryKeyFields(obj).includes(field.name)) {
-    return selfViewPlace;
+    return obj;
   }
 
   // 2. Reference to another object (`identity.reference`).
@@ -687,7 +704,7 @@ function derivedHotlinkTarget(
     if (refStr === undefined) continue;
     const targetObj = resolveObjectOn(child, refStr);
     if (targetObj !== undefined && isDrawnObject(targetObj)) {
-      return `${index.objectQualifier.get(targetObj)!}.${GROUP_NAME_VIEW}`;
+      return targetObj;
     }
   }
 
@@ -700,16 +717,68 @@ function derivedHotlinkTarget(
     if (targetObj === undefined || !isDrawnObject(targetObj)) continue;
     const hasVia = stringAttr(child, ORIGIN_PASSTHROUGH_ATTR_VIA) !== undefined;
     if (hasVia) {
-      return `${index.objectQualifier.get(targetObj)!}.${GROUP_NAME_VIEW}`;
+      return targetObj;
     }
     const baseOfProjection =
       obj.subType === OBJECT_SUBTYPE_PROJECTION ? projectionBaseEntity(obj) : undefined;
     if (targetObj !== obj && targetObj !== baseOfProjection) {
-      return `${index.objectQualifier.get(targetObj)!}.${GROUP_NAME_VIEW}`;
+      return targetObj;
     }
   }
 
   return undefined;
+}
+
+/** Where a link, or an action's `@opens`, goes. */
+export interface PlaceTarget {
+  readonly place: string;
+  /** The object whose place it is; absent for a page or step written by hand. */
+  readonly object?: MetaData;
+  /** Which of the object's screens it is: only `view` and `update` screens carry a key. */
+  readonly screenKind?: "list" | "view" | "create" | "update";
+}
+
+/**
+ * Where a `view.hotlink` on `field` of `obj` goes: its `@opens`, or the target its field
+ * derives (section 4.3). `undefined` means the field's value is itself the address.
+ */
+export function hotlinkPlaceTarget(
+  root: MetaData,
+  obj: MetaData,
+  field: MetaData,
+  view: MetaData,
+): PlaceTarget | undefined {
+  const explicit = stringAttr(view, PLACE_ATTR_OPENS);
+  if (explicit !== undefined) return toPlaceTarget(resolveOpensTarget(buildPlaceIndex(root), explicit, view, obj));
+  const target = derivedHotlinkTarget(obj, field);
+  if (target === undefined) return undefined;
+  const placeName = viewPlaceName(buildPlaceIndex(root), target);
+  return { place: placeName, object: target, screenKind: GROUP_NAME_VIEW };
+}
+
+/** Where the `@opens` of an operation or a transition goes; `undefined` when it names none. */
+export function actionPlaceTarget(root: MetaData, action: MetaData): PlaceTarget | undefined {
+  const opens = stringAttr(action, PLACE_ATTR_OPENS);
+  if (opens === undefined) return undefined;
+  return toPlaceTarget(resolveOpensTarget(buildPlaceIndex(root), opens, action, undefined));
+}
+
+/** The name of the derived place an object's group makes (`list`, `view`, ...), when it has one. */
+export function derivedPlaceName(root: MetaData, obj: MetaData, groupName: string): string | undefined {
+  return buildPlaceIndex(root).derivedByObject.get(obj)?.find((d) => d.groupName === groupName)?.placeName;
+}
+
+function toPlaceTarget(res: PlaceResolution): PlaceTarget | undefined {
+  if (res.status !== "ok") return undefined;
+  return {
+    place: res.placeName,
+    ...(res.object !== undefined ? { object: res.object } : {}),
+    ...(res.screenKind !== undefined ? { screenKind: res.screenKind } : {}),
+  };
+}
+
+function viewPlaceName(index: PlaceIndex, obj: MetaData): string {
+  return `${index.objectQualifier.get(obj)!}.${GROUP_NAME_VIEW}`;
 }
 
 /**
@@ -814,9 +883,9 @@ export function screenMap(root: MetaData): ScreenMap {
               addArrow(dp.placeName, res.placeName, "written");
             }
           } else if (entry.field !== undefined) {
-            const derivedTarget = derivedHotlinkTarget(index, obj, entry.field, viewPlace);
+            const derivedTarget = derivedHotlinkTarget(obj, entry.field);
             if (derivedTarget !== undefined) {
-              addArrow(dp.placeName, derivedTarget, "free");
+              addArrow(dp.placeName, viewPlaceName(index, derivedTarget), "free");
             }
           }
         }

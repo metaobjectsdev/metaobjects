@@ -9,7 +9,7 @@
 //   <EntityGrid {...grid} columns={subscriberDefaultColumns} grid={subscriberDefaultGrid} />
 
 import { str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
-import type { MetaObject, MetaLayout, MetaRoot } from "@metaobjectsdev/metadata";
+import type { MetaObject, MetaLayout, MetaRoot, TextSortCaseValue } from "@metaobjectsdev/metadata";
 import { GROUP_NAME_LIST, LAYOUT_SUBTYPE_DATA_GRID, apiPaginationOf, DEFAULT_MAX_PAGE_LIMIT, groupViews } from "@metaobjectsdev/metadata";
 import type { RenderContext, RelationEntry } from "@metaobjectsdev/codegen-ts/engine";
 
@@ -23,6 +23,8 @@ import {
   getPkInfo,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
+  isTextSortField,
+  sortableFields,
   resolveGridDefaultSort,
   type GridDefaultSort,
 } from "@metaobjectsdev/codegen-ts/templates/filter-shared";
@@ -45,6 +47,8 @@ interface GridSpec {
   // Resolved through the SAME call the grid const uses, so the hook's initial
   // sorting and the const's `defaultSort` cannot disagree about one declaration.
   defaultSort?: GridDefaultSort | undefined;
+  /** Optional text-column sort case mode declared by `@textSortCase` on `layout.dataGrid`. */
+  textSortCase?: TextSortCaseValue | undefined;
   /** True when the grid's columns come from a `group.views` with dotted entry IDs (`id.link`). */
   hasDottedColumns?: boolean;
 }
@@ -62,12 +66,14 @@ function extractGrids(entity: MetaObject, root: MetaRoot): GridSpec[] {
     const gridName = l.name || "default";
     const matchingGroup = entity.group(gridName) ?? listGroup;
     const hasDottedColumns = matchingGroup !== undefined && groupHasDottedEntries(entity, matchingGroup.name);
+    const textSortCase = l.textSortCase;
     out.push({
       name: gridName,
       pageSize: Math.min(l.pageSize ?? 25, maxLimit),
       hasFilterPreset: l.filter !== undefined,
       // A @defaultSortField naming a credential resolves to no initial sort, as in the grid const.
       defaultSort: resolveGridDefaultSort(entity, l, root),
+      ...(textSortCase !== undefined ? { textSortCase } : {}),
       ...(hasDottedColumns ? { hasDottedColumns: true } : {}),
     });
   }
@@ -132,6 +138,14 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
     .filter((n) => n !== "search" && n !== "withCount")
     .map(str)
     .join(", ");
+  const hasAnyTextSortCase = grids.some((g) => g.textSortCase !== undefined);
+  const textSortFields = hasAnyTextSortCase
+    ? sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => f.name)
+    : [];
+  if (hasAnyTextSortCase) {
+    w.blank();
+    w.line(`const TEXT_SORT_FIELDS = new Set<string>([${textSortFields.map(str).join(", ")}]);`);
+  }
   const rowsType = `{ rows: ${row}[]; total: number }`;
   for (const grid of grids) {
     const cap = capitalize(grid.name);
@@ -155,27 +169,33 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
       w.line(`const [search, setSearch] = ${useState}<string>("");`);
       w.blank();
       w.line(`const fetcher = ${w.use("useEntityPathFetcher", "@metaobjectsdev/tanstack")}();`);
-      if (hasGroups) {
-        w.line("const extraFilterKey = JSON.stringify(opts?.filter ?? null);");
-        w.line("const resultSetKey = JSON.stringify([extraFilterKey, sorting, columnFilters, search]);");
-        w.line(`const [pagedKey, setPagedKey] = ${useState}(resultSetKey);`);
-        w.block("if (pagedKey !== resultSetKey) {", () => {
-          w.line("setPagedKey(resultSetKey);");
-          w.line("setPagination((prev) => ({ ...prev, pageIndex: 0 }));");
-        });
-      }
+      w.line("// Typing asks the server once it pauses, and any other set of rows starts at its first page.");
+      w.line(`const settled = ${w.use("useSettled", "@metaobjectsdev/tanstack")}({ columnFilters, search });`);
+      if (hasGroups) w.line("const extraFilterKey = JSON.stringify(opts?.filter ?? null);");
+      w.line(`const resultSetKey = JSON.stringify([${hasGroups ? "extraFilterKey, " : ""}sorting, settled]);`);
+      w.line(`const [pagedKey, setPagedKey] = ${useState}(resultSetKey);`);
+      w.block("if (pagedKey !== resultSetKey) {", () => {
+        w.line("setPagedKey(resultSetKey);");
+        w.line("setPagination((prev) => ({ ...prev, pageIndex: 0 }));");
+      });
       w.blank();
       w.open(`const qs = ${w.use("useMemo", "react")}(() => {`);
       w.line(`const filterObj: Record<string, unknown> = ${preset !== undefined ? `{ ...${preset} }` : "{}"};`);
+      // The declared sort case follows each text key; the server refuses it on any other.
+      const caseOf = (field: string): string =>
+        grid.textSortCase !== undefined ? `\${TEXT_SORT_FIELDS.has(${field}) ? ":${grid.textSortCase}" : ""}` : "";
       if (grid.hasDottedColumns) {
-        w.block("for (const f of columnFilters) {", () => w.line('filterObj[f.id.split(".")[0] ?? f.id] = f.value as unknown;'));
-        w.line("const sortEntry = sorting[0];");
-        w.line('const sortField = sortEntry ? (sortEntry.id.split(".")[0] ?? sortEntry.id) : undefined;');
-        w.line('const sort = sortEntry && sortField ? `${sortField}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
+        w.block("for (const f of settled.columnFilters) {", () => w.line('filterObj[f.id.split(".")[0] ?? f.id] = f.value as unknown;'));
+        w.line("// Two entries of one field (`id`, `id.link`) are one sort key.");
+        w.line("const sortKeys = new Map<string, string>();");
+        w.block("for (const s of sorting) {", () => {
+          w.line('const field = s.id.split(".")[0] ?? s.id;');
+          w.line('if (!sortKeys.has(field)) sortKeys.set(field, s.desc ? "desc" : "asc");');
+        });
+        w.line(`const sort = sortKeys.size > 0 ? [...sortKeys].map(([field, order]) => \`\${field}:\${order}${caseOf("field")}\`).join(",") : undefined;`);
       } else {
-        w.block("for (const f of columnFilters) {", () => w.line("filterObj[f.id] = f.value as unknown;"));
-        w.line("const sortEntry = sorting[0];");
-        w.line('const sort = sortEntry ? `${sortEntry.id}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
+        w.block("for (const f of settled.columnFilters) {", () => w.line("filterObj[f.id] = f.value as unknown;"));
+        w.line(`const sort = sorting.length > 0 ? sorting.map((s) => \`\${s.id}:\${s.desc ? "desc" : "asc"}${caseOf("s.id")}\`).join(",") : undefined;`);
       }
       if (hasGroups) {
         w.block("for (const [key, value] of Object.entries((opts?.filter ?? {}) as Record<string, unknown>)) {", () =>
@@ -187,10 +207,10 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.line("...(sort !== undefined ? { sort } : {}),");
         w.line("limit: pagination.pageSize,");
         w.line("offset: pagination.pageIndex * pagination.pageSize,");
-        w.line('...(search !== "" ? { search } : {}),');
+        w.line('...(settled.search !== "" ? { search: settled.search } : {}),');
         w.line("withCount: 1,");
       }, `}, [${filterFields}]);`);
-      w.close(hasGroups ? "}, [sorting, pagination, columnFilters, search, extraFilterKey]);" : "}, [sorting, pagination, columnFilters, search]);");
+      w.close(hasGroups ? "}, [sorting, pagination, settled, extraFilterKey]);" : "}, [sorting, pagination, settled]);");
       w.blank();
       w.block(`const query = ${w.use("useQuery", "@tanstack/react-query")}<${rowsType}>({`, () => {
         w.line(`queryKey: [${str(lcEntity)}, "grid", ${str(grid.name)}, qs],`);
@@ -223,6 +243,9 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
     if (m2mEntries.length > 0) {
       const pkType = getPkInfo(entity, ctx).tsType;
       const partStateFromResult = w.use("partStateFromResult", "@metaobjectsdev/runtime-web");
+      // One row past the page goes out as the probe for more rows, so the page stops short of the cap.
+      const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit;
+      const maxPageSize = maxLimit === undefined ? undefined : Math.max(1, maxLimit - 1);
       for (const rel of m2mEntries) {
         const targetMod = entityModuleSpecifier(
           ctx.selfTarget,
@@ -236,7 +259,11 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.block(
           `export function use${entityName}${capitalize(rel.name)}List(sourceId: ${pkType} | undefined, opts?: { readonly pageSize?: number | undefined; readonly enabled?: boolean | undefined }) {`,
           () => {
-            w.line(`const [pagination, setPagination] = ${useState}<${w.useType("PaginationState", "@tanstack/react-table")}>({ pageIndex: 0, pageSize: opts?.pageSize ?? 20 });`);
+            const paginationState = maxPageSize === undefined ? "pagination" : "requested";
+            w.line(`const [${paginationState}, setPagination] = ${useState}<${w.useType("PaginationState", "@tanstack/react-table")}>({ pageIndex: 0, pageSize: opts?.pageSize ?? 20 });`);
+            if (maxPageSize !== undefined) {
+              w.line(`const pagination = { pageIndex: requested.pageIndex, pageSize: Math.min(requested.pageSize, ${maxPageSize}) };`);
+            }
             w.line(`const [pagedSourceId, setPagedSourceId] = ${useState}(sourceId);`);
             w.block("if (pagedSourceId !== sourceId) {", () => {
               w.line("setPagedSourceId(sourceId);");

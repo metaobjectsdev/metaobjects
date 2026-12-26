@@ -239,7 +239,9 @@ For a working fetcher with auth and error handling, see `references/tanstack.md`
 ## Grids are opt-in per entity
 
 Read and CRUD hooks are generated for every entity. Grid artifacts are generated only for an
-entity that declares a `layout.dataGrid` child, and `meta gen` says so in its warnings:
+entity that declares a `layout.dataGrid` child or a `list` view group, and `meta gen` says so in its
+warnings. A `list` group gives the whole list (filters, paging, selection, actions); your client's
+reference shows it. A `layout.dataGrid` gives a plain grid:
 
 ```jsonc
 { "layout.dataGrid": { "name": "default", "@columns": ["name", "email"] } }

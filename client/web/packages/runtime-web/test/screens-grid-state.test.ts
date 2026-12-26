@@ -3,6 +3,7 @@ import {
   GRID_STATE_VERSION,
   createGridState,
   normalizeGridState,
+  gridFiltersToListFilter,
   gridStateToListQuery,
   serializeGridStateQuery,
   parseGridStateQuery,
@@ -72,9 +73,9 @@ describe("GridState", () => {
     expect(current.startsWith("/work_orders?")).toBe(true);
     expect(current).not.toMatch(/[[\]]/);
     expect(decodeURIComponent(current)).toContain("tab=mine");
-    expect(decodeURIComponent(current)).toContain("filter[status]=open");
-    expect(decodeURIComponent(current)).toContain("filter[or][0][priority]=urgent");
-    expect(decodeURIComponent(current)).toContain("sort=dueOn:desc,priority:asc");
+    expect(decodeURIComponent(current)).toContain("WorkOrder.list.filter[status]=open");
+    expect(decodeURIComponent(current)).toContain("WorkOrder.list.filter[or][0][priority]=urgent");
+    expect(decodeURIComponent(current)).toContain("WorkOrder.list.sort=dueOn:desc,priority:asc");
 
     const restored = adapter.read("WorkOrder.list");
     expect(restored).toEqual(createGridState({
@@ -91,6 +92,39 @@ describe("GridState", () => {
     adapter.clear?.("WorkOrder.list");
     expect(address.current()).toBe("/work_orders?tab=mine");
     expect(adapter.read("WorkOrder.list")).toBeUndefined();
+  });
+
+  test("addressState keeps two lists on one page apart, and touches nothing else", () => {
+    const address = memoryAddress("/today?sort=name&q=a%2Cb&Customer.list.tab=2");
+    const adapter = addressState({ address });
+    const orders = createGridState({ sort: [{ field: "dueOn", order: "desc" }], filters: { status: "open" }, page: 3 });
+    const customers = createGridState({ filters: { status: "vip" }, search: "R&D 50%" });
+    adapter.write("WorkOrder.list", orders);
+    expect(adapter.read("Customer.list")).toBeUndefined();
+    adapter.write("Customer.list", customers);
+    expect(adapter.read("WorkOrder.list")).toEqual(orders);
+    expect(adapter.read("Customer.list")).toEqual(customers);
+    adapter.clear?.("WorkOrder.list");
+    expect(adapter.read("WorkOrder.list")).toBeUndefined();
+    expect(adapter.read("Customer.list")).toEqual(customers);
+    // The page's own parameters stay byte for byte, also one named like a list's.
+    expect(address.current()).toStartWith("/today?sort=name&q=a%2Cb&Customer.list.tab=2&");
+  });
+
+  test("a column's own alternatives become alternatives over whole filters", () => {
+    const outside = { or: [{ lt: "10:30:00" }, { gte: "10:31:00" }] };
+    expect(gridFiltersToListFilter({ status: "open", startsAt: outside })).toEqual({
+      status: "open",
+      or: [{ startsAt: { lt: "10:30:00" } }, { startsAt: { gte: "10:31:00" } }],
+    });
+    const own = [{ status: "open" }, { customerId: 3 }];
+    expect(gridFiltersToListFilter({ or: own, startsAt: outside, endsAt: outside })).toEqual({
+      and: [
+        { or: own },
+        { or: [{ startsAt: { lt: "10:30:00" } }, { startsAt: { gte: "10:31:00" } }] },
+        { or: [{ endsAt: { lt: "10:30:00" } }, { endsAt: { gte: "10:31:00" } }] },
+      ],
+    });
   });
 
   test("serializeGridStateQuery / parseGridStateQuery round-trip cursor markers and offset queries", () => {

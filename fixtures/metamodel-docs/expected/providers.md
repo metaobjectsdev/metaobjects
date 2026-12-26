@@ -251,7 +251,7 @@ UI/query-surface domain — @filterable / @sortable / @sortableDefaultOrder fiel
 - `field.timestamp`: `@filterable`, `@formExclude`, `@sortable`, `@sortableDefaultOrder`
 - `field.uri`: `@filterable`, `@formExclude`, `@sortable`, `@sortableDefaultOrder`
 - `field.uuid`: `@filterable`, `@formExclude`, `@sortable`, `@sortableDefaultOrder`
-- `layout.dataGrid`: `@columns`, `@defaultSortField`, `@defaultSortOrder`, `@filter`, `@filterable`, `@pageSize`
+- `layout.dataGrid`: `@columns`, `@defaultSortField`, `@defaultSortOrder`, `@filter`, `@filterable`, `@pageSize`, `@textSortCase`
 - `view.currency`: `@locale`
 
 ## metaobjects-ui-web

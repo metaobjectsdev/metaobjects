@@ -112,6 +112,8 @@ export interface ReferencePickerFieldProps {
   readonly pkField: string;
   readonly choiceFields: readonly string[];
   readonly numericKey: boolean;
+  /** The target list route's row cap, when the server configures one. */
+  readonly maxLimit?: number | undefined;
   readonly isEdit: boolean;
   readonly required?: boolean | undefined;
   readonly disabled?: boolean | undefined;
@@ -133,6 +135,7 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
     pkField,
     choiceFields,
     numericKey,
+    maxLimit,
     isEdit,
     required,
     disabled,
@@ -162,7 +165,7 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
 
     const timer = setTimeout(() => {
       setIsLoading(true);
-      const qs = `search=${encodeURIComponent(search)}&limit=20`;
+      const qs = `search=${encodeURIComponent(search)}&limit=${Math.min(20, maxLimit ?? 20)}`;
       const sep = targetPath.includes("?") ? "&" : "?";
       const url = joinBaseUrl(baseUrl, `${targetPath}${sep}${qs}`);
       fetcher<unknown>(url)
@@ -185,7 +188,7 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [search, targetPath, baseUrl, fetcher, pkField, fields]);
+  }, [search, targetPath, baseUrl, fetcher, pkField, fields, maxLimit]);
 
   // If the current value is not in the loaded page of 20 options, fetch the record once so
   // `selectedLabel` displays its `choice` rather than its raw key; report an error if unreadable.
@@ -339,6 +342,9 @@ export interface WholeFormOptions<TRow = Record<string, unknown>> {
   readonly parent?: Partial<TRow> | undefined;
   /** Caller-supplied starting values (create defaults or update starting edits). */
   readonly initialValues?: Partial<TRow> | undefined;
+  /** Values the caller already has: sent with the form over `initialValues`, and not asked for by
+   *  the generated form of an operation's input. */
+  readonly given?: Partial<TRow> | undefined;
   readonly onSubmit?: SubmitHandler<Partial<TRow>> | undefined;
   /** Called once all changed records (parent + any changed joined sections) have been saved. */
   readonly onDone?: ((saved: TRow) => void) | undefined;
@@ -538,7 +544,7 @@ type FormAction =
   | { readonly type: "MAIN_RELOAD_START"; readonly token: number }
   | { readonly type: "MAIN_REBASED"; readonly fresh: Readonly<Record<string, unknown>> }
   | { readonly type: "MAIN_RELOAD_FAILED"; readonly refusal: string }
-  | { readonly type: "MAIN_SAVED"; readonly answer: unknown; readonly patch: Readonly<Record<string, unknown>>; readonly typed: Readonly<Record<string, unknown>>; readonly savedLabel: string }
+  | { readonly type: "MAIN_SAVED"; readonly replaces: boolean; readonly fields: readonly string[]; readonly answer: unknown; readonly patch: Readonly<Record<string, unknown>>; readonly typed: Readonly<Record<string, unknown>>; readonly savedLabel: string }
   | { readonly type: "MAIN_SAVE_FAILED"; readonly errors: Readonly<Record<string, string>>; readonly refusal: string; readonly isConflict: boolean }
   | { readonly type: "JOINED_REOPEN"; readonly key: string; readonly slot: RecordSlot }
   | { readonly type: "JOINED_LOAD_START"; readonly key: string; readonly id: string; readonly token: number }
@@ -550,7 +556,7 @@ type FormAction =
   | { readonly type: "JOINED_RELOAD_FAILED"; readonly key: string; readonly refusal: string }
   | { readonly type: "JOINED_EDIT"; readonly key: string; readonly field: string; readonly value: unknown; readonly editable: readonly string[] }
   | { readonly type: "JOINED_SET_ERRORS"; readonly errorsByKey: Readonly<Record<string, Readonly<Record<string, string>>>> }
-  | { readonly type: "JOINED_SAVED"; readonly key: string; readonly id: string | undefined; readonly answer: unknown; readonly patch: Readonly<Record<string, unknown>>; readonly typed: Readonly<Record<string, unknown>>; readonly savedLabel: string }
+  | { readonly type: "JOINED_SAVED"; readonly replaces: boolean; readonly key: string; readonly id: string | undefined; readonly answer: unknown; readonly patch: Readonly<Record<string, unknown>>; readonly typed: Readonly<Record<string, unknown>>; readonly savedLabel: string }
   | { readonly type: "JOINED_SAVE_FAILED"; readonly key: string; readonly id: string | undefined; readonly errors: Readonly<Record<string, string>>; readonly refusal: string; readonly isConflict: boolean; readonly summary: string; readonly savedLabels: readonly string[] }
   | { readonly type: "SAVE_START"; readonly token: number }
   | { readonly type: "SAVE_DONE"; readonly reopenCreateDefaults?: Readonly<Record<string, unknown>> | undefined }
@@ -630,7 +636,7 @@ function formReducer(state: FormState, action: FormAction): FormState {
     case "MAIN_SAVED":
       return {
         ...state,
-        main: saved(state.main, action.answer, action.patch, action.typed),
+        main: saved(state.main, action.answer, action.patch, action.typed, action.replaces, action.fields),
         save: {
           phase: "saving",
           saved: [...state.save.saved, action.savedLabel],
@@ -770,7 +776,7 @@ function formReducer(state: FormState, action: FormAction): FormState {
       return {
         ...state,
         joined: matchesTarget
-          ? { ...state.joined, [action.key]: saved(cur, action.answer, action.patch, action.typed) }
+          ? { ...state.joined, [action.key]: saved(cur, action.answer, action.patch, action.typed, action.replaces) }
           : state.joined,
         save: {
           phase: "saving",
@@ -825,7 +831,11 @@ function formReducer(state: FormState, action: FormAction): FormState {
       return {
         ...state,
         main: action.reopenCreateDefaults !== undefined
-          ? { ...openSlot(undefined, action.reopenCreateDefaults, state.main.token), edits: state.main.edits }
+          ? edit(
+              openSlot(undefined, action.reopenCreateDefaults, state.main.token),
+              state.main.edits,
+              Object.keys(state.main.edits),
+            )
           : state.main,
         draftApplied: false,
         save: { phase: "idle", saved: [] },
@@ -1000,9 +1010,12 @@ export function useWholeEntityForm<
   createSchema: ZodTypeAny,
   updateSchema: ZodTypeAny | undefined,
   config: WholeFormConfig,
-  props: WholeFormOptions<TRow> = {},
+  asked: WholeFormOptions<TRow> = {},
   appScreens?: FormScreensSource | undefined,
 ): WholeEntityFormResult<Partial<TRow>, TEntity> {
+  const props = asked.given === undefined
+    ? asked
+    : { ...asked, initialValues: { ...asked.initialValues, ...asked.given } as Partial<TRow> };
   const ctxScreens = useOptionalScreens() as FormScreensSource | undefined;
   const screens = ctxScreens ?? appScreens;
   const mode: "create" | "update" = !config.editable
@@ -1029,6 +1042,7 @@ export function useWholeEntityForm<
 
   const editableFields = isEdit ? config.updateEditableFields : config.createEditableFields;
   const blankFields = isEdit ? config.updateBlankFields : config.createBlankFields;
+  const mainFields = useMemo(() => Object.keys(entity).filter((k) => !k.startsWith("$")), [entity]);
   const activeSchema = isEdit ? (updateSchema ?? createSchema) : createSchema;
   const dependentRules = config.dependentRules ?? [];
   const joinedConfigs = useMemo(() => (isEdit ? (config.joinedSections ?? []) : []), [isEdit, config.joinedSections]);
@@ -1388,6 +1402,7 @@ export function useWholeEntityForm<
           }
         } catch (err) {
           if (
+            runRef.current !== null ||
             stateRef.current.identity !== startIdentity ||
             stateRef.current.main.id !== target.id ||
             stateRef.current.main.token !== token
@@ -1404,6 +1419,7 @@ export function useWholeEntityForm<
           return;
         }
         if (
+          runRef.current !== null ||
           stateRef.current.identity !== startIdentity ||
           stateRef.current.main.id !== target.id ||
           stateRef.current.main.token !== token
@@ -1487,6 +1503,7 @@ export function useWholeEntityForm<
         const row = await fetcher<Record<string, unknown> | null>(url);
         const curSlot = stateRef.current.joined[sec.key];
         if (
+          runRef.current !== null ||
           stateRef.current.identity !== startIdentity ||
           curSlot === undefined ||
           curSlot.id !== fkStr ||
@@ -1501,6 +1518,7 @@ export function useWholeEntityForm<
       } catch (err) {
         const curSlot = stateRef.current.joined[sec.key];
         if (
+          runRef.current !== null ||
           stateRef.current.identity !== startIdentity ||
           curSlot === undefined ||
           curSlot.id !== fkStr ||
@@ -1695,9 +1713,11 @@ export function useWholeEntityForm<
     if (step.type === "saved") {
       const { request, answer } = step;
       if (request.slot === "main") {
-        const effectiveBaseline = saved(stateRef.current.main, answer, request.patch).baseline ?? undefined;
+        const effectiveBaseline = saved(stateRef.current.main, answer, request.patch, undefined, request.replaces, mainFields).baseline ?? undefined;
         const next = applyAction({
           type: "MAIN_SAVED",
+          replaces: request.replaces,
+          fields: mainFields,
           answer,
           patch: request.patch,
           typed: request.typed,
@@ -1708,6 +1728,7 @@ export function useWholeEntityForm<
       } else {
         const next = applyAction({
           type: "JOINED_SAVED",
+          replaces: request.replaces,
           key: request.slot,
           id: request.id,
           answer,
@@ -1777,8 +1798,8 @@ export function useWholeEntityForm<
         latest.initialValues as Readonly<Record<string, unknown>> | undefined,
         undefined,
       );
-      createdSinceLastEditRef.current = Object.keys(stateRef.current.main.edits).length === 0;
       next = applyAction({ type: "SAVE_DONE", reopenCreateDefaults: createDefaults });
+      createdSinceLastEditRef.current = Object.keys(next.main.edits).length === 0;
       setSyncSeq((n) => n + 1);
     } else {
       next = applyAction({ type: "SAVE_DONE" });
@@ -1790,15 +1811,24 @@ export function useWholeEntityForm<
   settleRef.current = settle;
 
   const onValidSubmit = useCallback(
-    async (validatedValues: Partial<TRow>, event?: unknown): Promise<void> => {
-      if (runRef.current !== null) return;
-      if (stateRef.current.main.status !== "ready") {
-        if (stateRef.current.main.status !== "loading") {
-          refuseToSend(`${config.entityName}Form: record is not ready to save.`);
+    async (
+      validatedValues: Partial<TRow>,
+      event: unknown,
+      pressed: FormState,
+      run: SaveRun,
+      requests: SaveRequest[],
+    ): Promise<void> => {
+      const live = runRef.current === run;
+      const refuse = (message: string): void => {
+        if (live) refuseToSend(message);
+      };
+      if (pressed.main.status !== "ready") {
+        if (pressed.main.status !== "loading") {
+          refuse(`${config.entityName}Form: record is not ready to save.`);
         }
         return;
       }
-      if (!isEdit && createdSinceLastEditRef.current && Object.keys(stateRef.current.main.edits).length === 0) {
+      if (!isEdit && createdSinceLastEditRef.current && Object.keys(pressed.main.edits).length === 0) {
         return;
       }
 
@@ -1817,7 +1847,7 @@ export function useWholeEntityForm<
       const joinedValidationErrors: Record<string, Record<string, string>> = {};
 
       for (const sec of joinedConfigs) {
-        const slot = stateRef.current.joined[sec.key];
+        const slot = pressed.joined[sec.key];
         const jState = joined[sec.key];
         if (!slot || !jState || slot.status !== "ready" || jState.readOnly || slot.baseline === null) continue;
         const jVals = slotValues(slot);
@@ -1864,12 +1894,12 @@ export function useWholeEntityForm<
       }
 
       if (Object.keys(joinedValidationErrors).length > 0) {
-        applyAction({ type: "JOINED_SET_ERRORS", errorsByKey: joinedValidationErrors });
+        if (live) applyAction({ type: "JOINED_SET_ERRORS", errorsByKey: joinedValidationErrors });
         return;
       }
 
       // 2. Build work list in order: main first, then joined sections in section order.
-      const mainPatch = patchOf(stateRef.current.main, mainValues, {
+      const mainPatch = patchOf(pressed.main, mainValues, {
         editableFields,
         blankFields,
         dependentRules,
@@ -1883,15 +1913,15 @@ export function useWholeEntityForm<
 
       // 6. Nowhere to send: visible refusal, no request, `onDone` not called.
       if (joinedWork.length > 0 && !fetcher) {
-        refuseToSend("Not saved: no fetcher is configured to save the related record.");
+        refuse("Not saved: no fetcher is configured to save the related record.");
         return;
       }
       if (!props.onSubmit && (!fetcher || !config.entityPath)) {
-        refuseToSend("Not saved: this form has nowhere to send its values.");
+        refuse("Not saved: this form has nowhere to send its values.");
         return;
       }
-      if (isEdit && !props.onSubmit && stateRef.current.main.id === undefined && shouldSendMain) {
-        refuseToSend(`${config.entityName}Form: update requires a record id.`);
+      if (isEdit && !props.onSubmit && pressed.main.id === undefined && shouldSendMain) {
+        refuse(`${config.entityName}Form: update requires a record id.`);
         return;
       }
 
@@ -1900,15 +1930,15 @@ export function useWholeEntityForm<
       const capturedFetcher = fetcher;
       const capturedBaseUrl = baseUrl;
       const capturedOnSubmit = props.onSubmit;
-      const requests: SaveRequest[] = [];
 
       if (shouldSendMain) {
-        const mainSlot = stateRef.current.main;
+        const mainSlot = pressed.main;
         const mainId = mainSlot.id;
         const lockVal = config.lockField !== undefined ? mainSlot.baseline?.[config.lockField] : undefined;
         const entityPath = config.entityPath;
         requests.push({
           slot: "main",
+          replaces: capturedOnSubmit === undefined,
           id: mainId,
           typed: { ...mainSlot.edits },
           patch: isEdit ? mainPatch : mainValues,
@@ -1940,6 +1970,7 @@ export function useWholeEntityForm<
         const targetUrl = joinBaseUrl(capturedBaseUrl, `${item.sec.targetPath}/${encodeURIComponent(item.targetId)}`);
         requests.push({
           slot: item.sec.key,
+          replaces: true,
           id: item.targetId,
           typed: item.typed,
           patch: item.patch,
@@ -1955,9 +1986,7 @@ export function useWholeEntityForm<
         });
       }
 
-      const run: SaveRun = { draft, draftKey, requests };
-      runRef.current = run;
-      applyAction({ type: "SAVE_START", token: ++nextTokenRef.current });
+      if (live) applyAction({ type: "SAVE_START", token: ++nextTokenRef.current });
       await runSave(run, (step) => settleRef.current(run, step));
     },
     [
@@ -1968,8 +1997,6 @@ export function useWholeEntityForm<
       config.entityPath,
       config.lockField,
       dependentRules,
-      draft,
-      draftKey,
       editableFields,
       fetcher,
       isEdit,
@@ -1990,14 +2017,42 @@ export function useWholeEntityForm<
   }, [isSaving]);
 
   const handleSubmit = useCallback(
-    (event?: unknown): Promise<void> => {
-      if (runRef.current !== null) return Promise.resolve();
+    async (event?: unknown): Promise<void> => {
+      if (runRef.current !== null) {
+        (event as { preventDefault?: () => void } | undefined)?.preventDefault?.();
+        return;
+      }
       submitFocusRef.current = typeof document !== "undefined" ? document.activeElement : null;
-      return rhf.handleSubmit(
-        (vals, ev) => onValidSubmit(vals, ev),
-      )(event as never);
+      const pressed = stateRef.current;
+      const requests: SaveRequest[] = [];
+      const run: SaveRun = { draft, draftKey, requests };
+      runRef.current = run;
+      try {
+        const validation = Promise.resolve(resolver(rhf.getValues(), undefined, { fields: {}, shouldUseNativeValidation: false }));
+        validation.catch(() => undefined);
+        let finishing: Promise<void> | undefined;
+        const finish = (): Promise<void> =>
+          (finishing ??= (async () => {
+            const { values, errors } = await validation;
+            if (Object.keys(errors).length === 0) {
+              await onValidSubmit(values as Partial<TRow>, event, pressed, run, requests);
+            }
+          })());
+        // react-hook-form calls neither callback when the form is reset during validation.
+        await rhf.handleSubmit(finish, finish)(event as never);
+        await finish();
+        if (stateRef.current.identity !== pressed.identity && Object.keys((await validation).errors).length > 0) {
+          rhf.clearErrors();
+        }
+      } finally {
+        // Still unclaimed or held by this run when something threw: release it and unlock the form.
+        if (runRef.current === run || runRef.current === null) {
+          runRef.current = null;
+          if (stateRef.current.save.phase === "saving") applyAction({ type: "SAVE_DONE" });
+        }
+      }
     },
-    [onValidSubmit, rhf],
+    [applyAction, draft, draftKey, onValidSubmit, resolver, rhf],
   );
 
   const isVisible = useCallback((field: string) => !depEval.hidden.has(field), [depEval.hidden]);

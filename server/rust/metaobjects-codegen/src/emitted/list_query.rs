@@ -95,6 +95,7 @@ pub struct FilterRule {
 pub struct SortRule {
     pub field: &'static str,
     pub descending: bool,
+    pub text_sort_cases: &'static [&'static str],
 }
 
 /// What one entity's list route accepts.
@@ -150,6 +151,7 @@ pub struct Search {
 pub struct Sort {
     pub field: String,
     pub descending: bool,
+    pub text_case: Option<String>,
 }
 
 /// A parsed list query. Members a query did not send are `None` / empty / false.
@@ -541,10 +543,8 @@ fn sorts(spec_text: &str, spec: &ListSpec) -> Result<Vec<Sort>, Refusal> {
 }
 
 fn sort(spec_text: &str, spec: &ListSpec) -> Result<Sort, Refusal> {
-    let (field, order) = match spec_text.split_once(':') {
-        Some((field, order)) => (field, Some(order)),
-        None => (spec_text, None),
-    };
+    let segs: Vec<&str> = spec_text.split(':').collect();
+    let field = segs[0];
     let refuse = || {
         Refusal::new(
             "invalid_sort",
@@ -556,13 +556,24 @@ fn sort(spec_text: &str, spec: &ListSpec) -> Result<Sort, Refusal> {
         )
     };
     let rule = spec.sorts.iter().find(|r| r.field == field).ok_or_else(refuse)?;
+    if segs.len() > 3 {
+        return Err(refuse());
+    }
+    let order = segs.get(1).copied();
     let descending = match order.map(str::to_ascii_lowercase).as_deref() {
         None => rule.descending,
         Some("asc") => false,
         Some("desc") => true,
         Some(_) => return Err(refuse()),
     };
-    Ok(Sort { field: field.to_string(), descending })
+    let text_case = match segs.get(2).copied() {
+        None => None,
+        Some(mode @ ("insensitive" | "sensitive")) if rule.text_sort_cases.contains(&mode) => {
+            Some(mode.to_string())
+        }
+        Some(_) => return Err(refuse()),
+    };
+    Ok(Sort { field: field.to_string(), descending, text_case })
 }
 
 // ---- value formats ------------------------------------------------------------------------

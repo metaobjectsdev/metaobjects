@@ -16,7 +16,7 @@ import {
   FIELD_SUBTYPE_ENUM,
 } from "@metaobjectsdev/metadata";
 import { filterAllowlistRules } from "./filter-allowlist.js";
-import { credentialFieldNames, isSortableField } from "./filter-shared.js";
+import { credentialFieldNames, declaredEntityTextSortCases, isSortableField, isTextSortField } from "./filter-shared.js";
 import { entityTypeNames } from "../entity-type-names.js";
 import { enumValues } from "../enum-meta.js";
 
@@ -137,12 +137,18 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
   const branchOnly = filterEntries.filter(([f]) => PAGE_KEYS.has(f.name));
   // Sort union uses isSortableField — same predicate as renderSortAllowlist to prevent
   // client/server mismatches (@filterable: true + @sortable: false must be excluded from both).
-  const sortFieldNames = allFields.filter(isSortableField).map((f) => `"${f.name}"`);
+  const sortable = allFields.filter(isSortableField);
+  const sortFieldNames = sortable.map((f) => `"${f.name}"`);
+  const entityTextCases = declaredEntityTextSortCases(entity);
+  const textSortFieldNames = entityTextCases.length > 0 ? sortable.filter(isTextSortField).map((f) => `"${f.name}"`) : [];
 
   const sortUnion = sortFieldNames.join(" | ");
+  const textSortCaseSuffix = textSortFieldNames.length > 0
+    ? ` | \`\${${textSortFieldNames.join(" | ")}}:\${"asc" | "desc"}:\${${entityTextCases.map((c) => JSON.stringify(c)).join(" | ")}}\``
+    : "";
   const sortKeyType = sortFieldNames.length === 0
     ? "string"
-    : `\`\${${sortUnion}}:\${"asc" | "desc"}\` | ${sortUnion}`;
+    : `\`\${${sortUnion}}:\${"asc" | "desc"}\` | ${sortUnion}${textSortCaseSuffix}`;
   const sortType = sortFieldNames.length === 0
     ? "string | readonly string[]"
     : `(${sortKeyType}) | readonly (${sortKeyType})[]`;

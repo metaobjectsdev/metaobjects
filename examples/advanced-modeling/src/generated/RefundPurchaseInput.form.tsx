@@ -22,14 +22,14 @@ import {
 const WHOLE_FORM_CONFIG: WholeFormConfig = {
   entityName: "RefundPurchaseInput",
   editable: false,
-  createEditableFields: ["contactEmail","reason"],
+  createEditableFields: ["purchaseId","contactEmail","reason"],
   updateEditableFields: [],
-  createBlankFields: [],
+  createBlankFields: ["purchaseId"],
   updateBlankFields: [],
-  fieldLabels: {"contactEmail":"Contact Email","reason":"Reason"},
+  fieldLabels: {"purchaseId":"Purchase Id","contactEmail":"Contact Email","reason":"Reason"},
 };
 
-export type RefundPurchaseInputFormEntryKey = "contactEmail" | "reason";
+export type RefundPurchaseInputFormEntryKey = "purchaseId" | "contactEmail" | "reason";
 export type RefundPurchaseInputFormSectionKey = never;
 
 export interface RefundPurchaseInputFormProps extends WholeFormOptions<RefundPurchaseInputRow> {
@@ -97,50 +97,78 @@ export function RefundPurchaseInputForm(props: RefundPurchaseInputFormProps): Re
         {wf.isEdit && wf.status === "none" && <p className="metaobjects-form-none" data-form-state="none">{wf.word("RefundPurchaseInput.view.empty", "Record not found.", recordObj)}</p>}
         {wf.status === "ready" && (
           <>
-            <div className="metaobjects-field" key="contactEmail" data-entry="contactEmail" data-required={true ? "true" : undefined}>
-              <label className="metaobjects-field-label" htmlFor={RefundPurchaseInput.contactEmail.name}>{wf.word("RefundPurchaseInput.contactEmail.label", RefundPurchaseInput.contactEmail.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
-              {(() => {
-                const customRender = props.fields?.["contactEmail"] ?? resolveDraw(draw, "text", "form");
-                if (customRender !== undefined) {
+            {props.given?.["purchaseId"] === undefined && (
+              <div className="metaobjects-field" key="purchaseId" data-entry="purchaseId" data-required={wf.isRequired("purchaseId") ? "true" : undefined}>
+                <label className="metaobjects-field-label" htmlFor={RefundPurchaseInput.purchaseId.name}>{wf.word("RefundPurchaseInput.purchaseId.label", RefundPurchaseInput.purchaseId.label, recordObj)}{wf.isRequired("purchaseId") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                {(() => {
+                  const customRender = props.fields?.["purchaseId"] ?? resolveDraw(draw, "text", "form");
+                  if (customRender !== undefined) {
+                    return (
+                      <Controller name="purchaseId" control={form.control} render={({ field: f }) => (
+                        <>{customRender(f.value, { surface: "form", field: "purchaseId", view: "text", name: f.name, label: wf.word("RefundPurchaseInput.purchaseId.label", RefundPurchaseInput.purchaseId.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                      )} />
+                    );
+                  }
                   return (
-                    <Controller name="contactEmail" control={form.control} render={({ field: f }) => (
-                      <>{customRender(f.value, { surface: "form", field: "contactEmail", view: "text", name: f.name, label: wf.word("RefundPurchaseInput.contactEmail.label", RefundPurchaseInput.contactEmail.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
-                    )} />
+                    <input className="metaobjects-field-input" {...form.input.purchaseId} type="text" aria-label={wf.word("RefundPurchaseInput.purchaseId.label", RefundPurchaseInput.purchaseId.label, recordObj)} aria-required={wf.isRequired("purchaseId") || undefined} placeholder={wf.optionalWord("RefundPurchaseInput.purchaseId.placeholder", recordObj)} />
                   );
-                }
-                return (
-                  <input className="metaobjects-field-input" {...form.input.contactEmail} type="text" aria-label={wf.word("RefundPurchaseInput.contactEmail.label", RefundPurchaseInput.contactEmail.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("RefundPurchaseInput.contactEmail.placeholder", recordObj)} />
-                );
-              })()}
-              {(() => { const h = wf.optionalWord("RefundPurchaseInput.contactEmail.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
-              {form.formState.errors.contactEmail !== undefined && (
-                <span className="metaobjects-field-error" role="alert">
-                  {String(form.formState.errors.contactEmail?.message ?? "")}
-                </span>
-              )}
-            </div>
-            <div className="metaobjects-field" key="reason" data-entry="reason" data-required={true ? "true" : undefined}>
-              <label className="metaobjects-field-label" htmlFor={RefundPurchaseInput.reason.name}>{wf.word("RefundPurchaseInput.reason.label", RefundPurchaseInput.reason.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
-              {(() => {
-                const customRender = props.fields?.["reason"] ?? resolveDraw(draw, "textarea", "form");
-                if (customRender !== undefined) {
+                })()}
+                {(() => { const h = wf.optionalWord("RefundPurchaseInput.purchaseId.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                {form.formState.errors.purchaseId !== undefined && (
+                  <span className="metaobjects-field-error" role="alert">
+                    {String(form.formState.errors.purchaseId?.message ?? "")}
+                  </span>
+                )}
+              </div>
+            )}
+            {props.given?.["contactEmail"] === undefined && (
+              <div className="metaobjects-field" key="contactEmail" data-entry="contactEmail" data-required={true ? "true" : undefined}>
+                <label className="metaobjects-field-label" htmlFor={RefundPurchaseInput.contactEmail.name}>{wf.word("RefundPurchaseInput.contactEmail.label", RefundPurchaseInput.contactEmail.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                {(() => {
+                  const customRender = props.fields?.["contactEmail"] ?? resolveDraw(draw, "text", "form");
+                  if (customRender !== undefined) {
+                    return (
+                      <Controller name="contactEmail" control={form.control} render={({ field: f }) => (
+                        <>{customRender(f.value, { surface: "form", field: "contactEmail", view: "text", name: f.name, label: wf.word("RefundPurchaseInput.contactEmail.label", RefundPurchaseInput.contactEmail.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                      )} />
+                    );
+                  }
                   return (
-                    <Controller name="reason" control={form.control} render={({ field: f }) => (
-                      <>{customRender(f.value, { surface: "form", field: "reason", view: "textarea", name: f.name, label: wf.word("RefundPurchaseInput.reason.label", RefundPurchaseInput.reason.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
-                    )} />
+                    <input className="metaobjects-field-input" {...form.input.contactEmail} type="text" aria-label={wf.word("RefundPurchaseInput.contactEmail.label", RefundPurchaseInput.contactEmail.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("RefundPurchaseInput.contactEmail.placeholder", recordObj)} />
                   );
-                }
-                return (
-                  <textarea aria-label={wf.word("RefundPurchaseInput.reason.label", RefundPurchaseInput.reason.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("RefundPurchaseInput.reason.placeholder", recordObj)} className="metaobjects-field-input" rows={3} {...form.register("reason")} />
-                );
-              })()}
-              {(() => { const h = wf.optionalWord("RefundPurchaseInput.reason.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
-              {form.formState.errors.reason !== undefined && (
-                <span className="metaobjects-field-error" role="alert">
-                  {String(form.formState.errors.reason?.message ?? "")}
-                </span>
-              )}
-            </div>
+                })()}
+                {(() => { const h = wf.optionalWord("RefundPurchaseInput.contactEmail.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                {form.formState.errors.contactEmail !== undefined && (
+                  <span className="metaobjects-field-error" role="alert">
+                    {String(form.formState.errors.contactEmail?.message ?? "")}
+                  </span>
+                )}
+              </div>
+            )}
+            {props.given?.["reason"] === undefined && (
+              <div className="metaobjects-field" key="reason" data-entry="reason" data-required={true ? "true" : undefined}>
+                <label className="metaobjects-field-label" htmlFor={RefundPurchaseInput.reason.name}>{wf.word("RefundPurchaseInput.reason.label", RefundPurchaseInput.reason.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                {(() => {
+                  const customRender = props.fields?.["reason"] ?? resolveDraw(draw, "textarea", "form");
+                  if (customRender !== undefined) {
+                    return (
+                      <Controller name="reason" control={form.control} render={({ field: f }) => (
+                        <>{customRender(f.value, { surface: "form", field: "reason", view: "textarea", name: f.name, label: wf.word("RefundPurchaseInput.reason.label", RefundPurchaseInput.reason.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                      )} />
+                    );
+                  }
+                  return (
+                    <textarea aria-label={wf.word("RefundPurchaseInput.reason.label", RefundPurchaseInput.reason.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("RefundPurchaseInput.reason.placeholder", recordObj)} className="metaobjects-field-input" rows={3} {...form.register("reason")} />
+                  );
+                })()}
+                {(() => { const h = wf.optionalWord("RefundPurchaseInput.reason.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                {form.formState.errors.reason !== undefined && (
+                  <span className="metaobjects-field-error" role="alert">
+                    {String(form.formState.errors.reason?.message ?? "")}
+                  </span>
+                )}
+              </div>
+            )}
           </>
         )}
       </fieldset>

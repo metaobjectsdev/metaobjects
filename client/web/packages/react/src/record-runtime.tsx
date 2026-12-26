@@ -196,6 +196,7 @@ export type RelatedListFetchSpec =
       readonly limit?: number | undefined;
       readonly offset?: number | undefined;
       readonly filter?: Readonly<Record<string, unknown>> | undefined;
+      readonly maxLimit?: number | undefined;
     }
   | {
       readonly kind: "manyToMany";
@@ -204,6 +205,7 @@ export type RelatedListFetchSpec =
       readonly parentId: KeyPrimitive | undefined;
       readonly limit?: number | undefined;
       readonly offset?: number | undefined;
+      readonly maxLimit?: number | undefined;
     };
 
 /** Options for {@link useRelatedListData}. */
@@ -224,10 +226,18 @@ export interface UseRelatedListDataResult<Row> {
   readonly refetch: () => void;
 }
 
+/** The rows one page shows. A many-to-many page leaves room under the cap for its probe row. */
+function relatedPageSize(spec: RelatedListFetchSpec): number {
+  const requested = spec.limit ?? DEFAULT_RELATED_LIST_LIMIT;
+  if (spec.maxLimit === undefined) return requested;
+  const cap = spec.kind === "manyToMany" ? Math.max(1, spec.maxLimit - 1) : spec.maxLimit;
+  return Math.min(requested, cap);
+}
+
 function buildRelatedListUrl(spec: RelatedListFetchSpec): string | undefined {
   if (spec.parentId === undefined) return undefined;
   if (spec.kind === "oneToMany") {
-    const limit = spec.limit ?? DEFAULT_RELATED_LIST_LIMIT;
+    const limit = relatedPageSize(spec);
     const qs = buildFilterQs({
       ...(spec.filter ?? {}),
       [spec.fkField]: spec.parentId,
@@ -239,7 +249,7 @@ function buildRelatedListUrl(spec: RelatedListFetchSpec): string | undefined {
   }
   // The many-to-many route counts nothing, so one row past the page says whether more exist.
   const qs = buildFilterQs({
-    limit: (spec.limit ?? DEFAULT_RELATED_LIST_LIMIT) + 1,
+    limit: relatedPageSize(spec) + 1,
     ...(spec.offset !== undefined ? { offset: spec.offset } : {}),
   });
   return `${spec.sourcePath}/${encodeRecordKey(spec.parentId)}/${spec.relationName}?${qs}`;
@@ -280,7 +290,7 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
     if (!enabled || fetcher === undefined || url === undefined) return;
     let cancelled = false;
     setResult({ state: { status: "reading" }, total: undefined, hasMore: false });
-    const pageSize = spec.limit ?? DEFAULT_RELATED_LIST_LIMIT;
+    const pageSize = relatedPageSize(spec);
     fetcher<unknown>(url).then(
       (payload) => {
         if (cancelled) return;
@@ -625,7 +635,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
     screens: effectiveScreens,
   });
 
-  const displayLimit = props.fetchSpec.limit ?? DEFAULT_RELATED_LIST_LIMIT;
+  const displayLimit = relatedPageSize(props.fetchSpec);
   const visibleRows = useMemo(
     () => (rows.length > displayLimit ? rows.slice(0, displayLimit) : rows),
     [rows, displayLimit],

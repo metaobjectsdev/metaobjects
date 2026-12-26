@@ -1,0 +1,21 @@
+name: sort-text-case-undeclared-refused
+description: >
+  An entity whose grids declare no @textSortCase refuses both :insensitive and :sensitive on
+  ?sort= with 400 invalid_sort.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/parts?sort=name:asc:insensitive"
+    expect:
+      status: 400
+      body:
+        error: "invalid_sort"
+        field: "name"
+  - id: r2
+    method: GET
+    path: "/api/parts?sort=name:asc:sensitive"
+    expect:
+      status: 400
+      body:
+        error: "invalid_sort"
+        field: "name"

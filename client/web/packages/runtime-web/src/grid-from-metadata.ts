@@ -26,6 +26,9 @@ import {
   LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_FIELD,
   LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER,
   LAYOUT_DATA_GRID_ATTR_FILTERABLE,
+  LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE,
+  TEXT_SORT_CASE_INSENSITIVE,
+  TEXT_SORT_CASE_SENSITIVE,
   FIELD_ATTR_SECRET,
   FIELD_ATTR_SORTABLE_DEFAULT_ORDER,
   DOC_ATTR_TITLE,
@@ -153,6 +156,10 @@ export function buildGrid(meta: MetaRead, gridName?: string, maxLimit: number = 
   const sortOrder = layout?.attr(LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER);
 
   const rawPageSize = typeof pageSizeAttr === "number" ? pageSizeAttr : DEFAULT_PAGE_SIZE;
+  const textSortCaseAttr = layout?.attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
+  const textSortCase = textSortCaseAttr === TEXT_SORT_CASE_INSENSITIVE || textSortCaseAttr === TEXT_SORT_CASE_SENSITIVE
+    ? textSortCaseAttr
+    : undefined;
   const config: GridConfig = {
     name: layout?.name ?? gridName ?? DEFAULT_GRID_NAME,
     pageSize: Math.min(rawPageSize, maxLimit),
@@ -160,6 +167,7 @@ export function buildGrid(meta: MetaRead, gridName?: string, maxLimit: number = 
     ...(typeof sortField === "string"
       ? { defaultSort: { field: sortField, order: gridDefaultSortOrder(sortOrder, fieldsByName.get(sortField)) } }
       : {}),
+    ...(textSortCase !== undefined ? { textSortCase } : {}),
   };
 
   return { config, columns };

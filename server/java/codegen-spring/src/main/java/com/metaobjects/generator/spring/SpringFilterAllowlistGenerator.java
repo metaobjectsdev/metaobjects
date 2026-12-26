@@ -118,6 +118,10 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
      * allowlist becomes an effective "field is unknown" gate).
      */
     static Map<String, Set<String>> computeFilterableOps(MetaObject entity) {
+        return computeFilterableOps(entity, null);
+    }
+
+    static Map<String, Set<String>> computeFilterableOps(MetaObject entity, MetaDataLoader loader) {
         // #484: a served report's credential column is hidden from the response, so it must not be
         // filterable either: a filter on it would be an oracle for the secret.
         if (com.metaobjects.generator.util.GeneratorUtil.isReport(entity)) {
@@ -127,10 +131,13 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
                 for (MetaField f : entity.getMetaFields()) {
                     if (!credentials.contains(f.getName())) open.add(f);
                 }
-                return computeFilterableOps(open);
+                return computeFilterableOps(open, List.of(), Set.of());
             }
         }
-        return computeFilterableOps(entity.getMetaFields());
+        return computeFilterableOps(
+            entity.getMetaFields(),
+            SpringGeneratorSupport.credentialNames(entity),
+            RestSurfaceGate.requestKeyFieldNames(entity, loader));
     }
 
     /**
@@ -139,7 +146,7 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
      * polymorphic + per-subtype lists can filter on subtype columns, matching the Python/TS lanes).
      */
     static Map<String, Set<String>> computeFilterableOps(Iterable<MetaField> fields) {
-        return computeFilterableOps(fields, SpringGeneratorSupport.credentialNames(toList(fields)));
+        return computeFilterableOps(fields, SpringGeneratorSupport.credentialNames(toList(fields)), Set.of());
     }
 
     /**
@@ -149,15 +156,25 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
      * declaration comes first.
      */
     static Map<String, Set<String>> computeFilterableOps(Iterable<MetaField> fields, java.util.Collection<String> credentials) {
+        return computeFilterableOps(fields, credentials, Set.of());
+    }
+
+    static Map<String, Set<String>> computeFilterableOps(
+            Iterable<MetaField> fields,
+            java.util.Collection<String> credentials,
+            Set<String> requestKeys) {
         Map<String, Set<String>> out = new LinkedHashMap<>();
         for (MetaField field : fields) {
-            if (field instanceof ObjectField) continue;
-            if (!isFilterable(field)) continue;
-            // A credential (view.password) is never filterable, whatever @filterable says: a filter on
-            // it is an oracle for the secret. Left off the allowlist, a request for it is refused as
-            // any unknown field is.
+            if (field instanceof ObjectField || field instanceof com.metaobjects.field.MapField) continue;
+            // A credential (view.password / @secret) is never filterable, whatever @filterable says:
+            // a filter on it is an oracle for the secret. Left off the allowlist, a request for it
+            // is refused as any unknown field is.
             if (credentials.contains(field.getName())) continue;
+            boolean declared = isFilterable(field);
+            boolean requestKey = !declared && !field.isArrayType() && requestKeys.contains(field.getName());
+            if (!declared && !requestKey) continue;
             Set<String> ops = opsForField(field);
+            if (requestKey) ops = RestSurfaceGate.requestKeyOps(ops);
             if (ops.isEmpty()) continue;
             out.putIfAbsent(field.getName(), ops); // dedup base/subtype column names
         }
@@ -168,6 +185,16 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
         java.util.List<MetaField> out = new java.util.ArrayList<>();
         fields.forEach(out::add);
         return out;
+    }
+
+    /** The filterable fields of one route of a TPH hierarchy: the shared union, with that route's request keys. */
+    private static Map<String, Set<String>> computeRouteFilterableOps(
+            MetaObject base, MetaObject route, MetaDataLoader loader) {
+        java.util.List<MetaField> union = new java.util.ArrayList<>();
+        base.getMetaFields().forEach(union::add);
+        union.addAll(TphPlan.collectSubtypeFields(base, loader));
+        return computeFilterableOps(union, SpringGeneratorSupport.hierarchyCredentialNames(base),
+            RestSurfaceGate.requestKeyFieldNames(route, loader));
     }
 
     /** True iff {@code field} carries {@code @filterable: true} as a metadata attribute. */
@@ -217,21 +244,16 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
         // columns are admitted like any other: since ADR-0019 Amendment 1 an operand parses
         // exactly (FilterParser, DECIMAL_FIELDS), so the old reason to exclude them is gone.
         //
-        // The per-subtype routes share this one allowlist, so /<base>/<seg> also accepts the
-        // discriminator (AND'd with the route's own: a no-op or an empty list) and another
+        // The per-subtype routes admit the same @filterable fields, so /<base>/<seg> also accepts
+        // the discriminator (AND'd with the route's own: a no-op or an empty list) and another
         // subtype's columns (an empty list). FR-017 gives each subtype its own allowlist that
         // rejects both; only TypeScript emits that. Answers stay truthful either way, so it is
         // left to an adopter who wants the 400 to own this generator: subclass it and name the
-        // subclass in the Maven plugin's <generator><classname>.
-        Map<String, Set<String>> opsByField;
-        if (TphPlan.isTphBase(entity, loader)) {
-            java.util.List<MetaField> union = new java.util.ArrayList<>();
-            entity.getMetaFields().forEach(union::add);
-            union.addAll(TphPlan.collectSubtypeFields(entity, loader));
-            opsByField = computeFilterableOps(union, SpringGeneratorSupport.hierarchyCredentialNames(entity));
-        } else {
-            opsByField = computeFilterableOps(entity);
-        }
+        // subclass in the Maven plugin's <generator><classname>. The unmarked request keys are
+        // each route's own, so a subtype route that differs from the base gets its own rules.
+        Map<String, Set<String>> opsByField = TphPlan.isTphBase(entity, loader)
+            ? computeRouteFilterableOps(entity, entity, loader)
+            : computeFilterableOps(entity, loader);
 
         // The decimal-typed fields among the filterable ones, by the type the DTO declares.
         java.util.List<String> decimalFields = new java.util.ArrayList<>();
@@ -299,7 +321,18 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
             w.line("/** Filterable fields typed duration under wire.durations: iso: their operands parse as a span. */");
             w.line("public static final Set<String> DURATION_FIELDS = Set.of(" + quotedList(durationFields) + ");");
             w.blank();
-            writeListQueryRules(w, entity, opsByField, allFields, credentials, loader.getRoot().getWireFormat().durationsIso());
+            boolean durationsIso = loader.getRoot().getWireFormat().durationsIso();
+            writeListQueryRules(w, "RULES", entity, opsByField, allFields, credentials, durationsIso);
+            TphPlan.Plan plan = tphBase ? TphPlan.planFor(entity, loader) : null;
+            if (plan != null) {
+                for (TphPlan.Subtype st : plan.subtypes()) {
+                    String suffix = RestSurfaceGate.routeRulesSuffix(entity, st.entity(), st.value(), loader);
+                    if (suffix.isEmpty()) continue;
+                    w.blank();
+                    writeListQueryRules(w, "RULES" + suffix, entity,
+                        computeRouteFilterableOps(entity, st.entity(), loader), allFields, credentials, durationsIso);
+                }
+            }
             // No instances — pure constants holder.
             w.blank();
             w.line("private " + className + "() {}");
@@ -315,11 +348,12 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
     }
 
     /** {@code RULES}: what {@code ListQueryParser} reads a list route's query string against. */
-    protected void writeListQueryRules(SpringJavaWriter w, MetaObject entity, Map<String, Set<String>> opsByField,
+    protected void writeListQueryRules(SpringJavaWriter w, String constant, MetaObject entity,
+                                       Map<String, Set<String>> opsByField,
                                        java.util.List<MetaField> allFields, java.util.Collection<String> credentials,
                                        boolean durationsIso) {
         w.line("/** What a list query may ask, in field declaration order (read by ListQueryParser). */");
-        w.line("public static final ListQueryRules RULES = ListQueryRules.builder()");
+        w.line("public static final ListQueryRules " + constant + " = ListQueryRules.builder()");
         w.deeper(1, () -> {
             opsByField.forEach((name, ops) ->
                 w.line(".filter(\"" + name + "\", " + fieldRule(named(allFields, name), ops, durationsIso) + ")"));
@@ -330,6 +364,15 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
                 w.line("desc".equals(order)
                     ? ".sort(\"" + f.getName() + "\", \"desc\")"
                     : ".sort(\"" + f.getName() + "\")");
+            }
+            java.util.List<String> entityTextCases = RestSurfaceGate.declaredEntityTextSortCases(entity);
+            if (!entityTextCases.isEmpty()) {
+                java.util.Set<String> seenText = new java.util.LinkedHashSet<>();
+                for (MetaField f : allFields) {
+                    if (credentials.contains(f.getName()) || !seenText.add(f.getName())) continue;
+                    if (!RestSurfaceGate.isTextSortField(f)) continue;
+                    w.line(".textSortCases(\"" + f.getName() + "\", " + quotedList(entityTextCases) + ")");
+                }
             }
             java.util.Set<String> names = new java.util.LinkedHashSet<>();
             for (MetaField f : allFields) {

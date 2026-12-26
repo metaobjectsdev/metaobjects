@@ -36,7 +36,12 @@ public class ListQueryConformanceTests
                 Format = spec.Format, Instant = spec.Instant, Integer = spec.Integer, EnumValues = spec.EnumValues,
             };
         var sort = new Dictionary<string, SortFieldRule>(StringComparer.Ordinal);
-        foreach (var (field, order) in FilterAllowlistGenerator.SortRules(entity, result.Root)) sort[field] = new SortFieldRule(order);
+        var textCasesByField = FilterAllowlistGenerator.SortTextCasesByField(entity);
+        foreach (var (field, order) in FilterAllowlistGenerator.SortRules(entity, result.Root))
+            sort[field] = new SortFieldRule(order)
+            {
+                TextSortCases = textCasesByField.TryGetValue(field, out var cases) ? cases : null,
+            };
         return new Allowlist(rules, sort, entity.Fields().Select(f => f.Name).ToHashSet(StringComparer.Ordinal));
     });
 
@@ -71,15 +76,22 @@ public class ListQueryConformanceTests
         var sorts = q.EffectiveSorts;
         if (sorts.Count > 0)
         {
-            o["sort"] = Reparse(new { field = sorts[0].Field, order = sorts[0].Order });
+            o["sort"] = SortToJson(sorts[0]);
             if (sorts.Count > 1)
-                o["thenBy"] = Reparse(sorts.Skip(1).Select(s => new { field = s.Field, order = s.Order }).ToList());
+                o["thenBy"] = new JsonArray(sorts.Skip(1).Select(SortToJson).ToArray<JsonNode?>());
         }
         if (q.Limit is not null) o["limit"] = q.Limit;
         if (q.Offset is not null) o["offset"] = q.Offset;
         if (q.WithMore) o["withMore"] = true;
         if (q.WithNext) o["withNext"] = true;
         if (q.After is not null) o["after"] = q.After;
+        return o;
+    }
+
+    private static JsonObject SortToJson(ListSort s)
+    {
+        var o = new JsonObject { ["field"] = s.Field, ["order"] = s.Order };
+        if (s.TextCase is not null) o["textCase"] = s.TextCase;
         return o;
     }
 
