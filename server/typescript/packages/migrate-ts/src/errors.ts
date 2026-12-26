@@ -1,8 +1,14 @@
-import type { AllowOptions, Change, ChangeKind } from "./types.js";
+import type { AllowOptions, Change, ChangeKind, DeclaredRename, RenameChoices } from "./types.js";
 import { dropsAutoSequenceDefault } from "./pg-identity-default.js";
 import {
+  columnRenameChoices,
+  columnRenameDecl,
+  describeRenameChoices,
+  renameShapeNote,
   suggestColumnRenames,
   suggestTableRenames,
+  tableRenameChoices,
+  tableRenameDecls,
   type ColumnRenameSuggestion,
   type TableRenameSuggestion,
 } from "./diff/rename-suggestions.js";
@@ -168,31 +174,46 @@ function tableRenameFor(
   return renames.find((r) => r.from === c.table && r.schema === c.schema);
 }
 
-function renameHint(c: Extract<Change, { kind: "drop-column" }>, r: ColumnRenameSuggestion): string {
+/** `r` as it is written in the `renames` option. */
+function declLiteral(r: DeclaredRename): string {
   const schema = r.schema !== undefined ? `, schema: "${r.schema}"` : "";
-  const declared = `{ kind: "column", table: "${r.table}"${schema}, from: "${r.from}", to: "${r.to}" }`;
-  const shape = r.shapeChange !== undefined
-    ? ` (its ${r.shapeChange} also changes: declare the rename with the old shape first, then change the shape in a second migration)`
-    : "";
+  const table = r.kind === "column" ? `, table: "${r.table}"` : "";
+  return `{ kind: "${r.kind}"${table}${schema}, from: "${r.from}", to: "${r.to}" }`;
+}
+
+function renameHint(c: Extract<Change, { kind: "drop-column" }>, r: ColumnRenameSuggestion): string {
+  const note = renameShapeNote(r.table, [r]);
   return `drop-column on ${changeLocator(c)}: if it was renamed to ${r.table}.${r.to}, keep its data by `
-    + `declaring renames: [${declared}]${shape}; pass allow.dropColumn only to DELETE the column and its data`;
+    + `declaring renames: [${declLiteral(columnRenameDecl(r))}]${note !== undefined ? ` (${note})` : ""}; `
+    + `pass allow.dropColumn only to DELETE the column and its data`;
 }
 
 function tableRenameHint(c: Extract<Change, { kind: "drop-table" }>, r: TableRenameSuggestion): string {
-  const schema = r.schema !== undefined ? `, schema: "${r.schema}"` : "";
-  const declaredEntries = [
-    `{ kind: "table"${schema}, from: "${r.from}", to: "${r.to}" }`,
-    ...r.columnRenames
-      .filter((cr) => cr.shapeChange === undefined)
-      .map((cr) => `{ kind: "column", table: "${cr.table}"${schema}, from: "${cr.from}", to: "${cr.to}" }`),
-  ];
-  const reshaped = r.columnRenames.filter((cr) => cr.shapeChange !== undefined);
-  const shape = reshaped.length > 0
-    ? ` (${reshaped.map((cr) => `${cr.table}.${cr.from} → ${cr.to} also changes its ${cr.shapeChange}`).join("; ")}: `
-      + `declare the rename with the old shape first, then change the shape in a second migration)`
+  const note = renameShapeNote(r.to, r.columnRenames);
+  const choices = r.unpairedColumns !== undefined
+    ? ` ${describeRenameChoices("column", r.unpairedColumns, `Declare ${declLiteral({
+      kind: "column", table: r.to, ...(r.schema !== undefined ? { schema: r.schema } : {}), from: "<old>", to: "<new>",
+    })} for each renamed column`)}`
     : "";
   return `drop-table on ${changeLocator(c)}: if it was renamed to ${r.to}, keep its data by `
-    + `declaring renames: [${declaredEntries.join(", ")}]${shape}; pass allow.dropTable only to DELETE the table and its data`;
+    + `declaring renames: [${tableRenameDecls(r).map(declLiteral).join(", ")}]${note !== undefined ? ` (${note})` : ""};`
+    + `${choices} pass allow.dropTable only to DELETE the table and its data`;
+}
+
+/** The hint for a drop that may be a rename, where the author has to choose the pair. */
+function choiceHint(
+  c: Extract<Change, { kind: "drop-column" | "drop-table" }>,
+  choices: RenameChoices,
+): string {
+  const noun = c.kind === "drop-column" ? "column" : "table";
+  const decl = declLiteral({
+    ...(c.kind === "drop-column" ? { kind: "column" as const, table: c.table } : { kind: "table" as const }),
+    ...(c.schema !== undefined ? { schema: c.schema } : {}),
+    from: "<old>",
+    to: "<new>",
+  });
+  return `${c.kind} on ${changeLocator(c)}: ${describeRenameChoices(noun, choices, `Declare renames: [${decl}]`)} `
+    + `Pass allow.${allowOptionFor(c)} only to DELETE the ${noun} and its data`;
 }
 
 export class BlockedChangesError extends Error {
@@ -214,9 +235,13 @@ export class BlockedChangesError extends Error {
       if (c.kind === "drop-column") {
         const rename = renameFor(columnRenames, c);
         if (rename !== undefined) return renameHint(c, rename);
+        const choices = columnRenameChoices(changes, c.table, c.schema);
+        if (choices?.dropped.includes(c.column)) return choiceHint(c, choices);
       } else if (c.kind === "drop-table") {
         const rename = tableRenameFor(tableRenames, c);
         if (rename !== undefined) return tableRenameHint(c, rename);
+        const choices = tableRenameChoices(changes, c.schema);
+        if (choices?.dropped.includes(c.table)) return choiceHint(c, choices);
       }
       const option = allowOptionFor(c);
       const flag = option === undefined ? "(no flag enables this)" : `allow.${option}`;

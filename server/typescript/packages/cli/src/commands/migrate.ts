@@ -45,6 +45,8 @@ import {
   readSnapshot,
   writeSnapshot,
   qualifiedDbName,
+  formatRenameFlags,
+  renameShapeNote,
   renderD1,
   writeMigrationD1,
   writeMigrationFlyway,
@@ -83,7 +85,10 @@ import {
   type WranglerRunner,
 } from "../lib/wrangler.js";
 import { buildProjectionViews, type MetaobjectsGenConfig } from "@metaobjectsdev/codegen-ts";
-import { tokensToAllowOptions, ambiguousHintLines, blockedEntriesFor, blockedHintLines, viewRecreateNote } from "../lib/allow.js";
+import {
+  tokensToAllowOptions, ambiguousHintLines, blockedEntriesFor, blockedHintLines, viewRecreateNote,
+  columnChoicesText, tableChoicesText, tableRenameNote,
+} from "../lib/allow.js";
 import { reportLoadError } from "../lib/load-error.js";
 import { decimalPrecisionWarnings } from "../lib/decimal-precision-advisory.js";
 import { schemaAdvisoryLines } from "../lib/schema-advisories.js";
@@ -446,6 +451,12 @@ const FK_TARGET_NOT_UNIQUE_HINT =
 const DECLARED_RENAME_HINT =
   "fix or remove the --rename-table / --rename-column flag; both take database table and column names (for --rename-column, use the table's new database name when the table is renamed in the same run)";
 
+function declaredRenameHint(suggestedFlag: string | undefined): string {
+  return suggestedFlag !== undefined
+    ? `Replace the failing rename flag with ${suggestedFlag} and keep your other rename flags`
+    : DECLARED_RENAME_HINT;
+}
+
 /** Print the diff's advice that is not drift (`schemaAdvisoryLines`), one warning each. */
 function warnAdvisories(advisories: DiffResult["advisories"] | undefined): string[] {
   const lines = schemaAdvisoryLines(advisories);
@@ -609,42 +620,54 @@ function logAmbiguous(entries: readonly AmbiguousEntry[]): void {
 
 function ambiguousToEntries(amb: AmbiguousChange[]): AmbiguousEntry[] {
   return amb.map((a) => {
-    const schemaPrefix = a.schema !== undefined && a.schema !== "public" ? `${a.schema}.` : "";
+    const schema = a.schema !== undefined ? { schema: a.schema } : {};
     if (a.kind === "possible-column-rename") {
       const qualifiedTable = qualifiedDbName({ name: a.table, schema: a.schema });
       const modelSuffix = a.modelName !== undefined ? ` (field ${a.modelName})` : "";
+      const entry = { kind: a.kind, hint: `${a.from.sqlType.kind} → ${a.to.sqlType.kind}`, dropAllowFlag: "drop-column" };
+      if (a.choices !== undefined) {
+        return {
+          ...entry,
+          description: `${qualifiedTable}.${a.from.name} (new name not certain)`,
+          renameChoices: columnChoicesText(a.table, a.schema, a.choices),
+        };
+      }
+      const note = renameShapeNote(a.table, [
+        { from: a.from.name, to: a.to.name, ...(a.shapeChange !== undefined ? { shapeChange: a.shapeChange } : {}) },
+      ]);
       return {
-        kind: a.kind,
+        ...entry,
         description: `${qualifiedTable}.${a.from.name} → ${qualifiedTable}.${a.to.name}${modelSuffix}`,
-        hint: `${a.from.sqlType.kind} → ${a.to.sqlType.kind}`,
-        renameFlag: `--rename-column ${schemaPrefix}${a.table}.${a.from.name}=${a.to.name}`,
-        dropAllowFlag: "drop-column",
+        renameFlag: formatRenameFlags([{ kind: "column", table: a.table, ...schema, from: a.from.name, to: a.to.name }]),
+        ...(note !== undefined ? { renameNote: `(${note})` } : {}),
       };
     }
     const qualifiedFrom = qualifiedDbName({ name: a.from.name, schema: a.schema });
+    const entry = { kind: a.kind, hint: `column-set overlap ${a.columnOverlap.toFixed(2)}`, dropAllowFlag: "drop-table" };
+    if (a.choices !== undefined) {
+      return {
+        ...entry,
+        description: `${qualifiedFrom} (new name not certain)`,
+        renameChoices: tableChoicesText(a.schema, a.choices),
+      };
+    }
     const qualifiedTo = qualifiedDbName({ name: a.to.name, schema: a.schema });
     const modelSuffix = a.modelName !== undefined ? ` (object ${a.modelName})` : "";
     const colRenames = a.columnRenames ?? [];
-    const sameShapeCols = colRenames.filter((cr) => cr.shapeChange === undefined);
-    const reshapedCols = colRenames.filter((cr) => cr.shapeChange !== undefined);
     const colSuffix = colRenames.length > 0
       ? `; columns: ${colRenames.map((cr) => `${cr.from} → ${cr.to}${cr.modelName !== undefined ? ` (field ${cr.modelName})` : ""}`).join(", ")}`
       : "";
-    const renameFlag = [
-      `--rename-table ${schemaPrefix}${a.from.name}=${a.to.name}`,
-      ...sameShapeCols.map((cr) => `--rename-column ${schemaPrefix}${a.to.name}.${cr.from}=${cr.to}`),
-    ].join(" ");
-    const shapeChange = reshapedCols.length > 0
-      ? reshapedCols.map((cr) => `${a.to.name}.${cr.from} → ${cr.to} also changes its ${cr.shapeChange}`).join("; ")
-      : undefined;
+    const note = tableRenameNote(a.to.name, a.schema, colRenames, a.unpairedColumns);
     return {
-      kind: a.kind,
+      ...entry,
       description: `${qualifiedFrom} → ${qualifiedTo}${modelSuffix}${colSuffix}`,
-      hint: `column-set overlap ${a.columnOverlap.toFixed(2)}`,
-      renameFlag,
-      dropAllowFlag: "drop-table",
-      ...(colRenames.length > 0 ? { allowOnAmbiguousRename: false } : {}),
-      ...(shapeChange !== undefined ? { shapeChange } : {}),
+      renameFlag: formatRenameFlags([
+        { kind: "table", ...schema, from: a.from.name, to: a.to.name },
+        ...colRenames.filter((cr) => cr.shapeChange === undefined).map((cr) =>
+          ({ kind: "column" as const, table: a.to.name, ...schema, from: cr.from, to: cr.to })),
+      ]),
+      ...(colRenames.length > 0 || a.unpairedColumns !== undefined ? { allowOnAmbiguousRename: false } : {}),
+      ...(note !== undefined ? { renameNote: note } : {}),
     };
   });
 }
@@ -1054,7 +1077,7 @@ export async function migrateCommand(
       }
       if (isDeclaredRenameError(err)) {
         await kysely.close();
-        const hint = err.suggestedFlag !== undefined ? `Re-run with: ${err.suggestedFlag}` : DECLARED_RENAME_HINT;
+        const hint = declaredRenameHint(err.suggestedFlag);
         return refuseEngineError(err, hint, fmt);
       }
       // diff() throws when onAmbiguous returns "abort" — surface as exit 1
@@ -1164,7 +1187,7 @@ export async function migrateCommand(
         });
       } catch (err) {
         if (isBlockedChangesError(err)) {
-          blocked = blockedEntriesFor(err.blocked, diffResult.changes);
+          blocked = blockedEntriesFor(err.blocked, diffResult.changes, built);
           exitCode = 1;
         } else {
           throw err;
@@ -2091,15 +2114,12 @@ export async function runOfflineGenerate(
 
   const offlineDialect = config.dialect;
   const offlineViews = buildProjectionViews(metadata, { dialect: offlineDialect });
-  const scopeRc = refuseScopeMismatch(
-    collection,
-    () => buildExpectedSchemaWithProvenance(metadata, {
-      ...schema,
-      dialect: offlineDialect,
-      views: offlineViews,
-    }).provenance,
-    fmt,
-  );
+  const buildOffline = () => buildExpectedSchemaWithProvenance(metadata, {
+    ...schema,
+    dialect: offlineDialect,
+    views: offlineViews,
+  });
+  const scopeRc = refuseScopeMismatch(collection, () => buildOffline().provenance, fmt);
   if (scopeRc !== undefined) return scopeRc;
 
   const outDir = resolvePath(metaRoot, config.outDir);
@@ -2157,7 +2177,7 @@ export async function runOfflineGenerate(
     // #258 — a primary-key move has no expressible migration; refuse loudly.
     if (isPrimaryKeyChangeError(err)) return refuseEngineError(err, PK_CHANGE_HINT, fmt);
     if (isDeclaredRenameError(err)) {
-      const hint = err.suggestedFlag !== undefined ? `Re-run with: ${err.suggestedFlag}` : DECLARED_RENAME_HINT;
+      const hint = declaredRenameHint(err.suggestedFlag);
       return refuseEngineError(err, hint, fmt);
     }
     if (describeError(err).includes("aborted by onAmbiguous")) {
@@ -2203,7 +2223,7 @@ export async function runOfflineGenerate(
     ...extra,
   });
   if (diffResult.blocked.length > 0) {
-    const blocked = blockedEntriesFor(diffResult.blocked, diffResult.changes);
+    const blocked = blockedEntriesFor(diffResult.blocked, diffResult.changes, buildOffline());
     logBlocked(blocked);
     if (fmt !== "text") emitStructured(migrateResultToData(offlineResult({ blocked })), fmt);
     return 1;
@@ -2476,7 +2496,7 @@ async function runD1Migrate(
     // #258 — a primary-key move has no expressible migration; refuse loudly.
     if (isPrimaryKeyChangeError(err)) return refuseEngineError(err, PK_CHANGE_HINT, fmt);
     if (isDeclaredRenameError(err)) {
-      const hint = err.suggestedFlag !== undefined ? `Re-run with: ${err.suggestedFlag}` : DECLARED_RENAME_HINT;
+      const hint = declaredRenameHint(err.suggestedFlag);
       return refuseEngineError(err, hint, fmt);
     }
     if (describeError(err).includes("aborted by onAmbiguous")) {
@@ -2525,7 +2545,7 @@ async function runD1Migrate(
     emitResult = renderD1(diffResult.changes, expected, actual.meta, actual);
   } catch (err) {
     if (isBlockedChangesError(err)) {
-      logBlocked(blockedEntriesFor(err.blocked, diffResult.changes));
+      logBlocked(blockedEntriesFor(err.blocked, diffResult.changes, built));
       return 1;
     }
     throw err;

@@ -8,7 +8,10 @@ import { DEFAULT_DB_SCHEMA_POSTGRES } from "@metaobjectsdev/metadata";
 import { DeclaredRenameError } from "../errors.js";
 import { qualifiedDbName } from "../qualified-name.js";
 import { schemaSpread } from "../schema-spread.js";
-import { pairTableColumnRenames, shapeDifference } from "./rename-suggestions.js";
+import {
+  columnRenameChoices, pairTableColumnRenames, sameSchema, shapeDifference,
+  suggestColumnRenames, suggestTableRenames, tableRenameChoices,
+} from "./rename-suggestions.js";
 import {
   diagnoseColumnRenameFailure,
   diagnoseTableRenameFailure,
@@ -32,8 +35,8 @@ const TABLE_RENAME_OVERLAP_THRESHOLD = 0.8;
 export async function detectTableRenames(
   changes: Change[],
   onAmbiguous: AmbiguousCallback | undefined,
-  declared: readonly DeclaredRename[] = [],
-  ctx?: RenameDiagnosticsContext,
+  declared: readonly DeclaredRename[] | undefined,
+  ctx: RenameDiagnosticsContext,
 ): Promise<void> {
   const indicesToRemove = new Set<number>();
   const renamesToInsert: { afterIdx: number; change: Change }[] = [];
@@ -62,7 +65,7 @@ export async function detectTableRenames(
 
   // Declared renames first: the author has said these ARE renames, so the pair is resolved
   // without the overlap test and without asking, and the heuristic never sees either half.
-  for (const d of declared) {
+  for (const d of declared ?? []) {
     if (d.kind !== "table") continue;
     // A half an earlier declaration already consumed is not pending: two declarations
     // sharing a name would otherwise both claim it, and one create would vanish.
@@ -95,6 +98,9 @@ export async function detectTableRenames(
     });
   }
 
+  const pending = changes.filter((_, i) => !indicesToRemove.has(i));
+  const certain = suggestTableRenames(pending);
+
   const aborted: string[] = [];
   for (const drop of drops) {
     if (indicesToRemove.has(drop.idx)) continue; // consumed by a declared rename
@@ -114,11 +120,11 @@ export async function detectTableRenames(
     if (!bestCreate || bestOverlap < TABLE_RENAME_OVERLAP_THRESHOLD) continue;
 
     const qualifiedTo = qualifiedDbName(bestCreate.table);
-    const modelName = ctx?.provenance?.get(qualifiedTo);
-    const columnRenames: AmbiguousTableColumnRename[] = pairTableColumnRenames(
-      drop.columns, bestCreate.table, drop.schema,
-    ).map((cr) => {
-      const colModel = ctx?.columnProvenance?.get(`${qualifiedTo}.${cr.to}`);
+    const modelName = ctx.provenance?.get(qualifiedTo);
+    const sure = certain.find((r) => r.from === drop.tableName && r.to === bestCreate.table.name
+      && sameSchema(r.schema, drop.schema));
+    const columnRenames: AmbiguousTableColumnRename[] = (sure?.columnRenames ?? []).map((cr) => {
+      const colModel = ctx.columnProvenance?.get(`${qualifiedTo}.${cr.to}`);
       return {
         from: cr.from,
         to: cr.to,
@@ -126,6 +132,12 @@ export async function detectTableRenames(
         ...(cr.shapeChange !== undefined ? { shapeChange: cr.shapeChange } : {}),
       };
     });
+    const unpairedColumns = sure === undefined ? undefined
+      : pairTableColumnRenames(drop.columns, bestCreate.table, drop.schema, ctx).unpairedColumns;
+    const choices = sure !== undefined ? undefined : tableRenameChoices(pending, drop.schema, ctx) ?? {
+      dropped: [drop.tableName],
+      added: [{ name: bestCreate.table.name, ...(modelName !== undefined ? { modelName } : {}) }],
+    };
 
     const q: AmbiguousChange = {
       kind: "possible-table-rename",
@@ -135,6 +147,8 @@ export async function detectTableRenames(
       columnOverlap: bestOverlap,
       ...(modelName !== undefined ? { modelName } : {}),
       ...(columnRenames.length > 0 ? { columnRenames } : {}),
+      ...(unpairedColumns !== undefined ? { unpairedColumns } : {}),
+      ...(choices !== undefined ? { choices } : {}),
     };
     const resolution: AmbiguousResolution = onAmbiguous ? await onAmbiguous(q) : "drop+add";
     if (resolution === "abort") {
@@ -173,14 +187,6 @@ export async function detectTableRenames(
   changes.push(...result);
 }
 
-/**
- * Compare two schema strings, treating undefined as equivalent to "public" (Postgres default).
- * Used by the table-rename heuristic to avoid pairing drops and creates across schemas.
- */
-function sameSchema(a: string | undefined, b: string | undefined): boolean {
-  return (a ?? DEFAULT_DB_SCHEMA_POSTGRES) === (b ?? DEFAULT_DB_SCHEMA_POSTGRES);
-}
-
 function columnSetOverlap(a: ColumnDescriptor[], b: ColumnDescriptor[]): number {
   const aSet = new Set(a.map(colSig));
   const bSet = new Set(b.map(colSig));
@@ -207,8 +213,8 @@ function colSig(c: ColumnDescriptor): string {
 export async function detectColumnRenames(
   changes: Change[],
   onAmbiguous: AmbiguousCallback | undefined,
-  declared: readonly DeclaredRename[] = [],
-  ctx?: RenameDiagnosticsContext,
+  declared: readonly DeclaredRename[] | undefined,
+  ctx: RenameDiagnosticsContext,
 ): Promise<void> {
   // Group drop-columns and add-columns by (schema, table) — same table name in
   // different schemas must not cross-pair. Key: schema-or-public . table.
@@ -260,7 +266,7 @@ export async function detectColumnRenames(
   // Declared renames first, as for tables. The pair must differ ONLY by name: the emitter
   // runs column alterations (stage 2) before renames (stage 3) and keys them by the new
   // name, so a type/nullability/default change cannot ride along in the same migration.
-  for (const d of declared) {
+  for (const d of declared ?? []) {
     if (d.kind !== "column") continue;
     const k = keyOf(d.table, d.schema);
     const drop = dropsByTable.get(k)?.find((x) => x.column === d.from);
@@ -302,6 +308,9 @@ export async function detectColumnRenames(
     addsByTable.set(k, addsByTable.get(k)!.filter((x) => x !== add));
   }
 
+  const pending = changes.filter((_, i) => !indicesToRemove.has(i));
+  const certain = suggestColumnRenames(pending);
+
   const aborted: string[] = [];
   for (const [k, drops] of dropsByTable) {
     const adds = addsByTable.get(k) ?? [];
@@ -321,7 +330,16 @@ export async function detectColumnRenames(
       const winner = candidates[0]!;
 
       const qualifiedTable = qualifiedDbName({ name: drop.table, schema: drop.schema });
-      const modelName = ctx?.columnProvenance?.get(`${qualifiedTable}.${winner.column.name}`);
+      const modelName = ctx.columnProvenance?.get(`${qualifiedTable}.${winner.column.name}`);
+
+      const sure = certain.find((r) => r.from === drop.column && r.to === winner.column.name
+        && r.table === drop.table && sameSchema(r.schema, drop.schema));
+      const choices = sure !== undefined
+        ? undefined
+        : columnRenameChoices(pending, drop.table, drop.schema, ctx) ?? {
+          dropped: [drop.column],
+          added: [{ name: winner.column.name, ...(modelName !== undefined ? { modelName } : {}) }],
+        };
 
       const q: AmbiguousChange = {
         kind: "possible-column-rename",
@@ -330,6 +348,8 @@ export async function detectColumnRenames(
         from: { name: drop.column, sqlType: drop.sqlType },
         to: { name: winner.column.name, sqlType: winner.column.sqlType },
         ...(modelName !== undefined ? { modelName } : {}),
+        ...(sure?.shapeChange !== undefined ? { shapeChange: sure.shapeChange } : {}),
+        ...(choices !== undefined ? { choices } : {}),
       };
 
       const resolution: AmbiguousResolution = onAmbiguous

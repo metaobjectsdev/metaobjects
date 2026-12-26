@@ -46,17 +46,24 @@ describe("suggestColumnRenames", () => {
     expect(got).toEqual([{ table: "issues", schema: "app", from: "title", to: "summary" }]);
   });
 
-  test("names the shape change when the only candidate differs in shape", () => {
-    const got = suggestColumnRenames([drop("issues", "title", col("title")), add("issues", col("summary", { nullable: true }))]);
+  test("names the shape change when the only candidate differs in default", () => {
+    const got = suggestColumnRenames([
+      drop("issues", "title", col("title")),
+      add("issues", col("summary", { default: { kind: "literal", value: "none" } })),
+    ]);
     expect(got).toHaveLength(1);
-    expect(got[0]!.shapeChange).toContain("nullability");
+    expect(got[0]!.shapeChange).toBe("default");
+  });
+
+  test("does not pair columns that differ in nullability", () => {
+    expect(suggestColumnRenames([drop("issues", "title", col("title")), add("issues", col("summary", { nullable: true }))]))
+      .toEqual([]);
   });
 
   test("never pairs one add with two drops", () => {
-    const got = suggestColumnRenames([
+    expect(suggestColumnRenames([
       drop("issues", "title", col("title")), drop("issues", "body", col("body")), add("issues", col("summary")),
-    ]);
-    expect(got).toEqual([{ table: "issues", from: "title", to: "summary" }]);
+    ])).toEqual([]);
   });
 });
 
@@ -132,7 +139,7 @@ describe("suggestTableRenames", () => {
     }]);
   });
 
-  test("prefers the create-table with the highest exact column overlap and never pairs one create with two drops", () => {
+  test("pairs only the single best match in both directions", () => {
     const oldA = tbl("customers", [col("id"), col("email"), col("full_name")]);
     const oldB = tbl("orders", [col("id"), col("total")]);
     const newUnrelated = tbl("logs", [col("id"), col("payload")]);
@@ -143,26 +150,59 @@ describe("suggestTableRenames", () => {
       dropTable("customers", oldA),
       dropTable("orders", oldB),
     ]);
-    expect(got).toEqual([
-      {
-        from: "customers",
-        to: "clients",
-        columnRenames: [{ table: "clients", from: "email", to: "contact_email" }],
-      },
-      {
-        from: "orders",
-        to: "logs",
-        columnRenames: [{ table: "logs", from: "total", to: "payload" }],
-      },
-    ]);
+    expect(got).toEqual([{
+      from: "customers",
+      to: "clients",
+      columnRenames: [{ table: "clients", from: "email", to: "contact_email" }],
+    }]);
   });
 
-  test("marks shapeChange on a paired column whose nullability or type also changed", () => {
+  test("leaves a paired column whose nullability changed for the author to choose", () => {
     const oldT = tbl("customers", [col("id"), col("email", { nullable: true })]);
     const newT = tbl("clients", [col("id"), col("contact_email", { nullable: false })]);
     const got = suggestTableRenames([createTable(newT), dropTable("customers", oldT)]);
-    expect(got).toHaveLength(1);
-    expect(got[0]!.columnRenames[0]!.shapeChange).toContain("nullability");
+    expect(got).toEqual([{
+      from: "customers",
+      to: "clients",
+      columnRenames: [],
+      unpairedColumns: { dropped: ["email"], added: [{ name: "contact_email" }] },
+    }]);
+  });
+});
+
+describe("BlockedChangesError prints no guessed pair", () => {
+  const hints = (changes: Change[]): string =>
+    new BlockedChangesError(changes.filter((c) => c.status.state === "blocked"), changes).enableHints.join("\n");
+
+  test("two dropped and two added columns of mixed nullability (fax, website)", () => {
+    const oldT = tbl("customers", [col("id"), col("email"), col("fax", { nullable: true })]);
+    const newT = tbl("clients", [col("id"), col("website", { nullable: true }), col("contact_email")]);
+    const text = hints([createTable(newT), dropTable("customers", oldT)]);
+    expect(text).toContain(`{ kind: "table", from: "customers", to: "clients" }`);
+    expect(text).not.toContain(`from: "fax", to: "website"`);
+    expect(text).not.toContain(`from: "email", to: "contact_email"`);
+    expect(text).toContain("Dropped columns: email, fax. Added columns: website, contact_email.");
+    expect(text).toContain("you must choose");
+  });
+
+  test("swapped order of first_nm and last_nm", () => {
+    const text = hints([
+      drop("people", "first_nm", col("first_nm")), drop("people", "last_nm", col("last_nm")),
+      add("people", col("last_name")), add("people", col("first_name")),
+    ]);
+    expect(text).not.toMatch(/from: "(first|last)_nm"/);
+    expect(text).toContain("Dropped columns: first_nm, last_nm. Added columns: last_name, first_name.");
+  });
+
+  test("an unrelated audit_log listed before customers claims clients", () => {
+    const customers = tbl("customers", [col("id"), col("email")]);
+    const auditLog = tbl("audit_log", [col("id"), col("message")]);
+    const clients = tbl("clients", [col("id"), col("email")]);
+    const text = hints([createTable(clients), dropTable("audit_log", auditLog), dropTable("customers", customers)]);
+    const tied = hints([createTable(auditLog), createTable(clients), dropTable("customers", customers)]);
+    expect(tied).toContain(`{ kind: "table", from: "customers", to: "clients" }`);
+    expect(tied).not.toContain(`to: "audit_log"`);
+    expect(text).not.toContain(`from: "audit_log", to: "clients"`);
   });
 });
 

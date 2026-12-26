@@ -13,8 +13,12 @@ export { columnTypeSql } from "./column-type-sql.js";
 export { withoutFlywayHistory } from "./write-migration-flyway.js";
 export { snapshotPath, readSnapshot } from "./snapshot/store.js";
 export { allowOptionFor, isUnknownSchemaConventionsError } from "./errors.js";
-export { suggestColumnRenames, suggestTableRenames, type ColumnRenameSuggestion, type TableRenameSuggestion } from "./diff/rename-suggestions.js";
+export {
+  suggestColumnRenames, suggestTableRenames, columnRenameChoices, tableRenameChoices,
+  formatRenameFlags, columnRenameDecl, tableRenameDecls, renameShapeNote, describeRenameChoices, sameSchema,
+  type ColumnRenameSuggestion, type TableRenameSuggestion, type ModelNames,
+} from "./diff/rename-suggestions.js";
 export { describeSqlType } from "./sql-type.js";
 export { isViewRecreateOnly, viewsNamingRenamedColumns } from "./view-change-reason.js";
 export { findWranglerConfig, parseWranglerConfig, type D1Binding } from "./wrangler-config.js";
-export type { AllowOptions, Change, ViewChangeReason } from "./types.js";
+export type { AllowOptions, Change, RenameChoices, ViewChangeReason } from "./types.js";

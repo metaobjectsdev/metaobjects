@@ -2,8 +2,12 @@
 // both `meta migrate` and `meta verify --db`. Keeping a single copy avoids the
 // two commands drifting on which `--allow` tokens exist or how a change reads.
 
-import { allowOptionFor, describeSqlType, isViewRecreateOnly, suggestColumnRenames, suggestTableRenames, viewsNamingRenamedColumns } from "@metaobjectsdev/migrate-ts/offline";
-import type { AllowOptions, Change, ColumnRenameSuggestion, TableRenameSuggestion, ViewChangeReason } from "@metaobjectsdev/migrate-ts/offline";
+import {
+  allowOptionFor, columnRenameChoices, columnRenameDecl, describeRenameChoices, describeSqlType, formatRenameFlags,
+  isViewRecreateOnly, renameShapeNote, suggestColumnRenames, suggestTableRenames, tableRenameChoices,
+  tableRenameDecls, viewsNamingRenamedColumns,
+} from "@metaobjectsdev/migrate-ts/offline";
+import type { AllowOptions, Change, ModelNames, RenameChoices, ViewChangeReason } from "@metaobjectsdev/migrate-ts/offline";
 import type { AmbiguousEntry, BlockedEntry } from "./output.js";
 
 // Map CLI allow tokens → migrate-ts AllowOptions field names.
@@ -183,52 +187,83 @@ export function allowFlagFor(c: Change): string {
   return token ?? c.kind;
 }
 
-/** `--rename-column [schema.]table.old=new`, spelled with the pair's database names. */
-export function renameColumnFlag(r: ColumnRenameSuggestion): string {
-  return `--rename-column ${r.schema !== undefined ? `${r.schema}.` : ""}${r.table}.${r.from}=${r.to}`;
+const flagForm = (schema: string | undefined, table?: string): string => {
+  const names = { ...(schema !== undefined ? { schema } : {}), from: "<old>", to: "<new>" };
+  return formatRenameFlags([table === undefined ? { kind: "table", ...names } : { kind: "column", table, ...names }]);
+};
+
+/** The columns of one table that the author has to pair, with the flag form to fill in. */
+export function columnChoicesText(table: string, schema: string | undefined, choices: RenameChoices): string {
+  return describeRenameChoices("column", choices, `Re-run with ${flagForm(schema, table)}`);
 }
 
-/** `--rename-table [schema.]old=new`, spelled with the pair's database names. */
-export function renameTableFlag(r: TableRenameSuggestion): string {
-  return `--rename-table ${r.schema !== undefined ? `${r.schema}.` : ""}${r.from}=${r.to}`;
+/** The tables of one schema that the author has to pair, with the flag form to fill in. */
+export function tableChoicesText(schema: string | undefined, choices: RenameChoices): string {
+  return describeRenameChoices("table", choices, `Re-run with ${flagForm(schema)}`);
+}
+
+/** What goes next to a table rename command: its reshaped columns and the ones left to pair. */
+export function tableRenameNote(
+  table: string,
+  schema: string | undefined,
+  columnRenames: readonly { from: string; to: string; shapeChange?: string }[],
+  unpairedColumns: RenameChoices | undefined,
+): string | undefined {
+  const shape = renameShapeNote(table, columnRenames);
+  const notes = [
+    shape !== undefined ? `(${shape})` : undefined,
+    unpairedColumns !== undefined
+      ? describeRenameChoices("column", unpairedColumns, `Add ${flagForm(schema, table)} for each renamed column`)
+      : undefined,
+  ].filter((n) => n !== undefined);
+  return notes.length > 0 ? notes.join(" ") : undefined;
 }
 
 /**
  * One reportable entry per blocked change. `changes` is the whole diff the blocked ones came
- * from: a blocked drop-column that pairs with an add-column in the same table, or a blocked
- * drop-table that pairs with a create-table in the same schema, may be a rename — and
- * `--allow drop-column` / `--allow drop-table` would delete its data — so that entry carries
- * the declared-rename flag(s), which every renderer prints FIRST.
+ * from: a blocked drop-column next to an add-column in the same table, or a blocked
+ * drop-table next to a create-table in the same schema, may be a rename — and
+ * `--allow drop-column` / `--allow drop-table` would delete its data. That entry carries the
+ * declared-rename flag(s) when structure makes the pair certain, and the names to choose
+ * between when it does not. Every renderer prints either one FIRST.
  */
-export function blockedEntriesFor(blocked: readonly Change[], changes: readonly Change[]): BlockedEntry[] {
+export function blockedEntriesFor(
+  blocked: readonly Change[],
+  changes: readonly Change[],
+  names: ModelNames = {},
+): BlockedEntry[] {
   const columnRenames = suggestColumnRenames(changes);
-  const tableRenames = suggestTableRenames(changes);
+  const tableRenames = suggestTableRenames(changes, names);
   return blocked.map((c) => {
     const entry: BlockedEntry = { kind: c.kind, description: describeChange(c), allowFlag: allowFlagFor(c) };
     if (c.kind === "drop-column") {
       const r = columnRenames.find((x) => x.from === c.column && x.table === c.table && x.schema === c.schema);
-      if (r === undefined) return entry;
+      if (r === undefined) {
+        const choices = columnRenameChoices(changes, c.table, c.schema, names);
+        if (!choices?.dropped.includes(c.column)) return entry;
+        return { ...entry, renameChoices: columnChoicesText(c.table, c.schema, choices) };
+      }
+      const note = renameShapeNote(r.table, [r]);
       return {
         ...entry,
-        renameFlag: renameColumnFlag(r),
+        renameFlag: formatRenameFlags([columnRenameDecl(r)]),
         renameTo: `${r.table}.${r.to}`,
-        ...(r.shapeChange !== undefined ? { shapeChange: r.shapeChange } : {}),
+        ...(note !== undefined ? { renameNote: `(${note})` } : {}),
       };
     }
     if (c.kind === "drop-table") {
       const r = tableRenames.find((x) => x.from === c.table && x.schema === c.schema);
-      if (r === undefined) return entry;
-      const sameShape = r.columnRenames.filter((cr) => cr.shapeChange === undefined);
-      const reshaped = r.columnRenames.filter((cr) => cr.shapeChange !== undefined);
-      const flags = [renameTableFlag(r), ...sameShape.map(renameColumnFlag)].join(" ");
-      const shapeNote = reshaped.length > 0
-        ? reshaped.map((cr) => `${cr.table}.${cr.from} → ${cr.to} also changes its ${cr.shapeChange}`).join("; ")
-        : undefined;
+      if (r === undefined) {
+        const choices = tableRenameChoices(changes, c.schema, names);
+        if (!choices?.dropped.includes(c.table)) return entry;
+        return { ...entry, renameChoices: tableChoicesText(c.schema, choices) };
+      }
+      const note = tableRenameNote(r.to, r.schema, r.columnRenames, r.unpairedColumns);
       return {
         ...entry,
-        renameFlag: flags,
+        renameFlag: formatRenameFlags(tableRenameDecls(r)),
         renameTo: r.to,
-        ...(shapeNote !== undefined ? { shapeChange: shapeNote } : {}),
+        ...(note !== undefined ? { renameNote: note } : {}),
       };
     }
     return entry;
@@ -236,48 +271,44 @@ export function blockedEntriesFor(blocked: readonly Change[], changes: readonly 
 }
 
 /**
- * The hint for one blocked entry, as the lines a renderer prints in order. A rename-pairable
- * drop leads with the declared rename and names `--allow drop-column`/`--allow drop-table`
- * as what deletes the data; every other entry is the one-line `--allow` hint it always was.
+ * The hint for one blocked entry, as the lines a renderer prints in order. A drop that may be
+ * a rename leads with the rename and names `--allow drop-column`/`--allow drop-table` as what
+ * deletes the data; every other entry is the one-line `--allow` hint.
  */
 export function blockedHintLines(e: BlockedEntry): string[] {
+  const table = e.kind === "drop-table";
+  const subject = table ? `table ${e.description}` : e.description;
+  const deletes = `  (--allow ${e.allowFlag} instead DELETES ${subject} and all its data)`;
+  if (e.renameChoices !== undefined) return [`${subject} is dropped. ${e.renameChoices}`, deletes];
   if (e.renameFlag === undefined) {
     return [`blocked '${e.kind}' on ${e.description} (allow with --allow ${e.allowFlag})`];
   }
-  if (e.kind === "drop-table") {
-    const shape = e.shapeChange !== undefined
-      ? ` (${e.shapeChange}: rename first with the old shape still declared, then change the shape in a second migration)`
-      : "";
-    return [
-      `table ${e.description} is dropped and table ${e.renameTo ?? "a table"} is created. If it was renamed, keep its data: re-run with ${e.renameFlag}${shape}`,
-      `  (--allow ${e.allowFlag} instead DELETES table ${e.description} and all its data)`,
-    ];
-  }
-  const shape = e.shapeChange !== undefined
-    ? ` (its ${e.shapeChange} also changes: rename first with the old shape still declared, then change the shape in a second migration)`
-    : "";
+  const other = table
+    ? `table ${e.renameTo ?? "a table"} is created`
+    : `${e.renameTo ?? "a column"} is added in the same table`;
+  const note = e.renameNote !== undefined ? ` ${e.renameNote}` : "";
   return [
-    `${e.description} is dropped and ${e.renameTo ?? "a column"} is added in the same table. If it was renamed, keep its data: re-run with ${e.renameFlag}${shape}`,
-    `  (--allow ${e.allowFlag} instead DELETES ${e.description} and all its data)`,
+    `${subject} is dropped and ${other}. If this was a rename, keep its data: re-run with ${e.renameFlag}${note}`,
+    deletes,
   ];
 }
 
 /**
- * The hint for one ambiguous rename entry, naming the database table/column and model
- * provenance alongside the working rename flag before the data-deleting option.
+ * The hint for one ambiguous rename entry: the working rename flag, or the names the author
+ * chooses between, before the data-deleting option.
  */
 export function ambiguousHintLines(a: AmbiguousEntry): string[] {
-  if (a.renameFlag === undefined) {
+  if (a.renameFlag === undefined && a.renameChoices === undefined) {
     return [`${a.kind}  ${a.description}  (${a.hint})`];
   }
-  const shape = a.shapeChange !== undefined
-    ? ` (${a.shapeChange}: rename first with the old shape still declared, then change the shape in a second migration)`
-    : "";
+  const note = a.renameNote !== undefined ? ` ${a.renameNote}` : "";
   const dropAllow = a.dropAllowFlag ?? (a.kind === "possible-table-rename" ? "drop-table" : "drop-column");
   const orOnAmbiguous = a.allowOnAmbiguousRename === false ? "" : " (or --on-ambiguous rename)";
   return [
     `${a.kind}  ${a.description}`,
-    `  rename (keeps data): re-run with ${a.renameFlag}${orOnAmbiguous}${shape}`,
+    a.renameChoices !== undefined
+      ? `  ${a.renameChoices}`
+      : `  if this was a rename: re-run with ${a.renameFlag}${orOnAmbiguous}${note}`,
     `  drop and add (deletes data): --on-ambiguous drop-add --allow ${dropAllow}`,
   ];
 }

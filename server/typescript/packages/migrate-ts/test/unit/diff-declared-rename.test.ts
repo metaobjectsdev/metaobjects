@@ -180,7 +180,7 @@ describe("declared renames — review follow-ups", () => {
       expected: snap(table("port_call", []), table("other", [])),
       actual: snap(table("stop", [])),
       renames: [{ kind: "table", from: "stop", to: "port_call" }, { kind: "table", from: "stop", to: "other" }],
-    })).rejects.toThrow(/stop.*not in the database/);
+    })).rejects.toThrow(/already claims table "stop"/);
   });
 
   test("two column declarations sharing a source cannot both claim it", async () => {
@@ -191,7 +191,7 @@ describe("declared renames — review follow-ups", () => {
         { kind: "column", table: "shipment", from: "origin_city", to: "origin_port" },
         { kind: "column", table: "shipment", from: "origin_city", to: "origin_town" },
       ],
-    })).rejects.toThrow(/origin_city.*not in the database/);
+    })).rejects.toThrow(/already claims column "shipment\.origin_city"/);
   });
 });
 
@@ -201,7 +201,7 @@ async function buildModel(
     entity: string;
     table: string;
     schema?: string;
-    fields: { name: string; column?: string }[];
+    fields: { name: string; column?: string; required?: boolean }[];
   },
   dialect: "sqlite" | "postgres" = "sqlite",
 ) {
@@ -215,7 +215,11 @@ async function buildModel(
             { "source.rdb": { name: "src", "@table": spec.table, ...(spec.schema !== undefined ? { "@schema": spec.schema } : {}) } },
             { "field.int": { name: "id" } },
             ...spec.fields.map((f) => ({
-              "field.string": { name: f.name, ...(f.column !== undefined ? { "@column": f.column } : {}) },
+              "field.string": {
+                name: f.name,
+                ...(f.column !== undefined ? { "@column": f.column } : {}),
+                ...(f.required === true ? { "@required": true } : {}),
+              },
             })),
             { "identity.primary": { name: "pk", "@fields": ["id"] } },
           ],
@@ -540,5 +544,105 @@ describe("declared rename diagnostics with model provenance", () => {
       modelName: "acme::crm::Client",
       columnRenames: [{ from: "email", to: "contact_email", modelName: "acme::crm::Client.contactEmail" }],
     });
+  });
+});
+
+describe("declared renames — no guessed rename command", () => {
+  const SHARED = [..."abcdefghijklmnop"].map((name) => ({ name }));
+  const model = (entity: string, tableName: string, fields: { name: string; required?: boolean }[]) =>
+    buildModel({ pkg: "acme::crm", entity, table: tableName, fields: [...SHARED, ...fields] });
+
+  async function refusal(args: Parameters<typeof diff>[0]): Promise<DeclaredRenameError> {
+    try {
+      await diff(args);
+    } catch (e) {
+      return e as DeclaredRenameError;
+    }
+    throw new Error("expected diff to throw");
+  }
+
+  async function ambiguous(args: Parameters<typeof diff>[0]): Promise<AmbiguousChange[]> {
+    const calls: AmbiguousChange[] = [];
+    await diff({ ...args, onAmbiguous: async (q) => { calls.push(q); return "drop+add"; }, allow: { dropTable: true, dropColumn: true } });
+    return calls;
+  }
+
+  for (const example of [
+    {
+      title: "fax and website",
+      before: [{ name: "email", required: true }, { name: "fax" }],
+      after: [{ name: "website" }, { name: "contactEmail", required: true }],
+      dropped: ["email", "fax"],
+      added: ["website", "contact_email"],
+    },
+    {
+      title: "swapped first_nm and last_nm",
+      before: [{ name: "first_nm" }, { name: "last_nm" }],
+      after: [{ name: "last_name" }, { name: "first_name" }],
+      dropped: ["first_nm", "last_nm"],
+      added: ["last_name", "first_name"],
+    },
+  ]) {
+    test(`${example.title}: the refusal and the ambiguous question pair no columns`, async () => {
+      const before = await model("Customer", "customers", example.before);
+      const after = await model("Client", "clients", example.after);
+      const args = {
+        expected: after.snapshot, actual: before.snapshot,
+        provenance: after.provenance, columnProvenance: after.columnProvenance,
+      };
+
+      const err = await refusal({ ...args, renames: [{ kind: "table", from: "customers", to: "Client" }] });
+      expect(err.suggestedFlag).toBe("--rename-table customers=clients");
+      for (const name of example.dropped) expect(err.message).not.toContain(`clients.${name}=`);
+      expect(err.message).toContain("--rename-column clients.<old>=<new>");
+
+      const q = (await ambiguous(args)).find((c) => c.kind === "possible-table-rename");
+      expect(q).toBeDefined();
+      if (q?.kind !== "possible-table-rename") return;
+      expect(q.columnRenames).toBeUndefined();
+      expect(q.unpairedColumns?.dropped).toEqual(example.dropped);
+      expect(q.unpairedColumns?.added.map((a) => a.name)).toEqual(example.added);
+    });
+  }
+
+  test("an ambiguous column question with two candidates carries the choices", async () => {
+    const calls = await ambiguous({
+      expected: snap(table("people", [{ name: "last_name" }, { name: "first_name" }])),
+      actual: snap(table("people", [{ name: "first_nm" }, { name: "last_nm" }])),
+    });
+    expect(calls.length).toBeGreaterThan(0);
+    for (const q of calls) {
+      expect(q.choices).toEqual({
+        dropped: ["first_nm", "last_nm"],
+        added: [{ name: "last_name" }, { name: "first_name" }],
+      });
+    }
+  });
+
+  test("an unrelated audit_log listed before customers does not claim clients", async () => {
+    const shared = SHARED.map((f) => ({ name: f.name }));
+    const args = {
+      expected: snap(table("audit_log", [{ name: "message" }]), table("clients", [...shared, { name: "contact_email" }])),
+      actual: snap(table("customers", [...shared, { name: "email" }])),
+    };
+    const err = await refusal({ ...args, renames: [{ kind: "column", table: "customers", from: "email", to: "contact_email" }] });
+    expect(err.suggestedFlag).toBe("--rename-table customers=clients --rename-column clients.email=contact_email");
+
+    const q = (await ambiguous(args)).find((c) => c.kind === "possible-table-rename");
+    expect(q?.to.name).toBe("clients");
+  });
+
+  test("a reshaped pair is named with the two-step migration and not offered as runnable", async () => {
+    const before = await model("Customer", "customers", [{ name: "email", required: true }]);
+    const after = await model("Customer", "customers", [{ name: "contactEmail" }]);
+    const err = await refusal({
+      expected: after.snapshot, actual: before.snapshot,
+      provenance: after.provenance, columnProvenance: after.columnProvenance,
+      renames: [{ kind: "column", table: "customers", from: "email", to: "contactEmail" }],
+    });
+    expect(err.suggestedFlag).toBeUndefined();
+    expect(err.message).toContain("--rename-column customers.email=contact_email");
+    expect(err.message).toContain("also changes its nullability");
+    expect(err.message).toContain("second migration");
   });
 });

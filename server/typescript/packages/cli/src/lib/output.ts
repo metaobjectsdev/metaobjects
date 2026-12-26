@@ -169,8 +169,10 @@ export interface BlockedEntry {
   renameFlag?: string;
   /** Target table or `table.column` the dropped object may have been renamed to. */
   renameTo?: string;
-  /** The shape difference that forces the rename and the reshape into two migrations. */
-  shapeChange?: string;
+  /** What to read with `renameFlag`: a two-step reshape, or columns still to pair. */
+  renameNote?: string;
+  /** Set instead of `renameFlag` when the author has to choose the pair. */
+  renameChoices?: string;
 }
 
 export interface AmbiguousEntry {
@@ -183,8 +185,10 @@ export interface AmbiguousEntry {
   dropAllowFlag?: string;
   /** False when `--on-ambiguous rename` alone would not resolve paired column renames too. */
   allowOnAmbiguousRename?: boolean;
-  /** Shape difference on a paired column rename, when any. */
-  shapeChange?: string;
+  /** What to read with `renameFlag`: a two-step reshape, or columns still to pair. */
+  renameNote?: string;
+  /** Set instead of `renameFlag` when the author has to choose the pair. */
+  renameChoices?: string;
 }
 
 export interface MigrateResultShape {
@@ -243,10 +247,13 @@ export function formatMigrateResult(result: MigrateResultShape, _opts: FormatOpt
   }
 
   if (result.blocked.length > 0) {
-    const anyRename = result.blocked.some((b) => b.renameFlag !== undefined);
-    lines.push(anyRename ? "  Blocked (re-run with the flag shown):" : "  Blocked (re-run with --allow):");
+    const anyChoice = result.blocked.some((b) => b.renameChoices !== undefined);
+    const anyFlag = result.blocked.some((b) => b.renameFlag !== undefined);
+    lines.push(anyChoice
+      ? "  Blocked (choose the rename, or re-run as shown):"
+      : anyFlag ? "  Blocked (re-run with the flag shown):" : "  Blocked (re-run with --allow):");
     for (const b of result.blocked) {
-      if (b.renameFlag === undefined) {
+      if (b.renameFlag === undefined && b.renameChoices === undefined) {
         lines.push(`    ${b.kind}  ${b.description}  (--allow ${b.allowFlag})`);
       } else {
         for (const l of blockedHintLines(b)) lines.push(`    ${l}`);
@@ -256,12 +263,12 @@ export function formatMigrateResult(result: MigrateResultShape, _opts: FormatOpt
   }
 
   if (result.ambiguous.length > 0) {
-    const anyRename = result.ambiguous.some((a) => a.renameFlag !== undefined);
+    const anyRename = result.ambiguous.some((a) => a.renameFlag !== undefined || a.renameChoices !== undefined);
     lines.push(anyRename
       ? "  Ambiguous (re-run with the rename flag or --on-ambiguous):"
       : "  Ambiguous (re-run with --on-ambiguous):");
     for (const a of result.ambiguous) {
-      if (a.renameFlag === undefined) {
+      if (a.renameFlag === undefined && a.renameChoices === undefined) {
         lines.push(`    ${a.kind}  ${a.description}  (${a.hint})`);
       } else {
         for (const l of ambiguousHintLines(a)) lines.push(`    ${l}`);
@@ -381,32 +388,30 @@ export function migrateResultToData(result: MigrateResultShape): {
   let help: string[];
   if (isBlocked) {
     summary = `${changeSummary}; not applied`;
-    // A rename-pairable drop leads: its `--allow` would delete the data the rename keeps.
-    const renames = result.blocked.filter((b) => b.renameFlag !== undefined);
-    const others = result.blocked.filter((b) => b.renameFlag === undefined);
+    // A drop that may be a rename leads: its `--allow` would delete the data the rename keeps.
+    const renames = result.blocked.filter((b) => b.renameFlag !== undefined || b.renameChoices !== undefined);
+    const others = result.blocked.filter((b) => b.renameFlag === undefined && b.renameChoices === undefined);
     help = [
       ...renames.map((b) => {
         const noun = b.kind === "drop-table" ? "table" : "column";
-        const shapeText = b.shapeChange !== undefined
-          ? b.kind === "drop-table"
-            ? ` (${b.shapeChange}: rename first, reshape in a second migration)`
-            : ` (its ${b.shapeChange} also changes: rename first, reshape in a second migration)`
-          : "";
+        const deletes = `--allow ${b.allowFlag} instead DELETES the ${noun} and all its data`;
+        if (b.renameChoices !== undefined) return `${b.description} is dropped. ${b.renameChoices} ${deletes}`;
+        const note = b.renameNote !== undefined ? ` ${b.renameNote}` : "";
         return `if ${b.description} was renamed to ${b.renameTo ?? `the added ${noun}`}, re-run with ${b.renameFlag} to keep its data` +
-          `${shapeText}; --allow ${b.allowFlag} instead DELETES the ${noun} and all its data`;
+          `${note}; ${deletes}`;
       }),
       ...others.map((b) => `re-run with --allow ${b.allowFlag} to apply: ${b.description}`),
       ...result.ambiguous.map((a) => {
-        if (a.renameFlag === undefined) {
+        if (a.renameFlag === undefined && a.renameChoices === undefined) {
           return `re-run with --on-ambiguous to resolve: ${a.description} (${a.hint})`;
         }
         const orOnAmbiguous = a.allowOnAmbiguousRename === false ? "" : " (or --on-ambiguous rename)";
         const dropAllow = a.dropAllowFlag ?? (a.kind === "possible-table-rename" ? "drop-table" : "drop-column");
-        const shapeText = a.shapeChange !== undefined
-          ? ` (${a.shapeChange}: rename first, reshape in a second migration)`
-          : "";
-        return `${a.kind}: ${a.description} — re-run with ${a.renameFlag}${orOnAmbiguous}${shapeText} to keep data; ` +
-          `or --on-ambiguous drop-add --allow ${dropAllow} to delete it`;
+        const note = a.renameNote !== undefined ? ` ${a.renameNote}` : "";
+        const rename = a.renameChoices
+          ?? `if this was a rename, re-run with ${a.renameFlag}${orOnAmbiguous}${note}`;
+        return `${a.kind}: ${a.description} — ${rename}; `
+          + `or --on-ambiguous drop-add --allow ${dropAllow} to delete the data`;
       }),
     ];
   } else if (result.dryRun) {

@@ -99,8 +99,11 @@ export type { ExpectedRole, ExpectedRoleEstate } from "./role-drift.js";
 
 // Drop+add pairs in one table (or one schema, for tables) that may be a rename — the CLI's
 // hint text reads these so the declared rename is offered ahead of the data-losing `--allow`.
-export { suggestColumnRenames, suggestTableRenames } from "./diff/rename-suggestions.js";
-export type { ColumnRenameSuggestion, TableRenameSuggestion } from "./diff/rename-suggestions.js";
+export {
+  suggestColumnRenames, suggestTableRenames, columnRenameChoices, tableRenameChoices,
+  formatRenameFlags, columnRenameDecl, tableRenameDecls, renameShapeNote, describeRenameChoices, sameSchema,
+} from "./diff/rename-suggestions.js";
+export type { ColumnRenameSuggestion, TableRenameSuggestion, ModelNames } from "./diff/rename-suggestions.js";
 
 // SqlType helpers (rarely needed but useful for advanced consumers)
 export { describeSqlType, isWidening, sqlTypeEquals } from "./sql-type.js";
@@ -113,7 +116,7 @@ export type {
   ViewDescriptor, ViewChangeReason, FkAction, NameChange,
   Change, ChangeKind, ChangeStatus,
   AllowOptions, AmbiguousChange, AmbiguousTableColumnRename, AmbiguousResolution, AmbiguousCallback,
-  DiffResult, DataHazard, DeclaredRename, EmitResult, Dialect, ExprCanonPath, SchemaAdvisory,
+  DiffResult, DataHazard, DeclaredRename, RenameChoices, EmitResult, Dialect, ExprCanonPath, SchemaAdvisory,
 } from "./types.js";
 export { DIALECT_POSTGRES, DIALECT_SQLITE, DIALECT_D1, DIALECTS, isSqliteFamily, storedIdentifier } from "./types.js";
 export type { DiffArgs } from "./diff/index.js";

@@ -607,6 +607,12 @@ export interface AmbiguousTableColumnRename {
   shapeChange?: string;
 }
 
+/** Dropped and added names that may be renames, where structure does not settle the pairs. */
+export interface RenameChoices {
+  dropped: readonly string[];
+  added: readonly { name: string; modelName?: string }[];
+}
+
 export type AmbiguousChange =
   | {
       kind: "possible-column-rename";
@@ -616,6 +622,10 @@ export type AmbiguousChange =
       to: { name: string; sqlType: SqlType };
       /** Full model field name behind `to` (`pkg::Object.field`), when provenance was supplied. */
       modelName?: string;
+      /** Set when `from` and `to` also differ in default or identity. */
+      shapeChange?: string;
+      /** Set when `from` → `to` is only a candidate: the names the author chooses between. */
+      choices?: RenameChoices;
     }
   | {
       kind: "possible-table-rename";
@@ -625,8 +635,12 @@ export type AmbiguousChange =
       columnOverlap: number;          // 0..1 fraction
       /** Full model object name behind `to` (`pkg::Object`), when provenance was supplied. */
       modelName?: string;
-      /** Columns that also differ between `from` and `to`, when any pair up as renames. */
+      /** Column renames that are certain by structure between `from` and `to`. */
       columnRenames?: readonly AmbiguousTableColumnRename[];
+      /** Dropped and added columns of the two tables that the author has to pair. */
+      unpairedColumns?: RenameChoices;
+      /** Set when `from` → `to` is only a candidate: the names the author chooses between. */
+      choices?: RenameChoices;
     };
 
 export type AmbiguousResolution = "rename" | "drop+add" | "abort";

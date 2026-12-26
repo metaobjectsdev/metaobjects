@@ -4,13 +4,17 @@
   - **Field or object name passed to `--rename-column` / `--rename-table`:** `buildExpectedSchemaWithProvenance`
     now records per-column provenance (`columnProvenance`, mapping each qualified database column to
     its full `pkg::Object.field` model path). Passing a model field name (such as `contactEmail`) or
-    a model object name (such as `Customer` or `Client`) to a rename flag is no longer reported as
+    a model object name (such as `Client`) to a rename flag is no longer reported as
     "not in the metadata" or "already applied": the refusal identifies the full model node, names
     the database column and table it maps to, and prints the working command.
   - **Table renamed together with one of its columns:** `suggestTableRenames`, `BlockedChangesError`,
     and the CLI's blocked/ambiguous output now offer `--rename-table` together with `--rename-column`
     (using the new database table name) ahead of `--allow drop-table`. Passing the old table name in
     `--rename-column` alongside `--rename-table` also prints the working flag with the new table name.
+  - **No guessed commands:** a runnable rename command is printed only when the pair is certain by
+    structure. In every other case the output lists the dropped and added names, shows the flag with
+    `<old>` and `<new>` to fill in, and says the author must choose. A pair that also changes its
+    default or identity carries the two-step migration next to it.
   - **Ambiguous renames:** offline, live-DB, and D1 outputs now name every table, column, and model
     object or field behind each ambiguous rename, alongside the working rename flag before
     `--on-ambiguous drop-add`.
