@@ -232,6 +232,18 @@ def _borrowed_key_entities(value: MetaData) -> list[MetaData]:
     ]
 
 
+def _borrows_key_list(value: MetaData, entity: MetaData) -> bool:
+    """Whether a field of the value borrows a primary key field of ``entity`` as an array."""
+    keys = primary_key_fields(entity)
+    for f in value.children():
+        if f.type != TYPE_FIELD or not f.resolved_is_array():
+            continue
+        ext = _extended_member(f)
+        if ext is not None and ext[0] is entity and ext[1] in keys:
+            return True
+    return False
+
+
 def projection_base_entity(projection: MetaData) -> Optional[MetaData]:
     """The base entity of a projection: the entity its extended identity names, else the one
     entity its extended fields name. None when there is none or more than one."""
@@ -303,12 +315,14 @@ def operation_target(op: MetaData) -> Optional[MetaData]:
 def operation_is_keyed(op: MetaData) -> bool:
     """Whether the operation addresses one row of its target by key, so its derived path is
     ``/<collection>/{key}/<operation>``: its input borrows the target's key, or it is a query
-    with no input and no @many whose target comes from its output (a get by key)."""
+    with no input and no @many whose target comes from its output (a get by key). A borrowed key
+    field that is an array names many rows, so it never binds the one-row key."""
     derived = derive_operation_target(op)
     if derived is None:
         return False
     if derived.via == "input":
-        return True
+        inp = resolve_object_on(op, _string_value(op, OPERATION_ATTR_INPUT_REF) or "")
+        return inp is not None and not _borrows_key_list(inp, derived.entity)
     return (
         op.sub_type == OPERATION_SUBTYPE_QUERY
         and _string_value(op, OPERATION_ATTR_INPUT_REF) is None

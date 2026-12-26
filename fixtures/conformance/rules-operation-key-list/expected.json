@@ -1,0 +1,239 @@
+{
+  "metadata.root": {
+    "package": "acme::purchasing",
+    "children": [
+      {
+        "object.entity": {
+          "name": "PurchaseRequest",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "purchase_requests"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "title"
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@default": "draft",
+                "@values": [
+                  "draft",
+                  "submitted",
+                  "approved",
+                  "rejected"
+                ],
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "submit",
+                      "@from": [
+                        "draft"
+                      ],
+                      "@to": "submitted"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "approve",
+                      "@from": [
+                        "submitted"
+                      ],
+                      "@to": "approved"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "reject",
+                      "@from": [
+                        "submitted"
+                      ],
+                      "@to": "rejected"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "PurchaseLine",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "purchase_lines"
+              }
+            },
+            {
+              "field.long": {
+                "name": "requestId"
+              }
+            },
+            {
+              "field.int": {
+                "name": "lineNo"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "requestId",
+                  "lineNo"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RequestKeys",
+          "abstract": true,
+          "children": [
+            {
+              "field.long": {
+                "name": "requestIds",
+                "extends": "acme::purchasing::PurchaseRequest.id",
+                "isArray": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ApproveManyInput",
+          "extends": "acme::purchasing::RequestKeys",
+          "children": [
+            {
+              "field.string": {
+                "name": "comment"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RequestKeyList",
+          "children": [
+            {
+              "field.long": {
+                "name": "ids",
+                "extends": "acme::purchasing::PurchaseRequest.id",
+                "isArray": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "LineKeys",
+          "children": [
+            {
+              "field.long": {
+                "name": "requestId",
+                "extends": "acme::purchasing::PurchaseLine.requestId"
+              }
+            },
+            {
+              "field.int": {
+                "name": "lineNos",
+                "extends": "acme::purchasing::PurchaseLine.lineNo",
+                "isArray": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Counted",
+          "children": [
+            {
+              "field.long": {
+                "name": "count"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "Purchasing",
+          "children": [
+            {
+              "operation.command": {
+                "name": "approveMany",
+                "@inputRef": "acme::purchasing::ApproveManyInput",
+                "@permission": "purchasing.approve",
+                "@transitions": [
+                  "approve"
+                ],
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/purchase-requests/approvals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.query": {
+                "name": "countRequests",
+                "@inputRef": "acme::purchasing::RequestKeyList",
+                "@outputRef": "acme::purchasing::Counted",
+                "@public": true,
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "GET",
+                      "@path": "/purchase-requests/count"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "cancelLines",
+                "@inputRef": "acme::purchasing::LineKeys",
+                "@permission": "purchasing.cancel",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/purchase-lines/cancellations"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

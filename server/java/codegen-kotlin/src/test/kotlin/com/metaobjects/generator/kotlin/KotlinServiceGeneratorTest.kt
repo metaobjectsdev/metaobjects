@@ -65,6 +65,8 @@ class KotlinServiceGeneratorTest {
             assertTrue(routes.contains("@PutMapping(\"/notes/{id}/title\")"), routes)
             assertTrue(routes.contains("@GetMapping(\"/notes/{id}/noteDigest\")"), routes)
             assertTrue(routes.contains("@GetMapping(\"/noteCount\")"), routes)
+            // A list of keys is many rows, so no key is in the address.
+            assertTrue(routes.contains("@PostMapping(\"/notes/pinNotes\")"), routes)
             assertTrue(routes.contains("given.set<JsonNode>(\"noteId\", objectMapper.valueToTree(pathId))"), routes)
             assertTrue(routes.contains("return ResponseEntity.noContent().build()"), routes)
             val service = pkg.resolve("NotesService.kt").readText()

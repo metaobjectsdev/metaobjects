@@ -214,8 +214,13 @@ function titleOf(node: MetaData): { title?: string } {
 
 const PATH_KEY = /:[A-Za-z_]\w*/;
 
-/** The input field that takes the keys of the selected rows: `ids`, `<key>s` or `<entity><Key>s`. */
-function keysFieldOf(input: MetaObject, entity: MetaObject): MetaField | undefined {
+/**
+ * The input field that takes the keys of the selected rows: the list that borrows the key of
+ * `entity` by `extends`, else one named `ids`, `<key>s` or `<entity><Key>s`.
+ */
+function keysFieldOf(op: ServiceOperation, entity: MetaObject): MetaField | undefined {
+  const input = op.input!;
+  if (op.inputKeyListField !== undefined) return input.fields().find((f) => f.name === op.inputKeyListField);
   const key = entity.fields().find((f) => f.name === entity.primaryIdentity()?.fields[0]);
   if (key === undefined || entity.primaryIdentity()?.fields.length !== 1) return undefined;
   const lcEntity = entity.name.charAt(0).toLowerCase() + entity.name.slice(1);
@@ -262,16 +267,8 @@ function commandAction(
   hasInputForm: HasInputForm,
   warnings: string[],
 ): ListAction | undefined {
-  const keys = !op.keyed && op.input !== undefined ? keysFieldOf(op.input, entity) : undefined;
+  const keys = !op.keyed && op.input !== undefined ? keysFieldOf(op, entity) : undefined;
   const asked = (op.input?.fields() ?? []).filter((f) => f.name !== op.inputKeyField && f !== keys);
-  if (op.keyed && op.inputKeyField !== undefined && op.input?.fields().find((f) => f.name === op.inputKeyField)?.resolvedIsArray() === true) {
-    warnings.push(
-      `command ${op.name} takes a list of ${entity.name} keys in "${op.inputKeyField}", but that field extends the key, so the API ` +
-        `routes it as a command on one ${entity.name} and no list offers it. Declare the field without \`extends\` and name ` +
-        `${entity.name} in the operation's @objectRef.`,
-    );
-    return undefined;
-  }
   if (asked.length > 0 && !hasInputForm(op.input!)) {
     warnings.push(
       `no list offers command ${op.name}: it asks for ${op.input!.name}, and this run generates no form for it. ` +

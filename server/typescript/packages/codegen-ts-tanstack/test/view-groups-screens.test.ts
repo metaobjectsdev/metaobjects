@@ -1134,6 +1134,7 @@ const DESK_MODEL: Json[] = [
     },
   },
   { "object.value": { name: "ArchiveInput", children: [{ "field.long": { name: "ids", isArray: true, "@required": true } }] } },
+  { "object.value": { name: "HoldInput", children: [{ "field.long": { name: "held", extends: "Order.id", isArray: true } }] } },
   {
     "api.operational": {
       name: "OrderApi",
@@ -1141,6 +1142,7 @@ const DESK_MODEL: Json[] = [
         { "operation.command": { name: "shipOrder", "@inputRef": "ShipInput", "@outputRef": "Order", "@opens": "Order.view" } },
         { "operation.command": { name: "cancelOrder", "@inputRef": "CancelInput", "@confirm": true, "@title": "Cancel it" } },
         { "operation.command": { name: "archiveOrders", "@objectRef": "Order", "@inputRef": "ArchiveInput" } },
+        { "operation.command": { name: "holdOrders", "@inputRef": "HoldInput" } },
         { "operation.command": { name: "recountOrders", "@objectRef": "Order" } },
       ],
     },
@@ -1180,7 +1182,7 @@ describe("the generated list", () => {
     });
     const byName = Object.fromEntries(orderList.actions.map((a: any) => [a.name, a]));
     expect(Object.keys(byName)).toEqual([
-      "update", "shipOrder", "cancelOrder", "archiveOrders", "recountOrders", "delete", "importOrders",
+      "update", "shipOrder", "cancelOrder", "archiveOrders", "holdOrders", "recountOrders", "delete", "importOrders",
     ]);
     expect(byName.shipOrder).toMatchObject({
       on: "row", method: "POST", keyField: "orderId",
@@ -1192,6 +1194,9 @@ describe("the generated list", () => {
     expect(typeof byName.cancelOrder.form).toBe("function");
     expect(byName.archiveOrders).toMatchObject({ on: "selection", keysField: "ids" });
     expect(byName.archiveOrders.form).toBeUndefined();
+    // Its list borrows the key, so any name will do.
+    expect(byName.holdOrders).toMatchObject({ on: "selection", method: "POST", path: "/orders/holdOrders", keysField: "held" });
+    expect(byName.holdOrders.form).toBeUndefined();
     expect(byName.recountOrders.on).toBe("list");
     expect(byName.delete).toMatchObject({ on: "row", method: "DELETE", path: "/orders/:key", confirm: true });
     expect(byName.importOrders).toMatchObject({ on: "list", place: "importOrders", title: "Import orders" });

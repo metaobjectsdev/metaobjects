@@ -458,6 +458,45 @@ pub(crate) fn borrowed_key_entities(ctx: &Env<'_>, value: NodeId) -> Vec<NodeId>
         .collect()
 }
 
+/// Whether a field of the operation's `@inputRef` value borrows a primary key field of `target` as
+/// an array.
+pub(crate) fn borrows_key_list(ctx: &Env<'_>, op: NodeId, target: NodeId) -> bool {
+    let tree = ctx.tree;
+    let Some(input) = str_attr(tree, op, A_INPUT_REF).and_then(|r| resolve_object_on(ctx, op, r))
+    else {
+        return false;
+    };
+    let keys = primary_key_fields(tree, target);
+    tree.children(input).iter().any(|&f| {
+        tree.node(f).type_name == TYPE_FIELD
+            && tree.resolved_is_array(f)
+            && extended_member(ctx, f)
+                .is_some_and(|(owner, member)| owner == target && keys.contains(&member))
+    })
+}
+
+/// The one field of an operation's `@inputRef` value that borrows `target`'s key as an array: the
+/// operation acts on every row it names. `None` when another field borrows the key too.
+pub(crate) fn borrowed_key_list_field(ctx: &Env<'_>, op: NodeId, target: NodeId) -> Option<String> {
+    let tree = ctx.tree;
+    let input = str_attr(tree, op, A_INPUT_REF).and_then(|r| resolve_object_on(ctx, op, r))?;
+    let keys = primary_key_fields(tree, target);
+    let borrowed: Vec<NodeId> = tree
+        .children(input)
+        .iter()
+        .copied()
+        .filter(|&f| {
+            tree.node(f).type_name == TYPE_FIELD
+                && extended_member(ctx, f)
+                    .is_some_and(|(owner, member)| owner == target && keys.contains(&member))
+        })
+        .collect();
+    match borrowed[..] {
+        [f] if tree.resolved_is_array(f) => Some(tree.node(f).name.clone()),
+        _ => None,
+    }
+}
+
 /// The field of an operation's `@inputRef` value that borrows `target`'s single key field (by
 /// `extends`), when there is one.
 pub(crate) fn borrowed_key_field(ctx: &Env<'_>, op: NodeId, target: NodeId) -> Option<String> {
@@ -539,7 +578,8 @@ pub(crate) fn derive_operation_target(ctx: &Env<'_>, op: NodeId) -> Option<(Node
 
 /// Whether the operation addresses one row of its target by key: its input borrows the
 /// target's key, or it is a query with no input and no `@many` whose target comes from
-/// its output (a get by key).
+/// its output (a get by key). A borrowed key field that is an array names many rows, so it
+/// never binds the one-row key.
 pub(crate) fn operation_is_keyed(
     ctx: &Env<'_>,
     op: NodeId,
@@ -548,7 +588,7 @@ pub(crate) fn operation_is_keyed(
     let tree = ctx.tree;
     match derived {
         None => false,
-        Some((_, Via::Input)) => true,
+        Some((target, Via::Input)) => !borrows_key_list(ctx, op, target),
         Some((_, Via::Output)) => {
             tree.node(op).sub_type == SUB_QUERY
                 && str_attr(tree, op, A_INPUT_REF).is_none()

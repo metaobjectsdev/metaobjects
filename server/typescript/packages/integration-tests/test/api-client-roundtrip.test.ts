@@ -32,7 +32,7 @@ const META_PATH = join(API_CONTRACT_OPERATIONS_DIR, "meta.json");
 
 type Result = { ok: boolean; status: number; value?: unknown; error?: unknown };
 type Call = (...args: unknown[]) => Promise<Result>;
-type NotesClient = Record<"noteCount" | "searchNotes" | "postMessage" | "clearDrafts" | "renameNote" | "noteDigest", Call>;
+type NotesClient = Record<"noteCount" | "searchNotes" | "postMessage" | "clearDrafts" | "renameNote" | "pinNotes" | "noteDigest", Call>;
 type ClientModule = { createNotesClient(options: Record<string, unknown>): NotesClient };
 
 const as = (grants: string) => ({ headers: { "x-actor": "ann", "x-grants": grants } });
@@ -76,6 +76,10 @@ for (const lane of ["service", "service-hono"] as const) for (const layout of OU
       // A keyed query at its derived path.
       expect(await notes.noteDigest(2, as("notes.read"))).toEqual({ ok: true, status: 200, value: { id: 2, title: "Plan the retreat", length: 16 } });
       expect(await notes.noteDigest(1, as("messages.post"))).toEqual({ ok: false, status: 403, error: { error: "forbidden" } });
+
+      // A command over a list of keys: the list is the body, and one unknown key refuses it whole.
+      expect(await notes.pinNotes({ noteIds: [2, 99] }, as("notes.write"))).toEqual({ ok: false, status: 404, error: { error: "not_found" } });
+      expect(await notes.pinNotes({ noteIds: [2, 3] }, as("notes.write"))).toEqual({ ok: true, status: 200, value: { count: 3, pinned: 3 } });
     } finally {
       delete process.env.NOTES_ADDRESS;
       if (server) await server.close();

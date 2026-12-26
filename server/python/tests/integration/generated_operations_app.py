@@ -101,6 +101,14 @@ class NotesBodies:
         row["title"] = input.title
         return self._digest(row)
 
+    def pin_notes(self, input: Any, ctx: Any) -> Any:
+        rows = [self._store.rows.get(id) for id in input.noteIds]
+        if None in rows:
+            ctx.not_found()
+        for row in rows:
+            row["pinned"] = True
+        return self.note_count(ctx)
+
     def note_digest(self, input: Any, ctx: Any) -> Any:
         row = self._store.rows.get(ctx.key)
         if row is None:

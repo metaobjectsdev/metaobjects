@@ -530,6 +530,53 @@ describe("service generators — commands and keyed operations address the objec
     expect(op).toMatch(/import \{ tickets \} from "\.\.\/Ticket(\.js)?";/);
     expect(op).toContain('const cond = scoped(keyCondition(tickets, "id", id), scopeCondition(tickets, "type", "Bug"));');
   });
+
+  test("a command over a list of a subtype's keys loads and moves only rows of its discriminator value", async () => {
+    const input = { "object.value": { name: "CloseAllInput", children: [{ "field.long": { name: "ids", extends: "BugTicket.id", isArray: true } }] } };
+    const closeAll = { "operation.command": { name: "closeAll", "@inputRef": "CloseAllInput", "@transitions": ["close"], "@public": true } };
+    const files = await gen(await load("acme::desk", [ticket, bug, input, api(closeAll)]), tier());
+    const op = files["acme/desk/service/closeAll.ts"]!;
+    expect(op).toContain("for (const id of distinctKeys(values.ids)) {");
+    const cond = 'const cond = scoped(keyCondition(tickets, "id", id), scopeCondition(tickets, "type", "Bug"));';
+    expect(op.split(cond)).toHaveLength(3); // once to load each row, once to move it
+  });
+
+  test("a sibling subtype's key in the input leaves the command's list of keys on its own target", async () => {
+    const task = { "object.entity": { name: "TaskTicket", extends: "Ticket", "@discriminatorValue": "Task" } };
+    const input = {
+      "object.value": {
+        name: "CloseAllInput",
+        children: [
+          { "field.long": { name: "bugIds", extends: "BugTicket.id", isArray: true } },
+          { "field.long": { name: "parentTaskId", extends: "TaskTicket.id" } },
+        ],
+      },
+    };
+    const closeAll = { "operation.command": { name: "closeAll", "@objectRef": "BugTicket", "@inputRef": "CloseAllInput", "@transitions": ["close"], "@public": true } };
+    const files = await gen(await load("acme::desk", [ticket, bug, task, input, api(closeAll)]), tier());
+    expect(files["acme/desk/service/closeAll.ts"]!).toContain("for (const id of distinctKeys(values.bugIds)) {");
+  });
+});
+
+describe("service generators — a command whose input lists its target's keys", () => {
+  const settleAll = {
+    "object.value": { name: "SettleAllInput", children: [{ "field.long": { name: "orderIds", extends: "Order.id", isArray: true } }] },
+  };
+  const command = (attrs: object) => ({ "operation.command": { name: "settleAll", "@inputRef": "SettleAllInput", "@public": true, ...attrs } });
+
+  test("answers at the many-rows address and loads every row the list names", async () => {
+    const files = await gen(await load("acme::shop", [order([pay]), settleAll, api(command({}))]), tier());
+    expect(files["acme/shop/transport/fastify.ts"]).toContain('/orders/settleAll');
+    const op = files["acme/shop/service/settleAll.ts"]!;
+    expect(op).toContain("for (const id of distinctKeys(values.orderIds)) {");
+    expect(op).toContain("loadForWrite(tx, orders, cond,");
+    expect(files["acme/shop/service/index.ts"]).toMatch(/settleAll\(.*readonly rows: readonly Order\[\]/);
+  });
+
+  test("that answers one row of its target is refused, naming the command and its list", async () => {
+    const root = await load("acme::shop", [order([pay]), settleAll, api(command({ "@outputRef": "Order" }))]);
+    await expect(gen(root, tier())).rejects.toThrow(/command settleAll acts on every Order its SettleAllInput\.orderIds names/);
+  });
 });
 
 describe("service generator — a store without interactive transactions (ADR-0067 §4)", () => {

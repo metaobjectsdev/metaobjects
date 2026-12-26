@@ -23,8 +23,8 @@ use crate::rules_check::{
 };
 use crate::validate::Env;
 use crate::validate::rules::{
-    RESERVED_ERROR_CODES, borrowed_key_field, derive_operation_target, entity_transitions, is_true,
-    operation_is_keyed, str_attr, string_list,
+    RESERVED_ERROR_CODES, borrowed_key_field, borrowed_key_list_field, derive_operation_target,
+    entity_transitions, is_true, operation_is_keyed, str_attr, string_list,
 };
 use crate::validate::util::ObjectIndex;
 
@@ -133,6 +133,9 @@ pub struct RulesNamesOperation {
     pub keyed: bool,
     /// The `@inputRef` field that borrows the target's key, when it is keyed by its input.
     pub input_key_field: Option<String>,
+    /// The `@inputRef` field that borrows the target's key as an array: the operation acts on
+    /// every row it names, at the many-rows address.
+    pub input_key_list_field: Option<String>,
 }
 
 /// The rules names of one metadata package.
@@ -298,6 +301,10 @@ pub fn rules_names_of(
             Some(t) if keyed => borrowed_key_field(&env, op, t),
             _ => None,
         };
+        let input_key_list_field = match target {
+            Some(t) if !keyed => borrowed_key_list_field(&env, op, t),
+            _ => None,
+        };
         by_package
             .entry(pkg)
             .or_default()
@@ -320,6 +327,7 @@ pub fn rules_names_of(
                 target,
                 keyed,
                 input_key_field,
+                input_key_list_field,
             });
     }
 

@@ -187,6 +187,7 @@ asks. A policy that never looks at the row answers as it did before.
 | `PATCH` and `PUT /{id}` | the row before the change, and the validated change as the input |
 | `DELETE /{id}` | the row |
 | A transition, or a declared operation that finds its target by key | the row, and the input if it has one |
+| A declared command that takes a list of the target's keys | each row in turn, and the input; one refusal refuses the whole request |
 | `POST` | no row; the validated input |
 
 - **Order.** Permission, then the row. A missing row, or one `tenancy` hides, answers `404`. An
@@ -209,8 +210,8 @@ asks. A policy that never looks at the row answers as it did before.
 - **Use the service.** `serviceFile()` with `serviceRoutesFile()` or `serviceRoutesHonoFile()` asks
   the second question. `routesFile()` and `routesFileHono()` hand their policy no row, so with the
   setting on they refuse an object that has a route for one record.
-- **Generated tests.** `securityTests()` adds a case for each such route: a row the policy refuses
-  answers `403`. Your harness gains `rowCheck`, which names a refused and an allowed row per entity;
+- **Generated tests.** `securityTests()` adds a case for each such route that addresses one row: a
+  row the policy refuses answers `403`. A command over a list of keys gets no such case yet. Your harness gains `rowCheck`, which names a refused and an allowed row per entity;
   answer `null` for an entity your policy has no row limit for. On a derived `GET /{id}` the allowed
   row must answer `200`; on a keyed declared `GET` operation any non-`401`, non-`403`, non-`5xx`
   answer passes so a hand-written body may rightly answer `404` or `409`. For declared operations

@@ -63,7 +63,7 @@ describe("api-client — the walk", () => {
     expect(rest).toEqual([]);
     expect(notes!.name).toBe("Notes");
     expect(notes!.package).toBe("acme::notes");
-    expect(notes!.operations.map((o) => o.name)).toEqual(["noteCount", "searchNotes", "postMessage", "clearDrafts", "renameNote", "noteDigest", "noteRecord", "noteRecords"]);
+    expect(notes!.operations.map((o) => o.name)).toEqual(["noteCount", "searchNotes", "postMessage", "clearDrafts", "renameNote", "pinNotes", "noteDigest", "noteRecord", "noteRecords"]);
     // The same records the routes are mounted from: the method, path and key agree by construction.
     const served = serviceModelOf(root)[0]!.operations;
     for (const op of notes!.operations) expect(served).toContainEqual(op);
@@ -132,6 +132,9 @@ describe("api-client — what it writes", () => {
     expect(text).toContain("call(\"PUT\", `/api/notes/${encodeURIComponent(String(id))}/title`, undefined, input, opts)");
     // An input that holds only the borrowed key: no input parameter at all.
     expect(text).toContain("noteDigest(id: number | string, opts?: NotesClientCallOptions)");
+    // A list of keys is many rows: the list travels in the body and no key is in the path.
+    expect(text).toContain("pinNotes(input: PinNotesInput, opts?: NotesClientCallOptions)");
+    expect(text).toContain('call("POST", "/api/notes/pinNotes", undefined, input, opts)');
     // Not granted: no credential variable is read.
     expect(text).not.toContain("NOTES_CREDENTIAL");
     expect(text).toContain('variable("NOTES_ADDRESS")');

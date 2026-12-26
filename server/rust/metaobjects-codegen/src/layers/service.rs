@@ -138,6 +138,9 @@ pub struct ServiceOperation {
     pub input_validator: Option<String>,
     /// The input's member that borrows the target's key, and whether it is an `Option`.
     pub input_key: Option<(String, bool)>,
+    /// The input's array member that borrows the target's key, and whether it is an `Option`: the
+    /// service loads and checks every row it names.
+    pub input_key_list: Option<(String, bool)>,
     pub has_output: bool,
     /// The command answers its target's row, as the command left it.
     pub output_is_row: bool,
@@ -150,6 +153,12 @@ pub struct ServiceOperation {
 impl ServiceOperation {
     pub fn command(&self) -> bool {
         self.names.kind == OperationKind::Command
+    }
+
+    /// Whether the service loads rows of the target: the one the path names, or each one the
+    /// input's key list does.
+    pub fn loads(&self) -> bool {
+        self.keyed || self.input_key_list.is_some()
     }
 }
 
@@ -445,8 +454,10 @@ pub fn service_packages_in(
                 };
                 let what = format!("operation {}", o.name);
                 require_declared(tree, require, o.node, &what, o.permission.as_ref())?;
-                let keyed = o.keyed && target.is_some_and(|i| list[i].store.key.is_some());
-                if !o.transitions.is_empty() && !keyed {
+                let has_key = target.is_some_and(|i| list[i].store.key.is_some());
+                let keyed = o.keyed && has_key;
+                let key_list = o.input_key_list_field.as_ref().filter(|_| has_key);
+                if !o.transitions.is_empty() && !keyed && key_list.is_none() {
                     return Err(unsupported(format!(
                         "service: command {} lists @transitions but addresses no row by key, so it has no row to move",
                         o.name
@@ -460,14 +471,26 @@ pub fn service_packages_in(
                     .and_then(|i| struct_of(plan, i))
                     .map(|s| &s.fields)
                     .or_else(|| provided_input.map(|p| &p.fields));
-                let input_key = match (&o.input_key_field, input_fields) {
-                    (Some(field), Some(fields)) if keyed => fields
-                        .iter()
-                        .find(|f| &f.wire == field)
-                        .map(|f| (f.ident.clone(), f.optional)),
-                    _ => None,
+                let member = |field: &String| {
+                    let f = input_fields?.iter().find(|f| &f.wire == field)?;
+                    Some((f.ident.clone(), f.optional))
                 };
+                let input_key = o
+                    .input_key_field
+                    .as_ref()
+                    .filter(|_| keyed)
+                    .and_then(member);
+                let input_key_list = key_list.and_then(member);
                 let command = o.kind == OperationKind::Command;
+                let output_is_row =
+                    command && target.is_some_and(|i| output == Some(list[i].store.node));
+                if let (Some(field), true, Some(i)) = (key_list, output_is_row, target) {
+                    let object = &list[i].store.object;
+                    return Err(unsupported(format!(
+                        "service: command {} acts on every {object} its {field} names and answers one {object} (@outputRef); answer a value object instead",
+                        o.name
+                    )));
+                }
                 let moves = match target {
                     Some(i) if command => {
                         let e = &list[i];
@@ -489,9 +512,9 @@ pub fn service_packages_in(
                     has_input: input.is_some(),
                     input_validator: provided_input.map(|p| provided_validate_fn_name(plan, p)),
                     input_key,
+                    input_key_list,
                     has_output: output.is_some(),
-                    output_is_row: command
-                        && target.is_some_and(|i| output == Some(list[i].store.node)),
+                    output_is_row,
                     many: tree.attr(o.node, ATTR_MANY).and_then(|v| v.as_bool()) == Some(true),
                     moves,
                     permission: o.permission.as_ref().map(|p| r.permission(p).to_string()),

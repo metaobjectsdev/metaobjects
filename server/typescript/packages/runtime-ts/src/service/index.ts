@@ -268,6 +268,14 @@ export function keyCondition(table: Drizzle, keyField: string, id: string | numb
   return eq(column, key);
 }
 
+/**
+ * The keys a request's key list names, each once and in one order, so two requests that share
+ * rows lock them in the same order and neither waits on the other. An absent list names none.
+ */
+export function distinctKeys<K extends string | number>(keys: readonly K[] | null | undefined): K[] {
+  return [...new Set(keys ?? [])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
 /** Does this dialect lock a row read for update? SQLite has no row lock: its writer lock is the whole database. */
 function locksRows(dialect: SqlDialect): boolean {
   return dialect === "postgres" || dialect === "mysql";
