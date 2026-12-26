@@ -1,0 +1,104 @@
+name: inherited-group
+description: >
+  Article inherits create [categoryId, title, tag.slug] and update [tag.slug] from
+  abstract BaseRecord; ArticleListing extends Article (shared table + read view) and
+  inherits both groups through Article. Both drop fields outside the inherited groups
+  and enforce the inherited tag.slug view validator.
+requests:
+  - id: article-create-refused-by-inherited-view-validator
+    method: POST
+    path: /api/articles
+    body:
+      categoryId: 1
+      title: "Hello"
+      tag: "BAD TAG!"
+    expect:
+      status: 400
+      body:
+        error: validation
+        issues:
+          - path: [tag]
+            code: invalid_format
+  - id: article-create-drops-outside-fields
+    method: POST
+    path: /api/articles
+    body:
+      categoryId: 1
+      title: "Hello"
+      tag: "good-tag"
+      internalFlag: "nope"
+      internalNote: "nope"
+    expect:
+      status: 201
+      body:
+        hasId: true
+        row:
+          categoryId: 1
+          title: "Hello"
+          tag: "good-tag"
+        unset:
+          - internalFlag
+          - internalNote
+  - id: article-patch-drops-outside-fields
+    method: PATCH
+    path: /api/articles/200
+    body:
+      categoryId: 2
+      title: "Changed"
+      tag: "new-tag"
+      internalFlag: "nope"
+      internalNote: "nope"
+    expect:
+      status: 200
+      body:
+        row:
+          categoryId: 1
+          title: "Seeded"
+          tag: "new-tag"
+          internalFlag: "kept"
+          internalNote: "private"
+  - id: listing-create-uses-inherited-group-and-rereads-view
+    method: POST
+    path: /api/article_listings
+    body:
+      categoryId: 2
+      title: "Listed"
+      tag: "listed-tag"
+      internalFlag: "nope"
+      categoryName: "Forged"
+    expect:
+      status: 201
+      body:
+        hasId: true
+        row:
+          categoryId: 2
+          title: "Listed"
+          tag: "listed-tag"
+          categoryName: "News"
+        unset:
+          - internalFlag
+  - id: listing-patch-refused-by-inherited-view-validator
+    method: PATCH
+    path: /api/article_listings/200
+    body:
+      tag: "BAD!"
+    expect:
+      status: 400
+      body:
+        error: validation
+        issues:
+          - path: [tag]
+            code: invalid_format
+  - id: listing-patch-drops-outside-fields
+    method: PATCH
+    path: /api/article_listings/200
+    body:
+      title: "Changed"
+      tag: "updated-tag"
+    expect:
+      status: 200
+      body:
+        row:
+          title: "Seeded"
+          tag: "updated-tag"
+          categoryName: "General"

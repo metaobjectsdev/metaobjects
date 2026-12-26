@@ -554,6 +554,8 @@
           "MetaObjects.Codegen.SourceNames",
           "MetaObjects.Codegen.SuperNames",
           "MetaObjects.Codegen.ValueObjectNames",
+          "MetaObjects.Codegen.WriteGroupResolution",
+          "MetaObjects.Codegen.WriteGroups",
           "MetaObjects.Codegen.Writer.CodeWriter",
           "MetaObjects.Codegen.Writer.CsWriter"
         ]
