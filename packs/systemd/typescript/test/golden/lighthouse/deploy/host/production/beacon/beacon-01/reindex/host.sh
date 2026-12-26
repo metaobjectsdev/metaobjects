@@ -6,6 +6,7 @@ NAME=beacon-production-reindex
 SCOPE=system
 INSTALL_ROOT='/opt/apps'
 RUN_AS=''
+IS_IMAGE=''
 NEEDS_MIGRATE_ENV=''
 KEEP=5
 TOOLS=(flock tar)
@@ -24,12 +25,14 @@ if [ "$SCOPE" = system ]; then
   [ "$(id -u)" -eq 0 ] || stop "system units need root"
   units=/etc/systemd/system
   systemctl() { command systemctl "$@"; }
+  systemd_run() { command systemd-run "$@"; }
   journal() { journalctl --no-pager "$@"; }
 else
   [ "$(id -u)" -ne 0 ] || stop "user units belong to an account: run this as that account, not as root"
   export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
   units="$HOME/.config/systemd/user"
   systemctl() { command systemctl --user "$@"; }
+  systemd_run() { command systemd-run --user "$@"; }
   journal() { journalctl --user --no-pager "$@"; }
 fi
 # shellcheck disable=SC2088 # the settings' own spelling of the account's home, not a path to expand
@@ -130,29 +133,61 @@ start_release() { # <release> <the release it replaces, or nothing>
 # Prints the status a URL answers with: 000 when nothing answers.
 ask() { curl --silent --noproxy '*' --max-time 5 --output /dev/null --write-out '%{http_code}' "$1" || true; }
 
-# Waits until a service answers 2xx on its health URL, or, with none, until one process of it has stayed up 5 seconds.
-wait_for() { # <unit> <seconds> <url or ->
-  local deadline=$((SECONDS + $2)) pid last="" steady=0 code
+# Runs a shell-quoted health command: inside the container for an image unit; for a native unit, in a transient
+# unit with the account, directory and variables that the installed unit file gives the service.
+run_health_cmd() { # <unit> <shell-quoted command and arguments>
+  local unit="$1" line properties=()
+  eval "set -- $2"
+  if [ -n "$IS_IMAGE" ]; then
+    timeout 5 docker exec "${unit%.service}" "$@" >/dev/null 2>&1
+    return
+  fi
+  while IFS= read -r line; do
+    case "$line" in
+      Environment=*) properties+=("--property=${line//%%/%}") ;;
+      User=* | DynamicUser=* | WorkingDirectory=* | EnvironmentFile=*) properties+=("--property=${line//%h/$HOME}") ;;
+    esac
+  done < "$units/$unit"
+  set -- /bin/sh -c 'exec "$@"' sh "$@"
+  # systemd-run fills in $NAME in a command's words, and $$ stands for one $.
+  systemd_run --quiet --wait --collect --pipe --property=RuntimeMaxSec=5 --property=TimeoutStopSec=1 \
+    "${properties[@]}" -- "${@//\$/\$\$}" </dev/null >/dev/null 2>&1
+}
+
+# Waits until a service answers 2xx on its health URL, passes its health command (cmd ...), or, with -, stays up 5 seconds.
+wait_for() { # <unit> <seconds> <url, cmd ..., or ->
+  local deadline=$((SECONDS + $2)) pid last="" steady=0 code=""
   while :; do
     pid="$(systemctl show --property=MainPID --value "$1")"
     if systemctl is-active --quiet "$1" && [ "$pid" != 0 ]; then
-      if [ "$3" != - ]; then
-        code="$(ask "$3")"
-        # The same process is still there, so it was this release that answered.
-        case "$code" in 2??) [ "$(systemctl show --property=MainPID --value "$1")" != "$pid" ] || return 0 ;; esac
-      elif [ "$pid" = "$last" ]; then
-        steady=$((steady + 1))
-        [ "$steady" -lt 5 ] || return 0
-      else
-        steady=0
-      fi
+      case "$3" in
+        -)
+          if [ "$pid" = "$last" ]; then
+            steady=$((steady + 1))
+            [ "$steady" -lt 5 ] || return 0
+          else
+            steady=0
+          fi ;;
+        "cmd "*)
+          if run_health_cmd "$1" "${3#cmd }"; then
+            [ "$(systemctl show --property=MainPID --value "$1")" != "$pid" ] || return 0
+          fi ;;
+        *)
+          code="$(ask "$3")"
+          # The same process is still there, so it was this release that answered.
+          case "$code" in 2??) [ "$(systemctl show --property=MainPID --value "$1")" != "$pid" ] || return 0 ;; esac ;;
+      esac
       last="$pid"
     else
       steady=0
       last=""
     fi
     if [ "$SECONDS" -ge "$deadline" ]; then
-      say "$1 was not healthy within $2 seconds$([ "$3" = - ] || printf ' (GET %s: %s)' "$3" "${code:-no answer}")" >&2
+      case "$3" in
+        -) say "$1 was not healthy within $2 seconds" >&2 ;;
+        "cmd "*) say "$1 was not healthy within $2 seconds (health command failed)" >&2 ;;
+        *) say "$1 was not healthy within $2 seconds (GET $3: ${code:-no answer})" >&2 ;;
+      esac
       return 1
     fi
     sleep 1
@@ -367,6 +402,13 @@ report() { # <index>
   url="$(sed -n "s/^$base\.service [0-9]* //p" "$dir/current/.release/health")"
   case "$url" in
     "" | -) row "$name" running "$since"; return 0 ;;
+    "cmd "*)
+      if run_health_cmd "$base.service" "${url#cmd }"; then
+        row "$name" running "$since  health ok"
+        return 0
+      fi
+      row "$name" running "$since  health: command failed"
+      return 1 ;;
   esac
   code="$(ask "$url")"
   case "$code" in

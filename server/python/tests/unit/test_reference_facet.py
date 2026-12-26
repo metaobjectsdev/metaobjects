@@ -733,6 +733,9 @@ def test_the_shipped_systems_definition_declares_the_systems_references() -> Non
     )
     assert found == [
         ("app", "extracts", "object"),
+        ("app", "onEvents", "operation"),
+        ("app", "onFiles", "resource"),
+        ("app", "onMessages", "resource"),
         ("app", "provides", "api"),
         ("app", "runsAs", "role"),
         ("credential", "issuerOrganization", "organization"),
@@ -744,6 +747,7 @@ def test_the_shipped_systems_definition_declares_the_systems_references() -> Non
         ("resource", "carries", "api"),
         ("role", "credential", "credential"),
         ("role", "heldBy", ("organization", "system")),
+        ("role", "holds", "role"),
         ("role", "memberOf", "role"),
         ("system", "owner", "organization"),
     ]

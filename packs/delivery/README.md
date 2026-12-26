@@ -25,7 +25,7 @@ keyed by the node's name.
 | `build.dockerfile` | under an `app.*`, at most one build | Built as an image from a Dockerfile | `@path`, `@context`, `@watchInclude`, `@watchExclude` |
 | `build.command` | under an `app.*` | Built by a command the platform's builder runs | `@command`, `@watchInclude`, `@watchExclude` |
 | `build.static` | under an `app.*` | A directory of files served as they are | `@directory`, `@command`, `@watchInclude`, `@watchExclude` |
-| `runtime.process` | under an `app.*` | How one of its processes runs | `@command`, `@port`, `@healthPath`, `@healthTimeoutSeconds`, `@drainSeconds`, `@restart` (`always`, `onFailure`, `never`), `@pausable` |
+| `runtime.process` | under an `app.*` | How one of its processes runs | `@command`, `@port`, `@healthPath`, `@healthCommand`, `@healthTimeoutSeconds`, `@drainSeconds`, `@restart` (`always`, `onFailure`, `never`), `@pausable` |
 | `value.literal` | under a platform deployment | A setting's fixed value there | `@setting`, `@literal` |
 | `value.ref` | under a platform deployment | A setting's value produced by another node at deploy time | `@setting`, `@producedBy`, `@output`, `@path` |
 
@@ -45,6 +45,13 @@ keyed by the node's name.
   `multiWriter` and `strong`.
 - **A provision node is written only for more than one region.** A resource used from one region
   is provisioned there with no node.
+- **`@healthCommand`** is a list of strings (command and arguments) that exits 0 when a process
+  with no port is ready (`["worker", "--check"]`). A process may declare `@healthPath` or
+  `@healthCommand`, not both (`ERR_DELIVERY_HEALTH_CONFLICT`), and `@healthCommand` must be a
+  non-empty list whose first entry is non-empty, with no line break or other control character in
+  any entry (`ERR_BAD_ATTR_VALUE`). Compose writes it as the
+  container's `healthcheck` and waits for Docker's health status; systemd runs it in its health
+  step; Railway and Cloudflare note it in `unexpressed.md`.
 - **`@pausable`** marks a process that can wait while the rest of the app runs, such as a worker or a
   nightly job. `control.sh pause` of a deploy pack stops the marked processes and the timers of marked jobs,
   and `resume` starts them on the current release. A deploy, a rollback and a reboot keep the pause. A run
@@ -126,9 +133,25 @@ P11 counts sites from the copies and the witness as one vote at most. This corre
 design's counting, which chose regions or zones from the copies and the witness together and
 counted a region witness as every zone of its region.
 
-What an app uses is every resource its `@runsAs` role holds a grant on (not `grant.api`), and
-every resource of its own system that `@carries` an API it `@provides`. P3 writes nothing: a
-resource used from one region with no provision node is provisioned there, and
+**A grant counts by whose resource it names, not by which role carries it:**
+
+- *Used here* (`usesOf`): every resource of the app's own system it has a grant on, through its own
+  `@runsAs` role or a token of its own system, plus what carries an API it `@provides`. Everything
+  that creates, binds, derives or places reads this and nothing else (`keptOf`, placement's
+  provision checks and `derivedProvisions`, Cloudflare's `Planner.bind()` and `queueGrants`, and
+  the Compose, systemd and Railway packs).
+- *Reached in another system*: grants of held tokens on that system's resources, and the APIs the
+  app calls (`appGrants` and `calls`). Read only by the checks on where data may go and what is in
+  use (residency against every copy the resource has in that environment, written or derived; the
+  unused-provision and single-writer advice; the address list) and by the names of the held token's
+  variables.
+- The owner creates and places its own resources. A resource only tokens reach needs a written
+  `provision.resource` in each environment where owner and holder are both deployed; without one
+  `residency` refuses it (`ERR_TOKEN_RESOURCE_UNPROVISIONED`), naming the resource, the holder and
+  what to write. When the owner is not deployed in that environment, there is no finding. The
+  holder only gets variables.
+
+P3 writes nothing: a resource used from one region with no provision node is provisioned there, and
 `derivedProvisions(root)` lists those, once per (environment, resource, region). In an
 active-active system deployment a job runs at the first location only. `placementFindings(root)`
 returns the findings without `meta verify`.
@@ -142,7 +165,8 @@ fail `meta verify`; its advice (`warn`) never does.
 |---|---|
 | Two jurisdictions share no country. Whether one jurisdiction lies within another is not settled in 1.4.0, so an overlap is refused and the meaning stays free | `ERR_JURISDICTIONS_SHARE_COUNTRY` |
 | P7. Every copy of a confined resource's provision, its `@witness` included, lies in one jurisdiction | `ERR_RESIDENCY_SPLIT` |
-| P8. A deployment bound to a confined provision runs inside that provision's jurisdiction | `ERR_RESIDENCY_REACHED_FROM_OUTSIDE` |
+| P8. A deployment bound to a confined provision runs inside that provision's jurisdiction (including cross-system resources reached through `@holds`, judged against every written and derived copy in the environment) | `ERR_RESIDENCY_REACHED_FROM_OUTSIDE` |
+| A resource reached only through held tokens has no `provision.resource` in an environment where both its owner and a holder are deployed | `ERR_TOKEN_RESOURCE_UNPROVISIONED` |
 | P10. An `activeActive` app, not a job, writes to a `standby` provision: writes from the other sites cross regions to the writer (advice) | `WARN_ACTIVE_ACTIVE_SINGLE_WRITER` |
 | A written provision that no deployment binds to (advice) | `WARN_PROVISION_UNUSED` |
 | A deployment in one region that states `@mode` (advice: a base node may state the mode for children that span regions) | `WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS` |
@@ -155,8 +179,9 @@ when its grant's `@access` is `owner`, `readWrite`, `write`, `manage` or `publis
 resource carries an API the app provides.
 
 `addressList(root)` is the address list of the design's section 1.6, with the nearest-copy rule
-of the design's call 6 adopted into it: every API an app calls (`grant.api`) in an environment,
-and where the address it calls with comes from. A provider the model does not deploy in the
+of the design's call 6 adopted into it: every API an app calls (`grant.api` on its `@runsAs` role
+or on a `role.token` that role `@holds`) in an environment, and where the address it calls with
+comes from. A provider the model does not deploy in the
 environment is `adopted` (its address and key are handed in; the declared credential the grant
 presents, its own `@credential` or its role's, says which key) or `borrowed` (it runs in another environment that this one points at), and each such entry
 needs an address, and usually a key, in that environment's settings. A provider it deploys there
@@ -169,8 +194,8 @@ the call is made from and the copies reached (`deployment@region`). `residencyFi
 returns the findings without `meta verify`.
 
 The whole Quillhaven estate is the corpus [`fixtures/quillhaven/`](fixtures/quillhaven/README.md):
-its base raises no error and three advisories, derives 52 provisions, 11 addresses the settings
-must supply and 16 calls the nearest-copy rule resolves, and each of its cases raises its code.
+its base raises no error and three advisories, derives 52 provisions, 13 addresses the settings
+must supply and 21 calls the nearest-copy rule resolves, and each of its cases raises its code.
 
 ## Settings rules
 
@@ -195,7 +220,7 @@ an error unless marked advisory:
 | What the product gives up to offer what it offers (advisory) | `WARN_PRODUCT_LIMITATION` |
 | No plain value in `environments.<Env>.variables.<app>` for a secret variable (a secret output derived from the app's grants, or a `@secret` field of an `object.settings`) | `ERR_SECRET_VALUE_IN_SETTINGS` |
 | An app in a `production` environment runs its image by a `tag` and gives no `digest`: a tag can be moved to another image (advice; an error where `requireImageDigest` is set). Only which key is given counts, never what the tag looks like | `WARN_IMAGE_NOT_PINNED` |
-| Every target in use has a store for generated credentials; a model that presents a declared credential (`@credential` on a role or grant) names a store for it: its own (the `store` in its `credentials` setting entry) or the one for adopted keys | `ERR_SECRET_STORE_UNSET` |
+| Every target in use has a store for generated credentials; a model that presents a declared credential (`@credential` on a role or grant) or holds a cross-system token (`role.service @holds`) with secret outputs names a store for it: its own (the `store` in its `credentials` setting entry) or the one for adopted keys | `ERR_SECRET_STORE_UNSET` |
 | A key in an open settings block is read by no installed generator (advisory: names the file, the key and the nearest known key; each pack declares the keys it reads on `Generator.settingsKeys`) | `WARN_SETTING_UNREAD` |
 
 Placement rules are compared on what they name: an environment beats a system, which beats a
@@ -231,7 +256,7 @@ environment:
 | `resource.queue` | queue `<system>-<resource>`, and `<queue>-dead-letter` when `@deadLetter` |
 | `resource.stream` | a topic `<system>.<event>` per `operation.event` of each eventing API it `@carries`; a consumer group `<system>.<app>` per app whose role consumes it (a `grant.stream` with `consume`, or a `grant.api` on an API it carries, from any system; `<system>.<role>` only for a consuming role no app runs as, such as an external token). An app's `consumerGroup` setting overrides the derived name |
 | `resource.search`, `.keyValue`, `.volume` | the indexes `<system>-<index>` its grants name; the key prefixes its grants name; volume `<system>-<resource>` |
-| An app's variables | per resource it uses (its role's grants, and what carries an API it provides): `<RESOURCE>_<OUTPUT>`, the outputs by kind below; per API its role holds a `grant.api` on: `<API>_ADDRESS`, `<API>_CREDENTIAL`, and for an eventing API `<API>_GROUP` |
+| An app's variables | per resource it uses (its role's grants, and what carries an API it provides): `<RESOURCE>_<OUTPUT>`, the outputs by kind below; per API its role holds a `grant.api` on: `<API>_ADDRESS`, `<API>_CREDENTIAL`, and for an eventing API `<API>_GROUP`; per cross-system `role.token` its role `@holds`: `<TOKEN_SYSTEM>_<RESOURCE>_<OUTPUT>` and `<API>_ADDRESS` / `<API>_CREDENTIAL` (with the token's login and derived secret keys marked `keySource: "adopted"`) |
 
 | Kind | Outputs |
 |---|---|
@@ -248,20 +273,26 @@ variable, never the literal**. **An emitter may leave a login or secret variable
 platform supplies the identity** (such as an IAM role), and then says so in its notes. `names.json`
 itself stays the same bytes under every settings file. A secret variable (a password, a secret
 access key, an API credential) carries no value, only `key`, the name it is kept under in the key
-store, and `keySource`: `generated`, named
-`<SYSTEM>_<ROLE>_<RESOURCE or API>_<OUTPUT>` (`PARCELS_API_DB_PASSWORD`; `<SYSTEM>_<RESOURCE>_<OUTPUT>`
-when no role reads it), or `adopted`, when the
-call presents a declared credential (a `credential.secret` node), named by the `grant.api`'s
-`@credential`, else its role's. names.json holds that credential's derived key name,
-`<SYSTEM>_<CREDENTIAL>` (`LEDGER_LARKSPUR_API_KEY`), the same under every settings file; the
-settings' `credentials.<pkg::System.credential>` may keep it under another name and in another
-store, and every platform emitter reads that through `appVariables`. A doctor reports a missing adopted key and never makes one. The
-names are product-neutral on purpose: an address is `<API>_ADDRESS` whether it is a URL, a
-broker list or an SFTP host, because the binding's product is a setting.
+store, and `keySource`: `generated`, named `<SYSTEM>_<ROLE>_<RESOURCE or API>_<OUTPUT>` (`PARCELS_API_DB_PASSWORD`;
+`<SYSTEM>_<RESOURCE>_<OUTPUT>` when no role reads it), or `adopted`, when the call presents a
+declared credential (a `credential.secret` node, named by the `grant.api`'s `@credential`, else
+its role's) or a cross-system `role.token` held via `@holds`. For a declared credential,
+`names.json` holds its derived key name, `<SYSTEM>_<CREDENTIAL>` (`LEDGER_LARKSPUR_API_KEY`),
+the same under every settings file; the settings' `credentials.<pkg::System.credential>` may keep
+it under another name and in another store, and every platform emitter reads that through
+`appVariables`. For a held `role.token`, the token's owning system generates the secret in its
+own generated store and hands the key over: a person copies that key into the holding system's
+adopted store (`keySource: "adopted"`). A doctor reports a missing adopted key and never makes
+one. The names are product-neutral on purpose: an address is `<API>_ADDRESS` whether it is a URL,
+a broker list or an SFTP host, because the binding's product is a setting.
 
-Two things given one name are refused with `NamesError` (`ERR_NAMES_CLASH`), every clash listed:
-two variables of one app, or two roles, databases, buckets, queues, topics or volumes, or two
-key-store keys (a secret variable's `key`) held by different roles or for different outputs.
+The provider also registers a `names` model rule (`namesFindings`) that `meta verify` runs before
+names are generated: when two sources (such as a role's own grant and a held token, or two held
+tokens) would give one app the same variable name, it fails with `ERR_NAMES_CLASH`, naming the
+app, both sources and the variable. Two things given one name during `namesContract(root)` are
+also refused with `NamesError` (`ERR_NAMES_CLASH`), every clash listed: two variables of one app,
+or two roles, databases, buckets, queues, topics or volumes, or two key-store keys (a secret
+variable's `key`) held by different roles or for different outputs.
 
 `addressesMarkdown(root, contract, settings?)` is the settings-facing part of the address list
 (`addressList`, above — the adopted and borrowed entries; a resolved entry's address the platform

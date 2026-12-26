@@ -22,7 +22,7 @@ REPOS = Path(__file__).parents[4] / "fixtures" / "systems-conformance" / "quillh
 TIDEWELL = REPOS / "quillhaven-common" / "metaobjects" / "meta.tidewell.yaml"
 NOOP = Path(__file__).parents[4] / "fixtures" / "codegen-noop" / "rules"
 
-SUMMARY = "metaobjects verify — model rules: 6 rule(s) from 3 provider(s)."
+SUMMARY = "metaobjects verify — model rules: 7 rule(s) from 3 provider(s)."
 
 
 def _verify(tmp_path: Path, meta_dir: Path) -> int:

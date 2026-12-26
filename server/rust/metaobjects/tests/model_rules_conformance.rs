@@ -254,6 +254,7 @@ fn the_bundled_providers_register_their_rules_in_order() {
             ("extracts", systems),
             ("schedules", systems),
             ("security", systems),
+            ("triggers", systems),
         ]
     );
 }

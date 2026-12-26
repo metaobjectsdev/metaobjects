@@ -56,6 +56,8 @@ PARCELS_API_IMAGE=$(sh ../../../../stamp.sh pin --check test "${PARCELS_API_IMAG
 export PARCELS_API_IMAGE
 PARCELS_INDEXER_IMAGE=$(sh ../../../../stamp.sh pin --check test "${PARCELS_INDEXER_IMAGE:?}")
 export PARCELS_INDEXER_IMAGE
+PARCELS_LABEL_BATCH_IMAGE=$(sh ../../../../stamp.sh pin --check test "${PARCELS_LABEL_BATCH_IMAGE:?}")
+export PARCELS_LABEL_BATCH_IMAGE
 PARCELS_LABEL_WORKER_IMAGE=$(sh ../../../../stamp.sh pin --check test "${PARCELS_LABEL_WORKER_IMAGE:?}")
 export PARCELS_LABEL_WORKER_IMAGE
 PARCELS_MANIFEST_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check test "${PARCELS_MANIFEST_EXPORT_IMAGE:?}")

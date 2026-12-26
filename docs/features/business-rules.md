@@ -153,6 +153,32 @@ eventing APIs that travel on it with `carries`, and a `resource.objectStore` nam
 whose files it holds; a `carries` that names the other kind is `ERR_REF_WRONG_KIND`. An `app.job`
 names the entity or projection it reads its rows from with `extracts`.
 
+### What starts a job, and holding another system's token
+
+An `app.job` declares what starts it beside `@schedule`:
+
+- **`@onMessages`**: a list of `resource.queue` nodes of the same system (`ERR_TRIGGER_OTHER_SYSTEM`
+  if another system's queue is named).
+- **`@onEvents`**: a list of `operation.event` nodes (from any system).
+- **`@onFiles`**: a list of `resource.objectStore` nodes of the same system (`ERR_TRIGGER_OTHER_SYSTEM`
+  if another system's store is named).
+
+A job may declare several of these and a `@schedule` too. **A grant never starts an app**: holding
+`grant.queue @access: consume` or `grant.objectStore @access: read` says the role is allowed to
+read, not that new messages or files launch the job. A job with none of `@onMessages`, `@onEvents`,
+`@onFiles` and no `@schedule` runs only when someone runs it.
+
+`meta verify` checks every trigger under the `triggers` model rule (`ERR_TRIGGER_NOT_GRANTED`): the
+job's `@runsAs` role (directly or through `@memberOf` groups) must hold a `grant.queue` with
+`consume` on each `@onMessages` queue, a `grant.api` covering each `@onEvents` event (or a
+`grant.stream` / `grant.queue` with `consume` on a same-system resource carrying the event's API),
+and a `grant.objectStore` with `read`, `readWrite` or `manage` on each `@onFiles` store.
+
+A `role.service` that presents a `role.token` issued by another system names it in **`@holds`**. The
+loader refuses any token whose `@heldBy` does not name the service role's system
+(`ERR_TOKEN_NOT_HELD_BY_SYSTEM`), so the owner of the token still decides who may hold it. `@heldBy`
+always names an organization or system, never a role.
+
 `frequency` is `hourly`, `daily`, `weekly` or `monthly`. `availableBy` is the UTC time each new
 file is in place by, and its form follows the frequency:
 

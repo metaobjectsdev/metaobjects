@@ -289,3 +289,131 @@ test.each(["$(touch x)", "a;b", "`id`", "a b", "../x", "-x"])("a process called 
   const settings = await pilotSettings();
   expect(() => composeTree(root, settings)).toThrow("would name a project, service or process");
 });
+
+test("@healthCommand writes a Docker healthcheck and deploy.sh waits for it (floored above the 5s interval)", async () => {
+  const files = composeTree(
+    await pilotWith([
+      "                    drainSeconds: 20\n",
+      "                    drainSeconds: 20\n                    healthCommand:\n                      - python3\n                      - /app/check.py\n                    healthTimeoutSeconds: 3\n",
+    ]),
+    await pilotSettings(),
+  );
+  const compose = file(files, "compose.yaml");
+  expect(compose).toContain('      test: ["CMD", "python3", "/app/check.py"]\n');
+  expect(file(files, "deploy.sh")).toContain("healthy board-worker 1 10 cmd -");
+  expect(file(files, "control.sh")).toContain("service board-worker 1 on-failure 20 10 cmd -");
+  expect(file(files, "README.md")).toContain("`python3 /app/check.py`");
+});
+
+test("a model with no package keeps the first character of resource and API variable names", async () => {
+  const { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders } = await import("@metaobjectsdev/metadata");
+  const { provider: deliveryProvider } = await import("@metaobjectsdev/pack-delivery");
+  const registry = composeRegistry([...coreProviders, deliveryProvider]);
+  const res = await new MetaDataLoader({ registry, strict: true }).load([
+    new InMemoryStringSource(
+      `
+metadata:
+  children:
+    - organization.company:
+        name: Acme
+    - location.jurisdiction:
+        name: EU
+        countries: [NL]
+        children:
+          - location.region:
+              name: EuWest
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - api.operational:
+        name: BillingApi
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - resource.rdb:
+              name: db
+          - role.service:
+              name: api
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: readWrite
+                - grant.api:
+                    api: BillingApi
+          - app.service:
+              name: api
+              runsAs: api
+              children:
+                - build.image:
+                    repository: registry.example/shop/api
+                - runtime.process:
+                    name: web
+                    port: 8080
+                    healthPath: /health
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [EU.EuWest]
+`,
+      { id: "meta.yaml", format: "yaml" },
+    ),
+  ]);
+  expect(res.errors).toEqual([]);
+  const dir = mkdtempSync(join(tmpdir(), "mo-compose-nopkg-"));
+  try {
+    const sf = join(dir, "settings.json");
+    writeFileSync(
+      sf,
+      JSON.stringify({
+        platforms: { docker: { emitter: "compose" } },
+        targets: { box: { platform: "docker", country: "NL" } },
+        placement: [{ location: "EU.EuWest", target: "box" }],
+        resourceDefaults: { docker: { rdb: { product: "postgres", provision: "existing" } } },
+        secrets: { stores: { env: { product: "env-file", path: ".env" } }, generated: { docker: "env" }, adopted: "env" },
+        environments: { Production: { apps: { "Shop.api": { tag: "1.0.0" } } } },
+      }),
+    );
+    const settings = await loadSettingsFile(sf);
+    const files = composeTree(res.root, settings);
+    const compose = file(files, "compose.yaml");
+    expect(compose).toContain('DB_HOST: "${SHOP_DB_HOST:?}"');
+    expect(compose).not.toContain("${HOP_DB_HOST:?}");
+    expect(compose).toContain('BILLING_API_ADDRESS: "${BILLING_API_ADDRESS:?}"');
+    expect(compose).not.toContain("${ILLING_API_ADDRESS:?}");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("job triggers (@onMessages, @onFiles) are listed in unexpressed.md", async () => {
+  const files = composeTree(
+    await pilotWith([
+      "          - app.job:\n              name: log\n              schedule: \"0 4 * * *\"\n",
+      "          - resource.queue:\n              name: inbox\n          - resource.objectStore:\n              name: drops\n          - app.job:\n              name: log\n              schedule: \"0 4 * * *\"\n              onMessages:\n                - inbox\n              onFiles:\n                - drops\n",
+    ]),
+    await pilotSettings(),
+  );
+  const unexpressed = file(files, "unexpressed.md");
+  expect(unexpressed).toContain("app.job Pilot.log declares @onMessages pilot::Pilot.inbox, @onFiles pilot::Pilot.drops");
+});
+
+test("an app holding a token for another system's database creates nothing of that system and only gets adopted variables", async () => {
+  const withToken = YAML
+    .replace(
+      "    - system.software:\n        name: Tides\n",
+      `    - system.software:\n        name: Billing\n        owner: Harbour\n        children:\n          - resource.rdb:\n              name: ledger\n          - role.token:\n              name: tidesReader\n              heldBy: Tides\n              children:\n                - grant.rdb:\n                    resource: ledger\n                    access: read\n\n    - system.software:\n        name: Tides\n`,
+    )
+    .replace(
+      "          - role.service:\n              name: web\n",
+      "          - role.service:\n              name: web\n              holds:\n                - Billing.tidesReader\n",
+    );
+  const files = composeTree(await harbour(withToken), await harbourSettings());
+  expect(files.some((f) => f.path.includes("/billing/"))).toBe(false);
+  const compose = file(files, "compose.yaml");
+  expect(compose).not.toContain("\n  ledger:\n");
+  expect(compose).toContain('BILLING_LEDGER_HOST: "${BILLING_LEDGER_HOST:?}"');
+  expect(compose).toContain('BILLING_LEDGER_PASSWORD: "${BILLING_TIDES_READER_LEDGER_PASSWORD:?}"');
+});

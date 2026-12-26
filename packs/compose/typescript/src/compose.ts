@@ -17,6 +17,9 @@
 // schedules and the address of an API run elsewhere.
 import { posix } from "node:path";
 import {
+  APP_ATTR_ON_EVENTS,
+  APP_ATTR_ON_FILES,
+  APP_ATTR_ON_MESSAGES,
   APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
   APP_SUBTYPE_CLIENT,
@@ -66,6 +69,7 @@ import {
   publicPaths,
   readBuild,
   readProcesses,
+  refList,
   RESTART_ALWAYS,
   RESTART_NEVER,
   RESTART_ON_FAILURE,
@@ -440,7 +444,7 @@ function postgresDataDir(version: string | undefined): string {
 const pageOf = (p: Process): string | undefined =>
   p.port === undefined || p.healthPath === undefined ? undefined : `${p.healthPath.startsWith("/") ? "" : "/"}${encodeURI(p.healthPath)}`;
 
-/** How long a deployment waits for a process; one with no page needs time to show that it stays up. */
+/** How long a deployment waits for a process; one with no page needs time to show that it stays up, or for Docker's first probe. */
 function secondsFor(p: Process): number {
   const seconds = p.healthTimeoutSeconds ?? DEFAULT_HEALTH_TIMEOUT_SECONDS;
   return pageOf(p) === undefined ? Math.max(seconds, 2 * STEADY_SECONDS) : seconds;
@@ -582,16 +586,14 @@ function variableValue(p: Project, app: App, v: NameVariable, byAddress: Readonl
     if (v.output === OUTPUT_HOST) return r.service;
     if (v.output === OUTPUT_PORT) return String(r.run.kind === "postgres" ? POSTGRES_PORT : VALKEY_PORT);
   }
+  // The owner's own name (`<system>::<System>.<name>`, or `<System>.<name>` when the model has no package) names the variable, so two apps reading it share one.
+  const sep = v.of.lastIndexOf("::");
+  const owned = (sep === -1 ? v.of : v.of.slice(sep + 2)).replaceAll(".", "_");
   if (v.output === OUTPUT_ADDRESS) {
     const given = settings.data.environments?.[p.environment.name]?.addresses?.[v.of];
     if (typeof given === "string") return composeLiteral(given);
-    // The API's own address (`<system>::<System>.<api>`) names the variable, so two apps calling it share one.
-    const api = v.of.slice(v.of.lastIndexOf("::") + 2).replace(".", "_");
-    return required(need(p, `${upper(api)}_ADDRESS`, usedBy, { holds: `the address of ${v.of}, which this project does not run` }));
+    return required(need(p, `${upper(owned)}_ADDRESS`, usedBy, { holds: `the address of ${v.of}, which this project does not run` }));
   }
-  const ofNode = r?.node;
-  const owner = ofNode !== undefined ? ofNode.parent!.name : p.system.name;
-  const subject = ofNode !== undefined ? ofNode.name : v.name;
   const holds = `the ${v.output} of ${v.of}, which ${
     r !== undefined
       ? r.run.kind === "existing"
@@ -599,7 +601,7 @@ function variableValue(p: Project, app: App, v: NameVariable, byAddress: Readonl
         : "this pack does not start"
       : "this project does not run"
   }`;
-  return required(need(p, `${upper(owner)}_${upper(subject)}_${upper(v.output)}`, usedBy, { holds }));
+  return required(need(p, `${upper(owned)}_${upper(v.output)}`, usedBy, { holds }));
 }
 
 /** What says which release is running. The model knows the first three; deploy.sh sets the rest from the checkout, and a hand-run command may leave them empty. */
@@ -612,14 +614,24 @@ function releaseVariables(p: Project, app: MetaData): (readonly [string, string]
   ];
 }
 
-/** What the model says about how a process runs, as Compose keys. Its health page is deploy.sh's to ask (health.ts). */
+/** What the model says about how a process runs, as Compose keys. Its health page is deploy.sh's to ask (health.ts); a health command is written as the container's healthcheck. */
 function processKeys(p: Process, u: Unit, job: boolean, stack: Stack): string[] {
   const publish = !job && p.port !== undefined;
   const free = stack === "test" || u.freePort !== undefined;
+  const cmdCheck = !job && p.healthCommand !== undefined && p.healthCommand.length > 0;
   return [
     // As the systemd pack runs it in an image: the whole command, in a shell of the container's own.
     ...(p.command !== undefined ? ['    entrypoint: ["/bin/sh", "-c"]', `    command: [${yamlString(composeLiteral(p.command))}]`] : []),
     ...(publish ? ["    ports:", `      - ${yamlString(`${LOOPBACK}:${free ? "" : p.port}:${p.port}`)}`] : []),
+    ...(cmdCheck
+      ? [
+          "    healthcheck:",
+          `      test: ["CMD", ${p.healthCommand!.map((arg) => yamlString(composeLiteral(arg))).join(", ")}]`,
+          "      interval: 5s",
+          "      timeout: 5s",
+          "      retries: 3",
+        ]
+      : []),
     ...(p.drainSeconds !== undefined ? [`    stop_grace_period: ${p.drainSeconds}s`] : []),
   ];
 }
@@ -638,6 +650,7 @@ function appService(p: Project, a: App, u: Unit, stack: Stack, byAddress: Readon
   if (job) lines.push(`  # A job: \`docker compose run --rm ${u.service}\` starts it; nothing here starts it on its schedule.`);
   const page = job || process === undefined ? undefined : pageOf(process);
   if (page !== undefined && stack === "standing") lines.push(`  # Healthy when GET ${page} on port ${process!.port} answers 2xx, within ${secondsFor(process!)} seconds: deploy.sh asks it.`);
+  else if (!job && process?.healthCommand !== undefined && stack === "standing") lines.push(`  # Healthy when \`${process.healthCommand.join(" ")}\` exits 0, within ${secondsFor(process)} seconds: Docker runs it and deploy.sh waits for it.`);
   lines.push(`  ${u.service}:`, `    image: ${yamlString(imageOf(p, a).compose)}`, ...labels(p, a));
   if (job) lines.push("    profiles:", `      - ${JOBS_PROFILE}`);
   if (process !== undefined) lines.push(...processKeys(process, u, job, stack));
@@ -890,8 +903,10 @@ interface HealthCheck {
   readonly service: string;
   readonly copies: number;
   readonly seconds: number;
-  /** What has to answer 2xx; absent: the process has to stay up. */
+  /** What has to answer 2xx; absent: command check or the process has to stay up. */
   readonly page?: { readonly port: number; readonly path: string };
+  /** Command run as the container's healthcheck; deploy.sh waits for Docker to report healthy. */
+  readonly command?: readonly string[];
 }
 
 /** One check per process the model declares, in the services' order. */
@@ -900,7 +915,15 @@ const healthChecks = (p: Project): HealthCheck[] =>
     a.units.flatMap(({ service, process }) => {
       if (process === undefined || copiesOf(a) < 1) return [];
       const path = pageOf(process);
-      return [{ service, copies: copiesOf(a), seconds: secondsFor(process), ...(path !== undefined ? { page: { port: process.port!, path } } : {}) }];
+      return [
+        {
+          service,
+          copies: copiesOf(a),
+          seconds: secondsFor(process),
+          ...(path !== undefined ? { page: { port: process.port!, path } } : {}),
+          ...(process.healthCommand !== undefined ? { command: process.healthCommand } : {}),
+        },
+      ];
     }),
   );
 
@@ -931,6 +954,7 @@ function controlled(p: Project): ControlledService[] {
           ...(u.process?.drainSeconds !== undefined ? { limit: u.process.drainSeconds } : {}),
           seconds: secondsFor(u.process ?? { name: "" }),
           ...(path !== undefined ? { page: { port: u.process!.port!, path } } : {}),
+          ...(!isJob(a) && u.process?.healthCommand !== undefined ? { command: u.process.healthCommand } : {}),
         };
       }),
   );
@@ -1045,7 +1069,7 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
                 "# control.sh stop turns these restart rules off, and Compose does not put one back on a container it keeps.",
                 ...resumed.map((x) => `is_held ${shellWord(x)} || docker compose ps --all --quiet ${shellWord(x)} | while read -r id; do docker update --restart on-failure "$id"; done >/dev/null`),
               ]),
-          ...checks.map((c) => `is_held ${shellWord(c.service)} || healthy ${shellWord(c.service)} ${c.copies} ${c.seconds} ${c.page === undefined ? "-" : `${c.page.port} ${shellWord(c.page.path)}`}`),
+          ...checks.map((c) => `is_held ${shellWord(c.service)} || healthy ${shellWord(c.service)} ${c.copies} ${c.seconds} ${c.page !== undefined ? `${c.page.port} ${shellWord(c.page.path)}` : c.command !== undefined ? "cmd -" : "-"}`),
         ]
       : [`echo ${shellWord(`${p.name}: no service to start`)}`]),
     ...(send?.calls({
@@ -1221,7 +1245,13 @@ function readme(p: Project, settings: Settings, hasProvision: boolean, send: Sna
     lines.push("", "## Health", "", "| Service | Healthy when | Within |", "|---|---|---|");
     for (const c of checks) {
       const every = c.copies > 1 ? `, in each of its ${c.copies} copies` : "";
-      lines.push(`| \`${c.service}\` | ${c.page === undefined ? `it has stayed up for ${STEADY_SECONDS} seconds` : `\`GET ${c.page.path}\` on port ${c.page.port} answers 2xx`}${every} | ${c.seconds} s |`);
+      const how =
+        c.page !== undefined
+          ? `\`GET ${c.page.path}\` on port ${c.page.port} answers 2xx`
+          : c.command !== undefined
+            ? `\`${c.command.join(" ")}\` exits 0`
+            : `it has stayed up for ${STEADY_SECONDS} seconds`;
+      lines.push(`| \`${c.service}\` | ${how}${every} | ${c.seconds} s |`);
     }
     lines.push(
       "",
@@ -1363,6 +1393,7 @@ function processFacts(p: Project, a: App): void {
     const dropped = [
       ...(first?.port !== undefined ? ["@port"] : []),
       ...(first?.healthPath !== undefined ? ["@healthPath"] : []),
+      ...(first?.healthCommand !== undefined ? ["@healthCommand"] : []),
       ...(first?.healthTimeoutSeconds !== undefined ? ["@healthTimeoutSeconds"] : []),
     ];
     if (dropped.length > 0) p.facts.push(`${app} has ${dropped.join(", ")} on its process: a job is not running when it is deployed, so its port is not published and nothing checks its health.`);
@@ -1379,10 +1410,10 @@ function processFacts(p: Project, a: App): void {
     if (process === undefined) continue;
     const what = `${app} has a process, ${process.name},`;
     const page = pageOf(process);
-    if (page === undefined) {
+    if (page === undefined && process.healthCommand === undefined) {
       const missing = [...(process.port === undefined ? ["@port"] : []), ...(process.healthPath === undefined ? ["@healthPath"] : [])].join(" and no ");
-      p.facts.push(`${what} with no ${missing}: a deployment checks only that it stays up for ${STEADY_SECONDS} seconds. With a port and a health page, its answer is checked too.`);
-    } else {
+      p.facts.push(`${what} with no ${missing}: a deployment checks only that it stays up for ${STEADY_SECONDS} seconds. With a port and a health page, or @healthCommand, its answer is checked too.`);
+    } else if (page !== undefined) {
       p.facts.push(
         `${what} with a health page, ${page}: deploy.sh asks it at each deployment, and nothing asks it afterwards. compose.yaml has no healthcheck for it, since the image may hold no program that could ask, so \`docker compose ps\` does not show its health.`,
       );
@@ -1470,9 +1501,21 @@ function collectFacts(p: Project, settings: Settings, estateKept: readonly Resou
     processFacts(p, a);
     const schedule = stringAttr(a.node, APP_ATTR_SCHEDULE);
     if (isJob(a)) {
-      p.facts.push(
-        `app.job ${local(a.node)}${schedule !== undefined ? ` runs on "${schedule}"` : ""}: nothing starts it on a schedule; a host timer runs \`docker compose run --rm ${a.service}\`.`,
-      );
+      const triggers = [
+        ...refList(a.node, APP_ATTR_ON_MESSAGES).map((x) => `@onMessages ${x}`),
+        ...refList(a.node, APP_ATTR_ON_EVENTS).map((x) => `@onEvents ${x}`),
+        ...refList(a.node, APP_ATTR_ON_FILES).map((x) => `@onFiles ${x}`),
+      ];
+      if (triggers.length > 0) {
+        p.facts.push(
+          `app.job ${local(a.node)} declares ${triggers.join(", ")}: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes \`docker compose run --rm ${a.service}\`.`,
+        );
+      }
+      if (schedule !== undefined || triggers.length === 0) {
+        p.facts.push(
+          `app.job ${local(a.node)}${schedule !== undefined ? ` runs on "${schedule}"` : ""}: nothing starts it on a schedule; a host timer runs \`docker compose run --rm ${a.service}\`.`,
+        );
+      }
     }
   }
 }

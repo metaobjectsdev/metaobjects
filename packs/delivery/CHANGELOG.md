@@ -4,6 +4,12 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **New: `@healthCommand` on `runtime.process`, and cross-system `role.service @holds` wiring.** `@healthCommand`
+  is a non-empty list of strings (`ERR_BAD_ATTR_VALUE`) mutually exclusive with `@healthPath`
+  (`ERR_DELIVERY_HEALTH_CONFLICT`) for a process with no port. `namesContract` and `contractVariables` now emit
+  adopted variables and secret keys (`keySource: "adopted"`) for every `role.token` a role `@holds`, and
+  `settings` requires an adopted secret store when a held token carries secrets.
+
 - **New: `@pausable` on `runtime.process`.** It marks a part, such as a worker or a nightly job, that can wait
   while the rest of the app runs. The deploy packs give their `control.sh` the words `pause` and `resume` for it. A
   host that cannot hold a pause says so and does not exit 0.

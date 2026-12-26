@@ -214,11 +214,11 @@ Rules of the contract:
   `dotnet meta verify`, Python's `metaobjects verify` and a bare `cargo meta verify` print the
   same summary line and findings on stderr, and `metaobjects:verify` logs them and fails the build on an `error` finding. It is gated by
   [`fixtures/model-rules-conformance/`](../../fixtures/model-rules-conformance/README.md). Since
-  1.4.0 core registers six rules across three providers: `credential-by-view` on
-  `metaobjects-core-types`, `default-is-expression` on `metaobjects-db`, and four over the systems vocabulary (`apis`, `extracts`, `schedules`,
-  `security`;
+  1.4.0 core registers seven rules across three providers: `credential-by-view` on
+  `metaobjects-core-types`, `default-is-expression` on `metaobjects-db`, and five over the systems vocabulary (`apis`, `extracts`, `schedules`,
+  `security`, `triggers`;
   [ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules),
-  and the `security` rule in [ADR-0070 Amendment 8](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-8-2026-12-23-the-security-rules)) on
+  the `security` rule in [ADR-0070 Amendment 8](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-8-2026-12-23-the-security-rules), and the `triggers` rule in [ADR-0070 Amendment 9](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-9-2026-12-25-job-triggers-held-tokens-and-the-triggers-rule)) on
   `metaobjects-systems-core`. So every project gets the gate row; a model that declares no system,
   no `view.password` without `@secret` and no SQL expression in `@default` finds nothing:
 
@@ -232,6 +232,7 @@ Rules of the contract:
   | A materialized view a job extracts is one its role may refresh (`maintain: true` or `access: owner`, directly or through a `@memberOf` group); advice | `WARN_MATVIEW_NEVER_REFRESHED` |
   | Every field an `operation.export` of the job's batch API promises (its `@outputRef`) is on the extracted object, with the same subtype and array-ness | `ERR_EXTRACT_SHAPE_MISMATCH` |
   | A job's `@schedule` runs in every calendar period (UTC; a week starts on Monday) of each export's and import's `@frequency`, and by an export's `@availableBy` within it. A schedule that does not read as one cron line is not judged | `ERR_SCHEDULE_BREAKS_PROMISE` |
+  | A job's trigger (`@onMessages`, `@onEvents`, `@onFiles`) is not backed by a grant its `@runsAs` role holds (`consume` on the queue, a grant covering the event's API, `read` or better on the store) | `ERR_TRIGGER_NOT_GRANTED` |
   | A browser or device client (`app.client`) holds no direct grant on a backing resource (`grant.rdb`, `grant.objectStore`, `grant.keyValue`, `grant.document`, `grant.search`, `grant.queue`, `grant.stream`), directly or through a `@memberOf` group | `ERR_CLIENT_STORE_GRANT` |
   | A running service (`app.service`) does not run as a role holding `grant.rdb @access: owner`, directly or through a `@memberOf` group (keep `owner` on a migration role); advice | `WARN_SERVICE_RUNS_AS_OWNER` |
   | One declared credential (`credential.*`) is not presented by two or more distinct roles of its system (`role @credential` or `grant.api @credential`); advice | `WARN_CREDENTIAL_SHARED` |

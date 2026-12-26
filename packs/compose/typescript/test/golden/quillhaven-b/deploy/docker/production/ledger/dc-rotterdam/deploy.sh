@@ -5,7 +5,8 @@
 # Deploys the project, with the release variables of compose.yaml set from the checkout it is run in:
 #   1. finds the exact image of each app, by its digest, and checks what its labels say it was built from,
 #   2. provision.sh: starts the databases and caches and sets them up from the model's grants,
-#   3. docker compose up: starts the apps, waits until each service runs, and stops with its exit status when one does not.
+#   3. docker compose up: starts the apps, waits until each service that step 4 does not check runs, and stops with its exit status when one does not,
+#   4. checks each process the model declares: its health page answers, or it stays up; one that does not in time is named and ends the script.
 # Every variable README.md lists must be set. Each step also runs by hand.
 #
 # Needs: docker and git.
@@ -19,6 +20,67 @@ RELEASE_DEPLOY_COMMIT="$RELEASE_COMMIT"
 export RELEASE_VERSION RELEASE_COMMIT RELEASE_REPOSITORY RELEASE_DEPLOY_COMMIT
 
 name="${COMPOSE_PROJECT_NAME:-ledger-production-dc-rotterdam}"
+compose() { docker compose "$@"; }
+
+# Each running copy of a service, one a line: its container and when that started.
+running() { # <service>
+  compose ps --quiet "$1" | while read -r id; do
+    docker inspect --format '{{if eq .State.Status "running"}}{{.Id}} {{.State.StartedAt}}{{end}}' "$id" 2>/dev/null || true
+  done | sed '/^$/d'
+}
+
+# The HTTP status one copy answers with, or nothing.
+answer() { # <container> <port> <path>
+  local at
+  at="$(docker port "$1" "$2/tcp" 2>/dev/null)" || return 0
+  at="${at%%$'\n'*}"
+  on_docker_host curl --silent --noproxy '*' --max-time 5 --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${at##*:}$3" || true
+}
+
+# Waits until every copy of a service answers 2xx on its health page, passes its container healthcheck (cmd), or, with -, stays up 5 seconds.
+healthy() { # <service> <copies> <seconds it may take> <port, cmd, or -> <path>
+  local deadline=$((SECONDS + $3)) since=$SECONDS state last="" id code="" up
+  while :; do
+    state="$(running "$1")"
+    [ "$state" = "$last" ] || since=$SECONDS
+    last="$state"
+    if [ "$(grep -c . <<<"$state")" -ge "$2" ]; then
+      if [ "$4" = - ]; then
+        [ $((SECONDS - since)) -lt 5 ] || return 0
+      elif [ "$4" = cmd ]; then
+        up=1
+        while read -r id _; do
+          code="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id" 2>/dev/null || true)"
+          [ "$code" = healthy ] || { up="" && break; }
+        done <<<"$state"
+        # The same containers are still there, so it was they that passed.
+        [ -z "$up" ] || [ "$(running "$1")" != "$state" ] || return 0
+      else
+        up=1
+        while read -r id _; do
+          code="$(answer "$id" "$4" "$5")"
+          case "$code" in 2??) ;; *) up="" && break ;; esac
+        done <<<"$state"
+        # The same containers are still there, so it was they that answered.
+        [ -z "$up" ] || [ "$(running "$1")" != "$state" ] || return 0
+      fi
+    fi
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      [ "$code" != 000 ] || code=""
+      if [ "$4" = - ]; then
+        echo "$name: service $1 did not stay up for 5 seconds within $3 seconds" >&2
+      elif [ "$4" = cmd ]; then
+        echo "$name: service $1 was not healthy within $3 seconds (healthcheck: ${code:-none})" >&2
+      else
+        echo "$name: service $1 was not healthy within $3 seconds (GET $5 on port $4: ${code:-no answer})" >&2
+      fi
+      compose logs --no-color --tail 20 "$1" >&2 || true
+      return 1
+    fi
+    sleep 1
+  done
+}
+
 # The processes the model marks @pausable.
 marked=''
 # A pause is an empty volume on the Docker host. Its labels say since when, by whom, and which services were marked then.
@@ -54,6 +116,8 @@ read_pause
 # The images: what each tag names now, held by its digest for the rest of this script.
 LEDGER_API_IMAGE=$(sh ../../../../stamp.sh pin --check production "${LEDGER_API_IMAGE:?}")
 export LEDGER_API_IMAGE
+LEDGER_DELIVERY_BILLING_IMAGE=$(sh ../../../../stamp.sh pin --check production "${LEDGER_DELIVERY_BILLING_IMAGE:?}")
+export LEDGER_DELIVERY_BILLING_IMAGE
 LEDGER_PAYMENTS_SYNC_IMAGE=$(sh ../../../../stamp.sh pin --check production "${LEDGER_PAYMENTS_SYNC_IMAGE:?}")
 export LEDGER_PAYMENTS_SYNC_IMAGE
 LEDGER_SETTLEMENT_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check production "${LEDGER_SETTLEMENT_EXPORT_IMAGE:?}")
@@ -83,5 +147,5 @@ fi
 waited=()
 is_held api || waited+=(api)
 is_held db || waited+=(db)
-is_held payments-sync || waited+=(payments-sync)
 [ "${#waited[@]}" -eq 0 ] || docker compose up -d --no-deps --wait "${waited[@]}"
+is_held payments-sync || healthy payments-sync 3 60 cmd -

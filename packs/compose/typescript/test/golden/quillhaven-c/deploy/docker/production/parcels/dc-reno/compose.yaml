@@ -145,6 +145,38 @@ services:
       replicas: 2
     restart: unless-stopped
 
+  # app.job Parcels.labelBatch, runs as role.service labelWorker.
+  # A job: `docker compose run --rm label-batch` starts it; nothing here starts it on its schedule.
+  label-batch:
+    image: "${PARCELS_LABEL_BATCH_IMAGE:?}"
+    labels:
+      dev.metaobjects.system: "quillhaven::parcels::Parcels"
+      dev.metaobjects.app: "quillhaven::parcels::Parcels.labelBatch"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.deployment: "quillhaven::estate::parcels-production-us"
+      dev.metaobjects.managed-by: "metaobjects"
+    profiles:
+      - jobs
+    environment:
+      DOCUMENTS_ACCESS_KEY_ID: "${PARCELS_DOCUMENTS_ACCESS_KEY_ID:?}"
+      DOCUMENTS_BUCKET: "parcels-documents"
+      DOCUMENTS_ENDPOINT: "${PARCELS_DOCUMENTS_ENDPOINT:?}"
+      DOCUMENTS_SECRET_ACCESS_KEY: "${PARCELS_LABEL_WORKER_DOCUMENTS_SECRET_ACCESS_KEY:?}"
+      LABEL_JOBS_HOST: "${PARCELS_LABEL_JOBS_HOST:?}"
+      LABEL_JOBS_NAME: "parcels-label-jobs"
+      LABEL_JOBS_PASSWORD: "${PARCELS_LABEL_WORKER_LABEL_JOBS_PASSWORD:?}"
+      LABEL_JOBS_PORT: "${PARCELS_LABEL_JOBS_PORT:?}"
+      LABEL_JOBS_USERNAME: "parcels_label_worker"
+      RELEASE_APP: "quillhaven::parcels::Parcels.labelBatch"
+      RELEASE_COMMIT: "${RELEASE_COMMIT:-}"
+      RELEASE_DEPLOY_COMMIT: "${RELEASE_DEPLOY_COMMIT:-}"
+      RELEASE_ENVIRONMENT: "Production"
+      RELEASE_PROJECT: "quillhaven::parcels::Parcels"
+      RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
+      ROUTE_API_ADDRESS: "${ROUTE_API_ADDRESS:?}"
+      ROUTE_API_CREDENTIAL: "${PARCELS_WAYFINDER_API_KEY:?}"
+
   # app.service Parcels.labelWorker, runs as role.service labelWorker.
   label-worker:
     image: "${PARCELS_LABEL_WORKER_IMAGE:?}"

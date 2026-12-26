@@ -5,6 +5,7 @@
     "ERR_DELIVERY_DUPLICATE_SETTING": "A deployment holds two value.* nodes for one @setting. An estate overlay that overrides a value must reuse the value node's name so it merges.",
     "ERR_DELIVERY_DUPLICATE_DEPLOYMENT": "Two platform deployments (deployment.<platform>) target the same (@app, @environment), compared as resolved nodes.",
     "ERR_DELIVERY_UNSUPPORTED_OUTPUT": "A value.ref asks its producer for an output it does not have: @path on an output that is not a URL (url, privateUrl, publicUrl), an app asked for anything but host, port, privateUrl or publicUrl, or an app with no runtime.process @port asked for its port or privateUrl.",
+    "ERR_DELIVERY_HEALTH_CONFLICT": "A runtime.process declares both @healthPath and @healthCommand. A process checks health over HTTP or by a command, not both.",
     "ERR_DEPLOYMENT_MODE_UNDECLARED": "meta verify (placement, P1): a deployment.system or deployment.app over more than one region states no @mode.",
     "ERR_DEPLOYMENT_OVERLAP": "meta verify (placement, P2): two deployments place one app in one region of one environment. A deployment.app replaces its system's deployment for that app in the regions they share, so only two system deployments or two app deployments can overlap.",
     "ERR_REPLICATION_UNDECLARED": "meta verify (placement, P4): a provision.resource over more than one region states no @replication, or a deployment over more than one region uses a resource no provision.resource keeps there.",
@@ -17,6 +18,7 @@
     "ERR_JURISDICTIONS_SHARE_COUNTRY": "meta verify (residency): two location.jurisdiction nodes list the same country. Whether one jurisdiction lies within another is not settled in 1.4.0, so the overlap is refused and the meaning stays free.",
     "ERR_RESIDENCY_SPLIT": "meta verify (residency, P7): a provision.resource of a resource with @residency confined keeps copies, or its @witness, in more than one jurisdiction.",
     "ERR_RESIDENCY_REACHED_FROM_OUTSIDE": "meta verify (residency, P8): a deployment bound to the one provision.resource of a confined resource that shares a region with it runs that app in a region outside the provision's jurisdiction.",
+    "ERR_TOKEN_RESOURCE_UNPROVISIONED": "meta verify (residency): a resource an app reaches only through a held token has no provision.resource in an environment where the app runs and the resource's system is deployed with no app using it.",
     "WARN_ACTIVE_ACTIVE_SINGLE_WRITER": "meta verify (residency, P10, advice): an activeActive deployment over more than one region runs an app (not a job) that writes to a resource whose bound provision.resource is standby, so writes from the other sites cross regions to the writer.",
     "WARN_PROVISION_UNUSED": "meta verify (residency, advice): a written provision.resource that no deployment in its environment binds to.",
     "WARN_DEPLOYMENT_MODE_WITHOUT_REGIONS": "meta verify (residency, advice): a deployment.system or deployment.app in one region, or none, states @mode, which only says something over several. Advice, because a base node may state the mode for children that span regions.",
@@ -32,7 +34,7 @@
     "ERR_SECRET_VALUE_IN_SETTINGS": "meta verify (settings): .metaobjects/settings.json writes a plain value under environments.<Env>.variables.<app> for a secret variable (a secret output derived from the app's grants, or a @secret field of an object.settings).",
     "WARN_TARGET_NO_ZONES": "meta verify (settings, advisory): a deployment or provision names a zone and its target has no zones, so it runs in the region.",
     "WARN_PRODUCT_LIMITATION": "meta verify (settings, advisory): a resource's product gives something up to offer what it offers.",
-    "ERR_NAMES_CLASH": "deliveryNames / namesContract (the names contract, not a load or verify finding): two things the model names differently would be given one name: two variables of one app, or two roles, databases, buckets, queues, topics, volumes or key-store keys of the deployed systems. Every clash is listed.",
+    "ERR_NAMES_CLASH": "meta verify (the names rule, one app's variables) and deliveryNames / namesContract (every name): two things the model names differently would be given one name: two variables of one app, or two roles, databases, buckets, queues, topics, volumes or key-store keys of the deployed systems. Every clash is listed.",
     "ERR_PROVISION_OWNER_AMBIGUOUS": "provisioningSql (the provisioning SQL, not a load or verify finding): two roles hold access owner on the whole of one relational database, or on one of its schemas.",
     "ERR_PROVISION_NAME_TOO_LONG": "provisioningSql: a role, database or schema name is longer than the 63 bytes PostgreSQL keeps, so it would be cut short and could become another's."
   }

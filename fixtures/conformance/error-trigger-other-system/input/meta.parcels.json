@@ -1,0 +1,22 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "app.job": {
+                "name": "dispatch",
+                "@onMessages": [
+                  "acme::ledger::Ledger.outbox"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
