@@ -291,7 +291,7 @@ bun test tests/requirements.test.ts --reporter=junit --reporter-outfile=results.
 meta verify --prompts templates --requirement-results results.xml --require-verified --require-implementers
 ```
 
-Or require verified results in `.metaobjects/config.json` (shared by every language):
+Or require verified results in `.metaobjects/config.json` (read by every port's `verify` command):
 
 ```json
 {
@@ -322,7 +322,8 @@ and C#, the settings, option names, and emitted file shapes below are checked ag
 port's config reader, provider API, and `requirement-tests` generator. Rust has a shorter,
 library-only note.
 
-Every port shares `.metaobjects/config.json` for `verify.requirements.verified: "required"`.
+The `verify` command of each of these ports reads `verify.requirements.verified: "required"`
+from `.metaobjects/config.json`.
 Outside TypeScript, `requirement-tests` writes machine-owned test files whose test methods are
 named by `witnessKey` (`req_runlog_EventLog_OversizedLinesRejected`), calling a witness you
 implement.
@@ -530,8 +531,13 @@ dotnet meta verify --requirement-results junit.xml --require-verified
 - **Project harness:** the `metaobjects` crate takes custom providers and `ref` facets
   programmatically through `Provider::new(...)`, `apply_provider_definition`, and
   `compose_registry`. Build the registry in a project-owned harness, load the model with
-  `Loader`, and check the requirements with `check_requirements`. Keep the provider and
-  `constant` shape from the recipe in that harness.
+  `Loader`, and keep the provider and `constant` shape from the recipe in that harness.
+- **Check results in the harness:** read the JUnit files with
+  `requirement_results::read_junit_results`. Pass them as `RequirementScanOptions.test_results`,
+  with `require_verified: true`, to `scan_requirements`. Then call `check_requirements`, and
+  fail on any `Severity::Error` diagnostic. The library call does not read
+  `verify.requirements.verified` from `.metaobjects/config.json`, so the harness sets
+  `require_verified` itself.
 
 ## See also
 
