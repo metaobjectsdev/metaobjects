@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from importlib import resources
 from typing import Any, NoReturn
 
-from ..validation_types import ReferenceFacet
+from ..validation_types import NameFacet, ReferenceFacet
 
 #: The shared provider-definition file names (keep in lockstep with the
 #: repo-root ``spec/metamodel/`` directory — the byte-identity gate enforces it).
@@ -62,6 +62,7 @@ SPEC_FILES: tuple[str, ...] = (
     "origin.json",
     "prompt.json",
     "relationship.json",
+    "renames.json",
     "reporting.json",
     "requirement.json",
     "screens.json",
@@ -93,7 +94,13 @@ def _str_tuple(o: dict, key: str) -> tuple[str, ...] | None:
 #: The child-entry key that carries the reference facet.
 _REF_KEY = "ref"
 
-#: The only attr value type a reference may have.
+#: The child-entry key that carries the name facet.
+_NAMES_KEY = "names"
+
+#: A name facet's form: labels joined by dots.
+_NAME_FORM = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*")
+
+#: The only attr value type a reference or a name may have.
 _STRING_VALUE_TYPE = "string"
 
 #: A loader error code, as a facet names one.
@@ -201,6 +208,28 @@ def _to_reference_facet(r: object, value_type: object, where: str) -> ReferenceF
         wrong_system_code=wrong_system_code,
     )
 
+def _to_name_facet(n: object, value_type: object, is_array: bool, has_ref: bool, where: str) -> NameFacet:
+    """Read an attr entry's name facet, refusing one the format does not allow
+    (``spec/metamodel-definitions.md``, "The name facet"). Mirrors the TS ``toNameFacet``."""
+
+    def fail(why: str) -> NoReturn:
+        raise ValueError(f"{where} has an invalid name facet: {why}.")
+
+    if not isinstance(n, dict):
+        fail("names must be an object")
+    for k in n:
+        if k != "form":
+            fail(f'unknown key "{k}"')
+    if value_type != _STRING_VALUE_TYPE or is_array:
+        fail("only a single-valued string attr may hold a name")
+    if has_ref:
+        fail("an attr is a name or a reference, never both")
+    form = n.get("form")
+    if not isinstance(form, str) or not _NAME_FORM.fullmatch(form):
+        fail('form must be labels joined by dots, like "schema.table.column"')
+    return NameFacet(form)
+
+
 @dataclass(frozen=True)
 class DocFacet:
     """One documented metamodel facet (a type/subType) — its description plus the
@@ -244,6 +273,8 @@ class AttrEntry:
     implemented_in: tuple[str, ...] | None = None
     # The reference facet, when the attr's value names another node; None otherwise.
     ref: ReferenceFacet | None = None
+    # The name facet, when the attr holds a name of its own item; None otherwise.
+    names: NameFacet | None = None
 
     @property
     def required(self) -> bool:
@@ -422,6 +453,14 @@ class SpecMetamodelReader:
                         if _REF_KEY in c
                         else None
                     ),
+                    names=(
+                        _to_name_facet(
+                            c[_NAMES_KEY], c.get("subType"), bool(c.get("isArray")), _REF_KEY in c,
+                            _where(provider, "attr", c.get("name"), type_key),
+                        )
+                        if _NAMES_KEY in c
+                        else None
+                    ),
                 )
             )
         return out
@@ -437,6 +476,11 @@ class SpecMetamodelReader:
                 raise ValueError(
                     f"{_where(provider, 'child', c.get('name'), type_key)} has an invalid "
                     "reference facet: only an attr may be a reference."
+                )
+            if _NAMES_KEY in c:
+                raise ValueError(
+                    f"{_where(provider, 'child', c.get('name'), type_key)} has an invalid "
+                    "name facet: only a single-valued string attr may hold a name."
                 )
             has_max = "max" in c
             max_val = c.get("max")
@@ -726,6 +770,7 @@ def apply_spec_descriptions(registry) -> None:
                         implemented_in=a.implemented_in,
                         # The reference facet comes from the definition when it states one.
                         ref=a.ref if a.ref is not None else attr.ref,
+                        names=a.names if a.names is not None else attr.names,
                     )
                 )
             else:
@@ -749,6 +794,7 @@ def apply_spec_descriptions(registry) -> None:
                     example=a.example,
                     when_to_use=a.when_to_use,
                     ref=a.ref if a.ref is not None else attr.ref,
+                    names=a.names if a.names is not None else attr.names,
                 )
             )
         else:

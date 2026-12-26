@@ -27,6 +27,7 @@ from .validate_source_escapes import validate_source_escapes
 from .prompt_payload_credential import credentials_reached_by
 from .validate_credentials import validate_credentials, validate_token_holds
 from .validate_groups import validate_groups
+from .validate_renamed_from import validate_renamed_from
 from .validate_places import validate_places
 from .validate_reporting import validate_reporting
 from .validate_rules import validate_rules
@@ -244,6 +245,9 @@ def run_validations(
     consumers see something.
     """
     _validate_attr_schema(root, registry, errors, strict)
+    # ADR-0076 -- @renamedFrom: legal keys, full old names, none in use, none claimed twice,
+    # a member's old name in its own object.
+    validate_renamed_from(root, registry, errors)
     _validate_enum_values(root, errors)
     _validate_field_defaults(root, errors)
     _validate_db_column_type(root, errors)

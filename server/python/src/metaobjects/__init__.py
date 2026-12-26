@@ -55,6 +55,18 @@ from .meta.presentation.screens.group_views import (
     group_settable_fields,
     group_views,
 )
+from .meta.core.renames.renamed_from import (
+    OldName,
+    RenamedFromEntry,
+    format_old_name,
+    name_keys,
+    old_names_of,
+    parse_old_names,
+    present_full_name,
+    present_name_path,
+    renamed_from_entries,
+)
+from .validation_types import NameFacet
 from .meta.presentation.screens.meta_place import MetaPlace
 from .meta.presentation.screens.places import (
     ScreenArrow,
@@ -73,6 +85,17 @@ load_string = MetaDataLoader.from_string
 
 
 __all__ = [
+    # ADR-0076 -- @renamedFrom readers, and the mark a provider puts on a name attr.
+    "NameFacet",
+    "OldName",
+    "RenamedFromEntry",
+    "format_old_name",
+    "name_keys",
+    "old_names_of",
+    "parse_old_names",
+    "present_full_name",
+    "present_name_path",
+    "renamed_from_entries",
     "MetaDataLoader",
     "LoadResult",
     "MetaDataSource",
