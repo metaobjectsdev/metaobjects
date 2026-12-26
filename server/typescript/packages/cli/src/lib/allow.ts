@@ -8,7 +8,8 @@ import {
   tableRenameChoices, tableRenameDecls, viewsNamingRenamedColumns,
 } from "@metaobjectsdev/migrate-ts/offline";
 import type { AllowOptions, Change, ModelNames, RenameChoices, ViewChangeReason } from "@metaobjectsdev/migrate-ts/offline";
-import type { AmbiguousEntry, BlockedEntry } from "./output.js";
+import { dropAllowToken, followsRename, forgottenRename, type RenameEditor } from "./forgotten-renames.js";
+import type { BlockedEntry } from "./output.js";
 
 // Map CLI allow tokens → migrate-ts AllowOptions field names.
 // Exported (not just module-local) so allow-tokens-pinned.test.ts can pin its
@@ -16,7 +17,7 @@ import type { AmbiguousEntry, BlockedEntry } from "./output.js";
 // this map is what actually *grants* the permission; a token present in
 // ALLOW_TOKENS but missing here would pass validation and silently grant
 // nothing, on a destructive operation.
-export const ALLOW_TOKEN_MAP: Record<string, keyof AllowOptions> = {
+export const ALLOW_TOKEN_MAP: Record<string, Exclude<keyof AllowOptions, "dropColumnNames" | "dropTableNames">> = {
   "drop-column": "dropColumn",
   "drop-table": "dropTable",
   "type-change": "typeChange",
@@ -49,10 +50,22 @@ export const ALLOW_TOKEN_MAP: Record<string, keyof AllowOptions> = {
   "drop-comment": "dropComment",
 };
 
+/** `drop-column:public.customers.email` as its two halves. */
+function splitNamed(tok: string): [kind: string, name?: string] {
+  const at = tok.indexOf(":");
+  return at < 0 ? [tok] : [tok.slice(0, at), tok.slice(at + 1)];
+}
+
 /** Translate parsed `--allow` tokens into the migrate-ts `AllowOptions` shape. */
 export function tokensToAllowOptions(tokens: string[]): AllowOptions {
   const opts: AllowOptions = {};
   for (const tok of tokens) {
+    const [kind, name] = splitNamed(tok);
+    if (name !== undefined) {
+      if (kind === "drop-column") opts.dropColumnNames = [...(opts.dropColumnNames ?? []), name];
+      if (kind === "drop-table") opts.dropTableNames = [...(opts.dropTableNames ?? []), name];
+      continue;
+    }
     const field = ALLOW_TOKEN_MAP[tok];
     if (field !== undefined) {
       opts[field] = true;
@@ -231,11 +244,18 @@ export function blockedEntriesFor(
   blocked: readonly Change[],
   changes: readonly Change[],
   names: ModelNames = {},
+  editor?: RenameEditor,
 ): BlockedEntry[] {
   const columnRenames = suggestColumnRenames(changes);
   const tableRenames = suggestTableRenames(changes, names);
-  return blocked.map((c) => {
+  const forgotten = new Map(editor === undefined ? [] : blocked.flatMap((c) => {
+    const rename = forgottenRename(c, changes, names, editor);
+    return rename === undefined ? [] : [[c, rename] as const];
+  }));
+  return blocked.filter((c) => !followsRename(c, [...forgotten.values()])).map((c) => {
+    const rename = forgotten.get(c);
     const entry: BlockedEntry = { kind: c.kind, description: describeChange(c), allowFlag: allowFlagFor(c) };
+    if (rename !== undefined) return { ...entry, rename };
     if (c.kind === "drop-column") {
       const r = columnRenames.find((x) => x.from === c.column && x.table === c.table && x.schema === c.schema);
       if (r === undefined) {
@@ -293,24 +313,5 @@ export function blockedHintLines(e: BlockedEntry): string[] {
   return [
     `${subject} is dropped and ${other}. ${leadCond}, re-run with ${e.renameFlag}${note}`,
     deletes,
-  ];
-}
-
-/**
- * The hint for one ambiguous rename entry: the working rename flag, or the names the author
- * chooses between, before the data-deleting option.
- */
-export function ambiguousHintLines(a: AmbiguousEntry): string[] {
-  if (a.renameFlag === undefined && a.renameChoices === undefined) {
-    return [`${a.kind}  ${a.description}  (${a.hint})`];
-  }
-  const note = a.renameNote !== undefined ? ` ${a.renameNote}` : "";
-  const orOnAmbiguous = a.allowOnAmbiguousRename === false ? "" : " (or --on-ambiguous rename)";
-  return [
-    `${a.kind}  ${a.description}`,
-    a.renameChoices !== undefined
-      ? `  ${a.renameChoices}`
-      : `  ${a.renameCondition}: re-run with ${a.renameFlag}${orOnAmbiguous}${note}`,
-    `  drop and add (deletes data): --on-ambiguous drop-add --allow ${a.dropAllowFlag}`,
   ];
 }

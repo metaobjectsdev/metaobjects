@@ -1,5 +1,7 @@
 // src/snapshot/serialize.ts
-import type { SchemaSnapshot } from "../types.js";
+import { oldColumnNames, oldRelationNames } from "../expected-renames.js";
+import { qualifiedDbName } from "../qualified-name.js";
+import type { SchemaSnapshot, TableDescriptor, ViewDescriptor } from "../types.js";
 
 /**
  * On-disk format version for the committed schema snapshot. Bump when the
@@ -118,6 +120,30 @@ export function serializeSnapshot(snapshot: SchemaSnapshot): string {
     snapshot: canonicalize(withoutLiveSequences(snapshot)),
   };
   return stableStringify(file) + "\n";
+}
+
+/**
+ * What `meta schema --as json` prints: the snapshot file, and on each table, column and view that
+ * `@renamedFrom` gives an old name, `formerNames`: the full names it may still have in a database.
+ * For a migration tool of the project's own. The committed file never has them.
+ */
+export function serializeExpectedSchema(schema: SchemaSnapshot): string {
+  const file: SnapshotFile = {
+    formatVersion: SNAPSHOT_FORMAT_VERSION,
+    snapshot: canonicalize(withoutLiveSequences(schema)),
+  };
+  const named = (names: string[]) => (names.length > 0 ? { formerNames: names } : {});
+  const relations = <T extends TableDescriptor | ViewDescriptor>(written: readonly T[], built: readonly T[]): Map<T, T> =>
+    new Map(written.map((w) => [w, built.find((b) => qualifiedDbName(b) === qualifiedDbName(w))!] as const));
+  const oldOf = (r: TableDescriptor | ViewDescriptor): string[] =>
+    [...new Set(oldRelationNames(r))].filter((n) => n !== qualifiedDbName(r));
+  const tables = [...relations(file.snapshot.tables, schema.tables)].map(([w, b]) => ({
+    ...w,
+    ...named(oldOf(b)),
+    columns: w.columns.map((c) => ({ ...c, ...named(oldColumnNames(b, b.columns.find((x) => x.name === c.name)!)) })),
+  }));
+  const views = [...relations(file.snapshot.views, schema.views)].map(([w, b]) => ({ ...w, ...named(oldOf(b)) }));
+  return stableStringify({ ...file, snapshot: { ...file.snapshot, tables, views } }) + "\n";
 }
 
 export function parseSnapshot(text: string): SchemaSnapshot {

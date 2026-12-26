@@ -34,8 +34,9 @@ export {
   scopedDiffInputs,
 } from "./scope.js";
 export type { ObjectScopePredicate, ScopedExpectedSchema, GovernedScope } from "./scope.js";
-export { qualifiedDbName } from "./qualified-name.js";
+export { fullDropName, qualifiedDbName } from "./qualified-name.js";
 export { computeDrift, computeDriftFromActual, type ComputeDriftOptions, type DriftResult } from "./drift/drift.js";
+export type { RenamedFromUse } from "./drift/renamed-from-use.js";
 export { classifyDrift, driftAgainstSnapshot } from "./drift/classify.js";
 export type { DriftClassification } from "./drift/classify.js";
 export { emit } from "./emit/index.js";
@@ -49,6 +50,7 @@ export { writeMigrationFlyway, withoutFlywayHistory, FLYWAY_HISTORY_TABLE } from
 // Reference-snapshot generation (offline, deterministic).
 export {
   serializeSnapshot,
+  serializeExpectedSchema,
   parseSnapshot,
   SNAPSHOT_FORMAT_VERSION,
 } from "./snapshot/serialize.js";

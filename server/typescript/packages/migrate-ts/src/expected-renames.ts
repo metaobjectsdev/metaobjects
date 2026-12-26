@@ -32,7 +32,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import { qualifiedDbName } from "./qualified-name.js";
 import type { StoredField } from "./expected-schema.js";
-import type { OldNameCandidate, OldNames } from "./types.js";
+import type { ColumnDescriptor, OldNameCandidate, OldNames, TableDescriptor } from "./types.js";
 
 const last = (name: OldName): string => name[name.length - 1]!;
 
@@ -80,6 +80,14 @@ export function relationOldNames(
 export function oldRelationNames(relation: { schema?: string | undefined; oldNames?: OldNames | undefined }): string[] {
   return (relation.oldNames?.candidates ?? []).map((c) =>
     qualifiedDbName({ name: c.table!, schema: c.schema ?? relation.schema }));
+}
+
+/** The full names a column may still have in a database that was not migrated. */
+export function oldColumnNames(table: Pick<TableDescriptor, "name" | "schema">, column: ColumnDescriptor): string[] {
+  const now = `${qualifiedDbName(table)}.${column.name}`;
+  const names = (column.oldNames?.candidates ?? []).map((c) =>
+    `${c.table === undefined ? qualifiedDbName(table) : qualifiedDbName({ name: c.table, schema: c.schema })}.${c.column!}`);
+  return [...new Set(names)].filter((n) => n !== now);
 }
 
 /** The `source.rdb` of `object` that names its relation of `kind`, for its `table` or `view` key. */

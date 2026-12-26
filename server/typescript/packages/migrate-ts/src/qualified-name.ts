@@ -29,3 +29,11 @@ export function renameSource(
   const schema = c.fromSchema ?? c.schema;
   return { name: c.from, ...(schema !== undefined ? { schema } : {}) };
 }
+
+/** The full database name of what a drop removes: `schema.table`, or `schema.table.column`. */
+export function fullDropName(
+  c: { table: string; column?: string; schema?: string | undefined },
+): string {
+  const table = qualifiedDbName({ name: c.table, schema: c.schema });
+  return c.column === undefined ? table : `${table}.${c.column}`;
+}

@@ -22,6 +22,7 @@ import { collectUnmanagedNames } from "../unmanaged.js";
 import { withoutViewRecreates } from "../view-change-reason.js";
 import { scopeExpectedSchema, scopedDiffInputs, type ObjectScopePredicate } from "../scope.js";
 import type { AllowOptions, Dialect, DiffResult, SchemaSnapshot } from "../types.js";
+import { renamedFromUses, type RenamedFromUse } from "./renamed-from-use.js";
 import { postgresViewReplaceProbe } from "../view-replace-probe.js";
 import type { ViewReplaceProbe } from "../view-replace.js";
 import { postgresExprCanonProbe } from "../expr-canon-probe.js";
@@ -120,6 +121,8 @@ export interface DriftResult extends DiffResult {
    * as `meta migrate` does.
    */
   unenforcedFkTargetViolations?: readonly FkTargetViolation[];
+  /** Each `@renamedFrom` entry of the governed schema, and whether this database still needs it. */
+  renamedFrom: readonly RenamedFromUse[];
   /** Set with `unenforcedFkTargetViolations` when `migrate.foreignKeyTargets: "warn"` is why they are not refused. */
   fkTargetsAllowed?: true;
 }
@@ -153,7 +156,7 @@ export async function computeDriftFromActual(
       foreignKeyTargets: opts?.foreignKeyTargets,
     }),
     opts?.inScope,
-    opts?.imported !== undefined ? { imported: opts.imported } : undefined,
+    { prior: actual, ...(opts?.imported !== undefined ? { imported: opts.imported } : {}) },
   );
   const result = await diff({
     // The three scoped-diff obligations as one value (see scope.ts's header):
@@ -178,6 +181,7 @@ export async function computeDriftFromActual(
     outOfScope: scoped.outOfScope,
     declaredSchemas: scoped.declaredSchemas,
     importedOutOfScope: scoped.importedOutOfScope,
+    renamedFrom: renamedFromUses(scoped.snapshot, actual, result.changes),
     ...(scoped.unenforcedFkTargetViolations !== undefined ? { unenforcedFkTargetViolations: scoped.unenforcedFkTargetViolations } : {}),
     ...(scoped.fkTargetsAllowed !== undefined ? { fkTargetsAllowed: true as const } : {}),
   };

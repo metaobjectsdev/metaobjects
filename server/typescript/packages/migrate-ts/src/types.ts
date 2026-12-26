@@ -592,6 +592,13 @@ export interface ChangeStatus {
 export interface AllowOptions {
   dropColumn?: boolean;
   dropTable?: boolean;
+  /**
+   * The columns that may be dropped, by full database name (`schema.table.column`, `public`
+   * when the database has no schemas): permission for these and no others.
+   */
+  dropColumnNames?: readonly string[];
+  /** The tables that may be dropped, by full database name (`schema.table`). */
+  dropTableNames?: readonly string[];
   /** Narrowing/lossy types only; widening always allowed regardless of this flag. */
   typeChange?: boolean;
   dropIndex?: boolean;

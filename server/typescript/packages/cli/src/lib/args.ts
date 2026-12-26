@@ -1,5 +1,6 @@
 import { parseCommandArgs } from "./strict-args.js";
 import type { DeclaredRename } from "@metaobjectsdev/migrate-ts";
+import { DEFAULT_DB_SCHEMA_POSTGRES } from "@metaobjectsdev/metadata/constants";
 import { parseAdvisoryLimit } from "./advisory.js";
 import { assertRepositoryName } from "./snapshot-paths.js";
 
@@ -526,7 +527,26 @@ export const ALLOW_TOKENS = [
   // declare (`COMMENT ON … IS NULL`); without it `migrate` leaves the comment and says so.
   "drop-comment",
 ] as const;
-type AllowToken = (typeof ALLOW_TOKENS)[number];
+
+/** The tokens that also take one full database name: `drop-column:public.customers.email`. */
+const NAMED_ALLOW_TOKENS = { "drop-column": 3, "drop-table": 2 } as const;
+type NamedAllowToken = keyof typeof NAMED_ALLOW_TOKENS;
+type AllowToken = (typeof ALLOW_TOKENS)[number] | `${NamedAllowToken}:${string}`;
+
+/** `drop-column:public.customers.email` checked and in full form (an absent schema is `public`). */
+function parseNamedAllowToken(tok: string): AllowToken | undefined {
+  const at = tok.indexOf(":");
+  const kind = tok.slice(0, Math.max(at, 0));
+  if (!Object.hasOwn(NAMED_ALLOW_TOKENS, kind)) return undefined;
+  const named = kind as NamedAllowToken;
+  const count = NAMED_ALLOW_TOKENS[named];
+  const parts = tok.slice(at + 1).split(".");
+  if (parts.length < count - 1 || parts.some((p) => p === "")) {
+    throw new Error(`invalid --allow token '${tok}'; expected ${named}:${count === 3 ? "schema.table.column" : "schema.table"}`);
+  }
+  if (parts.length === count - 1) parts.unshift(DEFAULT_DB_SCHEMA_POSTGRES);
+  return `${named}:${parts.join(".")}`;
+}
 
 // ---------------------------------------------------------------------------
 // verify flags
@@ -780,7 +800,12 @@ function parseAllowTokens(raw: string | string[] | undefined): AllowToken[] {
   const seen = new Set<string>();
   for (const occurrence of occurrences) {
     for (const tok of occurrence.split(",").map((t) => t.trim()).filter((t) => t.length > 0)) {
-      if (!ALLOW_TOKENS.includes(tok as AllowToken)) {
+      const named = parseNamedAllowToken(tok);
+      if (named !== undefined) {
+        seen.add(named);
+        continue;
+      }
+      if (!(ALLOW_TOKENS as readonly string[]).includes(tok)) {
         throw new Error(
           `invalid --allow token '${tok}'; expected one of: ${ALLOW_TOKENS.join(", ")}`,
         );

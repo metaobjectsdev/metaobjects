@@ -105,6 +105,7 @@ import { lintDeprecatedReferences } from "../lib/deprecation-lint.js";
 import { lintDuplicateFields, lintReferenceFields } from "../lib/field-lint.js";
 import { FileSource } from "@metaobjectsdev/metadata/core";
 import { describeExprCanonPath, shadowSession, type ShadowSession } from "../lib/shadow.js";
+import { withCommittedOrigins } from "../lib/committed-origins.js";
 import { resolveD1Config, resolveMigrateConfig, type ResolvedMigrateConfig } from "../lib/config.js";
 import {
   buildWranglerExecuteArgs,
@@ -120,6 +121,8 @@ import { tokensToAllowOptions, describeChange } from "../lib/allow.js";
 import {
   computeDrift,
   computeDriftFromActual,
+  isModelRenameError,
+  type RenamedFromUse,
   collectUnmanagedNames,
   excludeFromSnapshot,
   scopedDiffInputs,
@@ -867,7 +870,7 @@ export async function verifyCommand(
           dialect,
           views: buildProjectionViews(root, { dialect }),
         });
-        governed = scopeExpectedSchema(built, schemaScope, importedOption(collection));
+        governed = scopeExpectedSchema(built, schemaScope, { prior: snapshot, ...importedOption(collection) });
       } catch (err) {
         if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
         if (isDuplicateSqlNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
@@ -1864,6 +1867,9 @@ export async function verifyCommand(
         if (migrateConfig.format === "flyway") {
           actual = withoutFlywayHistory(actual);
         }
+        actual = await withCommittedOrigins(
+          actual, snapshotPath(resolvePath(projectRoot, migrateConfig.outDir), kysely.dialect),
+        );
         driftResult = await computeDriftFromActual(actual, kysely.dialect, root, {
           ...schema,
           allow,
@@ -1890,6 +1896,11 @@ export async function verifyCommand(
           return 1;
         }
         if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
+        if (isModelRenameError(err)) {
+          schemaRunError = err.message;
+          log.error(`verify: ${err.message}`);
+          return 1;
+        }
         schemaRunError = `failed to introspect ${kysely.displayUrl}: ${describeError(err)}`;
         log.error(`verify: ${schemaRunError}`);
         return 1;
@@ -2251,8 +2262,21 @@ export async function verifyCommand(
 
     for (const line of schemaAdvisoryLines(driftResult.advisories)) log.warn(`verify: ${line}`);
 
+    // An old name may be deleted from the model once no database needs it, and only the person
+    // knows every database: each run answers for the one it was given.
+    for (const u of driftResult.renamedFrom) {
+      say(
+        `meta verify — @renamedFrom of ${u.item} (${u.key}: ${u.oldName}): ${displayUrl} ` +
+          (u.needed ? "still needs it; meta migrate renames it there." : "does not need it."),
+      );
+    }
+
     const changes = collapseViewPairs(driftResult.changes);
-    schemaDrift = { changes: changes.map(toSchemaDriftRow), findings: ledgerDrift };
+    schemaDrift = {
+      changes: changes.map(toSchemaDriftRow),
+      findings: ledgerDrift,
+      ...(driftResult.renamedFrom.length > 0 ? { renamedFrom: driftResult.renamedFrom } : {}),
+    };
     if (changes.length === 0 && ledgerDrift.length === 0) {
       say(`meta verify — schema in sync with ${displayUrl}.`);
       return 0;
@@ -2644,6 +2668,8 @@ interface SchemaDriftRow {
 interface SchemaDriftSection {
   changes: SchemaDriftRow[];
   findings: string[];
+  /** Each `@renamedFrom` entry, and whether this database still needs it. Absent when none. */
+  renamedFrom?: readonly RenamedFromUse[];
 }
 
 function toSchemaDriftRow(c: Change): SchemaDriftRow {
