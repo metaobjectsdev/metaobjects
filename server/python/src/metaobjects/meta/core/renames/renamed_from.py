@@ -7,12 +7,13 @@ that holds a dot or a comma is written in double quotes, with ``""`` for a doubl
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from ....naming import resolve_column_name
 from ....registry import TypeRegistry
 from ....shared.base_types import TYPE_FIELD, TYPE_METADATA, TYPE_SOURCE
+from ....shared.separators import PACKAGE_SEP
 from ....validation_types import NameFacet
 from ...meta_data import MetaData
 from ...persistence.source.meta_source import MetaSource
@@ -181,11 +182,118 @@ def _schema_of(source: MetaSource) -> str:
     return source.schema() or RENAMED_FROM_DEFAULT_SCHEMA
 
 
+# ---------------------------------------------------------------------------
+# Former names in errors.
+# ---------------------------------------------------------------------------
+
+#: A quoted reference in a message: quote, relative prefix, dotted name, same quote.
+_QUOTED_REFERENCE = re.compile(
+    r"""(['"])((?:\.\.::|::)*)([A-Za-z0-9_$-]+(?:(?:::|\.)[A-Za-z0-9_$-]+)*)\1"""
+)
+_NOT_WORD = re.compile(r"[^A-Za-z0-9_$-]+")
+
+
+@dataclass
+class _FormerNames:
+    """The names in use and the old ones, each old one with what it is called now."""
+
+    #: Old full name, or old name without its package, to the present full name.
+    paths: dict[str, str]
+    #: A member's old name alone: (owner's present short name, old name, present full name).
+    members: list[tuple[str, str, str]]
+    in_use: set[str]
+
+
+def _without_package(full_name: str) -> str:
+    head, dot, rest = full_name.partition(".")
+    return head.rsplit(PACKAGE_SEP, 1)[-1] + dot + rest
+
+
+def _former_names(root: MetaData) -> _FormerNames:
+    former = _FormerNames({}, [], set())
+
+    # ``names`` holds every full name the node has or had, the present one first.
+    def visit(node: MetaData, names: Sequence[str]) -> None:
+        now = names[0]
+        former.in_use.update((now, _without_package(now)))
+        for old in names[1:]:
+            for key in (old, _without_package(old)):
+                former.paths.setdefault(key, now)
+        # Resolving: a reference may name an inherited member under any object that has it.
+        children = [c for c in node.children() if c.name != ""]
+        present = {c.name for c in children}
+        for child in children:
+            own = [n[-1] for n in old_names_of(child, RENAMED_FROM_KEY_NAME)]
+            former.members.extend(
+                (node.name, old_name, f"{now}.{child.name}") for old_name in own if old_name not in present
+            )
+            visit(child, [f"{p}.{n}" for p in names for n in (child.name, *own)])
+
+    for node in root.children():
+        if node.name != "":
+            old = [n[0] for n in old_names_of(node, RENAMED_FROM_KEY_NAME)]
+            visit(node, [node.resolution_key(), *old])
+    return former
+
+
+def _renamed_to(reference: str, former: _FormerNames) -> tuple[str, str] | None:
+    """The renamed item a quoted reference names: itself, or the nearest owner on its path."""
+    path = reference
+    while True:
+        # A name that exists is not an old one, whatever an item elsewhere was called.
+        if path in former.in_use:
+            return None
+        now = former.paths.get(path)
+        if now is not None:
+            return (path, now)
+        if "." not in path:
+            return None
+        path = path.rpartition(".")[0]
+
+
+def former_name_hints(root: MetaData) -> Callable[[str], str]:
+    """A function giving the sentence to put after a message that quotes a former name, or ``""``
+    when it quotes none. One rule for every check that reports a name it cannot find, so no
+    check has to know about renames. A member's old name written alone counts only when the
+    message also names its owner. A message about ``@renamedFrom`` itself gets nothing."""
+    former = _former_names(root)
+    if not former.paths:
+        return lambda message: ""
+
+    def hint(message: str) -> str:
+        if f"@{ATTR_RENAMED_FROM}" in message:
+            return ""
+        words = set(_NOT_WORD.split(message))
+        found: dict[str, str] = {}
+        for match in _QUOTED_REFERENCE.finditer(message):
+            climb, name = match.group(2), match.group(3)
+            # A relative reference has no full name of its own: look it up without its package.
+            reference = name if climb == "" else _without_package(name)
+            hit = _renamed_to(reference, former)
+            if hit is not None:
+                found[hit[0]] = hit[1]
+            elif "." not in reference and PACKAGE_SEP not in reference:
+                member = next(
+                    (m for m in former.members if m[1] == reference and m[0] in words), None
+                )
+                if member is not None:
+                    found[reference] = member[2]
+        if not found:
+            return ""
+        end = "" if message.endswith((".", "!", "?")) else "."
+        return end + "".join(
+            f" '{old}' is an old name: it was renamed to '{now}'." for old, now in found.items()
+        )
+
+    return hint
+
+
 __all__ = [
     "RENAMED_FROM_KEY_NAME",
     "OldName",
     "RenamedFromEntry",
     "format_old_name",
+    "former_name_hints",
     "is_top_level",
     "name_keys",
     "old_names_of",
