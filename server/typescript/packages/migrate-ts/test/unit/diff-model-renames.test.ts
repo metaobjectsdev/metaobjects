@@ -10,6 +10,8 @@ import { isModelRenameError } from "../../src/errors.js";
 import { buildExpectedSchema, buildExpectedSchemaWithProvenance } from "../../src/expected-schema.js";
 import { scopedDiffInputs, scopeExpectedSchema } from "../../src/scope.js";
 import { collectUnmanagedNames } from "../../src/unmanaged.js";
+import { renamedFromUses } from "../../src/drift/renamed-from-use.js";
+import { serializeExpectedSchema } from "../../src/snapshot/serialize.js";
 import type { Change, DiffResult, SchemaSnapshot } from "../../src/types.js";
 
 type Node = Record<string, unknown>;
@@ -166,5 +168,48 @@ describe("an object this run does not govern", () => {
       const r = await diff({ ...scopedDiffInputs(scoped, collectUnmanagedNames(root)), actual: prior, dialect: "postgres" });
       expect([...r.changes, ...r.blocked]).toEqual([]);
     }
+  });
+});
+
+describe("a permission that names one drop", () => {
+  const before = [entity("Customer", [str("email"), str("fax")]), entity("Old", [])];
+  const after = [entity("Customer", [])];
+  const blocked = async (allow: NonNullable<DiffArgs["allow"]>): Promise<string[]> => (await plan(before, after, { allow })).blocked
+    .map((c): string => (c.kind === "drop-column" ? c.column : c.kind === "drop-table" ? c.table : c.kind)).sort();
+
+  test("permits that column or that table and nothing else", async () => {
+    expect(await blocked({})).toEqual(["email", "fax", "olds"]);
+    expect(await blocked({ dropColumnNames: ["public.customers.fax"] })).toEqual(["email", "olds"]);
+    expect(await blocked({ dropTableNames: ["public.olds"] })).toEqual(["email", "fax"]);
+    expect(await blocked({ dropColumnNames: ["crm.customers.fax"] })).toEqual(["email", "fax", "olds"]);
+  });
+});
+
+describe("what a database still needs", () => {
+  const after = [entity("Client", [str("contactEmail", was({ name: "acme::Client.email, acme::Client.mail" }))],
+    was({ name: "acme::Customer" }))];
+  const uses = async (before: Node[]) => {
+    const expected = schemaOf(await load(after));
+    const actual = live(schemaOf(await load(before)));
+    const { changes } = await diff({ expected, actual, dialect: "postgres" });
+    return renamedFromUses(expected, actual, changes).map((u) => [u.item, u.key, u.oldName, u.needed]);
+  };
+
+  test("a renamed table and column are needed until they are applied", async () => {
+    const rows = (needed: boolean) => [
+      ["acme::Client", "name", "acme::Customer", needed],
+      ["acme::Client.contactEmail", "name", "acme::Client.email", needed],
+      ["acme::Client.contactEmail", "name", "acme::Client.mail", needed],
+    ];
+    expect(await uses([entity("Customer", [str("email")])])).toEqual(rows(true));
+    expect(await uses([entity("Client", [str("contactEmail")])])).toEqual(rows(false));
+  });
+
+  test("the published schema lists the former names of a table and a column", async () => {
+    const doc = JSON.parse(serializeExpectedSchema(schemaOf(await load(after))));
+    const [table] = doc.snapshot.tables;
+    expect(table.formerNames).toEqual(["public.customers"]);
+    expect(table.columns.find((c: { name: string }) => c.name === "contact_email").formerNames)
+      .toEqual(["public.clients.email", "public.clients.mail"]);
   });
 });

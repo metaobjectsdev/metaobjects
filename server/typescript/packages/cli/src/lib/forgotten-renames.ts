@@ -242,11 +242,13 @@ export function followsRename(c: Change, renames: readonly ForgottenRename[]): b
 export function forgottenRenameText(renames: readonly ForgottenRename[]): string {
   const lines = renames.map((r) => `${r.dropped} would be dropped and ${r.added.join(", ")} added.`);
   lines.push("Nothing was written.", "");
+  // One field can write several columns, and one base field a column in several tables.
+  const said = new Set<string>();
   for (const r of renames) {
     for (const e of r.edits) {
       const what = e.itemType === "source" ? `source of ${e.item}` : `${e.itemType} ${e.item}`;
       const newName = e.itemType === "field" ? e.item.split(".").pop()! : e.item;
-      lines.push(
+      const text = [
         e.oldItem !== undefined
           ? `If the ${e.itemType} ${e.oldItem} was renamed to ${newName}, add this`
           : `If the ${r.noun} ${r.dropped} now belongs to the ${what}, add this`,
@@ -254,7 +256,9 @@ export function forgottenRenameText(renames: readonly ForgottenRename[]): string
         "",
         `    ${e.line}`,
         "",
-      );
+      ].join("\n");
+      if (!said.has(text)) lines.push(text);
+      said.add(text);
     }
   }
   const nouns = new Set(renames.map((r) => r.noun));

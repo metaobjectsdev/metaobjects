@@ -206,17 +206,17 @@ const flagForm = (schema: string | undefined, table?: string): string => {
 };
 
 /** The columns of one table that the author has to pair, with the flag form to fill in. */
-export function columnChoicesText(table: string, schema: string | undefined, choices: RenameChoices): string {
+function columnChoicesText(table: string, schema: string | undefined, choices: RenameChoices): string {
   return describeRenameChoices("column", choices, `Re-run with ${flagForm(schema, table)}`);
 }
 
 /** The tables of one schema that the author has to pair, with the flag form to fill in. */
-export function tableChoicesText(schema: string | undefined, choices: RenameChoices): string {
+function tableChoicesText(schema: string | undefined, choices: RenameChoices): string {
   return describeRenameChoices("table", choices, `Re-run with ${flagForm(schema)}`);
 }
 
 /** What goes next to a table rename command: its reshaped columns and the ones left to pair. */
-export function tableRenameNote(
+function tableRenameNote(
   table: string,
   schema: string | undefined,
   columnRenames: readonly { from: string; to: string; shapeChange?: string }[],

@@ -1,7 +1,7 @@
 // A rename written down in the model keeps its rows, and a forgotten one stops the run with a
 // line that works exactly as printed. The line is taken from the command's own output and
 // pasted into the file it names, in a JSON and in a YAML model, on SQLite and on Postgres.
-import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,11 +9,27 @@ import { sql } from "kysely";
 import { run } from "../../src/index.js";
 import { buildKyselyFromUrl } from "../../src/lib/kysely.js";
 
-const PG_URL = process.env.MIGRATE_TS_PG_URL;
+// Postgres is skipped when MIGRATE_TS_PG_URL is not set. It works in a database of its own.
+const ADMIN_URL = process.env.MIGRATE_TS_PG_URL;
+const PG_DATABASE = "mo_renamed_from_cli";
+const PG_URL = ADMIN_URL ? Object.assign(new URL(ADMIN_URL), { pathname: `/${PG_DATABASE}` }).href : undefined;
 const roots: string[] = [];
 // Two migrations written in one second need different slugs.
 let runs = 0;
-afterAll(() => { for (const r of roots) rmSync(r, { recursive: true, force: true }); });
+
+async function queryAt(url: string, text: string) {
+  const k = await buildKyselyFromUrl(url);
+  try { return (await sql.raw(text).execute(k.db)).rows; } finally { await k.close(); }
+}
+beforeAll(async () => {
+  if (ADMIN_URL === undefined) return;
+  await queryAt(ADMIN_URL, `DROP DATABASE IF EXISTS ${PG_DATABASE}`);
+  await queryAt(ADMIN_URL, `CREATE DATABASE ${PG_DATABASE}`);
+});
+afterAll(async () => {
+  for (const r of roots) rmSync(r, { recursive: true, force: true });
+  if (ADMIN_URL !== undefined) await queryAt(ADMIN_URL, `DROP DATABASE IF EXISTS ${PG_DATABASE}`);
+});
 
 interface Model { object: string; field: string; table?: string; column?: string; objectLine?: string; fieldLine?: string; sourceLine?: string }
 
@@ -87,10 +103,7 @@ for (const { dialect, url } of DIALECTS) {
         mkdirSync(join(root, "metaobjects"));
         const db = url(root);
         const write = (m: Model) => writeFileSync(join(root, "metaobjects", file), render(m));
-        const query = async (text: string) => {
-          const k = await buildKyselyFromUrl(db);
-          try { return (await sql.raw(text).execute(k.db)).rows; } finally { await k.close(); }
-        };
+        const query = (text: string) => queryAt(db, text);
         if (dialect === "postgres") {
           await query("DROP SCHEMA public CASCADE");
           await query("CREATE SCHEMA public");

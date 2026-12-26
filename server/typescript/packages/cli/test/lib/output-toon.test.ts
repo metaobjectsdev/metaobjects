@@ -39,7 +39,6 @@ const migrateResult = {
   displayUrl: "file:local.db",
   changeCounts: { "create-table": 1 },
   blocked: [],
-  ambiguous: [],
   writtenPaths: ["migrations/V1__create_user.sql"],
   dryRun: false,
   applied: [],
