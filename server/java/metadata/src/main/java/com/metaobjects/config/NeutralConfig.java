@@ -699,6 +699,7 @@ public final class NeutralConfig {
         RulesSettings.LifecycleCommands commands = null;
         RulesSettings.LifecycleUnreachable unreachable = null;
         RulesSettings.RequirementsMissing missing = null;
+        RulesSettings.RequirementsVerified verified = null;
         if (rules != null) {
             if (!rules.isJsonObject()) throw bad(origin + ": \"rules\" must be an object");
             JsonObject rulesObj = rules.getAsJsonObject();
@@ -735,13 +736,16 @@ public final class NeutralConfig {
             JsonObject life = settingsBlock(verifyObj, "lifecycle", "verify.lifecycle", List.of("unreachable"), origin);
             unreachable = settingValue(life, "unreachable", "verify.lifecycle.unreachable",
                     RulesSettings.LifecycleUnreachable::of, "\"warn\", \"error\", \"off\"", origin);
-            JsonObject reqs = settingsBlock(verifyObj, "requirements", "verify.requirements", List.of("missing"), origin);
+            JsonObject reqs = settingsBlock(verifyObj, "requirements", "verify.requirements",
+                    List.of("missing", "verified"), origin);
             missing = settingValue(reqs, "missing", "verify.requirements.missing",
                     RulesSettings.RequirementsMissing::of, "\"warn\", \"off\"", origin);
+            verified = settingValue(reqs, "verified", "verify.requirements.verified",
+                    RulesSettings.RequirementsVerified::of, "\"warn\", \"required\"", origin);
         }
         return new RulesSettings(names != null ? names : d.permissionNames(), create != null ? create : d.lifecycleCreate(),
                 commands != null ? commands : d.lifecycleCommands(), unreachable != null ? unreachable : d.lifecycleUnreachable(),
-                missing != null ? missing : d.requirementsMissing());
+                missing != null ? missing : d.requirementsMissing(), verified != null ? verified : d.requirementsVerified());
     }
 
     /**

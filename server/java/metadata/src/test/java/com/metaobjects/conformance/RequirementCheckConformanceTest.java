@@ -4,7 +4,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.metaobjects.MetaData;
 import com.metaobjects.MetaRoot;
+import com.metaobjects.attr.IntAttribute;
+import com.metaobjects.attr.StringAttribute;
 import com.metaobjects.config.NeutralConfig;
 import com.metaobjects.config.RulesSettings;
 import com.metaobjects.library.LibrarySources;
@@ -12,7 +15,13 @@ import com.metaobjects.loader.DirectorySource;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.MetaDataSource;
+import com.metaobjects.registry.MetaDataRegistry;
+import com.metaobjects.registry.MetaDataTypeProvider;
+import com.metaobjects.requirement.FunctionalRequirement;
+import com.metaobjects.requirement.MetaRequirement;
 import com.metaobjects.requirement.RequirementCheck;
+import com.metaobjects.requirement.RequirementResults;
+import com.metaobjects.validation.ReferenceFacet;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -51,11 +60,57 @@ public class RequirementCheckConformanceTest {
     private static final Path CORPUS = CorpusRoot.locate().resolveSibling("requirement-check-conformance");
 
     /** The whole of {@code options.json}: a key outside this list is refused, not ignored. */
-    private static final List<String> OPTION_KEYS = List.of("libraries", "requireImplementers", "verify");
+    private static final List<String> OPTION_KEYS = List.of(
+        "libraries", "providers", "requireImplementers", "results", "requireVerified", "verify");
 
     /** A case whose {@code input/} must be, file for file, another case's. */
     private static final Map<String, String> SAME_INPUT_AS = Map.of(
-        "require-implementers", "nothing-implements-subtree");
+        "require-implementers", "nothing-implements-subtree",
+        "results-require-verified", "results-failed-skipped-missing",
+        "results-verified-config-required", "results-failed-skipped-missing");
+
+    public static final class EstateNode extends MetaData {
+        public EstateNode(String type, String subType, String name) {
+            super(type, subType, name);
+        }
+    }
+
+    private static final MetaDataTypeProvider ESTATE_LINKS_PROVIDER = new MetaDataTypeProvider() {
+        @Override public String getProviderId() { return "estate-links"; }
+        @Override public String[] getDependencies() { return new String[]{"core-types", "requirement-types"}; }
+        @Override public void registerTypes(MetaDataRegistry registry) {
+            registry.registerType(EstateNode.class, def -> {
+                def.type("constant").subType("int")
+                    .description("Test-only integer constant node.")
+                    .optionalChild("attr", "*", "*");
+                def.requiredAttributeWithConstraints("literal")
+                    .ofType(IntAttribute.SUBTYPE_INT).asSingle();
+            });
+            registry.registerType(EstateNode.class, def -> {
+                def.type("tool").subType("command")
+                    .description("Test-only tool node that links onto requirements.")
+                    .optionalChild("attr", "*", "*");
+                def.optionalAttributeWithConstraints("claims")
+                    .ofType(StringAttribute.SUBTYPE_STRING).asArray();
+                def.attrRef("claims", new ReferenceFacet(List.of(MetaRequirement.TYPE_REQUIREMENT), null, false, false, null, null));
+            });
+            registry.extendStructuralChild("metadata", "root", "constant", "*");
+            registry.extendStructuralChild("metadata", "root", "tool", "*");
+            registry.extendType(FunctionalRequirement.class, def -> {
+                def.optionalAttributeWithConstraints("dependsOnValue")
+                    .ofType(StringAttribute.SUBTYPE_STRING).asArray();
+                def.attrRef("dependsOnValue", new ReferenceFacet(List.of("constant"), null, false, false, null, null));
+                def.optionalAttributeWithConstraints("relatesTo")
+                    .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
+                def.attrRef("relatesTo", new ReferenceFacet(List.of(MetaRequirement.TYPE_REQUIREMENT), null, false, false, null, null));
+            });
+        }
+        @Override public String getDescription() { return "Test-only estate links provider for requirement-check conformance."; }
+    };
+
+    private static final Map<String, MetaDataTypeProvider> NAMED_PROVIDERS = Map.of(
+        "estate-links", ESTATE_LINKS_PROVIDER
+    );
 
     private static final Pattern DOCUMENTED_CASE = Pattern.compile("^\\| `([^`]+)` \\|", Pattern.MULTILINE);
 
@@ -99,7 +154,10 @@ public class RequirementCheckConformanceTest {
         JsonObject expected = JsonParser.parseString(Files.readString(expectedFile, StandardCharsets.UTF_8)).getAsJsonObject();
 
         List<String> libraries = new ArrayList<>();
+        List<String> providerIds = new ArrayList<>();
+        List<String> resultFiles = new ArrayList<>();
         boolean requireImplementers = false;
+        boolean requireVerified = false;
         RulesSettings settings = RulesSettings.DEFAULT;
         Path optionsFile = dir.resolve("options.json");
         if (Files.isRegularFile(optionsFile)) {
@@ -110,10 +168,21 @@ public class RequirementCheckConformanceTest {
             if (options.has("libraries")) {
                 for (JsonElement l : options.getAsJsonArray("libraries")) libraries.add(l.getAsString());
             }
+            if (options.has("providers")) {
+                for (JsonElement p : options.getAsJsonArray("providers")) providerIds.add(p.getAsString());
+            }
+            if (options.has("results")) {
+                for (JsonElement r : options.getAsJsonArray("results")) resultFiles.add(r.getAsString());
+            }
             if (options.has("requireImplementers")) {
                 assertTrue(optionsFile + ": 'requireImplementers' must be a boolean",
                     options.get("requireImplementers").getAsJsonPrimitive().isBoolean());
                 requireImplementers = options.get("requireImplementers").getAsBoolean();
+            }
+            if (options.has("requireVerified")) {
+                assertTrue(optionsFile + ": 'requireVerified' must be a boolean",
+                    options.get("requireVerified").getAsJsonPrimitive().isBoolean());
+                requireVerified = options.get("requireVerified").getAsBoolean();
             }
             if (options.has("verify")) {
                 // The verify block exactly as a project writes it, through the port's own config reader.
@@ -128,7 +197,17 @@ public class RequirementCheckConformanceTest {
         if (twin != null) assertEquals(name, inputFiles(twin), inputFiles(name));
 
         // Step 1: STRICT, libraries first and then input/ in file-name order, one batch.
-        MetaDataLoader loader = new MetaDataLoader(LoaderOptions.create(false, false, true),
+        LoaderOptions loaderOpts = LoaderOptions.create(false, false, true);
+        if (!providerIds.isEmpty()) {
+            List<MetaDataTypeProvider> extra = new ArrayList<>();
+            for (String pid : providerIds) {
+                MetaDataTypeProvider p = NAMED_PROVIDERS.get(pid);
+                assertTrue(optionsFile + ": unknown provider " + pid, p != null);
+                extra.add(p);
+            }
+            loaderOpts.setProviders(extra);
+        }
+        MetaDataLoader loader = new MetaDataLoader(loaderOpts,
             MetaDataLoader.SUBTYPE_MANUAL, "requirement_check_" + name.replace('-', '_'));
         loader.init();
         List<MetaDataSource> sources = new ArrayList<>(LibrarySources.librarySources(libraries));
@@ -138,7 +217,13 @@ public class RequirementCheckConformanceTest {
 
         // Step 2: no scope predicate, no forced coverage answer.
         MetaRoot root = loader.getRoot();
-        RequirementCheck.Scan scan = RequirementCheck.scan(root, new RequirementCheck.Options(null, requireImplementers, settings.requirementsMissing()));
+        Map<String, RequirementResults.Outcome> testResults = resultFiles.isEmpty()
+            ? null
+            : RequirementResults.readJUnitResults(resultFiles, dir);
+        boolean effectiveRequireVerified = requireVerified
+            || settings.requirementsVerified() == RulesSettings.RequirementsVerified.REQUIRED;
+        RequirementCheck.Scan scan = RequirementCheck.scan(root, new RequirementCheck.Options(
+            null, requireImplementers, settings.requirementsMissing(), testResults, effectiveRequireVerified));
 
         // Step 3: compare.
         assertEquals(name, multiset(expected.getAsJsonArray("diagnostics")), actualRows(RequirementCheck.check(root, scan)));
@@ -189,6 +274,8 @@ public class RequirementCheckConformanceTest {
                 for (Map.Entry<String, JsonElement> e : s.getAsJsonObject("byStatus").entrySet()) {
                     out.add("byStatus." + e.getKey() + "=" + e.getValue().getAsInt());
                 }
+            } else if (s.get(key).getAsJsonPrimitive().isBoolean()) {
+                out.add(key + "=" + s.get(key).getAsBoolean());
             } else {
                 out.add(key + "=" + s.get(key).getAsInt());
             }
@@ -201,10 +288,17 @@ public class RequirementCheckConformanceTest {
         if (s == null) return null;
         List<String> out = new ArrayList<>(Arrays.asList(
             "total=" + s.total(), "functional=" + s.functional(), "architectural=" + s.architectural(),
-            "undecided=" + s.undecided(), "deferredUntracked=" + s.deferredUntracked()));
+            "undecided=" + s.undecided(), "deferredUntracked=" + s.deferredUntracked(),
+            "liveLinked=" + s.liveLinked(), "verificationMeasured=" + s.verificationMeasured(),
+            "untouchedStubs=" + s.untouchedStubs()));
         for (Map.Entry<String, Integer> e : s.byStatus().entrySet()) out.add("byStatus." + e.getKey() + "=" + e.getValue());
         if (s.entitiesTotal() != null) out.add("entitiesTotal=" + s.entitiesTotal());
         if (s.entitiesClaimed() != null) out.add("entitiesClaimed=" + s.entitiesClaimed());
+        if (s.liveVerified() != null) out.add("liveVerified=" + s.liveVerified());
+        if (s.liveNotVerified() != null) out.add("liveNotVerified=" + s.liveNotVerified());
+        if (s.liveFailed() != null) out.add("liveFailed=" + s.liveFailed());
+        if (s.liveSkipped() != null) out.add("liveSkipped=" + s.liveSkipped());
+        if (s.liveMissing() != null) out.add("liveMissing=" + s.liveMissing());
         out.sort(Comparator.naturalOrder());
         return out;
     }
