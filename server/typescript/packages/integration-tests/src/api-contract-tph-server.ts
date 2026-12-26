@@ -19,6 +19,7 @@ import {
   type SortAllowlist,
 } from "@metaobjectsdev/runtime-ts/drizzle-fastify";
 import { bigintAsNumberTypes } from "./pg-bigint-number-types.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { nearestWireFormat } from "./load-metadata.ts";
 import { API_CONTRACT_TPH_DIR } from "./paths.ts";
 import { seedTph, type TphSeed } from "./api-contract-tph-generated-server.ts";
@@ -157,6 +158,7 @@ const KNOWN_FIELDS = [
 
 export async function startTphServer(connectionUri: string): Promise<TphServerHandle> {
   const pool = new pg.Pool({ connectionString: connectionUri, types: bigintAsNumberTypes });
+  const closePool = pgPoolCloser(pool);
   const db = drizzle(pool);
 
   await pool.query(`
@@ -208,6 +210,6 @@ export async function startTphServer(connectionUri: string): Promise<TphServerHa
   return {
     baseUrl,
     applySeed: async (seed: TphSeed) => { await seedTph(connectionUri, seed); },
-    close: async () => { await fastify.close(); await pool.end(); },
+    close: async () => { await fastify.close(); await closePool(); },
   };
 }

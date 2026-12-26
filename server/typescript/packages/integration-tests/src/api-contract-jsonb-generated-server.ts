@@ -22,6 +22,7 @@ import { entityFile, routesFile } from "@metaobjectsdev/codegen-ts/generators";
 import { apiGenerators, serveApi, type ApiLane } from "./api-lane.ts";
 import pg from "pg";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { DEFAULT_PHYSICAL_NAMING } from "@metaobjectsdev/metadata";
 import { loadMetadataFile } from "./load-metadata.ts";
 import type { DocumentRow } from "./api-contract-jsonb-server.ts";
@@ -102,6 +103,7 @@ export const db = drizzle(pool);
   );
 
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
 
   const served = await serveApi(lane, tmp, dbMod.db, async (fastify) => {
     const routeUrl = pathToFileURL(emitted.locate("Document.routes.ts")).href;
@@ -136,7 +138,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await served.close();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };

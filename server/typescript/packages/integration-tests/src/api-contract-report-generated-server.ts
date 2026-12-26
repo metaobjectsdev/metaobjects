@@ -27,6 +27,7 @@ import { entityFile, reportExport, routesFile } from "@metaobjectsdev/codegen-ts
 import { apiGenerators, serveApi, type ApiLane } from "./api-lane.ts";
 import pg from "pg";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { loadMetadataFile } from "./load-metadata.ts";
 
 /** One value of a base-table row in seed.json. */
@@ -269,6 +270,7 @@ export const db = drizzle(pool);
 
   // 4. Import the EMITTED route files unmodified and mount every served report.
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
   const served = await serveApi(lane, tmp, dbMod.db, async (fastify) => {
     for (const r of SERVED_REPORTS) {
       const mod = (await import(pathToFileURL(emitted.locate(`${r.name}.routes.ts`)).href)) as Record<
@@ -289,7 +291,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await served.close();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };
