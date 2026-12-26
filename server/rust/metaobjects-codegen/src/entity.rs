@@ -734,16 +734,14 @@ fn member_checks(plan: &Plan, recv: &str, f: &FieldPlan, a: Access, out: &mut Ve
             .filter(|_| f.kind == Kind::Object)
             .and_then(|t| plan.struct_of(t))
             .is_some_and(|i| !plan.structs[i].is_entity);
-    let nested_provided = f
-        .ty
-        .type_ref()
-        .filter(|_| f.kind == Kind::Object)
-        .and_then(|t| plan.provided_struct_of(t));
-    let map_provided = f
-        .ty
-        .type_ref()
-        .filter(|_| f.kind == Kind::Map)
-        .and_then(|t| plan.provided_struct_of(t));
+    let nested_provided =
+        f.ty.type_ref()
+            .filter(|_| f.kind == Kind::Object)
+            .and_then(|t| plan.provided_struct_of(t));
+    let map_provided =
+        f.ty.type_ref()
+            .filter(|_| f.kind == Kind::Map)
+            .and_then(|t| plan.provided_struct_of(t));
     if f.array {
         if rules.min_items.is_some() || rules.max_items.is_some() {
             let count = match a {
@@ -875,7 +873,11 @@ fn member_checks(plan: &Plan, recv: &str, f: &FieldPlan, a: Access, out: &mut Ve
         let nested_call = |value: &str| {
             call(
                 "nested",
-                vec!["&mut out".into(), name.clone(), format!("{fn_name}({value})")],
+                vec![
+                    "&mut out".into(),
+                    name.clone(),
+                    format!("{fn_name}({value})"),
+                ],
             )
         };
         match a {
@@ -993,13 +995,7 @@ fn operand_literal(lit: &Literal, class: Class) -> String {
     }
 }
 
-fn operand(
-    recv: &str,
-    fields: &[FieldPlan],
-    shape: Shape,
-    op: &Operand,
-    class: Class,
-) -> String {
+fn operand(recv: &str, fields: &[FieldPlan], shape: Shape, op: &Operand, class: Class) -> String {
     match op {
         Operand::Field(i) => {
             let f = &fields[*i];
@@ -1087,7 +1083,10 @@ fn condition(
         }
         Cond::IsNull(op) => {
             let name = fresh("c");
-            out.push(set(&name, format!("Some({})", absent(recv, fields, shape, op))));
+            out.push(set(
+                &name,
+                format!("Some({})", absent(recv, fields, shape, op)),
+            ));
             name
         }
         Cond::IsNotNull(op) => {
@@ -1153,7 +1152,10 @@ fn cross_check(
     };
     let gate = |when: usize, class: Class, equals: &Literal, out: &mut Vec<Stmt>| {
         let wf = &fields[when];
-        out.push(set("when", operand_field(recv, wf, access(wf, shape), class)));
+        out.push(set(
+            "when",
+            operand_field(recv, wf, access(wf, shape), class),
+        ));
         out.push(set("equals", operand_literal(equals, class)));
         out.push(bind("gate", "same", vec!["when".into(), "equals".into()]));
     };
@@ -1173,8 +1175,14 @@ fn cross_check(
         } => {
             let lf = &fields[*left];
             let rf = &fields[*right];
-            out.push(set("left", operand_field(recv, lf, access(lf, shape), *class)));
-            out.push(set("right", operand_field(recv, rf, access(rf, shape), *class)));
+            out.push(set(
+                "left",
+                operand_field(recv, lf, access(lf, shape), *class),
+            ));
+            out.push(set(
+                "right",
+                operand_field(recv, rf, access(rf, shape), *class),
+            ));
             let (function, args) = comparison(*op, *class, "left", "right");
             out.push(bind("holds", function, args));
             (*left, "RULE_COMPARISON")

@@ -197,24 +197,27 @@ fn parser_of(
             n.name
         ))
     })?;
-    let (response_crate, response_use_path, response_type) = if let Some(s) =
-        plan.structs.iter().find(|s| s.node == response)
-    {
-        (s.crate_name.clone(), s.crate_name.clone(), s.type_name.clone())
-    } else if let Some(p) = plan.provided_struct_by_node(response) {
-        (
-            p.type_ref.crate_name.clone(),
-            p.type_ref.use_module_path(),
-            p.type_name.clone(),
-        )
-    } else {
-        return Err(unsupported(format!(
-            "template.prompt \"{}\": the response \"{}\" is not a value object, and the \
+    let (response_crate, response_use_path, response_type) =
+        if let Some(s) = plan.structs.iter().find(|s| s.node == response) {
+            (
+                s.crate_name.clone(),
+                s.crate_name.clone(),
+                s.type_name.clone(),
+            )
+        } else if let Some(p) = plan.provided_struct_by_node(response) {
+            (
+                p.type_ref.crate_name.clone(),
+                p.type_ref.use_module_path(),
+                p.type_name.clone(),
+            )
+        } else {
+            return Err(unsupported(format!(
+                "template.prompt \"{}\": the response \"{}\" is not a value object, and the \
              Rust port generates a type only for value objects and entities",
-            n.name,
-            tree.node(response).name
-        )));
-    };
+                n.name,
+                tree.node(response).name
+            )));
+        };
     let format = reply_format(tree, t);
     Ok(ParserPlan {
         template: n.name.clone(),

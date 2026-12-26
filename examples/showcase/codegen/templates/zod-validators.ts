@@ -1228,8 +1228,10 @@ export function inlineProvidedValueObjectZod(
     const refinement = crossFieldRefinement(vo);
     if (refinement.rules.length > 0) {
       const rw = new CodeWriter();
+      rw.open(".superRefine((row, ctx) => {");
       writeRefinementBody(rw, refinement);
-      out = frag(out, ".superRefine((row, ctx) => {\n", rw.toString(), "})");
+      rw.close("})");
+      out = frag(out, rw.toString().trimEnd());
     }
   }
   return frag(out, ".transform((v) => v as ", typeSym, ")");

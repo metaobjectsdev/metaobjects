@@ -393,22 +393,25 @@ fn helper_of<'t>(
             "{what}: @payloadRef \"{payload_ref}\" resolves to no object"
         ))
     })?;
-    let (payload_crate, payload_use_path, payload_type) = if let Some(s) =
-        plan.structs.iter().find(|s| s.node == payload)
-    {
-        (s.crate_name.clone(), s.crate_name.clone(), s.type_name.clone())
-    } else if let Some(p) = plan.provided_struct_by_node(payload) {
-        (
-            p.type_ref.crate_name.clone(),
-            p.type_ref.use_module_path(),
-            p.type_name.clone(),
-        )
-    } else {
-        return Err(unsupported(format!(
-            "{what}: the payload \"{payload_ref}\" is not a value object, and the Rust port \
+    let (payload_crate, payload_use_path, payload_type) =
+        if let Some(s) = plan.structs.iter().find(|s| s.node == payload) {
+            (
+                s.crate_name.clone(),
+                s.crate_name.clone(),
+                s.type_name.clone(),
+            )
+        } else if let Some(p) = plan.provided_struct_by_node(payload) {
+            (
+                p.type_ref.crate_name.clone(),
+                p.type_ref.use_module_path(),
+                p.type_name.clone(),
+            )
+        } else {
+            return Err(unsupported(format!(
+                "{what}: the payload \"{payload_ref}\" is not a value object, and the Rust port \
              generates a type only for value objects and entities"
-        )));
-    };
+            )));
+        };
     let required = |attr: &str| {
         str_attr(tree, t, attr).ok_or_else(|| unsupported(format!("{what} declares no @{attr}")))
     };

@@ -15,16 +15,21 @@ use metaobjects_codegen::plan::is_provided_value_object;
 use metaobjects_codegen::project::load_project;
 use metaobjects_codegen::{RunError, RunOptions, run, shipped_generators};
 
-const FIXTURE_COMMON: &str =
-    include_str!("../../../../fixtures/codegen-conformance/provided-value-object/input/meta.common.json");
-const FIXTURE_GEO: &str =
-    include_str!("../../../../fixtures/codegen-conformance/provided-value-object/input/meta.geo.json");
-const FIXTURE_SHOP: &str =
-    include_str!("../../../../fixtures/codegen-conformance/provided-value-object/input/meta.shop.json");
-const FIXTURE_PROMPT: &str =
-    include_str!("../../../../fixtures/codegen-conformance/provided-value-object/prompts/summarize-order.mustache");
-const DECISION_TABLE: &str =
-    include_str!("../../../../fixtures/codegen-conformance/provided-value-object/expected-value-objects.json");
+const FIXTURE_COMMON: &str = include_str!(
+    "../../../../fixtures/codegen-conformance/provided-value-object/input/meta.common.json"
+);
+const FIXTURE_GEO: &str = include_str!(
+    "../../../../fixtures/codegen-conformance/provided-value-object/input/meta.geo.json"
+);
+const FIXTURE_SHOP: &str = include_str!(
+    "../../../../fixtures/codegen-conformance/provided-value-object/input/meta.shop.json"
+);
+const FIXTURE_PROMPT: &str = include_str!(
+    "../../../../fixtures/codegen-conformance/provided-value-object/prompts/summarize-order.mustache"
+);
+const DECISION_TABLE: &str = include_str!(
+    "../../../../fixtures/codegen-conformance/provided-value-object/expected-value-objects.json"
+);
 
 const EXT_MONEY_TOML: &str = r#"[package]
 name = "ext-money"
@@ -151,7 +156,9 @@ fn missing_or_unmapped_provided_packages_stops_and_names_vo_and_package() {
     let err2 = run(&opts2, &shipped_generators()).unwrap_err();
     let msg2 = err2.to_string();
     assert!(
-        msg2.contains("Money") && msg2.contains("acme::common") && msg2.contains("providedPackages"),
+        msg2.contains("Money")
+            && msg2.contains("acme::common")
+            && msg2.contains("providedPackages"),
         "expected error naming Money and acme::common; got: {msg2}"
     );
 }
@@ -388,7 +395,10 @@ impl Currency {
 
     assert!(!ok.exists("generated/acme_shop/src/currency.rs"));
     let invoice = ok.read("generated/acme_shop/src/invoice.rs");
-    assert!(invoice.contains("ext_enums::Currency"), "invoice:\n{invoice}");
+    assert!(
+        invoice.contains("ext_enums::Currency"),
+        "invoice:\n{invoice}"
+    );
 
     let probe_deps = r#"
 acme_shop = { path = "../out/acme_shop" }

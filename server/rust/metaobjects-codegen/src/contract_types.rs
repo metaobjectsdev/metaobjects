@@ -376,8 +376,12 @@ pub fn render<P: ContractTypesParts + ?Sized>(
         }
         c.shapes.sort_by(|a, b| a.0.cmp(&b.0));
         c.deps.extend(cplan.deps.iter().cloned());
-        c.external_deps
-            .extend(cplan.external_deps.iter().map(|(k, v)| (k.clone(), v.clone())));
+        c.external_deps.extend(
+            cplan
+                .external_deps
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone())),
+        );
         if support {
             c.deps.insert(SUPPORT_CRATE.to_string());
         }

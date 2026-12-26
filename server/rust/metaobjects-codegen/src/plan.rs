@@ -2463,7 +2463,8 @@ fn resolve_provided_type(
     } else {
         format!("package \"{package}\"")
     };
-    let Some(cfg) = provided.and_then(|p| p.packages.get(package).map(|entry| (entry, &p.dep_prefix)))
+    let Some(cfg) =
+        provided.and_then(|p| p.packages.get(package).map(|entry| (entry, &p.dep_prefix)))
     else {
         return Err(unsupported(format!(
             "provided {kind} \"{name}\" ({pkg_label}) is marked @provided, but \"{PROVIDED_PACKAGES_KEY}\" \

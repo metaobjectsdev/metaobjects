@@ -629,11 +629,10 @@ fn prepare<'g>(
     let start = Instant::now();
     // The project's own list narrows what the host offers; `--generators` narrows it again,
     // but only within the list, so a flag never runs what the project left out.
-    let project_cfg = generator_list::read_config(&project_root).map_err(RunError::GeneratorList)?;
+    let project_cfg =
+        generator_list::read_config(&project_root).map_err(RunError::GeneratorList)?;
     let entries = project_cfg.as_ref().map(|c| c.generators.clone());
-    let provided_map = project_cfg
-        .map(|c| c.provided_packages)
-        .unwrap_or_default();
+    let provided_map = project_cfg.map(|c| c.provided_packages).unwrap_or_default();
     let listed = entries.as_deref().map(generator_list::names);
     if let Some(names) = &listed {
         let available: Vec<&str> = generators.iter().map(|g| g.name()).collect();
