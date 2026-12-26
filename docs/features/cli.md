@@ -185,7 +185,9 @@ Rules of the contract:
   A model with one gets the ledger summary on every
   run, and an error (a link above the floor, a dangling reference on a `live` or `partial`
   requirement, a live policy applied to nothing) exits non-zero. Unlike the lints above,
-  this one can fail the build. One of its warnings can be raised to an error, per port:
+  this one can fail the build. Its warnings can be raised to errors, per port. The
+  `--require-verified` switch for unverified requirements is documented with
+  `--requirement-results` in [requirements.md](requirements.md#verifying-against-test-results---requirement-results):
 
   | CLI | Flag | Environment |
   |---|---|---|
