@@ -67,7 +67,10 @@
 #                                    #            runs these classes)
 #                                    #   java-slow → reactor (which runs every java and
 #                                    #            kotlin conformance class) + integration-
-#                                    #            tests (java+kotlin); local-ci's one java job
+#                                    #            tests (java+kotlin). --java-shard <name>
+#                                    #            beside it runs one part; pr-ci and local-ci
+#                                    #            run every part as its own job. The parts are
+#                                    #            in scripts/lib/java-shards.sh
 #                                    #   python → full python test suite + integration-tests
 #                                    #   csharp → full csharp codegen suite + conformance
 #                                    #            + integration-tests
@@ -226,7 +229,7 @@
 # --no-integration only for the lanes that have no docker half) · conformance.yml (--only gates /
 # ts-fast / csharp / java-fast / python / rust, and java-slow for the reactor, all with
 # --no-integration) · integration-tests.yml (--integration-only, one job per lane) ·
-# local-ci.yml (one job per lane; its packs job also runs estate).
+# local-ci.yml (one job per lane, or per --java-shard for java-slow; its packs job also runs estate).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -236,8 +239,10 @@ if [ -n "${MO_CI_METRICS_DIR:-}" ]; then
   MO_CI_METRICS_DIR="$(mkdir -p "$MO_CI_METRICS_DIR" 2>/dev/null && cd "$MO_CI_METRICS_DIR" && pwd)" || MO_CI_METRICS_DIR=""
 fi
 cd "$ROOT"
+# shellcheck source=scripts/lib/java-shards.sh
+. "$ROOT/scripts/lib/java-shards.sh"
 
-QUICK=0; STRICT=0; ONLY=""; NO_INTEG=0; INTEG_ONLY=0; AFFECTED=0
+QUICK=0; STRICT=0; ONLY=""; NO_INTEG=0; INTEG_ONLY=0; AFFECTED=0; JAVA_SHARD=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --quick) QUICK=1 ;;
@@ -249,12 +254,17 @@ while [ $# -gt 0 ]; do
         gates|leak-scan|ts|ts-fast|ts-unit|ts-slow|mutation|java|java-fast|java-slow|python|csharp|rust|cube|estate|packs) ONLY="$ONLY ${1}" ;;
         *) echo "--only expects gates|leak-scan|ts|ts-fast|ts-unit|ts-slow|mutation|java|java-fast|java-slow|python|csharp|rust|cube|estate|packs, got '${1:-}'" >&2; exit 2 ;;
       esac ;;
+    --java-shard) shift; JAVA_SHARD="${1:-}"
+      if [ -z "$JAVA_SHARD" ] || ! java_shard_steps "$JAVA_SHARD" >/dev/null; then
+        echo "--java-shard expects one of: $JAVA_SHARDS, got '$JAVA_SHARD'" >&2; exit 2
+      fi ;;
     -h|--help) awk 'NR==1{next} /^set -uo/{exit} {sub(/^# ?/,""); print}' "$0"; exit 0 ;;
     *) echo "unknown arg: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
 done
 [ -n "$ONLY" ] && [ "$QUICK" -eq 1 ] && { echo "--only and --quick are mutually exclusive" >&2; exit 2; }
+[ -n "$JAVA_SHARD" ] && { [ "$ONLY" != " java-slow" ] || [ "$NO_INTEG" -eq 1 ] || [ "$INTEG_ONLY" -eq 1 ]; } && { echo "--java-shard is a part of --only java-slow; it cannot be combined with another lane, --no-integration or --integration-only" >&2; exit 2; }
 [ "$AFFECTED" -eq 1 ] && { [ -n "$ONLY" ] || [ "$QUICK" -eq 1 ] || [ "$INTEG_ONLY" -eq 1 ]; } && { echo "--affected selects the lanes itself; it cannot be combined with --only, --quick or --integration-only" >&2; exit 2; }
 [ "$INTEG_ONLY" -eq 1 ] && [ "$QUICK" -eq 1 ] && { echo "--integration-only and --quick are mutually exclusive" >&2; exit 2; }
 [ "$INTEG_ONLY" -eq 1 ] && [ "$NO_INTEG" -eq 1 ] && { echo "--integration-only and --no-integration are mutually exclusive" >&2; exit 2; }
@@ -518,7 +528,7 @@ gate_uv_lock_version() { scripts/check-uv-lock-version.sh; }
 # itself the one thing nothing tested. That is the worst place in the tree for an unrun
 # test — a wrong answer here does not fail, it silently stops testing a port.
 gate_ci_port_selection() {
-  scripts/test-ci-affected-ports.sh && scripts/test-ci-ports-to-run.sh && scripts/test-ci-lane-selection.sh \
+  scripts/test-ci-affected-ports.sh && scripts/test-ci-ports-to-run.sh && scripts/test-ci-lane-selection.sh && scripts/test-java-shards.sh \
     && scripts/test-ci-lane-memory.sh && scripts/test-ci-cpu-budget.sh && scripts/test-ci-checkout-claim.sh && scripts/test-ci-rust-cache.sh \
     && scripts/test-ci-mutation-scope.sh && scripts/test-rust-publish-dry-run.sh
 }
@@ -1282,11 +1292,11 @@ gate_conf_kotlin() {
 # signal. `clean` stays: a local checkout persists, so a stale target/ can otherwise
 # leak between runs.
 # MO_CI_JACOCO=1 keeps it ON — conformance.yml's hosted nightly, whose header says why.
-gate_java_reactor() {
+gate_java_reactor() { # gate_java_reactor [<surefire argument that selects a part>]
   local jacoco="-Djacoco.skip=true"
   [ "${MO_CI_JACOCO:-0}" = "1" ] && jacoco=""
   # Maven's own JVM options do not reach the test JVMs surefire forks. With JaCoCo on, argLine is its own.
-  ( cd server/java && mvn -q clean verify $jacoco ${jacoco:+${CPU_JVM:+-DargLine=-XX:ActiveProcessorCount=$CPU_JVM}} )
+  ( cd server/java && mvn -q clean verify $jacoco ${jacoco:+${CPU_JVM:+-DargLine=-XX:ActiveProcessorCount=$CPU_JVM}} "$@" )
 }
 # The full run's JVM integration modules live outside the reactor, so they — alone — need
 # the tree installed. This installs it without tests into THIS run's private repository
@@ -2072,11 +2082,31 @@ run_java_cli_smoke() {
   fi
 }
 run_java_reactor_steps() {
-  if want_any java java-slow; then
-    step_if mvn "java-reactor" gate_java_reactor
-    run_java_cli_smoke
-    step_if mvn "export surface (jvm)" gate_export_surface_jvm
-  fi
+  want_any java java-slow || return 0
+  # shellcheck disable=SC2086 # REACTOR_KOTLIN is a space-separated list of package directories
+  case " $(java_shard_steps "$JAVA_SHARD") " in
+    *" reactor-all "*)    step_if mvn "java-reactor" gate_java_reactor ;;
+    *" reactor-rest "*)   step_if mvn "java-reactor" gate_java_reactor "$(java_tests_not_in $REACTOR_KOTLIN)" ;;
+    *" reactor-kotlin "*) step_if mvn "java-reactor (kotlin codegen tests)" gate_java_reactor "$(java_tests_in $REACTOR_KOTLIN)"; return 0 ;;
+    *) return 0 ;;
+  esac
+  run_java_cli_smoke
+  step_if mvn "export surface (jvm)" gate_export_surface_jvm
+}
+run_java_integration() {
+  local s; local -a runners=()
+  for s in $(java_shard_steps "$JAVA_SHARD"); do
+    case "$s" in reactor-*) ;; *) runners+=("$s") ;; esac
+  done
+  [ "${#runners[@]}" -eq 0 ] || run_integration_for java "${runners[@]}"
+}
+# Every test class the lane just ran, in the log of a hosted run: `mvn -q` names none of them,
+# and this is how the shards are compared with the whole lane.
+run_java_test_list() {
+  [ "${GITHUB_ACTIONS:-}" = "true" ] || return 0
+  echo "::group::java and kotlin test classes that ran"
+  java_test_list "$ROOT/server/java" "$CI_TMP/java-start"
+  echo "::endgroup::"
 }
 
 # ── --affected, several ports: run their lanes side by side ───────────────────
@@ -2244,6 +2274,7 @@ elif [ "$PARALLEL" -eq 0 ]; then
     run_python_steps
     run_rust_steps
     if want_any java java-fast;   then step_if mvn "conformance: kotlin"           gate_conf_kotlin;  fi
+    in_lane_any java java-slow && touch "$CI_TMP/java-start"
     run_java_reactor_steps
     # --no-integration drops the docker half; --integration-only keeps ONLY it, which is
     # why it asks in_lane / in_lane_any (selection) where the checks above ask want.
@@ -2274,7 +2305,7 @@ elif [ "$PARALLEL" -eq 0 ]; then
       in_lane_any ts ts-slow     && step_if bun "prisma real-PG round trip" gate_prisma_pg
       in_lane_any ts ts-slow     && step_if bun "brownfield recipe real-PG check" gate_brownfield_pg
       in_lane_any ts ts-slow     && run_integration_for ts     ts
-      in_lane_any java java-slow && run_integration_for java   java kotlin
+      in_lane_any java java-slow && run_java_integration
       in_lane python             && run_integration_for python python
       in_lane csharp             && run_integration_for csharp csharp
       # The cube lane needs the workspace installed (and builds it, as ts-slow does) when no
@@ -2289,6 +2320,7 @@ elif [ "$PARALLEL" -eq 0 ]; then
       fi
       in_lane estate             && run_estate_lane
     fi
+    if in_lane_any java java-slow && [ "${MO_CI_LIST_ONLY:-0}" != "1" ]; then run_java_test_list; fi
   fi
 else
   # ── The full run: a short serial prelude, then the lanes ──────────────────
