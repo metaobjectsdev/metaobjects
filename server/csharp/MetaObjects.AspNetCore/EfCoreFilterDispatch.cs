@@ -471,7 +471,8 @@ public static class EfCoreFilterDispatch
         if (collation == "C") return Expression.Call(Collated(stringExpr), StringToLowerMethod);
         if (collation == "BINARY") return Collated(Expression.Call(stringExpr, StringToLowerMethod));
         var useParams = stringExpr is UnaryExpression;
-        var folded = stringExpr;
+        var mySql = collation == "utf8mb4_bin";
+        var folded = mySql ? stringExpr : Collated(stringExpr);
         for (var c = 'A'; c <= 'Z'; c++)
         {
             var upper = c.ToString();
@@ -480,7 +481,7 @@ public static class EfCoreFilterDispatch
                 useParams ? ParamExpression(typeof(string), upper) : Expression.Constant(upper),
                 useParams ? ParamExpression(typeof(string), lower) : Expression.Constant(lower));
         }
-        return Collated(folded);
+        return mySql ? Collated(folded) : folded;
     }
 
     private static string FoldAscii(string value) =>
