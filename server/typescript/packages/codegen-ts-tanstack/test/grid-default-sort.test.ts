@@ -192,3 +192,49 @@ describe("grid default sort — the field's @sortableDefaultOrder applies", () =
     expect(await hookSort(ctx)).toBe("desc");
   });
 });
+
+describe("grid @textSortCase — emitted only when set, applied to text columns only", () => {
+  const modelWithCase = (textSortCase?: "insensitive" | "sensitive") => JSON.stringify({
+    "metadata.root": {
+      package: "acme::produce",
+      children: [{
+        "object.entity": {
+          name: "Item",
+          children: [
+            { "source.rdb": { "@table": "items" } },
+            { "field.long": { name: "id", "@filterable": true, "@sortable": true } },
+            { "field.string": { name: "name", "@filterable": true, "@sortable": true } },
+            { "field.enum": { name: "grade", "@values": ["Alpha", "beta"], "@filterable": true, "@sortable": true } },
+            { "field.enum": { name: "tier", "@values": ["low", "high"], "@intValueMap": { low: 1, high: 2 }, "@filterable": true, "@sortable": true } },
+            { "field.int": { name: "rank", "@filterable": true, "@sortable": true } },
+            { "identity.primary": { name: "id", "@fields": ["id"], "@generation": "increment" } },
+            { "layout.dataGrid": {
+              name: "default",
+              "@columns": ["name", "grade", "tier", "rank"],
+              "@defaultSortField": "name",
+              "@defaultSortOrder": "asc",
+              ...(textSortCase !== undefined ? { "@textSortCase": textSortCase } : {}),
+            } },
+          ],
+        },
+      }],
+    },
+  });
+
+  test("omits textSortCase and TEXT_SORT_FIELDS when @textSortCase is absent", async () => {
+    const ctx = await ctxFor(modelWithCase(undefined));
+    const cols = await emitted(tanstackGrid(), ctx);
+    const hook = await emitted(tanstackGridHook(), ctx);
+    expect(cols).not.toContain("textSortCase");
+    expect(hook).not.toContain("TEXT_SORT_FIELDS");
+  });
+
+  test("emits textSortCase on GridConfig and sends mode only for text columns", async () => {
+    const ctx = await ctxFor(modelWithCase("insensitive"));
+    const cols = await emitted(tanstackGrid(), ctx);
+    const hook = await emitted(tanstackGridHook(), ctx);
+    expect(cols).toContain('textSortCase: "insensitive" as const');
+    expect(hook).toContain('const TEXT_SORT_FIELDS = new Set<string>(["name", "grade"]);');
+    expect(hook).toContain('const sortCase = sortEntry && TEXT_SORT_FIELDS.has(sortEntry.id) ? ":insensitive" : "";');
+  });
+});

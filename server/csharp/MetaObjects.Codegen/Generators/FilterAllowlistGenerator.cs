@@ -20,6 +20,8 @@
 using MetaObjects.Codegen.Writer;
 using MetaObjects.Meta;
 using static MetaObjects.Core.Field.FieldConstants;
+using static MetaObjects.Persistence.Db.DbConstants;
+using static MetaObjects.Presentation.Layout.LayoutConstants;
 
 namespace MetaObjects.Codegen.Generators;
 
@@ -74,16 +76,20 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     /// </summary>
     protected string Fx { get; set; } = "";
 
+    private MetaRoot? _root;
+
     // FR-044 — a served report joins the set as its ROW MODEL (ReportRows), whose derived
     // fields are what the allowlist lists; a raw report node in the entity set is dropped.
     public override IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
         Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
+        _root = ctx.Root;
         return ReportRows.WithReportRows(ctx.Narrow(Include)).Where(Filter).Select(e => GenerateOne(e, ctx));
     }
 
     protected override EmittedFile GenerateOne(MetaObject entity, GenContext ctx)
     {
+        _root = ctx.Root;
         var cls = CSharpNaming.Pascal(entity.Name);
         var filterClass = CSharpNaming.FilterAllowlistName(entity);
         var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(entity, ctx.Root);
@@ -110,7 +116,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
             w.Blank();
             WriteRules(w, RulesFrom(entity, opsByField));
             w.Blank();
-            WriteSortRules(w, SortRules(entity, ctx.Root));
+            WriteSortRules(w, SortRules(entity, ctx.Root), entity);
             w.Blank();
             WriteFieldNames(w, FieldNames(entity, ctx.Root));
             // The field -> CLR property map, only when a property-naming resolver renamed a property
@@ -192,14 +198,39 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     }
 
     /// <summary>The <c>Sort</c> dictionary: the sortable fields, each with its declared default order.</summary>
-    protected virtual void WriteSortRules(CsWriter w, IReadOnlyList<(string Field, string? DefaultOrder)> rules)
+    protected virtual void WriteSortRules(CsWriter w, IReadOnlyList<(string Field, string? DefaultOrder)> rules, MetaObject? entity = null)
     {
+        var casesByField = entity is null
+            ? null
+            : SortTextCasesByField(entity);
         w.Line("/// <summary>The sortable fields, each with its declared <c>@sortableDefaultOrder</c>.</summary>");
         using (w.Braced($"public static readonly IReadOnlyDictionary<string, SortFieldRule> Sort = new Dictionary<string, SortFieldRule>({Fx}System.StringComparer.Ordinal)", "};"))
         {
             foreach (var (field, order) in rules)
-                w.Line(order is null ? $"[\"{field}\"] = new()," : $"[\"{field}\"] = new(\"{order}\"),");
+            {
+                var cases = casesByField is not null && casesByField.TryGetValue(field, out var c) && c.Count > 0 ? c : null;
+                var tail = cases is null ? "" : $" {{ TextSortCases = new[] {{ {string.Join(", ", cases.Select(m => $"\"{m}\""))} }} }}";
+                w.Line(order is null ? $"[\"{field}\"] = new(){tail}," : $"[\"{field}\"] = new(\"{order}\"){tail},");
+            }
         }
+    }
+
+    /// <summary>True when <paramref name="field"/> is a text column that takes <c>@textSortCase</c> sorting.</summary>
+    public static bool IsTextSortField(MetaField field) => InstanceArtifacts.IsTextSortField(field);
+
+    /// <summary>Distinct <c>@textSortCase</c> values declared on <c>layout.dataGrid</c> layouts of <paramref name="entity"/>.</summary>
+    public static IReadOnlyList<string> DeclaredEntityTextSortCases(MetaObject entity) =>
+        InstanceArtifacts.DeclaredEntityTextSortCases(entity);
+
+    /// <summary>Map of sortable text field name → declared <c>@textSortCase</c> modes (empty when no grid declares one).</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> SortTextCasesByField(MetaObject entity)
+    {
+        var modes = DeclaredEntityTextSortCases(entity);
+        var map = new Dictionary<string, IReadOnlyList<string>>(System.StringComparer.Ordinal);
+        if (modes.Count == 0) return map;
+        foreach (var f in entity.Fields())
+            if (IsTextSortField(f)) map[f.Name] = modes;
+        return map;
     }
 
     /// <summary>
@@ -239,24 +270,29 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     }
 
     /// <summary>
-    /// Build the (fieldName → opSet) map for <paramref name="entity"/>. Only
-    /// fields with <c>@filterable: true</c> are included; subtypes outside the
-    /// FR-009 vocabulary (object/class) collapse to the empty op-set and are
-    /// dropped.
+    /// Build the (fieldName → opSet) map for <paramref name="entity"/>. Fields with
+    /// <c>@filterable: true</c> get their full subtype operator band; unmarked request-key
+    /// fields (single-field primary key and to-many back-references on entities) get
+    /// <c>eq</c> and <c>in</c> only. Credentials are always excluded.
     /// </summary>
-    protected virtual Dictionary<string, IReadOnlyList<string>> ComputeFilterableOps(MetaObject entity) => ComputeOps(entity);
+    protected virtual Dictionary<string, IReadOnlyList<string>> ComputeFilterableOps(MetaObject entity) =>
+        ComputeOps(entity, _root);
 
-    private static Dictionary<string, IReadOnlyList<string>> ComputeOps(MetaObject entity)
+    private static Dictionary<string, IReadOnlyList<string>> ComputeOps(MetaObject entity, MetaRoot? root)
     {
         var out_ = new Dictionary<string, IReadOnlyList<string>>(System.StringComparer.Ordinal);
+        var requestKeys = InstanceArtifacts.RequestKeyFieldNames(entity, root);
         foreach (var field in entity.Fields())
         {
             if (field.SubType == FIELD_SUBTYPE_OBJECT) continue;
-            if (!InstanceArtifacts.IsFilterable(field)) continue;
             // A credential is never filterable: eq / like on a secret is an oracle for it. Left off
             // the allowlist, an explicit request is refused as any unknown field is.
             if (InstanceArtifacts.IsCredentialField(field)) continue;
+            bool declared = InstanceArtifacts.IsFilterable(field);
+            bool requestKey = !declared && requestKeys.Contains(field.Name) && !field.ResolvedIsArray();
+            if (!declared && !requestKey) continue;
             var ops = OpsForField(field);
+            if (requestKey) ops = ops.Where(op => op is "eq" or "in").ToList();
             if (ops.Count == 0) continue;
             out_[field.Name] = ops;
         }
@@ -272,7 +308,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     public static IReadOnlyList<(string Field, FilterRuleSpec Rule)> FilterRules(MetaObject entity, MetaRoot root)
     {
         var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(entity, root);
-        return RulesFrom(entity, ComputeOps(entity).Where(kv => !hierarchyCredentials.Contains(kv.Key))
+        return RulesFrom(entity, ComputeOps(entity, root).Where(kv => !hierarchyCredentials.Contains(kv.Key))
             .ToDictionary(kv => kv.Key, kv => kv.Value, System.StringComparer.Ordinal));
     }
 

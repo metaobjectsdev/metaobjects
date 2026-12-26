@@ -274,3 +274,57 @@ describe("a model that declares no package", () => {
     }
   });
 });
+
+describe("@textSortCase end to end through the real server", () => {
+  test("insensitive and sensitive sort text columns as declared and omit mode on numeric columns", async () => {
+    const runMode = async (mode: "insensitive" | "sensitive") => {
+      const project = copyProject();
+      project.editModel(
+        "columns: [name, level, hourlyRate, hiredOn]\n              defaultSortField: name",
+        `columns: [name, level, hourlyRate, hiredOn]\n              defaultSortField: name\n              textSortCase: ${mode}`,
+      );
+      const other = await openDemo({ projectDir: project.dir });
+      try {
+        const on = inProcess(other.app);
+        // Seed mixed-case technician names through the real POST endpoint so order depends on textSortCase.
+        for (const [name, rate] of [
+          ["banana", "50.00"],
+          ["Apricot", "51.00"],
+          ["Banana", "52.00"],
+          ["apple", "53.00"],
+        ] as const) {
+          const res = await other.app.inject({
+            method: "POST",
+            url: "/api/technicians",
+            payload: { name, level: "journeyman", hourlyRate: rate, hiredOn: "2020-01-01" },
+          });
+          expect(res.statusCode).toBe(201);
+        }
+        on.calls.length = 0;
+        const view = await grid("Technician", {}, on);
+        const initialPath = on.calls.find((c) => c.path.startsWith("/api/technicians?"))?.path ?? "";
+        expect(initialPath).toContain(`sort=name%3Aasc%3A${mode}`);
+        const names = tableRows(view.container).map((r) => r[0]).filter((n) => ["apple", "Apricot", "banana", "Banana"].includes(n ?? ""));
+        expect(names).toEqual(
+          mode === "insensitive"
+            ? ["apple", "Apricot", "banana", "Banana"]
+            : ["Apricot", "Banana", "apple", "banana"],
+        );
+        // Clicking a numeric column header must NOT send the textSortCase suffix.
+        fireEvent.click(header(view.container, "Hourly Rate"));
+        await waitFor(() => {
+          const last = on.calls.filter((c) => c.path.startsWith("/api/technicians?")).at(-1)?.path ?? "";
+          expect(last).toContain("sort=hourlyRate%3Aasc");
+          expect(last).not.toContain(`%3A${mode}`);
+        });
+      } finally {
+        cleanup();
+        await other.close();
+        project.remove();
+      }
+    };
+
+    await runMode("insensitive");
+    await runMode("sensitive");
+  });
+});

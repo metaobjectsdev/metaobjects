@@ -502,3 +502,126 @@ def test_generated_router_is_valid_python() -> None:
     import ast
 
     ast.parse(_require(_author()))
+
+
+def test_sort_declared_covers_entity_tph_projection_and_report(tmp_path: Path) -> None:
+    """``sort='declared'`` narrows entity, TPH and projection sort rules to marked fields,
+    never credentials, and leaves reports with all their derived fields sortable."""
+    from metaobjects.codegen.generators.router_generator import SORT_DECLARED, render_router
+    from metaobjects.meta.core.reporting.report_read_model import report_read_model
+
+    model = {
+        "metadata.root": {
+            "package": "acme::sort",
+            "children": [
+                {
+                    "object.entity": {
+                        "name": "Order",
+                        "children": [
+                            {"source.rdb": {"@table": "orders"}},
+                            {"field.long": {"name": "id"}},
+                            {"field.string": {"name": "code", "@filterable": True}},
+                            {"field.int": {"name": "rank", "@sortable": True}},
+                            {"field.string": {"name": "memo", "@filterable": True, "@sortable": False}},
+                            {"field.string": {"name": "region"}},
+                            {"field.string": {"name": "secret", "@sortable": True, "@secret": True}},
+                            {"identity.primary": {"name": "pk", "@fields": "id"}},
+                            {"dimension.attribute": {"name": "region", "@of": "Order.region"}},
+                            {"measure.aggregate": {"name": "orders", "@agg": "count", "@of": "Order.id"}},
+                        ],
+                    }
+                },
+                {
+                    "object.projection": {
+                        "name": "OrderView",
+                        "children": [
+                            {"source.rdb": {"@kind": "view", "@table": "v_orders"}},
+                            {"field.long": {"name": "id", "extends": "Order.id"}},
+                            {"field.string": {"name": "code", "extends": "Order.code"}},
+                            {"field.string": {"name": "region", "extends": "Order.region"}},
+                            {"identity.primary": {"name": "pk", "extends": "Order.pk"}},
+                        ],
+                    }
+                },
+                {
+                    "object.report": {
+                        "name": "OrderTotals",
+                        "@from": "Order",
+                        "@dimensions": ["region"],
+                        "@measures": ["orders"],
+                        "children": [
+                            {"source.rdb": {"@kind": "view", "@view": "v_order_totals"}},
+                        ],
+                    }
+                },
+                {
+                    "object.entity": {
+                        "name": "Pay",
+                        "@discriminator": "kind",
+                        "children": [
+                            {"source.rdb": {"@table": "pays"}},
+                            {"field.long": {"name": "id"}},
+                            {"field.enum": {"name": "kind", "@values": ["CARD"]}},
+                            {"field.string": {"name": "ref", "@filterable": True}},
+                            {"field.string": {"name": "note"}},
+                            {"identity.primary": {"name": "pk", "@fields": "id"}},
+                        ],
+                    }
+                },
+                {
+                    "object.entity": {
+                        "name": "Card",
+                        "extends": "Pay",
+                        "@discriminatorValue": "CARD",
+                        "children": [
+                            {"field.string": {"name": "brand", "@sortable": True}},
+                            {"field.string": {"name": "holder"}},
+                        ],
+                    }
+                },
+            ],
+        }
+    }
+    (tmp_path / "meta.json").write_text(json.dumps(model), encoding="utf-8")
+    res = MetaDataLoader.from_directory(str(tmp_path))
+    assert not res.errors, "; ".join(f"{e.code}: {e.message}" for e in res.errors)
+    objs = [c for c in res.root.children() if isinstance(c, MetaObject)]
+    index = build_object_index(objs)
+    by_name = {o.name: o for o in objs}
+
+    def sort_slice(src: str) -> str:
+        after = src.split("sort=", 1)[1]
+        return after.split("field_names=", 1)[0]
+
+    order_src = render_router(by_name["Order"], index, sort=SORT_DECLARED)
+    assert order_src is not None
+    order_sorts = sort_slice(order_src)
+    assert '"code"' in order_sorts
+    assert '"rank"' in order_sorts
+    assert '"memo"' not in order_sorts
+    assert '"region"' not in order_sorts
+    assert '"id"' not in order_sorts
+    assert '"secret"' not in order_sorts
+
+    view_src = render_router(by_name["OrderView"], index, sort=SORT_DECLARED)
+    assert view_src is not None
+    view_sorts = sort_slice(view_src)
+    assert '"code"' in view_sorts
+    assert '"region"' not in view_sorts
+    assert '"id"' not in view_sorts
+
+    report_model = report_read_model(by_name["OrderTotals"], res.root)
+    report_src = render_router(report_model, index, sort=SORT_DECLARED)
+    assert report_src is not None
+    report_sorts = sort_slice(report_src)
+    assert '"region"' in report_sorts
+    assert '"orders"' in report_sorts
+
+    pay_src = render_router(by_name["Pay"], index, sort=SORT_DECLARED)
+    assert pay_src is not None
+    pay_sorts = sort_slice(pay_src)
+    assert '"ref"' in pay_sorts
+    assert '"brand"' in pay_sorts
+    assert '"note"' not in pay_sorts
+    assert '"holder"' not in pay_sorts
+    assert '"id"' not in pay_sorts

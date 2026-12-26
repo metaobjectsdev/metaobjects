@@ -34,6 +34,8 @@ public record ListQuery(
 
     public static final String ASC = "asc";
     public static final String DESC = "desc";
+    public static final String TEXT_SORT_CASE_INSENSITIVE = "insensitive";
+    public static final String TEXT_SORT_CASE_SENSITIVE = "sensitive";
 
     public static final String EQ = "eq";
     public static final String NE = "ne";
@@ -91,8 +93,12 @@ public record ListQuery(
         }
     }
 
-    /** One sort key; {@code order} is {@link #ASC} or {@link #DESC}. */
-    public record Sort(String field, String order) { }
+    /** One sort key; {@code order} is {@link #ASC} or {@link #DESC}, {@code textCase} is optional ("insensitive" or "sensitive"). */
+    public record Sort(String field, String order, String textCase) {
+        public Sort(String field, String order) {
+            this(field, order, null);
+        }
+    }
 
     /** This query for one page. */
     public ListQuery page(long pageLimit, long pageOffset) {
@@ -131,6 +137,7 @@ public record ListQuery(
     public Sort singleSort() {
         if (withNext || after != null) throw Unsupported.marker(after != null ? "after" : "withNext");
         if (requestedSort != null && requestedSort.indexOf(',') >= 0) throw Unsupported.sortKeys(requestedSort);
+        if (sort.stream().anyMatch(s -> s.textCase() != null)) throw Unsupported.sortKeys(requestedSort != null ? requestedSort : sort.get(0).field());
         return sort.isEmpty() || "".equals(requestedSort) ? null : sort.get(0);
     }
 

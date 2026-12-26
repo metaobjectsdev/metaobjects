@@ -1184,19 +1184,24 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * sort allowlist of the {@link #ARG_LIST_SORT} choice.
      */
     protected void writeSortAllowlist(SpringJavaWriter w, MetaObject owner, List<String> sortFields) {
-        String rules = SpringNaming.filterAllowlistName(SpringNaming.splitFqn(owner.getName())[1]) + ".RULES";
+        writeListRules(w, owner, sortFields, "");
+        writeIdentityConstants(w, owner);
+    }
+
+    /** One {@code LIST_RULES<suffix>} constant over the allowlist's {@code RULES<suffix>}. */
+    private void writeListRules(SpringJavaWriter w, MetaObject owner, List<String> sortFields, String suffix) {
+        String rules = SpringNaming.filterAllowlistName(SpringNaming.splitFqn(owner.getName())[1]) + ".RULES" + suffix;
         if (declaredSort) {
-            w.line("private static final ListQueryRules LIST_RULES = " + rules + ";");
+            w.line("private static final ListQueryRules LIST_RULES" + suffix + " = " + rules + ";");
             w.blank();
         } else {
             List<String> quoted = new ArrayList<>(sortFields.size());
             // The sortable names are the model's own and are written unescaped, as they always were.
             for (String f : sortFields) quoted.add('"' + f + '"');
-            w.line("private static final ListQueryRules LIST_RULES = " + rules + ".withSorts(");
+            w.line("private static final ListQueryRules LIST_RULES" + suffix + " = " + rules + ".withSorts(");
             w.continuation("List.of(" + String.join(", ", quoted) + "),");
             writeSortDefaultOrders(w, owner, sortFields);
         }
-        writeIdentityConstants(w, owner);
     }
 
     /** Primary-identity and non-null field lists for multi-sort tie-breaking and keyset markers. */
@@ -1391,14 +1396,15 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         }
         w.blank();
         if (export && routeBase != null) {
-            writeEntityCsvExportHandler(w, "exportCsv", shortName + "Export", dtoName, routeBase, "repository.list(");
+            writeEntityCsvExportHandler(w, "exportCsv", shortName + "Export", dtoName, routeBase, "repository.list(",
+                "LIST_RULES");
             writeJsonResponseHelpers(w);
         }
     }
 
     /** Entity/projection {@code GET ?format=csv} export handler reusing the shared {@code report-export} writer and cap. */
     protected void writeEntityCsvExportHandler(SpringJavaWriter w, String method, String exportName, String dtoName,
-                                               String route, String fetch) {
+                                               String route, String fetch, String listRules) {
         String segment = route.substring(route.lastIndexOf('/') + 1);
         try (CodeWriter.Block m = w.block("private ResponseEntity<?> " + method
                 + "(String format, String withCount, HttpServletRequest request) {")) {
@@ -1415,7 +1421,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                     return badRequest(pagingRefusal);
                 }
                 """);
-            writeQueryParse(w, "parse(request.getQueryString(), LIST_RULES, \"format\")", "badRequest(");
+            writeQueryParse(w, "parse(request.getQueryString(), " + listRules + ", \"format\")", "badRequest(");
             w.line("ListQuery query = parsed.query();");
             w.line("final int maxRows = " + exportName + ".MAX_ROWS;");
             try (CodeWriter.Block b = w.block("if (query.limit() != null && query.limit() > maxRows) {")) {
@@ -1721,6 +1727,10 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             // The polymorphic sort surface is the BASE's own columns, so the declared orders
             // are read off the base too — same owner the allowlist above was built from.
             writeSortAllowlist(w, base, sortFields);
+            for (TphPlan.Subtype st : plan.subtypes()) {
+                String suffix = RestSurfaceGate.routeRulesSuffix(base, st.entity(), st.value(), loader);
+                if (!suffix.isEmpty()) writeListRules(w, base, sortFields, suffix);
+            }
             writeUnsupportedQueryHandler(w);
             // A key declared by the base or by ANY subtype is known on every subtype route: a sibling
             // subtype's column is dropped there (it is not this route's to write), never refused.
@@ -1757,7 +1767,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             writeTphListHandler(w, dtoName, repoName, allowlistName, api, hidden,
                 guarded ? CrudPermissions.permission(base, CrudPermissions.VERB_LIST) : null, baseExport);
             if (baseExport) {
-                writeEntityCsvExportHandler(w, "exportCsv", shortName + "Export", dtoName, routeBase, "repository.list(");
+                writeEntityCsvExportHandler(w, "exportCsv", shortName + "Export", dtoName, routeBase, "repository.list(",
+                    "LIST_RULES");
             }
             writeTphGetHandler(w, pkType, hidden,
                 guarded ? CrudPermissions.permission(base, CrudPermissions.VERB_GET) : null);
@@ -1781,7 +1792,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                     String suffix = SpringNaming.capitalize(st.value());
                     writeEntityCsvExportHandler(w, "exportCsv" + suffix, exportReference(st.entity(), pkg), dtoName,
                         routeBase + "/" + st.routeSegment(),
-                        "repository.listByType(\"" + st.value() + "\", ");
+                        "repository.listByType(\"" + st.value() + "\", ",
+                        "LIST_RULES" + RestSurfaceGate.routeRulesSuffix(base, st.entity(), st.value(), loader));
                 }
             }
             if (anyExport) writeJsonResponseHelpers(w);
@@ -1859,7 +1871,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         w.line("// --- subtype " + disc + " (segment /" + seg + ") ---");
         writeTphSubtypeList(w, seg, disc, suffix, repoName, allowlistName, api, hidden,
             guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_LIST) : null,
-            dtoName, exportCovers(st.entity()));
+            dtoName, exportCovers(st.entity()),
+            "LIST_RULES" + RestSurfaceGate.routeRulesSuffix(base, st.entity(), st.value(), loader));
         writeTphSubtypeGet(w, seg, disc, suffix, pkType, hidden,
             guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_GET) : null);
         writeTphSubtypeCreate(w, base, st, seg, disc, suffix, dtoName, api, hidden, unionFields, writeDenied,
@@ -1879,7 +1892,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     /** Per-subtype list, scoped by the discriminator. */
     protected void writeTphSubtypeList(SpringJavaWriter w, String seg, String disc, String suffix, String repoName,
                                        String allowlistName, ApiSettings api, List<String> hidden, String permission,
-                                       String dtoName, boolean export) {
+                                       String dtoName, boolean export, String listRules) {
         w.line("@GetMapping(\"/" + seg + "\")");
         List<String> params = new ArrayList<>();
         if (export) params.add("@RequestParam(required = false, name = \"withCount\") String withCount");
@@ -1890,7 +1903,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             if (reportExport) {
                 writeFormatBranch(w, export ? "exportCsv" + suffix + "(format, withCount, request)" : null);
             }
-            writeListQueryCore(w, "request.getQueryString(), LIST_RULES" + (reportExport ? ", \"format\"" : ""),
+            writeListQueryCore(w, "request.getQueryString(), " + listRules + (reportExport ? ", \"format\"" : ""),
                 export ? "badRequest(" : "ResponseEntity.badRequest().body(");
             writeLimit(w, api.pagination());
             writePageAnswer(w, dtoName, "repository.listByType(\"" + disc + "\", ", null,

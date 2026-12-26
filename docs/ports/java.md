@@ -815,6 +815,28 @@ Java-specific: the body keys are read off the raw `JsonNode`
 (`UnknownBodyKeys`, shipped with the generated runtime) before the body is bound, so under
 `reject` the generated create handler takes `@RequestBody JsonNode body` rather than the DTO.
 
+### Which fields a list sorts on
+
+By default a generated list accepts `?sort=` on every scalar field that is not a credential, marked
+or not. To limit sorting to the fields the metadata marks sortable (`@sortable: true`, or
+`@filterable: true` with no `@sortable`), set `listSort` to `declared` on
+`SpringControllerGenerator` in `pom.xml`:
+
+```xml
+<generator>
+  <classname>com.metaobjects.generator.spring.SpringControllerGenerator</classname>
+  <args>
+    <outputDir>${project.build.directory}/generated-sources/java</outputDir>
+    <listSort>declared</listSort>
+  </args>
+</generator>
+```
+
+Any other field then answers `400 {"error": "invalid_sort"}`. This narrows entities, projections
+and single-table hierarchies; a view-backed `object.report` continues to sort on every derived
+field that has filter operators. See
+[keeping-lists-small.md](../features/keeping-lists-small.md#limit-sorting-to-marked-fields).
+
 ### Decimals and null members on the wire
 
 What the generated records write is the project setting `wire` in `.metaobjects/config.json`

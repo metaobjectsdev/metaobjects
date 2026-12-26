@@ -1,4 +1,4 @@
-import type { ColumnNamingStrategy, ExprNode, MetaData } from "@metaobjectsdev/metadata";
+import type { ColumnNamingStrategy, ExprNode, MetaData, TextSortCaseValue } from "@metaobjectsdev/metadata";
 import {
   TYPE_FIELD, TYPE_IDENTITY, TYPE_ORIGIN,
   IDENTITY_SUBTYPE_PRIMARY,
@@ -73,8 +73,10 @@ export type FilterValue =
       $isNull?: boolean;
     };
 
+export type OrderBySpec = [string, "asc" | "desc"] | [string, "asc" | "desc", TextSortCaseValue];
+
 export interface QueryOpts {
-  orderBy?: [string, "asc" | "desc"] | [string, "asc" | "desc"][];
+  orderBy?: OrderBySpec | OrderBySpec[];
   limit?: number;
   offset?: number;
 }
@@ -290,10 +292,12 @@ function normalizeOrderBy(
   input: QueryOpts["orderBy"], entity: MetaData, strategy: ColumnNamingStrategy,
 ): OrderBy[] | undefined {
   if (input === undefined) return undefined;
-  const arr = Array.isArray(input[0]) ? (input as [string, "asc" | "desc"][]) : [input as [string, "asc" | "desc"]];
-  return arr.map(([fieldName, dir]) => {
-    return { column: columnOf(entity, fieldName, strategy), direction: dir };
-  });
+  const arr = Array.isArray(input[0]) ? (input as OrderBySpec[]) : [input as OrderBySpec];
+  return arr.map(([fieldName, dir, textCase]) => ({
+    column: columnOf(entity, fieldName, strategy),
+    direction: dir,
+    ...(textCase !== undefined ? { textCase } : {}),
+  }));
 }
 
 /** If `projectedFields` is provided, only those fields are selected (PK is auto-added). */

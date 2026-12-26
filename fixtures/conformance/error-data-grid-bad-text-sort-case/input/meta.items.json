@@ -1,0 +1,24 @@
+{
+  "metadata.root": {
+    "package": "acme",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Item",
+          "children": [
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "name" } },
+            { "identity.primary": { "name": "id", "@fields": "id" } },
+            {
+              "layout.dataGrid": {
+                "name": "default",
+                "@columns": ["name"],
+                "@textSortCase": "mixed"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

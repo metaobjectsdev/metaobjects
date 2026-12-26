@@ -1,0 +1,47 @@
+name: sort-text-case-multi-key
+description: >
+  Multi-key sort applies each key's text case mode independently, mixing :insensitive, :sensitive,
+  and non-text columns in one sort parameter.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/items?sort=aisle:asc:insensitive,name:asc:sensitive"
+    expect:
+      status: 200
+      body:
+        ids: [3, 4, 2, 1]
+  - id: r2
+    method: GET
+    path: "/api/items?sort=aisle:asc:sensitive,name:asc:insensitive"
+    expect:
+      status: 200
+      body:
+        ids: [3, 1, 4, 2]
+  - id: r3
+    method: GET
+    path: "/api/items?sort=rank:asc,name:asc:insensitive"
+    expect:
+      status: 200
+      body:
+        ids: [2, 3, 4, 1]
+  - id: r4
+    method: GET
+    path: "/api/items?sort=rank:asc,name:asc:sensitive"
+    expect:
+      status: 200
+      body:
+        ids: [2, 3, 4, 1]
+  - id: r5
+    method: GET
+    path: "/api/items?sort=aisle:asc:insensitive,name:asc:insensitive"
+    expect:
+      status: 200
+      body:
+        ids: [4, 3, 2, 1]
+  - id: r6
+    method: GET
+    path: "/api/items?sort=aisle:asc:insensitive,name:desc:insensitive"
+    expect:
+      status: 200
+      body:
+        ids: [3, 4, 1, 2]

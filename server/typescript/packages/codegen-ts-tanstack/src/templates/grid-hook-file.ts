@@ -9,7 +9,7 @@
 //   <EntityGrid {...grid} columns={subscriberDefaultColumns} grid={subscriberDefaultGrid} />
 
 import { str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
-import type { MetaObject, MetaLayout, MetaRoot } from "@metaobjectsdev/metadata";
+import type { MetaObject, MetaLayout, MetaRoot, TextSortCaseValue } from "@metaobjectsdev/metadata";
 import { GROUP_NAME_LIST, LAYOUT_SUBTYPE_DATA_GRID, apiPaginationOf, DEFAULT_MAX_PAGE_LIMIT, groupViews } from "@metaobjectsdev/metadata";
 import type { RenderContext, RelationEntry } from "@metaobjectsdev/codegen-ts/engine";
 
@@ -19,10 +19,13 @@ import {
   entityModuleSpecifier,
   siblingSpecifier,
   effectivePackage,
+  flatSurfaceFields,
   assertNoProjectionWriteGroup,
   getPkInfo,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
+  isSortableField,
+  isTextSortField,
   resolveGridDefaultSort,
   type GridDefaultSort,
 } from "@metaobjectsdev/codegen-ts/templates/filter-shared";
@@ -45,6 +48,8 @@ interface GridSpec {
   // Resolved through the SAME call the grid const uses, so the hook's initial
   // sorting and the const's `defaultSort` cannot disagree about one declaration.
   defaultSort?: GridDefaultSort | undefined;
+  /** Optional text-column sort case mode declared by `@textSortCase` on `layout.dataGrid`. */
+  textSortCase?: TextSortCaseValue | undefined;
   /** True when the grid's columns come from a `group.views` with dotted entry IDs (`id.link`). */
   hasDottedColumns?: boolean;
 }
@@ -62,12 +67,14 @@ function extractGrids(entity: MetaObject, root: MetaRoot): GridSpec[] {
     const gridName = l.name || "default";
     const matchingGroup = entity.group(gridName) ?? listGroup;
     const hasDottedColumns = matchingGroup !== undefined && groupHasDottedEntries(entity, matchingGroup.name);
+    const textSortCase = l.textSortCase;
     out.push({
       name: gridName,
       pageSize: Math.min(l.pageSize ?? 25, maxLimit),
       hasFilterPreset: l.filter !== undefined,
       // A @defaultSortField naming a credential resolves to no initial sort, as in the grid const.
       defaultSort: resolveGridDefaultSort(entity, l, root),
+      ...(textSortCase !== undefined ? { textSortCase } : {}),
       ...(hasDottedColumns ? { hasDottedColumns: true } : {}),
     });
   }
@@ -132,6 +139,14 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
     .filter((n) => n !== "search" && n !== "withCount")
     .map(str)
     .join(", ");
+  const hasAnyTextSortCase = grids.some((g) => g.textSortCase !== undefined);
+  const textSortFields = hasAnyTextSortCase
+    ? flatSurfaceFields(entity).filter((f) => isSortableField(f) && isTextSortField(f)).map((f) => f.name)
+    : [];
+  if (hasAnyTextSortCase) {
+    w.blank();
+    w.line(`const TEXT_SORT_FIELDS = new Set<string>([${textSortFields.map(str).join(", ")}]);`);
+  }
   const rowsType = `{ rows: ${row}[]; total: number }`;
   for (const grid of grids) {
     const cap = capitalize(grid.name);
@@ -171,11 +186,21 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.block("for (const f of columnFilters) {", () => w.line('filterObj[f.id.split(".")[0] ?? f.id] = f.value as unknown;'));
         w.line("const sortEntry = sorting[0];");
         w.line('const sortField = sortEntry ? (sortEntry.id.split(".")[0] ?? sortEntry.id) : undefined;');
-        w.line('const sort = sortEntry && sortField ? `${sortField}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
+        if (grid.textSortCase !== undefined) {
+          w.line(`const sortCase = sortField && TEXT_SORT_FIELDS.has(sortField) ? ":${grid.textSortCase}" : "";`);
+          w.line('const sort = sortEntry && sortField ? `${sortField}:${sortEntry.desc ? "desc" : "asc"}${sortCase}` : undefined;');
+        } else {
+          w.line('const sort = sortEntry && sortField ? `${sortField}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
+        }
       } else {
         w.block("for (const f of columnFilters) {", () => w.line("filterObj[f.id] = f.value as unknown;"));
         w.line("const sortEntry = sorting[0];");
-        w.line('const sort = sortEntry ? `${sortEntry.id}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
+        if (grid.textSortCase !== undefined) {
+          w.line(`const sortCase = sortEntry && TEXT_SORT_FIELDS.has(sortEntry.id) ? ":${grid.textSortCase}" : "";`);
+          w.line('const sort = sortEntry ? `${sortEntry.id}:${sortEntry.desc ? "desc" : "asc"}${sortCase}` : undefined;');
+        } else {
+          w.line('const sort = sortEntry ? `${sortEntry.id}:${sortEntry.desc ? "desc" : "asc"}` : undefined;');
+        }
       }
       if (hasGroups) {
         w.block("for (const [key, value] of Object.entries((opts?.filter ?? {}) as Record<string, unknown>)) {", () =>

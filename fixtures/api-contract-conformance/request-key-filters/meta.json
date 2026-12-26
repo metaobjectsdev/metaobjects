@@ -1,0 +1,77 @@
+{
+  "metadata.root": {
+    "package": "acme::keys",
+    "children": [
+      { "object.entity": {
+        "name": "Program",
+        "children": [
+          { "source.rdb":       { "@table": "programs" } },
+          { "field.long":       { "name": "id" } },
+          { "field.string":     { "name": "name", "@required": true, "@maxLength": 100 } },
+          { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+          { "relationship.composition": { "name": "lessons", "@objectRef": "Lesson", "@cardinality": "many" } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "Instructor",
+        "children": [
+          { "source.rdb":       { "@table": "instructors" } },
+          { "field.long":       { "name": "id" } },
+          { "field.string":     { "name": "name", "@required": true, "@maxLength": 100 } },
+          { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "Vault",
+        "children": [
+          { "source.rdb":       { "@table": "vaults" } },
+          { "field.long":       { "name": "id" } },
+          { "field.string":     { "name": "name", "@required": true, "@maxLength": 100 } },
+          { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+          { "relationship.association": { "name": "lessons", "@objectRef": "Lesson", "@cardinality": "many" } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "Lesson",
+        "children": [
+          { "source.rdb":       { "@table": "lessons" } },
+          { "field.long":       { "name": "id" } },
+          { "field.long":       { "name": "programId", "@required": true } },
+          { "field.long":       { "name": "instructorId" } },
+          { "field.long":       { "name": "secretVaultId", "@secret": true } },
+          { "field.string":     { "name": "name", "@required": true, "@maxLength": 100 } },
+          { "field.string":     { "name": "status", "@required": true, "@maxLength": 30, "@filterable": true } },
+          { "identity.primary":   { "name": "pk", "@fields": "id", "@generation": "increment" } },
+          { "identity.reference": { "name": "fkProgram", "@fields": "programId", "@references": "Program" } },
+          { "identity.reference": { "name": "fkInstructor", "@fields": "instructorId", "@references": "Instructor" } },
+          { "identity.reference": { "name": "fkVault", "@fields": "secretVaultId", "@references": "Vault" } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "Customer",
+        "children": [
+          { "source.rdb":       { "@table": "customers" } },
+          { "field.long":       { "name": "id" } },
+          { "field.string":     { "name": "name", "@required": true, "@maxLength": 100 } },
+          { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+          { "relationship.association": { "name": "couponAuths", "@objectRef": "CouponAuth", "@cardinality": "many" } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "Auth",
+        "@discriminator": "type",
+        "children": [
+          { "source.rdb":       { "@table": "auths" } },
+          { "field.long":       { "name": "id" } },
+          { "field.enum":       { "name": "type", "@values": ["Coupon", "Permit"] } },
+          { "field.long":       { "name": "customerId", "@required": true } },
+          { "field.string":     { "name": "name", "@required": true, "@maxLength": 100 } },
+          { "identity.primary":   { "name": "pk", "@fields": "id", "@generation": "increment" } },
+          { "identity.reference": { "name": "fkCustomer", "@fields": "customerId", "@references": "Customer" } }
+        ]
+      }},
+      { "object.entity": { "name": "CouponAuth", "extends": "Auth", "@discriminatorValue": "Coupon" } },
+      { "object.entity": { "name": "PermitAuth", "extends": "Auth", "@discriminatorValue": "Permit" } }
+    ]
+  }
+}

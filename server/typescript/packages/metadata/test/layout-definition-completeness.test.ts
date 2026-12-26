@@ -63,6 +63,12 @@ const EXPECTED: Record<string, Record<string, ExpectedAttr>> = {
       required: false,
       allowedValues: ["asc", "desc"],
     },
+    textSortCase: {
+      valueType: "string",
+      isArray: false,
+      required: false,
+      allowedValues: ["insensitive", "sensitive"],
+    },
     filterable: { valueType: "boolean", isArray: false, required: false },
     filter: { valueType: "filter", isArray: false, required: false },
     columns: { valueType: "string", isArray: true, required: false },

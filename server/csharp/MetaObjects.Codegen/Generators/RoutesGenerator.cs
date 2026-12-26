@@ -490,7 +490,8 @@ public class RoutesGenerator : PerEntityGenerator
         w.Open("{");
         // Static sort allowlist (case-insensitive) so the qs ?sort=field:dir
         // is gated against the entity's scalar fields.
-        WriteSortRules(w, "SortRules", p.SortFieldNodes, ctx.Config);
+        var entityTextCases = InstanceArtifacts.DeclaredEntityTextSortCases(p.Entity);
+        WriteSortRules(w, "SortRules", p.SortFieldNodes, ctx.Config, entityTextCases);
         w.Line($"private static readonly string[] IdentityProps = {NamesLiteral(p.IdentityProps)};");
         w.Line($"private static readonly {Fx}System.Collections.Generic.HashSet<string> NonNullProps = new({Fx}System.StringComparer.OrdinalIgnoreCase) {{ {string.Join(", ", p.NonNullProps.Select(n => "\"" + n + "\""))} }};");
         w.Blank();
@@ -616,10 +617,13 @@ public class RoutesGenerator : PerEntityGenerator
         }
         w.Line($"IQueryable<{readCls}> q = db." + readDbSet + ".AsNoTracking();");
         w.Blank();
+        var hasTextSortCase = InstanceArtifacts.DeclaredEntityTextSortCases(p.Entity).Count > 0;
+        var providerArg = hasTextSortCase ? ", providerName: db.Database.ProviderName" : "";
         WriteListQuery(w, readCls, $"{cls}FilterAllowlist", fm, "SortRules",
             "IdentityProps", "NonNullProps",
-            $"ApplySort{cls}(q, __effectiveSort{sqliteArg})",
-            hasIdentity: p.IdentityProps.Count > 0, servesExport: p.ExportMaxRows is not null);
+            $"ApplySort{cls}(q, __effectiveSort{sqliteArg}{providerArg})",
+            hasIdentity: p.IdentityProps.Count > 0, servesExport: p.ExportMaxRows is not null,
+            providerArg: providerArg);
         w.Blank();
         if (p.IsReport)
         {
@@ -829,9 +833,12 @@ public class RoutesGenerator : PerEntityGenerator
     {
         var readCls = p.ReadCls;
         var fm = FilterMapArg($"{p.Cls}FilterAllowlist", p.Entity, p.Ctx.Config);
-        w.Line($"private static IQueryable<{readCls}> ApplySort{p.Cls}(IQueryable<{readCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort{(p.SqliteSort ? ", bool sqlite" : "")}) =>");
+        var hasTextSortCase = InstanceArtifacts.DeclaredEntityTextSortCases(p.Entity).Count > 0;
+        var extraParams = (p.SqliteSort ? ", bool sqlite" : "") + (hasTextSortCase ? ", string? providerName = null" : "");
+        var extraArgs = (p.SqliteSort ? ", sqlite: sqlite" : "") + (hasTextSortCase ? ", providerName: providerName" : "");
+        w.Line($"private static IQueryable<{readCls}> ApplySort{p.Cls}(IQueryable<{readCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort{extraParams}) =>");
         using (w.Hanging())
-            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{fm}{(p.SqliteSort ? ", sqlite: sqlite" : "")});");
+            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{fm}{extraArgs});");
     }
 
     // F22 — the write verbs on a read-only projection, each answering the cross-port
@@ -956,7 +963,8 @@ public class RoutesGenerator : PerEntityGenerator
         w.Open("{");
 
         // Polymorphic sort allowlist over the base scalar columns.
-        WriteSortRules(w, "SortRules", p.SortFieldNodes, ctx.Config);
+        var baseTextCases = InstanceArtifacts.DeclaredEntityTextSortCases(baseEntity);
+        WriteSortRules(w, "SortRules", p.SortFieldNodes, ctx.Config, baseTextCases);
         w.Line($"private static readonly string[] IdentityProps = {NamesLiteral(p.IdentityProps)};");
         w.Line($"private static readonly {Fx}System.Collections.Generic.HashSet<string> NonNullProps = new({Fx}System.StringComparer.OrdinalIgnoreCase) {{ {string.Join(", ", p.NonNullProps.Select(n => "\"" + n + "\""))} }};");
         w.Blank();
@@ -969,7 +977,8 @@ public class RoutesGenerator : PerEntityGenerator
         {
             var subClsName = CSharpNaming.Pascal(st.Entity.Name);
             var subSortFields = SortableFields(st.Entity, ctx.Root, f => p.HierarchyCredentials.Contains(f.Name));
-            WriteSortRules(w, $"{subClsName}SortRules", subSortFields, ctx.Config);
+            var subTextCases = InstanceArtifacts.DeclaredEntityTextSortCases(st.Entity);
+            WriteSortRules(w, $"{subClsName}SortRules", subSortFields, ctx.Config, subTextCases);
             var subPkFields = st.Entity.PrimaryIdentity()?.Fields ?? [];
             var subNonNull = st.Entity.Fields()
                 .Where(f => f.IsRequired || subPkFields.Contains(f.Name))
@@ -1074,7 +1083,9 @@ public class RoutesGenerator : PerEntityGenerator
         if (ctx.ReportExportMaxRows is not null)
             WriteEntityFormatCheck(w, export is not null);
         w.Line($"IQueryable<{baseCls}> q = db.{dbSet}.AsNoTracking();");
-        WriteListQuery(w, baseCls, $"{baseCls}FilterAllowlist", fmB, "SortRules", "IdentityProps", "NonNullProps", "ApplySort(q, __effectiveSort)", hasIdentity: p.IdentityProps.Count > 0, servesExport: ctx.ReportExportMaxRows is not null);
+        var baseTextCases = InstanceArtifacts.DeclaredEntityTextSortCases(p.BaseEntity);
+        var providerArg = baseTextCases.Count > 0 ? ", providerName: db.Database.ProviderName" : "";
+        WriteListQuery(w, baseCls, $"{baseCls}FilterAllowlist", fmB, "SortRules", "IdentityProps", "NonNullProps", $"ApplySort(q, __effectiveSort{providerArg})", hasIdentity: p.IdentityProps.Count > 0, servesExport: ctx.ReportExportMaxRows is not null, providerArg: providerArg);
         if (export is not null)
             WriteEntityCsvExportBranch(w, $"{baseCls}Export", p.BaseRoute, export.Value);
         WriteListPageAndAnswer(w, ctx.Root.Api.Pagination, $"db.{dbSet}.AsNoTracking()", $"{baseCls}FilterAllowlist", fmB, p.BaseCredentials);
@@ -1099,9 +1110,12 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteTphApplySort(CsWriter w, TphRoutesPlan p)
     {
         var fmB = FilterMapArg($"{p.BaseCls}FilterAllowlist", p.BaseEntity, p.Ctx.Config);
-        w.Line($"private static IQueryable<{p.BaseCls}> ApplySort(IQueryable<{p.BaseCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort) =>");
+        var hasTextCase = InstanceArtifacts.DeclaredEntityTextSortCases(p.BaseEntity).Count > 0;
+        var extraParam = hasTextCase ? ", string? providerName = null" : "";
+        var extraArg = hasTextCase ? ", providerName: providerName" : "";
+        w.Line($"private static IQueryable<{p.BaseCls}> ApplySort(IQueryable<{p.BaseCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort{extraParam}) =>");
         using (w.Hanging())
-            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{fmB});");
+            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{fmB}{extraArg});");
     }
 
     // FR-036 #4 — the wire keys of the @required fields whose keys must be PRESENT (and
@@ -1236,15 +1250,24 @@ public class RoutesGenerator : PerEntityGenerator
     // matches one ignoring case); when a resolver renamed a property beyond case the field name is a key too,
     // so `?sort=` takes the same key as `?filter[...]` (which keys on the field name) and the property name a
     // client may have read from a response.
-    protected virtual void WriteSortRules(CsWriter w, string name, IReadOnlyList<MetaField> fields, GenConfig config)
+    protected virtual void WriteSortRules(CsWriter w, string name, IReadOnlyList<MetaField> fields, GenConfig config, IReadOnlyList<string>? entityTextCases = null)
     {
-        var pairs = fields.Select(f => (Field: f.Name, Prop: CSharpNaming.PropertyName(f, config), Order: f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) as string)).ToList();
+        var pairs = fields.Select(f => (
+            Field: f.Name,
+            Prop: CSharpNaming.PropertyName(f, config),
+            Order: f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) as string,
+            Cases: entityTextCases is { Count: > 0 } && InstanceArtifacts.IsTextSortField(f) ? entityTextCases : null
+        )).ToList();
         w.Line($"private static readonly {Fx}System.Collections.Generic.Dictionary<string, SortFieldRule> {name} = new({Fx}System.StringComparer.OrdinalIgnoreCase)");
         w.Open("{");
         // Property names first, so a field name that spells another field's property never shadows it.
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        static string Rule((string Field, string Prop, string? Order) p) =>
-            p.Order is "asc" or "desc" ? $"new SortFieldRule(\"{p.Order}\", \"{p.Prop}\")" : $"new SortFieldRule(property: \"{p.Prop}\")";
+        static string Rule((string Field, string Prop, string? Order, IReadOnlyList<string>? Cases) p)
+        {
+            var ctor = p.Order is "asc" or "desc" ? $"new SortFieldRule(\"{p.Order}\", \"{p.Prop}\")" : $"new SortFieldRule(property: \"{p.Prop}\")";
+            if (p.Cases is null || p.Cases.Count == 0) return ctor;
+            return $"{ctor} {{ TextSortCases = new[] {{ {string.Join(", ", p.Cases.Select(m => $"\"{m}\""))} }} }}";
+        }
         foreach (var p in pairs) if (keys.Add(p.Prop)) w.Line($"[\"{p.Prop}\"] = {Rule(p)},");
         foreach (var p in pairs) if (keys.Add(p.Field)) w.Line($"[\"{p.Field}\"] = {Rule(p)},");
         w.Close("};");
@@ -1491,7 +1514,7 @@ public class RoutesGenerator : PerEntityGenerator
     // `__effectiveSort` in scope for paging, CSV export and the additive envelope.
     protected virtual void WriteListQuery(
         CsWriter w, string entityType, string allowlist, string fm, string sortRules,
-        string identityPropsExpr, string nonNullPropsExpr, string sortExpr, bool hasIdentity, bool servesExport)
+        string identityPropsExpr, string nonNullPropsExpr, string sortExpr, bool hasIdentity, bool servesExport, string providerArg = "")
     {
         w.Line("// ?filter[...] (or/and groups), ?search, ?sort (up to 3 keys), ?after and page bounds, against the allowlist.");
         var exportArg = servesExport ? ", servesExport: true" : "";
@@ -1513,7 +1536,7 @@ public class RoutesGenerator : PerEntityGenerator
             w.Open("{");
             w.Line($"if (!ListMarker.TryDecode(listQuery.After, __effectiveSort, {nonNullPropsExpr}, out var __afterValues, out var __markerErr))");
             using (w.Hanging()) w.Line("return Results.BadRequest(__markerErr!.Body());");
-            w.Line($"if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, {nonNullPropsExpr}, listQuery.After, out q, out var __keysetErr{fm}, model: db.Model))");
+            w.Line($"if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, {nonNullPropsExpr}, listQuery.After, out q, out var __keysetErr{fm}, model: db.Model{providerArg}))");
             using (w.Hanging()) w.Line("return Results.BadRequest(__keysetErr!.Body());");
             w.Close("}");
         }
@@ -2092,9 +2115,11 @@ public class RoutesGenerator : PerEntityGenerator
             WriteEntityFormatCheck(w, exported);
         w.Line($"IQueryable<{subType}> q = db.{dbSet}.OfType<{subType}>().AsNoTracking();");
         var fmS = FilterMapArg(subAllowlist, st.Entity, config);
+        var subTextCases = InstanceArtifacts.DeclaredEntityTextSortCases(st.Entity);
+        var subProviderArg = subTextCases.Count > 0 ? ", providerName: db.Database.ProviderName" : "";
         WriteListQuery(w, subType, subAllowlist, fmS, $"{subCls}SortRules", "IdentityProps", $"{subCls}NonNullProps",
-            $"EfCoreFilterDispatch.ApplySort(q, __effectiveSort, {subCls}NonNullProps{fmS})", hasIdentity: true,
-            servesExport: exportMaxRows is not null);
+            $"EfCoreFilterDispatch.ApplySort(q, __effectiveSort, {subCls}NonNullProps{fmS}{subProviderArg})", hasIdentity: true,
+            servesExport: exportMaxRows is not null, providerArg: subProviderArg);
         if (exported && exportMaxRows is { } cap)
             WriteEntityCsvExportBranch(w, subExport, seg, cap);
         WriteListPageAndAnswer(w, root.Api.Pagination, $"db.{dbSet}.OfType<{subType}>().AsNoTracking()", subAllowlist, fmS, credentials);

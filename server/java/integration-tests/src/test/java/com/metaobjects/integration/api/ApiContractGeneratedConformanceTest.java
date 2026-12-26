@@ -51,6 +51,8 @@ final class ApiContractGeneratedConformanceTest {
     private static final Path CORPUS = ApiContractScenarioLoader.findCorpusRoot();
     private static final List<ApiScenario> SCENARIOS =
         ApiContractScenarioLoader.loadScenarios(CORPUS.resolve("scenarios"));
+    private static final List<ApiScenario> DECLARED_SORT_SCENARIOS =
+        ApiContractScenarioLoader.loadScenarios(CORPUS.resolve("declared-sort").resolve("scenarios"));
 
     @SuppressWarnings("unchecked")
     private static final List<Map<String, Object>> SEED_ROWS;
@@ -74,20 +76,28 @@ final class ApiContractGeneratedConformanceTest {
      * rebuilding a freshly-seeded repo + controller + Tomcat.
      */
     private static GeneratedAuthorControllerHarness HARNESS;
+    private static GeneratedAuthorControllerHarness DECLARED_SORT_HARNESS;
 
     @BeforeAll
     static void setUp() throws Exception {
         Path genDir = Files.createTempDirectory("sp-f-generated-author-controller");
         HARNESS = new GeneratedAuthorControllerHarness(CORPUS, genDir, SEED_ROWS);
+        Path declaredDir = Files.createTempDirectory("sp-f-generated-author-declared-sort");
+        DECLARED_SORT_HARNESS = new GeneratedAuthorControllerHarness(CORPUS, declaredDir, SEED_ROWS, "declared");
     }
 
     @AfterAll
     static void tearDown() throws Exception {
         if (HARNESS != null) HARNESS.close();
+        if (DECLARED_SORT_HARNESS != null) DECLARED_SORT_HARNESS.close();
     }
 
     static Stream<Arguments> scenarios() {
         return SCENARIOS.stream().map(s -> Arguments.of(s.name(), s));
+    }
+
+    static Stream<Arguments> declaredSortScenarios() {
+        return DECLARED_SORT_SCENARIOS.stream().map(s -> Arguments.of(s.name(), s));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -99,6 +109,20 @@ final class ApiContractGeneratedConformanceTest {
                 GeneratedAuthorControllerHarness.Response res =
                     HARNESS.exchange(req.method(), req.path(), req.body());
                 Object parsed = HARNESS.parseBody(res.body());
+                ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), parsed);
+            }
+        });
+    }
+
+    @ParameterizedTest(name = "declared-sort/{0}")
+    @MethodSource("declaredSortScenarios")
+    void declaredSortScenario(String name, ApiScenario scenario) {
+        assertDoesNotThrow(() -> {
+            DECLARED_SORT_HARNESS.reset(!scenario.truncate());
+            for (ApiRequest req : scenario.requests()) {
+                GeneratedAuthorControllerHarness.Response res =
+                    DECLARED_SORT_HARNESS.exchange(req.method(), req.path(), req.body());
+                Object parsed = DECLARED_SORT_HARNESS.parseBody(res.body());
                 ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), parsed);
             }
         });
