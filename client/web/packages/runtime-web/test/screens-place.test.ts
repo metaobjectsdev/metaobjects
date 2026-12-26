@@ -209,12 +209,16 @@ describe("webOpen — places, addresses, filters, and presentation", () => {
   });
 
   test("browser address subscribers hear push, replace and Back/Forward", () => {
-    const location = { pathname: "/", search: "" };
+    const location = { pathname: "/", search: "", hash: "" };
     const popstate = new Set<() => void>();
     const go = (_state: unknown, _title: string, url: string): void => {
-      const [pathname, query] = url.split("?");
+      const h = url.indexOf("#");
+      const hash = h === -1 ? "" : url.slice(h);
+      const base = h === -1 ? url : url.slice(0, h);
+      const [pathname, query] = base.split("?");
       location.pathname = pathname!;
       location.search = query ? `?${query}` : "";
+      location.hash = hash;
     };
     const previous = (globalThis as { window?: unknown }).window;
     (globalThis as { window?: unknown }).window = {
