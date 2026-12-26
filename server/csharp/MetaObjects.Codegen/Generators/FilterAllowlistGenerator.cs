@@ -74,16 +74,20 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     /// </summary>
     protected string Fx { get; set; } = "";
 
+    private MetaRoot? _root;
+
     // FR-044 — a served report joins the set as its ROW MODEL (ReportRows), whose derived
     // fields are what the allowlist lists; a raw report node in the entity set is dropped.
     public override IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
         Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
+        _root = ctx.Root;
         return ReportRows.WithReportRows(ctx.Narrow(Include)).Where(Filter).Select(e => GenerateOne(e, ctx));
     }
 
     protected override EmittedFile GenerateOne(MetaObject entity, GenContext ctx)
     {
+        _root = ctx.Root;
         var cls = CSharpNaming.Pascal(entity.Name);
         var filterClass = CSharpNaming.FilterAllowlistName(entity);
         var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(entity, ctx.Root);
@@ -239,24 +243,29 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     }
 
     /// <summary>
-    /// Build the (fieldName → opSet) map for <paramref name="entity"/>. Only
-    /// fields with <c>@filterable: true</c> are included; subtypes outside the
-    /// FR-009 vocabulary (object/class) collapse to the empty op-set and are
-    /// dropped.
+    /// Build the (fieldName → opSet) map for <paramref name="entity"/>. Fields with
+    /// <c>@filterable: true</c> get their full subtype operator band; unmarked request-key
+    /// fields (single-field primary key and to-many back-references on entities) get
+    /// <c>eq</c> and <c>in</c> only. Credentials are always excluded.
     /// </summary>
-    protected virtual Dictionary<string, IReadOnlyList<string>> ComputeFilterableOps(MetaObject entity) => ComputeOps(entity);
+    protected virtual Dictionary<string, IReadOnlyList<string>> ComputeFilterableOps(MetaObject entity) =>
+        ComputeOps(entity, _root);
 
-    private static Dictionary<string, IReadOnlyList<string>> ComputeOps(MetaObject entity)
+    private static Dictionary<string, IReadOnlyList<string>> ComputeOps(MetaObject entity, MetaRoot? root)
     {
         var out_ = new Dictionary<string, IReadOnlyList<string>>(System.StringComparer.Ordinal);
+        var requestKeys = InstanceArtifacts.RequestKeyFieldNames(entity, root);
         foreach (var field in entity.Fields())
         {
             if (field.SubType == FIELD_SUBTYPE_OBJECT) continue;
-            if (!InstanceArtifacts.IsFilterable(field)) continue;
             // A credential is never filterable: eq / like on a secret is an oracle for it. Left off
             // the allowlist, an explicit request is refused as any unknown field is.
             if (InstanceArtifacts.IsCredentialField(field)) continue;
+            bool declared = InstanceArtifacts.IsFilterable(field);
+            bool requestKey = !declared && requestKeys.Contains(field.Name) && !field.ResolvedIsArray();
+            if (!declared && !requestKey) continue;
             var ops = OpsForField(field);
+            if (requestKey) ops = ops.Where(op => op is "eq" or "in").ToList();
             if (ops.Count == 0) continue;
             out_[field.Name] = ops;
         }
@@ -272,7 +281,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     public static IReadOnlyList<(string Field, FilterRuleSpec Rule)> FilterRules(MetaObject entity, MetaRoot root)
     {
         var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(entity, root);
-        return RulesFrom(entity, ComputeOps(entity).Where(kv => !hierarchyCredentials.Contains(kv.Key))
+        return RulesFrom(entity, ComputeOps(entity, root).Where(kv => !hierarchyCredentials.Contains(kv.Key))
             .ToDictionary(kv => kv.Key, kv => kv.Value, System.StringComparer.Ordinal));
     }
 

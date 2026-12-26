@@ -77,6 +77,7 @@ const TYPE_TEMPLATE: &str = "template";
 const SOURCE_KIND_VIEW: &str = "view";
 const SOURCE_ROLE_PRIMARY: &str = "primary";
 const IDENTITY_PRIMARY: &str = "primary";
+const IDENTITY_REFERENCE: &str = "reference";
 const ATTR_DESCRIPTION: &str = "description";
 const ATTR_VALUES: &str = "values";
 const ATTR_INT_VALUE_MAP: &str = "intValueMap";
@@ -101,6 +102,8 @@ const ATTR_DISCRIMINATOR: &str = "discriminator";
 const ATTR_DISCRIMINATOR_VALUE: &str = "discriminatorValue";
 const ATTR_CARDINALITY: &str = "cardinality";
 const ATTR_THROUGH: &str = "through";
+const ATTR_REFERENCES: &str = "references";
+const ATTR_SOURCE_REF_FIELD: &str = "sourceRefField";
 const ATTR_MIN: &str = "min";
 const ATTR_MAX: &str = "max";
 const ATTR_PATTERN: &str = "pattern";
@@ -770,6 +773,171 @@ fn check_fields(owner: &str, fields: &[FieldPlan]) -> Result<(), GenError> {
 }
 
 /// The field a TPH subtype's rows are told apart by: the `@discriminator` its base names.
+fn request_key_field_names(
+    tree: &Tree,
+    root: NodeId,
+    index: &ObjectIndex,
+    entity: NodeId,
+) -> HashSet<String> {
+    let mut names = HashSet::new();
+    if tree.node(entity).sub_type != OBJECT_ENTITY {
+        return names;
+    }
+    for &c in tree.children(entity).iter() {
+        if !is_a(tree, c, TYPE_IDENTITY, IDENTITY_PRIMARY) {
+            continue;
+        }
+        let members = names_attr(tree, c, ATTR_FIELDS);
+        if members.len() == 1 {
+            names.insert(members[0].clone());
+        }
+    }
+    for &source in tree.own_children(root) {
+        if tree.node(source).type_name != TYPE_OBJECT {
+            continue;
+        }
+        for &rel in tree.children(source).iter() {
+            if tree.node(rel).type_name != TYPE_RELATIONSHIP {
+                continue;
+            }
+            if str_attr(tree, rel, ATTR_CARDINALITY) != Some(CARDINALITY_MANY) {
+                continue;
+            }
+            if tree.attr(rel, ATTR_THROUGH).is_some() {
+                continue;
+            }
+            if index.ref_target(tree, rel, ATTR_OBJECT_REF) != Some(entity) {
+                continue;
+            }
+            if let Some(fk) = resolve_inverse_fk_field(tree, index, source, rel, entity) {
+                names.insert(fk);
+            }
+        }
+    }
+    names
+}
+
+fn resolve_inverse_fk_field(
+    tree: &Tree,
+    index: &ObjectIndex,
+    source: NodeId,
+    rel: NodeId,
+    target: NodeId,
+) -> Option<String> {
+    let mut lineage = Vec::new();
+    let mut cur = Some(source);
+    while let Some(n) = cur {
+        if lineage.contains(&n) {
+            break;
+        }
+        lineage.push(n);
+        cur = tree.node(n).super_node;
+    }
+
+    let candidates: Vec<(NodeId, String)> = tree
+        .children(target)
+        .iter()
+        .copied()
+        .filter(|&r| is_a(tree, r, TYPE_IDENTITY, IDENTITY_REFERENCE))
+        .filter_map(|r| {
+            let fields = names_attr(tree, r, ATTR_FIELDS);
+            if fields.len() != 1 {
+                return None;
+            }
+            let ref_obj = index.ref_target(tree, r, ATTR_REFERENCES)?;
+            lineage.contains(&ref_obj).then(|| (r, fields[0].clone()))
+        })
+        .collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    if candidates.len() == 1 {
+        return Some(candidates[0].1.clone());
+    }
+
+    if let Some(declared) = str_attr(tree, rel, ATTR_SOURCE_REF_FIELD)
+        && !declared.is_empty()
+        && let Some((_, field)) = candidates.iter().find(|(_, f)| f == declared)
+    {
+        return Some(field.clone());
+    }
+
+    let wanted = tree.node(rel).name.to_ascii_lowercase();
+    let paired: Vec<&(NodeId, String)> = candidates
+        .iter()
+        .filter(|(r, f)| reference_pairing_keys(&tree.node(*r).name, f).contains(&wanted))
+        .collect();
+    if paired.len() == 1 {
+        return Some(paired[0].1.clone());
+    }
+
+    if let Some((_, field)) = candidates
+        .iter()
+        .find(|(r, _)| index.ref_target(tree, *r, ATTR_REFERENCES) == Some(source))
+    {
+        return Some(field.clone());
+    }
+    Some(candidates[0].1.clone())
+}
+
+fn reference_pairing_keys(ref_name: &str, fk_field: &str) -> HashSet<String> {
+    const SUFFIXES: &[&str] = &["reference", "ref", "id", "key"];
+    let mut keys = HashSet::new();
+    for value in [ref_name, fk_field] {
+        if value.is_empty() {
+            continue;
+        }
+        let lower = value.to_ascii_lowercase();
+        if let Some(stripped) = SUFFIXES
+            .iter()
+            .find_map(|s| (lower.len() > s.len()).then(|| lower.strip_suffix(s)).flatten())
+        {
+            keys.insert(stripped.to_string());
+        }
+        keys.insert(lower);
+    }
+    keys
+}
+
+/// Every field name marked as a credential on any entity sharing a TPH single-table hierarchy
+/// with `entity`.
+fn hierarchy_credential_names(tree: &Tree, root: NodeId, entity: NodeId) -> HashSet<String> {
+    let tph_root = |obj: NodeId| -> Option<NodeId> {
+        let mut cur = Some(obj);
+        let mut seen = Vec::new();
+        while let Some(n) = cur {
+            if seen.contains(&n) {
+                break;
+            }
+            seen.push(n);
+            if tree
+                .own_attr(n, ATTR_DISCRIMINATOR)
+                .and_then(|a| a.value.as_str())
+                .is_some_and(|s| !s.is_empty())
+            {
+                return Some(n);
+            }
+            cur = tree.node(n).super_node;
+        }
+        None
+    };
+    let Some(base) = tph_root(entity) else {
+        return HashSet::new();
+    };
+    let mut hidden = HashSet::new();
+    for &obj in tree.own_children(root) {
+        if tree.node(obj).type_name != TYPE_OBJECT || tph_root(obj) != Some(base) {
+            continue;
+        }
+        for &f in tree.children(obj).iter() {
+            if tree.node(f).type_name == TYPE_FIELD && is_credential(tree, f) {
+                hidden.insert(tree.node(f).name.clone());
+            }
+        }
+    }
+    hidden
+}
+
 fn pinned_discriminator(tree: &Tree, obj: NodeId) -> Option<String> {
     if !is_tph_subtype(tree, obj) {
         return None;
@@ -1091,6 +1259,8 @@ impl Plan {
                 primary.extend(members);
             }
             let pinned = pinned_discriminator(tree, node);
+            let request_keys = request_key_field_names(tree, root, &index, node);
+            let sibling_credentials = hierarchy_credential_names(tree, root, node);
             let mut fields: Vec<FieldPlan> = Vec::new();
             let mut enums: Vec<EnumPlan> = Vec::new();
             for &f in tree.children(node).iter() {
@@ -1216,11 +1386,17 @@ impl Plan {
                     && !is_pinned
                     && !matches!(mutability, MUTABILITY_READ_ONLY | MUTABILITY_WRITE_ONCE);
                 // A filter or an order on a secret leaks it, so a credential (a field carrying
-                // `@secret: true` or a `view.password`) is on neither allowlist, whatever the model marks.
-                let credential = is_credential(tree, f);
+                // `@secret: true` or a `view.password`, or a column a sibling subtype marks as one)
+                // is on neither allowlist, whatever the model marks.
+                let credential = is_credential(tree, f) || sibling_credentials.contains(&fnode.name);
                 let filterable = bool_attr(tree, f, ATTR_FILTERABLE)
                     && !credential
                     && !matches!(kind, Kind::Object | Kind::Map);
+                let request_key = !filterable
+                    && !credential
+                    && !array
+                    && !matches!(kind, Kind::Object | Kind::Map)
+                    && request_keys.contains(&fnode.name);
                 // `@sortable` when the model says, else sortable exactly when filterable: the
                 // rule every port's sort allowlist follows.
                 let sortable = !credential
@@ -1247,6 +1423,12 @@ impl Plan {
                     rules: field_rules(tree, f, kind, array, required, lenient),
                     filter_ops: if filterable {
                         ops_for_field(tree, f).to_vec()
+                    } else if request_key {
+                        ops_for_field(tree, f)
+                            .iter()
+                            .copied()
+                            .filter(|op| matches!(*op, "eq" | "in"))
+                            .collect()
                     } else {
                         Vec::new()
                     },

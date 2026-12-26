@@ -38,7 +38,7 @@ from metaobjects import MetaDataLoader
 from .corpus_config import attach_corpus_wire
 from metaobjects.codegen.generators.entity_model import render_entity_model
 from metaobjects.codegen.generators.filter_allowlist_generator import render_filter_allowlist
-from metaobjects.codegen.generators.router_generator import render_router
+from metaobjects.codegen.generators.router_generator import SORT_ALL_SCALARS, render_router
 from metaobjects.codegen.runtime.filter_parser import FilterPredicate
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.shared.base_types import TYPE_OBJECT
@@ -70,14 +70,16 @@ def _find_author_entity(meta_json: Path) -> MetaObject:
     raise RuntimeError(f"Author entity not found among {[o.name for o in objects]}")
 
 
-def build_generated_app(corpus_root: Path) -> tuple[FastAPI, "InMemoryAuthorRepository"]:
+def build_generated_app(
+    corpus_root: Path, *, sort: str = SORT_ALL_SCALARS
+) -> tuple[FastAPI, "InMemoryAuthorRepository"]:
     """Generate the Author router, import it, mount it, and wire the seam.
 
     Returns ``(app, repo)``; the test resets/seeds ``repo`` per scenario.
     """
     author = _find_author_entity(corpus_root / "meta.json")
 
-    router_src = render_router(author)
+    router_src = render_router(author, sort=sort)
     allowlist_src = render_filter_allowlist(author)
     if router_src is None or allowlist_src is None:
         raise RuntimeError("router_generator / filter_allowlist_generator returned None for Author")

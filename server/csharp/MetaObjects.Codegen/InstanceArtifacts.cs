@@ -22,10 +22,13 @@
 // Every instance/write generator routes its filter through EmitsInstanceArtifacts
 // so the invariant holds in exactly one place.
 
+using MetaObjects.Core.Relationship;
 using MetaObjects.Meta;
 using MetaObjects.Codegen.Generators;
 using static MetaObjects.Core.Field.FieldConstants;
+using static MetaObjects.Core.Identity.IdentityConstants;
 using static MetaObjects.Core.Object.ObjectConstants;
+using static MetaObjects.Core.Relationship.RelationshipConstants;
 using static MetaObjects.Persistence.Source.SourceConstants;
 
 namespace MetaObjects.Codegen;
@@ -109,6 +112,59 @@ public static class InstanceArtifacts
             .Where(f => !IsCredentialField(f) && !hierarchyCredentials.Contains(f.Name))
             .Where(f => AttrBool(f.Attr(FIELD_ATTR_SORTABLE)) ?? IsFilterable(f))
             .ToList();
+    }
+
+    /// <summary>
+    /// The fields of <paramref name="entity"/> the generated screens filter by without a
+    /// <c>@filterable</c> mark (with <c>eq</c> and <c>in</c> only): the single-field primary key
+    /// and each reference field that a to-many relationship of another entity points back through.
+    /// Entities only; projections, reports and value objects get none.
+    /// </summary>
+    public static HashSet<string> RequestKeyFieldNames(MetaObject entity, MetaRoot? root)
+    {
+        var names = new HashSet<string>(System.StringComparer.Ordinal);
+        if (entity.SubType != OBJECT_SUBTYPE_ENTITY) return names;
+        var pkFields = entity.PrimaryIdentity()?.Fields;
+        if (pkFields is { Count: 1 }) names.Add(pkFields[0]);
+        if (root is null) return names;
+
+        foreach (var source in root.Objects())
+        {
+            foreach (var rel in source.Relationships())
+            {
+                if (rel.Attr(RELATIONSHIP_ATTR_CARDINALITY) as string != CARDINALITY_MANY) continue;
+                if (rel.Attr(RELATIONSHIP_ATTR_THROUGH) is not null) continue;
+                if (!ReferenceEquals(NamingRefs.RefTarget(rel, RELATIONSHIP_ATTR_OBJECT_REF), entity)) continue;
+                if (ResolveInverseFkField(source, rel, entity) is { } backRef) names.Add(backRef);
+            }
+        }
+        return names;
+    }
+
+    private static string? ResolveInverseFkField(MetaObject source, MetaRelationship rel, MetaObject target)
+    {
+        var lineage = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
+        for (MetaData? cur = source; cur is not null && lineage.Add(cur); cur = cur.SuperData) { }
+
+        var candidates = target.ReferenceIdentities()
+            .Where(r => r.Fields.Count == 1)
+            .Where(r => NamingRefs.RefTarget(r, IDENTITY_REFERENCE_ATTR_REFERENCES) is { } refObj && lineage.Contains(refObj))
+            .ToList();
+        if (candidates.Count == 0) return null;
+        if (candidates.Count == 1) return candidates[0].Fields[0];
+
+        if (rel.SourceRefField is { Length: > 0 } sourceRefField)
+        {
+            var byAttr = candidates.FirstOrDefault(r => r.Fields[0] == sourceRefField);
+            if (byAttr is not null) return byAttr.Fields[0];
+        }
+
+        string wanted = rel.Name.ToLowerInvariant();
+        var paired = candidates.Where(r => RelationshipReferences.ReferencePairingKeys(r).Contains(wanted)).ToList();
+        if (paired.Count == 1) return paired[0].Fields[0];
+
+        var exact = candidates.FirstOrDefault(r => ReferenceEquals(NamingRefs.RefTarget(r, IDENTITY_REFERENCE_ATTR_REFERENCES), source));
+        return (exact ?? candidates[0]).Fields[0];
     }
 
     private static bool? AttrBool(object? v) => v switch

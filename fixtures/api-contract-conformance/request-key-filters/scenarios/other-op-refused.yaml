@@ -1,0 +1,21 @@
+name: other-op-refused
+description: >
+  An unmarked primary key or back-reference key accepts only `eq` and `in`. Any other
+  operator (`gt`, `ne`, ...) is refused with 400 invalid_filter_op naming the field.
+requests:
+  - id: r1
+    method: GET
+    path: /api/programs?filter[id][gt]=1
+    expect:
+      status: 400
+      body:
+        error: "invalid_filter_op"
+        field: "id"
+  - id: r2
+    method: GET
+    path: /api/lessons?filter[programId][gt]=1
+    expect:
+      status: 400
+      body:
+        error: "invalid_filter_op"
+        field: "programId"

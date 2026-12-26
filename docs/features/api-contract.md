@@ -346,18 +346,25 @@ route, not metamodel semantics.
 
 #### Filters the generated screens send
 
-The generated TypeScript screens read a referenced record with `filter[<primary key>][in]`, and filter a
-related list and its "See all" by the parent. The generated TypeScript filter allowlist therefore accepts,
-besides the `@filterable` fields, `eq` and `in` on:
+The generated screens read a referenced record with `filter[<primary key>][in]`, and filter a
+related list and its "See all" by the parent. Every port's generated filter allowlist —
+TypeScript, C#, Java, Kotlin, Python and Rust — therefore accepts, besides the `@filterable`
+fields, `eq` and `in` (and no other operator) on an `object.entity`'s:
 
-- the entity's single-field primary key;
-- each reference field that a to-many relationship of another entity points back through.
+- single-field primary key (`identity.primary` with one field);
+- reference fields that a to-many relationship (`@cardinality: "many"`, without `@through`) of
+  another entity points back through.
 
-Nothing else widens. A credential is never added. `?search=` and `?sort=` still read only `@filterable` and
-`@sortable` fields, permissions, row rules and tenancy apply to the request as to any other, and a
-`@filterable` field keeps all its operators. **Only the TypeScript server does this now.** A screen that
-talks to a server in another port needs `@filterable: true` on those keys; without it the server refuses the
-request with `400`, a reference shows its raw id and a related list shows the refusal.
+Nothing else widens. An ordinary unmarked reference field with no to-many relationship pointing
+back through it stays refused (`400 invalid_filter_field`), another operator on a request key is
+refused (`400 invalid_filter_op`), a credential (`@secret: true` or `view.password`, including a
+column a sibling single-table subtype marks as a credential) is never added, and projections and
+reports are unaffected. `?search=` and `?sort=` still read only `@filterable` and `@sortable`
+fields, permissions, row rules and tenancy apply to the request as to any other, and a
+`@filterable` field keeps all its operators.
+
+Shared scenarios: [`fixtures/api-contract-conformance/request-key-filters/`](../../fixtures/api-contract-conformance/request-key-filters/)
+(generated lane, all six ports).
 
 The **`in`-list size cap** (reject an `in` list longer than 100 → HTTP 400) is a
 safety limit, not a feature, and every port enforces it: TypeScript
@@ -400,8 +407,14 @@ each handler they register instead; an `HTTPException` is rethrown to your
   A fourth key answers `400 { "error": "sort.too_many_keys", "limit": 3 }`. Each field must appear
   in `<Entity>SortAllowlist` and may appear at most once — a repeated field answers
   `400 { "error": "invalid_sort", "field": "<field>", "expected": "each field at most once", "allowed": [...] }`.
-  C# lists sort on every scalar field unless the routes generator is set to
-  [`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on).
+  TypeScript and Rust sort only declared fields as shipped (`@sortable: true`, or
+  `@filterable: true` with no `@sortable`). C#, Java, Kotlin and Python sort every scalar field
+  that is not a credential by default, and each provides an opt-in declared-only setting
+  ([`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on) in C#,
+  `listSort=declared` in [Java](../ports/java.md#which-fields-a-list-sorts-on) and
+  [Kotlin](../ports/kotlin.md#which-fields-a-list-sorts-on), and `sort: declared` in
+  [Python](../ports/python.md#which-fields-a-list-sorts-on) — see
+  [keeping-lists-small.md](keeping-lists-small.md#limit-sorting-to-marked-fields)).
 - **Identity tie-break.** Every keyed list (entities and keyed projections) appends its primary
   identity field(s) last — unless already named in `sort` — ascending, whatever the direction of the
   requested keys. A single sort key produces the same primary order as before and only settles ties

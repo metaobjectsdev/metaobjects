@@ -1,0 +1,18 @@
+{
+  "programs": [
+    { "id": 1, "name": "Strength" },
+    { "id": 2, "name": "Mobility" }
+  ],
+  "instructors": [
+    { "id": 1, "name": "Ada" },
+    { "id": 2, "name": "Alan" }
+  ],
+  "vaults": [
+    { "id": 1, "name": "Private" }
+  ],
+  "lessons": [
+    { "id": 1, "programId": 1, "instructorId": 1, "secretVaultId": 1, "name": "Squat", "status": "published" },
+    { "id": 2, "programId": 2, "instructorId": 2, "secretVaultId": 1, "name": "Hips", "status": "published" },
+    { "id": 3, "programId": 1, "instructorId": 1, "secretVaultId": null, "name": "Press", "status": "draft" }
+  ]
+}

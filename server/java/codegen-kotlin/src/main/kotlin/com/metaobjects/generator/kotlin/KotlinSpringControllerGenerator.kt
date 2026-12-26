@@ -2976,7 +2976,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         return pk.isUuid && pk.fields.singleOrNull() == pkFieldName
     }
 
-    private companion object {
+    companion object {
         const val ARG_LIST_SORT = "listSort"
         const val LIST_SORT_ALL = "all"
         const val LIST_SORT_DECLARED = "declared"
@@ -2992,21 +2992,21 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         )
 
         /** Generator arg: the row cap of a served report's list route. */
-        const val ARG_REPORT_MAX_ROWS = "reportMaxRows"
+        private const val ARG_REPORT_MAX_ROWS = "reportMaxRows"
 
         /** The most rows a report list answers when no [ARG_REPORT_MAX_ROWS] is given. */
-        const val DEFAULT_REPORT_MAX_ROWS = 10_000
+        private const val DEFAULT_REPORT_MAX_ROWS = 10_000
 
         /** Default primary-key field name when the entity declares no identity.primary. */
-        const val DEFAULT_PK_FIELD = "id"
+        private const val DEFAULT_PK_FIELD = "id"
 
         /** `@storage:flattened` on a field.object — the one storage mode the controller excludes
          *  (materialised as per-subfield columns, not a single jsonb `Table.<field>`). Cross-language
          *  @storage vocabulary; mirrors KotlinExposedTableGenerator's constant. */
-        const val STORAGE_FLATTENED = "flattened"
+        private const val STORAGE_FLATTENED = "flattened"
 
         @JvmStatic
-        val LOG = LoggerFactory.getLogger(KotlinSpringControllerGenerator::class.java)
+        private val LOG = LoggerFactory.getLogger(KotlinSpringControllerGenerator::class.java)
     }
 
     // === MultiFileDirectGeneratorBase abstract-method stubs ====================
