@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
+use std::sync::{Mutex, MutexGuard};
 
 const MODEL: &str = r#"{ "metadata.root": { "package": "shop", "children": [
   { "object.entity": { "name": "Order", "children": [
@@ -109,6 +110,13 @@ impl Project {
         walk(&self.0.join("generated"), &self.0, &mut out);
         out
     }
+}
+
+/// Held by a test that builds its owned crate. They share one target directory and one crate
+/// name, so side by side one test could run the binary another had just built.
+fn owned_builds_one_at_a_time() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Drop for Project {
@@ -707,6 +715,7 @@ fn eject_copies_the_generator_never_overwrites_and_undo_takes_back_only_identica
 /// too, so the gate and the generator can never disagree about what is current.
 #[test]
 fn an_ejected_generator_builds_and_writes_what_the_shipped_one_writes() {
+    let _turn = owned_builds_one_at_a_time();
     let shipped = Project::new("owned-shipped");
     ok(&shipped.run(&["meta", "gen"]));
 
@@ -847,6 +856,7 @@ const CONSTANT_PROVIDER: &str = r#""provider": "project-vocabulary",
 /// `verify` load every model with it, its links are checked, and editing it regenerates.
 #[test]
 fn a_projects_own_provider_reaches_every_load_of_gen_and_verify() {
+    let _turn = owned_builds_one_at_a_time();
     let p = Project::new("own-provider");
     p.write(
         "metaobjects.config.json",
@@ -947,6 +957,7 @@ fn a_projects_own_provider_reaches_every_load_of_gen_and_verify() {
 /// and nothing the adopter wrote is changed.
 #[test]
 fn eject_provider_scaffolds_a_crate_that_generates_what_the_shipped_one_does() {
+    let _turn = owned_builds_one_at_a_time();
     let shipped = Project::new("provider-shipped");
     ok(&shipped.run(&["meta", "gen"]));
     let p = Project::new("provider-only");
