@@ -803,7 +803,6 @@ describe("whole generated TypeScript forms (build 12)", () => {
 
   test("If-Match lock conflict (409 stale_write) keeps typed values, shows words refusal, and reloads keeping edits with overwrites; server field issues map to fields", async () => {
     const { load } = await generateShop();
-    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
     const OrderForm = load("Order.form").OrderForm as any;
     const { ScreensProvider } = reactRuntime;
     const { defineScreens } = runtimeWeb;
@@ -864,66 +863,44 @@ describe("whole generated TypeScript forms (build 12)", () => {
     };
 
     let doneCount = 0;
-    let probeApi: any;
-    function ConflictHarness() {
-      probeApi = useOrderForm({ defaultValues: row, onDone: () => { doneCount += 1; } });
-      return React.createElement(
-        "div",
-        null,
-        React.createElement("span", { "data-overwrites": "true" }, probeApi.overwrites.join(",")),
-        React.createElement("input", { name: "orderNumber", ...probeApi.form.input.orderNumber }),
-        React.createElement("input", { name: "notes", ...probeApi.form.input.notes }),
-        probeApi.conflict && React.createElement(
-          "div",
-          { "data-notice": "conflict" },
-          probeApi.conflict.message,
-          React.createElement("button", { type: "button", onClick: () => { void probeApi.reload(); } }, "Reload latest"),
-        ),
-        React.createElement("button", { type: "button", onClick: () => { void probeApi.handleSubmit(); } }, "Save"),
-      );
-    }
-
-    const hookView = render(
-      React.createElement(ScreensProvider, { screens }, React.createElement(ConflictHarness)),
+    const { container, getByText } = render(
+      React.createElement(
+        ScreensProvider,
+        { screens },
+        React.createElement(OrderForm, { defaultValues: row, onDone: () => { doneCount += 1; } }),
+      ),
     );
+    // Enum label comes from `words`.
+    expect(container.querySelector('option[value="shipped"]')?.textContent).toBe("Dispatched");
 
     // Trigger 409 stale_write: keeps typed value "my unsaved note" and shows words conflict message!
-    fireEvent.input(hookView.container.querySelector('[name="notes"]')!, { target: { value: "my unsaved note" } });
-    fireEvent.click(hookView.getByText("Save"));
+    fireEvent.input(container.querySelector('[name="notes"]')!, { target: { value: "my unsaved note" } });
+    fireEvent.click(container.querySelector("button[type=submit]")!);
     await waitFor(() => {
-      expect(hookView.container.querySelector('[data-notice="conflict"]')?.textContent).toContain(
+      expect(container.querySelector('[data-notice="conflict"]')?.textContent).toContain(
         "Another teammate edited this order. Review before saving.",
       );
     });
-    expect(valueOf(hookView.container, "notes")).toBe("my unsaved note");
+    expect(valueOf(container, "notes")).toBe("my unsaved note");
 
-    // Clicking Reload re-reads latest from server, keeps typed notes, updates orderNumber, and lists Notes in overwrites!
-    fireEvent.click(hookView.getByText("Reload latest"));
+    // Clicking Reload re-reads latest from server, keeps typed notes, updates orderNumber, and shows overwrites notice!
+    fireEvent.click(getByText("Reload latest"));
     await waitFor(() => {
-      expect(valueOf(hookView.container, "orderNumber")).toBe("ORD-LATEST");
+      expect(valueOf(container, "orderNumber")).toBe("ORD-LATEST");
     });
-    expect(valueOf(hookView.container, "notes")).toBe("my unsaved note");
-    expect(hookView.container.querySelector('[data-overwrites]')?.textContent).toContain("Notes");
+    expect(valueOf(container, "notes")).toBe("my unsaved note");
+    expect(container.querySelector('[data-notice="overwrites"]')?.textContent).toContain("Notes");
 
     // Second save sends If-Match: ord-v2 with only notes!
     mode = "accept";
-    fireEvent.click(hookView.getByText("Save"));
+    fireEvent.click(container.querySelector("button[type=submit]")!);
     await waitFor(() => expect(doneCount).toBe(1));
     const patches = calls.filter((c) => c.method === "PATCH");
     expect(patches.at(-1)?.headers["If-Match"]).toBe("ord-v2");
     expect(patches.at(-1)?.body).toEqual({ notes: "my unsaved note" });
-    cleanup();
 
-    // Generated form enum label comes from `words` and server 400 field issue shows on its exact field!
+    // Server 400 field issue shows on its exact field!
     mode = "issues";
-    const { container } = render(
-      React.createElement(
-        ScreensProvider,
-        { screens },
-        React.createElement(OrderForm, { defaultValues: row }),
-      ),
-    );
-    expect(container.querySelector('option[value="shipped"]')?.textContent).toBe("Dispatched");
     fireEvent.input(container.querySelector('[name="orderNumber"]')!, { target: { value: "DUP-1" } });
     fireEvent.click(container.querySelector("button[type=submit]")!);
     await waitFor(() => {
@@ -1107,24 +1084,14 @@ const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 50));
 describe("whole generated TypeScript forms: saving, drafts and reloading", () => {
   test("an update draft keeps only the edited fields and reports overwrites instead of silently dropping edits", async () => {
     const { load } = await generateShop();
-    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const OrderForm = load("Order.form").OrderForm as any;
     const { storage, store } = makeMemoryStorage();
     const screens = runtimeWeb.defineScreens({
       fetcher: recordingFetcher([], () => []),
       baseUrl: "/api",
       form: { draft: runtimeWeb.sessionDraft({ storage }) },
     });
-    let latestApi: any;
-    function DraftProbe({ row }: { row: Json }) {
-      latestApi = useOrderForm({ defaultValues: row });
-      return React.createElement(
-        "div",
-        null,
-        React.createElement("input", { name: "orderNumber", ...latestApi.form.input.orderNumber }),
-        React.createElement("input", { name: "notes", ...latestApi.form.input.notes }),
-      );
-    }
-    const open = (row: Json) => render(withScreens(screens, React.createElement(DraftProbe, { row })));
+    const open = (row: Json) => render(withScreens(screens, React.createElement(OrderForm, { defaultValues: row })));
     const row = { ...ORDER_ROW, customerId: null };
 
     const first = open(row);
@@ -1135,12 +1102,14 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
     const second = open({ ...row, orderNumber: "ORD-NEWER", updatedAt: "ord-v2" });
     expect(valueOf(second.container, "orderNumber")).toBe("ORD-NEWER");
     expect(valueOf(second.container, "notes")).toBe("my edit");
-    expect(latestApi.overwrites).toEqual([]);
+    expect(second.container.querySelector('[data-notice="draft"]')).not.toBeNull();
+    expect(second.container.querySelector('[data-notice="overwrites"]')).toBeNull();
     cleanup();
 
     const third = open({ ...row, notes: "saved by a colleague", updatedAt: "ord-v3" });
     expect(valueOf(third.container, "notes")).toBe("my edit");
-    expect(latestApi.overwrites).toEqual(["Notes"]);
+    expect(third.container.querySelector('[data-notice="draft"]')).not.toBeNull();
+    expect(third.container.querySelector('[data-notice="overwrites"]')?.textContent).toContain("Notes");
   });
 
   test("after a partial save the draft no longer holds the record that was saved", async () => {
@@ -1397,9 +1366,9 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
     expect(patch.body).toEqual({ notes: "edited-43" });
   });
 
-  test("(b) mode='update' with id alone loads the record, exposes loading status, and saves only the changed field", async () => {
+  test("(b) mode='update' with id alone loads the record, renders loading/failed states, and saves only the changed field", async () => {
     const { load } = await generateShop();
-    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const OrderForm = load("Order.form").OrderForm as any;
     const { act } = fromReact("@testing-library/react");
     const calls: Call[] = [];
     let resolveGet: ((row: Json) => void) | undefined;
@@ -1408,40 +1377,45 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
         if (call.method === "GET" && call.path === "/api/orders/42") {
           return new Promise<Json>((r) => { resolveGet = r; });
         }
+        if (call.method === "GET" && call.path === "/api/orders/999") {
+          throw { status: 500, body: { error: "internal", message: "Order store unavailable" } };
+        }
         if (call.method === "PATCH") return { ...ORDER_ROW, customerId: null, ...call.body, updatedAt: "ord-v2" };
         return [];
       }),
       baseUrl: "/api",
     });
     let done = 0;
-    function IdOnly() {
-      const wf = useOrderForm({ mode: "update", id: 42, onDone: () => { done += 1; } });
-      return React.createElement(
-        "div",
-        null,
-        React.createElement("span", { "data-status": "true" }, wf.status),
-        React.createElement("input", { name: "orderNumber", ...wf.form.input.orderNumber }),
-        React.createElement("input", { name: "notes", ...wf.form.input.notes }),
-        React.createElement("button", { type: "button", onClick: () => { void wf.handleSubmit(); } }, "Save"),
-      );
-    }
-    const { container, getByText } = render(withScreens(screens, React.createElement(IdOnly)));
-    expect(container.querySelector('[data-status]')?.textContent).toBe("loading");
+    const { container } = render(
+      withScreens(screens, React.createElement(OrderForm, { mode: "update", id: 42, onDone: () => { done += 1; } })),
+    );
+    expect(container.querySelector('[data-form-state="loading"]')).not.toBeNull();
+    expect((container.querySelector("button[type=submit]") as unknown as { disabled: boolean }).disabled).toBe(true);
     await waitFor(() => expect(resolveGet).toBeDefined());
 
     await act(async () => {
       resolveGet!({ ...ORDER_ROW, customerId: null });
       await settle();
     });
-    await waitFor(() => expect(container.querySelector('[data-status]')?.textContent).toBe("ready"));
+    await waitFor(() => expect(container.querySelector('[data-form-state="loading"]')).toBeNull());
     expect(valueOf(container, "orderNumber")).toBe("ORD-042");
 
     type(container, "notes", "changed-after-load");
-    fireEvent.click(getByText("Save"));
+    submit(container);
     await waitFor(() => expect(done).toBe(1));
     const patch = calls.find((c) => c.method === "PATCH")!;
     expect(patch.headers["If-Match"]).toBe("ord-v1");
     expect(patch.body).toEqual({ notes: "changed-after-load" });
+    cleanup();
+
+    // Failed initial load renders the failed state and disables submit.
+    const failedView = render(
+      withScreens(screens, React.createElement(OrderForm, { mode: "update", id: 999 })),
+    );
+    await waitFor(() => {
+      expect(failedView.container.querySelector('[data-form-state="failed"]')?.textContent).toContain("Order store unavailable");
+    });
+    expect((failedView.container.querySelector("button[type=submit]") as unknown as { disabled: boolean }).disabled).toBe(true);
   });
 
   test("(c) a stored joined draft survives typing in a main field while the joined read is still pending", async () => {
@@ -1624,10 +1598,9 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
     expect(patch.body).toEqual({ notes: "prefilled-edit" });
   });
 
-  test("(g) Discard after a restored draft shows the baseline record and empties the store", async () => {
+  test("(g) Discard after a restored draft shows the baseline record, hides the draft notice, and empties the store", async () => {
     const { load } = await generateShop();
-    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
-    const { act } = fromReact("@testing-library/react");
+    const OrderForm = load("Order.form").OrderForm as any;
     const { storage, store } = makeMemoryStorage();
     const draft = runtimeWeb.sessionDraft({ storage });
     draft.save("Order:update:42", {
@@ -1639,19 +1612,16 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
       baseUrl: "/api",
       form: { draft },
     });
-    let api: any;
-    function Probe() {
-      api = useOrderForm({ defaultValues: { ...ORDER_ROW, customerId: null } });
-      return React.createElement("input", { name: "notes", ...api.form.input.notes });
-    }
-    const { container } = render(withScreens(screens, React.createElement(Probe)));
-    expect(api.hasDraft).toBe(true);
+    const { container } = render(
+      withScreens(screens, React.createElement(OrderForm, { defaultValues: { ...ORDER_ROW, customerId: null } })),
+    );
+    const draftNotice = container.querySelector('[data-notice="draft"]');
+    expect(draftNotice).not.toBeNull();
     expect(valueOf(container, "notes")).toBe("restored-note");
 
-    act(() => { api.discardDraft(); });
+    fireEvent.click(draftNotice!.querySelector("button")!);
     await waitFor(() => expect(valueOf(container, "notes")).toBe("v1"));
-    expect(api.hasDraft).toBe(false);
-    expect(api.isDirty).toBe(false);
+    expect(container.querySelector('[data-notice="draft"]')).toBeNull();
     expect(store.has(DRAFT_KEY)).toBe(false);
   });
 

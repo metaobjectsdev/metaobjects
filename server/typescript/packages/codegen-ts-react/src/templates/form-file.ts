@@ -2320,6 +2320,49 @@ function writeWholeFormFile(
     }
 
     const writeNotices = (fw: TsWriter): void => {
+      const writeDraft = (): void => {
+        fw.block("{wf.hasDraft && (", () => {
+          if (ui !== undefined) {
+            const defaultComponentsRef = w.use("defaultComponents", "@metaobjectsdev/react");
+            fw.block("{(() => {", () => {
+              fw.line(`const NoticePart = ${ui}.Notice ?? ${defaultComponentsRef}.Notice;`);
+              fw.block("return (", () => {
+                fw.open(`<NoticePart tone="info" message={wf.word(${str(`${entityName}.update.draft`)}, "Restored unsaved draft.", recordObj)}`);
+                fw.line(`action={<${ui}.Button type="button" onClick={() => wf.discardDraft()}>{wf.word(${str(`${entityName}.update.discard`)}, "Discard", recordObj)}</${ui}.Button>}`);
+                fw.close("/>");
+              }, ");");
+            }, "})()}");
+          } else {
+            fw.block(`<div className="metaobjects-notice metaobjects-notice-info" role="status" data-notice="draft">`, () => {
+              fw.line(`<p className="metaobjects-notice-message">{wf.word(${str(`${entityName}.update.draft`)}, "Restored unsaved draft.", recordObj)}</p>`);
+              fw.line(`<button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => wf.discardDraft()}>{wf.word(${str(`${entityName}.update.discard`)}, "Discard", recordObj)}</button>`);
+            }, "</div>");
+          }
+        }, ")}");
+      };
+
+      const writeOverwrites = (): void => {
+        fw.block("{wf.overwrites.length > 0 && (", () => {
+          const defaultOverwriteMsg = "`${wf.overwrites.join(\", \")} changed since you typed; saving will replace the newer value.`";
+          if (ui !== undefined) {
+            const defaultComponentsRef = w.use("defaultComponents", "@metaobjectsdev/react");
+            fw.block("{(() => {", () => {
+              fw.line(`const NoticePart = ${ui}.Notice ?? ${defaultComponentsRef}.Notice;`);
+              fw.block("return (", () => {
+                fw.open(`<NoticePart tone="warning" message={wf.word(${str(`${entityName}.update.overwrites`)}, ${defaultOverwriteMsg}, recordObj)}`);
+                fw.line(`action={<${ui}.Button type="button" onClick={() => wf.discardDraft()}>{wf.word(${str(`${entityName}.update.discard`)}, "Discard", recordObj)}</${ui}.Button>}`);
+                fw.close("/>");
+              }, ");");
+            }, "})()}");
+          } else {
+            fw.block(`<div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="overwrites">`, () => {
+              fw.line(`<p className="metaobjects-notice-message">{wf.word(${str(`${entityName}.update.overwrites`)}, ${defaultOverwriteMsg}, recordObj)}</p>`);
+              fw.line(`<button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => wf.discardDraft()}>{wf.word(${str(`${entityName}.update.discard`)}, "Discard", recordObj)}</button>`);
+            }, "</div>");
+          }
+        }, ")}");
+      };
+
       const writeConflict = (): void => {
         fw.block("{wf.conflict !== undefined && (", () => {
           if (ui !== undefined) {
@@ -2360,7 +2403,7 @@ function writeWholeFormFile(
       };
 
       const writeRefusal = (): void => {
-        fw.block("{wf.error !== undefined && wf.conflict === undefined && (", () => {
+        fw.block("{wf.error !== undefined && wf.conflict === undefined && wf.status !== \"failed\" && (", () => {
           if (ui !== undefined) {
             const defaultComponentsRef = w.use("defaultComponents", "@metaobjectsdev/react");
             fw.block("{(() => {", () => {
@@ -2375,25 +2418,36 @@ function writeWholeFormFile(
         }, ")}");
       };
 
+      writeDraft();
+      writeOverwrites();
       writeConflict();
       writePartialSave();
       writeRefusal();
     };
 
     const writeBody = (fw: TsWriter): void => {
-      if (!editable) {
-        for (const fn of createWriters) fn(fw);
-        return;
-      }
-      fw.open("{wf.isEdit ? (");
-      fw.block("<>", () => {
-        for (const fn of updateWriters) fn(fw);
-      }, "</>");
-      fw.reopen(") : (");
-      fw.block("<>", () => {
-        for (const fn of createWriters) fn(fw);
-      }, "</>");
-      fw.close(")}");
+      const writeFields = (): void => {
+        if (!editable) {
+          for (const fn of createWriters) fn(fw);
+          return;
+        }
+        fw.open("{wf.isEdit ? (");
+        fw.block("<>", () => {
+          for (const fn of updateWriters) fn(fw);
+        }, "</>");
+        fw.reopen(") : (");
+        fw.block("<>", () => {
+          for (const fn of createWriters) fn(fw);
+        }, "</>");
+        fw.close(")}");
+      };
+      fw.line(`{wf.status === "loading" && <p className="metaobjects-form-loading" data-form-state="loading">Loading…</p>}`);
+      fw.line(`{wf.status === "failed" && <p className="metaobjects-field-error" role="alert" data-form-state="failed">{wf.error?.message ?? "Could not load record."}</p>}`);
+      fw.block(`{wf.status !== "loading" && wf.status !== "failed" && (`, () => {
+        fw.block("<>", () => {
+          writeFields();
+        }, "</>");
+      }, ")}");
     };
 
     w.block("return (", () => {
@@ -2406,7 +2460,7 @@ function writeWholeFormFile(
         writeNotices(w);
         writeBody(w);
         w.block(`<${ui}.FormActions>`, () => {
-          w.block(`<${ui}.Button type="submit" variant="primary" disabled={wf.isSubmitting}>`, () => {
+          w.block(`<${ui}.Button type="submit" variant="primary" disabled={wf.isSubmitting || wf.status === "loading" || wf.status === "failed"}>`, () => {
             w.line(`{props.submitLabel ?? "Submit"}`);
           }, `</${ui}.Button>`);
         }, `</${ui}.FormActions>`);
@@ -2421,7 +2475,7 @@ function writeWholeFormFile(
       writeNotices(w);
       writeBody(w);
       w.block(`<div className="metaobjects-form-actions">`, () => {
-        w.block(`<button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting}>`, () => {
+        w.block(`<button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status === "loading" || wf.status === "failed"}>`, () => {
           w.line(`{props.submitLabel ?? "Submit"}`);
         }, "</button>");
       }, "</div>");
@@ -2708,6 +2762,11 @@ function writeWholeJoinedSectionNode(
         w.line(`{jState.status === "failed" && <p className="metaobjects-field-error" role="alert">{jState.refusal ?? "Could not load related record."}</p>}`);
         w.block(`{jState.status === "ready" && (`, () => {
           w.block("<>", () => {
+            w.block("{jState.overwrites.length > 0 && (", () => {
+              w.block(`<div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-joined-overwrites=${str(spec.key)}>`, () => {
+                w.line(`<p className="metaobjects-notice-message">{\`\${jState.overwrites.join(", ")} changed since you typed; saving will replace the newer value.\`}</p>`);
+              }, "</div>");
+            }, ")}");
             w.block("{jState.refusal !== undefined && (", () => {
               w.block(`<div className="metaobjects-notice metaobjects-notice-error" role="alert" data-joined-refusal=${str(spec.key)}>`, () => {
                 w.line(`<p className="metaobjects-notice-message">{jState.refusal}</p>`);
