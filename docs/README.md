@@ -97,6 +97,7 @@ this tree is documentation, not the source of truth.
 | Let someone act on one record and refuse them another (`api.rowCheck`, TypeScript) | [`features/api-contract.md`](features/api-contract.md#one-record-at-a-time-apirowcheck-adr-0073) |
 | Record who changed what, with the values before and after (the `audit` library, preview) | [`features/audit.md`](features/audit.md) |
 | Record what the system is supposed to do, and stop agents reviving retired features | [`features/requirements.md`](features/requirements.md) |
+| Link requirements to your own concepts (rule numbers, tools, jobs, policies) and prove each with a test | [`recipes/link-requirements-to-your-own-concepts.md`](recipes/link-requirements-to-your-own-concepts.md) |
 | Declare what the application does: named commands and queries, who may run them, and the allowed moves of a status field (`api.operational`, `operation.*`, `transition.action`; load-time checked, with a rules gate in `verify`) | [`features/business-rules.md`](features/business-rules.md) |
 | Declare what a dashboard groups by and counts (`dimension`, `measure`, `segment`, `object.report`; load-time checked; a view-backed report becomes a SQL view served by a generated read-only list route and a TypeScript list hook) | [`features/reporting.md`](features/reporting.md) |
 | Download a report as CSV, JSON or XML (`?format=`, the `report-export` generator, its cap and null forms) | [`features/reporting.md`](features/reporting.md#exporting-a-report) |

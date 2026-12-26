@@ -4,6 +4,7 @@
 // model does not declare is dropped, so a writer can add one before the reader knows it.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { MAX_EVENT_LINE_BYTES } from "./generated/constants/maxEventLineBytes.js";
 import type { Run } from "./generated/Run.js";
 import { type RunEvent, RunEventInsertSchema } from "./generated/RunEvent.js";
 
@@ -20,6 +21,9 @@ export function readEvents(path: string): RunEvent[] {
   readFileSync(path, "utf8").split("\n").forEach((line, index) => {
     if (line.trim() === "") return;
     const where = `${path}:${index + 1}`;
+    if (Buffer.byteLength(line, "utf8") > MAX_EVENT_LINE_BYTES) {
+      throw new Error(`${where}: line exceeds ${MAX_EVENT_LINE_BYTES} bytes`);
+    }
     let raw: unknown;
     try {
       raw = JSON.parse(line);
