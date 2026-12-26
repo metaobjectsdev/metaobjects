@@ -1003,9 +1003,9 @@ rows:
   # ── Systems and estate ────────────────────────────────────────────────────
   - id: systems-estate
     capability: Systems, apps, resources, roles and grants
-    requirements: [systemsAndRoles, organizationCompany, organizationUnit, systemSoftware, appService, appClient, appJob, buildImage, resourceRdb, resourceKeyValue, resourceObjectStore, resourceDocument, resourceSearch, resourceQueue, resourceStream, resourceVolume, roleService, roleUser, roleGroup, roleToken, grantRdb, grantKeyValue, grantObjectStore, grantDocument, grantSearch, grantQueue, grantStream, grantApi, credentialSecret]
+    requirements: [systemsAndRoles, organizationCompany, organizationUnit, systemSoftware, appService, appClient, appJob, buildImage, resourceRdb, resourceKeyValue, resourceObjectStore, resourceDocument, resourceSearch, resourceQueue, resourceStream, resourceVolume, roleService, roleUser, roleGroup, roleToken, grantRdb, grantKeyValue, grantObjectStore, grantVolume, grantDocument, grantSearch, grantQueue, grantStream, grantApi, credentialSecret]
     section: systems
-    types: [system.software, system.base, app.service, app.job, app.client, app.base, build.image, build.base, resource.rdb, resource.document, resource.keyValue, resource.objectStore, resource.queue, resource.search, resource.stream, resource.volume, resource.base, role.user, role.service, role.token, role.group, role.base, grant.api, grant.rdb, grant.document, grant.keyValue, grant.objectStore, grant.queue, grant.search, grant.stream, grant.base, credential.secret, credential.base, organization.company, organization.unit, organization.base]
+    types: [system.software, system.base, app.service, app.job, app.client, app.base, build.image, build.base, resource.rdb, resource.document, resource.keyValue, resource.objectStore, resource.queue, resource.search, resource.stream, resource.volume, resource.base, role.user, role.service, role.token, role.group, role.base, grant.api, grant.rdb, grant.document, grant.keyValue, grant.objectStore, grant.queue, grant.search, grant.stream, grant.volume, grant.base, credential.secret, credential.base, organization.company, organization.unit, organization.base]
     ports: []
     evidence: [fixtures/systems-conformance]
     hunt: |-

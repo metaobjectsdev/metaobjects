@@ -156,6 +156,10 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
             str(d, "prefix");
             access(d, "read", "write", "readWrite", "manage");
         });
+        sub(registry, "grant", "volume", d -> {
+            required(d, "resource");
+            access(d, "readWrite", "read");
+        });
         sub(registry, "grant", "document", d -> {
             required(d, "resource");
             str(d, "collection");

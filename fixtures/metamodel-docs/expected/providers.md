@@ -194,7 +194,7 @@ Screens (ADR-0075): named view groups (`group.views`) on objects, validators und
 
 Systems (ADR-0070, experimental): organization, system.software, app (service, client, job), build.image, resource, role, grant and credential, and the resource reference on source.rdb, source.document and source.search.
 
-**Owns (registers):** `app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `credential.base`, `credential.secret`, `grant.api`, `grant.base`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.rdb`, `grant.search`, `grant.stream`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `source.document`, `source.search`, `system.base`, `system.software`
+**Owns (registers):** `app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `credential.base`, `credential.secret`, `grant.api`, `grant.base`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.rdb`, `grant.search`, `grant.stream`, `grant.volume`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `source.document`, `source.search`, `system.base`, `system.software`
 
 **Contributes attributes:**
 
@@ -212,6 +212,7 @@ Systems (ADR-0070, experimental): organization, system.software, app (service, c
 - `grant.rdb`: `@access`, `@maintain`, `@resource`, `@schema`
 - `grant.search`: `@access`, `@index`, `@resource`
 - `grant.stream`: `@access`, `@resource`
+- `grant.volume`: `@access`, `@resource`
 - `resource.base`: `@residency`
 - `resource.keyValue`: `@volatile`
 - `resource.objectStore`: `@carries`, `@publicRead`

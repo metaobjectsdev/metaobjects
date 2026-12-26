@@ -1503,6 +1503,15 @@ metadata.root:
                           counterexample: >-
                             A bucket every service can write to, found when one of them deleted another's uploads.
                       - requirement.functional:
+                          name: grantVolume
+                          title: Volume grant
+                          level: 4
+                          status: live
+                          statement: >-
+                            A volume grant says whether a role reads or also writes a volume of its own system, and every app that runs as the role gets that volume.
+                          counterexample: >-
+                            A volume declared in the model that no app is given, so uploads land on a disk that is gone after the next deploy.
+                      - requirement.functional:
                           name: grantDocument
                           title: Document grant
                           level: 4

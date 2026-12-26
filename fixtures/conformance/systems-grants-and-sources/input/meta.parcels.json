@@ -49,6 +49,11 @@
               }
             },
             {
+              "resource.volume": {
+                "name": "labels"
+              }
+            },
+            {
               "role.group": {
                 "name": "support",
                 "children": [
@@ -85,6 +90,12 @@
                       "@resource": "Parcels.drops",
                       "@prefix": "manifests/",
                       "@access": "write"
+                    }
+                  },
+                  {
+                    "grant.volume": {
+                      "@resource": "labels",
+                      "@access": "readWrite"
                     }
                   },
                   {
@@ -148,6 +159,12 @@
                       "@schema": "reporting",
                       "@access": "read",
                       "@maintain": true
+                    }
+                  },
+                  {
+                    "grant.volume": {
+                      "@resource": "Parcels.labels",
+                      "@access": "read"
                     }
                   }
                 ]

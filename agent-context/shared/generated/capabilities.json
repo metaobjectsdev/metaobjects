@@ -1882,6 +1882,7 @@
         "grant.queue",
         "grant.search",
         "grant.stream",
+        "grant.volume",
         "grant.base",
         "credential.secret",
         "credential.base",

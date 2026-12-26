@@ -332,7 +332,7 @@ public class ReferenceFacetTest {
         "credential.secret @issuerOrganization", "credential.secret @issuerSystem",
         "grant.api @api", "grant.api @credential", "grant.api @operations", "grant.document @resource", "grant.keyValue @resource",
         "grant.objectStore @resource", "grant.queue @resource", "grant.rdb @resource",
-        "grant.search @resource", "grant.stream @resource",
+        "grant.search @resource", "grant.stream @resource", "grant.volume @resource",
         "resource.objectStore @carries", "resource.queue @carries", "resource.stream @carries",
         "role.base @credential", "role.base @memberOf", "role.group @credential", "role.group @memberOf",
         "role.service @credential", "role.service @holds", "role.service @memberOf",

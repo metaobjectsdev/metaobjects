@@ -471,7 +471,8 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
       "subType": "volume",
       "extendsBase": true,
       "description": "A disk attached to an app that survives a restart. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
-      "whenToUse": "A file system path an app writes to and must keep."
+      "whenToUse": "A file system path an app writes to and must keep.",
+      "rules": "An app reaches it through `grant.volume` on the role it runs as."
     },
     {
       "type": "role",
@@ -728,6 +729,44 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
             "manage"
           ],
           "description": "read: reads objects. write: writes objects and cannot read them. readWrite: both. manage: also deletes objects and changes the store's settings."
+        }
+      ]
+    },
+    {
+      "type": "grant",
+      "subType": "volume",
+      "extendsBase": true,
+      "description": "Access to a volume of the role's own system (`resource.volume`). Every app that runs as the role has the volume mounted, and reads its path from the variable `<VOLUME>_PATH`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A role whose app reads or keeps files on a disk that survives a restart.",
+      "rules": "@resource names a resource.volume of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise). The path is not in the model: each target sets it.",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "resource",
+          "min": 1,
+          "max": 1,
+          "description": "The volume this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a volume of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api).",
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "volume"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          }
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "access",
+          "min": 1,
+          "max": 1,
+          "allowedValues": [
+            "readWrite",
+            "read"
+          ],
+          "description": "readWrite: the app reads files, and creates, changes and deletes them. read: the volume is mounted read-only."
         }
       ]
     },
