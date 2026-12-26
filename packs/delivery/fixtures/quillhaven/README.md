@@ -50,7 +50,7 @@ What the delivery pack's two model rules say about the unchanged estate:
   the intake from Preview and Development too), with the declared credential the grant presents; seven are
   `borrowed`, a system Preview or Development does not run (Ledger, Rates, Wayfinder), which a
   setting points at a neighbour. Four are in Production and Staging, nine in Preview and
-  Development. Twenty-one are `resolved` — operational calls to a provider the
+  Development. Twenty are `resolved` — operational calls to a provider the
   model deploys in the environment, each `(environment, app, api, kind, from, rule, reaches)` —
   the nearest-copy rule of the section below.
 
