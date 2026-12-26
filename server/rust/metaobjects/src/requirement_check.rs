@@ -79,7 +79,6 @@ pub struct RequirementScanOptions<'a> {
     pub requirements_missing: VerifyRequirementsMissing,
     pub test_results: Option<&'a BTreeMap<String, TestOutcome>>,
     pub require_verified: bool,
-    pub coverable: Option<&'a dyn Fn(&str) -> bool>,
     pub in_ledger: Option<&'a dyn Fn(&str) -> bool>,
     pub imported: Option<&'a dyn Fn(&str) -> bool>,
 }
@@ -92,7 +91,6 @@ impl Default for RequirementScanOptions<'_> {
             requirements_missing: VerifyRequirementsMissing::Warn,
             test_results: None,
             require_verified: false,
-            coverable: None,
             in_ledger: None,
             imported: None,
         }

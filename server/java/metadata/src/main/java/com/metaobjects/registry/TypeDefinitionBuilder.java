@@ -427,8 +427,8 @@ public class TypeDefinitionBuilder {
     
     /**
      * Give the named attr requirement already added to this builder its reference facet
-     * ({@code spec/metamodel-definitions.md}). Package-private: the registry uses it to lower a
-     * provider definition's {@code ref} onto an attr it registers.
+     * ({@code spec/metamodel-definitions.md}). Package-private: called by {@link MetaDataRegistry}
+     * when lowering a provider definition's {@code ref} and by package-local test helpers.
      */
     void attrRef(String attrName, com.metaobjects.validation.ReferenceFacet ref) {
         ChildRequirement req = childRequirements.get(attrName);

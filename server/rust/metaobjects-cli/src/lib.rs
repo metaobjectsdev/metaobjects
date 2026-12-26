@@ -18,7 +18,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use metaobjects::collection::discover_collection_root;
-use metaobjects::config::load_config;
+use metaobjects::config::{VerifyRequirementsVerified, load_config};
 use metaobjects::dependencies::read_lock;
 use metaobjects::dependency_check::{
     CheckStatus, check_dependencies, format_check_line, summary_line,
@@ -124,8 +124,9 @@ OPTIONS (verify):
     --require-verified   Raise WARN_REQUIREMENT_LIVE_NOT_VERIFIED to an error
                          (META_REQUIRE_VERIFIED=1 or verify.requirements.verified:
                          required does the same).
-                         Any of the three requirement flags runs the requirement gate,
-                         whichever gates are named.
+                         Any requirement flag, META_REQUIRE_IMPLEMENTERS=1,
+                         META_REQUIRE_VERIFIED=1, or verify.requirements.verified:
+                         required runs the requirement gate, whichever gates are named.
     --full               Render and compare even when a local run could answer from the
                          stored key. Always on when CI is set.
 
@@ -662,9 +663,25 @@ fn model_rules_lines(r: &VerifyReport) -> Vec<String> {
     lines
 }
 
-/// A requirement flag runs the requirement gate whichever other gates are named.
-fn asks_for_requirements(s: &Split) -> bool {
-    s.has("--requirement-results") || s.has("--require-verified") || s.has("--require-implementers")
+/// Whether `.metaobjects/config.json` sets `verify.requirements.verified: "required"`.
+/// Unreadable configs return `false` here so the selected gate reports the config error once.
+fn config_requires_verified(root: &Path) -> bool {
+    let meta_root = root.join(DEFAULT_METAOBJECTS_DIR);
+    if !meta_root.join(CONFIG_FILE).is_file() {
+        return false;
+    }
+    load_config(&meta_root, &NamingRegistry::builtin()).is_ok_and(|loaded| {
+        loaded.config.rules.requirements_verified == VerifyRequirementsVerified::Required
+    })
+}
+
+/// Requirement flags, strictness env vars, or `verify.requirements.verified: required` in
+/// config run the requirement gate whichever other gates are named.
+fn asks_for_requirements(options: &RunOptions, root: &Path) -> bool {
+    !options.requirement_results.is_empty()
+        || options.require_verified
+        || options.require_implementers
+        || config_requires_verified(root)
 }
 
 fn requirement_lines(req: &RequirementCheckResult) -> Vec<String> {
@@ -733,13 +750,22 @@ fn cmd_verify(
     // Naming a gate runs only the named ones; a bare `verify` runs them all but the
     // dependency check, which is opt-in (it reads the publishers' directories).
     let named = s.has("--codegen") || s.has("--templates") || s.has("--deps");
+    let root = project_root(&s, cwd);
+    let wants_requirements = asks_for_requirements(&options, &root);
     let mut code = 0;
     if s.has("--deps") {
-        code = verify_deps(&project_root(&s, cwd), out, err);
+        code = verify_deps(&root, out, err);
     }
     if s.has("--codegen") || !named {
-        code = code.max(verify_codegen(&s, &options, generators, out, err));
-    } else if asks_for_requirements(&s) {
+        code = code.max(verify_codegen(
+            &s,
+            &options,
+            wants_requirements,
+            generators,
+            out,
+            err,
+        ));
+    } else if wants_requirements {
         code = code.max(verify_requirement_gate(&options, err));
     }
     if s.has("--templates") || !named {
@@ -872,6 +898,7 @@ fn verify_requirement_gate(options: &RunOptions, err: &mut dyn Write) -> i32 {
 fn verify_codegen(
     s: &Split,
     options: &RunOptions,
+    wants_requirements: bool,
     generators: &[Box<dyn Generator>],
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -887,7 +914,7 @@ fn verify_codegen(
                 let _ = writeln!(err, "{line}");
             }
             let rules = !s.has("--codegen") && !s.has("--templates");
-            let requirements = rules || asks_for_requirements(s);
+            let requirements = rules || wants_requirements;
             if rules {
                 for line in rules_lines(&report) {
                     let _ = writeln!(err, "{line}");

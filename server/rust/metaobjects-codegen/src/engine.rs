@@ -1405,7 +1405,6 @@ fn requirements_of(loaded: &LoadedProject, opts: &RunOptions) -> RequirementChec
             requirements_missing: collection.config.rules.requirements_missing,
             test_results: test_results.as_ref(),
             require_verified,
-            coverable: Some(&in_scope),
             in_ledger: Some(&in_ledger),
             imported: Some(&imported),
         },

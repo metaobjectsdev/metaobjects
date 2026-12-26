@@ -159,7 +159,7 @@ public class SpringServiceGeneratorTest extends SharedRegistryTestBase {
             "\"@outputRef\": \"NoteCount\"");
         RulesSettings d = RulesSettings.DEFAULT;
         RulesSettings require = new RulesSettings(RulesSettings.PermissionNames.REQUIRE, d.lifecycleCreate(),
-            d.lifecycleCommands(), d.lifecycleUnreachable(), d.requirementsMissing());
+            d.lifecycleCommands(), d.lifecycleUnreachable(), d.requirementsMissing(), d.requirementsVerified());
         GeneratorException e = refusalOf(json, require);
         assertTrue(e.getMessage(), e.getMessage().contains("noteCount"));
         assertTrue(e.getMessage(), e.getMessage().contains("rules.permissions.names is \"require\""));

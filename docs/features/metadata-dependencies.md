@@ -428,8 +428,8 @@ with its model: an overlay of one resolves, and `meta verify` can see it. By def
 stay the **publisher's** ledger, not yours. The requirement gate does not check, count,
 summarise or lint them, the `requirement-tests` generator writes no test for them, and the
 requirements pages (`requirementsFile()`'s `requirements.toon`, the agent docs' `agent/requirements.md`, an entity page's
-"Required by") do not list them. (Rust has no requirement gate or `requirement-tests`
-generator yet, and its pages do not apply the ledger: [Rust port](../ports/rust.md).)
+"Required by") do not list them. (Rust's requirement gate and `requirement-tests` generator
+apply the ledger; its requirement pages do not filter by it yet: [Rust port](../ports/rust.md).)
 That is the same default as an imported entity's code generation, for the same reason:
 you did not declare them.
 

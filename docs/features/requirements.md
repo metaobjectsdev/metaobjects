@@ -557,7 +557,7 @@ JUnit XML flag, or add the documented package yourself where the runner lacks on
 |---|---|---|
 | TypeScript (Bun) | `bun test --reporter=junit --reporter-outfile=junit.xml` | None (built in) |
 | TypeScript (Vitest) | `vitest run --reporter=junit --outputFile=junit.xml` | None (built in) |
-| TypeScript (Jest) | `JEST_JUNIT_TITLE_TEMPLATE="{title}" jest --reporters=default --reporters=jest-junit` | `jest-junit` (adopter adds if using Jest) |
+| TypeScript (Jest) | `JEST_JUNIT_TITLE="{title}" jest --reporters=default --reporters=jest-junit` | `jest-junit` (adopter adds if using Jest) |
 | Python (pytest) | `pytest --junitxml=junit.xml` | None (built in; generated `requirements/conftest.py` lets pytest collect `req_*` tests automatically) |
 | Java (Maven Surefire) | `mvn test` (reads `target/surefire-reports/TEST-*.xml`) | None (built in) |
 | Kotlin (Maven Surefire) | `mvn test` (reads `target/surefire-reports/TEST-*.xml`) | None (built in) |
@@ -566,7 +566,7 @@ JUnit XML flag, or add the documented package yourself where the runner lacks on
 
 **Jest needs the title template.** `jest-junit` writes `{classname} {title}` as each
 `<testcase name>` by default, which is not the test's own name, so no requirement matches.
-Set `JEST_JUNIT_TITLE_TEMPLATE="{title}"`, or `"titleTemplate": "{title}"` in the reporter's
+Set `JEST_JUNIT_TITLE="{title}"`, or `"titleTemplate": "{title}"` in the reporter's
 options.
 
 ## Recording gaps: `partial` is a feature, not a failure

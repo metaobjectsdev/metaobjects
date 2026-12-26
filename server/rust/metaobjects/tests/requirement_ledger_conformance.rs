@@ -348,7 +348,6 @@ fn all_requirement_check_conformance_cases_match() {
                 requirements_missing: settings.requirements_missing,
                 test_results: test_results.as_ref(),
                 require_verified,
-                coverable: None,
                 in_ledger: None,
                 imported: None,
             },

@@ -1207,6 +1207,66 @@ fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_tes
         err_cfg.contains("no test results file was supplied"),
         "{err_cfg}"
     );
+
+    // Narrowing `verify` to --codegen, --templates or --deps still honours strictness from
+    // config (`verify.requirements.verified: required`), `META_REQUIRE_VERIFIED=1`, and
+    // `META_REQUIRE_IMPLEMENTERS=1`.
+    for gate in ["--codegen", "--templates", "--deps"] {
+        let r = p.run(&["meta", "verify", gate]);
+        let err = text(&r.stderr);
+        assert_eq!(r.status.code(), Some(1), "config on {gate}: {err}");
+        assert!(
+            err.contains("no test results file was supplied"),
+            "config on {gate}: {err}"
+        );
+    }
+
+    p.write(".metaobjects/config.json", r#"{ "schema_version": 1 }"#);
+    for gate in ["--codegen", "--templates", "--deps"] {
+        let r = p.run_env(&["meta", "verify", gate], &[("META_REQUIRE_VERIFIED", "1")]);
+        let err = text(&r.stderr);
+        assert_eq!(
+            r.status.code(),
+            Some(1),
+            "META_REQUIRE_VERIFIED on {gate}: {err}"
+        );
+        assert!(
+            err.contains("no test results file was supplied"),
+            "META_REQUIRE_VERIFIED on {gate}: {err}"
+        );
+    }
+
+    // Add a live functional requirement with no implementer and test META_REQUIRE_IMPLEMENTERS=1.
+    p.write(
+        "metaobjects/meta.unimpl.yaml",
+        r#"metadata:
+  package: acme::shop
+  children:
+    - requirement.functional:
+        name: Unimplemented
+        level: 4
+        status: live
+        statement: Not yet implemented.
+        counterexample: Nothing implements it.
+"#,
+    );
+    ok(&p.run(&["meta", "gen"]));
+    for gate in ["--codegen", "--templates", "--deps"] {
+        let r = p.run_env(
+            &["meta", "verify", gate],
+            &[("META_REQUIRE_IMPLEMENTERS", "1")],
+        );
+        let err = text(&r.stderr);
+        assert_eq!(
+            r.status.code(),
+            Some(1),
+            "META_REQUIRE_IMPLEMENTERS on {gate}: {err}"
+        );
+        assert!(
+            err.contains("WARN_REQUIREMENT_NOTHING_IMPLEMENTS [Unimplemented]:"),
+            "META_REQUIRE_IMPLEMENTERS on {gate}: {err}"
+        );
+    }
 }
 
 #[test]

@@ -542,6 +542,7 @@ export {
   stripPackage, packageOfResolutionKey,
 } from "./naming.js";
 export { sharedTableBase, sharedTableDifferences } from "./persistence/source/shared-table.js";
+export { tableLookupIndexesOf, type TableLookupIndex } from "./persistence/db/table-lookup-indexes.js";
 export type {
   EntityNameMap, ColumnNamingStrategy, PhysicalNaming, TableNamingRule, NamingFunction,
   BuiltinColumnNamingStrategy, BuiltinTableNamingRule, NamingKind,
