@@ -222,3 +222,99 @@ fn a_yaml_load_times_its_own_parse_phase() {
     assert!(names.contains(&PHASE_YAML), "{names:?}");
     assert!(!names.contains(&PHASE_JSON), "{names:?}");
 }
+
+#[test]
+fn declared_properties_attr_refuses_list_values_and_undeclared_bag_allows_them() {
+    // 1. Inline JSON @enumDoc with a list
+    let inline = load(&[(
+        "meta.ai.json",
+        r#"{"metadata.root": {"package": "acme::ai", "children": [
+              {"object.value": {"name": "AnswerPayload", "children": [
+                {"field.enum": {"name": "confidence", "@values": ["HIGH", "LOW"],
+                  "@enumDoc": {"HIGH": ["Directly supported.", "Verified."], "LOW": "A guess."}}}
+              ]}}
+            ]}}"#,
+    )]);
+    assert_eq!(codes(&inline), ["ERR_BAD_ATTR_VALUE"]);
+    assert!(inline.errors[0].message.contains("field.enum 'confidence'"));
+    assert!(inline.errors[0].message.contains("@enumDoc"));
+    assert!(inline.errors[0].message.contains("'HIGH'"));
+    assert!(inline.errors[0]
+        .message
+        .contains("single text, number or true/false"));
+
+    // 2. Explicit attr.properties child for declared @enumAlias with a list
+    let child = load(&[(
+        "meta.ai.json",
+        r#"{"metadata.root": {"package": "acme::ai", "children": [
+              {"object.value": {"name": "AnswerPayload", "children": [
+                {"field.enum": {"name": "confidence", "@values": ["HIGH", "LOW"], "children": [
+                  {"attr.properties": {"name": "enumAlias", "value": {"hi": ["HIGH", "VERY_HIGH"]}}}
+                ]}}
+              ]}}
+            ]}}"#,
+    )]);
+    assert_eq!(codes(&child), ["ERR_BAD_ATTR_VALUE"]);
+    assert!(child.errors[0].message.contains("@enumAlias"));
+    assert!(child.errors[0].message.contains("'hi'"));
+    assert!(child.errors[0]
+        .message
+        .contains("single text, number or true/false"));
+
+    // 3. @stringValueMap with a list emits one ERR_BAD_ATTR_VALUE
+    let svm = load(&[(
+        "meta.ai.json",
+        r#"{"metadata.root": {"package": "acme::ai", "children": [
+              {"object.value": {"name": "AnswerPayload", "children": [
+                {"field.enum": {"name": "confidence", "@values": ["HIGH", "LOW"],
+                  "@stringValueMap": {"HIGH": ["hi"], "LOW": "lo"}}}
+              ]}}
+            ]}}"#,
+    )]);
+    assert_eq!(codes(&svm), ["ERR_BAD_ATTR_VALUE"]);
+    assert!(svm.errors[0].message.contains("@stringValueMap"));
+    assert!(svm.errors[0].message.contains("'HIGH'"));
+
+    // 4. Overlay file adding @enumDoc with a list
+    let overlay = load(&[
+        (
+            "meta.base.json",
+            r#"{"metadata.root": {"package": "acme::ai", "children": [
+                  {"object.value": {"name": "AnswerPayload", "children": [
+                    {"field.enum": {"name": "confidence", "@values": ["HIGH", "LOW"]}}
+                  ]}}
+                ]}}"#,
+        ),
+        (
+            "meta.overlay.json",
+            r#"{"metadata.root": {"package": "acme::ai", "children": [
+                  {"object.value": {"name": "AnswerPayload", "overlay": true, "children": [
+                    {"field.enum": {"name": "confidence", "overlay": true, "@enumDoc": {"HIGH": ["a", "b"]}}}
+                  ]}}
+                ]}}"#,
+        ),
+    ]);
+    assert_eq!(codes(&overlay), ["ERR_BAD_ATTR_VALUE"]);
+    assert!(overlay.errors[0].message.contains("'HIGH'"));
+
+    // 5. YAML inline enumDoc with a list
+    let yaml = load(&[(
+        "meta.ai.yaml",
+        "metadata:\n  package: acme::ai\n  children:\n    - object.value:\n        name: AnswerPayload\n        children:\n          - field.enum:\n              name: confidence\n              values: [HIGH, LOW]\n              enumDoc:\n                HIGH: [a, b]\n                LOW: A guess.\n",
+    )]);
+    assert_eq!(codes(&yaml), ["ERR_BAD_ATTR_VALUE"]);
+    assert!(yaml.errors[0].message.contains("field.enum 'confidence'"));
+    assert!(yaml.errors[0].message.contains("@enumDoc"));
+    assert!(yaml.errors[0].message.contains("'HIGH'"));
+
+    // 6. Undeclared attr.properties bag stays free-form and allows lists
+    let bag = load(&[(
+        "meta.cli.json",
+        r#"{"metadata.root": {"package": "acme::ai", "children": [
+              {"object.value": {"name": "Cli", "children": [
+                {"attr.properties": {"name": "cli", "value": {"bin": "tool", "refused": ["add", "rm"]}}}
+              ]}}
+            ]}}"#,
+    )]);
+    assert!(bag.errors.is_empty(), "{:?}", bag.errors);
+}

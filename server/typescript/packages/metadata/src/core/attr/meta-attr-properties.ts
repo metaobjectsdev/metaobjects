@@ -17,9 +17,18 @@ export class PropertiesAttr extends MetaAttr {
   }
 
   override validateValue(value: AttrValue): ValueError[] {
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? []
-      : [{ message: `attribute '@${this.name}' must be of type 'properties' but got ${runtimeTypeName(value)}` }];
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return [{ message: `attribute '@${this.name}' must be of type 'properties' but got ${runtimeTypeName(value)}` }];
+    }
+    const errors: ValueError[] = [];
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (Array.isArray(entry)) {
+        errors.push({
+          message: `attribute '@${this.name}' key '${key}' cannot be a list; each value must be a single text, number or true/false`,
+        });
+      }
+    }
+    return errors;
   }
 }
 
