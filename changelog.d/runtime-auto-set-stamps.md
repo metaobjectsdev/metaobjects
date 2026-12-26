@@ -1,4 +1,4 @@
-- **java, typescript: runtime ObjectManager now honours `@autoSet` timestamps on single and bulk
+- **java, typescript, python: runtime ObjectManager now honours `@autoSet` timestamps on single and bulk
   writes.**
   - **java (`om`, `omdb`):** `ObjectManager` and `ObjectManagerDB` now recognise `@autoSet: onCreate`
     and `@autoSet: onUpdate` (including inherited fields and `field.date` / `field.time` /
@@ -10,3 +10,6 @@
   - **typescript (`runtime-ts`):** `ObjectManager` now stamps `@autoSet: onCreate` and `onUpdate`
     on `create` and `createMany` (overriding caller values), drops `onCreate` and stamps `onUpdate`
     on `update`, `updateMany`, and `guardedUpdate`.
+  - **python (`metaobjects.runtime`):** `ObjectManager` now exposes bulk `create_many`, stamping
+    `@autoSet: onCreate` and `onUpdate` with one shared UTC instant across the batch inside a
+    transaction (matching `create`, `update`, and `update_many`).
