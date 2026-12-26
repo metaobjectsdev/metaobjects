@@ -2926,7 +2926,7 @@ function buildVerifyPayload(input: {
   }
   if (input.fields.total > 0) {
     help.push(
-      `${input.fields.total} field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, or a field name declared twice in one children list`,
+      `${input.fields.total} field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, a field name declared twice in one children list, an unlinked copy of another field, or differing @maxLength for one field name`,
     );
   }
   if (rulesTotal > 0) {

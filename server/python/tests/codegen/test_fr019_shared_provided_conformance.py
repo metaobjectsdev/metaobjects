@@ -348,3 +348,20 @@ def test_an_inline_enum_has_an_importable_constant_beside_its_literal() -> None:
     assert [m.value for m in ns["OrderCaseEnum"]] == ["Open", "open", "None", "_x_"]
     ns["OrderCreate"].model_rebuild(_types_namespace=ns)
     assert ns["OrderCreate"](status=status.PAID.value).status == status.PAID
+
+
+def test_inline_enum_constants_of_same_named_base_fields_keep_their_own_members() -> None:
+    out = _emit_doc({"metadata.root": {"package": "a::b", "children": [
+        {"object.entity": {"name": "Order", "children": [
+            {"field.enum": {"name": "status", "@values": ["pending", "paid"]}}]}},
+        {"object.entity": {"name": "Payment", "children": [
+            {"field.enum": {"name": "status", "@values": ["held", "settled"]}}]}},
+        {"object.value": {"name": "Receipt", "children": [
+            {"field.enum": {"name": "orderStatus", "extends": "Order.status"}},
+            {"field.enum": {"name": "paymentStatus", "extends": "Payment.status"}},
+        ]}},
+    ]}})
+    ns: dict[str, object] = {}
+    exec(out["Receipt.py"], ns)  # noqa: S102 - the generated module
+    assert [m.value for m in ns["StatusEnum"]] == ["pending", "paid"]
+    assert [m.value for m in ns["ReceiptPaymentStatusEnum"]] == ["held", "settled"]

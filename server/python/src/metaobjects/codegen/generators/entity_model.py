@@ -1614,7 +1614,8 @@ class EntityModelGenerator:
         members (``{"PAID": "PAID"}``). The field's own annotation stays a ``Literal``; this is
         what hand-written code imports instead of typing the value. Named as the TypeScript
         entity file names its own (``enumUnionAliasName``): the owner plus the field, or the
-        field it extends. A shared or ``@provided`` enum has its class already. Override to
+        field it extends. When another field's different members hold that name, it is the
+        owner plus the field. A shared or ``@provided`` enum has its class already. Override to
         rename or drop them."""
         out: dict[str, dict[str, str]] = {}
         # RESOLVING (fields()): the constant is reached through this model's module, so an
@@ -1626,12 +1627,16 @@ class EntityModelGenerator:
             if not values:
                 continue
             base = f.super_data
-            alias = (
-                pascal_segment(base.name)
-                if base is not None
-                else f"{local_name(entity)}{pascal_segment(f.name)}"
-            )
-            out.setdefault(f"{alias}Enum", _inline_enum_members(values))
+            own_name = f"{local_name(entity)}{pascal_segment(f.name)}Enum"
+            name = f"{pascal_segment(base.name)}Enum" if base is not None else own_name
+            members = _inline_enum_members(values)
+            if out.get(name, members) != members:
+                name = own_name
+            if out.setdefault(name, members) != members:
+                raise ValueError(
+                    f"ERR_NAME_COLLISION: enum field '{entity.name}.{f.name}' needs the constant "
+                    f"{name}, which already holds other members; rename the field"
+                )
         return out
 
     def _render_shared_enums_module(self, entities: list[MetaObject]) -> EmittedFile | None:

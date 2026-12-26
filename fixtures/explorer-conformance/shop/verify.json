@@ -39,7 +39,7 @@
   "exitCode": 0,
   "summary": "3 gate(s) ran, all clean; 2 requirement diagnostic(s); 1 field authoring finding(s)",
   "help": [
-    "1 field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, or a field name declared twice in one children list"
+    "1 field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, a field name declared twice in one children list, an unlinked copy of another field, or differing @maxLength for one field name"
   ],
   "antiPatterns": {
     "status": "ran",
