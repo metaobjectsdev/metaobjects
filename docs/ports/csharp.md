@@ -621,6 +621,24 @@ value object an emitted entity points at is still emitted, so the output compile
 `ScopesValueObjectClosure = true` beside `Include` to drop those too, when you provide the type
 yourself.
 
+**`@provided` enums and value objects.** A package-level abstract `field.enum` or concrete
+`object.value` marked `@provided: true` is your own C# type: MetaObjects writes no class or file
+for it, and every generated reference (entities, arrays, dictionaries, nested value objects,
+`AppDbContext` jsonb and `OwnsOne` flattened mappings, routes, callables, prompt render helpers,
+output parsers, and API docs) resolves the outside type from its declaring metadata package via
+`GenConfig.PackageNamespaces` (or `csharp.packageNamespaces` in `.metaobjects/config.json`),
+falling back to `GenConfig.ProvidedEnumNamespace`. If neither maps the declaring package,
+generation stops and names both the type and its package.
+
+*What your C# value-object class must provide:* a public class in the configured namespace with
+the PascalCased model name, a public parameterless constructor, and public PascalCase
+`{ get; set; }` properties matching the model fields (no DataAnnotations, no
+`[JsonPropertyName]`, and no MetaObjects imports required; it may live in a separate assembly).
+Model validation still runs: generated routes and service routes emit and call
+`ValidateProvided<MemberKey>` helpers enforcing every declared field constraint on the external
+type. See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
+for the cross-language guide.
+
 **What the context configures beyond the column types.** A single-column
 `identity.primary @generation: assigned` key is `ValueGeneratedNever()`, so EF always sends the
 caller's value, `0` included. An `identity.reference` relationship carries

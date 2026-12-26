@@ -84,10 +84,17 @@ generators, `metamodel-docs`, `requirements`, `agent-docs` and `docs-site`, whic
 one, and no eject is needed:
 
 ```json
-{ "generators": ["entity", "client", "commands", "render-helper", "output-parser", "output-prompt"] }
+{
+  "generators": ["entity", "client", "commands", "render-helper", "output-parser", "output-prompt"],
+  "providedPackages": {
+    "acme::common": { "crate": "acme-money", "path": "../crates/acme-money" },
+    "acme::geo": { "crate": "acme_geo", "module": "addr", "workspace": true }
+  }
+}
 ```
 
-The file takes that one key: a layer is only a generator, so there are no layer settings. An entry is a
+The file takes `"generators"` and optional `"providedPackages"` (omitting `"providedPackages"`
+leaves generated crates and skip keys unchanged). A layer is only a generator, so there are no layer settings. An entry is a
 name, or `{"name": "<generator>", "options": {...}}` for a generator that takes options; the
 generator's `configure` reads them and refuses a key it does not know (`ERR_UNKNOWN_GENERATOR_OPTION`,
 naming the options it takes). Of the shipped generators only `shared-model`, `metamodel-docs`, `agent-docs` and `docs-site` take options
@@ -192,6 +199,36 @@ and the default writes `null`, which is what `serde` does on its own
 
 Navigation across relationships is not generated: a relationship is not a field, and the foreign-key
 fields it is built on are.
+
+#### `@provided` enums and value objects (`providedPackages`)
+
+A package-level abstract `field.enum` or concrete `object.value` marked `@provided: true` is your
+own Rust type: MetaObjects writes no `struct` or `enum` for it, adds your crate as a Cargo
+dependency on every generated crate that reaches it, and references it at its external Rust path
+across entities, arrays, maps, nested value objects, prompt helpers, parsers, contracts, clients,
+commands, and repositories.
+
+Bind each declaring metadata package in `metaobjects.config.json` under `"providedPackages"`. Each
+entry names `"crate"` (the Cargo package name; hyphens become underscores in Rust paths), optional
+`"module"` (`::`-separated module path inside the crate), and **exactly one** dependency source:
+`"path": "..."` (relative to the project root, rebased from each generated crate),
+`"workspace": true`, or `"version": "..."`. If a `@provided` enum or value object's declaring
+package is missing from `"providedPackages"`, generation stops and names both the type and its
+package.
+
+**What your Rust type must provide.** Export a `pub struct` (for `object.value`) or `pub enum`
+(for `field.enum`) at the configured crate/module path under the declared PascalCase name, with:
+
+- public fields matching the model's `snake_case` field names and mapped Rust types (for a value
+  object);
+- `#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]`;
+- no `validate()` method and no `meta_support` dependency — model validation still runs via
+  generated crate-private validator helpers invoked by every enclosing `validate()`.
+- For a `@provided` enum: also derive `Copy` if referenced in a cross-field validator rule, and
+  provide `pub fn as_str(&self) -> &'static str` if used on a filterable field.
+
+See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
+for the cross-language guide.
 
 ### `client`: a typed client for the REST API the model implies
 
