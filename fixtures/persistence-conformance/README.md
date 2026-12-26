@@ -259,7 +259,7 @@ TS: `om.findMany(entityName, filter, opts)`).
 
 | field      | type                                        | notes |
 |------------|---------------------------------------------|-------|
-| `op`       | `list \| get \| count \| relate \| create \| update \| delete \| roundtrip \| guardedUpdate \| updateMany`| required |
+| `op`       | `list \| get \| count \| relate \| create \| update \| delete \| roundtrip \| guardedUpdate \| updateMany \| deleteMany`| required |
 | `entity`   | string                                      | metadata name (Program, ProgramStat, …) |
 | `by`       | `{ id: scalar }`                            | required for `op: get`, `op: relate`, `op: update`, `op: delete`, `op: guardedUpdate` (the record key) |
 | `data`     | row object                                  | required for `op: create` / `op: update` / `op: updateMany` (the row payload to write) |
@@ -390,6 +390,18 @@ table, so it is refused (`expect-error: true`). `update-many.yaml` is the scenar
 to move one row out of the same state, the first is answered `1` and the second `0`. It carries
 `engines: [postgres, mysql]`. The Rust generated store has no filtered update, so its runner names
 the scenario in its ledger.
+
+On a TPH subtype the write is also scoped to that subtype: `tph-update-many-one-subtype.yaml` has a
+row of each of two subtypes matching the filter, and only the addressed subtype's row is written.
+
+### `op: deleteMany` — the filtered delete
+
+`deleteMany` deletes every row `filter` matches, in one statement, and `expect` is the **integer**
+number of rows deleted: `ObjectManager.deleteMany` (TypeScript), `deleteObjects` with an expression
+(Java), Exposed's `deleteWhere` (Kotlin), EF Core's `ExecuteDeleteAsync` (C#).
+`tph-delete-many-one-subtype.yaml` is the scenario, with the same two matching rows. The Python
+runtime and the Rust generated store have no filtered delete, so the Python runner skips the
+scenario by name with that reason and the Rust runner names it in its ledger.
 
 ### `op: guardedUpdate` — the lifecycle transition's write (ADR-0066 §6)
 

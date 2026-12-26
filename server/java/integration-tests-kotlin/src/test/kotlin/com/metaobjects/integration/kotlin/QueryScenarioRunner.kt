@@ -220,7 +220,12 @@ object QueryScenarioRunner {
         // op:delete — DELETE a row by PK through the Exposed write path; boolean outcome.
         if (spec.op == "delete") return dispatchDelete(spec, table, tph)
         // op:updateMany — Exposed's own filtered update; the number of rows written.
-        if (spec.op == "updateMany") return dispatchUpdateMany(spec, table)
+        if (spec.op == "updateMany") return dispatchUpdateMany(spec, table, tph)
+        // op:deleteMany — Exposed's own filtered delete; the number of rows deleted.
+        if (spec.op == "deleteMany") {
+            val where = manyWhere(spec, table, tph)
+            return table.deleteWhere { where }
+        }
 
         return when (spec.op) {
             "count" -> {
@@ -385,17 +390,27 @@ object QueryScenarioRunner {
     }
 
     /**
-     * op:updateMany — one filtered UPDATE through Exposed, returning the row count. Exposed takes
-     * its predicate as a required argument, so "no filter" is refused here, where the predicate
-     * is built.
+     * The predicate of a filtered write: the scenario's own filter, required, and then the
+     * subtype's discriminator, so the write reaches only that subtype's rows.
      */
-    @Suppress("UNCHECKED_CAST")
-    private fun dispatchUpdateMany(spec: QuerySpec, table: Table): Int {
-        val data = spec.data
-            ?: error("op:updateMany / ${spec.name}: a `data` block (the values to write) is required")
+    private fun manyWhere(spec: QuerySpec, table: Table, tph: TphSubtype?): Op<Boolean> {
         val q = table.selectAll()
         applyFilter(q, table, spec.filter)
-        val where = q.where ?: error("op:updateMany / ${spec.name}: a non-empty `filter` is required")
+        if (q.where == null) error("op:${spec.op} / ${spec.name}: a non-empty `filter` is required")
+        scope(q, table, tph)
+        return q.where!!
+    }
+
+    /**
+     * op:updateMany — one filtered UPDATE through Exposed, returning the row count. Exposed takes
+     * its predicate as a required argument, so "no filter" is refused in [manyWhere], where the
+     * predicate is built.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun dispatchUpdateMany(spec: QuerySpec, table: Table, tph: TphSubtype?): Int {
+        val data = spec.data
+            ?: error("op:updateMany / ${spec.name}: a `data` block (the values to write) is required")
+        val where = manyWhere(spec, table, tph)
         return table.update({ where }) { stmt ->
             for ((field, raw) in data) {
                 val col = columnFor(table, field) as Column<Any?>
@@ -863,7 +878,7 @@ object QueryScenarioRunner {
 
     @Suppress("UNCHECKED_CAST")
     private fun canonicalizeExpected(expect: Any?, op: String): String {
-        if (op == "count" || op == "updateMany") {
+        if (op == "count" || op == "updateMany" || op == "deleteMany") {
             val n = (expect as? Number)?.toLong() ?: expect.toString().toLong()
             return n.toString()
         }
@@ -888,7 +903,7 @@ object QueryScenarioRunner {
 
     @Suppress("UNCHECKED_CAST")
     private fun canonicalizeActual(actual: Any?, op: String): String {
-        if (op == "count" || op == "updateMany") {
+        if (op == "count" || op == "updateMany" || op == "deleteMany") {
             val n = (actual as? Number)?.toLong() ?: 0L
             return n.toString()
         }

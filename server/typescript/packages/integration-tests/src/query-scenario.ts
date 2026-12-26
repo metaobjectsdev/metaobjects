@@ -121,7 +121,7 @@ const DECIMAL_CANONICAL_RE = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$/;
  * the canonical spelling the runtime owes the wire.
  */
 function assertDecimalsTyped(scenarioPath: string, spec: QuerySpec, actual: unknown, root: MetaRoot, engine: string): void {
-  if (spec.op === "count" || spec.op === "updateMany" || spec.op === "delete" || spec.op === "guardedUpdate" || actual === null || actual === undefined) return;
+  if (spec.op === "count" || spec.op === "updateMany" || spec.op === "deleteMany" || spec.op === "delete" || spec.op === "guardedUpdate" || actual === null || actual === undefined) return;
   const rows = (Array.isArray(actual) ? actual : [actual]) as Record<string, unknown>[];
   const names = decimalFieldNames(root, spec.entity);
   if (names.length === 0) return;
@@ -204,6 +204,9 @@ async function execute(om: ObjectManager, root: MetaRoot, spec: QuerySpec): Prom
     // Returns the row count. An absent filter reaches the manager as empty, which it must refuse.
     if (!spec.data) throw new Error(`${spec.name}: op:updateMany requires 'data'`);
     return await om.updateMany(spec.entity, filter ?? {}, spec.data);
+  }
+  if (spec.op === "deleteMany") {
+    return await om.deleteMany(spec.entity, filter ?? {});
   }
   if (spec.op === "count") {
     return await om.count(spec.entity, filter);
@@ -306,7 +309,7 @@ function assertResult(scenarioPath: string, spec: QuerySpec, actual: unknown, en
 }
 
 function canonicalizeExpected(expect: unknown, op: QuerySpec["op"]): string {
-  if (op === "count" || op === "updateMany") {
+  if (op === "count" || op === "updateMany" || op === "deleteMany") {
     const n = typeof expect === "number" ? expect : Number.parseInt(String(expect), 10);
     if (Number.isNaN(n)) throw new Error(`op:${op} expects an integer, got: ${expect}`);
     return String(n);
@@ -321,7 +324,7 @@ function canonicalizeExpected(expect: unknown, op: QuerySpec["op"]): string {
 }
 
 function canonicalizeActual(actual: unknown, op: QuerySpec["op"]): string {
-  if (op === "count" || op === "updateMany") return String(actual);
+  if (op === "count" || op === "updateMany" || op === "deleteMany") return String(actual);
   if (op === "delete" || op === "guardedUpdate") return String(actual === true);
   if (op === "relate") {
     const rows = (Array.isArray(actual) ? actual : actual == null ? [] : [actual]) as Record<string, unknown>[];

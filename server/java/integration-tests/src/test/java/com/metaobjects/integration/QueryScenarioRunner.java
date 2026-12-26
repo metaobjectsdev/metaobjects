@@ -210,9 +210,9 @@ public final class QueryScenarioRunner {
         }
     }
 
-    /** Ops that assert an integer: rows counted, or rows written by a filtered update. */
+    /** Ops that assert an integer: rows counted, or rows a filtered update or delete reached. */
     private static boolean isRowCountOp(String op) {
-        return "count".equals(op) || "updateMany".equals(op);
+        return "count".equals(op) || "updateMany".equals(op) || "deleteMany".equals(op);
     }
 
     @SuppressWarnings("unchecked")
