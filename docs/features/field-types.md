@@ -535,10 +535,14 @@ annotations or schemas**:
 - **Java:** Export a `public` `record` or POJO in the configured package with the declared short
   name, Jackson-serializable/deserializable for the declared field names, exposing each field via
   a public `name()` accessor, JavaBean `getName()`/`isName()` getter, or public field `name` (no
-  Jakarta Validation annotations needed).
+  Jakarta Validation annotations needed). An inline `field.enum` member may be a `String` or your
+  own enum matching the declared member names (or a `List` of either for an array), since
+  generated parsers bind through Jackson.
 - **Kotlin:** Export a `public` `data class` or `class` in the configured package with the
   declared short name, Jackson-serializable/deserializable for the declared field names, exposing
-  each field via a public property/getter (no Jakarta Validation annotations needed).
+  each field via a public property/getter (no Jakarta Validation annotations needed). An inline
+  `field.enum` member must be a `String` (or `List<String>` for an array) so generated
+  `@responseRef` parsers (`toStrict()`) can pass the member string directly to the constructor.
 - **Python:** Export a standard-library `@dataclass` or plain Pydantic `BaseModel` under the
   declared short name with typed attributes matching the model field names (keyword construction
   and attribute access; no `Field(...)` constraints needed).

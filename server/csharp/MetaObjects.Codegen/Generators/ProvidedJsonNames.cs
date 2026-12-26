@@ -1,4 +1,6 @@
 using MetaObjects.Codegen.Writer;
+using MetaObjects.Core.Api;
+using MetaObjects.Core.Transition;
 using MetaObjects.Meta;
 
 namespace MetaObjects.Codegen.Generators;
@@ -12,13 +14,40 @@ public static class ProvidedJsonNames
 {
     private const string ClassName = "ProvidedJsonNames";
 
-    private static List<MetaObject> Provided(MetaRoot root) =>
-        root.Objects()
-            .Where(o => !o.IsAbstract && ValueObjectNames.IsProvided(o))
-            .OrderBy(o => o.ResolutionKey(), StringComparer.Ordinal)
-            .ToList();
+    private static List<MetaObject> Provided(MetaRoot root)
+    {
+        var visited = new HashSet<MetaObject>(ReferenceEqualityComparer.Instance);
+        var found = new List<MetaObject>();
 
-    /// <summary>True when the model has a <c>@provided</c> value object, so the class is generated.</summary>
+        void Visit(MetaObject? obj)
+        {
+            if (obj is null || !visited.Add(obj)) return;
+            if (!obj.IsAbstract && ValueObjectNames.IsProvided(obj))
+                found.Add(obj);
+            foreach (var field in obj.Fields())
+            {
+                if (field.ObjectRef is null) continue;
+                if (ValueObjectNames.ResolveFieldRef(field, root) is MetaObject target)
+                    Visit(target);
+            }
+        }
+
+        foreach (var obj in root.Objects().Where(o => !o.IsAbstract && root.InScope(o) && !ValueObjectNames.IsProvided(o)))
+            Visit(obj);
+        foreach (var tmpl in FindInbound.InboundTemplates(root))
+            Visit(FindInbound.ResponseShape(root, tmpl)?.Vo as MetaObject);
+        foreach (var op in OperationWalk.ModelOperations(root))
+        {
+            if (op.Attr(ApiConstants.OPERATION_ATTR_INPUT_REF) is string inRef)
+                Visit(Lifecycles.ResolveObjectOn(op, inRef) as MetaObject);
+            if (op.Attr(ApiConstants.OPERATION_ATTR_OUTPUT_REF) is string outRef)
+                Visit(Lifecycles.ResolveObjectOn(op, outRef) as MetaObject);
+        }
+
+        return found.OrderBy(o => o.ResolutionKey(), StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>True when emitted code of the run reaches a <c>@provided</c> value object, so the class is generated.</summary>
     public static bool Needed(MetaRoot root) => Provided(root).Count > 0;
 
     /// <summary>How generated code names the class.</summary>

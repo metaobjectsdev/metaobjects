@@ -931,4 +931,86 @@ public class ProvidedValueObjectConformanceTests
         Assert.Contains("value.Amount < 0L", svcRoutesFile);
         Assert.Contains("value.Currency.Length < 3", svcRoutesFile);
     }
+
+    [Fact]
+    public void ProvidedJsonNames_lists_only_provided_value_objects_reached_by_emitted_code()
+    {
+        const string unusedOnlyModel = """
+            { "metadata.root": { "package": "acme::shop", "children": [
+              { "object.value": { "name": "UnusedTag", "@provided": true, "children": [
+                { "field.string": { "name": "tag_code", "@required": true } }
+              ]}},
+              { "object.entity": { "name": "PlainOrder", "children": [
+                { "source.rdb": { "@table": "plain_orders" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+              ]}}
+            ]}}
+            """;
+
+        var unusedLoad = new MetaDataLoader().Load([new InMemoryStringSource(unusedOnlyModel, id: "unused.json")]);
+        Assert.Empty(unusedLoad.Errors);
+        Assert.False(ProvidedJsonNames.Needed(unusedLoad.Root));
+        var unusedCtx = Ctx(unusedLoad.Root, new GenConfig { OutDir = "/tmp", Namespace = GeneratedNamespace });
+        var unusedEntityFiles = new EntityGenerator().Generate(unusedCtx).ToList();
+        Assert.DoesNotContain(unusedEntityFiles, f => Leaf(f.Path) == "ProvidedJsonNames.g.cs");
+        var unusedDb = Assert.Single(new DbContextGenerator().Generate(unusedCtx)).Content;
+        Assert.DoesNotContain("ProvidedJsonNames", unusedDb);
+
+        const string mixedModel = """
+            { "metadata.root": { "package": "acme::shop", "children": [
+              { "object.value": { "name": "NestedNote", "@provided": true, "children": [
+                { "field.string": { "name": "note_text", "@required": true } }
+              ]}},
+              { "object.value": { "name": "UsedMoney", "@provided": true, "children": [
+                { "field.long": { "name": "minor_units", "@required": true } },
+                { "field.object": { "name": "note", "@objectRef": "NestedNote" } }
+              ]}},
+              { "object.value": { "name": "PromptReply", "@provided": true, "children": [
+                { "field.string": { "name": "reply_code", "@required": true } }
+              ]}},
+              { "object.value": { "name": "OpArg", "@provided": true, "children": [
+                { "field.string": { "name": "arg_key", "@required": true } }
+              ]}},
+              { "object.entity": { "name": "Order", "children": [
+                { "source.rdb": { "@table": "orders" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.object": { "name": "total", "@objectRef": "UsedMoney", "@storage": "jsonb", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+              ]}},
+              { "template.prompt": { "name": "Classify", "@payloadRef": "PromptReply", "@responseRef": "PromptReply",
+                "@textRef": "classify", "@format": "text" } },
+              { "api.operational": { "name": "Shop", "children": [
+                { "operation.command": { "name": "run", "@objectRef": "Order", "@inputRef": "OpArg", "@public": true } }
+              ]}}
+            ]}}
+            """;
+        const string unmappedUnusedPkg = """
+            { "metadata.root": { "package": "acme::unused", "children": [
+              { "object.value": { "name": "UnreferencedVo", "@provided": true, "children": [
+                { "field.string": { "name": "label", "@required": true } }
+              ]}}
+            ]}}
+            """;
+
+        var mixedLoad = new MetaDataLoader().Load([
+            new InMemoryStringSource(mixedModel, id: "mixed.json"),
+            new InMemoryStringSource(unmappedUnusedPkg, id: "unmapped.json"),
+        ]);
+        Assert.Empty(mixedLoad.Errors);
+        Assert.True(ProvidedJsonNames.Needed(mixedLoad.Root));
+
+        var mixedCtx = Ctx(mixedLoad.Root, new GenConfig
+        {
+            OutDir = "/tmp",
+            Namespace = GeneratedNamespace,
+            PackageNamespaces = new Dictionary<string, string> { ["acme::shop"] = ExternalCommonNamespace },
+        });
+        var namesFile = ProvidedJsonNames.File(mixedCtx).Content;
+        Assert.Contains($"typeof(global::{ExternalCommonNamespace}.UsedMoney)", namesFile);
+        Assert.Contains($"typeof(global::{ExternalCommonNamespace}.NestedNote)", namesFile);
+        Assert.Contains($"typeof(global::{ExternalCommonNamespace}.PromptReply)", namesFile);
+        Assert.Contains($"typeof(global::{ExternalCommonNamespace}.OpArg)", namesFile);
+        Assert.DoesNotContain("UnreferencedVo", namesFile);
+    }
 }
