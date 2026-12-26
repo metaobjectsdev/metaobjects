@@ -155,6 +155,10 @@ pub fn render<P: OutputParserParts + ?Sized>(
             .entry(format!("{}{PARSERS_SUFFIX}", crate_name(&package)))
             .or_default();
         c.package = package;
+        if let Some(ext) = plan.external_deps.get(&parser.response_crate) {
+            c.external_deps
+                .insert(parser.response_crate.clone(), ext.clone());
+        }
         c.deps.insert(parser.response_crate.clone());
         c.parsers.push(parser);
     }
@@ -173,6 +177,7 @@ pub struct ParserPlan {
     pub module: String,
     pub response_name: String,
     pub response_crate: String,
+    pub response_use_path: String,
     pub response_type: String,
     pub strict: bool,
     pub schema: ExtractSchema,
@@ -192,26 +197,33 @@ fn parser_of(
             n.name
         ))
     })?;
-    let s = plan
-        .structs
-        .iter()
-        .find(|s| s.node == response)
-        .ok_or_else(|| {
-            unsupported(format!(
-                "template.prompt \"{}\": the response \"{}\" is not a value object, and the \
-                 Rust port generates a type only for value objects and entities",
-                n.name,
-                tree.node(response).name
-            ))
-        })?;
+    let (response_crate, response_use_path, response_type) = if let Some(s) =
+        plan.structs.iter().find(|s| s.node == response)
+    {
+        (s.crate_name.clone(), s.crate_name.clone(), s.type_name.clone())
+    } else if let Some(p) = plan.provided_struct_by_node(response) {
+        (
+            p.type_ref.crate_name.clone(),
+            p.type_ref.use_module_path(),
+            p.type_name.clone(),
+        )
+    } else {
+        return Err(unsupported(format!(
+            "template.prompt \"{}\": the response \"{}\" is not a value object, and the \
+             Rust port generates a type only for value objects and entities",
+            n.name,
+            tree.node(response).name
+        )));
+    };
     let format = reply_format(tree, t);
     Ok(ParserPlan {
         template: n.name.clone(),
         key: tree.resolution_key(t),
         module: snake(&n.name),
         response_name: tree.node(response).name.clone(),
-        response_crate: s.crate_name.clone(),
-        response_type: s.type_name.clone(),
+        response_crate,
+        response_use_path,
+        response_type,
         strict: format == Format::Json,
         schema: extract_schema(tree, index, response, format),
     })
@@ -223,6 +235,7 @@ fn parser_of(
 pub struct ParsersCrate {
     pub package: String,
     pub deps: BTreeSet<String>,
+    pub external_deps: BTreeMap<String, String>,
     pub parsers: Vec<ParserPlan>,
 }
 
@@ -273,7 +286,12 @@ pub fn cargo_toml(name: &str, c: &ParsersCrate) -> String {
         m.entry("serde_json", &toml_string("1"));
     }
     for dep in &c.deps {
-        m.entry(dep, &sibling_dep(dep));
+        let spec = c
+            .external_deps
+            .get(dep)
+            .cloned()
+            .unwrap_or_else(|| sibling_dep(dep));
+        m.entry(dep, &spec);
     }
     m.finish()
 }
@@ -338,7 +356,7 @@ pub fn parser_file<P: OutputParserParts + ?Sized>(
     imports.sort_by_key(|s| (s.starts_with(char::is_lowercase), *s));
     let mut uses = CodeWriter::new();
     uses.use_list("metaobjects_render::extract", &imports);
-    uses.use_list(&p.response_crate, &[&p.response_type]);
+    uses.use_list(&p.response_use_path, &[&p.response_type]);
     let mut items = vec![uses.finish()?];
     if p.strict {
         items.push(item(|w| parts.strict_fn(w, p))?);

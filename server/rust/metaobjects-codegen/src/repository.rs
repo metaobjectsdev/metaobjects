@@ -208,7 +208,12 @@ pub fn cargo_toml(name: &str, c: &CratePlan, deps: &BTreeSet<String>) -> String 
     m.blank().table("dependencies");
     m.entry(STORE_CRATE, &sibling_dep(STORE_CRATE));
     for dep in deps {
-        m.entry(dep, &sibling_dep(dep));
+        let spec = c
+            .external_deps
+            .get(dep)
+            .cloned()
+            .unwrap_or_else(|| sibling_dep(dep));
+        m.entry(dep, &spec);
     }
     m.finish()
 }

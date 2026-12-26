@@ -245,7 +245,12 @@ pub fn cargo_toml(name: &str, c: &CratePlan, deps: &BTreeSet<String>) -> String 
     m.blank().table("dependencies");
     m.entry(CLIENT_CRATE, &sibling_dep(CLIENT_CRATE));
     for dep in deps {
-        m.entry(dep, &sibling_dep(dep));
+        let spec = c
+            .external_deps
+            .get(dep)
+            .cloned()
+            .unwrap_or_else(|| sibling_dep(dep));
+        m.entry(dep, &spec);
     }
     m.finish()
 }
@@ -326,7 +331,8 @@ fn param(f: &FieldPlan, deps: &mut BTreeSet<String>) -> Param {
         }
         // An enum is written as its member's wire spelling.
         Ty::Ref(r) => {
-            let ty = model_type(&r.crate_name, &r.type_name, deps);
+            deps.insert(r.crate_name.clone());
+            let ty = r.external_rust_path();
             Param {
                 element: ty.clone(),
                 ty,

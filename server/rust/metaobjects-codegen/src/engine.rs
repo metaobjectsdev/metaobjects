@@ -573,6 +573,7 @@ struct Prepared<'g> {
     stored: Option<StoredFingerprint>,
     warnings: Vec<String>,
     timings: LoadTimings,
+    provided_packages: generator_list::ProvidedPackages,
 }
 
 impl Prepared<'_> {
@@ -628,7 +629,11 @@ fn prepare<'g>(
     let start = Instant::now();
     // The project's own list narrows what the host offers; `--generators` narrows it again,
     // but only within the list, so a flag never runs what the project left out.
-    let entries = generator_list::read(&project_root).map_err(RunError::GeneratorList)?;
+    let project_cfg = generator_list::read_config(&project_root).map_err(RunError::GeneratorList)?;
+    let entries = project_cfg.as_ref().map(|c| c.generators.clone());
+    let provided_map = project_cfg
+        .map(|c| c.provided_packages)
+        .unwrap_or_default();
     let listed = entries.as_deref().map(generator_list::names);
     if let Some(names) = &listed {
         let available: Vec<&str> = generators.iter().map(|g| g.name()).collect();
@@ -782,6 +787,18 @@ fn prepare<'g>(
         ));
         entries.extend(path_dependency_entries(&project_root.join(OWNED_MANIFEST)));
     }
+    let dep_depth = out_rel.split('/').filter(|s| !s.is_empty()).count() + 1;
+    let provided_packages = generator_list::ProvidedPackages {
+        packages: provided_map,
+        dep_prefix: "../".repeat(dep_depth),
+    };
+    if !provided_packages.is_empty() {
+        entries.push(InputEntry::new(
+            KIND_CONFIG,
+            "provided-packages",
+            sha256_hex(provided_packages.fingerprint_text().as_bytes()),
+        ));
+    }
     let key = fold(&entries);
     let stored = fingerprint::read_stored(&gen_state);
     timings.add_phase(STAGE_PLAN, start.elapsed());
@@ -800,6 +817,7 @@ fn prepare<'g>(
         stored,
         warnings,
         timings,
+        provided_packages,
     })
 }
 
@@ -876,6 +894,7 @@ fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<Rendered>, RunE
         collection: &p.loaded.collection,
         reference_nodes: &p.loaded.reference_nodes,
         generated_files: None,
+        provided_packages: (!p.provided_packages.is_empty()).then_some(&p.provided_packages),
     };
     let mut emitted: Vec<Rendered> = Vec::new();
     let emit = |g: &Selected<'_>, ctx: &GenContext<'_>, out: &mut Vec<Rendered>| {

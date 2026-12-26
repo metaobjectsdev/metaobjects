@@ -223,7 +223,12 @@ pub fn cargo_toml(name: &str, c: &CratePlan, deps: &[&str]) -> String {
         .into_iter()
         .chain(deps.iter().copied())
     {
-        m.entry(dep, &sibling_dep(dep));
+        let spec = c
+            .external_deps
+            .get(dep)
+            .cloned()
+            .unwrap_or_else(|| sibling_dep(dep));
+        m.entry(dep, &spec);
     }
     m.finish()
 }

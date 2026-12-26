@@ -28,8 +28,10 @@ use crate::emitted::wire::Duration;
 use crate::generator::{
     ERR_CRATE_CYCLE, ERR_NAME_COLLISION, ERR_UNSUPPORTED, GenContext, GenError,
 };
+use crate::generator_list::{GENERATOR_LIST_FILE, PROVIDED_PACKAGES_KEY, ProvidedPackages};
 use crate::names::{crate_name, field_ident, module_name, pascal, type_ident};
 use crate::sent_secrets::is_credential;
+use crate::writer::sibling_dep;
 
 /// The crate every generated model crate takes its wire types and checks from.
 pub const SUPPORT_CRATE: &str = "meta_support";
@@ -120,11 +122,52 @@ const FORMAT_EMAIL: &str = "email";
 
 // ---- types -----------------------------------------------------------------------------
 
-/// A generated type and the crate that declares it.
+/// A generated or externally-provided type and the crate (and optional module) that declares it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TypeRef {
+    /// Cargo package/crate name (e.g. `"acme_shop"` or `"my-money"`).
     pub crate_name: String,
+    /// Optional Rust module path inside the crate (e.g. `"domain::money"`). `None` for generated crates.
+    pub module: Option<String>,
     pub type_name: String,
+}
+
+impl TypeRef {
+    pub fn generated(crate_name: String, type_name: String) -> Self {
+        Self {
+            crate_name,
+            module: None,
+            type_name,
+        }
+    }
+
+    /// The Rust crate identifier (`my-money` -> `my_money`).
+    pub fn rust_crate_ident(&self) -> String {
+        self.crate_name.replace('-', "_")
+    }
+
+    /// The module path to `use` this type from (`acme_shop` or `my_money::domain::money`).
+    pub fn use_module_path(&self) -> String {
+        let ident = self.rust_crate_ident();
+        match &self.module {
+            Some(m) if !m.is_empty() => format!("{ident}::{m}"),
+            _ => ident,
+        }
+    }
+
+    /// The full Rust type path from within `current` crate (`crate::T` when same generated crate).
+    pub fn rust_path(&self, current: &str) -> String {
+        if self.crate_name == current && self.module.is_none() {
+            format!("crate::{}", self.type_name)
+        } else {
+            format!("{}::{}", self.use_module_path(), self.type_name)
+        }
+    }
+
+    /// The full Rust type path from another crate.
+    pub fn external_rust_path(&self) -> String {
+        format!("{}::{}", self.use_module_path(), self.type_name)
+    }
 }
 
 /// The Rust type of one value of a field (before `Vec`, `Box` and `Option`).
@@ -577,8 +620,40 @@ pub struct CratePlan {
     pub package: String,
     pub structs: Vec<usize>,
     pub shared_enums: Vec<(NodeId, EnumPlan)>,
-    /// The model crates this one refers to.
+    /// The model and external crates this one refers to.
     pub deps: BTreeSet<String>,
+    /// Cargo dependency specifiers for external crates in `deps` (from `"providedPackages"`).
+    /// Sibling generated crates are absent here and use `sibling_dep(dep)`.
+    pub external_deps: BTreeMap<String, String>,
+}
+
+/// An externally-provided value object (`object.value @provided: true`) referenced by the model.
+/// No struct or crate is emitted for it; its fields and rules stay planned so consuming structs
+/// validate its members against the model.
+#[derive(Debug, Clone)]
+pub struct ProvidedStructPlan {
+    pub node: NodeId,
+    pub key: String,
+    pub package: String,
+    pub name: String,
+    pub type_name: String,
+    pub type_ref: TypeRef,
+    pub fields: Vec<FieldPlan>,
+    pub cross: Vec<CrossRule>,
+}
+
+/// True when `id` is an `object.value` explicitly marked `@provided: true` on its own declaration.
+///
+/// ADR-0039 sanctioned own: `@provided` is a declaration-layer provenance marker (like `abstract`)
+/// and does not flow down an `extends` chain.
+pub fn is_provided_value_object(tree: &Tree, id: NodeId) -> bool {
+    let n = tree.node(id);
+    n.type_name == TYPE_OBJECT
+        && n.sub_type == OBJECT_VALUE
+        && tree
+            .own_attr(id, ATTR_PROVIDED)
+            .and_then(|a| a.value.as_bool())
+            == Some(true)
 }
 
 /// Claim `crate_name` for `pkg`: a crate still `fresh` takes the package, and a crate that
@@ -615,8 +690,12 @@ pub enum NullMembers {
 #[derive(Debug, Clone)]
 pub struct Plan {
     pub structs: Vec<StructPlan>,
+    /// Externally-provided value objects referenced by the model.
+    pub provided_structs: Vec<ProvidedStructPlan>,
     /// Model crates by name.
     pub crates: BTreeMap<String, CratePlan>,
+    /// Cargo dependency specifiers for external crates (from `"providedPackages"`).
+    pub external_deps: BTreeMap<String, String>,
     pub null_members: NullMembers,
 }
 
@@ -874,7 +953,14 @@ fn field_rules(
 impl Plan {
     /// The plan of the model a generator was handed.
     pub fn of(ctx: &GenContext<'_>) -> Result<Plan, GenError> {
-        Plan::build(ctx.tree, ctx.root, ctx.collection, ctx.reference_nodes)
+        Plan::build_with(
+            ctx.tree,
+            ctx.root,
+            ctx.collection,
+            ctx.reference_nodes,
+            None,
+            ctx.provided_packages,
+        )
     }
 
     pub fn build(
@@ -883,7 +969,7 @@ impl Plan {
         collection: &Collection,
         reference: &BTreeSet<String>,
     ) -> Result<Plan, GenError> {
-        Plan::build_with(tree, root, collection, reference, None)
+        Plan::build_with(tree, root, collection, reference, None, None)
     }
 
     /// The plan with the concrete `object.projection`s in `projections` planned too, each as a
@@ -902,6 +988,7 @@ impl Plan {
             ctx.collection,
             ctx.reference_nodes,
             Some((suffix, projections)),
+            ctx.provided_packages,
         )
     }
 
@@ -911,13 +998,15 @@ impl Plan {
         collection: &Collection,
         reference: &BTreeSet<String>,
         projections: Option<(&str, &HashSet<NodeId>)>,
+        provided_packages: Option<&ProvidedPackages>,
     ) -> Result<Plan, GenError> {
         // Every concrete entity and value object (and, when asked, projection), in model order.
         let mut structs: Vec<StructPlan> = Vec::new();
         let mut by_node: HashMap<NodeId, usize> = HashMap::new();
         let index = ObjectIndex::build(tree, root);
         // A reference node loads and resolves but another run owns it (`reference` is the
-        // set the load computed and already vetted).
+        // set the load computed and already vetted). A `@provided` value object is supplied by
+        // external code and never emitted here.
         for &id in tree.own_children(root) {
             let n = tree.node(id);
             let projection = n.sub_type == OBJECT_PROJECTION;
@@ -927,6 +1016,7 @@ impl Plan {
                     || served_read
                     || (projection && projections.is_some_and(|(_, set)| set.contains(&id))))
                 || n.is_abstract
+                || is_provided_value_object(tree, id)
                 || reference.contains(&tree.resolution_key(id))
             {
                 continue;
@@ -974,6 +1064,7 @@ impl Plan {
                 if tn.type_name != TYPE_OBJECT
                     || tn.sub_type != OBJECT_VALUE
                     || tn.is_abstract
+                    || is_provided_value_object(tree, target)
                     || tree
                         .children(target)
                         .iter()
@@ -1067,6 +1158,10 @@ impl Plan {
 
         // Fields.
         let mut shared: BTreeMap<NodeId, TypeRef> = BTreeMap::new();
+        let mut external_deps: BTreeMap<String, String> = BTreeMap::new();
+        let mut provided_structs: Vec<ProvidedStructPlan> = Vec::new();
+        let mut provided_by_node: HashMap<NodeId, usize> = HashMap::new();
+
         for i in 0..structs.len() {
             let (node, owner_crate, owner_type, owner_key, is_entity) = {
                 let s = &structs[i];
@@ -1119,25 +1214,32 @@ impl Plan {
                                 .and_then(|a| a.value.as_bool())
                                 == Some(true)
                             {
-                                return Err(unsupported(format!(
-                                    "{what} uses the @provided enum {}: the Rust generator has no setting for where a hand-written enum lives yet",
-                                    tree.node(decl).name
-                                )));
+                                let pkg = tree.effective_package(decl);
+                                let type_name = type_ident(&tree.node(decl).name);
+                                let tr = resolve_provided_type(
+                                    provided_packages,
+                                    "enum",
+                                    &tree.node(decl).name,
+                                    &pkg,
+                                    &type_name,
+                                    &mut external_deps,
+                                )?;
+                                Ty::Ref(tr)
+                            } else {
+                                let target = shared.entry(decl).or_insert_with(|| {
+                                    TypeRef::generated(
+                                        crate_name(&tree.effective_package(decl)),
+                                        type_ident(&tree.node(decl).name),
+                                    )
+                                });
+                                Ty::Ref(target.clone())
                             }
-                            let target = shared.entry(decl).or_insert_with(|| TypeRef {
-                                crate_name: crate_name(&tree.effective_package(decl)),
-                                type_name: type_ident(&tree.node(decl).name),
-                            });
-                            Ty::Ref(target.clone())
                         } else {
                             let symbols = enum_members(tree, f, &what)?;
                             let name = format!("{owner_type}{}", pascal(&fnode.name));
                             let doc = str_attr(tree, f, ATTR_DESCRIPTION).map(str::to_string);
                             enums.push(plan_enum(&name, &symbols, doc)?);
-                            Ty::Ref(TypeRef {
-                                crate_name: owner_crate.clone(),
-                                type_name: name,
-                            })
+                            Ty::Ref(TypeRef::generated(owner_crate.clone(), name))
                         }
                     }
                     Kind::Object => match str_attr(tree, f, ATTR_OBJECT_REF) {
@@ -1149,31 +1251,73 @@ impl Plan {
                             )));
                         }
                         Some(r) => {
-                            let target =
-                                bound_struct(&index, &by_node, tree, f).ok_or_else(|| {
-                                    unsupported(format!(
-                                        "{what} refers to {r}, which is not a concrete entity or value object the entity generator emits"
-                                    ))
-                                })?;
-                            boxed = !array;
-                            Ty::Ref(TypeRef {
-                                crate_name: structs[target].crate_name.clone(),
-                                type_name: structs[target].type_name.clone(),
-                            })
+                            if let Some(pnode) = index
+                                .ref_target(tree, f, ATTR_OBJECT_REF)
+                                .filter(|&t| is_provided_value_object(tree, t))
+                            {
+                                let tr = plan_provided_vo(
+                                    tree,
+                                    root,
+                                    &index,
+                                    &structs,
+                                    &by_node,
+                                    pnode,
+                                    provided_packages,
+                                    &mut shared,
+                                    &mut external_deps,
+                                    &mut provided_structs,
+                                    &mut provided_by_node,
+                                    &mut HashSet::new(),
+                                )?;
+                                Ty::Ref(tr)
+                            } else {
+                                let target =
+                                    bound_struct(&index, &by_node, tree, f).ok_or_else(|| {
+                                        unsupported(format!(
+                                            "{what} refers to {r}, which is not a concrete entity or value object the entity generator emits"
+                                        ))
+                                    })?;
+                                boxed = !array;
+                                Ty::Ref(TypeRef::generated(
+                                    structs[target].crate_name.clone(),
+                                    structs[target].type_name.clone(),
+                                ))
+                            }
                         }
                     },
                     Kind::Map => {
                         let value = if let Some(r) = str_attr(tree, f, ATTR_OBJECT_REF) {
-                            let target =
-                                bound_struct(&index, &by_node, tree, f).ok_or_else(|| {
-                                    unsupported(format!(
-                                        "{what} is a map of {r}, which is not a concrete entity or value object the entity generator emits"
-                                    ))
-                                })?;
-                            Ty::Ref(TypeRef {
-                                crate_name: structs[target].crate_name.clone(),
-                                type_name: structs[target].type_name.clone(),
-                            })
+                            if let Some(pnode) = index
+                                .ref_target(tree, f, ATTR_OBJECT_REF)
+                                .filter(|&t| is_provided_value_object(tree, t))
+                            {
+                                let tr = plan_provided_vo(
+                                    tree,
+                                    root,
+                                    &index,
+                                    &structs,
+                                    &by_node,
+                                    pnode,
+                                    provided_packages,
+                                    &mut shared,
+                                    &mut external_deps,
+                                    &mut provided_structs,
+                                    &mut provided_by_node,
+                                    &mut HashSet::new(),
+                                )?;
+                                Ty::Ref(tr)
+                            } else {
+                                let target =
+                                    bound_struct(&index, &by_node, tree, f).ok_or_else(|| {
+                                        unsupported(format!(
+                                            "{what} is a map of {r}, which is not a concrete entity or value object the entity generator emits"
+                                        ))
+                                    })?;
+                                Ty::Ref(TypeRef::generated(
+                                    structs[target].crate_name.clone(),
+                                    structs[target].type_name.clone(),
+                                ))
+                            }
                         } else {
                             let vt = str_attr(tree, f, ATTR_VALUE_TYPE).unwrap_or("string");
                             Kind::of(vt).and_then(|k| scalar(k, false)).ok_or_else(|| {
@@ -1280,6 +1424,71 @@ impl Plan {
             structs[i].fields = fields;
         }
 
+        // Also resolve any `@provided` value object reached directly by in-scope templates
+        // (`@payloadRef` / `@responseRef`) or operations (`@inputRef` / `@outputRef`) even when no
+        // entity field references it.
+        for &id in tree.own_children(root) {
+            let n = tree.node(id);
+            let tkey = tree.resolution_key(id);
+            if !collection.in_scope(&tkey) || reference.contains(&tkey) {
+                continue;
+            }
+            if n.type_name == TYPE_TEMPLATE && !n.is_abstract {
+                for attr in [ATTR_PAYLOAD_REF, ATTR_RESPONSE_REF] {
+                    if let Some(pnode) = index
+                        .ref_target(tree, id, attr)
+                        .filter(|&t| is_provided_value_object(tree, t))
+                    {
+                        plan_provided_vo(
+                            tree,
+                            root,
+                            &index,
+                            &structs,
+                            &by_node,
+                            pnode,
+                            provided_packages,
+                            &mut shared,
+                            &mut external_deps,
+                            &mut provided_structs,
+                            &mut provided_by_node,
+                            &mut HashSet::new(),
+                        )?;
+                    }
+                }
+            }
+            if n.type_name == "operation" || n.type_name == "api" {
+                let mut stack = vec![id];
+                while let Some(cur) = stack.pop() {
+                    let cn = tree.node(cur);
+                    if cn.type_name == "operation" {
+                        for attr in ["inputRef", "outputRef"] {
+                            if let Some(pnode) = index
+                                .ref_target(tree, cur, attr)
+                                .filter(|&t| is_provided_value_object(tree, t))
+                            {
+                                plan_provided_vo(
+                                    tree,
+                                    root,
+                                    &index,
+                                    &structs,
+                                    &by_node,
+                                    pnode,
+                                    provided_packages,
+                                    &mut shared,
+                                    &mut external_deps,
+                                    &mut provided_structs,
+                                    &mut provided_by_node,
+                                    &mut HashSet::new(),
+                                )?;
+                            }
+                        }
+                    } else {
+                        stack.extend(tree.own_children(cur).iter().copied());
+                    }
+                }
+            }
+        }
+
         // Shared enums are materialized once, in their declaration's package, and only when a
         // field consumes them.
         for (&decl, target) in &shared {
@@ -1302,7 +1511,9 @@ impl Plan {
         };
         let mut plan = Plan {
             structs,
+            provided_structs,
             crates,
+            external_deps,
             null_members,
         };
         plan.routes(tree, &index, &by_node, collection)?;
@@ -1428,21 +1639,51 @@ impl Plan {
         Ok(())
     }
 
-    /// Every reference into another crate is a path dependency on it.
+    /// Every reference into another crate is a dependency on it (sibling path or external).
     fn link_dependencies(&mut self) {
         let mut edges: Vec<(String, String)> = Vec::new();
         for s in &self.structs {
-            for f in &s.fields {
-                if let Some(t) = f.ty.type_ref()
-                    && t.crate_name != s.crate_name
-                {
-                    edges.push((s.crate_name.clone(), t.crate_name.clone()));
+            let mut visited: HashSet<NodeId> = HashSet::new();
+            let mut queue: Vec<&FieldPlan> = s.fields.iter().collect();
+            while let Some(f) = queue.pop() {
+                if let Some(t) = f.ty.type_ref() {
+                    if t.crate_name != s.crate_name {
+                        edges.push((s.crate_name.clone(), t.crate_name.clone()));
+                    }
+                    if let Some(p) = self.provided_struct_of(t)
+                        && visited.insert(p.node)
+                    {
+                        queue.extend(p.fields.iter());
+                    }
                 }
             }
         }
         for (from, to) in edges {
-            self.crates.get_mut(&from).expect("crate").deps.insert(to);
+            let c = self.crates.get_mut(&from).expect("crate");
+            if let Some(ext) = self.external_deps.get(&to) {
+                c.external_deps.insert(to.clone(), ext.clone());
+            }
+            c.deps.insert(to);
         }
+    }
+
+    /// Cargo dependency specifier for `dep`: its configured external source if `dep` is a
+    /// provided crate, else `sibling_dep(dep)`.
+    pub fn dep_spec(&self, dep: &str) -> String {
+        self.external_deps
+            .get(dep)
+            .cloned()
+            .unwrap_or_else(|| sibling_dep(dep))
+    }
+
+    /// The externally-provided value object `t` names, if any.
+    pub fn provided_struct_of(&self, t: &TypeRef) -> Option<&ProvidedStructPlan> {
+        self.provided_structs.iter().find(|p| &p.type_ref == t)
+    }
+
+    /// The externally-provided value object declared by `node`, if any.
+    pub fn provided_struct_by_node(&self, node: NodeId) -> Option<&ProvidedStructPlan> {
+        self.provided_structs.iter().find(|p| p.node == node)
     }
 
     /// Two types of one crate must not share a Rust name or a module name, and a model crate
@@ -1588,6 +1829,9 @@ impl Plan {
 
     /// The index of the struct a type reference names.
     pub fn struct_of(&self, t: &TypeRef) -> Option<usize> {
+        if t.module.is_some() {
+            return None;
+        }
         self.structs
             .iter()
             .position(|s| s.crate_name == t.crate_name && s.type_name == t.type_name)
@@ -2201,6 +2445,248 @@ fn strongly_connected(adjacency: &[Vec<usize>]) -> Vec<usize> {
         }
     }
     s.component
+}
+
+/// Resolve an externally-provided type (`@provided` enum or value object) against
+/// `"providedPackages"` in `metaobjects.config.json`. Stops with a clear error naming the type
+/// and its declaring package when the setting or package entry is missing.
+fn resolve_provided_type(
+    provided: Option<&ProvidedPackages>,
+    kind: &str,
+    name: &str,
+    package: &str,
+    type_name: &str,
+    external_deps: &mut BTreeMap<String, String>,
+) -> Result<TypeRef, GenError> {
+    let pkg_label = if package.is_empty() {
+        "the root package".to_string()
+    } else {
+        format!("package \"{package}\"")
+    };
+    let Some(cfg) = provided.and_then(|p| p.packages.get(package).map(|entry| (entry, &p.dep_prefix)))
+    else {
+        return Err(unsupported(format!(
+            "provided {kind} \"{name}\" ({pkg_label}) is marked @provided, but \"{PROVIDED_PACKAGES_KEY}\" \
+             in {GENERATOR_LIST_FILE} has no entry for package \"{package}\". Add an entry for \"{package}\" \
+             under \"{PROVIDED_PACKAGES_KEY}\" (with \"crate\" and one of \"path\", \"workspace\": true, or \"version\")."
+        )));
+    };
+    let (entry, dep_prefix) = cfg;
+    external_deps
+        .entry(entry.crate_name.clone())
+        .or_insert_with(|| entry.cargo_dep(dep_prefix));
+    Ok(TypeRef {
+        crate_name: entry.crate_name.clone(),
+        module: entry.module.clone(),
+        type_name: type_name.to_string(),
+    })
+}
+
+/// Plan a `@provided` value object's fields and rules so consuming structs can run model
+/// validation over the external type without requiring it to implement `.validate()`.
+#[allow(clippy::too_many_arguments)]
+fn plan_provided_vo(
+    tree: &Tree,
+    root: NodeId,
+    index: &ObjectIndex,
+    structs: &[StructPlan],
+    by_node: &HashMap<NodeId, usize>,
+    node: NodeId,
+    provided_packages: Option<&ProvidedPackages>,
+    shared: &mut BTreeMap<NodeId, TypeRef>,
+    external_deps: &mut BTreeMap<String, String>,
+    provided_structs: &mut Vec<ProvidedStructPlan>,
+    provided_by_node: &mut HashMap<NodeId, usize>,
+    visiting: &mut HashSet<NodeId>,
+) -> Result<TypeRef, GenError> {
+    if let Some(&idx) = provided_by_node.get(&node) {
+        return Ok(provided_structs[idx].type_ref.clone());
+    }
+    let n = tree.node(node);
+    let pkg = tree.effective_package(node);
+    let type_name = type_ident(&n.name);
+    let type_ref = resolve_provided_type(
+        provided_packages,
+        "value object",
+        &n.name,
+        &pkg,
+        &type_name,
+        external_deps,
+    )?;
+    if !visiting.insert(node) {
+        return Ok(type_ref);
+    }
+
+    let owner_key = tree.resolution_key(node);
+    let mut fields: Vec<FieldPlan> = Vec::new();
+    for &f in tree.children(node).iter() {
+        let fnode = tree.node(f);
+        if fnode.type_name != TYPE_FIELD {
+            continue;
+        }
+        let what = format!("{owner_key}.{}", fnode.name);
+        let kind = Kind::of(&fnode.sub_type).ok_or_else(|| {
+            unsupported(format!(
+                "{what} has the field subtype {}, which has no Rust mapping",
+                fnode.sub_type
+            ))
+        })?;
+        let lenient = bool_attr(tree, f, ATTR_LENIENT);
+        let array = tree.resolved_is_array(f);
+        let ty = match kind {
+            Kind::Enum => {
+                if let Some(decl) = shared_enum_declaration(tree, root, f) {
+                    if tree
+                        .own_attr(decl, ATTR_PROVIDED)
+                        .and_then(|a| a.value.as_bool())
+                        == Some(true)
+                    {
+                        let epkg = tree.effective_package(decl);
+                        let ename = type_ident(&tree.node(decl).name);
+                        Ty::Ref(resolve_provided_type(
+                            provided_packages,
+                            "enum",
+                            &tree.node(decl).name,
+                            &epkg,
+                            &ename,
+                            external_deps,
+                        )?)
+                    } else {
+                        let target = shared.entry(decl).or_insert_with(|| {
+                            TypeRef::generated(
+                                crate_name(&tree.effective_package(decl)),
+                                type_ident(&tree.node(decl).name),
+                            )
+                        });
+                        Ty::Ref(target.clone())
+                    }
+                } else {
+                    // Inline enum inside a provided value object: the external struct owns its
+                    // type; validation uses the declared members if needed, no generated enum.
+                    Ty::Str
+                }
+            }
+            Kind::Object => {
+                if let Some(pnode) = index
+                    .ref_target(tree, f, ATTR_OBJECT_REF)
+                    .filter(|&t| is_provided_value_object(tree, t))
+                {
+                    Ty::Ref(plan_provided_vo(
+                        tree,
+                        root,
+                        index,
+                        structs,
+                        by_node,
+                        pnode,
+                        provided_packages,
+                        shared,
+                        external_deps,
+                        provided_structs,
+                        provided_by_node,
+                        visiting,
+                    )?)
+                } else if let Some(target) = bound_struct(index, by_node, tree, f) {
+                    Ty::Ref(TypeRef::generated(
+                        structs[target].crate_name.clone(),
+                        structs[target].type_name.clone(),
+                    ))
+                } else {
+                    let r = str_attr(tree, f, ATTR_OBJECT_REF).unwrap_or("");
+                    return Err(unsupported(format!(
+                        "{what} refers to {r}, which is not a concrete entity or value object"
+                    )));
+                }
+            }
+            Kind::Map => {
+                let value = if let Some(r) = str_attr(tree, f, ATTR_OBJECT_REF) {
+                    if let Some(pnode) = index
+                        .ref_target(tree, f, ATTR_OBJECT_REF)
+                        .filter(|&t| is_provided_value_object(tree, t))
+                    {
+                        Ty::Ref(plan_provided_vo(
+                            tree,
+                            root,
+                            index,
+                            structs,
+                            by_node,
+                            pnode,
+                            provided_packages,
+                            shared,
+                            external_deps,
+                            provided_structs,
+                            provided_by_node,
+                            visiting,
+                        )?)
+                    } else if let Some(target) = bound_struct(index, by_node, tree, f) {
+                        Ty::Ref(TypeRef::generated(
+                            structs[target].crate_name.clone(),
+                            structs[target].type_name.clone(),
+                        ))
+                    } else {
+                        return Err(unsupported(format!(
+                            "{what} is a map of {r}, which is not a concrete entity or value object"
+                        )));
+                    }
+                } else {
+                    let vt = str_attr(tree, f, ATTR_VALUE_TYPE).unwrap_or("string");
+                    Kind::of(vt).and_then(|k| scalar(k, false)).ok_or_else(|| {
+                        unsupported(format!(
+                            "{what} is a map with the unsupported @valueType {vt}"
+                        ))
+                    })?
+                };
+                Ty::Map(Box::new(value))
+            }
+            other => scalar(other, lenient).expect("every scalar kind has a type"),
+        };
+        let array = array && kind != Kind::Map;
+        let required = bool_attr(tree, f, ATTR_REQUIRED);
+        fields.push(FieldPlan {
+            node: f,
+            wire: fnode.name.clone(),
+            ident: field_ident(&fnode.name),
+            ty,
+            kind,
+            array,
+            optional: !required,
+            boxed: false,
+            doc: str_attr(tree, f, ATTR_DESCRIPTION).map(str::to_string),
+            required,
+            primary: false,
+            credential: is_credential(tree, f),
+            local_time: bool_attr(tree, f, ATTR_LOCAL_TIME),
+            create: Presence::Absent,
+            patch: false,
+            rules: field_rules(tree, f, kind, array, required, lenient),
+            filter_ops: Vec::new(),
+            sortable: false,
+        });
+    }
+    for f in &fields {
+        if let Some(source) = &f.rules.pattern
+            && let Err(e) = Pattern::parse(source)
+        {
+            return Err(unsupported(format!(
+                "{owner_key}.{}: the validator.regex pattern {source:?} uses a construct the generated matcher does not support ({e})",
+                f.wire
+            )));
+        }
+    }
+    let cross = cross_rules(tree, node, &fields);
+    visiting.remove(&node);
+    let idx = provided_structs.len();
+    provided_structs.push(ProvidedStructPlan {
+        node,
+        key: owner_key,
+        package: pkg,
+        name: n.name.clone(),
+        type_name,
+        type_ref: type_ref.clone(),
+        fields,
+        cross,
+    });
+    provided_by_node.insert(node, idx);
+    Ok(type_ref)
 }
 
 // The shipped Mustache templates of the `metamodel-docs` generator, reached through the

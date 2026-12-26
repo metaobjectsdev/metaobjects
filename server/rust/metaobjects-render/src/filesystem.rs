@@ -46,7 +46,11 @@ impl FilesystemProvider {
         let (last, dirs) = segments.split_last()?;
         let mut path = self.root.clone();
         path.extend(dirs);
-        path.push(format!("{last}{MUSTACHE_EXTENSION}"));
+        if last.ends_with(MUSTACHE_EXTENSION) {
+            path.push(last);
+        } else {
+            path.push(format!("{last}{MUSTACHE_EXTENSION}"));
+        }
         let resolved = path.canonicalize().ok()?;
         (resolved.starts_with(&self.root) && resolved.is_file()).then_some(resolved)
     }
