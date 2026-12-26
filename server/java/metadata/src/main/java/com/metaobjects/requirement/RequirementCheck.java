@@ -213,6 +213,7 @@ public final class RequirementCheck {
             Set<String> seenAttrNames = new HashSet<>();
             Set<MetaData> seenSupers = Collections.newSetFromMap(new IdentityHashMap<>());
             for (MetaData cur = node; cur != null && seenSupers.add(cur); cur = cur.hasSuperData() ? cur.getSuperData() : null) {
+                // ADR-0039: own — walking the super chain to implement resolving attribute lookup.
                 for (MetaAttribute<?> attr : cur.getMetaAttrs(false)) {
                     if (!seenAttrNames.add(attr.getName())) continue;
                     Object resolved = attr.getResolvedTarget();

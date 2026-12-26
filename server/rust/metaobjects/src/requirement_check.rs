@@ -191,6 +191,7 @@ fn collect_estate_typed_link_counts(tree: &Tree, root: NodeId) -> HashMap<NodeId
             let source_is_req = tree.node(id).type_name == TYPE_REQUIREMENT;
             let mut seen_attrs: HashSet<&str> = HashSet::new();
             for cur in tree.super_chain(id) {
+                // ADR-0039: own — walking the super chain to implement resolving attribute lookup.
                 for (attr_name, attr) in tree.own_attrs(cur) {
                     if !seen_attrs.insert(attr_name.as_str()) {
                         continue;

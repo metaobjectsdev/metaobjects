@@ -195,6 +195,7 @@ Rules of the contract:
   | `dotnet meta verify` | `--require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
   | `mvn metaobjects:verify` | `-Dmeta.verify.requireImplementers=true` | `META_REQUIRE_IMPLEMENTERS=1` |
   | `metaobjects verify` | `--require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
+  | `cargo meta verify` | `--require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
 
   The switch reports `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` (a live functional requirement
   that nothing implements) at severity `error`, under the same code, and changes no other

@@ -231,6 +231,7 @@ public static class RequirementCheck
             var seenSupers = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
             for (MetaData? cur = node; cur is not null && seenSupers.Add(cur); cur = cur.SuperData)
             {
+                // ADR-0039: own — walking the super chain to implement resolving attribute lookup.
                 foreach (var attrName in cur.OwnAttrs().Keys)
                 {
                     if (!seenAttrNames.Add(attrName)) continue;
