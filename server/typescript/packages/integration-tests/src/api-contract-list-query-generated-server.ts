@@ -14,6 +14,7 @@ import { entityFile, reportExport, routesFile } from "@metaobjectsdev/codegen-ts
 import type pg from "pg";
 import { apiGenerators, serveApi, type ApiLane } from "./api-lane.ts";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { loadMetadataFile } from "./load-metadata.ts";
 
 const PRIORITY = { low: 10, medium: 20, high: 30 } as const;
@@ -82,6 +83,7 @@ export const db = drizzle(pool);
     );
 
     const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+    const closePool = pgPoolCloser(dbMod.pool);
 
     const served = await serveApi(lane, tmp, dbMod.db, async (fastify) => {
       const mod = (await import(pathToFileURL(join(tmp, "Part.routes.ts")).href)) as Record<
@@ -107,7 +109,7 @@ export const db = drizzle(pool);
       },
       close: async () => {
         await served.close();
-        await dbMod.pool.end();
+        await closePool();
         rmSync(tmp, { recursive: true, force: true });
       },
     };

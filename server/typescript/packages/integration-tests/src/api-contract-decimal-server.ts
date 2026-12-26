@@ -30,6 +30,7 @@ import {
 } from "./paths.ts";
 import { splitStatements } from "./sql-script.ts";
 import { indexEmitted, type EmittedFiles, type OutputLayout } from "./output-layout.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 
 export type DecimalEngine = "postgres" | "mysql" | "sqlite" | "d1";
 /** The engines a generated-lane sub-corpus served by this module runs on. */
@@ -180,7 +181,9 @@ export const pool = new pg.Pool({ connectionString: ${JSON.stringify(url)}, type
 export const db = drizzle(pool);
 `, "utf8");
     const mod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool };
+    const closeModPool = pgPoolCloser(mod.pool);
     const admin = new pg.Pool({ connectionString: url });
+    const closeAdminPool = pgPoolCloser(admin);
     return {
       run: async (sql, params = []) => {
         let n = 0;
@@ -192,7 +195,7 @@ export const db = drizzle(pool);
           await admin.query(`SELECT setval(pg_get_serial_sequence('"${table}"', 'id'), (SELECT COALESCE(MAX("id"), 1) FROM "${table}"), (SELECT COUNT(*) > 0 FROM "${table}"))`);
         }
       },
-      close: async () => { await mod.pool.end(); await admin.end(); },
+      close: async () => { await closeModPool(); await closeAdminPool(); },
     };
   }
   if (engine === "mysql") {
