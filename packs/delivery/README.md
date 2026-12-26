@@ -94,8 +94,9 @@ loader, and raises `ERR_DELIVERY_UNRESOLVED_REF` when it names nothing or the wr
 
 A jurisdiction's `@countries` are two upper-case letters each (`ERR_BAD_ATTR_VALUE`). A platform
 pack holds its deployments' `@app` to the same rule by passing `validateDeployment` as its
-subtype's validator. `@setting` (`Group.field` of an `object.settings`) is a name only: this pack
-does not require the config pack.
+subtype's validator. `@setting` (`Group.field` of an `object.settings`) is a name only: this pack's
+model rules do not need the config pack. The `app @settings` link and its variables are read through
+`@metaobjectsdev/pack-config`, a runtime dependency of this package.
 
 ## Uniqueness
 
