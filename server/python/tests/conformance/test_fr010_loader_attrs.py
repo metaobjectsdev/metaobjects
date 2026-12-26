@@ -427,3 +427,174 @@ def test_field_enum_alias_must_be_a_map_not_a_string() -> None:
         None,
     )
     assert err is not None
+
+
+def test_declared_properties_attr_refuses_list_values_and_undeclared_bag_allows_them() -> None:
+    from metaobjects.loader.sources import InMemoryStringSource, MetaDataFormat
+
+    # 1. Inline JSON @enumDoc with a list
+    inline_res = _load_json(
+        """
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "@enumDoc": { "HIGH": ["Directly supported.", "Verified."], "LOW": "A guess." }
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """
+    )
+    assert [e.code for e in inline_res.errors] == [ErrorCode.ERR_BAD_ATTR_VALUE]
+    msg = inline_res.errors[0].message
+    assert "field.enum 'confidence'" in msg
+    assert "@enumDoc" in msg
+    assert "'HIGH'" in msg
+    assert "single text, number or true/false" in msg
+
+    # 2. Explicit attr.properties child for declared @enumAlias with a list
+    child_res = _load_json(
+        """
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "children": [
+                          { "attr.properties": { "name": "enumAlias", "value": { "hi": ["HIGH", "VERY_HIGH"] } } }
+                        ]
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """
+    )
+    assert [e.code for e in child_res.errors] == [ErrorCode.ERR_BAD_ATTR_VALUE]
+    assert "@enumAlias" in child_res.errors[0].message
+    assert "'hi'" in child_res.errors[0].message
+    assert "single text, number or true/false" in child_res.errors[0].message
+
+    # 3. @stringValueMap with a list emits one ERR_BAD_ATTR_VALUE
+    svm_res = _load_json(
+        """
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "@stringValueMap": { "HIGH": ["hi"], "LOW": "lo" }
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """
+    )
+    assert [e.code for e in svm_res.errors] == [ErrorCode.ERR_BAD_ATTR_VALUE]
+    assert "@stringValueMap" in svm_res.errors[0].message
+    assert "'HIGH'" in svm_res.errors[0].message
+
+    # 4. Overlay file adding @enumDoc with a list
+    overlay_res = MetaDataLoader(strict=True).load(
+        [
+            InMemoryStringSource(
+                """
+                { "metadata.root": {
+                    "package": "acme::ai",
+                    "children": [
+                      { "object.value": {
+                          "name": "AnswerPayload",
+                          "children": [
+                            { "field.enum": { "name": "confidence", "@values": ["HIGH", "LOW"] } }
+                          ]
+                      } }
+                    ]
+                  } }
+                """,
+                id="meta.base.json",
+            ),
+            InMemoryStringSource(
+                """
+                { "metadata.root": {
+                    "package": "acme::ai",
+                    "children": [
+                      { "object.value": {
+                          "name": "AnswerPayload",
+                          "overlay": true,
+                          "children": [
+                            { "field.enum": { "name": "confidence", "overlay": true, "@enumDoc": { "HIGH": ["a", "b"] } } }
+                          ]
+                      } }
+                    ]
+                  } }
+                """,
+                id="meta.overlay.json",
+            ),
+        ]
+    )
+    assert [e.code for e in overlay_res.errors] == [ErrorCode.ERR_BAD_ATTR_VALUE]
+    assert "'HIGH'" in overlay_res.errors[0].message
+
+    # 5. YAML inline enumDoc with a list
+    yaml_res = MetaDataLoader(strict=True).load(
+        [
+            InMemoryStringSource(
+                "\n".join(
+                    [
+                        "metadata:",
+                        "  package: acme::ai",
+                        "  children:",
+                        "    - object.value:",
+                        "        name: AnswerPayload",
+                        "        children:",
+                        "          - field.enum:",
+                        "              name: confidence",
+                        "              values: [HIGH, LOW]",
+                        "              enumDoc:",
+                        "                HIGH: [a, b]",
+                        "                LOW: A guess.",
+                    ]
+                ),
+                id="meta.ai.yaml",
+                format=MetaDataFormat.YAML,
+            )
+        ]
+    )
+    assert [e.code for e in yaml_res.errors] == [ErrorCode.ERR_BAD_ATTR_VALUE]
+    assert "field.enum 'confidence'" in yaml_res.errors[0].message
+    assert "@enumDoc" in yaml_res.errors[0].message
+    assert "'HIGH'" in yaml_res.errors[0].message
+
+    # 6. Undeclared attr.properties bag stays free-form and allows lists
+    bag_res = _load_json(
+        """
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "Cli",
+                  "children": [
+                    { "attr.properties": { "name": "cli", "value": { "bin": "tool", "refused": ["add", "rm"] } } }
+                  ]
+              } }
+            ]
+          } }
+        """
+    )
+    assert bag_res.errors == []
