@@ -60,6 +60,16 @@ metadata:
                     resource: db
                     schema: app
                     access: readWrite
+                - grant.volume:
+                    resource: media
+                    access: readWrite
+
+          - role.service:
+              name: reader
+              children:
+                - grant.volume:
+                    resource: media
+                    access: read
 
           - app.service:
               name: api
@@ -96,6 +106,7 @@ metadata:
 
           - app.job:
               name: reindex
+              runsAs: reader
               children:
                 - build.command:
                     command: sh app/build.sh

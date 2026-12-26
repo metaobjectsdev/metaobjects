@@ -114,7 +114,8 @@ fn a_declared_route_that_differs_from_a_derived_one_by_a_placeholder_name_is_ref
 
 /// A command on one country at the key's own name. The derived item route has no `POST`, so
 /// the command and that route are mounted together. `publishAll` takes a list of the same key,
-/// so it acts on many rows at an address with no key in it.
+/// so it acts on many rows at an address with no key in it; `closeAll` does so over the keys of a
+/// single-table subtype, whose rows share their table with the other subtype's.
 const PUBLISH: &str = r#",
   { "object.value": { "name": "PublishInput", "children": [
     { "field.string": { "name": "code", "extends": "Country.code" } }
@@ -122,11 +123,29 @@ const PUBLISH: &str = r#",
   { "object.value": { "name": "PublishAllInput", "children": [
     { "field.string": { "name": "codes", "isArray": true, "extends": "Country.code", "@required": true } }
   ] } },
+  { "object.entity": { "name": "Ticket", "@discriminator": "type", "children": [
+    { "source.rdb": { "@table": "tickets" } },
+    { "field.long": { "name": "id" } },
+    { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+    { "field.enum": { "name": "type", "@values": ["Bug", "Task"] } }
+  ] } },
+  { "object.entity": { "name": "BugTicket", "extends": "Ticket", "@discriminatorValue": "Bug", "children": [
+    { "field.string": { "name": "browser" } }
+  ] } },
+  { "object.entity": { "name": "TaskTicket", "extends": "Ticket", "@discriminatorValue": "Task", "children": [
+    { "field.string": { "name": "assignee" } }
+  ] } },
+  { "object.value": { "name": "CloseAllInput", "children": [
+    { "field.long": { "name": "ids", "isArray": true, "extends": "BugTicket.id", "@required": true } }
+  ] } },
   { "api.operational": { "name": "admin", "children": [
     { "operation.command": { "name": "publish", "@inputRef": "PublishInput", "@outputRef": "Country", "@public": true, "children": [
       { "binding.rest": { "@path": "/countries/{code}" } }
     ] } },
-    { "operation.command": { "name": "publishAll", "@inputRef": "PublishAllInput", "@public": true } }
+    { "operation.command": { "name": "publishAll", "@inputRef": "PublishAllInput", "@public": true } },
+    { "operation.command": { "name": "closeAll", "@inputRef": "CloseAllInput", "@public": true, "children": [
+      { "binding.rest": { "@path": "/bugs/closeAll" } }
+    ] } }
   ] } }"#;
 
 const PUBLISH_DEPENDENCIES: &str = "mounted = { path = \"../out/mounted\" }\n\
@@ -168,6 +187,17 @@ impl mounted_service::MountedBodies<(), sqlx::SqliteConnection> for Bodies {
         println!("publish_all {codes:?}");
         Ok(())
     }
+
+    async fn close_all<'a>(
+        &'a self,
+        _input: &'a mounted_contract::operations::CloseAllInput,
+        rows: &'a [mounted::BugTicket],
+        _cx: mounted_service::Cx<'a, (), sqlx::SqliteConnection>,
+    ) -> mounted_service::CloseAllAnswer {
+        let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
+        println!("close_all {ids:?}");
+        Ok(())
+    }
 }
 
 /// What `method uri` answers: the status, the error code, and two fields of the row.
@@ -200,7 +230,9 @@ async fn main() {
             "status" TEXT NOT NULL
         );
         INSERT INTO "countries" ("code", "title", "status") VALUES
-            ('FR', 'France', 'open'), ('BE', 'Belgium', 'open');"#,
+            ('FR', 'France', 'open'), ('BE', 'Belgium', 'open');
+        CREATE TABLE "tickets" ("id" INTEGER PRIMARY KEY NOT NULL, "type" TEXT NOT NULL, "browser" TEXT, "assignee" TEXT);
+        INSERT INTO "tickets" ("id", "type") VALUES (1, 'Bug'), (2, 'Task'), (3, 'Bug');"#,
     )
     .execute(&pool)
     .await
@@ -215,6 +247,8 @@ async fn main() {
         ("POST", "/api/countries/XX", "{}"),
         ("POST", "/api/countries/publishAll", r#"{"codes":["FR","BE","FR"]}"#),
         ("POST", "/api/countries/publishAll", r#"{"codes":["FR","XX"]}"#),
+        ("POST", "/api/bugs/closeAll", r#"{"ids":[3,1]}"#),
+        ("POST", "/api/bugs/closeAll", r#"{"ids":[1,2]}"#),
     ] {
         println!("{method} {uri} {}", call(&app, method, uri, body).await);
     }
@@ -252,7 +286,10 @@ fn a_declared_route_that_shares_a_derived_paths_shape_under_another_method_serve
          POST /api/countries/XX 404 \"not_found\" null null\n\
          publish_all [\"BE\", \"FR\"]\n\
          POST /api/countries/publishAll 204 null null null\n\
-         POST /api/countries/publishAll 404 \"not_found\" null null\n"
+         POST /api/countries/publishAll 404 \"not_found\" null null\n\
+         close_all [1, 3]\n\
+         POST /api/bugs/closeAll 204 null null null\n\
+         POST /api/bugs/closeAll 404 \"not_found\" null null\n"
     );
 }
 

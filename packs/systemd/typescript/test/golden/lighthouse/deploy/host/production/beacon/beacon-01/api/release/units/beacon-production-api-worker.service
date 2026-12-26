@@ -5,6 +5,7 @@
 Description=lighthouse::Beacon.api, process worker (Production)
 Wants=network-online.target
 After=network-online.target
+AssertPathIsDirectory=/opt/apps/beacon-production-media/data
 
 [Service]
 Type=exec
@@ -18,6 +19,7 @@ Environment="DB_HOST=127.0.0.1"
 Environment="DB_NAME=beacon_db"
 Environment="DB_PORT=5432"
 Environment="DB_USERNAME=beacon_api"
+Environment="MEDIA_PATH=/opt/apps/beacon-production-media/data"
 ExecStart=/bin/sh -c "exec python3 -u dist/worker.py \"100%%\" \"$$DB_USERNAME\""
 Restart=on-failure
 RestartSec=2

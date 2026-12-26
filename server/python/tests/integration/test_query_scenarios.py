@@ -34,6 +34,7 @@ from .scenarios import QueryScenario, find_corpus_root, load_queries
 # ``tph-*`` scenarios run green and are no longer skipped.
 EXPECTED_FAILURES: dict[str, str] = {
     "guarded-update": "op: guardedUpdate: the Python guarded update is not built yet (1.3.0 row L-PY-2)",
+    "tph-delete-many-one-subtype": "op: deleteMany: the Python runtime has no filtered delete",
 }
 
 # The same, for one engine only: (engine, scenario name) -> reason. Empty: a primitive

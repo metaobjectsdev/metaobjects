@@ -683,6 +683,7 @@ describe("reference facet — the registry manifest", () => {
       "grant.rdb @resource",
       "grant.search @resource",
       "grant.stream @resource",
+      "grant.volume @resource",
       "identity.reference @references",
       "relationship.aggregation @objectRef",
       "relationship.association @objectRef",

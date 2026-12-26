@@ -1574,6 +1574,431 @@
           }
         ]
       }
+    },
+    {
+      "name": "a-volume-needs-no-product",
+      "about": "Wayfinder's road graph is a volume and no setup gives one a product: it is the target's own disk, so ERR_PRODUCT_UNSET is not raised. The settings give the path an image insists on.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/resources/corvid::wayfinder::Wayfinder.roadGraph/mountPath",
+          "value": "/var/lib/road-graph"
+        }
+      ],
+      "expect": {
+        "a": [
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ],
+        "b": [
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ],
+        "c": [
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-volume-kept-in-two-regions-with-no-product",
+      "about": "The road graph is given a standby in a second region. A plain disk does not replicate, so the target cannot do what the model asks.",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "estate/meta.production.yaml",
+          "node": [],
+          "child": {
+            "provision.resource": {
+              "name": "road-graph-eu",
+              "resource": "corvid::wayfinder::Wayfinder.roadGraph",
+              "environment": "Production",
+              "replication": "standby",
+              "locations": [
+                "EU.EuWest",
+                "EU.EuCentral"
+              ]
+            }
+          }
+        }
+      ],
+      "expectError": "ERR_PRODUCT_CANNOT",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_PRODUCT_CANNOT",
+            "at": "quillhaven::estate::road-graph-eu"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-mount-path-that-is-not-absolute",
+      "about": "A container mounts a volume at an absolute path.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/resources/corvid::wayfinder::Wayfinder.roadGraph/mountPath",
+          "value": "road-graph"
+        }
+      ],
+      "expectError": "ERR_SETTING_INVALID_VALUE",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_INVALID_VALUE",
+            "at": "/resources/corvid::wayfinder::Wayfinder.roadGraph/mountPath"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-mount-path-that-is-the-root",
+      "about": "A volume mounted over the root directory hides the image.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/resources/corvid::wayfinder::Wayfinder.roadGraph/mountPath",
+          "value": "/"
+        }
+      ],
+      "expectError": "ERR_SETTING_INVALID_VALUE",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_INVALID_VALUE",
+            "at": "/resources/corvid::wayfinder::Wayfinder.roadGraph/mountPath"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-mount-path-with-a-colon",
+      "about": "A colon separates the parts of a mount in the short form some tools read.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/resources/corvid::wayfinder::Wayfinder.roadGraph/mountPath",
+          "value": "/data:rw"
+        }
+      ],
+      "expectError": "ERR_SETTING_INVALID_VALUE",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_INVALID_VALUE",
+            "at": "/resources/corvid::wayfinder::Wayfinder.roadGraph/mountPath"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "two-volumes-of-one-app-on-one-path",
+      "about": "The solver gets a second volume, and mountPath puts both in one directory.",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "corvid-wayfinder/meta.wayfinder.yaml",
+          "node": [
+            "system.software:Wayfinder"
+          ],
+          "child": {
+            "resource.volume": {
+              "name": "scratch"
+            }
+          }
+        },
+        {
+          "op": "addChild",
+          "file": "corvid-wayfinder/meta.wayfinder.yaml",
+          "node": [
+            "system.software:Wayfinder",
+            "role.service:solver"
+          ],
+          "child": {
+            "grant.volume": {
+              "resource": "scratch",
+              "access": "readWrite"
+            }
+          }
+        }
+      ],
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/resources/corvid::wayfinder::Wayfinder.roadGraph/mountPath",
+          "value": "/data"
+        },
+        {
+          "op": "set",
+          "pointer": "/resources/corvid::wayfinder::Wayfinder.scratch/mountPath",
+          "value": "/data"
+        }
+      ],
+      "expectError": "ERR_SETTING_INVALID_VALUE",
+      "expect": {
+        "a": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_INVALID_VALUE",
+            "at": "/resources/corvid::wayfinder::Wayfinder.scratch/mountPath"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "one-volume-mounted-inside-another",
+      "about": "The solver's second volume is mounted below the first. That is allowed.",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "corvid-wayfinder/meta.wayfinder.yaml",
+          "node": [
+            "system.software:Wayfinder"
+          ],
+          "child": {
+            "resource.volume": {
+              "name": "scratch"
+            }
+          }
+        },
+        {
+          "op": "addChild",
+          "file": "corvid-wayfinder/meta.wayfinder.yaml",
+          "node": [
+            "system.software:Wayfinder",
+            "role.service:solver"
+          ],
+          "child": {
+            "grant.volume": {
+              "resource": "scratch",
+              "access": "readWrite"
+            }
+          }
+        }
+      ],
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/resources/corvid::wayfinder::Wayfinder.roadGraph/mountPath",
+          "value": "/data"
+        },
+        {
+          "op": "set",
+          "pointer": "/resources/corvid::wayfinder::Wayfinder.scratch/mountPath",
+          "value": "/data/scratch"
+        }
+      ],
+      "expect": {
+        "a": [
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "apps-that-share-a-volume-on-two-targets",
+      "about": "Wayfinder's planner reads the road graph the solver writes, and in the US the solver is placed on another target. Each target keeps a disk of its own, so the planner would never see the solver's files.",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "corvid-wayfinder/meta.wayfinder.yaml",
+          "node": [
+            "system.software:Wayfinder",
+            "role.service:planner"
+          ],
+          "child": {
+            "grant.volume": {
+              "resource": "roadGraph",
+              "access": "read"
+            }
+          }
+        }
+      ],
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/placement/-",
+          "value": {
+            "system": "corvid::wayfinder::Wayfinder",
+            "location": "US.UsEast.a",
+            "target": "aws-us-east"
+          }
+        }
+      ],
+      "expectError": "ERR_VOLUME_SPLIT",
+      "expect": {
+        "b": [
+          {
+            "severity": "error",
+            "code": "ERR_VOLUME_SPLIT",
+            "at": "corvid::wayfinder::Wayfinder.roadGraph"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "separate-copies-of-a-volume-written-down",
+      "about": "The same placement, with a provision that says replication none and lists both places: two copies are meant.",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "corvid-wayfinder/meta.wayfinder.yaml",
+          "node": [
+            "system.software:Wayfinder",
+            "role.service:planner"
+          ],
+          "child": {
+            "grant.volume": {
+              "resource": "roadGraph",
+              "access": "read"
+            }
+          }
+        },
+        {
+          "op": "addChild",
+          "file": "estate/meta.production.yaml",
+          "node": [],
+          "child": {
+            "provision.resource": {
+              "name": "road-graph-us",
+              "resource": "corvid::wayfinder::Wayfinder.roadGraph",
+              "environment": "Production",
+              "replication": "none",
+              "locations": [
+                "US.UsEast",
+                "US.UsEast.a"
+              ]
+            }
+          }
+        }
+      ],
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/placement/-",
+          "value": {
+            "system": "corvid::wayfinder::Wayfinder",
+            "location": "US.UsEast.a",
+            "target": "aws-us-east"
+          }
+        }
+      ],
+      "expect": {
+        "b": [
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
     }
   ]
 }

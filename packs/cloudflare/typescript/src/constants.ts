@@ -74,6 +74,8 @@ export const ERR_CLOUDFLARE_SCHEDULE = "ERR_CLOUDFLARE_SCHEDULE";
 export const ERR_CLOUDFLARE_NAME_CLASH = "ERR_CLOUDFLARE_NAME_CLASH";
 /** An app relies on a consume grant without an app.job declaring @onMessages for its queue. */
 export const ERR_CLOUDFLARE_TRIGGER = "ERR_CLOUDFLARE_TRIGGER";
+/** An app whose role is granted a volume: a Worker or a Pages project has no disk that lasts. */
+export const ERR_CLOUDFLARE_VOLUME = "ERR_CLOUDFLARE_VOLUME";
 
 // ── wrangler and the deploy token ─────────────────────────────────────────────
 

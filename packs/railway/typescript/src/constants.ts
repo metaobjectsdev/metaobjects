@@ -28,6 +28,8 @@ export const SETTING_BRANCH = "branch";
 export const SETTING_CHECK_SUITES = "checkSuites";
 export const SETTING_PRODUCT = "product";
 export const SETTING_VERSION = "version";
+/** The size of a Railway volume, in megabytes (`volume(name, { sizeMB })`). */
+export const SETTING_SIZE_MB = "sizeMB";
 /** How Railway gets an app's code: from its GitHub repository (`repo`), or uploaded by deploy.sh (`upload`). */
 export const SETTING_SOURCE = "source";
 export const SOURCE_REPO = "repo";
@@ -48,6 +50,9 @@ export const ERR_RAILWAY_SETTING = "ERR_RAILWAY_SETTING";
 export const ERR_RAILWAY_SCHEDULE = "ERR_RAILWAY_SCHEDULE";
 /** Two things would be one service, one environment or one skill. */
 export const ERR_RAILWAY_NAME_CLASH = "ERR_RAILWAY_NAME_CLASH";
+
+/** A volume used in a way Railway has no form for: by two apps, two on one app, or by several copies. */
+export const ERR_RAILWAY_VOLUME = "ERR_RAILWAY_VOLUME";
 
 /** Railway starts scheduled runs at least this many minutes apart (docs.railway.com/cron-jobs). */
 export const MIN_CRON_MINUTES = 5;
@@ -82,6 +87,8 @@ export const DATABASE_OUTPUTS = {
 
 /** Railway's variable for a service's address inside its project. */
 export const RAILWAY_PRIVATE_DOMAIN = "RAILWAY_PRIVATE_DOMAIN";
+/** Runs an image that sets another account as root, which owns a mounted volume (docs.railway.com/volumes/reference). */
+export const RAILWAY_RUN_UID = "RAILWAY_RUN_UID";
 /** The commit of the running deployment; set only when a push to GitHub started it. */
 export const RAILWAY_GIT_COMMIT_SHA = "RAILWAY_GIT_COMMIT_SHA";
 
@@ -108,6 +115,6 @@ export const RAILWAY_SETTINGS_KEYS: SettingsKeys = {
     SETTING_CHECK_SUITES,
     SETTING_SOURCE,
   ],
-  resource: [...(DELIVERY_SETTINGS_KEYS.resource ?? []), SETTING_PRODUCT, SETTING_VERSION, SETTING_SERVICE],
+  resource: [...(DELIVERY_SETTINGS_KEYS.resource ?? []), SETTING_PRODUCT, SETTING_VERSION, SETTING_SERVICE, SETTING_SIZE_MB],
   stores: { [STORE_PRODUCT_INFISICAL]: [STORE_KEY_PROJECT, STORE_KEY_ENV] },
 };

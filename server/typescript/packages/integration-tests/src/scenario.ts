@@ -85,7 +85,7 @@ export interface GuardSpec {
 
 export interface QuerySpec {
   readonly name: string;
-  readonly op: "list" | "get" | "count" | "relate" | "create" | "update" | "updateMany" | "delete" | "roundtrip" | "guardedUpdate";
+  readonly op: "list" | "get" | "count" | "relate" | "create" | "update" | "updateMany" | "deleteMany" | "delete" | "roundtrip" | "guardedUpdate";
   readonly entity: string;
   readonly by: Record<string, unknown> | null;
   /**

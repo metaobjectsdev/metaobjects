@@ -75,6 +75,10 @@ final class ObjectManagerDbAdapter {
             return omdb.updateObjects(conn, mc, filter, spec.data());
         }
 
+        if ("deleteMany".equals(spec.op())) {
+            return omdb.deleteObjects(conn, mc, filter);
+        }
+
         if ("count".equals(spec.op())) {
             return omdb.getObjectsCount(conn, mc, filter);
         }

@@ -7,7 +7,7 @@ SCOPE=system
 INSTALL_ROOT='/opt/apps'
 KIND=volume
 # shellcheck disable=SC2034 # a database reads these, and a file or a volume the others
-PORT='' ADMIN='' DATABASE='' OWNER=''
+PORT='' ADMIN='' DATABASE='' OWNER=beacon
 # Each login of the database: its name, the app whose app.env holds its password (- for none) and that variable.
 LOGINS=()
 

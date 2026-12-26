@@ -346,6 +346,11 @@ children and the cardinality of that subtype. Documentation attributes
 <td><a href="types/grant.html#grantstream">types/grant.md#grantstream</a></td>
 </tr>
 <tr>
+<td><code>grant.volume</code></td>
+<td>Access to a volume of the role&#39;s own system (<code>resource.volume</code>). Every app that runs as the role has the volume mounted, and reads its path from the variable <code>&lt;VOLUME&gt;_PATH</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/grant.html#grantvolume">types/grant.md#grantvolume</a></td>
+</tr>
+<tr>
 <td><code>group.views</code></td>
 <td>A named, ordered list of views for one use of an object: the columns of a list, the entries of a record, the inputs of a form, or the summary of a picker.</td>
 <td><a href="types/group.html#groupviews">types/group.md#groupviews</a></td>
