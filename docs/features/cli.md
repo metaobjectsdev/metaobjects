@@ -778,7 +778,7 @@ before the verify:
 | Rule | What it finds | The change it names |
 |---|---|---|
 | `unindexed-foreign-key` | An enforced foreign key with no covering index on its referencing columns (skipped when `migrate.foreignKeyIndexes` is on, or on MySQL) | `"migrate": { "foreignKeyIndexes": true }` or an `index.lookup` |
-| `unindexed-query-field` | A `@sortable` or `@filterable` field on a table with no primary key, unique key (`@unique` / `identity.secondary`), or non-expression index leading with it. Skips views, objects without a table, `@db.indexed: true` fields, and fields already reported as `unindexed-foreign-key`. Text output prints one summary line naming one edit and pointing at `--format json`; `--format json`, declines and baselines judge every field individually. A small table does not need an index | an `index.lookup` whose first field is that column. A field declared only on a single-table (TPH) subtype cannot take one today: the index belongs on the table-owning base, which does not declare the field, so the finding is informational and can be declined |
+| `unindexed-query-field` | A `@sortable` or `@filterable` field on a table with no primary key, unique key (`@unique` / `identity.secondary`), or full (non-expression, non-partial) index leading with it. Skips views, objects without a table, `@db.indexed: true` fields, and fields already reported as `unindexed-foreign-key`. Text output prints one summary line naming the fields (up to `--limit`), one exact edit, and `--format json`; `--format json`, declines and baselines judge every field individually. A small table does not need an index | an `index.lookup` whose first field is that column. A field declared only on a single-table (TPH) subtype cannot take one today: the index belongs on the table-owning base, which does not declare the field, so the finding is informational and can be declined |
 | `unindexed-symmetric-m2m` | A symmetric many-to-many junction table (`@symmetric: true`) whose reverse FK column leads no primary key, unique key or index (printed on its own line; skipped on MySQL and when `migrate.foreignKeyIndexes` is on). A small table does not need an index | an `index.lookup` whose first field is the reverse FK column |
 | `unconsumed-generator` | A generator category (every file one generator wrote) that nothing outside generated code and tests imports. Judged a whole category at a time, never file by file; documentation generators are not judged | `generatorsOff: ["<name>"]` in `metaobjects.config.ts` |
 | `stock-generator-copy` | An owned copy in `codegen/generators/` identical to the shipped generator | the package import line, and `meta eject --undo` |
@@ -822,10 +822,12 @@ built — so it does not know which objects have tables, which columns `@unique`
 `migrate.foreignKeyIndexes` indexes, or whether a column is the first column of an identity.
 `meta verify`'s `unindexed-query-field` advisory is its schema-aware counterpart in the Node CLI:
 it reads the expected schema `meta migrate` builds, skips views and objects with no table, checks
-leading columns of primary keys, unique keys and non-expression indexes, respects `@db.indexed: true`
-and `migrate.foreignKeyIndexes`, and avoids reporting a field already covered by
-`unindexed-foreign-key`. Both checks advise adding an `index.lookup` starting with the field (or
-leaving a small table unindexed), and neither fails the build. The exception is a field declared
+leading columns of primary keys, unique keys and full (non-expression, non-partial) indexes,
+respects `@db.indexed: true` and `migrate.foreignKeyIndexes`, and avoids reporting a field already
+covered by `unindexed-foreign-key`. `meta verify` shows only this advisory (not the loader's
+warning), so an unindexed field is never reported twice in one run. Both checks advise adding an
+`index.lookup` starting with the field (or leaving a small table unindexed), and neither fails the
+build. The exception is a field declared
 only on a TPH subtype: no `index.lookup` can be declared for it today (the base does not carry the
 field, and a subtype index is not built), so its finding cannot be fixed by an edit.
 

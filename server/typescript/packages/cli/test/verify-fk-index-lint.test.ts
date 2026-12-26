@@ -305,6 +305,8 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
           { "field.string": { name: "status", "@filterable": true } },
           // Second column of index.lookup: NOT leading, must be reported.
           { "field.int": { name: "rank", "@sortable": true } },
+          // Leading column of a PARTIAL index.lookup (@where): does NOT cover unfiltered queries, must be reported.
+          { "field.string": { name: "kind", "@filterable": true } },
           // Unindexed @sortable + @filterable: must be reported.
           { "field.string": { name: "name", "@filterable": true, "@sortable": true } },
           // Marked @db.indexed: true: suppressed.
@@ -315,6 +317,7 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
           { "identity.secondary": { name: "bySlugRegion", "@fields": ["slug", "region"] } },
           { "identity.reference": { name: "fkCategory", "@fields": ["categoryId"], "@references": "Category" } },
           { "index.lookup": { name: "byStatusRank", "@fields": ["status", "rank"] } },
+          { "index.lookup": { name: "byKindPartial", "@fields": ["kind"], "@where": "kind <> 'archived'" } },
         ] } },
         { "object.projection": { name: "ProductSummary", children: [
           { "source.rdb": { "@kind": "view", "@view": "v_product_summary" } },
@@ -359,18 +362,24 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
     return { code, json: JSON.parse(lines.join("\n")) as Record<string, unknown> };
   }
 
-  test("reports only unindexed table fields, excludes covered/views/sourceless/@db.indexed/unindexed-FKs, summarizes to 1 text line and lists all in JSON", async () => {
+  test("reports only unindexed table fields, excludes covered/views/sourceless/@db.indexed/unindexed-FKs, summarizes to 1 text line naming fields up to --limit, and lists all in JSON", async () => {
     const root = await queryProject();
     const text = await capture(() => verifyCommand([], root));
     expect(text.code).toBe(0);
-    // One header + one summary line for all 3 fields, saying how to list them, one exact edit, and small-table note.
-    expect(text.out).toContain("3 @sortable/@filterable field(s) with no covering index");
+    // Plain meta verify does not double-report via the loader's [filterable-without-index] warning.
+    expect(text.out).not.toContain("[filterable-without-index]");
+    // One header + one summary line naming all 4 fields, one exact edit, small-table note, and --format json.
+    expect(text.out).toContain("4 @sortable/@filterable field(s) with no covering index");
+    expect(text.out).toContain("Product.region, Product.rank, Product.kind, Product.name");
     expect(text.out).toContain("A small table does not need an index");
     expect(text.out).toContain("index.lookup: { name: productByRegion, fields: region }");
     expect(text.out).toContain("meta verify --format json");
-    // Does not spam per-field lines in text mode.
-    expect(text.out).not.toContain("productByRank");
-    expect(text.out).not.toContain("productByName");
+
+    // --limit caps the named fields inside the single summary line and says how many more.
+    const limited = await capture(() => verifyCommand(["--limit", "2"], root));
+    expect(limited.code).toBe(0);
+    expect(limited.out).toContain("Product.region, Product.rank, …and 2 more");
+    expect(limited.out).not.toContain("Product.kind");
 
     const { code, json } = await captureJson(() => verifyCommand([], root, undefined, "json"));
     expect(code).toBe(0);
@@ -379,6 +388,7 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
     expect(rows.map((r) => r.construct)).toEqual([
       "shop::Product.region",
       "shop::Product.rank",
+      "shop::Product.kind",
       "shop::Product.name",
     ]);
     for (const r of rows) {
@@ -399,7 +409,7 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
 
     // Help line describes the rule accurately, never as hand-rolling.
     const help = (json.help as string[]).join("\n");
-    expect(help).toContain('3 @sortable/@filterable field(s) with no covering index');
+    expect(help).toContain('4 @sortable/@filterable field(s) with no covering index');
     expect(help).toContain("small table");
     expect(help).not.toContain("hand-roll");
   });
@@ -432,7 +442,7 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
     const declined = await captureJson(() => verifyCommand([], declineRoot, undefined, "json"));
     const kept = (declined.json.antiPatterns as { rows: { rule: string; construct: string }[] }).rows
       .filter((r) => r.rule === "unindexed-query-field");
-    expect(kept.map((r) => r.construct)).toEqual(["shop::Product.rank", "shop::Product.name"]);
+    expect(kept.map((r) => r.construct)).toEqual(["shop::Product.rank", "shop::Product.kind", "shop::Product.name"]);
   });
 
   test("reports a symmetric M:N table with no reverse-side index on its own line, and goes silent once indexed", async () => {

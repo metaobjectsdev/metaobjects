@@ -1481,7 +1481,7 @@ export async function verifyCommand(
         header: (n) => `${n} @sortable/@filterable field(s) with no covering index`,
         textLines: (rows) => {
           const left = new Set(rows.map((r) => r.construct));
-          return summarizeUnindexedQueryFieldsText(unindexedQueryFields.filter((f) => left.has(f.construct)));
+          return summarizeUnindexedQueryFieldsText(unindexedQueryFields.filter((f) => left.has(f.construct)), flags.limit);
         },
       },
       {

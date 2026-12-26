@@ -15,8 +15,10 @@
 // Coverage is read off the EXPECTED SCHEMA migrate itself builds (primary key, every
 // `identity.secondary`, every `index.lookup`, every `@unique` field, plus FK indexes when
 // `migrate.foreignKeyIndexes` is on), not re-derived from the metadata — so "covered" means
-// covered in the DDL migrate would emit. Expression indexes are not counted; partial ones are
-// (bias to under-flagging).
+// covered in the DDL migrate would emit. Expression indexes are not counted. For foreign keys,
+// partial indexes (`@where`) are counted (bias to under-flagging); for `@sortable`/`@filterable`
+// fields and symmetric M:N reverse keys, partial indexes are not counted because an unfiltered
+// sort, filter, or reverse join cannot use a partial index.
 
 import {
   FIELD_ATTR_DB_INDEXED,
@@ -118,12 +120,12 @@ function covered(table: TableDescriptor, fkColumns: readonly string[]): boolean 
     cols.length >= want.size && cols.slice(0, want.size).every((c) => want.has(c)));
 }
 
-/** First column of the primary key and every non-expression unique or lookup index on `table`. */
+/** First column of the primary key and every full (non-expression, non-partial) unique or lookup index on `table`. */
 function leadingIndexedColumns(table: TableDescriptor): Set<string> {
   const cols = new Set<string>();
   if (table.primaryKey.length > 0) cols.add(table.primaryKey[0]!);
   for (const idx of table.indexes) {
-    if (idx.expr === undefined && idx.columns.length > 0) cols.add(idx.columns[0]!);
+    if (idx.expr === undefined && idx.where === undefined && idx.columns.length > 0) cols.add(idx.columns[0]!);
   }
   return cols;
 }
@@ -379,12 +381,13 @@ export function summarizeUnindexedFks(
 }
 
 /**
- * One text line summarizing all unindexed `@sortable`/`@filterable` fields. Keeps text output
- * quiet on models with many filterable grid columns while `--format json` still lists every
- * field individually and declines/baselines judge each field on its own.
+ * One text line summarizing all unindexed `@sortable`/`@filterable` fields, naming up to `limit`
+ * fields (and how many more when truncated) while `--format json` still lists every field
+ * individually and declines/baselines judge each field on its own.
  */
 export function summarizeUnindexedQueryFieldsText(
   findings: readonly UnindexedQueryFieldFinding[],
+  limit = Number.POSITIVE_INFINITY,
 ): string[] {
   if (findings.length === 0) return [];
   const first = findings[0]!;
@@ -400,16 +403,20 @@ export function summarizeUnindexedQueryFieldsText(
         `Run 'meta verify --format json' to list findings as JSON.`,
     ];
   }
+  const cap = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : findings.length;
+  const shown = findings.slice(0, cap).map((f) => f.label);
+  const more = findings.length - shown.length;
+  const listed = more > 0 ? `${shown.join(", ")}, …and ${more} more` : shown.join(", ");
   if (editable === undefined) {
     return [
       `${findings.length} @sortable/@filterable field(s) declared only on subtype(s) sharing a base table ` +
-        `have no index starting with them. A small table does not need an index; no ${INDEX_LOOKUP} can be ` +
-        `declared for subtype-only fields today, so these findings are informational and can be declined. ` +
-        `Run 'meta verify --format json' to list all ${findings.length}.`,
+        `have no index starting with them (${listed}). A small table does not need an index; no ` +
+        `${INDEX_LOOKUP} can be declared for subtype-only fields today, so these findings are informational ` +
+        `and can be declined. Run 'meta verify --format json' to list all ${findings.length}.`,
     ];
   }
   return [
-    `${findings.length} @sortable/@filterable field(s) have no index starting with them. ` +
+    `${findings.length} @sortable/@filterable field(s) have no index starting with them (${listed}). ` +
       `A small table does not need an index; on a larger one, declare an ${INDEX_LOOKUP} on the entity ` +
       `— for example on ${editable.tableOwnerName}: ${INDEX_LOOKUP}: ${editable.declaration}. ` +
       `Run 'meta verify --format json' to list all ${findings.length}.`,
