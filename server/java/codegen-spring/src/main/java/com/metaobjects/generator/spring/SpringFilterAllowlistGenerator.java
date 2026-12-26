@@ -331,6 +331,15 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
                     ? ".sort(\"" + f.getName() + "\", \"desc\")"
                     : ".sort(\"" + f.getName() + "\")");
             }
+            java.util.List<String> entityTextCases = declaredEntityTextSortCases(entity);
+            if (!entityTextCases.isEmpty()) {
+                java.util.Set<String> seenText = new java.util.LinkedHashSet<>();
+                for (MetaField f : allFields) {
+                    if (credentials.contains(f.getName()) || !seenText.add(f.getName())) continue;
+                    if (!isTextSortField(f)) continue;
+                    w.line(".textSortCases(\"" + f.getName() + "\", " + quotedList(entityTextCases) + ")");
+                }
+            }
             java.util.Set<String> names = new java.util.LinkedHashSet<>();
             for (MetaField f : allFields) {
                 if (!credentials.contains(f.getName())) names.add(f.getName());
@@ -358,6 +367,40 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
             return Boolean.parseBoolean(String.valueOf(field.getMetaAttr(MetaField.ATTR_SORTABLE).getValue()));
         }
         return isFilterable(field);
+    }
+
+    /** True iff {@code field} is a scalar text column eligible for {@code @textSortCase} sorting. */
+    public static boolean isTextSortField(MetaField<?> field) {
+        if (field.isArrayType()) return false;
+        if (field instanceof com.metaobjects.field.StringField) {
+            if (field.hasMetaAttr("dbColumnType", true)) {
+                String dbType = field.getMetaAttr("dbColumnType", true).getValueAsString();
+                if ("uuid".equals(dbType) || "jsonb".equals(dbType)) return false;
+            }
+            return true;
+        }
+        if ("uri".equals(field.getSubType())) return true;
+        if (field instanceof com.metaobjects.field.EnumField) {
+            return !field.hasMetaAttr("intValueMap", true);
+        }
+        return false;
+    }
+
+    /** Distinct {@code @textSortCase} modes declared on {@code layout.dataGrid} children of {@code entity}. */
+    public static java.util.List<String> declaredEntityTextSortCases(MetaObject entity) {
+        boolean insensitive = false;
+        boolean sensitive = false;
+        for (com.metaobjects.layout.MetaLayout layout : entity.getChildren(com.metaobjects.layout.MetaLayout.class)) {
+            if (!com.metaobjects.layout.DataGridLayout.SUBTYPE_DATA_GRID.equals(layout.getSubType())) continue;
+            if (!layout.hasMetaAttr(com.metaobjects.layout.DataGridLayout.ATTR_TEXT_SORT_CASE)) continue;
+            String mode = layout.getMetaAttr(com.metaobjects.layout.DataGridLayout.ATTR_TEXT_SORT_CASE).getValueAsString();
+            if ("insensitive".equals(mode)) insensitive = true;
+            else if ("sensitive".equals(mode)) sensitive = true;
+        }
+        java.util.List<String> out = new java.util.ArrayList<>(2);
+        if (insensitive) out.add("insensitive");
+        if (sensitive) out.add("sensitive");
+        return out;
     }
 
     private static MetaField named(java.util.List<MetaField> fields, String name) {

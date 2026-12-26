@@ -37,7 +37,7 @@
 
 use std::collections::BTreeSet;
 
-use metaobjects_codegen::emitted::SERVICE_RS;
+use metaobjects_codegen::emitted::{SERVICE_RS, model_has_text_sort_case, service_rs};
 use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generator};
 use metaobjects_codegen::layers::service::{
     SERVICE_CRATE, ServiceEntity, ServiceLifecycle, ServiceMove, ServiceOperation, ServicePackage,
@@ -143,7 +143,15 @@ pub fn render<P: ServiceParts + ?Sized>(
         }
     }
     if !files.is_empty() {
-        files.extend(parts.service_crate());
+        let mut crate_files = parts.service_crate();
+        if model_has_text_sort_case(ctx.tree, ctx.root) {
+            for f in &mut crate_files {
+                if f.path == format!("{SERVICE_CRATE}/src/lib.rs") {
+                    f.content = fixed(BANNER, &service_rs(true));
+                }
+            }
+        }
+        files.extend(crate_files);
     }
     Ok(files)
 }

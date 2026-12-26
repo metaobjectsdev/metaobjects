@@ -380,13 +380,35 @@ each handler they register instead; an `HTTPException` is rethrown to your
 
 ### Sort + pagination
 
-- `sort=<field>:asc|desc[,<field>:asc|desc,...]` — up to **3** comma-separated sort keys (since
-  1.4.0; [ADR-0068 Amendment 1](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md#amendment-1-2026-12-25--140-list-additions-and-six-port-completion)).
+- `sort=<field>[:asc|desc[:insensitive|sensitive]][,...]` — up to **3** comma-separated sort keys
+  (since 1.4.0; [ADR-0068 Amendments 1–2](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md#amendment-1-2026-12-25--140-list-additions-and-six-port-completion)).
   A fourth key answers `400 { "error": "sort.too_many_keys", "limit": 3 }`. Each field must appear
   in `<Entity>SortAllowlist` and may appear at most once — a repeated field answers
   `400 { "error": "invalid_sort", "field": "<field>", "expected": "each field at most once", "allowed": [...] }`.
   C# lists sort on every scalar field unless the routes generator is set to
   [`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on).
+- **Text sort case (`:insensitive` | `:sensitive`).** An optional third segment on a sort key
+  controls letter-case ordering independently of the database's collation
+  ([ADR-0068 Amendment 2](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md#amendment-2-2026-12-26--text-sort-case-textsortcase)):
+  - `:insensitive` folds letter case in code-point order (`LOWER(col) COLLATE "C"` on PostgreSQL,
+    `LOWER(col) COLLATE BINARY` on SQLite, `LOWER(col) COLLATE utf8mb4_bin` on MySQL,
+    `LOWER(col) COLLATE Latin1_General_100_BIN2` on SQL Server) — `apple, Apricot, banana, Banana`,
+    with ties settled on the next sort key and finally on the primary identity ascending.
+  - `:sensitive` orders by code point (`col COLLATE "C"` / `COLLATE BINARY` / `COLLATE utf8mb4_bin` /
+    `COLLATE Latin1_General_100_BIN2`) — `Apricot, Banana, apple, banana`.
+  - **Allowlist gating.** A route accepts a mode only when a `layout.dataGrid` on that entity
+    declares `@textSortCase` with that exact value AND the field is a sortable text column
+    (`field.string` without `@dbColumnType` `uuid`/`jsonb`, `field.uri`, or a string-backed
+    `field.enum`). Any undeclared mode, unknown or non-lowercase value, mode on a non-text field
+    (number, date, uuid, int-backed enum), omitted direction (`name::insensitive`), or extra
+    segment answers `400 { "error": "invalid_sort", "field": "<field>", "expected": "sort=<field>:asc|desc", "allowed": [...] }`.
+    Omitting the third segment keeps the database's default sort order unchanged.
+  - **Keyset paging (`withNext` / `after`).** The cursor comparison uses the exact same sort
+    expression as `ORDER BY`, preserves nulls-as-larger semantics, and includes each key's text
+    case mode in the marker signature so a marker cut under one mode is refused under another
+    (`400 pagination.invalid_value`).
+  - Guarded cross-port by `fixtures/list-query-conformance/` and
+    `fixtures/api-contract-conformance/text-sort-case/`.
 - **Identity tie-break.** Every keyed list (entities and keyed projections) appends its primary
   identity field(s) last — unless already named in `sort` — ascending, whatever the direction of the
   requested keys. A single sort key produces the same primary order as before and only settles ties

@@ -28,4 +28,5 @@ public static class LayoutConstants
     public const string LAYOUT_DATA_GRID_ATTR_FILTERABLE         = "filterable";
     public const string LAYOUT_DATA_GRID_ATTR_FILTER             = "filter";
     public const string LAYOUT_DATA_GRID_ATTR_COLUMNS            = "columns";
+    public const string LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE     = "textSortCase";
 }

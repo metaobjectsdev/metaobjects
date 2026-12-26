@@ -8,7 +8,7 @@ export type {
   UpdateSpec, UpdateManySpec, DeleteSpec, DeleteManySpec,
 } from "./persistence-driver.js";
 
-export type { Filter, FilterValue, QueryOpts, TransitionGuard } from "./query-builder.js";
+export type { Filter, FilterValue, OrderBySpec, QueryOpts, TransitionGuard } from "./query-builder.js";
 
 export type { FieldViewSpec, EntityViewSpec } from "./view.js";
 

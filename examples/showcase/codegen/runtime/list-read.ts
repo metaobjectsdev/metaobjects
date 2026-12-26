@@ -9,10 +9,10 @@
 
 import { and, asc, count, desc, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { SqlDialect } from "./sql-dialect.js";
-import type { FilterAllowlist, SortAllowlist } from "./drizzle-fastify/filter-allowlist.js";
+import type { FilterAllowlist, SortAllowlist, TextSortCaseValue } from "./drizzle-fastify/filter-allowlist.js";
 import {
   FilterParseError, listBody, noIdentityError, nullsAsLargest, pageLimit, parseFilterParams, parseReportPage,
-  ReportTooLargeError, type ListReadPage, type PageSize,
+  ReportTooLargeError, sortKeyExpr, type ListReadPage, type PageSize,
 } from "./drizzle-fastify/filter-parser.js";
 export { listBody, noIdentityError, type ListReadPage };
 import type { ListSort } from "./drizzle-fastify/list-query.js";
@@ -148,7 +148,9 @@ function conjunction(parts: readonly (SQL | undefined)[]): SQL | undefined {
 /** One key of the order a marker names a place in. */
 interface KeyColumn {
   readonly column: SQL;
+  readonly rawColumn: SQL;
   readonly order: ListSort["order"];
+  readonly textCase?: TextSortCaseValue;
   readonly kind: MarkerKind;
   readonly sqlType: string;
   /** Whether a row may hold null here. A column that does not say is taken to. */
@@ -161,17 +163,25 @@ function keyColumn(src: Any, key: ListSort, identity: readonly string[], dialect
   const col = src[key.field] as { getSQLType?: () => string; notNull?: boolean };
   const sqlType = col.getSQLType?.().toLowerCase() ?? "";
   const kind = markerKindOf(sqlType);
+  const rawColumn = sql`${col}`;
   return {
-    column: sql`${col}`,
+    column: key.textCase !== undefined ? (sortKeyExpr(rawColumn, key.textCase, dialect) as SQL) : rawColumn,
+    rawColumn,
     order: key.order,
+    ...(key.textCase !== undefined ? { textCase: key.textCase } : {}),
     kind,
     sqlType,
     nullable: col.notNull !== true && !identity.includes(key.field),
-    read: readColumnExpr(col, kind, dialect),
+    read: readColumnExpr(col, kind, dialect, key.textCase),
   };
 }
 
-function readColumnExpr(col: unknown, kind: MarkerKind, dialect: SqlDialect): SQL {
+function readColumnExpr(col: unknown, kind: MarkerKind, dialect: SqlDialect, textCase?: TextSortCaseValue): SQL {
+  if (textCase === "insensitive") {
+    return dialect === "postgres" ? sql`LOWER(${col})::text`
+      : dialect === "mysql" ? sql`CAST(LOWER(${col}) AS CHAR)`
+      : sql`LOWER(${col})`;
+  }
   // MySQL FLOAT read directly drops digits; widening to DOUBLE keeps the stored float exact.
   if (dialect === "mysql" && kind === "float") return sql`CAST(${col} AS DOUBLE)`;
   if (!readMarkerAsText(kind, dialect)) return sql`${col}`;
@@ -180,6 +190,21 @@ function readColumnExpr(col: unknown, kind: MarkerKind, dialect: SqlDialect): SQ
 
 /** Bind a marker's value so the engine compares it as the column's own type, exactly. */
 function bound(key: KeyColumn, value: string | number, dialect: SqlDialect): SQL {
+  if (key.textCase !== undefined) {
+    if (dialect === "postgres") {
+      return key.textCase === "insensitive"
+        ? sql`LOWER(CAST(${value} AS TEXT)) COLLATE "C"`
+        : sql`CAST(${value} AS TEXT) COLLATE "C"`;
+    }
+    if (dialect === "mysql") {
+      return key.textCase === "insensitive"
+        ? sql`LOWER(${value}) COLLATE utf8mb4_bin`
+        : sql`${value} COLLATE utf8mb4_bin`;
+    }
+    return key.textCase === "insensitive"
+      ? sql`LOWER(${value}) COLLATE BINARY`
+      : sql`${value} COLLATE BINARY`;
+  }
   if (key.kind === "boolean" && dialect !== "sqlite") {
     const on = value === "true" || value === "1";
     return sql`${dialect === "mysql" ? Number(on) : on}`;
@@ -206,7 +231,7 @@ function behind(keys: readonly KeyColumn[], values: readonly MarkerValue[], dial
     },
     isNull: (i, notNull) => {
       const key = keys[i] as KeyColumn;
-      return notNull ? sql`${key.column} IS NOT NULL` : isNull(key.column);
+      return notNull ? sql`${key.rawColumn} IS NOT NULL` : isNull(key.rawColumn);
     },
     and: (parts) => and(...parts) as SQL,
     or: (parts) => or(...parts) as SQL,

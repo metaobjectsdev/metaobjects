@@ -1098,6 +1098,41 @@ public object KotlinGenUtil {
         return field.getMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true).valueAsString.takeIf { it == "asc" || it == "desc" }
     }
 
+    /** True iff [field] is a scalar text column eligible for `@textSortCase` sorting. */
+    fun isTextSortField(field: MetaField<*>): Boolean {
+        if (field.isArrayType) return false
+        if (field.subType == com.metaobjects.field.StringField.SUBTYPE_STRING) {
+            if (field.hasMetaAttr("dbColumnType", true)) {
+                val dbType = field.getMetaAttr("dbColumnType", true).valueAsString
+                if (dbType == "uuid" || dbType == "jsonb") return false
+            }
+            return true
+        }
+        if (field.subType == "uri") return true
+        if (field.subType == com.metaobjects.field.EnumField.SUBTYPE_ENUM) {
+            return !field.hasMetaAttr("intValueMap", true)
+        }
+        return false
+    }
+
+    /** Distinct `@textSortCase` modes declared on `layout.dataGrid` children of [entity]. */
+    fun declaredEntityTextSortCases(entity: MetaObject): List<String> {
+        var insensitive = false
+        var sensitive = false
+        for (layout in entity.getChildren(com.metaobjects.layout.MetaLayout::class.java)) {
+            if (layout.subType != com.metaobjects.layout.DataGridLayout.SUBTYPE_DATA_GRID) continue
+            if (!layout.hasMetaAttr(com.metaobjects.layout.DataGridLayout.ATTR_TEXT_SORT_CASE)) continue
+            when (layout.getMetaAttr(com.metaobjects.layout.DataGridLayout.ATTR_TEXT_SORT_CASE).valueAsString) {
+                "insensitive" -> insensitive = true
+                "sensitive" -> sensitive = true
+            }
+        }
+        return buildList {
+            if (insensitive) add("insensitive")
+            if (sensitive) add("sensitive")
+        }
+    }
+
     private fun boolAttr(field: MetaField<*>, attr: String): Boolean? {
         if (!field.hasMetaAttr(attr, true)) return null
         return when (val raw = runCatching { field.getMetaAttr(attr, true).value }.getOrNull()) {

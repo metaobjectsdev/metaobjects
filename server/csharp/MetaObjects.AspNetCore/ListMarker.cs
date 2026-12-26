@@ -29,9 +29,13 @@ public static class ListMarker
         var values = new object?[effectiveSort.Count];
         for (int i = 0; i < effectiveSort.Count; i++)
         {
-            sortSig[i] = new[] { effectiveSort[i].Field, effectiveSort[i].Order };
-            var raw = EfCoreFilterDispatch.GetPropertyValue(row, effectiveSort[i].Field, propertyByField);
-            values[i] = NormalizeForMarker(raw);
+            var key = effectiveSort[i];
+            sortSig[i] = key.TextCase is not null
+                ? new[] { key.Field, key.Order, key.TextCase }
+                : new[] { key.Field, key.Order };
+            var raw = EfCoreFilterDispatch.GetPropertyValue(row, key.Field, propertyByField);
+            var norm = NormalizeForMarker(raw);
+            values[i] = key.TextCase == "insensitive" && norm is string s ? s.ToLowerInvariant() : norm;
         }
         var payload = new Dictionary<string, object?>(2, StringComparer.Ordinal)
         {
@@ -82,10 +86,14 @@ public static class ListMarker
             int idx = 0;
             foreach (var pair in sEl.EnumerateArray())
             {
-                if (pair.ValueKind != JsonValueKind.Array || pair.GetArrayLength() != 2
+                var key = effectiveSort[idx];
+                int expectedLen = key.TextCase is not null ? 3 : 2;
+                if (pair.ValueKind != JsonValueKind.Array || pair.GetArrayLength() != expectedLen
                     || pair[0].ValueKind != JsonValueKind.String || pair[1].ValueKind != JsonValueKind.String
-                    || !string.Equals(pair[0].GetString(), effectiveSort[idx].Field, StringComparison.Ordinal)
-                    || !string.Equals(pair[1].GetString(), effectiveSort[idx].Order, StringComparison.Ordinal))
+                    || !string.Equals(pair[0].GetString(), key.Field, StringComparison.Ordinal)
+                    || !string.Equals(pair[1].GetString(), key.Order, StringComparison.Ordinal)
+                    || (key.TextCase is not null && (pair[2].ValueKind != JsonValueKind.String
+                        || !string.Equals(pair[2].GetString(), key.TextCase, StringComparison.Ordinal))))
                 {
                     error = ListQueryParser.BrokenMarkerError(token);
                     return false;

@@ -5,7 +5,7 @@ import {
   type SQL, type SQLWrapper,
 } from "drizzle-orm";
 import type { SqlDialect } from "../sql-dialect.js";
-import type { FilterAllowlist, FilterFieldRule, SortAllowlist } from "./filter-allowlist.js";
+import type { FilterAllowlist, FilterFieldRule, SortAllowlist, TextSortCaseValue } from "./filter-allowlist.js";
 import { FilterParseError } from "./list-params.js";
 import { likePatternToGlob, parseListQuery, type FilterLeaf, type FilterNode, type FilterScalar, type ListQuery, type ListSearch, type ListSort } from "./list-query.js";
 
@@ -88,7 +88,7 @@ export function parseFilterParams(opts: ParseFilterOpts): ParseFilterResult {
   if (parsed.limit !== undefined) result.limit = parsed.limit;
   if (parsed.offset !== undefined) result.offset = parsed.offset;
   if (parsed.filter !== undefined) result.where = compileFilterNode(parsed.filter, table, opts.allowlist, opts.dialect);
-  if (sort.length > 0) result.orderBy = sort.flatMap((k) => nullsAsLargest(table[k.field], k.order, opts.dialect));
+  if (sort.length > 0) result.orderBy = sort.flatMap((k) => nullsAsLargest(sortKeyExpr(table[k.field], k.textCase, opts.dialect), k.order, opts.dialect));
   if (parsed.search !== undefined) result.searchWhere = compileSearch(parsed.search, table, opts.dialect);
   return result;
 }
@@ -178,6 +178,23 @@ function bindOperand(v: FilterScalar, rule: FilterFieldRule, leaf: FilterLeaf, d
     return d;
   }
   return v;
+}
+
+/**
+ * Wrap a text sort column in a collation-independent SQL expression when `textCase` is set:
+ *   - `insensitive`: lowercased in binary/code-point order (`apple, Apricot, banana, Banana`)
+ *   - `sensitive`: binary/code-point order (`Apricot, Banana, apple, banana`)
+ * Absent: the column unchanged (database default collation).
+ */
+export function sortKeyExpr(col: SQLWrapper, textCase: TextSortCaseValue | undefined, dialect: SqlDialect | undefined): SQLWrapper {
+  if (textCase === undefined) return col;
+  if (dialect === "postgres") {
+    return textCase === "insensitive" ? sql`LOWER(${col}) COLLATE "C"` : sql`${col} COLLATE "C"`;
+  }
+  if (dialect === "mysql") {
+    return textCase === "insensitive" ? sql`LOWER(${col}) COLLATE utf8mb4_bin` : sql`${col} COLLATE utf8mb4_bin`;
+  }
+  return textCase === "insensitive" ? sql`LOWER(${col}) COLLATE BINARY` : sql`${col} COLLATE BINARY`;
 }
 
 /**

@@ -19,13 +19,28 @@ import java.util.Set;
  *                   marker value of that sort key is checked against
  */
 public record ListQueryRules(Map<String, FieldRule> filters, Map<String, String> sorts, Set<String> fieldNames,
-                             Map<String, FieldRule> unfiltered) {
+                             Map<String, FieldRule> unfiltered, Map<String, Set<String>> textSortCases) {
+
+    public ListQueryRules(Map<String, FieldRule> filters, Map<String, String> sorts, Set<String> fieldNames,
+                          Map<String, FieldRule> unfiltered) {
+        this(filters, sorts, fieldNames, unfiltered, Map.of());
+    }
 
     public ListQueryRules {
         filters = Collections.unmodifiableMap(new LinkedHashMap<>(filters));
         sorts = Collections.unmodifiableMap(new LinkedHashMap<>(sorts));
         fieldNames = Collections.unmodifiableSet(new LinkedHashSet<>(fieldNames));
         unfiltered = Collections.unmodifiableMap(new LinkedHashMap<>(unfiltered));
+        Map<String, Set<String>> copy = new LinkedHashMap<>();
+        if (textSortCases != null) {
+            textSortCases.forEach((k, v) -> copy.put(k, Collections.unmodifiableSet(new LinkedHashSet<>(v))));
+        }
+        textSortCases = Collections.unmodifiableMap(copy);
+    }
+
+    /** The text-sort-case modes declared for {@code field}, or empty when none are permitted. */
+    public Set<String> textSortCasesFor(String field) {
+        return textSortCases.getOrDefault(field, Set.of());
     }
 
     /** The value type of {@code field}, or null for a field read as plain text. */
@@ -37,7 +52,7 @@ public record ListQueryRules(Map<String, FieldRule> filters, Map<String, String>
     public ListQueryRules withSorts(List<String> fields, Map<String, String> defaultOrders) {
         Map<String, String> next = new LinkedHashMap<>();
         for (String field : fields) next.put(field, defaultOrders.getOrDefault(field, ListQuery.ASC));
-        return new ListQueryRules(filters, next, fieldNames, unfiltered);
+        return new ListQueryRules(filters, next, fieldNames, unfiltered, textSortCases);
     }
 
     /** The fields {@code ?search=} matches: the filterable plain-text fields that take {@code like}. */
@@ -60,6 +75,7 @@ public record ListQueryRules(Map<String, FieldRule> filters, Map<String, String>
         private final Map<String, String> sorts = new LinkedHashMap<>();
         private final Set<String> fieldNames = new LinkedHashSet<>();
         private final Map<String, FieldRule> unfiltered = new LinkedHashMap<>();
+        private final Map<String, Set<String>> textSortCases = new LinkedHashMap<>();
 
         private Builder() { }
 
@@ -77,6 +93,12 @@ public record ListQueryRules(Map<String, FieldRule> filters, Map<String, String>
             return this;
         }
 
+        public Builder textSortCases(String field, String... modes) {
+            Set<String> set = textSortCases.computeIfAbsent(field, k -> new LinkedHashSet<>());
+            for (String m : modes) set.add(m);
+            return this;
+        }
+
         public Builder field(String name) {
             fieldNames.add(name);
             return this;
@@ -88,7 +110,7 @@ public record ListQueryRules(Map<String, FieldRule> filters, Map<String, String>
         }
 
         public ListQueryRules build() {
-            return new ListQueryRules(filters, sorts, fieldNames, unfiltered);
+            return new ListQueryRules(filters, sorts, fieldNames, unfiltered, textSortCases);
         }
     }
 }

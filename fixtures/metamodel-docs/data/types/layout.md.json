@@ -82,6 +82,15 @@
           "allowed": "",
           "provider": "metaobjects-ui",
           "description": "Number of rows per page in the generated data grid."
+        },
+        {
+          "name": "textSortCase",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "`insensitive`, `sensitive`",
+          "provider": "metaobjects-ui",
+          "description": "Case handling when this grid sorts text columns: 'insensitive' folds letter case ('apple', 'Apricot', 'banana', 'Banana') and 'sensitive' orders by code point ('Apricot', 'Banana', 'apple', 'banana'), independently of the database's collation. Absent: the database's default sort order."
         }
       ],
       "hasChildren": false,

@@ -10,7 +10,14 @@
  */
 
 import qs from "qs";
-import { FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DURATION, FIELD_SUBTYPE_TIMESTAMP } from "@metaobjectsdev/metadata";
+import {
+  FIELD_SUBTYPE_DECIMAL,
+  FIELD_SUBTYPE_DURATION,
+  FIELD_SUBTYPE_TIMESTAMP,
+  TEXT_SORT_CASE_INSENSITIVE,
+  TEXT_SORT_CASE_SENSITIVE,
+  type TextSortCaseValue,
+} from "@metaobjectsdev/metadata";
 import type { FilterAllowlist, FilterFieldRule, FilterOp, SortAllowlist } from "./filter-allowlist.js";
 import { sortOrderSpec } from "./filter-allowlist.js";
 import { AFTER_EXPECTED, FilterParseError, isPagingFlag, MARKER_LIMIT_EXPECTED, parsePageBound, SORT_EXPECTED, SORT_REPEATED_EXPECTED } from "./list-params.js";
@@ -44,6 +51,8 @@ export interface ListSearch {
 export interface ListSort {
   readonly field: string;
   readonly order: "asc" | "desc";
+  /** Optional text case mode (`"insensitive"` or `"sensitive"`), only when sent and declared. */
+  readonly textCase?: TextSortCaseValue;
 }
 
 export interface ListQuery {
@@ -402,8 +411,8 @@ function parseSort(spec: string, sortAllowlist: SortAllowlist): ListSort[] {
 }
 
 function parseSortKey(spec: string, sortAllowlist: SortAllowlist): ListSort {
-  const colonIdx = spec.indexOf(":");
-  const field = colonIdx === -1 ? spec : spec.slice(0, colonIdx);
+  const parts = spec.split(":");
+  const field = parts[0] ?? "";
   if (!Object.hasOwn(sortAllowlist, field)) {
     throw new FilterParseError(
       "sort.unknown_field",
@@ -411,10 +420,17 @@ function parseSortKey(spec: string, sortAllowlist: SortAllowlist): ListSort {
       { field, expected: SORT_EXPECTED, allowed: Object.keys(sortAllowlist) },
     );
   }
+  if (parts.length > 3) {
+    throw new FilterParseError(
+      "sort.invalid_order",
+      `Invalid sort key "${spec}". The syntax is ${SORT_EXPECTED}.`,
+      { field, expected: SORT_EXPECTED, allowed: Object.keys(sortAllowlist) },
+    );
+  }
   // `?sort=field` with no `:order` takes the field's DECLARED `@sortableDefaultOrder`.
   // Applying it when `?sort` is absent entirely would give every endpoint an ordering it
   // does not have: the declaration says which way a column runs, not which column to sort by.
-  const orderRaw = sortOrderSpec(sortAllowlist, field, colonIdx === -1 ? undefined : spec.slice(colonIdx + 1));
+  const orderRaw = sortOrderSpec(sortAllowlist, field, parts.length === 1 ? undefined : parts[1]);
   const order = orderRaw.toLowerCase();
   if (order !== "asc" && order !== "desc") {
     throw new FilterParseError(
@@ -422,6 +438,22 @@ function parseSortKey(spec: string, sortAllowlist: SortAllowlist): ListSort {
       `Sort order must be asc|desc, got "${orderRaw}". The syntax is ${SORT_EXPECTED}.`,
       { field, expected: SORT_EXPECTED, allowed: Object.keys(sortAllowlist) },
     );
+  }
+  if (parts.length === 3) {
+    const caseRaw = parts[2] ?? "";
+    const allowedCases = sortAllowlist[field]?.textSortCases;
+    if (
+      (caseRaw !== TEXT_SORT_CASE_INSENSITIVE && caseRaw !== TEXT_SORT_CASE_SENSITIVE) ||
+      allowedCases === undefined ||
+      !allowedCases.includes(caseRaw)
+    ) {
+      throw new FilterParseError(
+        "sort.invalid_order",
+        `Sort text case "${caseRaw}" is not allowed for field "${field}". The syntax is ${SORT_EXPECTED}.`,
+        { field, expected: SORT_EXPECTED, allowed: Object.keys(sortAllowlist) },
+      );
+    }
+    return { field, order, textCase: caseRaw };
   }
   return { field, order };
 }

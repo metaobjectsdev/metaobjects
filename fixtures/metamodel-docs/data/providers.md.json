@@ -750,7 +750,7 @@
         },
         {
           "typeSubType": "layout.dataGrid",
-          "attrs": "`@columns`, `@defaultSortField`, `@defaultSortOrder`, `@filter`, `@filterable`, `@pageSize`"
+          "attrs": "`@columns`, `@defaultSortField`, `@defaultSortOrder`, `@filter`, `@filterable`, `@pageSize`, `@textSortCase`"
         },
         {
           "typeSubType": "view.currency",

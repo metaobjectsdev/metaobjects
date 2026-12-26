@@ -17,8 +17,9 @@ import {
   FIELD_SUBTYPE_UUID,
   FIELD_SUBTYPE_DURATION,
   type FilterOp,
+  type TextSortCaseValue,
 } from "@metaobjectsdev/metadata";
-export { FILTER_OPS, OPS_BY_SUBTYPE, opsForSubType, type FilterOp };
+export { FILTER_OPS, OPS_BY_SUBTYPE, opsForSubType, type FilterOp, type TextSortCaseValue };
 
 export type FilterSubType = "string" | "number" | "boolean" | "datetime";
 
@@ -93,6 +94,8 @@ export type FilterAllowlist = Readonly<Record<string, FilterFieldRule>>;
 
 export interface SortFieldRule {
   readonly defaultOrder?: "asc" | "desc";
+  /** Text sort case modes declared by a `layout.dataGrid` on this entity; present only on text fields. */
+  readonly textSortCases?: readonly TextSortCaseValue[];
 }
 
 export type SortAllowlist = Readonly<Record<string, SortFieldRule>>;

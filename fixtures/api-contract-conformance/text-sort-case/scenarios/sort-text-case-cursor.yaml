@@ -1,0 +1,93 @@
+name: sort-text-case-cursor
+description: >
+  Keyset cursor paging (withNext / after) uses the same expression as ORDER BY for both
+  :insensitive and :sensitive, steps cleanly across case-insensitive ties (banana vs Banana)
+  using primary identity ascending, and refuses a marker replayed under a different mode.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/items?sort=name:asc:insensitive&limit=2&withNext=1"
+    capture:
+      next: ci1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [4, 2]
+        nextIsString: true
+  - id: r2
+    method: GET
+    path: "/api/items?sort=name:asc:insensitive&limit=1&after={{ci1}}"
+    capture:
+      next: ci2
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [1]
+        nextIsString: true
+  - id: r3
+    method: GET
+    path: "/api/items?sort=name:asc:insensitive&limit=2&after={{ci2}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [3]
+        nextIsNull: true
+  - id: r4
+    method: GET
+    path: "/api/items?sort=name:asc:sensitive&limit=2&after={{ci1}}"
+    expect:
+      status: 400
+      body:
+        error: "pagination.invalid_value"
+        param: "after"
+  - id: r5
+    method: GET
+    path: "/api/items?sort=name:asc&limit=2&after={{ci1}}"
+    expect:
+      status: 400
+      body:
+        error: "pagination.invalid_value"
+        param: "after"
+  - id: r6
+    method: GET
+    path: "/api/items?sort=name:asc:sensitive&limit=2&withNext=1"
+    capture:
+      next: cs1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [2, 3]
+        nextIsString: true
+  - id: r7
+    method: GET
+    path: "/api/items?sort=name:asc:sensitive&limit=2&after={{cs1}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [4, 1]
+        nextIsNull: true
+  - id: r8
+    method: GET
+    path: "/api/items?sort=aisle:asc:insensitive,name:asc:sensitive&limit=2&withNext=1"
+    capture:
+      next: m1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [3, 4]
+        nextIsString: true
+  - id: r9
+    method: GET
+    path: "/api/items?sort=aisle:asc:insensitive,name:asc:sensitive&limit=2&after={{m1}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [2, 1]
+        nextIsNull: true

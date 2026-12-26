@@ -75,13 +75,11 @@ final class ListQueryConformanceTest {
             out.put("search", Map.of("term", query.search().term(), "fields", query.search().fields()));
         }
         if (!query.sort().isEmpty()) {
-            ListQuery.Sort sort = query.sort().get(0);
-            out.put("sort", Map.of("field", sort.field(), "order", sort.order()));
+            out.put("sort", sortShape(query.sort().get(0)));
             if (query.sort().size() > 1) {
                 List<Map<String, String>> thenBy = new ArrayList<>();
                 for (int i = 1; i < query.sort().size(); i++) {
-                    ListQuery.Sort s = query.sort().get(i);
-                    thenBy.add(Map.of("field", s.field(), "order", s.order()));
+                    thenBy.add(sortShape(query.sort().get(i)));
                 }
                 out.put("thenBy", thenBy);
             }
@@ -92,6 +90,14 @@ final class ListQueryConformanceTest {
         if (query.withNext()) out.put("withNext", true);
         if (query.after() != null) out.put("after", query.after());
         return out;
+    }
+
+    private static Map<String, String> sortShape(ListQuery.Sort s) {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("field", s.field());
+        m.put("order", s.order());
+        if (s.textCase() != null) m.put("textCase", s.textCase());
+        return m;
     }
 
     private static Object node(ListQuery.Node node) {

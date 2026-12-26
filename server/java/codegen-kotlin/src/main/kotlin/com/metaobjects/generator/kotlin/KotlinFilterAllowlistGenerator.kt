@@ -82,6 +82,8 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
     override fun execute(loader: MetaDataLoader) {
         parseArgs()
         val outRoot = Paths.get(outDir.absolutePath)
+        val emitted = mutableListOf<MetaObject>()
+        val textSortCasePackages = mutableSetOf<String>()
         for (declared in loader.metaObjects) {
             if (!isSelected(declared)) continue
             // FR-044: a served report filters on its DERIVED fields, so its allowlist is built
@@ -92,24 +94,25 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             // (unioned across subtype columns via isTphBase) is the only one the polymorphic
             // controller uses; a per-subtype allowlist is dead. Mirror the controller/table skip.
             if (KotlinTphPlan.isTphSubtype(entity)) continue
-            // THE shared gate (codegen-base RestSurfaceGate) — the same predicate
-            // KotlinSpringControllerGenerator asks. It must be the same CALL and not merely the
-            // same rule: the generated controller references this <Short>FilterAllowlist by
-            // name, so a gate widened there and not here emits a controller with an unresolved
-            // reference, and codegen still exits 0. It covers the writable arm (table kind, or
-            // a write-through entity detected order-independently — NEVER firstRdbSource, which
-            // would skip a view-source-first one) AND, since F22, the read-only arm: a view-kind
-            // object.projection has a list route, so it filters.
-            //
-            // The one addition: a sourceless entity (identity, no source — a record in a store
-            // MetaObjects does not manage) gets no controller, but does get an allowlist for the
-            // list endpoint its adopter writes. Nothing generated references it.
             if (!RestSurfaceGate.emitsRestSurface(entity) && !RestSurfaceGate.isSourcelessEntity(entity)) continue
-            emit(entity, outRoot, loader)
+            emitted.add(entity)
+            if (KotlinGenUtil.declaredEntityTextSortCases(entity).isNotEmpty()) {
+                textSortCasePackages.add(PackageMapping.splitFqn(entity.name).first)
+            }
+        }
+        val writtenPackages = mutableSetOf<String>()
+        for (entity in emitted) {
+            val pkg = PackageMapping.splitFqn(entity.name).first
+            emit(entity, outRoot, loader, pkg in textSortCasePackages)
+            writtenPackages.add(pkg)
         }
     }
 
     protected open fun emit(entity: MetaObject, outRoot: Path, loader: MetaDataLoader) {
+        emit(entity, outRoot, loader, KotlinGenUtil.declaredEntityTextSortCases(entity).isNotEmpty())
+    }
+
+    protected open fun emit(entity: MetaObject, outRoot: Path, loader: MetaDataLoader, packageHasTextSortCase: Boolean) {
         val (pkg, shortName) = PackageMapping.splitFqn(entity.name)
         val className = KotlinNaming.filterAllowlistName(shortName)
 
@@ -137,6 +140,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
         }
         val opsByField = if (tphBase) computeFilterableOps(fields, credentials) else computeFilterableOps(entity)
 
+        val entityTextCases = KotlinGenUtil.declaredEntityTextSortCases(entity)
         val outFile = outRoot.resolve(pkg.replace('.', '/')).resolve("$className.kt")
         GeneratedFileWriter.write(
             outFile,
@@ -144,9 +148,10 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
                 pkg, shortName, className, opsByField, fields,
                 KotlinGenUtil.sortableFields(entity, credentials),
                 fields.map { it.name }.distinct().filterNot { it in credentials },
+                entityTextCases,
             ),
         )
-        KotlinListQueryEmitter.write(pkg, outRoot)
+        KotlinListQueryEmitter.write(pkg, outRoot, packageHasTextSortCase)
     }
 
     /**
@@ -162,6 +167,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
         fields: List<MetaField<*>>,
         sortFields: List<MetaField<*>>,
         fieldNames: List<String>,
+        entityTextCases: List<String> = emptyList(),
     ): String {
         val w = KotlinWriter().packageName(pkg)
         w.doc(
@@ -191,7 +197,16 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
                 "val SORT: Map<String, ListSortRule> = ",
                 map(sortFields.map { f ->
                     val order = KotlinGenUtil.sortDefaultOrder(f)
-                    listOf(KotlinWriter.str(f.name), " to ", if (order == null) "ListSortRule()" else "ListSortRule(\"$order\")")
+                    val casesArg = if (entityTextCases.isNotEmpty() && KotlinGenUtil.isTextSortField(f)) {
+                        "textSortCases = setOf(${entityTextCases.joinToString(", ") { "\"$it\"" }})"
+                    } else null
+                    val expr = when {
+                        order == null && casesArg == null -> "ListSortRule()"
+                        order != null && casesArg == null -> "ListSortRule(\"$order\")"
+                        order == null -> "ListSortRule($casesArg)"
+                        else -> "ListSortRule(\"$order\", $casesArg)"
+                    }
+                    listOf(KotlinWriter.str(f.name), " to ", expr)
                 }),
             )
             w.blank()

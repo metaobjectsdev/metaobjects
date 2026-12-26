@@ -118,8 +118,9 @@ export function isMarkerText(kind: MarkerKind, text: string): boolean {
   }
 }
 
-/** The sort a marker belongs to: `priority:desc,id:desc`. */
-const signature = (keys: readonly ListSort[]): string => keys.map((k) => `${k.field}:${k.order}`).join(",");
+/** The sort a marker belongs to: `priority:desc,id:desc` (or `name:asc:insensitive,id:asc`). */
+const signature = (keys: readonly ListSort[]): string =>
+  keys.map((k) => (k.textCase !== undefined ? `${k.field}:${k.order}:${k.textCase}` : `${k.field}:${k.order}`)).join(",");
 
 /** The marker of the row whose key values are `values`, in the order of `keys`. */
 export function encodeMarker(keys: readonly ListSort[], values: readonly MarkerValue[]): string {

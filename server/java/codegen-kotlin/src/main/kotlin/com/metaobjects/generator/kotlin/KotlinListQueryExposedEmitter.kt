@@ -15,15 +15,21 @@ object KotlinListQueryExposedEmitter {
 
     const val FILE_NAME: String = "ListQueryExposed"
 
-    fun write(pkg: String, outRoot: Path, api: ExposedApi) {
-        GeneratedFileWriter.write(outRoot.resolve(pkg.replace('.', '/')).resolve("$FILE_NAME.kt"), render(pkg, api))
+    fun write(pkg: String, outRoot: Path, api: ExposedApi, withTextSortCase: Boolean = false) {
+        GeneratedFileWriter.write(outRoot.resolve(pkg.replace('.', '/')).resolve("$FILE_NAME.kt"), render(pkg, api, withTextSortCase))
     }
 
-    fun render(pkg: String, api: ExposedApi): String {
+    fun render(pkg: String, api: ExposedApi, withTextSortCase: Boolean = false): String {
         val w = KotlinWriter().packageName(pkg)
         val v1 = api == ExposedApi.V1
         for (name in listOf("Column", "Expression", "Op", "SortOrder", "TextColumnType", "and", "compoundAnd", "compoundOr", "lowerCase", "or")) {
             w.use(ExposedImports.core(api, name))
+        }
+        if (withTextSortCase) {
+            for (name in listOf("EqOp", "GreaterEqOp", "GreaterOp", "LessEqOp", "LessOp", "QueryBuilder", "QueryParameter")) {
+                w.use(ExposedImports.core(api, name))
+            }
+            w.use(ExposedImports.vendors(api, "currentDialect"))
         }
         w.use(ExposedImports.core(api, "castTo"))
         // `like`, `isNull` and `isNotNull` are top-level under 1.x and SqlExpressionBuilder members before it.
@@ -53,10 +59,78 @@ object KotlinListQueryExposedEmitter {
         w.line("return if (filter != null && search != null) filter and search else filter ?: search")
         w.close("}").blank()
 
+        if (withTextSortCase) {
+            w.open("private fun textSortCollation(): String {")
+            w.line("val name = currentDialect.name.lowercase()")
+            w.open("return when {")
+            w.line("\"postgres\" in name -> \"\\\"C\\\"\"")
+            w.line("\"sqlite\" in name -> \"BINARY\"")
+            w.line("\"mysql\" in name || \"mariadb\" in name -> \"utf8mb4_bin\"")
+            w.line("\"sqlserver\" in name -> \"Latin1_General_100_BIN2\"")
+            w.line("else -> \"\\\"C\\\"\"")
+            w.close("}")
+            w.close("}").blank()
+
+            w.open("private class TextSortColExpr(private val col: Expression<*>, private val textCase: String) : Expression<String>() {")
+            w.open("override fun toQueryBuilder(queryBuilder: QueryBuilder) {")
+            w.line("val collation = textSortCollation()")
+            w.open("if (textCase == \"insensitive\") {")
+            w.line("queryBuilder.append(\"LOWER(\")")
+            w.line("queryBuilder.append(col)")
+            w.line("queryBuilder.append(\") COLLATE \")")
+            w.line("queryBuilder.append(collation)")
+            w.reopen("} else {")
+            w.line("queryBuilder.append(col)")
+            w.line("queryBuilder.append(\" COLLATE \")")
+            w.line("queryBuilder.append(collation)")
+            w.close("}")
+            w.close("}")
+            w.close("}").blank()
+
+            w.open("private class TextSortParamExpr(private val value: String, private val textCase: String) : Expression<String>() {")
+            w.open("override fun toQueryBuilder(queryBuilder: QueryBuilder) {")
+            w.line("val collation = textSortCollation()")
+            w.line("val isPg = \"postgres\" in currentDialect.name.lowercase()")
+            w.line("val param = QueryParameter(value, TextColumnType())")
+            w.open("if (textCase == \"insensitive\") {")
+            w.line("queryBuilder.append(\"LOWER(\")")
+            w.line("if (isPg) queryBuilder.append(\"CAST(\")")
+            w.line("queryBuilder.append(param)")
+            w.line("if (isPg) queryBuilder.append(\" AS TEXT)\")")
+            w.line("queryBuilder.append(\") COLLATE \")")
+            w.line("queryBuilder.append(collation)")
+            w.reopen("} else {")
+            w.line("if (isPg) queryBuilder.append(\"CAST(\")")
+            w.line("queryBuilder.append(param)")
+            w.line("if (isPg) queryBuilder.append(\" AS TEXT)\")")
+            w.line("queryBuilder.append(\" COLLATE \")")
+            w.line("queryBuilder.append(collation)")
+            w.close("}")
+            w.close("}")
+            w.close("}").blank()
+
+            w.open("private fun textSortCompare(col: Column<*>, op: String, value: Any, textCase: String): Op<Boolean> {")
+            w.line("val lhs = TextSortColExpr(col, textCase)")
+            w.line("val rhs = TextSortParamExpr(value.toString(), textCase)")
+            w.open("return when (op) {")
+            w.line("\"eq\" -> EqOp(lhs, rhs)")
+            w.line("\"gt\" -> GreaterOp(lhs, rhs)")
+            w.line("\"gte\" -> GreaterEqOp(lhs, rhs)")
+            w.line("\"lt\" -> LessOp(lhs, rhs)")
+            w.line("\"lte\" -> LessEqOp(lhs, rhs)")
+            w.line("else -> error(\"unknown keyset op: \" + op)")
+            w.close("}")
+            w.close("}").blank()
+        }
+
         w.doc("GENERATED — ORDER BY pairs for the effective sort list; NULLs sort as larger.")
         w.line("internal fun listOrderBy(sorts: List<ListSort>, columns: Map<String, Column<*>>): Array<Pair<Expression<*>, SortOrder>> =")
         w.indented {
-            w.line("sorts.map { columns.getValue(it.field) to if (it.descending) SortOrder.DESC_NULLS_FIRST else SortOrder.ASC_NULLS_LAST }.toTypedArray()")
+            if (withTextSortCase) {
+                w.line("sorts.map { (if (it.textCase != null) TextSortColExpr(columns.getValue(it.field), it.textCase) else columns.getValue(it.field)) to if (it.descending) SortOrder.DESC_NULLS_FIRST else SortOrder.ASC_NULLS_LAST }.toTypedArray()")
+            } else {
+                w.line("sorts.map { columns.getValue(it.field) to if (it.descending) SortOrder.DESC_NULLS_FIRST else SortOrder.ASC_NULLS_LAST }.toTypedArray()")
+            }
         }
         w.blank()
 
@@ -73,6 +147,9 @@ object KotlinListQueryExposedEmitter {
         w.reopen("): Op<Boolean> {")
         val isNullExpr = if (v1) "col.isNull()" else "with(SqlExpressionBuilder) { col.isNull() }"
         val isNotNullExpr = if (v1) "col.isNotNull()" else "with(SqlExpressionBuilder) { col.isNotNull() }"
+        fun cmp(sortVar: String, colVar: String, op: String, valVar: String): String =
+            if (withTextSortCase) "if ($sortVar.textCase != null) textSortCompare($colVar, \"$op\", $valVar, $sortVar.textCase) else compare($sortVar.field, \"$op\", $valVar)"
+            else "compare($sortVar.field, \"$op\", $valVar)"
         w.line("val branches = ArrayList<Op<Boolean>>(sorts.size)")
         w.open("for (i in sorts.indices) {")
         w.line("val s = sorts[i]")
@@ -80,10 +157,10 @@ object KotlinListQueryExposedEmitter {
         w.line("val col = columns.getValue(s.field)")
         w.line("val nullable = s.field !in nonNullFields")
         w.open("val strict: Op<Boolean> = if (s.descending) {")
-        w.line("if (v == null) $isNotNullExpr else compare(s.field, \"lt\", v)")
+        w.line("if (v == null) $isNotNullExpr else ${cmp("s", "col", "lt", "v")}")
         w.reopen("} else {")
         w.line("if (v == null) continue")
-        w.line("val gt = compare(s.field, \"gt\", v)")
+        w.line("val gt = ${cmp("s", "col", "gt", "v")}")
         w.line("if (nullable) gt or ($isNullExpr) else gt")
         w.close("}")
         w.line("val parts = ArrayList<Op<Boolean>>(i + 1)")
@@ -92,7 +169,7 @@ object KotlinListQueryExposedEmitter {
         w.line("val pv = values[p]")
         w.line("val pcol = columns.getValue(ps.field)")
         val pIsNullExpr = if (v1) "pcol.isNull()" else "with(SqlExpressionBuilder) { pcol.isNull() }"
-        w.line("parts.add(if (pv == null) $pIsNullExpr else compare(ps.field, \"eq\", pv))")
+        w.line("parts.add(if (pv == null) $pIsNullExpr else ${cmp("ps", "pcol", "eq", "pv")})")
         w.close("}")
         w.line("parts.add(strict)")
         w.line("branches.add(parts.compoundAnd())")
@@ -106,8 +183,8 @@ object KotlinListQueryExposedEmitter {
         val fIsNullExpr = if (v1) "firstCol.isNull()" else "with(SqlExpressionBuilder) { firstCol.isNull() }"
         w.open("val bound: Op<Boolean>? = when {")
         w.line("firstVal == null -> if (!first.descending) ($fIsNullExpr) else null")
-        w.line("first.descending -> compare(first.field, \"lte\", firstVal)")
-        w.line("first.field in nonNullFields -> compare(first.field, \"gte\", firstVal)")
+        w.line("first.descending -> ${cmp("first", "firstCol", "lte", "firstVal")}")
+        w.line("first.field in nonNullFields -> ${cmp("first", "firstCol", "gte", "firstVal")}")
         w.line("else -> null")
         w.close("}")
         w.line("if (bound != null) return bound and body")

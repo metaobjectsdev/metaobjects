@@ -254,7 +254,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         else candidates.filterNot { isNonScalarSurface(it) || it.name in hidden }
 
     /** The controller's own sort allowlist; under `listSort=declared` the filter allowlist's is read instead. */
-    private fun appendSortRules(w: KotlinWriter, shortName: String, fields: List<MetaField<*>>) {
+    private fun appendSortRules(w: KotlinWriter, shortName: String, fields: List<MetaField<*>>, entityTextCases: List<String> = emptyList()) {
         if (declaredSort) return
         w.line("/** GENERATED — the sort allowlist: every scalar field. */")
         w.line(
@@ -264,7 +264,16 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 "mapOf",
                 *fields.map { f ->
                     val order = KotlinGenUtil.sortDefaultOrder(f)
-                    "${KotlinWriter.str(f.name)} to " + if (order == null) "ListSortRule()" else "ListSortRule(\"$order\")"
+                    val casesArg = if (entityTextCases.isNotEmpty() && KotlinGenUtil.isTextSortField(f)) {
+                        "textSortCases = setOf(${entityTextCases.joinToString(", ") { "\"$it\"" }})"
+                    } else null
+                    val expr = when {
+                        order == null && casesArg == null -> "ListSortRule()"
+                        order != null && casesArg == null -> "ListSortRule(\"$order\")"
+                        order == null -> "ListSortRule($casesArg)"
+                        else -> "ListSortRule(\"$order\", $casesArg)"
+                    }
+                    "${KotlinWriter.str(f.name)} to $expr"
                 }.toTypedArray(),
             ),
         )
@@ -457,6 +466,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // and an unreadable body through its package's generated MetaDecimalWire (no MetaObjects import).
         val decimalWirePackages = linkedSetOf<String>()
         val durationWirePackages = linkedSetOf<String>()
+        val textSortCasePackages = linkedSetOf<String>()
         durationsIso = WireFormat.of(loader.root).durationsIso()
 
         for (declared in loader.metaObjects) {
@@ -509,6 +519,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // F22 — a view-only projection gets a READ-ONLY controller: reads served, every
             // write verb answering the cross-port 405 envelope.
             decimalWirePackages.add(PackageMapping.splitFqn(entity.name).first)
+            if (KotlinGenUtil.declaredEntityTextSortCases(entity).isNotEmpty()) {
+                textSortCasePackages.add(PackageMapping.splitFqn(entity.name).first)
+            }
             // field.duration: a filter operand / PATCH value reads through the package's MetaDurationWire.
             if ((entity.metaFields + KotlinTphPlan.collectSubtypeFields(entity, loader)).any { it is DurationField }) {
                 durationWirePackages.add(PackageMapping.splitFqn(entity.name).first)
@@ -526,7 +539,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         for (pkg in decimalWirePackages) KotlinDecimalWireEmitter.write(pkg, outRoot, wire)
         // The validation envelope every controller collects its issues into, beside MetaDecimalWire.
         for (pkg in decimalWirePackages) KotlinValidationIssuesEmitter.write(pkg, outRoot)
-        for (pkg in decimalWirePackages) KotlinListQueryExposedEmitter.write(pkg, outRoot, exposedApi())
+        for (pkg in decimalWirePackages) KotlinListQueryExposedEmitter.write(pkg, outRoot, exposedApi(), pkg in textSortCasePackages)
         if (rejectUnknown) for (pkg in decimalWirePackages) KotlinUnknownBodyKeysEmitter.write(pkg, outRoot)
         for (pkg in durationWirePackages) KotlinDurationWireEmitter.write(pkg, outRoot)
         if (guardRequired) for (pkg in decimalWirePackages) writeActorsFile(pkg, outRoot)
@@ -777,7 +790,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.blank()
         appendKnownFields(w, shortName, entity.metaFields.map { it.name })
-        appendSortRules(w, shortName, sortRuleFields)
+        appendSortRules(w, shortName, sortRuleFields, KotlinGenUtil.declaredEntityTextSortCases(entity))
 
         // FR-009: ListQueryParser does the parse; this emits the typed column comparisons.
         // #214: the filter + sort surface reads through the READ object (the view for a
@@ -1323,7 +1336,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendKnownFields(w, shortName, base.metaFields.map { it.name } + plan.subtypes.flatMap { st -> st.entity.metaFields.map { it.name } })
         // FR-009 filter pipeline over the UNION columns (parse + per-field Exposed Op dispatch),
         // shared by the polymorphic + per-subtype list handlers — matches the Python/TS TPH lanes.
-        appendSortRules(w, shortName, sortRuleFields)
+        appendSortRules(w, shortName, sortRuleFields, KotlinGenUtil.declaredEntityTextSortCases(base))
         emitFilterPipeline(w, shortName, table, allowlistName, filterSpecs, keysetSpecs, identityFields, nonNullFields, creds)
 
         // rowTo<Base>: union ResultRow → data class
@@ -2552,7 +2565,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.use("java.time.LocalTime")
         w.blank()
 
-        appendSortRules(w, shortName, sortRuleFields)
+        appendSortRules(w, shortName, sortRuleFields, KotlinGenUtil.declaredEntityTextSortCases(entity))
         emitFilterPipeline(w, shortName, readObj, allowlistName, scalarFields, keysetSpecs, identityFields, nonNullFields, creds)
         appendRowToMapper(w, shortName, entity, readObj)
         appendRedactor(w, shortName, creds, creds.isNotEmpty())

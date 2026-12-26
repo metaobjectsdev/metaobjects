@@ -34,6 +34,8 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { extractRowCount } from "../drizzle-fastify/util.js";
+import type { TextSortCaseValue } from "@metaobjectsdev/metadata";
+import { sortKeyExpr } from "../drizzle-fastify/filter-parser.js";
 import { likePatternToGlob } from "../drizzle-fastify/list-query.js";
 import { isIntegerMarkerKind, readMarkerAsText, type MarkerKind } from "../drizzle-fastify/list-marker.js";
 import type {
@@ -212,9 +214,10 @@ function makeDrizzleDriver(
     const exprs = orderBy.flatMap((ob): SQL[] => {
       const c = cols.get(ob.column);
       if (!c) return [];
+      const key = sortKeyExpr(c, ob.textCase, dialect);
       const dir = ob.direction === "desc" ? drzDesc : drzAsc;
-      if (dialect === "mysql") return [dir(sql`(${c} IS NULL)`), dir(c)];
-      return [ob.direction === "desc" ? sql`${c} DESC NULLS FIRST` : sql`${c} ASC NULLS LAST`];
+      if (dialect === "mysql") return [dir(sql`(${c} IS NULL)`), dir(key)];
+      return [ob.direction === "desc" ? sql`${key} DESC NULLS FIRST` : sql`${key} ASC NULLS LAST`];
     });
     return exprs.length > 0 ? qb.orderBy(...exprs) : qb;
   }
@@ -430,7 +433,9 @@ function buildSelectMap(
     for (const ex of exact) {
       const c = dbToCol.get(ex.column);
       if (!c) continue;
-      if (dialect === "mysql" && ex.kind === "float") out[ex.alias] = sql`CAST(${c} AS DOUBLE)`;
+      if (ex.textCase === "insensitive") {
+        out[ex.alias] = dialect === "postgres" ? sql`LOWER(${c})::text` : dialect === "mysql" ? sql`CAST(LOWER(${c}) AS CHAR)` : sql`LOWER(${c})`;
+      } else if (dialect === "mysql" && ex.kind === "float") out[ex.alias] = sql`CAST(${c} AS DOUBLE)`;
       else if (!readMarkerAsText(ex.kind, dialect)) out[ex.alias] = c;
       else out[ex.alias] = dialect === "postgres" ? sql`${c}::text` : dialect === "mysql" ? sql`CAST(${c} AS CHAR)` : sql`CAST(${c} AS TEXT)`;
     }
@@ -450,7 +455,22 @@ function jsKeyedFromSelect(row: Row, _selectMap: Record<string, AnyColumn>): Row
 
 const DRIZZLE_COMPARE = { eq: "=", ne: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" } as const satisfies Record<CompareOp, string>;
 
-function drizzleValue(value: unknown, exact: MarkerKind | undefined, dialect: "sqlite" | "postgres" | "mysql"): SQL {
+function drizzleValue(value: unknown, exact: MarkerKind | undefined, dialect: "sqlite" | "postgres" | "mysql", textCase?: TextSortCaseValue): SQL {
+  if (textCase !== undefined && value !== null) {
+    if (dialect === "postgres") {
+      return textCase === "insensitive"
+        ? sql`LOWER(CAST(${value} AS TEXT)) COLLATE "C"`
+        : sql`CAST(${value} AS TEXT) COLLATE "C"`;
+    }
+    if (dialect === "mysql") {
+      return textCase === "insensitive"
+        ? sql`LOWER(${value}) COLLATE utf8mb4_bin`
+        : sql`${value} COLLATE utf8mb4_bin`;
+    }
+    return textCase === "insensitive"
+      ? sql`LOWER(${value}) COLLATE BINARY`
+      : sql`${value} COLLATE BINARY`;
+  }
   if (exact === undefined || value === null) return sql`${value}`;
   if (exact === "boolean" && dialect !== "sqlite") {
     const on = value === "true" || value === "1" || value === true;
@@ -468,8 +488,11 @@ function drizzleValue(value: unknown, exact: MarkerKind | undefined, dialect: "s
 }
 
 function drizzleOperand(o: Operand, cols: Map<string, AnyColumn>, dialect: "sqlite" | "postgres" | "mysql"): SQL | AnyColumn {
-  if ("column" in o) return cols.get(o.column);
-  if ("value" in o) return drizzleValue(o.value, o.exact, dialect);
+  if ("column" in o) {
+    const c = cols.get(o.column);
+    return o.textCase !== undefined ? sortKeyExpr(c, o.textCase, dialect) : c;
+  }
+  if ("value" in o) return drizzleValue(o.value, o.exact, dialect, o.textCase);
   return sql`COALESCE(${sql.join(o.coalesce.map((x) => sql`${drizzleOperand(x, cols, dialect)}`), sql`, `)})`;
 }
 

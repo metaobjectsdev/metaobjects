@@ -25,3 +25,4 @@ export const LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER = "defaultSortOrder";
 export const LAYOUT_DATA_GRID_ATTR_FILTERABLE         = "filterable";
 export const LAYOUT_DATA_GRID_ATTR_FILTER             = "filter";
 export const LAYOUT_DATA_GRID_ATTR_COLUMNS            = "columns";
+export const LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE     = "textSortCase";

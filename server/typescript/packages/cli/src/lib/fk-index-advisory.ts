@@ -21,15 +21,26 @@
 // sort, filter, or reverse join cannot use a partial index.
 
 import {
+  FIELD_ATTR_DB_COLUMN_TYPE,
   FIELD_ATTR_DB_INDEXED,
   FIELD_ATTR_FILTERABLE,
+  FIELD_ATTR_INT_VALUE_MAP,
   FIELD_ATTR_SORTABLE,
+  FIELD_SUBTYPE_ENUM,
+  FIELD_SUBTYPE_STRING,
+  FIELD_SUBTYPE_URI,
   INDEX_SUBTYPE_LOOKUP,
+  LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE,
+  LAYOUT_SUBTYPE_DATA_GRID,
   OBJECT_ATTR_DISCRIMINATOR,
   OBJECT_ATTR_DISCRIMINATOR_VALUE,
   RELATIONSHIP_ATTR_THROUGH,
+  TEXT_SORT_CASE_INSENSITIVE,
+  TEXT_SORT_CASE_SENSITIVE,
+  TEXT_SORT_CASE_VALUES,
   TYPE_INDEX,
   TYPE_SUBTYPE_SEPARATOR,
+  type TextSortCaseValue,
 } from "@metaobjectsdev/metadata/constants";
 import {
   deriveM2MFields,
@@ -39,6 +50,7 @@ import {
   resolveColumnName,
   sharedTableBase,
   type MetaData,
+  type MetaField,
   type MetaObject,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
@@ -129,6 +141,136 @@ function leadingIndexedColumns(table: TableDescriptor): Set<string> {
     if (idx.expr === undefined && idx.where === undefined && idx.columns.length > 0) cols.add(idx.columns[0]!);
   }
   return cols;
+}
+
+function isTextSortField(field: MetaField): boolean {
+  if (field.resolvedIsArray()) return false;
+  if (field.subType === FIELD_SUBTYPE_STRING) {
+    const colType = field.attr(FIELD_ATTR_DB_COLUMN_TYPE);
+    return colType !== "uuid" && colType !== "jsonb";
+  }
+  if (field.subType === FIELD_SUBTYPE_URI) return true;
+  if (field.subType === FIELD_SUBTYPE_ENUM) {
+    const intMap = field.attr(FIELD_ATTR_INT_VALUE_MAP);
+    return intMap === undefined || intMap === null || typeof intMap !== "object";
+  }
+  return false;
+}
+
+function entityTextSortCases(entity: MetaObject): readonly TextSortCaseValue[] {
+  const seen = new Set<TextSortCaseValue>();
+  for (const layout of entity.layouts()) {
+    if (layout.subType !== LAYOUT_SUBTYPE_DATA_GRID) continue;
+    const v = layout.attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
+    if (v === TEXT_SORT_CASE_INSENSITIVE || v === TEXT_SORT_CASE_SENSITIVE) seen.add(v);
+  }
+  return TEXT_SORT_CASE_VALUES.filter((m) => seen.has(m));
+}
+
+/** First top-level comma-separated key item of a SQL index expression, trimmed. */
+function firstIndexKeyExpr(expr: string): string {
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i]!;
+    if (ch === "'" && !inDouble) inSingle = !inSingle;
+    else if (ch === '"' && !inSingle) inDouble = !inDouble;
+    else if (!inSingle && !inDouble) {
+      if (ch === "(") depth++;
+      else if (ch === ")") depth--;
+      else if (ch === "," && depth === 0) return expr.slice(0, i).trim();
+    }
+  }
+  return expr.trim();
+}
+
+function stripOuterParens(s: string): string {
+  let out = s.trim();
+  while (out.startsWith("(") && out.endsWith(")")) {
+    let depth = 0;
+    let balanced = true;
+    for (let i = 0; i < out.length - 1; i++) {
+      if (out[i] === "(") depth++;
+      else if (out[i] === ")") {
+        depth--;
+        if (depth === 0) {
+          balanced = false;
+          break;
+        }
+      }
+    }
+    if (!balanced) break;
+    out = out.slice(1, -1).trim();
+  }
+  return out;
+}
+
+function normalizeColAtom(atom: string): string {
+  const unwrapped = stripOuterParens(atom).replace(/::[a-z_][a-z0-9_ ]*$/i, "").trim();
+  const inner = stripOuterParens(unwrapped);
+  return inner.startsWith('"') && inner.endsWith('"') ? inner.slice(1, -1).replace(/""/g, '"') : inner;
+}
+
+/** Whether any full (non-partial) index on `table` covers `col` for the given `textSortCase` mode on `dialect`. */
+function coversTextSortCase(
+  table: TableDescriptor,
+  col: string,
+  mode: TextSortCaseValue,
+  dialect: Dialect | "mysql",
+  leadingCols: ReadonlySet<string>,
+): boolean {
+  // On SQLite/D1, TEXT columns already sort in BINARY order by default, so a plain leading index covers `sensitive`.
+  if (mode === TEXT_SORT_CASE_SENSITIVE && (dialect === "sqlite" || dialect === "d1") && leadingCols.has(col)) {
+    return true;
+  }
+  for (const idx of table.indexes) {
+    if (idx.where !== undefined || idx.expr === undefined) continue;
+    let key = stripOuterParens(firstIndexKeyExpr(idx.expr));
+    // Strip optional trailing ASC/DESC and NULLS FIRST/LAST on the leading key.
+    key = key.replace(/\s+NULLS\s+(?:FIRST|LAST)$/i, "").replace(/\s+(?:ASC|DESC)$/i, "").trim();
+    let collation: string | undefined;
+    const collMatch = /^(.*?)\s+COLLATE\s+("[^"]+"|[a-zA-Z0-9_]+)$/i.exec(key);
+    if (collMatch !== null) {
+      key = stripOuterParens(collMatch[1]!);
+      collation = collMatch[2]!.replace(/^"|"$/g, "");
+    }
+    const lowerMatch = /^lower\s*\((.+)\)$/i.exec(key);
+    if (mode === TEXT_SORT_CASE_INSENSITIVE) {
+      if (lowerMatch === null) continue;
+      if (normalizeColAtom(lowerMatch[1]!) !== col) continue;
+      if (dialect === "postgres") {
+        if (collation === "C" || collation === "POSIX") return true;
+      } else if (dialect === "mysql") {
+        if (collation?.toLowerCase() === "utf8mb4_bin") return true;
+      } else {
+        if (collation === undefined || collation.toUpperCase() === "BINARY") return true;
+      }
+    } else {
+      if (lowerMatch !== null) continue;
+      if (normalizeColAtom(key) !== col) continue;
+      if (dialect === "postgres") {
+        if (collation === "C" || collation === "POSIX") return true;
+      } else if (dialect === "mysql") {
+        if (collation?.toLowerCase() === "utf8mb4_bin") return true;
+      } else {
+        if (collation === undefined || collation.toUpperCase() === "BINARY") return true;
+      }
+    }
+  }
+  return false;
+}
+
+function textSortCaseIndexExpr(col: string, mode: TextSortCaseValue, dialect: Dialect | "mysql"): string | undefined {
+  if (mode === TEXT_SORT_CASE_INSENSITIVE) {
+    if (dialect === "postgres") return `lower(${col}) COLLATE "C"`;
+    if (dialect === "mysql") return `(lower(${col}) COLLATE utf8mb4_bin)`;
+    return `lower(${col})`;
+  }
+  if (dialect === "postgres") return `${col} COLLATE "C"`;
+  if (dialect === "mysql") return `(${col} COLLATE utf8mb4_bin)`;
+  // SQLite/D1 plain column index is already BINARY.
+  return undefined;
 }
 
 function pascal(s: string): string {
@@ -270,45 +412,93 @@ export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): I
       const candFiles = entityFiles(candidate);
       if (candFqn !== fqn && isLibraryOwned(candFiles)) continue;
 
+      const candTextCases = entityTextSortCases(candidate);
+      const effectiveTextCases = candTextCases.length > 0 ? candTextCases : entityTextSortCases(entity);
+
       for (const field of candidate.fields()) {
         const filterable = field.attr(FIELD_ATTR_FILTERABLE) === true;
-        const sortable = field.attr(FIELD_ATTR_SORTABLE) === true;
-        if (!filterable && !sortable) continue;
+        const explicitSortable = field.attr(FIELD_ATTR_SORTABLE) === true;
+        const sortable = explicitSortable || (filterable && field.attr(FIELD_ATTR_SORTABLE) !== false);
+        if (!filterable && !explicitSortable) continue;
         if (field.attr(FIELD_ATTR_DB_INDEXED) === true) continue;
         const col = resolveColumnName(field, columnNamingStrategy);
         if (!tableColNames.has(col) || seenCols.has(col)) continue;
         seenCols.add(col);
-        if (leadingCols.has(col)) continue;
-        if (fkHandledLeadingCols.has(col)) continue;
 
-        const marks = filterable && sortable ? "@filterable/@sortable" : filterable ? "@filterable" : "@sortable";
-        const label = `${candidate.name}.${field.name}`;
-        // A field declared only on a subtype that shares its base's table cannot take an
-        // index.lookup today: the loader rejects it on the base (missing field) and the schema
-        // builder does not emit subtype-owned indexes. Report it without an unapplicable edit.
         const subtypeOnly = candFqn !== fqn && !ownerFieldNames.has(field.name);
-        const declaration = subtypeOnly
-          ? ""
-          : `{ name: ${newIndexName(entity, pascal(field.name), takenIndexNames, schemaDialect)}, fields: ${field.name} }`;
-        const message = subtypeOnly
-          ? `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
-            `A small table does not need an index; no ${INDEX_LOOKUP} can be declared today for a field ` +
-            `declared only on a subtype sharing ${entity.name}'s table, so this finding is informational ` +
-            `and can be declined.`
-          : `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
-            `A small table does not need an index; on a larger one, declare on ${entity.name}: ` +
-            `${INDEX_LOOKUP}: ${declaration}`;
-        unindexedQueryFields.push({
-          file: candFiles[0] ?? files[0] ?? "",
-          construct: `${candFqn}.${field.name}`,
-          label,
-          tableOwnerName: entity.name,
-          fieldName: field.name,
-          tableName: table.name,
-          marks,
-          declaration,
-          message,
-        });
+        const label = `${candidate.name}.${field.name}`;
+        const textCases = sortable && isTextSortField(field) ? effectiveTextCases : [];
+        // When a text field is ONLY @sortable (not @filterable) and every declared @textSortCase
+        // needs an expression index on this dialect, advise the expression index(es) instead of a
+        // plain fields index that the grid's case-mode sort cannot use.
+        const needsOnlyExprSortIndex =
+          !filterable &&
+          textCases.length > 0 &&
+          textCases.every((mode) => textSortCaseIndexExpr(col, mode, opts.dialect) !== undefined);
+
+        let emittedPlain = false;
+        if (!needsOnlyExprSortIndex && !leadingCols.has(col) && !fkHandledLeadingCols.has(col)) {
+          emittedPlain = true;
+          const marks = filterable && explicitSortable ? "@filterable/@sortable" : filterable ? "@filterable" : "@sortable";
+          // A field declared only on a subtype that shares its base's table cannot take an
+          // index.lookup today: the loader rejects it on the base (missing field) and the schema
+          // builder does not emit subtype-owned indexes. Report it without an unapplicable edit.
+          const declaration = subtypeOnly
+            ? ""
+            : `{ name: ${newIndexName(entity, pascal(field.name), takenIndexNames, schemaDialect)}, fields: ${field.name} }`;
+          const message = subtypeOnly
+            ? `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
+              `A small table does not need an index; no ${INDEX_LOOKUP} can be declared today for a field ` +
+              `declared only on a subtype sharing ${entity.name}'s table, so this finding is informational ` +
+              `and can be declined.`
+            : `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
+              `A small table does not need an index; on a larger one, declare on ${entity.name}: ` +
+              `${INDEX_LOOKUP}: ${declaration}`;
+          unindexedQueryFields.push({
+            file: candFiles[0] ?? files[0] ?? "",
+            construct: `${candFqn}.${field.name}`,
+            label,
+            tableOwnerName: entity.name,
+            fieldName: field.name,
+            tableName: table.name,
+            marks,
+            declaration,
+            message,
+          });
+        }
+
+        for (const mode of textCases) {
+          const expr = textSortCaseIndexExpr(col, mode, opts.dialect);
+          // SQLite/D1 `sensitive` is already covered (or advised) by the plain leading-column index above.
+          if (expr === undefined) continue;
+          if (coversTextSortCase(table, col, mode, opts.dialect, leadingCols)) continue;
+          const suffix = mode === TEXT_SORT_CASE_INSENSITIVE ? `${pascal(field.name)}Lower` : `${pascal(field.name)}Sensitive`;
+          const indexName = newIndexName(entity, suffix, takenIndexNames, schemaDialect);
+          const declaration = subtypeOnly ? "" : `{ name: ${indexName}, expr: ${JSON.stringify(expr)} }`;
+          const marks = `@sortable (@textSortCase: ${mode})`;
+          const message = subtypeOnly
+            ? `${label} (${marks}): no index matches ${expr}, so ${mode} text sorts scan ${table.name}. ` +
+              `A small table does not need an index; no ${INDEX_LOOKUP} can be declared today for a field ` +
+              `declared only on a subtype sharing ${entity.name}'s table, so this finding is informational ` +
+              `and can be declined.`
+            : `${label} (${marks}): no index matches ${expr}, so ${mode} text sorts scan ${table.name}. ` +
+              `A small table does not need an index; on a larger one, declare on ${entity.name}: ` +
+              `${INDEX_LOOKUP}: ${declaration}`;
+          const construct = !emittedPlain && textCases.length === 1
+            ? `${candFqn}.${field.name}`
+            : `${candFqn}.${field.name}:${mode}`;
+          unindexedQueryFields.push({
+            file: candFiles[0] ?? files[0] ?? "",
+            construct,
+            label,
+            tableOwnerName: entity.name,
+            fieldName: field.name,
+            tableName: table.name,
+            marks,
+            declaration,
+            message,
+          });
+        }
       }
     }
   }
@@ -404,15 +594,7 @@ export function summarizeUnindexedQueryFieldsText(
   const first = findings[0]!;
   const editable = findings.find((f) => f.declaration.length > 0);
   if (findings.length === 1) {
-    if (editable === undefined) {
-      return [`${first.message} Run 'meta verify --format json' to list findings as JSON.`];
-    }
-    return [
-      `${first.label} (${first.marks}): no index starts with ${first.fieldName}, so queries on it scan ` +
-        `${first.tableName}. A small table does not need an index; on a larger one, declare on ` +
-        `${first.tableOwnerName}: ${INDEX_LOOKUP}: ${first.declaration}. ` +
-        `Run 'meta verify --format json' to list findings as JSON.`,
-    ];
+    return [`${first.message} Run 'meta verify --format json' to list findings as JSON.`];
   }
   const cap = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : findings.length;
   const shown = findings.slice(0, cap).map((f) => f.label);

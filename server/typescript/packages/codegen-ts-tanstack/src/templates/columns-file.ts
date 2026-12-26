@@ -1,5 +1,5 @@
 import { arr, json, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
-import type { MetaObject, MetaField, MetaRoot } from "@metaobjectsdev/metadata";
+import type { MetaObject, MetaField, MetaRoot, TextSortCaseValue } from "@metaobjectsdev/metadata";
 import {
   GROUP_NAME_LIST,
   LAYOUT_SUBTYPE_DATA_GRID,
@@ -7,6 +7,9 @@ import {
   LAYOUT_DATA_GRID_ATTR_FILTERABLE,
   LAYOUT_DATA_GRID_ATTR_FILTER,
   LAYOUT_DATA_GRID_ATTR_COLUMNS,
+  LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE,
+  TEXT_SORT_CASE_INSENSITIVE,
+  TEXT_SORT_CASE_SENSITIVE,
   OBJECT_ATTR_DISCRIMINATOR,
   VIEW_SUBTYPE_HIDDEN,
   FILTER_COMPOSE_AND,
@@ -72,6 +75,7 @@ interface GridSpec {
   // @sortableDefaultOrder supply the direction.
   defaultSort?:       GridDefaultSort;
   filterable:         boolean;
+  textSortCase?:      TextSortCaseValue;
   filter?:            Record<string, unknown>;   // desugared, load-time-validated @filter object
   columns:            ColumnSpec[];
   /** True when columns were resolved from a written `group.views` (e.g. `list`). */
@@ -278,10 +282,16 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): Gr
     const defaultSort = resolveGridDefaultSort(entity, layout, root);
 
     const filterAttr = layout.attr(LAYOUT_DATA_GRID_ATTR_FILTER);
+    const textSortCaseAttr = layout.attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
+    const textSortCase: TextSortCaseValue | undefined =
+      textSortCaseAttr === TEXT_SORT_CASE_INSENSITIVE || textSortCaseAttr === TEXT_SORT_CASE_SENSITIVE
+        ? textSortCaseAttr
+        : undefined;
     const grid: GridSpec = {
       name:       layoutName,
       pageSize:   Math.min((layout.attr(LAYOUT_DATA_GRID_ATTR_PAGE_SIZE) as number | undefined) ?? 25, maxLimit),
       filterable: layout.attr(LAYOUT_DATA_GRID_ATTR_FILTERABLE) === true,
+      ...(textSortCase !== undefined ? { textSortCase } : {}),
       columns,
       ...(fromGroup ? { fromGroup: true } : {}),
     };
@@ -422,6 +432,9 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
         .set("order", `${str(grid.defaultSort.order)} as const`));
     }
     gridConst.set("filterable", String(grid.filterable));
+    if (grid.textSortCase !== undefined) {
+      gridConst.set("textSortCase", `${str(grid.textSortCase)} as const`);
+    }
     w.blank();
     w.line(`export const ${lcEntity}${capitalize(grid.name)}Grid = `, gridConst, ";");
     w.blank();

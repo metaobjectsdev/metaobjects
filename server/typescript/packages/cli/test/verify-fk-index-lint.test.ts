@@ -564,4 +564,104 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
     expect(mixed.out).not.toContain("authByCouponAmount");
     expect(mixed.out).toContain("can be declared for subtype-only fields today");
   });
+
+  test("@textSortCase advises the exact expression or collation index and silences once declared", async () => {
+    const makeGridModel = (mode: "insensitive" | "sensitive", extraIndexes: unknown[] = []) => JSON.stringify({
+      "metadata.root": {
+        package: "produce",
+        children: [
+          { "object.entity": { name: "Item", children: [
+            { "source.rdb": { "@table": "items" } },
+            { "field.long": { name: "id" } },
+            { "field.string": { name: "name", "@sortable": true } },
+            { "field.int": { name: "rank", "@sortable": true } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "layout.dataGrid": { name: "default", "@columns": ["name", "rank"], "@textSortCase": mode } },
+            ...extraIndexes,
+          ] } },
+        ],
+      },
+    });
+
+    // Postgres insensitive: advises lower(name) COLLATE "C" on text field, plain fields on int field.
+    const pgRoot = await mkdtemp(join(tmpdir(), "verify-text-sort-pg-"));
+    dirs.push(pgRoot);
+    await mkdir(join(pgRoot, "metaobjects"), { recursive: true });
+    await writeFile(join(pgRoot, "metaobjects", "meta.produce.json"), makeGridModel("insensitive"), "utf8");
+
+    const pgInsensitive = await captureJson(() => verifyCommand([], pgRoot, undefined, "json"));
+    const pgInsRows = (pgInsensitive.json.antiPatterns as { rows: { rule: string; construct: string; message: string }[] }).rows
+      .filter((r) => r.rule === "unindexed-query-field");
+    expect(pgInsRows.find((r) => r.construct === "produce::Item.name")?.message).toContain(
+      'index.lookup: { name: itemByNameLower, expr: "lower(name) COLLATE \\"C\\"" }',
+    );
+    expect(pgInsRows.find((r) => r.construct === "produce::Item.rank")?.message).toContain(
+      "index.lookup: { name: itemByRank, fields: rank }",
+    );
+
+    // Declaring the advised expression index silences the insensitive finding.
+    await writeFile(
+      join(pgRoot, "metaobjects", "meta.produce.json"),
+      makeGridModel("insensitive", [
+        { "index.lookup": { name: "itemByNameLower", "@expr": 'lower(name) COLLATE "C"' } },
+        { "index.lookup": { name: "itemByRank", "@fields": ["rank"] } },
+      ]),
+      "utf8",
+    );
+    const pgInsClean = await captureJson(() => verifyCommand([], pgRoot, undefined, "json"));
+    const pgInsCleanRows = (pgInsClean.json.antiPatterns as { rows: { rule: string; construct: string }[] }).rows
+      .filter((r) => r.rule === "unindexed-query-field");
+    expect(pgInsCleanRows).toEqual([]);
+
+    // Postgres sensitive: advises name COLLATE "C" and silences once declared.
+    await writeFile(join(pgRoot, "metaobjects", "meta.produce.json"), makeGridModel("sensitive"), "utf8");
+    const pgSensitive = await captureJson(() => verifyCommand([], pgRoot, undefined, "json"));
+    const pgSensRows = (pgSensitive.json.antiPatterns as { rows: { rule: string; construct: string; message: string }[] }).rows
+      .filter((r) => r.rule === "unindexed-query-field");
+    expect(pgSensRows.find((r) => r.construct === "produce::Item.name")?.message).toContain(
+      'index.lookup: { name: itemByNameSensitive, expr: "name COLLATE \\"C\\"" }',
+    );
+    await writeFile(
+      join(pgRoot, "metaobjects", "meta.produce.json"),
+      makeGridModel("sensitive", [
+        { "index.lookup": { name: "itemByNameSensitive", "@expr": 'name COLLATE "C"' } },
+        { "index.lookup": { name: "itemByRank", "@fields": ["rank"] } },
+      ]),
+      "utf8",
+    );
+    const pgSensClean = await captureJson(() => verifyCommand([], pgRoot, undefined, "json"));
+    expect(
+      (pgSensClean.json.antiPatterns as { rows: { rule: string }[] }).rows.filter((r) => r.rule === "unindexed-query-field"),
+    ).toEqual([]);
+
+    // SQLite: insensitive advises lower(name); sensitive is covered by a plain index on name.
+    const sqRoot = await mkdtemp(join(tmpdir(), "verify-text-sort-sqlite-"));
+    dirs.push(sqRoot);
+    await mkdir(join(sqRoot, "metaobjects"), { recursive: true });
+    await writeFile(
+      join(sqRoot, "metaobjects.config.ts"),
+      `export default { dialect: "sqlite", outDir: "gen", generators: [] };\n`,
+      "utf8",
+    );
+    await writeFile(join(sqRoot, "metaobjects", "meta.produce.json"), makeGridModel("insensitive"), "utf8");
+    const sqInsensitive = await captureJson(() => verifyCommand([], sqRoot, undefined, "json"));
+    const sqInsRows = (sqInsensitive.json.antiPatterns as { rows: { rule: string; construct: string; message: string }[] }).rows
+      .filter((r) => r.rule === "unindexed-query-field");
+    expect(sqInsRows.find((r) => r.construct === "produce::Item.name")?.message).toContain(
+      'index.lookup: { name: itemByNameLower, expr: "lower(name)" }',
+    );
+
+    await writeFile(
+      join(sqRoot, "metaobjects", "meta.produce.json"),
+      makeGridModel("sensitive", [
+        { "index.lookup": { name: "itemByName", "@fields": ["name"] } },
+        { "index.lookup": { name: "itemByRank", "@fields": ["rank"] } },
+      ]),
+      "utf8",
+    );
+    const sqSensClean = await captureJson(() => verifyCommand([], sqRoot, undefined, "json"));
+    expect(
+      (sqSensClean.json.antiPatterns as { rows: { rule: string }[] }).rows.filter((r) => r.rule === "unindexed-query-field"),
+    ).toEqual([]);
+  });
 });

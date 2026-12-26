@@ -42,6 +42,9 @@ FORMAT_DURATION = "duration"
 
 ORDER_ASC = "asc"
 ORDER_DESC = "desc"
+TEXT_SORT_CASE_INSENSITIVE = "insensitive"
+TEXT_SORT_CASE_SENSITIVE = "sensitive"
+TEXT_SORT_CASE_VALUES: tuple[str, ...] = (TEXT_SORT_CASE_INSENSITIVE, TEXT_SORT_CASE_SENSITIVE)
 
 #: Canonical operator order: the order ``allowed`` lists them in.
 OPERATORS: tuple[str, ...] = ("eq", "ne", "gt", "gte", "lt", "lte", "in", "like", "isNull")
@@ -111,6 +114,7 @@ class FilterRule:
 @dataclass(frozen=True)
 class SortRule:
     default_order: str = ORDER_ASC
+    text_sort_cases: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -174,6 +178,7 @@ class ListSearch:
 class ListSort:
     field: str
     order: Literal["asc", "desc"]
+    text_case: Literal["insensitive", "sensitive"] | None = None
 
 
 @dataclass(frozen=True)
@@ -530,15 +535,21 @@ def _page_bound(query: dict[str, Any], param: str) -> int | None:
 
 
 def _sort_key(spec: str, rules: ListRules) -> ListSort:
-    name, colon, order_text = spec.partition(":")
+    parts = spec.split(":")
+    name = parts[0]
     rule = rules.sort.get(name)
-    order = (order_text if colon or rule is None else rule.default_order).lower()
-    if rule is not None:
-        if order == ORDER_ASC:
-            return ListSort(name, "asc")
-        if order == ORDER_DESC:
-            return ListSort(name, "desc")
-    raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+    if rule is None or len(parts) > 3:
+        raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+    order = (rule.default_order if len(parts) == 1 else parts[1]).lower()
+    if order not in (ORDER_ASC, ORDER_DESC):
+        raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+    text_case: Literal["insensitive", "sensitive"] | None = None
+    if len(parts) == 3:
+        case_raw = parts[2]
+        if case_raw not in TEXT_SORT_CASE_VALUES or case_raw not in rule.text_sort_cases:
+            raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+        text_case = "insensitive" if case_raw == TEXT_SORT_CASE_INSENSITIVE else "sensitive"
+    return ListSort(name, "asc" if order == ORDER_ASC else "desc", text_case)
 
 
 def _sorts(spec: str, rules: ListRules) -> tuple[ListSort, ...]:
@@ -626,6 +637,10 @@ def parse_list_query(raw_query: str, rules: ListRules) -> ListQuery:
         except ListQueryRefusal:
             values = ()
         for key, value in zip(effective_sort(sort, rules.identity), values):
+            if key.text_case is not None:
+                if value is not None and not isinstance(value, str):
+                    raise broken_marker_refusal(after)
+                continue
             if not _marker_value_fits(value, rules.values.get(key.field)):
                 raise broken_marker_refusal(after)
     stored = {name: rule.stored for name, rule in rules.values.items() if rule.stored}
@@ -667,14 +682,24 @@ def _row_value(row: Any, name: str) -> Any:
     return getattr(row, name, None)
 
 
+def _sort_sig(keys: Sequence[ListSort]) -> list[list[str]]:
+    return [[k.field, k.order, k.text_case] if k.text_case is not None else [k.field, k.order] for k in keys]
+
+
 def encode_marker(
     row: Any, sort: Sequence[ListSort], identity: Sequence[str]
 ) -> str:
     """Encode an opaque base64url marker for *row* under ``effective_sort(sort, identity)``."""
     keys = effective_sort(sort, identity)
+    values = []
+    for k in keys:
+        val = _marker_value(_row_value(row, k.field))
+        if k.text_case == TEXT_SORT_CASE_INSENSITIVE and isinstance(val, str):
+            val = val.lower()
+        values.append(val)
     payload = {
-        "s": [[k.field, k.order] for k in keys],
-        "v": [_marker_value(_row_value(row, k.field)) for k in keys],
+        "s": _sort_sig(keys),
+        "v": values,
     }
     raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
@@ -699,7 +724,7 @@ def decode_marker(
         raise broken_marker_refusal(token) from None
     if not isinstance(parsed, dict):
         raise broken_marker_refusal(token)
-    expected_sig = [[k.field, k.order] for k in keys]
+    expected_sig = _sort_sig(keys)
     if parsed.get("s") != expected_sig:
         raise broken_marker_refusal(token)
     values = parsed.get("v")

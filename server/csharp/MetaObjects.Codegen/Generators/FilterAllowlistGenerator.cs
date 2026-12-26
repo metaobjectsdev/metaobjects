@@ -20,6 +20,8 @@
 using MetaObjects.Codegen.Writer;
 using MetaObjects.Meta;
 using static MetaObjects.Core.Field.FieldConstants;
+using static MetaObjects.Persistence.Db.DbConstants;
+using static MetaObjects.Presentation.Layout.LayoutConstants;
 
 namespace MetaObjects.Codegen.Generators;
 
@@ -110,7 +112,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
             w.Blank();
             WriteRules(w, RulesFrom(entity, opsByField));
             w.Blank();
-            WriteSortRules(w, SortRules(entity, ctx.Root));
+            WriteSortRules(w, SortRules(entity, ctx.Root), entity);
             w.Blank();
             WriteFieldNames(w, FieldNames(entity, ctx.Root));
             // The field -> CLR property map, only when a property-naming resolver renamed a property
@@ -192,14 +194,66 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     }
 
     /// <summary>The <c>Sort</c> dictionary: the sortable fields, each with its declared default order.</summary>
-    protected virtual void WriteSortRules(CsWriter w, IReadOnlyList<(string Field, string? DefaultOrder)> rules)
+    protected virtual void WriteSortRules(CsWriter w, IReadOnlyList<(string Field, string? DefaultOrder)> rules, MetaObject? entity = null)
     {
+        var casesByField = entity is null
+            ? null
+            : SortTextCasesByField(entity);
         w.Line("/// <summary>The sortable fields, each with its declared <c>@sortableDefaultOrder</c>.</summary>");
         using (w.Braced($"public static readonly IReadOnlyDictionary<string, SortFieldRule> Sort = new Dictionary<string, SortFieldRule>({Fx}System.StringComparer.Ordinal)", "};"))
         {
             foreach (var (field, order) in rules)
-                w.Line(order is null ? $"[\"{field}\"] = new()," : $"[\"{field}\"] = new(\"{order}\"),");
+            {
+                var cases = casesByField is not null && casesByField.TryGetValue(field, out var c) && c.Count > 0 ? c : null;
+                var tail = cases is null ? "" : $" {{ TextSortCases = new[] {{ {string.Join(", ", cases.Select(m => $"\"{m}\""))} }} }}";
+                w.Line(order is null ? $"[\"{field}\"] = new(){tail}," : $"[\"{field}\"] = new(\"{order}\"){tail},");
+            }
         }
+    }
+
+    /// <summary>True when <paramref name="field"/> is a text column that takes <c>@textSortCase</c> sorting.</summary>
+    public static bool IsTextSortField(MetaField field)
+    {
+        if (field.ResolvedIsArray()) return false;
+        if (field.SubType == FIELD_SUBTYPE_STRING)
+        {
+            var colType = field.Attr(FIELD_ATTR_DB_COLUMN_TYPE) as string;
+            return colType is not ("uuid" or "jsonb");
+        }
+        if (field.SubType == FIELD_SUBTYPE_URI) return true;
+        if (field.SubType == FIELD_SUBTYPE_ENUM)
+        {
+            var intMap = field.Attr(FIELD_ATTR_INT_VALUE_MAP);
+            return intMap is null;
+        }
+        return false;
+    }
+
+    /// <summary>Distinct <c>@textSortCase</c> values declared on <c>layout.dataGrid</c> layouts of <paramref name="entity"/>.</summary>
+    public static IReadOnlyList<string> DeclaredEntityTextSortCases(MetaObject entity)
+    {
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var layout in entity.Layouts())
+        {
+            if (layout.SubType != LAYOUT_SUBTYPE_DATA_GRID) continue;
+            if (layout.Attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE) is "insensitive" or "sensitive" && layout.Attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE) is string s)
+                seen.Add(s);
+        }
+        var ordered = new List<string>(2);
+        if (seen.Contains("insensitive")) ordered.Add("insensitive");
+        if (seen.Contains("sensitive")) ordered.Add("sensitive");
+        return ordered;
+    }
+
+    /// <summary>Map of sortable text field name → declared <c>@textSortCase</c> modes (empty when no grid declares one).</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> SortTextCasesByField(MetaObject entity)
+    {
+        var modes = DeclaredEntityTextSortCases(entity);
+        var map = new Dictionary<string, IReadOnlyList<string>>(System.StringComparer.Ordinal);
+        if (modes.Count == 0) return map;
+        foreach (var f in entity.Fields())
+            if (IsTextSortField(f)) map[f.Name] = modes;
+        return map;
     }
 
     /// <summary>

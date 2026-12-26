@@ -4417,6 +4417,17 @@
           "isArray": false,
           "required": false,
           "description": "Number of rows per page in the generated data grid."
+        },
+        {
+          "name": "textSortCase",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "insensitive",
+            "sensitive"
+          ],
+          "description": "Case handling when this grid sorts text columns: 'insensitive' folds letter case ('apple', 'Apricot', 'banana', 'Banana') and 'sensitive' orders by code point ('Apricot', 'Banana', 'apple', 'banana'), independently of the database's collation. Absent: the database's default sort order."
         }
       ],
       "children": []

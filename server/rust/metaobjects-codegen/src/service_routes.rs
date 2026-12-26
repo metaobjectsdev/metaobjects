@@ -35,7 +35,10 @@ use metaobjects::node::{NodeId, Tree};
 use metaobjects::rules_names::OperationKind;
 use metaobjects::validate::rules::route_shape;
 use metaobjects::validate::util::ObjectIndex;
-use metaobjects_codegen::emitted::{HTTP_RS, LIST_QUERY_RS};
+use metaobjects_codegen::emitted::{
+    HTTP_RS, declared_entity_text_sort_cases, http_rs, is_text_sort_field, list_query_rs,
+    model_has_text_sort_case,
+};
 use metaobjects_codegen::generator::{
     ERR_NAME_COLLISION, EmittedFile, GenContext, GenError, Generator,
 };
@@ -147,6 +150,8 @@ pub struct ListSpecPlan {
     pub filters: Vec<FilterRulePlan>,
     /// Each sortable field and whether a sort that names no order is descending.
     pub sorts: Vec<(String, bool)>,
+    /// Allowed `@textSortCase` modes for each sortable field (aligned with `sorts`).
+    pub sort_text_cases: Vec<Vec<&'static str>>,
     /// Every field a client reads.
     pub fields: Vec<String>,
 }
@@ -204,6 +209,8 @@ pub struct RoutesPackage {
     pub name: String,
     pub entities: Vec<RoutesEntity>,
     pub operations: Vec<RoutesOperation>,
+    /// True when the model declares `@textSortCase` on any `layout.dataGrid`.
+    pub has_text_sort_case: bool,
 }
 
 /// The `meta_http::Kind` a field's filter operand is read as.
@@ -241,7 +248,34 @@ fn flag(tree: &Tree, node: NodeId, attr: &str) -> bool {
 /// The list rules of an entity's fields: its filter allowlist (each field's operator band),
 /// its sort allowlist and the fields a client reads.
 pub fn list_spec(tree: &Tree, fields: &[FieldPlan]) -> ListSpecPlan {
+    list_spec_for_entity(tree, None, fields)
+}
+
+/// [`list_spec`] for a specific entity node, populating `sort_text_cases` from its
+/// `layout.dataGrid @textSortCase` declarations.
+pub fn list_spec_for_entity(tree: &Tree, obj: Option<NodeId>, fields: &[FieldPlan]) -> ListSpecPlan {
     let plain = |f: &&FieldPlan| !f.array && !matches!(f.kind, Kind::Object | Kind::Map);
+    let entity_modes = obj
+        .map(|id| declared_entity_text_sort_cases(tree, id))
+        .unwrap_or_default();
+    let sortable: Vec<&FieldPlan> = fields.iter().filter(plain).filter(|f| f.sortable).collect();
+    let sorts = sortable
+        .iter()
+        .map(|f| {
+            let order = tree.attr(f.node, ATTR_SORT_ORDER).and_then(|v| v.as_str());
+            (f.wire.clone(), order == Some(ORDER_DESC))
+        })
+        .collect();
+    let sort_text_cases = sortable
+        .iter()
+        .map(|f| {
+            if !entity_modes.is_empty() && is_text_sort_field(tree, f) {
+                entity_modes.clone()
+            } else {
+                Vec::new()
+            }
+        })
+        .collect();
     ListSpecPlan {
         filters: fields
             .iter()
@@ -256,15 +290,8 @@ pub fn list_spec(tree: &Tree, fields: &[FieldPlan]) -> ListSpecPlan {
                     .flatten(),
             })
             .collect(),
-        sorts: fields
-            .iter()
-            .filter(plain)
-            .filter(|f| f.sortable)
-            .map(|f| {
-                let order = tree.attr(f.node, ATTR_SORT_ORDER).and_then(|v| v.as_str());
-                (f.wire.clone(), order == Some(ORDER_DESC))
-            })
-            .collect(),
+        sorts,
+        sort_text_cases,
         fields: fields
             .iter()
             .filter(|f| !f.credential)
@@ -357,6 +384,7 @@ pub fn routes_packages(ctx: &GenContext<'_>) -> Result<Vec<RoutesPackage>, GenEr
     let plan = Plan::of(ctx)?;
     let index_of = ObjectIndex::build(tree, ctx.root);
     let reject = ctx.collection.config.api_unknown_fields() != Some(UnknownFieldsMode::Drop);
+    let has_text_sort_case = model_has_text_sort_case(tree, ctx.root);
     let mut out = Vec::new();
     for service in service_packages_in(ctx, &plan)? {
         let mut entities = Vec::new();
@@ -381,7 +409,7 @@ pub fn routes_packages(ctx: &GenContext<'_>) -> Result<Vec<RoutesPackage>, GenEr
             entities.push(RoutesEntity {
                 index,
                 path: route.path.clone(),
-                list: list_spec(tree, &s.fields),
+                list: list_spec_for_entity(tree, Some(s.node), &s.fields),
                 body: body_spec(tree, &s.fields, reject),
                 export_columns: list_export_columns(tree, s.node, &s.fields),
                 secret: secret(&s.fields),
@@ -444,6 +472,7 @@ pub fn routes_packages(ctx: &GenContext<'_>) -> Result<Vec<RoutesPackage>, GenEr
             service,
             entities,
             operations,
+            has_text_sort_case,
         };
         check_mounts(&package)?;
         out.push(package);
@@ -500,7 +529,17 @@ pub fn render<P: ServiceRoutesParts + ?Sized>(
         }
     }
     if !files.is_empty() {
-        files.extend(parts.http_crate());
+        let mut crate_files = parts.http_crate();
+        if model_has_text_sort_case(ctx.tree, ctx.root) {
+            for f in &mut crate_files {
+                if f.path == format!("{HTTP_CRATE}/src/lib.rs") {
+                    f.content = fixed(BANNER, &http_rs(true));
+                } else if f.path == format!("{HTTP_CRATE}/src/list_query.rs") {
+                    f.content = fixed(BANNER, &list_query_rs(true));
+                }
+            }
+        }
+        files.extend(crate_files);
     }
     Ok(files)
 }
@@ -532,7 +571,7 @@ pub fn http_crate() -> Vec<EmittedFile> {
         file("Cargo.toml", m.finish()),
         file("rustfmt.toml", RUSTFMT_TOML.to_string()),
         file("src/lib.rs", fixed(BANNER, HTTP_RS)),
-        file("src/list_query.rs", fixed(BANNER, LIST_QUERY_RS)),
+        file("src/list_query.rs", fixed(BANNER, &list_query_rs(false))),
     ]
 }
 
@@ -603,15 +642,34 @@ pub fn entity_file(r: &RoutesPackage, e: &RoutesEntity) -> String {
             "}",
         )
     });
-    let sorts = e.list.sorts.iter().map(|(field, desc)| {
-        padded(
-            "SortRule {",
-            [
-                format!("field: {}", literal(field)),
-                format!("descending: {desc}"),
-            ],
-            "}",
-        )
+    let sorts = e.list.sorts.iter().enumerate().map(|(idx, (field, desc))| {
+        if r.has_text_sort_case {
+            let modes = e
+                .list
+                .sort_text_cases
+                .get(idx)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let modes_lit: Vec<String> = modes.iter().map(|m| literal(m)).collect();
+            padded(
+                "SortRule {",
+                [
+                    piece![format!("field: {}", literal(field))],
+                    piece![format!("descending: {desc}")],
+                    piece!["text_sort_cases: ", list("&[", modes_lit, "]")],
+                ],
+                "}",
+            )
+        } else {
+            padded(
+                "SortRule {",
+                [
+                    piece![format!("field: {}", literal(field))],
+                    piece![format!("descending: {desc}")],
+                ],
+                "}",
+            )
+        }
     });
     let path = &e.path;
     items.push(

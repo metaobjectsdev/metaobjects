@@ -1,7 +1,7 @@
 import { flatSurfaceFields } from "../flattened.js";
 import type { Frag } from "../writer/ts-fragment.js";
 import { TsWriter } from "../writer/ts-writer.js";
-import { MetaField, MetaObject } from "@metaobjectsdev/metadata";
+import { MetaField, MetaObject, type TextSortCaseValue } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_BOOLEAN,
   FIELD_SUBTYPE_INT,
@@ -21,7 +21,14 @@ import {
 } from "@metaobjectsdev/metadata";
 import { FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
 import { enumValues } from "../enum-meta.js";
-import { credentialFieldNames, isFilterableField, isSortableField, declaredSortDefaultOrder } from "./filter-shared.js";
+import {
+  credentialFieldNames,
+  declaredEntityTextSortCases,
+  declaredSortDefaultOrder,
+  isFilterableField,
+  isSortableField,
+  isTextSortField,
+} from "./filter-shared.js";
 import type { RenderContext } from "../render-context.js";
 import { httpRuntimeSpecifier } from "../owned-runtime.js";
 import { DEFAULT_OUTPUT_LAYOUT } from "../import-path.js";
@@ -143,6 +150,7 @@ export interface FilterAllowlistRule extends FilterRuleValueShape {
 /** One sortable field's rule, as data: what `<Entity>SortAllowlist` carries for it. */
 export interface SortAllowlistRule {
   readonly defaultOrder?: "asc" | "desc";
+  readonly textSortCases?: readonly TextSortCaseValue[];
 }
 
 function filterableFields(entity: MetaObject, exclude: string | undefined, ctx: RenderContext | undefined): MetaField[] {
@@ -235,14 +243,29 @@ export function sortAllowlistRules(
   // sibling subtype marks as one. `exclude` (FR-017): per-subtype TPH allowlists omit the
   // discriminator.
   const credentials = credentialFieldNames(entity, ctx?.loadedRoot);
+  const entityTextCases = declaredEntityTextSortCases(entity);
   return flatSurfaceFields(entity)
     .filter((f) => isSortableField(f) && !credentials.has(f.name) && f.name !== exclude)
     .map((f) => {
       // The DECLARED order only — an undeclared field stays `{}` so the runtime's own
       // `?? "asc"` remains the single place the fallback is spelled.
       const defaultOrder = declaredSortDefaultOrder(f);
-      return [f.name, defaultOrder === undefined ? {} : { defaultOrder }] as const;
+      const textSortCases = entityTextCases.length > 0 && isTextSortField(f) ? entityTextCases : undefined;
+      const rule: SortAllowlistRule = {
+        ...(defaultOrder !== undefined ? { defaultOrder } : {}),
+        ...(textSortCases !== undefined ? { textSortCases } : {}),
+      };
+      return [f.name, rule] as const;
     });
+}
+
+function sortRuleLiteral(rule: SortAllowlistRule): string {
+  const parts: string[] = [];
+  if (rule.defaultOrder !== undefined) parts.push(`defaultOrder: ${JSON.stringify(rule.defaultOrder)} as const`);
+  if (rule.textSortCases !== undefined && rule.textSortCases.length > 0) {
+    parts.push(`textSortCases: [${rule.textSortCases.map((c) => JSON.stringify(c)).join(", ")}] as const`);
+  }
+  return parts.length === 0 ? "{}" : `{ ${parts.join(", ")} }`;
 }
 
 export function renderSortAllowlist(entity: MetaObject, exclude?: string, ctx?: RenderContext): Frag {
@@ -255,6 +278,5 @@ export function renderSortAllowlist(entity: MetaObject, exclude?: string, ctx?: 
 export function writeSortAllowlist(w: TsWriter, entity: MetaObject, exclude?: string, ctx?: RenderContext): void {
   const rules = sortAllowlistRules(entity, exclude, ctx);
   const type = w.useType("SortAllowlist", allowlistTypesFrom(entity, ctx));
-  writeAllowlist(w, `${entity.name}SortAllowlist`, type, rules.map(([name, rule]) =>
-    `${name}: ${rule.defaultOrder === undefined ? "{}" : `{ defaultOrder: ${JSON.stringify(rule.defaultOrder)} as const }`}`));
+  writeAllowlist(w, `${entity.name}SortAllowlist`, type, rules.map(([name, rule]) => `${name}: ${sortRuleLiteral(rule)}`));
 }

@@ -90,3 +90,42 @@ unchanged (apart from deterministic tie-breaking by primary identity):
    `withMore` / `withNext` / `after`). Columns come from `layout.dataGrid @columns` when present,
    else all declared fields, never a credential (`@secret` or `view.password`), computed in one
    function per language so a later change can insert view-group selection there.
+
+## Amendment 2 (2026-12-26) — Text sort case (`@textSortCase`)
+
+**Accepted** (2026-12-26), for 1.4.0. Registers `@textSortCase` (`"insensitive"` | `"sensitive"`) on
+`layout.dataGrid` (`metamodelVersion` stays `1.4`, already bumped for this release).
+
+A sort key takes an optional third colon-separated segment carrying the text case mode:
+
+`sort=<field>[:asc|desc[:insensitive|sensitive]][,...]`
+
+1. **Allowlist gating.** A list route accepts `:insensitive` or `:sensitive` on a key only when
+   (a) a `layout.dataGrid` on that entity declares `@textSortCase` with that exact mode and
+   (b) the field is a sortable text column (`field.string` without `@dbColumnType` `uuid`/`jsonb`,
+   `field.uri`, or a string-backed `field.enum` without `@intValueMap`). Any other mode —
+   undeclared on the entity's grids, unknown, wrong case (`INSENSITIVE`), on a non-text field
+   (number, date, uuid, int-backed enum), with an omitted direction (`name::insensitive`), or with
+   extra segments — answers `400 { "error": "invalid_sort", "field": "<field>", "expected": "sort=<field>:asc|desc", "allowed": [...] }`.
+   When a key omits the third segment, sorting behaves identically to today (database default
+   collation).
+2. **Collation-independent ordering.** Both modes produce the same order across every language and
+   every database regardless of the database or column collation:
+   - `insensitive`: lowercased text in code-point / binary order (`LOWER(col) COLLATE "C"` on
+     PostgreSQL, `LOWER(col) COLLATE BINARY` on SQLite, `LOWER(col) COLLATE utf8mb4_bin` on MySQL,
+     `LOWER(col) COLLATE Latin1_General_100_BIN2` on SQL Server) — `apple, Apricot, banana, Banana`
+     (ties settle on the next sort key and finally on the primary identity ascending).
+   - `sensitive`: code-point / binary order (`col COLLATE "C"` on PostgreSQL, `col COLLATE BINARY`
+     on SQLite, `col COLLATE utf8mb4_bin` on MySQL, `col COLLATE Latin1_General_100_BIN2` on SQL
+     Server) — `Apricot, Banana, apple, banana`.
+3. **Multi-key sort and keyset paging.** Each key in a multi-key sort carries its own mode
+   independently (`sort=aisle:asc:insensitive,name:desc:sensitive`). Keyset pagination
+   (`withNext=1`, `after=<marker>`) compares using the same sort expression as `ORDER BY`, keeps
+   nulls-as-larger semantics (`ASC NULLS LAST`, `DESC NULLS FIRST`), settles ties on the primary
+   identity ascending, and includes each key's text case mode in the marker signature so a marker
+   cut under one mode is refused under another (`400 pagination.invalid_value`, `param: "after"`).
+4. **Shared conformance.** `fixtures/list-query-conformance/` pins the parse and refusals, and
+   `fixtures/api-contract-conformance/text-sort-case/` (plus
+   `list-query/scenarios/sort-text-case-undeclared-refused.yaml`) pins the end-to-end ordering,
+   multi-key sort, keyset paging and refusals across all six ports on real PostgreSQL (with a
+   non-C collation) and SQLite.

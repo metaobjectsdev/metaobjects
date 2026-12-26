@@ -2,6 +2,7 @@
 // The driver IS the unit of transaction — transaction(fn) yields a tx-scoped sub-driver.
 // Java analog: ObjectConnection.
 
+import type { TextSortCaseValue } from "@metaobjectsdev/metadata";
 import type { MarkerKind } from "./drizzle-fastify/list-marker.js";
 
 export type Dialect = "sqlite" | "postgres" | "mysql" | "memory";
@@ -32,8 +33,8 @@ export type CompareOp = "eq" | "ne" | "gt" | "gte" | "lt" | "lte";
 
 /** One side of a `compare`: a column, a bound literal (optionally cast to an exact marker kind), or coalesce. */
 export type Operand =
-  | { column: string }
-  | { value: PrimitiveValue | null; exact?: MarkerKind }
+  | { column: string; textCase?: TextSortCaseValue }
+  | { value: PrimitiveValue | null; exact?: MarkerKind; textCase?: TextSortCaseValue }
   | { coalesce: Operand[] };
 
 /** One column selected as its exact engine spelling (for keyset marker construction). */
@@ -41,11 +42,13 @@ export interface ExactColumn {
   readonly column: string;
   readonly alias: string;
   readonly kind: MarkerKind;
+  readonly textCase?: TextSortCaseValue;
 }
 
 export interface OrderBy {
   column: string;
   direction: "asc" | "desc";
+  textCase?: TextSortCaseValue;
 }
 
 export type Row = Record<string, unknown>;

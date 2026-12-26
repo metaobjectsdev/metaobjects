@@ -41,7 +41,7 @@
 
 use std::collections::BTreeSet;
 
-use metaobjects_codegen::emitted::STORE_RS;
+use metaobjects_codegen::emitted::{STORE_RS, model_has_text_sort_case, store_rs};
 use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generator};
 use metaobjects_codegen::layers::store::{
     ColumnPlan, StoredEntity, TraversalPlan, stored_crates_in,
@@ -155,7 +155,15 @@ pub fn render<P: RepositoryParts + ?Sized>(
         ));
     }
     if !files.is_empty() {
-        files.extend(parts.store_crate());
+        let mut crate_files = parts.store_crate();
+        if model_has_text_sort_case(ctx.tree, ctx.root) {
+            for f in &mut crate_files {
+                if f.path == format!("{STORE_CRATE}/src/lib.rs") {
+                    f.content = fixed(BANNER, &store_rs(true));
+                }
+            }
+        }
+        files.extend(crate_files);
     }
     Ok(files)
 }

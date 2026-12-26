@@ -33,6 +33,13 @@ def _node(node: FilterNode) -> dict[str, Any]:
     return {key: [_node(n) for n in node.nodes]}
 
 
+def _sort_form(s: Any) -> dict[str, Any]:
+    d: dict[str, Any] = {"field": s.field, "order": s.order}
+    if s.text_case is not None:
+        d["textCase"] = s.text_case
+    return d
+
+
 def _form(query: ListQuery) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if query.filter is not None:
@@ -40,9 +47,9 @@ def _form(query: ListQuery) -> dict[str, Any]:
     if query.search is not None:
         out["search"] = {"term": query.search.term, "fields": list(query.search.fields)}
     if query.sort:
-        out["sort"] = {"field": query.sort[0].field, "order": query.sort[0].order}
+        out["sort"] = _sort_form(query.sort[0])
         if len(query.sort) > 1:
-            out["thenBy"] = [{"field": s.field, "order": s.order} for s in query.sort[1:]]
+            out["thenBy"] = [_sort_form(s) for s in query.sort[1:]]
     if query.limit is not None:
         out["limit"] = query.limit
     if query.offset is not None:

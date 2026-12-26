@@ -89,6 +89,8 @@ export const API_CONTRACT_API_SETTINGS_DIR = resolve(API_CONTRACT_DIR, "api-sett
 export const API_CONTRACT_API_SETTINGS_SCENARIOS_DIR = resolve(API_CONTRACT_API_SETTINGS_DIR, "scenarios");
 export const API_CONTRACT_LIST_QUERY_DIR = resolve(API_CONTRACT_DIR, "list-query");
 export const API_CONTRACT_LIST_QUERY_SCENARIOS_DIR = resolve(API_CONTRACT_LIST_QUERY_DIR, "scenarios");
+export const API_CONTRACT_TEXT_SORT_CASE_DIR = resolve(API_CONTRACT_DIR, "text-sort-case");
+export const API_CONTRACT_TEXT_SORT_CASE_SCENARIOS_DIR = resolve(API_CONTRACT_TEXT_SORT_CASE_DIR, "scenarios");
 /** The shared parse cases of the REST standard's list handling (plan R0). */
 export const LIST_QUERY_CONFORMANCE_DIR = resolve(repoRoot, "fixtures", "list-query-conformance");
 

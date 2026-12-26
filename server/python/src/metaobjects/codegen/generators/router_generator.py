@@ -72,6 +72,10 @@ from metaobjects.meta.core.field.flattened_member import flat_key_of_path
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.persistence.db import db_constants as dbc
 from metaobjects.meta.persistence.db.db_constants import FIELD_ATTR_LOCAL_TIME
+from metaobjects.meta.presentation.layout.layout_constants import (
+    LAYOUT_ATTR_TEXT_SORT_CASE,
+    LAYOUT_SUBTYPE_DATA_GRID,
+)
 from metaobjects.meta.core.identity.identity_constants import (
     IDENTITY_ATTR_FIELDS,
     IDENTITY_REFERENCE_ATTR_REFERENCES,
@@ -1271,6 +1275,31 @@ def _identity_fields(entity: MetaObject, *, writable: bool) -> tuple[str, ...]:
     return tuple(resolved)
 
 
+def _is_text_sort_field(field: MetaField) -> bool:
+    if field_is_array(field):
+        return False
+    if field.sub_type == fc.FIELD_SUBTYPE_STRING:
+        col_type = field.attrs().get(dbc.FIELD_ATTR_DB_COLUMN_TYPE)
+        return col_type not in ("uuid", "jsonb")
+    if field.sub_type == fc.FIELD_SUBTYPE_URI:
+        return True
+    if field.sub_type == fc.FIELD_SUBTYPE_ENUM:
+        return field.attrs().get(fc.FIELD_ATTR_INT_VALUE_MAP) is None
+    return False
+
+
+def _declared_text_sort_cases(entities: list[MetaObject]) -> tuple[str, ...]:
+    seen: set[str] = set()
+    for e in entities:
+        for layout in e.children():
+            if layout.type != "layout" or layout.sub_type != LAYOUT_SUBTYPE_DATA_GRID:
+                continue
+            v = layout.attrs().get(LAYOUT_ATTR_TEXT_SORT_CASE)
+            if v in ("insensitive", "sensitive"):
+                seen.add(v)
+    return tuple(m for m in ("insensitive", "sensitive") if m in seen)
+
+
 def _write_list_support(
     w: PyWriter,
     entities: list[MetaObject],
@@ -1289,10 +1318,14 @@ def _write_list_support(
         if f.name not in credentials:
             specs.setdefault(f.name, _filter_rule_piece(f))
     spec_map = mapping([(str_lit(n), piece) for n, piece in specs.items() if piece is not None])
+    text_cases = _declared_text_sort_cases(entities)
     sorts: list[tuple[object, object]] = []
     for f in sort_field_nodes:
         order = f.attrs().get(fc.FIELD_ATTR_SORTABLE_DEFAULT_ORDER)
-        rule = [str_lit(order)] if order == "desc" else []
+        rule: list[Any] = [str_lit(order)] if order == "desc" else []
+        if text_cases and _is_text_sort_field(f):
+            cases_lit = "(" + ", ".join(str_lit(c) for c in text_cases) + ("," if len(text_cases) == 1 else "") + ")"
+            rule.append(["text_sort_cases=", cases_lit])
         sorts.append((str_lit(f.name), call("SortRule", rule)))
     w.gap()
     id_lit = (

@@ -127,6 +127,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td>metaobjects-ui</td>
 <td>Number of rows per page in the generated data grid.</td>
 </tr>
+<tr>
+<td><code>@textSortCase</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td><code>insensitive</code>, <code>sensitive</code></td>
+<td>metaobjects-ui</td>
+<td>Case handling when this grid sorts text columns: &#39;insensitive&#39; folds letter case (&#39;apple&#39;, &#39;Apricot&#39;, &#39;banana&#39;, &#39;Banana&#39;) and &#39;sensitive&#39; orders by code point (&#39;Apricot&#39;, &#39;Banana&#39;, &#39;apple&#39;, &#39;banana&#39;), independently of the database&#39;s collation. Absent: the database&#39;s default sort order.</td>
+</tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>

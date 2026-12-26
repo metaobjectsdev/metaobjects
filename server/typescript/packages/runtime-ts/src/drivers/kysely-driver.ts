@@ -3,6 +3,7 @@ import type {
   PersistenceDriver, SelectSpec, CountSpec, InsertSpec, InsertManySpec, ExactColumn,
   UpdateSpec, UpdateManySpec, DeleteSpec, DeleteManySpec, WhereClause, Row, CompareOp, Operand,
 } from "../persistence-driver.js";
+import type { TextSortCaseValue } from "@metaobjectsdev/metadata";
 import { isIntegerMarkerKind, readMarkerAsText, type MarkerKind } from "../drizzle-fastify/list-marker.js";
 import { ConstraintViolationError } from "../errors.js";
 import { likePatternToGlob } from "../drizzle-fastify/list-query.js";
@@ -65,7 +66,7 @@ function makeKyselyDriver(
     async selectOne(spec: SelectSpec): Promise<Row | null> {
       let q = applyExactSelect(on(spec.schema).selectFrom(spec.table).select(spec.columns), spec.exact, dialect);
       q = applyWhere(q, spec.where, dialect);
-      q = applyOrderLimit(q, spec.orderBy, 1, undefined);
+      q = applyOrderLimit(q, spec.orderBy, 1, undefined, dialect);
       const rows = await q.execute();
       return (rows[0] as Row | undefined) ?? null;
     },
@@ -73,7 +74,7 @@ function makeKyselyDriver(
     async selectMany(spec: SelectSpec): Promise<Row[]> {
       let q = applyExactSelect(on(spec.schema).selectFrom(spec.table).select(spec.columns), spec.exact, dialect);
       q = applyWhere(q, spec.where, dialect);
-      q = applyOrderLimit(q, spec.orderBy, spec.limit, spec.offset);
+      q = applyOrderLimit(q, spec.orderBy, spec.limit, spec.offset, dialect);
       return (await q.execute()) as Row[];
     },
 
@@ -243,10 +244,22 @@ function castExpr(eb: AnyExprBuilder, expr: any, target: string): any {
   return (eb.cast as any)(expr, target);
 }
 
+function kyselyTextCaseExpr(eb: AnyExprBuilder, expr: any, textCase: TextSortCaseValue | undefined, dialect: KyselyDialect): any {
+  if (textCase === undefined) return expr;
+  const target = textCase === "insensitive" ? eb.fn("lower", [expr]) : expr;
+  if (dialect === "postgres") return eb.fn("convert_to", [target, eb.val("UTF8")]);
+  if (dialect === "mysql") return castExpr(eb, target, "binary");
+  return castExpr(eb, target, "blob");
+}
+
 function applyExactSelect(q: AnyQuery, exact: readonly ExactColumn[] | undefined, dialect: KyselyDialect): AnyQuery {
   if (!exact || exact.length === 0) return q;
   return q.select((eb: AnyExprBuilder) =>
     exact.map((ex) => {
+      if (ex.textCase === "insensitive") {
+        const lower = eb.fn("lower", [eb.ref(ex.column)]);
+        return (dialect === "mysql" ? castExpr(eb, lower, "char") : dialect === "postgres" ? castExpr(eb, lower, "text") : lower).as(ex.alias);
+      }
       if (dialect === "mysql" && ex.kind === "float") return castExpr(eb, eb.ref(ex.column), "double").as(ex.alias);
       if (!readMarkerAsText(ex.kind, dialect)) return eb.ref(ex.column).as(ex.alias);
       return castExpr(eb, eb.ref(ex.column), dialect === "mysql" ? "char" : "text").as(ex.alias);
@@ -255,7 +268,11 @@ function applyExactSelect(q: AnyQuery, exact: readonly ExactColumn[] | undefined
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function kyselyValue(eb: AnyExprBuilder, value: unknown, exact: MarkerKind | undefined, dialect: KyselyDialect): any {
+function kyselyValue(eb: AnyExprBuilder, value: unknown, exact: MarkerKind | undefined, dialect: KyselyDialect, textCase?: TextSortCaseValue): any {
+  if (textCase !== undefined && value !== null) {
+    const val = dialect === "postgres" ? castExpr(eb, eb.val(value), "text") : eb.val(value);
+    return kyselyTextCaseExpr(eb, val, textCase, dialect);
+  }
   if (exact === undefined || value === null) return eb.val(value);
   if (exact === "boolean" && dialect !== "sqlite") {
     const on = value === "true" || value === "1" || value === true;
@@ -275,16 +292,17 @@ function kyselyValue(eb: AnyExprBuilder, value: unknown, exact: MarkerKind | und
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function kyselyOperand(eb: AnyExprBuilder, o: Operand, dialect: KyselyDialect): any {
-  if ("column" in o) return eb.ref(o.column);
-  if ("value" in o) return kyselyValue(eb, o.value, o.exact, dialect);
+  if ("column" in o) return kyselyTextCaseExpr(eb, eb.ref(o.column), o.textCase, dialect);
+  if ("value" in o) return kyselyValue(eb, o.value, o.exact, dialect, o.textCase);
   return eb.fn("coalesce", o.coalesce.map((x) => kyselyOperand(eb, x, dialect)));
 }
 
 function applyOrderLimit(
   q: AnyQuery,
-  orderBy: { column: string; direction: "asc" | "desc" }[] | undefined,
+  orderBy: { column: string; direction: "asc" | "desc"; textCase?: TextSortCaseValue }[] | undefined,
   limit: number | undefined,
   offset: number | undefined,
+  dialect: KyselyDialect,
 ): AnyQuery {
   let out = q;
   if (orderBy) {
@@ -293,7 +311,11 @@ function applyOrderLimit(
     // optional peer here, so no raw `NULLS LAST` fragment, and MySQL has no such clause.
     for (const ob of orderBy) {
       out = out.orderBy((eb: AnyExprBuilder) => eb(ob.column, "is", null), ob.direction);
-      out = out.orderBy(ob.column, ob.direction);
+      if (ob.textCase !== undefined) {
+        out = out.orderBy((eb: AnyExprBuilder) => kyselyTextCaseExpr(eb, eb.ref(ob.column), ob.textCase, dialect), ob.direction);
+      } else {
+        out = out.orderBy(ob.column, ob.direction);
+      }
     }
   }
   if (limit !== undefined) out = out.limit(limit);
