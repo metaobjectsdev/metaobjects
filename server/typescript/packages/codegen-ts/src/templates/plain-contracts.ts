@@ -40,7 +40,6 @@ import {
   WIRE_NULL_MEMBERS_EMIT,
   WIRE_NULL_MEMBERS_OMIT,
   isMetaObject,
-  VALIDATOR_SUBTYPE_REQUIRED,
   type MetaField,
   type MetaObject,
   type MetaValidator,
@@ -94,6 +93,7 @@ import {
   insertSchemaFields,
   isTphReadNullTolerant,
   primaryIdentityFieldNames,
+  requiredByView,
   resolveWriteGroup,
   updateSchemaFields,
   writeRefinementBody,
@@ -287,7 +287,7 @@ class PlainContractModule {
     return this.fieldsOf(updateSchemaFields(this.obj)).map(([f, s]) => {
       const extra = viewVals.get(f.name);
       const v = s.autoSet ? this.stamp() : this.value(f, "write", this.obj, extra);
-      const clears = !s.autoSet && !isRequired(f) && !(extra?.some((val) => val.subType === VALIDATOR_SUBTYPE_REQUIRED) ?? false);
+      const clears = !s.autoSet && !isRequired(f) && !requiredByView(extra);
       return { field: f, optional: true, ...this.optional(clears ? this.nullable(v) : v) };
     });
   }

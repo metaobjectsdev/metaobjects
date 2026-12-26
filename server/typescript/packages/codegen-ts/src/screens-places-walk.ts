@@ -232,28 +232,27 @@ export function hasScreensPlaces(root: MetaData): boolean {
   return collectAppClients(root).length > 0;
 }
 
+/** The names two or more of `nodes` share, which only a package tells apart. */
+function sharedNames(nodes: readonly MetaData[]): Set<string> {
+  const names = nodes.map((n) => n.name);
+  return new Set(names.filter((name, i) => names.indexOf(name) !== i));
+}
+
 function mapDrawnObjects(root: MetaRoot): Map<string, MetaObject> {
   const drawn = root
     .ownChildren()
     .filter((c): c is MetaObject => c.type === TYPE_OBJECT && isMetaObject(c) && isDrawnObject(c));
-  const counts = new Map<string, number>();
-  for (const obj of drawn) counts.set(obj.name, (counts.get(obj.name) ?? 0) + 1);
-  const byQualifier = new Map<string, MetaObject>();
-  for (const obj of drawn) {
-    const qualifier = (counts.get(obj.name) ?? 0) > 1 ? obj.resolutionKey() : obj.name;
-    byQualifier.set(qualifier, obj);
-  }
-  return byQualifier;
+  const shared = sharedNames(drawn);
+  return new Map(drawn.map((obj) => [shared.has(obj.name) ? obj.resolutionKey() : obj.name, obj]));
 }
 
 function mapWrittenPlaceNodes(root: MetaData): Map<string, MetaData> {
   const topPlaces = root.ownChildren().filter(isPlacePage);
-  const topCounts = new Map<string, number>();
-  for (const p of topPlaces) topCounts.set(p.name, (topCounts.get(p.name) ?? 0) + 1);
+  const shared = sharedNames(topPlaces);
 
   const byName = new Map<string, MetaData>();
   function visit(node: MetaData, isTop: boolean): void {
-    const name = isTop && (topCounts.get(node.name) ?? 0) > 1 ? node.resolutionKey() : node.name;
+    const name = isTop && shared.has(node.name) ? node.resolutionKey() : node.name;
     if (!byName.has(name)) byName.set(name, node);
     for (const child of node.ownChildren()) {
       if (isPlacePage(child)) visit(child, false);
@@ -299,12 +298,10 @@ function buildObjectInfo(qualifier: string, obj: MetaObject, root: MetaRoot): Sc
   const gridName = defaultGridOf(obj);
 
   const surfaceFields = flatSurfaceFields(obj).filter((f) => !isCredentialField(f));
-  const enumFields: { readonly name: string; readonly values: readonly string[] }[] = [];
-  for (const f of surfaceFields) {
-    if (f.subType !== FIELD_SUBTYPE_ENUM) continue;
-    const vals = enumValues(f);
-    if (vals !== undefined && vals.length > 0) enumFields.push({ name: f.name, values: vals });
-  }
+  const enumFields = surfaceFields
+    .filter((f) => f.subType === FIELD_SUBTYPE_ENUM)
+    .map((f) => ({ name: f.name, values: enumValues(f) ?? [] }))
+    .filter((f) => f.values.length > 0);
 
   const actionsMap = new Map<string, Set<string>>();
   if (!projection) {
@@ -388,10 +385,8 @@ function derivedPlaceDefaultPath(place: ScreenPlace, objInfo: ScreensObjectInfo)
 }
 
 function derivedPlacePermission(place: ScreenPlace, obj: MetaObject): string {
-  if (place.kind === "list") return crudPermission(obj, "list");
-  if (place.kind === "view") return crudPermission(obj, "get");
-  if (place.kind === "create") return crudPermission(obj, "create");
-  return crudPermission(obj, "update");
+  const { kind } = place;
+  return crudPermission(obj, kind === "view" ? "get" : kind === "list" || kind === "create" ? kind : "update");
 }
 
 /**
@@ -415,10 +410,9 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
   const writtenNodesByName = mapWrittenPlaceNodes(root);
   const placeByName = new Map<string, ScreenPlace>(map.places.map((p) => [p.name, p]));
 
-  const objectInfosByQualifier = new Map<string, ScreensObjectInfo>();
-  for (const [qual, obj] of objectsByQualifier) {
-    objectInfosByQualifier.set(qual, buildObjectInfo(qual, obj, root));
-  }
+  const objectInfosByQualifier = new Map(
+    [...objectsByQualifier].map(([qual, obj]) => [qual, buildObjectInfo(qual, obj, root)]),
+  );
 
   // Outgoing arrows from `screenMap(root)`, grouped by source place.
   const outgoingAll = new Map<string, string[]>();
@@ -431,10 +425,7 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
   }
 
   // Step parents (places that own nested step children).
-  const stepParents = new Set<string>();
-  for (const p of map.places) {
-    if (p.parent !== null) stepParents.add(p.parent);
-  }
+  const stepParents = new Set(map.places.map((p) => p.parent));
 
   // App clients (`app.client @shell`) -> frames.
   const clients = collectAppClients(root);
@@ -496,12 +487,8 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
       defaultTitle = derivedPlaceDefaultTitle(p, obj);
     } else {
       defaultTitle = p.title ?? humanizeWord(p.name);
-      if (addressable) {
-        defaultPath = `/p/${encodeURIComponent(p.name)}`;
-      }
-      if (!isFrame) {
-        reachableDerivedPlaces = reachableDerivedOf(p.name);
-      }
+      if (addressable) defaultPath = `/p/${encodeURIComponent(p.name)}`;
+      if (!isFrame) reachableDerivedPlaces = reachableDerivedOf(p.name);
     }
 
     const info: ScreensPlaceInfo = {
@@ -543,16 +530,13 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
       if (trail.has(targetName)) continue;
       const info = placeInfoByName.get(targetName);
       if (info === undefined || info.kind === "step") continue;
-      const nextTrail = new Set(trail);
-      nextTrail.add(targetName);
       // Only a written top-level page without steps can act as a menu section opening sub-entries.
-      const subItems =
-        info.kind === "page" && !info.hasSteps ? buildMenuTree(targetName, nextTrail) : [];
+      const isSection = info.kind === "page" && !info.hasSteps;
       children.push({
         place: info.name,
         wordKey: info.wordKey,
         hasSteps: info.hasSteps,
-        children: subItems,
+        children: isSection ? buildMenuTree(targetName, new Set([...trail, targetName])) : [],
       });
     }
     return children;

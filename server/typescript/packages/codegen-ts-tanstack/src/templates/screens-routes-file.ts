@@ -95,12 +95,8 @@ export function writeScreensRoutesFile(
     return (!list && (!obj.hasDataGrid || obj.isTphSubtype)) || (!record && obj.hasItemRoute);
   });
   const recordKeyType = w.useType("RecordKey", RUNTIME_WEB);
-  const resolvedPlaceType = w.useType("ResolvedPlace", RUNTIME_WEB);
-  const screensConfigType = w.useType("ScreensConfig", RUNTIME_WEB);
   const uiBreadcrumbItemType = w.useType("UiBreadcrumbItem", RUNTIME_WEB);
   const uiMenuItemType = w.useType("UiMenuItem", RUNTIME_WEB);
-  const webOpenType = w.useType("WebOpen", RUNTIME_WEB);
-  const wordsLookupType = w.useType("WordsLookup", RUNTIME_WEB);
 
   const screensProvider = w.use("ScreensProvider", "@metaobjectsdev/react");
   const createUseOpen = w.use("createUseOpen", "@metaobjectsdev/react");
@@ -129,6 +125,10 @@ export function writeScreensRoutesFile(
   const placeOpensType = w.useType("PlaceOpens", placesSpec);
   const screenWordKeyType = w.useType("ScreenWordKey", placesSpec);
   const screensModelType = w.useType("ScreensModel", placesSpec);
+  const screensConfigType = `${w.useType("ScreensConfig", RUNTIME_WEB)}<${screensModelType}>`;
+  const wordsLookupType = `${w.useType("WordsLookup", RUNTIME_WEB)}<${screenWordKeyType}>`;
+  const webOpenType = `${w.useType("WebOpen", RUNTIME_WEB)}<${routePlaceType}>`;
+  const resolvedPlaceType = `${w.useType("ResolvedPlace", RUNTIME_WEB)}<${routePlaceType}>`;
 
   w.blank();
   w.line(`export * from ${str(placesSpec)};`);
@@ -152,8 +152,8 @@ export function writeScreensRoutesFile(
   w.blank();
   w.doc("Context passed to `renderDerived` when custom derived-screen rendering is supplied.");
   w.block("export interface DerivedScreenContext {", () => {
-    w.line(`readonly open: ${webOpenType}<${routePlaceType}>;`);
-    w.line(`readonly words: ${wordsLookupType}<${screenWordKeyType}>;`);
+    w.line(`readonly open: ${webOpenType};`);
+    w.line(`readonly words: ${wordsLookupType};`);
     w.line(`readonly canOpen: (place: ${routePlaceType}) => boolean;`);
     w.line("readonly canDelete: (object: string) => boolean;");
     w.line(`readonly ui: ${fullUiMapType};`);
@@ -161,12 +161,12 @@ export function writeScreensRoutesFile(
 
   w.blank();
   w.block("export interface ScreensAppProps {", () => {
-    w.line(`readonly screens: ${screensConfigType}<${screensModelType}>;`);
+    w.line(`readonly screens: ${screensConfigType};`);
     w.line(`readonly frame?: ${frameNameType} | undefined;`);
     w.line("readonly title?: string | undefined;");
     w.line(`readonly headerActions?: ${reactNode};`);
     w.line(
-      `readonly renderDerived?: ((resolved: ${resolvedPlaceType}<${routePlaceType}>, ctx: DerivedScreenContext) => ${reactNode}) | undefined;`,
+      `readonly renderDerived?: ((resolved: ${resolvedPlaceType}, ctx: DerivedScreenContext) => ${reactNode}) | undefined;`,
     );
     w.line(`readonly extraMenuItems?: readonly ${uiMenuItemType}<string>[] | undefined;`);
   });
@@ -183,27 +183,28 @@ export function writeScreensRoutesFile(
   }
 
   w.blank();
-  w.block(`function resolveAppOpen(screens: ${screensConfigType}<${screensModelType}>): ${webOpenType}<${routePlaceType}> {`, () => {
-    w.line(`const raw = screens.open as ${webOpenType}<${routePlaceType}> | undefined;`);
+  w.block(`function resolveAppOpen(screens: ${screensConfigType}): ${webOpenType} {`, () => {
+    w.line(`const raw = screens.open as ${webOpenType} | undefined;`);
     w.line(
       'const isWeb = raw !== undefined && typeof raw.parse === "function" && typeof raw.presentation === "function" && "address" in raw;',
     );
     w.line("if (!isWeb) return " + createAppOpen + "({ pages: screens.pages });");
-    w.line(`const sampleView = ${routePlacesConst}.find((p) => ${placesConst}[p].kind === "view");`);
-    w.line(`const sampleCreate = ${routePlacesConst}.find((p) => ${placesConst}[p].kind === "create");`);
-    w.line(`const sampleUpdate = ${routePlacesConst}.find((p) => ${placesConst}[p].kind === "update");`);
+    const samples = [["View", "record"], ["Create", "create"], ["Update", "update"]] as const;
+    for (const [name] of samples) {
+      w.line(`const sample${name} = ${routePlacesConst}.find((p) => ${placesConst}[p].kind === "${name.toLowerCase()}");`);
+    }
     w.block(`return ${createAppOpen}({`, () => {
       w.line("address: raw.address,");
       w.line("pages: screens.pages,");
-      w.line("...(sampleView !== undefined ? { record: raw.presentation(sampleView) } : {}),");
-      w.line("...(sampleCreate !== undefined ? { create: raw.presentation(sampleCreate) } : {}),");
-      w.line("...(sampleUpdate !== undefined ? { update: raw.presentation(sampleUpdate) } : {}),");
+      for (const [name, option] of samples) {
+        w.line(`...(sample${name} !== undefined ? { ${option}: raw.presentation(sample${name}) } : {}),`);
+      }
     }, "});");
   });
 
   w.blank();
   w.block(
-    `function resolveUi(screens: ${screensConfigType}<${screensModelType}>): ${fullUiMapType} {`,
+    `function resolveUi(screens: ${screensConfigType}): ${fullUiMapType} {`,
     () => {
       if (customComponents !== undefined) {
         w.line(`return { ...${customComponents}, ...(screens.parts ?? {}) } as ${fullUiMapType};`);
@@ -217,7 +218,7 @@ export function writeScreensRoutesFile(
 
   w.blank();
   w.block(
-    `function boundComponentFor(screens: ${screensConfigType}<${screensModelType}>, place: ${routePlaceType}): ((props: ScreenRouteProps) => ${reactNode}) | undefined {`,
+    `function boundComponentFor(screens: ${screensConfigType}, place: ${routePlaceType}): ((props: ScreenRouteProps) => ${reactNode}) | undefined {`,
     () => {
       w.line("const entry = screens.pages?.[place];");
       w.line('if (typeof entry === "function") return entry as (props: ScreenRouteProps) => ' + reactNode + ";");
@@ -247,34 +248,29 @@ export function writeScreensRoutesFile(
   // Breadcrumb + parent place helpers
   w.blank();
   w.block(
-    `function breadcrumbsFor(resolved: ${resolvedPlaceType}<${routePlaceType}>, open: ${webOpenType}<${routePlaceType}>, words: ${wordsLookupType}<${screenWordKeyType}>): { readonly items: ${uiBreadcrumbItemType}<${routePlaceType}>[]; readonly back?: (() => void) | undefined } {`,
+    `function breadcrumbsFor(resolved: ${resolvedPlaceType}, open: ${webOpenType}, words: ${wordsLookupType}): { readonly items: ${uiBreadcrumbItemType}<${routePlaceType}>[]; readonly back?: (() => void) | undefined } {`,
     () => {
       w.line(`const meta = ${placesConst}[resolved.place];`);
       w.line("if (meta.object === null) return { items: [] };");
       w.line(`const listPlace = (\`\${meta.object}.list\`) as ${routePlaceType};`);
       w.line(`const viewPlace = (\`\${meta.object}.view\`) as ${routePlaceType};`);
       w.line(`const listLabel = words(${placesConst}[listPlace].wordKey);`);
-      w.block('if (meta.kind === "view" || meta.kind === "create") {', () => {
+      const crumbs = (viewLine: string | undefined, back: string): void => {
         w.block("return {", () => {
           w.block("items: [", () => {
             w.line("{ place: listPlace, label: listLabel, href: open.href(listPlace), onSelect: () => open(listPlace) },");
+            if (viewLine !== undefined) w.line(viewLine);
             w.line("{ place: resolved.place, label: words(meta.wordKey) },");
           }, "],");
-          w.line("back: () => open(listPlace),");
+          w.line(`back: () => open(${back}),`);
         }, "};");
-      });
-      w.block('if (meta.kind === "update" && resolved.key !== undefined) {', () => {
-        w.block("return {", () => {
-          w.block("items: [", () => {
-            w.line("{ place: listPlace, label: listLabel, href: open.href(listPlace), onSelect: () => open(listPlace) },");
-            w.line(
-              "{ place: viewPlace, label: words(" + placesConst + "[viewPlace].wordKey), href: open.href(viewPlace, resolved.key), onSelect: () => open(viewPlace, resolved.key) },",
-            );
-            w.line("{ place: resolved.place, label: words(meta.wordKey) },");
-          }, "],");
-          w.line("back: () => open(viewPlace, resolved.key),");
-        }, "};");
-      });
+      };
+      w.block('if (meta.kind === "view" || meta.kind === "create") {', () => crumbs(undefined, "listPlace"));
+      w.block('if (meta.kind === "update" && resolved.key !== undefined) {', () =>
+        crumbs(
+          `{ place: viewPlace, label: words(${placesConst}[viewPlace].wordKey), href: open.href(viewPlace, resolved.key), onSelect: () => open(viewPlace, resolved.key) },`,
+          "viewPlace, resolved.key",
+        ));
       w.line("return { items: [] };");
     },
   );
@@ -282,7 +278,7 @@ export function writeScreensRoutesFile(
   // Default derived dispatcher
   w.blank();
   w.block(
-    `function renderGeneratedDerived(resolved: ${resolvedPlaceType}<${routePlaceType}>, ctx: DerivedScreenContext): ${reactNode} {`,
+    `function renderGeneratedDerived(resolved: ${resolvedPlaceType}, ctx: DerivedScreenContext): ${reactNode} {`,
     () => {
       if (mode !== "generated" || generatedDispatchers.length === 0) {
         w.line("const title = ctx.words(" + placesConst + "[resolved.place].wordKey);");
@@ -295,13 +291,15 @@ export function writeScreensRoutesFile(
       w.block("switch (meta.object) {", () => {
         for (const d of generatedDispatchers) {
           w.block(`case ${str(d.qualifier)}: {`, () => {
-            w.line(`if (meta.kind === "list") return <${d.listFn} place={resolved.place} ctx={ctx} />;`);
-            w.line(`if (meta.kind === "view") return <${d.viewFn} place={resolved.place} recordKey={resolved.key} ctx={ctx} />;`);
-            if (d.createFn !== undefined) {
-              w.line(`if (meta.kind === "create") return <${d.createFn} place={resolved.place} presentation={resolved.presentation} ctx={ctx} />;`);
-            }
-            if (d.updateFn !== undefined) {
-              w.line(`if (meta.kind === "update") return <${d.updateFn} place={resolved.place} recordKey={resolved.key} presentation={resolved.presentation} ctx={ctx} />;`);
+            const key = " recordKey={resolved.key}";
+            const shown = " presentation={resolved.presentation}";
+            for (const [kind, fn, extra] of [
+              ["list", d.listFn, ""],
+              ["view", d.viewFn, key],
+              ["create", d.createFn, shown],
+              ["update", d.updateFn, key + shown],
+            ]) {
+              if (fn !== undefined) w.line(`if (meta.kind === "${kind}") return <${fn} place={resolved.place}${extra} ctx={ctx} />;`);
             }
             w.line("break;");
           }, "}");
@@ -337,7 +335,7 @@ export function writeScreensRoutesFile(
     w.line('const pathname = address.split("?")[0] ?? "/";');
     w.line('const isRoot = pathname === "" || pathname === "/";');
     w.line(
-      `const resolved: ${resolvedPlaceType}<${routePlaceType}> | null = parsed ?? (isRoot && landing !== undefined ? { place: landing, kind: ${placesConst}[landing].kind === "view" ? "record" : (${placesConst}[landing].kind as "list" | "create" | "update" | "page"), presentation: open.presentation(landing) } : null);`,
+      `const resolved: ${resolvedPlaceType} | null = parsed ?? (isRoot && landing !== undefined ? { place: landing, kind: ${placesConst}[landing].kind === "view" ? "record" : (${placesConst}[landing].kind as "list" | "create" | "update" | "page"), presentation: open.presentation(landing) } : null);`,
     );
 
     w.block(`${useEffect}(() => {`, () => {
@@ -439,47 +437,38 @@ function writeObjectDerivedScreens(
     barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${owner}.${part}`, ctx.extStyle);
   const hooksSpec = fileSpec("hooks", hooksOwner);
   const { parts } = refs;
+  const useIf = (needed: boolean, name: string, spec: string, alias?: string): string | undefined =>
+    needed ? w.use(name, spec, alias) : undefined;
+  const useTypeIf = (needed: boolean, name: string, spec: string, alias?: string): string | undefined =>
+    needed ? w.useType(name, spec, alias) : undefined;
   // The detail hook feeds the record drawn here and the values of a form that does not load itself.
   const readsDetail = !parts.record || (!parts.form && obj.hasForm && !obj.isProjection && !obj.isAppendOnly);
-  const useDetail = obj.hasItemRoute && readsDetail ? w.use(obj.detailHookName, hooksSpec, `use${id}Detail`) : undefined;
+  const useDetail = useIf(obj.hasItemRoute && readsDetail, obj.detailHookName, hooksSpec, `use${id}Detail`);
 
-  const listComp = parts.list
-    ? w.use(`${obj.name}List`, fileSpec("columns"), `${id}List`)
-    : undefined;
-  const recordComp = parts.record
-    ? w.use(`${obj.name}Record`, fileSpec("record"), `${id}Record`)
-    : undefined;
-  const useRecord = parts.record
-    ? w.use(`use${obj.name}Record`, fileSpec("record"), `use${id}Record`)
-    : undefined;
+  const listComp = useIf(parts.list, `${obj.name}List`, fileSpec("columns"), `${id}List`);
+  const recordComp = useIf(parts.record, `${obj.name}Record`, fileSpec("record"), `${id}Record`);
+  const useRecord = useIf(parts.record, `use${obj.name}Record`, fileSpec("record"), `use${id}Record`);
   const useGridDataGrid = !parts.list && obj.hasDataGrid && !obj.isTphSubtype;
   const gridCap = useGridDataGrid ? capitalize(obj.defaultGridName!) : "";
   const lcName = obj.name.charAt(0).toLowerCase() + obj.name.slice(1);
-  const useGridHook = useGridDataGrid
-    ? w.use(`use${obj.name}${gridCap}Grid`, fileSpec("grid"), `use${id}Grid`)
-    : undefined;
-  const gridColumns = useGridDataGrid
-    ? w.use(`${lcName}${gridCap}Columns`, fileSpec("columns"), `${id}Columns`)
-    : undefined;
-  const gridConfig = useGridDataGrid
-    ? w.use(`${lcName}${gridCap}Grid`, fileSpec("columns"), `${id}GridConfig`)
-    : undefined;
-  const useListHook = !parts.list && !useGridDataGrid ? w.use(obj.listHookName, hooksSpec, `use${id}List`) : undefined;
+  const useGridHook = useIf(useGridDataGrid, `use${obj.name}${gridCap}Grid`, fileSpec("grid"), `use${id}Grid`);
+  const gridColumns = useIf(useGridDataGrid, `${lcName}${gridCap}Columns`, fileSpec("columns"), `${id}Columns`);
+  const gridConfig = useIf(useGridDataGrid, `${lcName}${gridCap}Grid`, fileSpec("columns"), `${id}GridConfig`);
+  const useListHook = useIf(!parts.list && !useGridDataGrid, obj.listHookName, hooksSpec, `use${id}List`);
 
   const canCreate = !obj.isProjection && obj.hasForm;
   const canUpdate = !obj.isProjection && !obj.isAppendOnly && obj.hasForm;
   const canDelete = !obj.isProjection && !obj.isAppendOnly;
 
-  const formSpec = canCreate ? fileSpec("form") : undefined;
-  const formComp = canCreate ? w.use(`${obj.name}Form`, formSpec!, `${id}Form`) : undefined;
+  const formComp = useIf(canCreate, `${obj.name}Form`, fileSpec("form"), `${id}Form`);
   const drawsRow = !parts.list || (!parts.record && obj.hasItemRoute) || (!parts.form && canCreate);
   const rowType = drawsRow ? w.useType(obj.name, entitySpec, `${id}Row`) : "never";
-  const useQueryClient = parts.form && canCreate ? w.use("useQueryClient", "@tanstack/react-query") : undefined;
-  const insertType = !parts.form && canCreate ? w.useType(`${obj.name}Insert`, entitySpec, `${id}Insert`) : undefined;
-  const updateType = !parts.form && canUpdate ? w.useType(`${obj.name}Update`, entitySpec, `${id}Update`) : undefined;
-  const useCreate = !parts.form && canCreate ? w.use(`useCreate${obj.name}`, hooksSpec, `useCreate${id}`) : undefined;
-  const useUpdate = !parts.form && canUpdate ? w.use(`useUpdate${obj.name}`, hooksSpec, `useUpdate${id}`) : undefined;
-  const useDelete = canDelete ? w.use(`useDelete${obj.name}`, hooksSpec, `useDelete${id}`) : undefined;
+  const useQueryClient = useIf(parts.form && canCreate, "useQueryClient", "@tanstack/react-query");
+  const insertType = useTypeIf(!parts.form && canCreate, `${obj.name}Insert`, entitySpec, `${id}Insert`);
+  const updateType = useTypeIf(!parts.form && canUpdate, `${obj.name}Update`, entitySpec, `${id}Update`);
+  const useCreate = useIf(!parts.form && canCreate, `useCreate${obj.name}`, hooksSpec, `useCreate${id}`);
+  const useUpdate = useIf(!parts.form && canUpdate, `useUpdate${obj.name}`, hooksSpec, `useUpdate${id}`);
+  const useDelete = useIf(canDelete, `useDelete${obj.name}`, hooksSpec, `useDelete${id}`);
 
   const listFn = `${id}GeneratedList`;
   const viewFn = `${id}GeneratedRecord`;
@@ -500,11 +489,40 @@ function writeObjectDerivedScreens(
     w.line(`const id = hasKey ? ${numeric ? "Number" : "String"}(recordKey) : (${numeric ? "0" : '""'});`);
     w.line(`const validKey = hasKey && ${numeric ? "Number.isFinite(id)" : "id.length > 0"};`);
   };
+  const loading = '<ctx.ui.Notice tone="info" message="Loading…" />';
+  const refused = '<ctx.ui.Notice tone="error" title="Not allowed" message={state.reason} />';
+  const failed = '<ctx.ui.Notice tone="error" title="Error" message={state.message} />';
+  const notFound = (message: string): string => `<ctx.ui.Notice tone="warning" title="Not found" message="${message}" />`;
   const writeUnreadStates = (): void => {
-    w.line('if (state.status === "reading") return <ctx.ui.Notice tone="info" message="Loading…" />;');
-    w.line('if (state.status === "gone") return <ctx.ui.Notice tone="warning" title="Not found" message="Record not found." />;');
-    w.line('if (state.status === "refused") return <ctx.ui.Notice tone="error" title="Not allowed" message={state.reason} />;');
-    w.line('if (state.status === "failed") return <ctx.ui.Notice tone="error" title="Error" message={state.message} />;');
+    const states = [["reading", loading], ["gone", notFound("Record not found.")], ["refused", refused], ["failed", failed]];
+    for (const [status, notice] of states) w.line(`if (state.status === "${status}") return ${notice};`);
+  };
+  const replaceWith = (place: string, key: string): string => `ctx.open(${place}, ${key}, undefined, { replace: true });`;
+  /** After a create: a panel goes back to its list, a page goes on to the new record. */
+  const openCreated = (key: string): string =>
+    `if (presentation === "panel") { ${replaceWith(listPlaceStr, "undefined")} } else { ${replaceWith(viewPlaceStr, key)} }`;
+  /** `form` in a panel or on a page; `save` is the mutation of a form that does not save itself. */
+  const writeFormShell = (save: string, closeTo: string, showsList: boolean): void => {
+    const writePanel = (): void => {
+      w.block(`<ctx.ui.Panel title={title} onClose={() => ctx.open(${closeTo})}${parts.form ? "" : ` error={${save}.error?.message}`}>`, () => {
+        w.line("{form}");
+      }, "</ctx.ui.Panel>");
+    };
+    w.block('if (presentation === "panel") {', () => {
+      w.block("return (", () => {
+        if (!showsList) return writePanel();
+        w.block("<>", () => {
+          w.line(`<${listFn} place={${listPlaceStr}} ctx={ctx} />`);
+          writePanel();
+        }, "</>");
+      }, ");");
+    });
+    w.block("return (", () => {
+      w.block("<ctx.ui.Page title={title}>", () => {
+        if (!parts.form) w.line(`{${save}.error !== null && <ctx.ui.Notice tone="error" message={${save}.error.message} />}`);
+        w.line("{form}");
+      }, "</ctx.ui.Page>");
+    }, ");");
   };
 
   // 1. List screen (row -> record, list -> create)
@@ -537,9 +555,9 @@ function writeObjectDerivedScreens(
         w.line(`const state = ${refs.partStateFromResult()}(query);`);
         w.block("return (", () => {
           w.block(`<ctx.ui.Page title={title}${canCreate ? " actions={createAction}" : ""}>`, () => {
-            w.line('{state.status === "reading" && <ctx.ui.Notice tone="info" message="Loading…" />}');
-            w.line('{state.status === "refused" && <ctx.ui.Notice tone="error" title="Not allowed" message={state.reason} />}');
-            w.line('{state.status === "failed" && <ctx.ui.Notice tone="error" title="Error" message={state.message} />}');
+            w.line(`{state.status === "reading" && ${loading}}`);
+            w.line(`{state.status === "refused" && ${refused}}`);
+            w.line(`{state.status === "failed" && ${failed}}`);
             w.block('{state.status === "ready" && (', () => {
               w.block('<table className="metaobjects-table">', () => {
                 w.block("<thead><tr>", () => {
@@ -574,7 +592,7 @@ function writeObjectDerivedScreens(
     `function ${viewFn}({ place, recordKey, ctx }: { readonly place: ${refs.routePlaceType}; readonly recordKey?: ${refs.recordKeyType} | undefined; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
     () => {
       if (!obj.hasItemRoute) {
-        w.line(`return <ctx.ui.Notice tone="warning" title="Not found" message="This view has no single-record route." />;`);
+        w.line(`return ${notFound("This view has no single-record route.")};`);
         return;
       }
       writeTitle();
@@ -583,7 +601,7 @@ function writeObjectDerivedScreens(
       if (canDelete) {
         w.line(`const del = ${useDelete!}();`);
       }
-      w.line('if (!validKey) return <ctx.ui.Notice tone="warning" title="Not found" message="Missing record key." />;');
+      w.line(`if (!validKey) return ${notFound("Missing record key.")};`);
       w.line(useRecord !== undefined ? "const state = query.state;" : `const state = ${refs.partStateFromResult()}(query);`);
       writeUnreadStates();
       w.line(useRecord !== undefined ? "const record = state.data;" : `const record = state.data as ${rowType};`);
@@ -644,27 +662,12 @@ function writeObjectDerivedScreens(
           w.open(`<${formComp!}`);
           w.line('submitLabel="Create"');
           w.line(parts.form
-            ? `onDone={(saved) => { void queryClient.invalidateQueries(); if (presentation === "panel") { ctx.open(${listPlaceStr}, undefined, undefined, { replace: true }); } else { ctx.open(${viewPlaceStr}, saved.${obj.pkField} as ${refs.recordKeyType}, undefined, { replace: true }); } }}`
-            : `onSubmit={(values) => create.mutateAsync(values as ${insertType!}).then((created) => { const nextKey = (created as ${rowType}).${obj.pkField} as ${refs.recordKeyType}; if (presentation === "panel") { ctx.open(${listPlaceStr}, undefined, undefined, { replace: true }); } else { ctx.open(${viewPlaceStr}, nextKey, undefined, { replace: true }); } }, () => undefined)}`,
+            ? `onDone={(saved) => { void queryClient.invalidateQueries(); ${openCreated(`saved.${obj.pkField} as ${refs.recordKeyType}`)} }}`
+            : `onSubmit={(values) => create.mutateAsync(values as ${insertType!}).then((created) => { const nextKey = (created as ${rowType}).${obj.pkField} as ${refs.recordKeyType}; ${openCreated("nextKey")} }, () => undefined)}`,
           );
           w.close("/>");
         }, ");");
-        w.block('if (presentation === "panel") {', () => {
-          w.block("return (", () => {
-            w.block("<>", () => {
-              w.line(`<${listFn} place={${listPlaceStr}} ctx={ctx} />`);
-              w.block(`<ctx.ui.Panel title={title} onClose={() => ctx.open(${listPlaceStr})}${parts.form ? "" : " error={create.error?.message}"}>`, () => {
-                w.line("{form}");
-              }, "</ctx.ui.Panel>");
-            }, "</>");
-          }, ");");
-        });
-        w.block("return (", () => {
-          w.block("<ctx.ui.Page title={title}>", () => {
-            if (!parts.form) w.line('{create.error !== null && <ctx.ui.Notice tone="error" message={create.error.message} />}');
-            w.line("{form}");
-          }, "</ctx.ui.Page>");
-        }, ");");
+        writeFormShell("create", listPlaceStr, true);
       },
     );
   }
@@ -679,7 +682,7 @@ function writeObjectDerivedScreens(
         writeKey();
         if (!parts.form) w.line(`const query = ${useDetail!}(id, { enabled: validKey });`);
         w.line(parts.form ? `const queryClient = ${useQueryClient!}();` : `const update = ${useUpdate!}();`);
-        w.line('if (!validKey) return <ctx.ui.Notice tone="warning" title="Not found" message="Missing record key." />;');
+        w.line(`if (!validKey) return ${notFound("Missing record key.")};`);
         if (!parts.form) {
           w.line(`const state = ${refs.partStateFromResult()}(query);`);
           writeUnreadStates();
@@ -694,24 +697,12 @@ function writeObjectDerivedScreens(
           }
           w.line('submitLabel="Save"');
           w.line(parts.form
-            ? `onDone={() => { void queryClient.invalidateQueries(); ctx.open(${viewPlaceStr}, recordKey, undefined, { replace: true }); }}`
-            : `onSubmit={(values) => update.mutateAsync({ id, input: values as ${updateType!} }).then(() => { ctx.open(${viewPlaceStr}, recordKey, undefined, { replace: true }); }, () => undefined)}`,
+            ? `onDone={() => { void queryClient.invalidateQueries(); ${replaceWith(viewPlaceStr, "recordKey")} }}`
+            : `onSubmit={(values) => update.mutateAsync({ id, input: values as ${updateType!} }).then(() => { ${replaceWith(viewPlaceStr, "recordKey")} }, () => undefined)}`,
           );
           w.close("/>");
         }, ");");
-        w.block('if (presentation === "panel") {', () => {
-          w.block("return (", () => {
-            w.block(`<ctx.ui.Panel title={title} onClose={() => ctx.open(${viewPlaceStr}, recordKey)}${parts.form ? "" : " error={update.error?.message}"}>`, () => {
-              w.line("{form}");
-            }, "</ctx.ui.Panel>");
-          }, ");");
-        });
-        w.block("return (", () => {
-          w.block("<ctx.ui.Page title={title}>", () => {
-            if (!parts.form) w.line('{update.error !== null && <ctx.ui.Notice tone="error" message={update.error.message} />}');
-            w.line("{form}");
-          }, "</ctx.ui.Page>");
-        }, ");");
+        writeFormShell("update", `${viewPlaceStr}, recordKey`, false);
       },
     );
   }

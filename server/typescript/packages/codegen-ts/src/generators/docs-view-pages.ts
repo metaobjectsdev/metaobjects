@@ -15,6 +15,7 @@ import type {
   DocsViewNode,
   DocsViewTable,
 } from "@metaobjectsdev/metadata";
+import { groupLine } from "../api-surface.js";
 import { compareCodeUnits } from "../code-unit-order.js";
 import { GENERATED_HEADER } from "../constants.js";
 import type { Provider } from "@metaobjectsdev/render";
@@ -279,74 +280,24 @@ function fieldAcceptsSaveFromView(node: DocsViewNode, field: DocsViewMember, mod
 }
 
 function viewGroupLinesForNode(node: DocsViewNode): string[] {
-  const groups = directMembers(node, TYPE_GROUP).filter((g) => g.subType === SUBTYPE_VIEWS);
-  if (groups.length === 0) return [];
-  const fields = directMembers(node, TYPE_FIELD);
-  const fieldMap = new Map(fields.map((f) => [f.name, f]));
-  const out: string[] = [];
-
-  for (const g of groups) {
+  const fields = new Map(directMembers(node, TYPE_FIELD).map((f) => [f.name, f]));
+  return directMembers(node, TYPE_GROUP).filter((g) => g.subType === SUBTYPE_VIEWS).map((g) => {
     const raw = attrValue(g.attrs, "views");
     const texts = Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string") : [];
     const entries = texts.map((text) => {
-      const dot = text.indexOf(".");
-      if (dot === -1) {
-        const field = fieldMap.get(text);
-        const view = field === undefined ? undefined : directMembers(field, TYPE_VIEW)[0];
-        return { text, field, view };
-      }
-      const fieldName = text.slice(0, dot);
-      const viewName = text.slice(dot + 1);
-      if (fieldName.length === 0 || viewName.length === 0 || viewName.includes(".")) {
-        return { text, field: undefined, view: undefined };
-      }
-      const field = fieldMap.get(fieldName);
-      const view =
-        field === undefined ? undefined : directMembers(field, TYPE_VIEW).find((v) => v.name === viewName);
-      return { text, field, view };
+      const [fieldName, viewName, ...rest] = text.split(".");
+      const field = rest.length > 0 || viewName === "" ? undefined : fields.get(fieldName!);
+      const views = field === undefined ? [] : directMembers(field, TYPE_VIEW);
+      const view = viewName === undefined ? views[0] : views.find((v) => v.name === viewName);
+      return { text, field: field?.name, view: view?.name, validators: view === undefined ? [] : directMembers(view, TYPE_VALIDATOR) };
     });
-
-    const viewsPart = entries.length === 0 ? "none" : entries.map((e) => `\`${e.text}\``).join(", ");
-    const parts = [`\`${node.id}.${g.name}\``, `views: ${viewsPart}`];
-
-    if (g.name === "create" || g.name === "update") {
-      const mode = g.name;
-      const accepted: string[] = [];
-      const seen = new Set<string>();
-      for (const e of entries) {
-        if (e.field === undefined || seen.has(e.field.name)) continue;
-        if (fieldAcceptsSaveFromView(node, e.field, mode)) {
-          seen.add(e.field.name);
-          accepted.push(e.field.name);
-        }
-      }
-      parts.push(`accepts: ${accepted.length === 0 ? "none" : accepted.map((f) => `\`${f}\``).join(", ")}`);
-    }
-
-    const validatorItems: string[] = [];
-    const seenViews = new Set<string>();
-    for (const e of entries) {
-      if (e.view === undefined) continue;
-      const viewRef =
-        e.field !== undefined && e.view.name !== ""
-          ? `${e.field.name}.${e.view.name}`
-          : e.text;
-      if (seenViews.has(viewRef)) continue;
-      const validators = directMembers(e.view, TYPE_VALIDATOR);
-      if (validators.length === 0) continue;
-      seenViews.add(viewRef);
-      const vList = validators
-        .map((v) => (v.name !== "" ? `\`${v.name}\` \`validator.${v.subType}\`` : `\`validator.${v.subType}\``))
-        .join(", ");
-      validatorItems.push(`\`${viewRef}\` (${vList})`);
-    }
-    if (validatorItems.length > 0) {
-      parts.push(`view validators: ${validatorItems.join(", ")}`);
-    }
-
-    out.push(parts.join(" · "));
-  }
-  return out;
+    const mode = g.name === "create" || g.name === "update" ? g.name : undefined;
+    return groupLine(
+      `${node.id}.${g.name}`,
+      entries,
+      mode && ((name) => fieldAcceptsSaveFromView(node, fields.get(name)!, mode)),
+    );
+  });
 }
 
 /**
