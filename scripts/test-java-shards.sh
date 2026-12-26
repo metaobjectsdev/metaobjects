@@ -35,7 +35,7 @@ for d in $INTEGRATION_KOTLIN_COMPILE; do
 done
 
 # ── what ci-local.sh runs ─────────────────────────────────────────────────────
-plan() { MO_CI_LIST_ONLY=1 scripts/ci-local.sh "$@" 2>&1 | sed -n 's/^  [+⊘] //p' | sed 's/ (no mvn, would skip)//' | paste -sd';' -; }
+plan() { MO_CI_LIST_ONLY=1 scripts/ci-local.sh "$@" 2>&1 | sed -nE 's/^  (\+|⊘) //p' | sed 's/ (no mvn, would skip)//' | paste -sd';' -; }
 check "java-reactor;java cli jar smoke;export surface (jvm);integration-tests (java);integration-tests (kotlin)" "$(plan --only java-slow)" "--only java-slow alone is still the whole lane"
 check "java-reactor;java cli jar smoke;export surface (jvm)" "$(plan --only java-slow --java-shard reactor)" "reactor"
 check "java-reactor (kotlin codegen tests)" "$(plan --only java-slow --java-shard reactor-kotlin)" "reactor-kotlin"

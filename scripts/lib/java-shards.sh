@@ -56,7 +56,8 @@ java_shard_steps() {
 }
 
 # java_test_list <server/java dir> <stamp file>: one `java-test <module> <class> <tests>` line per
-# surefire or failsafe report written since the stamp file, and a total. Sorted, so two runs, or the shards of one, can be compared.
+# surefire or failsafe report written since the stamp file, and a total. Sorted, so two runs, or
+# the shards of one, can be compared.
 java_test_list() {
   local f mod name n classes=0 tests=0
   while IFS= read -r f; do

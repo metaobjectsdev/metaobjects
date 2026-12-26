@@ -181,7 +181,8 @@ run_cube() {
   ( cd server/typescript/packages/integration-tests && bun run test:cube ) || FAIL=1
 }
 
-run_kotlin() { run_kotlin_integration; run_kotlin_exposed1x; }
+# The first part's install already holds everything the second needs.
+run_kotlin() { run_kotlin_integration; MO_CI_JAVA_INSTALLED=1 run_kotlin_exposed1x; }
 
 run_kotlin_integration() { # run_kotlin_integration [<surefire argument that selects a part>]
   echo "==> Kotlin persistence conformance"
@@ -191,7 +192,7 @@ run_kotlin_integration() { # run_kotlin_integration [<surefire argument that sel
   # listed, so a standalone run resolves from a repository that has none of them:
   # integration-tests-kotlin needs core-spring and om beside codegen-kotlin.
   ( cd server/java \
-      && { [ "${MO_CI_JAVA_INSTALLED:-0}" = "1" ] || mvn -q -DskipTests install -pl metadata,om,core-spring,codegen-kotlin -am; } \
+      && { [ "${MO_CI_JAVA_INSTALLED:-0}" = "1" ] || mvn -q -DskipTests install -pl metadata,metadata-ktx,om,core-spring,codegen-kotlin -am; } \
       && mvn -f integration-tests-kotlin/pom.xml test $(jvm_test_args) "$@" ) || FAIL=1
 }
 
