@@ -101,24 +101,26 @@ def list_export_columns(obj: MetaObject) -> list[MetaField]:
     return fields
 
 
-def _is_tph_subtype(obj: MetaObject) -> bool:
+def _tph_discriminator_base(obj: MetaObject) -> MetaObject | None:
     cur = obj.super_data
     while cur is not None:
         if cur.get_meta_attr("discriminatorField"):
-            return True
+            return cur if isinstance(cur, MetaObject) else None
         cur = cur.super_data
-    return False
+    return None
 
 
 def _serves_export(obj: MetaObject) -> bool:
     if is_served_report(obj):
         return True
-    if is_abstract(obj) or _is_tph_subtype(obj):
+    if is_abstract(obj):
         return False
-    src = primary_rdb_source(obj)
+    base = _tph_discriminator_base(obj)
+    source_owner = base if base is not None else obj
+    src = primary_rdb_source(source_owner)
     if src is None:
         return False
-    if obj.is_write_through():
+    if source_owner.is_write_through():
         return True
     return src.effective_kind() in ("table", "view", "materializedView")
 

@@ -23,7 +23,7 @@ from metaobjects.codegen.generator_registry import GeneratorBuildContext, list_g
 from metaobjects.codegen.runner import run_gen
 
 
-def _entity(name: str) -> dict[str, Any]:
+def _entity(name: str, extra_fields: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     return {
         "object.entity": {
             "name": name,
@@ -40,6 +40,7 @@ def _entity(name: str) -> dict[str, Any]:
                         "@sortable": True,
                     }
                 },
+                *(extra_fields or []),
                 {"identity.primary": {"name": "pk", "@fields": "id"}},
             ],
         }
@@ -49,7 +50,8 @@ def _entity(name: str) -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def generated() -> tuple[str, Path]:
     tmp = Path(tempfile.mkdtemp(prefix="export-coverage-"))
-    model = {"metadata.root": {"package": "acme::shop", "children": [_entity("Alpha"), _entity("Beta")]}}
+    asset = _entity("Asset", [{"field.string": {"name": "format", "@filterable": True, "@sortable": True}}])
+    model = {"metadata.root": {"package": "acme::shop", "children": [_entity("Alpha"), _entity("Beta"), asset]}}
     (tmp / "meta.json").write_text(json.dumps(model), encoding="utf-8")
     result = MetaDataLoader.from_directory(str(tmp))
     assert not result.errors
@@ -59,7 +61,7 @@ def generated() -> tuple[str, Path]:
         if entry.name in wanted:
             gen = entry.factory(GeneratorBuildContext(template_root=str(tmp)))
             if entry.name == "report-export":
-                gen = SelectedGenerator(gen, None, frozenset({"Alpha"}))
+                gen = SelectedGenerator(gen, None, frozenset({"Alpha", "Asset"}))
             gens.append(gen)
     package = f"covered_{uuid.uuid4().hex[:8]}"
     run_gen(GenConfig(out_dir=str(tmp / package)), result.root, generators=gens)
@@ -160,3 +162,13 @@ def test_an_int_backed_enum_binds_the_stored_number(generated: tuple[str, Path])
         query, {"id": "id", "category": "category"}, identity=("id",)
     )
     assert sql.params == [3, 2, 2, 2, 2]
+
+
+def test_entity_with_format_field_serves_csv_and_bracket_filter(generated: tuple[str, Path]) -> None:
+    """F15: a declared `@filterable` field named `format` does not collide with `?format=csv`."""
+    asset = _client(generated, "asset_router")
+    csv = asset.get("/api/assets?format=csv")
+    assert csv.status_code == 200
+    assert csv.text.splitlines()[0] == "id,name,category,format"
+    filtered = asset.get("/api/assets?filter[format]=pdf")
+    assert filtered.status_code == 200

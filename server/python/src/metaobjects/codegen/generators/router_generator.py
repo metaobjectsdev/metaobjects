@@ -120,13 +120,13 @@ from ..runtime.shared_predicates import (
 #: ``codegen/runtime/<m>.py``, regenerate, and the generated package carries the change.
 OWNED_RUNTIME = False
 
-#: The helper runtime modules the emitted router imports (ADR-0034 Amendment 3: helper
-#: tier, not core). Listed on the registry entry too, which is what ``eject`` copies.
 #: The ``sort`` option of the routes generator.
 SORT_ALL_SCALARS = "all"
 SORT_DECLARED = "declared"
 SORT_MODES = (SORT_ALL_SCALARS, SORT_DECLARED)
 
+#: The helper runtime modules the emitted router imports (ADR-0034 Amendment 3: helper
+#: tier, not core). Listed on the registry entry too, which is what ``eject`` copies.
 RUNTIME_MODULES: tuple[str, ...] = (
     "constraint_errors",
     "decimal_wire",
@@ -1438,6 +1438,7 @@ def _write_entity_export_branch(
     plural: str,
     repo_var: str = "repo",
     scope_arg: str = "",
+    export_fn: str = "export_csv",
 ) -> None:
     """The ``?format=csv`` branch of an entity or projection list route when ``report-export``
     is wired."""
@@ -1467,7 +1468,7 @@ def _write_entity_export_branch(
                 return JSONResponse(status_code=400, content=export_too_large_envelope(EXPORT_MAX_ROWS))
             data = jsonable_encoder(render_wire(rows, _WIRE))
             headers = {{"Content-Disposition": content_disposition("{plural}", fmt)}}
-            return Response(content=export_csv(data), media_type=EXPORT_CONTENT_TYPES[fmt], headers=headers)
+            return Response(content={export_fn}(data), media_type=EXPORT_CONTENT_TYPES[fmt], headers=headers)
     """)
 
 
@@ -2108,12 +2109,15 @@ class RouterGenerator:
         plural: str = "",
         report_export: bool = False,
         json_only: bool = False,
+        export_fn: str = "export_csv",
     ) -> None:
         """The shared list-handler body. *subtype_expr* is the Python literal threaded as
         the discriminator scope: ``None`` for the polymorphic base, or a quoted
         ``@discriminatorValue`` for a per-subtype route."""
         if report_export and plural:
-            _write_entity_export_branch(w, plural, repo_var=repo_var, scope_arg=subtype_expr)
+            _write_entity_export_branch(
+                w, plural, repo_var=repo_var, scope_arg=subtype_expr, export_fn=export_fn
+            )
         elif json_only:
             _write_json_only_format(w)
         _write_list_query_parse(w)
@@ -2134,6 +2138,7 @@ class RouterGenerator:
         api: ApiSettings | None = None,
         report_export: bool = False,
         json_only: bool = False,
+        subtype_exports: frozenset[str] | None = None,
     ) -> str:
         """FR-017 TPH: emit the discriminator base's router — a polymorphic collection
         at the base path + a full per-subtype CRUD set at /<base>/<segment>. The repo
@@ -2244,7 +2249,14 @@ class RouterGenerator:
             w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports,
             redacts=redact_as is not None, pk_type=pk_type,
         )
-        if report_export:
+        sub_exports: frozenset[str] = (
+            subtype_exports
+            if subtype_exports is not None
+            else (frozenset(st.entity.name for st in plan.subtypes) if report_export else frozenset())
+        )
+        any_export = report_export or bool(sub_exports)
+        export_wired = any_export or json_only
+        if any_export:
             w.use("jsonable_encoder", "fastapi.encoders")
             for name in (
                 "ENTITY_EXPORT_FORMATS", "EXPORT_CONTENT_TYPES", "content_disposition",
@@ -2253,7 +2265,18 @@ class RouterGenerator:
                 "requested_format",
             ):
                 w.use(name, _runtime_module(EXPORT_RUNTIME_MODULE, scope))
-            use_import(w, import_line(scope.sibling(scope.pkg, f"{snake}_export"), "export_csv"))
+            if report_export:
+                use_import(w, import_line(scope.sibling(scope.pkg, f"{snake}_export"), "export_csv"))
+            for st in plan.subtypes:
+                if st.entity.name in sub_exports:
+                    sub_snake = _snake_case(st.entity.name)
+                    use_import(
+                        w,
+                        import_line(
+                            scope.sibling(pkg_of(st.entity), f"{sub_snake}_export"),
+                            f"export_csv as export_csv_{st.route_segment}",
+                        ),
+                    )
             use_import(w, import_line(scope.root(EXPORT_WRITER_MODULE), "EXPORT_MAX_ROWS"))
         elif json_only:
             _use_json_only_imports(w, scope)
@@ -2290,7 +2313,7 @@ class RouterGenerator:
         _write_denied_const(w, denied_names)
         _write_list_support(
             w, hierarchy, ops_const, self._sorted_by(entity, sort_field_nodes),
-            _identity_fields(entity, writable=True), report_export or json_only,
+            _identity_fields(entity, writable=True), export_wired,
         )
         # Subtype-keyed repository Protocol (None == the polymorphic base).
         w.gap()
@@ -2351,9 +2374,12 @@ class RouterGenerator:
             item = f'"/{seg}/{{{pk_param}}}"'
             _open_def(w, f"list_{plural}_{sfx}", list_params, "Any", f'@router.get("/{seg}")')
             _write_guard_check(w, crud_permission(st.entity, "list") if guarded else None)
+            sub_exp = st.entity.name in sub_exports
             self._emit_tph_list_body(
-                w, f'"{val}"', fields_const, ops_const, pagination=page, plural=seg, report_export=report_export,
-                json_only=json_only,
+                w, f'"{val}"', fields_const, ops_const, pagination=page, plural=seg,
+                report_export=sub_exp,
+                json_only=export_wired and not sub_exp,
+                export_fn=f"export_csv_{seg}",
             )
             w.dedent()
 
@@ -2458,7 +2484,7 @@ class RouterGenerator:
         _write_guard_check(w, crud_permission(entity, "list") if guarded else None)
         self._emit_tph_list_body(
             w, "None", fields_const, ops_const, pagination=page, plural=plural, report_export=report_export,
-            json_only=json_only,
+            json_only=export_wired and not report_export,
         )
         w.dedent()
         _open_def(w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any", f'@router.get("/{{{pk_param}}}")')
@@ -2501,6 +2527,7 @@ class RouterGenerator:
         output_layout: str = OUTPUT_LAYOUT_FLAT,
         api: ApiSettings | None = None,
         json_only: bool = False,
+        subtype_exports: frozenset[str] | None = None,
     ) -> str | None:
         """Render an entity as a FastAPI ``APIRouter`` module.
 
@@ -2575,6 +2602,7 @@ class RouterGenerator:
                 return self._render_tph_router(
                     entity, plan, object_index, column_naming, wire, api_prefix, scope, api,
                     report_export=report_export, json_only=json_only,
+                    subtype_exports=subtype_exports,
                 )
 
         m2m: list[M2mDescriptor] = (
@@ -2992,10 +3020,18 @@ class RouterGenerator:
             wire = wire_of(c.loaded_root) if c.loaded_root is not None else None
             covered = c.list_export is not None and c.list_export(entity)
             # Passed only when true, so an override without the keyword keeps working.
-            refusing = {"json_only": True} if c.list_export is not None and not covered else {}
+            extra_kw: dict[str, Any] = {}
+            if c.list_export is not None:
+                if not covered:
+                    extra_kw["json_only"] = True
+                plan = tph_plan_for(entity, index)
+                if plan is not None:
+                    extra_kw["subtype_exports"] = frozenset(
+                        st.entity.name for st in plan.subtypes if c.list_export(st.entity)
+                    )
             source = self.render_router(
                 entity, index, c.config.column_naming, wire, covered,
-                c.config.api_prefix, c.config.output_layout, api, **refusing,
+                c.config.api_prefix, c.config.output_layout, api, **extra_kw,
             )
             if source is None:
                 return []
