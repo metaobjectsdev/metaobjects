@@ -239,9 +239,11 @@ fn declared_properties_attr_refuses_list_values_and_undeclared_bag_allows_them()
     assert!(inline.errors[0].message.contains("field.enum 'confidence'"));
     assert!(inline.errors[0].message.contains("@enumDoc"));
     assert!(inline.errors[0].message.contains("'HIGH'"));
-    assert!(inline.errors[0]
-        .message
-        .contains("single text, number or true/false"));
+    assert!(
+        inline.errors[0]
+            .message
+            .contains("single text, number or true/false")
+    );
 
     // 2. Explicit attr.properties child for declared @enumAlias with a list
     let child = load(&[(
@@ -257,9 +259,11 @@ fn declared_properties_attr_refuses_list_values_and_undeclared_bag_allows_them()
     assert_eq!(codes(&child), ["ERR_BAD_ATTR_VALUE"]);
     assert!(child.errors[0].message.contains("@enumAlias"));
     assert!(child.errors[0].message.contains("'hi'"));
-    assert!(child.errors[0]
-        .message
-        .contains("single text, number or true/false"));
+    assert!(
+        child.errors[0]
+            .message
+            .contains("single text, number or true/false")
+    );
 
     // 3. @stringValueMap with a list emits one ERR_BAD_ATTR_VALUE
     let svm = load(&[(
