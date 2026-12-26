@@ -147,8 +147,8 @@ layout of your own.
 Limits:
 
 - The list draws no buttons for state changes. `meta gen` names a transition that a `list` group asks for.
-- A command whose array field `extends` the target's key is served as a command on one row, so it is not
-  offered on a selection. `meta gen` names it. Declare the array without `extends`.
+- A command whose input borrows one key (`extends` the target's key, not as a list) is served on one row, so it is not
+  offered on a selection. Make the field a list to offer it as a bulk action.
 - The CSV file is held in the browser's memory before it is saved.
 - An entity without a `list` group keeps the plain grid of `layout.dataGrid`. Add a `list` group to get the
   list above.
