@@ -12,6 +12,7 @@ import type {
   SortingState,
 } from "@tanstack/react-table";
 import {
+  NO_FETCHER_MESSAGE,
   buildFilterQs,
   partStateFromError,
   type PartState,
@@ -138,16 +139,19 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
     setReloadTick((n) => n + 1);
   }, []);
 
-  const data = result.partState.status === "ready"
-    ? (result.partState.data as Row[])
-    : result.partState.status === "reading" && result.partState.data !== undefined
-      ? (result.partState.data as Row[])
+  const partState: PartState<readonly Row[]> = opts.enabled !== false && fetcher === undefined
+    ? { status: "failed", error: new Error(NO_FETCHER_MESSAGE), message: NO_FETCHER_MESSAGE }
+    : result.partState;
+  const data = partState.status === "ready"
+    ? (partState.data as Row[])
+    : partState.status === "reading" && partState.data !== undefined
+      ? (partState.data as Row[])
       : [];
   const error =
-    result.partState.status === "failed"
-      ? result.partState.error
-      : result.partState.status === "refused" || result.partState.status === "gone"
-        ? new Error(result.partState.message ?? result.partState.code ?? result.partState.status)
+    partState.status === "failed"
+      ? partState.error
+      : partState.status === "refused" || partState.status === "gone"
+        ? new Error(partState.message ?? partState.code ?? partState.status)
         : null;
 
   return {
@@ -159,9 +163,9 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
     onColumnFiltersChange: setColumnFilters,
     search,
     onSearchChange: setSearch,
-    isLoading: result.partState.status === "reading",
+    isLoading: partState.status === "reading",
     error,
-    partState: result.partState,
+    partState,
     refetch,
   };
 }

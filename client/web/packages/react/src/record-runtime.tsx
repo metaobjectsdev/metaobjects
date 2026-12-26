@@ -24,6 +24,7 @@ import {
 } from "react";
 import {
   MAX_REFERENCE_BATCH_SIZE,
+  NO_FETCHER_MESSAGE,
   buildFilterQs,
   chunkReferenceIds,
   createWords,
@@ -61,7 +62,6 @@ export const DEFAULT_RELATED_LIST_LIMIT = 20;
 
 const fallbackWebOpen: OpenFn<string> = webOpen<string>();
 
-const NO_FETCHER_MESSAGE = "No fetcher is configured: mount <ScreensProvider> or <EntityFetcherProvider>.";
 
 /**
  * Resolve an entity-path fetcher from (in order):

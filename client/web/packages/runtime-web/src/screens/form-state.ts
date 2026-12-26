@@ -289,8 +289,8 @@ export function applyDraft(
 }
 
 /**
- * Mark a slot saved: adopts `answer` as the new baseline (or `{ ...baseline, ...patch }`
- * when `answer` is not a plain object), clears `overwrites` and errors, and drops the edits
+ * Mark a slot saved: the new baseline is `{ ...baseline, ...patch }` with `answer` merged
+ * over it when `answer` is a plain object. Clears `overwrites` and errors, and drops the edits
  * that were saved. When `typed` is supplied, edits made after Save was pressed (whose values
  * differ from `typed` and from the new baseline) are preserved.
  */
@@ -300,10 +300,11 @@ export function saved(
   patch: Readonly<Record<string, unknown>> = {},
   typed?: Readonly<Record<string, unknown>>,
 ): RecordSlot {
-  const nextBaseline: Record<string, unknown> =
-    typeof answer === "object" && answer !== null && !Array.isArray(answer)
-      ? { ...(answer as Record<string, unknown>) }
-      : { ...(slot.baseline ?? {}), ...patch };
+  const nextBaseline: Record<string, unknown> = {
+    ...(slot.baseline ?? {}),
+    ...patch,
+    ...(typeof answer === "object" && answer !== null && !Array.isArray(answer) ? answer : {}),
+  };
   const nextEdits: Record<string, unknown> = {};
   if (typed !== undefined) {
     for (const [field, value] of Object.entries(slot.edits)) {

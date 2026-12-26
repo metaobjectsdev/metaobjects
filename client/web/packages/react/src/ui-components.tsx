@@ -468,6 +468,11 @@ const ChoicePicker = forwardRef<HTMLSelectElement, Native<UiChoicePickerProps<Sy
     const listboxId = useId();
     const [open, setOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(-1);
+    const [shownOptions, setShownOptions] = useState(options);
+    if (shownOptions !== options) {
+      setShownOptions(options);
+      setActiveIndex(-1);
+    }
     const hasSelectedInOptions = value === undefined || options.some((o: UiChoiceOption) => o.value === value);
 
     const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
@@ -480,11 +485,13 @@ const ChoicePicker = forwardRef<HTMLSelectElement, Native<UiChoicePickerProps<Sy
         e.preventDefault();
         setOpen(true);
         setActiveIndex((prev) => (options.length === 0 ? -1 : prev > 0 ? prev - 1 : options.length - 1));
-      } else if (e.key === "Enter" && open && activeIndex >= 0 && activeIndex < options.length) {
+      } else if (e.key === "Enter" && open) {
         e.preventDefault();
-        const picked = options[activeIndex]!;
-        onSelect(picked.value);
-        setOpen(false);
+        const picked = options[activeIndex];
+        if (picked !== undefined) {
+          onSelect(picked.value);
+          setOpen(false);
+        }
       } else if (e.key === "Escape") {
         if (open) {
           e.preventDefault();
@@ -519,7 +526,7 @@ const ChoicePicker = forwardRef<HTMLSelectElement, Native<UiChoicePickerProps<Sy
               onChange={(e) => {
                 onSearchChange(e.target.value);
                 setOpen(true);
-                setActiveIndex(0);
+                setActiveIndex(-1);
               }}
             />
             {open && options.length > 0 && (
