@@ -2,8 +2,7 @@
 // Uses the typed MetaField.validators() accessor (effective — includes inherited) for all validator checks.
 
 import type { MetaField, MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
-import { isMetaObject } from "@metaobjectsdev/metadata";
-import { tableLookupIndexesOf } from "@metaobjectsdev/migrate-ts";
+import { isMetaObject, tableLookupIndexesOf } from "@metaobjectsdev/metadata";
 import { tphStorageObject } from "./tph.js";
 import {
   FIELD_SUBTYPE_STRING,

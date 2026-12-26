@@ -26,7 +26,7 @@ import { dialectModule } from "@metaobjectsdev/codegen-ts/engine";
 import {
   namesRef, physicalNameExpr, sourceSchemaExpr, indexNameExpr, columnExpr,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { resolveTableSchema, resolveIndexName, storedEnumValue, VALIDATOR_ATTR_CONSTRAINT_NAME } from "@metaobjectsdev/metadata";
+import { resolveTableSchema, resolveIndexName, storedEnumValue, tableLookupIndexesOf, VALIDATOR_ATTR_CONSTRAINT_NAME } from "@metaobjectsdev/metadata";
 import { fitPgIdentifier } from "@metaobjectsdev/codegen-ts/engine";
 import { intValueMapOf } from "@metaobjectsdev/codegen-ts/engine";
 import { writeEnumIntCustomType } from "./enum-int-codec.js";
@@ -39,7 +39,6 @@ import { tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
 import { flattenedMembersOf } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
 import { foreignKeyIndexesOf, storedIndexName } from "@metaobjectsdev/codegen-ts/engine";
-import { tableLookupIndexesOf } from "@metaobjectsdev/migrate-ts";
 
 /** One table-level CHECK: its name and expression as emitted, and their plain text (rc.21, N1). */
 interface CheckEntry { name: Frag; expr: Frag; key: string; text: string }

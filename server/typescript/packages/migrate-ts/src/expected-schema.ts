@@ -6,7 +6,7 @@ import { negateExpression, renderExpressionSql } from "./check-expression.js";
 import { storedEnumValue, stringValueMapOf } from "@metaobjectsdev/metadata";
 import { canBeUniqueConstraint, resolveSchemaConventions, type SchemaConventions } from "./schema-conventions.js";
 import type {
-  ColumnNamingStrategy, MetaData, MetaField, MetaIndex, MetaObject, MetaReferenceIdentity, MetaRoot, MetaValidator,
+  ColumnNamingStrategy, MetaData, MetaField, MetaObject, MetaReferenceIdentity, MetaRoot, MetaValidator,
 } from "@metaobjectsdev/metadata";
 import {
   VALIDATOR_SUBTYPE_NUMERIC, VALIDATOR_SUBTYPE_LENGTH, VALIDATOR_SUBTYPE_REGEX,
@@ -74,6 +74,7 @@ import {
   applyColumnNamingStrategy, physicalNamingOf,
   sharedTableBase,
   sharedTableDifferences,
+  tableLookupIndexesOf,
   resolveTableName, resolveColumnName, resolveFlattenedColumnName, resolveTableSchema, resolveIndexName,
   resolveFieldPathColumn,
   resolveEnumMaxLength,
@@ -951,47 +952,6 @@ function buildTable(
 function readDescription(node: { attr: (n: string) => unknown }): string | undefined {
   const v = node.attr(DOC_ATTR_DESCRIPTION);
   return typeof v === "string" && v.length > 0 ? v : undefined;
-}
-
-/** One `index.lookup` folded onto a table, with the object that declared it and the holder that reached it. */
-export interface TableLookupIndex {
-  readonly lookup: MetaIndex;
-  /** The declaring object (`entity`, an abstract intermediate level, or a concrete TPH subtype). */
-  readonly declarer: MetaObject;
-  /** `entity` or the concrete TPH subtype through which `lookup` reached this table. */
-  readonly holder: MetaObject;
-}
-
-/**
- * Every `index.lookup` belonging on `entity`'s physical table: `entity`'s own effective
- * lookup indexes plus — when `entity` is a TPH `@discriminator` base — every concrete
- * subtype's effective lookup indexes at any depth (including abstract intermediate levels).
- * An index inherited from the base, an abstract intermediate, or a parent subtype is the
- * same `MetaIndex` node and is returned once; distinct declarations on sibling subtypes (or
- * a subtype and the base) stay separate so collision checks see them both.
- *
- * Shared by `migrate-ts` and `codegen-ts` so the migrated database and generated Drizzle
- * table agree on the exact same set of indexes.
- */
-export function tableLookupIndexesOf(entity: MetaObject, root: MetaData): TableLookupIndex[] {
-  const holders: MetaObject[] = [entity];
-  if (entity.attr(OBJECT_ATTR_DISCRIMINATOR) !== undefined) {
-    holders.push(...tphConcreteSubtypes(entity, root));
-  }
-  const seen = new Set<MetaData>();
-  const out: TableLookupIndex[] = [];
-  for (const holder of holders) {
-    for (const lookup of holder.lookupIndexes()) {
-      if (seen.has(lookup)) continue;
-      seen.add(lookup);
-      const declarer =
-        holder !== entity && lookup.parent !== undefined && isMetaObject(lookup.parent)
-          ? lookup.parent
-          : holder;
-      out.push({ lookup, declarer, holder });
-    }
-  }
-  return out;
 }
 
 function buildSecondaryIndexes(

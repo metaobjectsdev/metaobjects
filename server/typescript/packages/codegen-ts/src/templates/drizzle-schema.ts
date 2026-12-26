@@ -26,7 +26,7 @@ import { dialectModule } from "../dialect-module.js";
 import {
   namesRef, physicalNameExpr, sourceSchemaExpr, indexNameExpr, columnExpr,
 } from "../names.js";
-import { resolveTableSchema, resolveIndexName, storedEnumValue, VALIDATOR_ATTR_CONSTRAINT_NAME } from "@metaobjectsdev/metadata";
+import { resolveTableSchema, resolveIndexName, storedEnumValue, tableLookupIndexesOf, VALIDATOR_ATTR_CONSTRAINT_NAME } from "@metaobjectsdev/metadata";
 import { fitPgIdentifier } from "../pg-identifier.js";
 import { intValueMapOf } from "../enum-meta.js";
 import { writeEnumIntCustomType } from "./enum-int-codec.js";
@@ -39,7 +39,6 @@ import { tphStorageObject } from "../tph.js";
 import { flattenedMembersOf } from "../flattened.js";
 import { effectivePackage } from "../docs-paths.js";
 import { foreignKeyIndexesOf, storedIndexName } from "../foreign-key-indexes.js";
-import { tableLookupIndexesOf } from "@metaobjectsdev/migrate-ts";
 
 /** One table-level CHECK: its name and expression as emitted, and their plain text (rc.21, N1). */
 interface CheckEntry { name: Frag; expr: Frag; key: string; text: string }
