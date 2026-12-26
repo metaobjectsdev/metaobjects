@@ -87,7 +87,7 @@ deploy/<platform>/
     ├── host.sh                                  their half on the host, sent over ssh
     ├── README.md                                the steps, every variable with its store, the checks
     └── release/                                 goes into each release as .release/
-        ├── health                               what each service has to answer, and by when
+        ├── health                               what each service has to answer or pass (a page or a command), and by when
         ├── processes                            each process with its unit and stop time, for control.sh
         ├── pausable                             the units control.sh pause holds, where a process is marked
         ├── migrate.names                        for a build.image that migrates: the variables Docker passes on
