@@ -20,11 +20,12 @@ import { join } from "node:path";
 import { relPosix } from "./rel-posix.js";
 import { looksBundled } from "./authored-source.js";
 import type { EnumLiteralField } from "./enum-literal-advisory.js";
+import { typedTableNames, type DeclaredTables } from "./table-name-advisory.js";
 
 export interface AntiPatternFinding {
   file: string; // path relative to the scan root (posix-ish, sep-normalized)
   line: number; // 1-based
-  rule: "hand-rolled-aggregate" | "money-float" | "enum-check" | "enum-literal";
+  rule: "hand-rolled-aggregate" | "money-float" | "enum-check" | "enum-literal" | "table-name";
   construct: string; // the MetaObjects construct, or the generated constant, that replaces it
   snippet: string; // the trimmed source line that matched
   message: string; // full teaching line (contains `meta types <construct>`, or the constant to import)
@@ -51,6 +52,8 @@ const IGNORE_SEGMENTS = new Set([
 const SCAN_EXT = /\.(?:ts|tsx|js|sql)$/;
 const SKIP_FILE = /(?:\.d\.ts$|\.test\.|\.spec\.)/;
 const GENERATED_MARKER = "@generated";
+// A test directory: SKIP_FILE knows a test by its file name only. Read by the table-name rule.
+const TEST_DIRECTORY = /(?:^|\/)(?:tests?|__tests__|e2e)\//;
 
 // --- immutable migration files ------------------------------------------------
 //
@@ -171,6 +174,11 @@ export interface AntiPatternScanOptions {
    * string on that field is reported with the constant to import. Default: the rule is off.
    */
   readonly enums?: readonly EnumLiteralField[];
+  /**
+   * The model's tables (`declaredTables`): one typed by hand inside SQL text is reported with the
+   * constant to import. Default: the rule is off.
+   */
+  readonly tables?: DeclaredTables;
 }
 
 /**
@@ -265,8 +273,8 @@ function moneyMath(line: string): boolean {
   return false;
 }
 
-/** The rules whose construct the model could declare; `enum-literal` is about one it already does. */
-type ModelledRule = Exclude<AntiPatternFinding["rule"], "enum-literal">;
+/** The rules whose construct the model could declare; the other two are about one it already does. */
+type ModelledRule = Exclude<AntiPatternFinding["rule"], "enum-literal" | "table-name">;
 
 function matchLine(line: string, isSql: boolean, isUi: boolean):
   | { rule: ModelledRule; construct: string }
@@ -353,9 +361,31 @@ function findingFor(
   };
 }
 
-function walk(
-  dir: string, root: string, ignore: readonly RegExp[], enums: readonly EnumLiteralField[], acc: AntiPatternFinding[],
-): void {
+function tableNameFindings(file: string, text: string, tables: DeclaredTables): AntiPatternFinding[] {
+  const lines = text.split("\n");
+  return typedTableNames(text, tables).map(({ line, table }) => {
+    const constant = tables.get(table);
+    const fix = constant === undefined
+      ? "Wire the `names` generator and use the constant it exports"
+      : `Use ${constant}, which the names generator exports`;
+    return {
+      file, line, rule: "table-name", construct: constant ?? table, snippet: (lines[line - 1] ?? "").trim(),
+      message:
+        `${file}:${line} — the declared table name "${table}" typed inside SQL. ${fix}, or query through ` +
+        "the generated table, so a rename in the model reaches this line.",
+    };
+  });
+}
+
+interface ScanInputs {
+  readonly root: string;
+  readonly ignore: readonly RegExp[];
+  readonly enums: readonly EnumLiteralField[];
+  readonly tables: DeclaredTables;
+}
+
+function walk(dir: string, inputs: ScanInputs, acc: AntiPatternFinding[]): void {
+  const { root, ignore, enums, tables } = inputs;
   let entries;
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -369,7 +399,7 @@ function walk(
       if (IMMUTABLE_MIGRATION_DIR.test(e.name)) continue;
       const dirRel = relPosix(root, join(dir, e.name));
       if (ignore.some((re) => re.test(dirRel))) continue;
-      walk(join(dir, e.name), root, ignore, enums, acc);
+      walk(join(dir, e.name), inputs, acc);
       continue;
     }
     if (!e.isFile()) continue;
@@ -404,6 +434,7 @@ function walk(
       const f = findingFor(rel, i + 1, lines[i] ?? "", isSql, mentioned);
       if (f) acc.push(f);
     }
+    if (!isSql && tables.size > 0 && !TEST_DIRECTORY.test(rel)) acc.push(...tableNameFindings(rel, text, tables));
   }
 }
 
@@ -419,7 +450,7 @@ export function scanSourceForAntiPatterns(
 ): AntiPatternFinding[] {
   const acc: AntiPatternFinding[] = [];
   const ignore = (options?.ignore ?? []).map(globToRegExp);
-  walk(cwd, cwd, ignore, options?.enums ?? [], acc);
+  walk(cwd, { root: cwd, ignore, enums: options?.enums ?? [], tables: options?.tables ?? new Map() }, acc);
   acc.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   return acc;
 }

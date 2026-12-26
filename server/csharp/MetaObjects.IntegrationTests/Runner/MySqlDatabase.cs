@@ -102,6 +102,11 @@ public sealed class MySqlDatabase : IAsyncDisposable
     {
         try
         {
+            // Each scenario database has its own connection string, so its own pools (EF adds
+            // options and so a second one). Left alone, their idle connections add up over the
+            // collection to the server's max_connections.
+            await MySqlConnection.ClearAllPoolsAsync();
+
             await using var admin = new MySqlConnection(_adminConnectionString);
             await admin.OpenAsync();
             await using var cmd = new MySqlCommand($"DROP DATABASE IF EXISTS `{_createdDb}`", admin);

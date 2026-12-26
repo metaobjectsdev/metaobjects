@@ -319,8 +319,8 @@ The test suite verifies all four failure modes against `examples/small-app/`:
 
 The TypeScript example above is run by this repository's test suite. For Python, Java, Kotlin,
 and C#, the settings, option names, and emitted file shapes below are checked against each
-port's config reader, provider API, and `requirement-tests` generator. Rust has a shorter,
-library-only note.
+port's config reader, provider API, and `requirement-tests` generator. Rust has a shorter
+note.
 
 The `verify` command of each of these ports reads `verify.requirements.verified: "required"`
 from `.metaobjects/config.json`.
@@ -369,11 +369,10 @@ metaobjects verify --requirement-results junit.xml --require-verified
 - **Provider (`com.example.vocab.ConstantsProvider`):** implement `MetaDataTypeProvider` with
   `getDependencies()` returning `new String[]{"core-types", "requirement-types"}`. Call
   `registry.registerType(...)` for each `constant.*` subtype and
-  `registry.extendStructuralChild("metadata", "root", "constant", "*")`. Because the fluent
-  builder's `attrRef` helper is package-private on the JVM, declare the `ref`-facet
-  `@dependsOnValue` extension as a JSON provider definition (`spec/metamodel-definitions.md`
-  format) and apply it with
-  `registry.applyProviderExtends(SpecMetamodelReader.fromJson(definitionJson), getProviderId(), Map.of())`.
+  `registry.extendStructuralChild("metadata", "root", "constant", "*")`. Declare the checked
+  link `@dependsOnValue` with `registry.extendType(...)` on `FunctionalRequirement.class` and
+  `ArchitecturalRequirement.class`:
+  `def.optionalAttributeWithConstraints("dependsOnValue").ofType("string").references("constant").asArray()`.
 - **Settings (`pom.xml`, `metaobjects-maven-plugin`):** put the vocabulary and codegen modules
   under `<dependencies>` of the plugin, list the provider under `<providers>`, and list your
   `FileEmittingGenerator` beside `JUnitRequirementTestsGenerator`:
@@ -429,8 +428,8 @@ mvn metaobjects:verify \
 
 ### Kotlin
 
-- **Provider:** the same JVM `MetaDataTypeProvider` and `SpecMetamodelReader.fromJson(...)` +
-  `registry.applyProviderExtends(...)` call as Java, written in Kotlin.
+- **Provider:** the same JVM `MetaDataTypeProvider` and `.references("constant")` call as Java,
+  written in Kotlin.
 - **Settings (`pom.xml`, `metaobjects-maven-plugin`):** the same `<providers>` block and
   `FileEmittingGenerator` entry, pairing with
   `com.metaobjects.generator.kotlin.KotlinRequirementTestsGenerator` (same args: `outputDir`,
@@ -525,18 +524,18 @@ dotnet meta verify --requirement-results junit.xml --require-verified
 
 ### Rust
 
-- **Current CLI limit:** `cargo meta gen` and `cargo meta verify` load only the built-in
-  vocabulary (`default_registry()`) today. They cannot load this recipe's `constant` model, so
-  this recipe has no `cargo meta` commands or `metaobjects.config.json` settings for Rust yet.
-- **Project harness:** the `metaobjects` crate takes custom providers and `ref` facets
-  programmatically through `Provider::new(...)`, `apply_provider_definition`, and
-  `compose_registry`. Build the registry in a project-owned harness, load the model with
-  `Loader`, and keep the provider and `constant` shape from the recipe in that harness.
-- **Check results in the harness:** read the JUnit files with
+- **Provider (`codegen/providers.rs`):** `cargo meta eject --provider` writes the file. Declare
+  the `constant` types and the `ref` facet there with `Provider::new(...)` and
+  `apply_provider_definition`, and `cargo meta gen` and `cargo meta verify` load them. See
+  [Extending with providers](../features/extending-with-providers.md#rust).
+- **Test and verify:** `cargo meta verify --requirement-results junit.xml --require-verified`.
+- **From your own code instead:** build the same registry with `providers::registry_with(...)`
+  and load the model with `Loader`.
+- **Check results from your own code:** read the JUnit files with
   `requirement_results::read_junit_results`. Pass them as `RequirementScanOptions.test_results`,
   with `require_verified: true`, to `scan_requirements`. Then call `check_requirements`, and
   fail on any `Severity::Error` diagnostic. The library call does not read
-  `verify.requirements.verified` from `.metaobjects/config.json`, so the harness sets
+  `verify.requirements.verified` from `.metaobjects/config.json`, so your code sets
   `require_verified` itself.
 
 ## See also

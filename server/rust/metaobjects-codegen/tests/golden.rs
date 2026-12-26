@@ -29,6 +29,7 @@ fn generate(files: &[(&str, &str)]) -> BTreeMap<String, String> {
         reference_nodes: &loaded.reference_nodes,
         generated_files: None,
         provided_packages: None,
+        registry: &loaded.registry,
     };
     common::crate_generators()
         .iter()
@@ -120,6 +121,7 @@ fn the_support_crate_is_the_emitted_modules() {
         reference_nodes: &loaded.reference_nodes,
         generated_files: None,
         provided_packages: None,
+        registry: &loaded.registry,
     };
     let files = EntityGenerator
         .generate(&ctx)

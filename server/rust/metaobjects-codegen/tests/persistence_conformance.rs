@@ -30,7 +30,10 @@ use common::{Scratch, assert_builds, assert_pinned, cargo, generate_all, generat
 const CORPUS: &str = "../../../fixtures/persistence-conformance";
 
 /// Scenarios not run yet, with what is missing. Shrink-only.
-const LEDGER: &[(&str, &str)] = &[];
+const LEDGER: &[(&str, &str)] = &[(
+    "update-many",
+    "the generated store updates one row by key; it has no filtered update",
+)];
 
 fn corpus() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(CORPUS)

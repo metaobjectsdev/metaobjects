@@ -45,6 +45,10 @@ public final class AcmeVocabulary implements MetaDataTypeProvider {
 }
 ```
 
+For a **checked link**, put `.references("constant")` between `.ofType(...)` and `.asSingle()`.
+A value that names nothing is then refused at load with `ERR_REF_UNRESOLVED`, one that names
+another kind of node with `ERR_REF_WRONG_KIND`.
+
 Wire it once, in the `metaobjects-maven-plugin` configuration. The class must be on the
 plugin's classpath: put the provider in its own module and add that module as a project
 dependency or under the plugin's `<dependencies>`. A provider in the same module is not

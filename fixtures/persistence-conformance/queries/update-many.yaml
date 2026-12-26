@@ -1,0 +1,66 @@
+name: update-many
+engines: [postgres, mysql]
+description: |
+  The filtered update: one statement that writes `data` to every row matching `filter` and
+  answers how many rows it wrote.
+
+    UPDATE ... SET <data> WHERE <filter>
+
+  Its main use is a guarded status change that needs no hand-written SQL. Two writers both try to
+  move the same row out of DRAFT; the filter names the state each expects, so the first is
+  answered 1 and the second 0, and the row keeps the first writer's value.
+
+  An empty filter is refused, because it would write the whole table. Every update here changes
+  the rows it matches: a MySQL driver may leave out of its count a row that already held the
+  values written.
+seed-data: |
+  INSERT INTO "programs" ("id", "title", "priceCents", "status", "created_ts") VALUES
+    (1, 'Draft A', 4999, 'DRAFT', '2026-05-01T10:00:00'),
+    (2, 'Free draft', 0, 'DRAFT', '2026-05-02T10:00:00'),
+    (3, 'Live', 1500, 'PUBLISHED', '2026-05-03T10:00:00'),
+    (4, 'Old', 100, 'ARCHIVED', '2026-05-04T10:00:00');
+queries:
+  - name: the-first-writer-wins
+    op: updateMany
+    entity: Program
+    filter: { id: { eq: 1 }, status: { eq: DRAFT } }
+    data: { status: PUBLISHED }
+    expect: 1
+
+  - name: the-second-writer-matches-nothing
+    op: updateMany
+    entity: Program
+    filter: { id: { eq: 1 }, status: { eq: DRAFT } }
+    data: { status: ARCHIVED }
+    expect: 0
+
+  - name: the-row-keeps-the-first-write
+    op: get
+    entity: Program
+    by: { id: 1 }
+    expect: { id: "1", title: "Draft A", priceCents: "4999", status: "PUBLISHED", createdAt: "2026-05-01T10:00:00" }
+
+  - name: every-matching-row-is-written-and-counted
+    op: updateMany
+    entity: Program
+    filter: { status: { in: [DRAFT, PUBLISHED] } }
+    data: { status: ARCHIVED, priceCents: 1000 }
+    expect: 3
+
+  - name: the-row-outside-the-filter-is-untouched
+    op: get
+    entity: Program
+    by: { id: 4 }
+    expect: { id: "4", title: "Old", priceCents: "100", status: "ARCHIVED", createdAt: "2026-05-04T10:00:00" }
+
+  - name: an-empty-filter-is-refused
+    op: updateMany
+    entity: Program
+    data: { status: DRAFT }
+    expect-error: true
+
+  - name: the-refused-write-changed-nothing
+    op: count
+    entity: Program
+    filter: { status: { eq: DRAFT } }
+    expect: 0

@@ -112,7 +112,8 @@ class FakeWriteDriver:
     def scalar(self, sql: str, params: tuple[Any, ...] = ()) -> Any:  # pragma: no cover
         return None
 
-    def execute_rowcount(self, sql: str, params: tuple[Any, ...] = ()) -> int:  # pragma: no cover
+    def execute_rowcount(self, sql: str, params: tuple[Any, ...] = ()) -> int:
+        self.updates.append((sql, params))
         return 1
 
 
@@ -210,6 +211,15 @@ def test_update_overrides_caller_supplied_updatedAt() -> None:
     assert isinstance(setmap["updatedAt"], datetime)
     # Server owns updated_at — the caller's stale value is replaced with now().
     assert setmap["updatedAt"].year != 2000
+
+
+def test_update_many_stamps_as_update_does() -> None:
+    om, d = _om()
+    assert om.update_many("Doc", {"id": 1}, {"title": "new", "createdAt": "2000-01-01T00:00:00Z"}) == 1
+    setmap = _update_set(*d.updates[0])
+    assert setmap["title"] == "new"
+    assert isinstance(setmap["updatedAt"], datetime)
+    assert "createdAt" not in setmap
 
 
 # --- insert_preserving (escape hatch) ---------------------------------------

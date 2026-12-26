@@ -255,7 +255,7 @@ your repo or a store is a helper. Every port can eject: `meta eject` (TypeScript
 
 Each pillar says what ships, in which ports, at what maturity — not how new it is. Codegen,
 drift detection and prompt construction ship per-language in all six ports, and runtime
-metadata ships in TypeScript, Java, Kotlin and Python (roadmap for C#, not planned for Rust),
+metadata ships in TypeScript, Java, Kotlin and Python (roadmap for C#, not built yet for Rust),
 gated by the cross-port conformance corpora, though they are not uniformly deep. See the
 [capability matrix](#capability-matrix) for per-port coverage; in field materialization the
 ranking is **drift > codegen > prompts > runtime metadata** (the youngest of the four). The

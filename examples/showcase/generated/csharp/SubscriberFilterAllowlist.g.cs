@@ -17,15 +17,18 @@ public static class SubscriberFilterAllowlist
 {
     public static readonly HashSet<string> Fields = new(System.StringComparer.Ordinal)
     {
+        "id",
     };
 
     public static readonly Dictionary<string, HashSet<string>> OpsByField = new(System.StringComparer.Ordinal)
     {
+        ["id"] = new(System.StringComparer.Ordinal) { "eq", "in" },
     };
 
     /// <summary>Each filterable field's rule: its operators, how its values are typed and checked.</summary>
     public static readonly IReadOnlyDictionary<string, FilterFieldRule> Rules = new Dictionary<string, FilterFieldRule>(System.StringComparer.Ordinal)
     {
+        ["id"] = new(FilterValueKind.Number, "eq", "in") { Integer = true },
     };
 
     /// <summary>The sortable fields, each with its declared <c>@sortableDefaultOrder</c>.</summary>

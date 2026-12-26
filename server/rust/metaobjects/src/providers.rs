@@ -47,6 +47,18 @@ pub struct Provider {
     pub register: fn(&mut TypeRegistry) -> Result<(), MetaError>,
 }
 
+/// Two providers are equal when they declare the same thing and run the same function.
+impl PartialEq for Provider {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.dependencies == other.dependencies
+            && self.description == other.description
+            && std::ptr::fn_addr_eq(self.register, other.register)
+    }
+}
+
+impl Eq for Provider {}
+
 impl std::fmt::Debug for Provider {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Provider")
@@ -995,14 +1007,23 @@ pub fn compose_registry(providers: &[Provider]) -> Result<TypeRegistry, MetaErro
     }
     let mut registry = TypeRegistry::new();
     for p in ordered {
+        registry.note_provider(&p.id, &p.description);
         registry.run_as_provider(&p.id, |r| (p.register)(r))?;
     }
     Ok(registry)
 }
 
-/// The built-in registry, sealed: what an application loads metadata with.
-pub fn default_registry() -> Result<TypeRegistry, MetaError> {
-    let mut registry = compose_registry(&core_providers())?;
+/// The built-in providers plus `extra`, composed and sealed: the registry of a project with
+/// its own vocabulary. With none, exactly [`default_registry`].
+pub fn registry_with(extra: &[Provider]) -> Result<TypeRegistry, MetaError> {
+    let mut providers = core_providers();
+    providers.extend_from_slice(extra);
+    let mut registry = compose_registry(&providers)?;
     registry.seal();
     Ok(registry)
+}
+
+/// The built-in registry, sealed: what an application loads metadata with.
+pub fn default_registry() -> Result<TypeRegistry, MetaError> {
+    registry_with(&[])
 }

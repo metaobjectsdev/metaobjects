@@ -1133,9 +1133,16 @@ would be un-Pythonic).
 
 ```python
 # generated/NpcReply.py — emitted by the entity generator
+from enum import Enum
 from typing import Literal
 
 from pydantic import BaseModel
+
+
+class NpcReplyRoleEnum(str, Enum):
+    MERCHANT = "merchant"
+    GUARD = "guard"
+    ELDER = "elder"
 
 
 class NpcReply(BaseModel):

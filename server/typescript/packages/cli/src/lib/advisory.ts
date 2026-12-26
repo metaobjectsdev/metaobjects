@@ -128,6 +128,7 @@ export const RULE_UNCONSUMED_GENERATOR = "unconsumed-generator";
 export const RULE_STOCK_GENERATOR_COPY = "stock-generator-copy";
 export const RULE_RETYPED_GENERATED_NAME = "retyped-generated-name";
 export const RULE_ENUM_LITERAL = "enum-literal";
+export const RULE_TABLE_NAME = "table-name";
 // The package.json script rows (ship-script-advisory.ts).
 export const RULE_SHIP_WITHOUT_VERIFY = "ship-without-verify";
 export const RULE_GEN_BEFORE_VERIFY = "gen-before-verify";
@@ -208,6 +209,11 @@ const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (
     matches: (r) => r === RULE_ENUM_LITERAL,
     line: (n) =>
       `${n} enum member(s) typed as a string — see antiPatterns.rows[] (rule "${RULE_ENUM_LITERAL}"); import the constant each row names`,
+  },
+  {
+    matches: (r) => r === RULE_TABLE_NAME,
+    line: (n) =>
+      `${n} declared table name(s) typed inside SQL — see antiPatterns.rows[] (rule "${RULE_TABLE_NAME}"); use the constant each row names`,
   },
   {
     matches: (r) => r === RULE_SHIP_WITHOUT_VERIFY,

@@ -39,7 +39,6 @@ use std::path::{Path, PathBuf};
 
 use metaobjects::collection::Collection;
 use metaobjects::node::{NodeId, Tree};
-use metaobjects::providers::default_registry;
 use metaobjects::shared_model::{SharedModelInput, build_shared_model, render_shared_model_files};
 use metaobjects_codegen::generator::{
     EmittedFile, GenContext, GenError, Generator, Options, unknown_options,
@@ -348,7 +347,6 @@ impl Generator for ConfiguredSharedModel {
             })?;
             sources.push((f.to_string_lossy().into_owned(), text));
         }
-        let registry = default_registry().map_err(|e| fail(e.to_string()))?;
         let model = build_shared_model(
             &SharedModelInput {
                 name: self.model_name.clone(),
@@ -357,7 +355,7 @@ impl Generator for ConfiguredSharedModel {
                 exclude: self.exclude.clone(),
                 requirements: self.requirements,
             },
-            &registry,
+            ctx.registry,
         )
         .map_err(|e| fail(e.message))?;
         // Resolved after the selection passed every check, so a model that cannot be

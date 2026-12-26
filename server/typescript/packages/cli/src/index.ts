@@ -532,8 +532,10 @@ finding. Warnings only — it can never fail the build. Opt out with
 
 verify also prints an ADVISORY field authoring lint, in its own section. It reports
 an identity.reference whose @fields names a field the object does not have
-(inherited and overlaid fields count as present), and a field name declared more
-than once in one object's children list. Both load with no error. Warnings only —
+(inherited and overlaid fields count as present), a field name declared more
+than once in one object's children list, a template object's field that copies an
+entity field with no link to it, and one string field name with differing
+@maxLength on three or more objects. All load with no error. Warnings only —
 it can never fail the build. Opt out with --no-field-lint or META_NO_FIELD_LINT=1.
 `,
   schema: `meta schema — print the schema the metadata expects, changing nothing

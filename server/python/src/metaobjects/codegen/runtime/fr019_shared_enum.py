@@ -17,7 +17,7 @@ Two cases on the abstract declaration:
   naming the enum + its package.
 
 The common inline case (a concrete ``field.enum`` with own ``@values``, no root-extends) is
-UNCHANGED — it stays a per-entity ``Literal[...]`` (byte-identical default).
+typed as a per-entity ``Literal[...]``, with an ``<Entity><Field>Enum`` class beside it to import.
 """
 from __future__ import annotations
 

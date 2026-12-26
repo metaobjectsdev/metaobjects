@@ -8,14 +8,16 @@ DB-API one (Postgres, SQLite, MySQL).
 What lives here is what does not depend on a store:
 
 * the method-based API (``find_by_id`` / ``find_many`` / ``count`` / ``create`` / ``update`` /
-  ``delete`` / ``relate``) and the Filter shape;
+  ``update_many`` / ``delete`` / ``relate``) and the Filter shape;
 * looking an object up by name and refusing what a report cannot do;
 * ``@autoSet`` stamping (#203);
 * :meth:`transaction`, which a store implements;
 * persistence listeners (:class:`PersistenceListener`), notified around every write.
 
 Write methods are template methods: the base refuses reports, stamps, notifies the listeners
-and calls the store's ``_insert_row`` / ``_update_row`` / ``_delete_row``.
+and calls the store's ``_insert_row`` / ``_update_row`` / ``_delete_row``. ``update_many``
+notifies no listener: a listener is told about one row by its key, and a filtered update never
+reads the keys it wrote.
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ from ..meta.core.reporting.report_read_model import report_read_model
 from ..meta.meta_root import MetaRoot
 from ..meta.persistence.source.meta_source import MetaSource
 from ..naming import naming_rules_of
+from ..source_resolution import primary_rdb_source
 from .validator_runner import ValidationResult, run_validators
 from .values import auto_set_fields, auto_set_stamp, coerce_key_value
 
@@ -250,23 +253,41 @@ class ObjectManager(ABC):
         self._refuse_report("update", entity_name)
         entity = self._require_entity(entity_name)
         self._notify("on_before_update", entity_name, id_value, data)
-        stamped = data
-        # #203 — @autoSet: bump every onUpdate column to now(), and NEVER rewrite an
-        # onCreate column — strip it even if the caller supplied a (stale) value.
-        # Omitting this onCreate-skip is the latent lost-update bug the issue calls
-        # out. No-op for entities that declare no @autoSet field.
-        on_create, on_update = auto_set_fields(entity)
-        if on_create or on_update:
-            base = _dt.datetime.now(_dt.timezone.utc)
-            stamped = {**data}
-            for f in on_create:
-                stamped.pop(f.name, None)  # created_at is write-once — never overwritten on update
-            for f in on_update:
-                stamped[f.name] = auto_set_stamp(f, base)
-        row = self._update_row(entity, entity_name, id_value, stamped, if_missing)
+        row = self._update_row(
+            entity, entity_name, id_value, self._stamped_for_update(entity, data), if_missing
+        )
         if row is not None:
             self._notify("on_after_update", entity_name, id_value, row)
         return row
+
+    def update_many(self, entity_name: str, filter: Filter, data: dict[str, Any]) -> int:
+        """UPDATE every row matching *filter* in ONE statement and return how many rows it
+        wrote. Mirrors the TS ``om.updateMany``.
+
+        This is the guarded write: name the state a row must still be in and only one of two
+        concurrent writers gets ``1``::
+
+            if om.update_many("Order", {"id": 7, "status": "pending"}, {"status": "paid"}) == 0:
+                ...  # someone else moved it first
+
+        ``data`` goes through the same write codec and ``@autoSet`` stamping as :meth:`update`
+        (``onUpdate`` columns bumped, ``onCreate`` columns never rewritten), and like
+        :meth:`update` it is not validated; call :meth:`validate` first for untrusted data.
+        On a TPH subtype the write is scoped to that subtype's rows.
+
+        Refused with ``ValueError``: a read-only object, a filter that names no condition
+        (it would write every row), and data with no column to set. Listeners are not
+        notified (see the module docstring). On MySQL a driver may leave out of the count a
+        row that already held every value written (PyMySQL does, unless the connection is
+        opened with ``CLIENT.FOUND_ROWS``)."""
+        self._refuse_report("update_many", entity_name)
+        entity = self._require_entity(entity_name)
+        source = primary_rdb_source(entity)
+        if source is not None and source.is_read_only():
+            raise ValueError(
+                f"update_many is not supported on '{entity_name}': its primary source is read-only"
+            )
+        return self._update_rows(entity, entity_name, filter, self._stamped_for_update(entity, data))
 
     def delete(self, entity_name: str, id_value: Any) -> bool:
         """DELETE a row by primary key through the runtime write path.
@@ -302,11 +323,36 @@ class ObjectManager(ABC):
         """UPDATE the row keyed *id_value* and return it, or answer a missing row as
         *if_missing* says (``"ignore"`` → ``None``, ``"throw"`` → raise)."""
 
+    def _update_rows(
+        self, entity: MetaObject, entity_name: str, filter: Filter, data: dict[str, Any]
+    ) -> int:
+        """UPDATE the rows matching *filter* in one atomic statement and return how many; raise
+        ``ValueError`` for a filter with no condition. Not abstract, so a store written before
+        :meth:`update_many` existed still constructs; it refuses only that call."""
+        raise NotImplementedError(f"{type(self).__name__} does not implement update_many")
+
     @abstractmethod
     def _delete_row(self, entity: MetaObject, entity_name: str, id_value: Any) -> bool:
         """DELETE the row keyed *id_value*; ``True`` when one was deleted."""
 
     # --- Helpers -------------------------------------------------------------
+
+    @staticmethod
+    def _stamped_for_update(entity: MetaObject, data: dict[str, Any]) -> dict[str, Any]:
+        """*data* as an UPDATE writes it. #203 — @autoSet: every onUpdate column is bumped to
+        now(), and an onCreate column is NEVER rewritten — it is stripped even if the caller
+        supplied a (stale) value; omitting that skip is the latent lost-update bug the issue
+        calls out. *data* itself for an entity that declares no @autoSet field."""
+        on_create, on_update = auto_set_fields(entity)
+        if not (on_create or on_update):
+            return data
+        base = _dt.datetime.now(_dt.timezone.utc)
+        stamped = {**data}
+        for f in on_create:
+            stamped.pop(f.name, None)
+        for f in on_update:
+            stamped[f.name] = auto_set_stamp(f, base)
+        return stamped
 
     def _declared_entity(self, name: str) -> MetaObject:
         """The object node exactly as loaded (a report is NOT swapped for its read model)."""

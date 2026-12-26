@@ -182,6 +182,40 @@ def _om(model: dict[str, Any] = _MODEL, *, columns: str = "snake_case") -> tuple
     return ObjectManagerDb(result.root, drv), drv  # type: ignore[arg-type]
 
 
+# --- The filtered update --------------------------------------------------------------------
+
+
+def test_update_many_on_a_subtype_is_scoped_and_leaves_the_discriminator_alone() -> None:
+    om, drv = _om()
+    om.update_many("BridgeAuth", {"reference": "r"}, {"bridgeLevel": 2, "kind": "Coupon"})
+    [(_, sql, params)] = drv.calls
+    assert sql == (
+        'UPDATE "auths" SET "bridge_level" = %s WHERE "reference" = %s AND "kind" = %s'
+    )
+    assert params == (2, "r", "Bridge")
+    # The discriminator alone is not a filter: it would write every row of the subtype.
+    with pytest.raises(ValueError, match="non-empty filter"):
+        om.update_many("BridgeAuth", {}, {"bridgeLevel": 2})
+
+
+def test_update_many_refuses_what_it_cannot_write_before_any_sql() -> None:
+    model = json.loads(json.dumps(_MODEL))
+    model["metadata.root"]["children"].append({
+        "object.projection": {"name": "OrderTitle", "children": [
+            {"source.rdb": {"@kind": "view", "@view": "v_order_title"}},
+            {"field.string": {"name": "title", "extends": "Order.title"}},
+        ]},
+    })
+    om, drv = _om(model)
+    with pytest.raises(ValueError, match="read-only"):
+        om.update_many("OrderTitle", {"title": "a"}, {"title": "b"})
+    with pytest.raises(ValueError, match="OrderSummary"):
+        om.update_many("OrderSummary", {"status": "DRAFT"}, {"status": "PUBLISHED"})
+    with pytest.raises(ValueError, match="bogus"):
+        om.update_many("Order", {"bogus": 1}, {"title": "b"})
+    assert drv.calls == []
+
+
 # --- Refusal of unknown filter names --------------------------------------------------------
 
 
