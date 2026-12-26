@@ -141,6 +141,10 @@ metadata:
               children:
                 - build.dockerfile: { name: b, path: Dockerfile }
           - app.service:
+              name: admin
+              children:
+                - build.dockerfile: { name: b, path: Dockerfile.admin }
+          - app.service:
               name: worker
               settings: [AppCfg]
               children:
@@ -184,6 +188,42 @@ metadata:
     expect(prodCompose).not.toContain("APP_CFG_BUILD_TAG");
     const prodBuildSh = files.get("deploy/docker/production/shop/box/build.sh")!;
     expect(prodBuildSh).toContain("--build-arg APP_CFG_BUILD_TAG=prod-build");
+    expect(prodBuildSh).toContain('${build_args[@]+"${build_args[@]}"}');
+
+    // Run build.sh with a stub docker & stamp.sh for BOTH admin (no build args, empty array under set -u)
+    // and api (with --build-arg), proving neither fails under `set -euo pipefail`.
+    const { spawnSync } = await import("node:child_process");
+    const { chmodSync, mkdirSync, readFileSync } = await import("node:fs");
+    const runDir = join(dir, "run");
+    const projDir = join(runDir, "deploy/docker/production/shop/box");
+    const binDir = join(runDir, "bin");
+    mkdirSync(projDir, { recursive: true });
+    mkdirSync(binDir, { recursive: true });
+    const callsLog = join(runDir, "docker.calls");
+    writeFileSync(join(projDir, "build.sh"), prodBuildSh);
+    writeFileSync(
+      join(runDir, "deploy/stamp.sh"),
+      [
+        "#!/usr/bin/env sh",
+        'if [ "${1:-}" = build-info ]; then printf \'{}\\n\'; exit 0; fi',
+        "printf \"RELEASE_VERSION=1.0.0\\nRELEASE_COMMIT=abc123\\nRELEASE_CREATED=2026-01-01T00:00:00Z\\nRELEASE_REPOSITORY=example/shop\\nRELEASE_MODEL=deadbeef\\n\"",
+      ].join("\n") + "\n",
+    );
+    chmodSync(join(runDir, "deploy/stamp.sh"), 0o755);
+    writeFileSync(
+      join(binDir, "docker"),
+      `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> ${JSON.stringify(callsLog)}\nexit 0\n`,
+    );
+    chmodSync(join(binDir, "docker"), 0o755);
+    const env = { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ""}`, SHOP_API_IMAGE: "shop/api:1", SHOP_ADMIN_IMAGE: "shop/admin:1" };
+    const rAdmin = spawnSync("bash", [join(projDir, "build.sh"), "admin"], { cwd: runDir, env, encoding: "utf8" });
+    expect(rAdmin.status).toBe(0);
+    const rApi = spawnSync("bash", [join(projDir, "build.sh"), "api"], { cwd: runDir, env, encoding: "utf8" });
+    expect(rApi.status).toBe(0);
+    const dockerCalls = readFileSync(callsLog, "utf8");
+    expect(dockerCalls).toContain("--tag shop/admin:1");
+    expect(dockerCalls).toContain("--build-arg APP_CFG_BUILD_TAG=prod-build");
+
     const prodReadme = files.get("deploy/docker/production/shop/box/README.md")!;
     expect(prodReadme).toContain("`APP_CFG_API_KEY` | key `APP_CFG_API_KEY` (adopted) | store vault");
     const unexpressed = files.get("deploy/docker/unexpressed.md")!;

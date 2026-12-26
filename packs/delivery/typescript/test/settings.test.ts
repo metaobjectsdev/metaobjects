@@ -468,4 +468,130 @@ metadata:
     expect(clashRes.errors).toEqual([]);
     expect(settingsFindings(clashRes.root, clean).map((f) => f.code)).toContain(ERR_NAMES_CLASH);
   });
+
+  test("cross-field rules involving @secret fields do not report unprovable errors in either direction, while provable violations and per-app atLeastOne overrides work", async () => {
+    const { MetaDataLoader, InMemoryStringSource, composeRegistry, coreProviders } = await import("@metaobjectsdev/metadata");
+    const { configProvider } = await import("@metaobjectsdev/pack-config");
+    const { provider: deliveryProvider } = await import("../src/index.js");
+
+    const modelYaml = `
+metadata:
+  package: acme
+  children:
+    - organization.company: { name: Acme }
+    - location.jurisdiction:
+        name: US
+        countries: [US]
+        children:
+          - location.region: { name: UsEast }
+    - environment.stage: { name: Production, owner: Acme, purpose: production }
+    - object.settings:
+        name: MapsCfg
+        children:
+          - field.string: { name: provider, default: none }
+          - field.string: { name: apiKey, secret: true }
+          - field.string: { name: backupKey, secret: true }
+          - field.string: { name: endpoint }
+          - field.string: { name: plainAuthA }
+          - field.string: { name: plainAuthB }
+          - field.string: { name: fallbackHost }
+          - field.string: { name: fallbackUrl }
+          - validator.presentIff: { name: secretForMaps, field: apiKey, when: provider, equals: maps }
+          - validator.presentIff: { name: endpointForMaps, field: endpoint, when: provider, equals: maps }
+          - validator.requiredWhen: { name: reqSecretForMaps, field: backupKey, when: provider, equals: maps }
+          - validator.exactlyOne: { name: twoSecrets, fields: [apiKey, backupKey] }
+          - validator.exactlyOne: { name: mixedAuth, fields: [apiKey, plainAuthA, plainAuthB] }
+          - validator.atLeastOne: { name: someFallback, fields: [fallbackHost, fallbackUrl] }
+          - validator.atLeastOne: { name: secretOrPlain, fields: [apiKey, plainAuthA] }
+    - system.software:
+        name: Maps
+        owner: Acme
+        children:
+          - app.service: { name: api, settings: [MapsCfg] }
+    - deployment.system: { name: maps-prod, system: Maps, environment: Production, locations: [US.UsEast] }
+`;
+    const registry = composeRegistry([...coreProviders, configProvider, deliveryProvider]);
+    const res = await new MetaDataLoader({ registry, strict: true }).load([
+      new InMemoryStringSource(modelYaml, { id: "meta.maps.yaml", format: "yaml" }),
+    ]);
+    expect(res.errors).toEqual([]);
+
+    const baseDoc = {
+      platforms: { docker: { emitter: "compose" } },
+      targets: { prod: { platform: "docker", country: "US" } },
+      placement: [{ location: "US.UsEast", target: "prod" }],
+      secrets: { stores: { vault: { product: "openbao" } }, generated: { docker: "vault" }, adopted: "vault" },
+    };
+
+    // Direction 1 (secret could be unset): provider=none must NOT refuse presentIff(apiKey) or
+    // exactlyOne([apiKey, backupKey]) or exactlyOne([apiKey, plainAuthA, plainAuthB]) with plainAuthA set.
+    // Also proves per-app override in variables.<app> satisfies atLeastOne(someFallback).
+    const providerNone = await settingsFrom({
+      ...baseDoc,
+      environments: {
+        Production: {
+          settings: { "acme::MapsCfg.provider": "none", "acme::MapsCfg.plainAuthA": "tok" },
+          variables: { "acme::Maps.api": { MAPS_CFG_FALLBACK_HOST: "fallback.example" } },
+        },
+      },
+    });
+    expect(settingsFindings(res.root, providerNone)).toEqual([]);
+
+    // Direction 2 (secret could be set): provider=maps must NOT refuse presentIff(apiKey),
+    // requiredWhen(backupKey), exactlyOne([apiKey, plainAuthA, plainAuthB]) with no plain set,
+    // or atLeastOne([apiKey, plainAuthA]) with no plain set.
+    const providerMaps = await settingsFrom({
+      ...baseDoc,
+      environments: {
+        Production: {
+          settings: {
+            "acme::MapsCfg.provider": "maps",
+            "acme::MapsCfg.endpoint": "https://maps.example",
+            "acme::MapsCfg.fallbackUrl": "https://fallback.example",
+          },
+        },
+      },
+    });
+    expect(settingsFindings(res.root, providerMaps)).toEqual([]);
+
+    // Provable violations still fail:
+    // - non-secret endpoint set when provider=none (presentIff)
+    // - both plainAuthA and plainAuthB set in exactlyOne([apiKey, plainAuthA, plainAuthB])
+    // - neither fallbackHost nor fallbackUrl set in atLeastOne([fallbackHost, fallbackUrl])
+    const provablyBad = await settingsFrom({
+      ...baseDoc,
+      environments: {
+        Production: {
+          settings: {
+            "acme::MapsCfg.provider": "none",
+            "acme::MapsCfg.endpoint": "https://maps.example",
+            "acme::MapsCfg.plainAuthA": "a",
+            "acme::MapsCfg.plainAuthB": "b",
+          },
+        },
+      },
+    });
+    const badMessages = settingsFindings(res.root, provablyBad).map((f) => f.message).join("\n");
+    expect(badMessages).toContain('validator.presentIff "endpointForMaps"');
+    expect(badMessages).toContain('validator.exactlyOne "mixedAuth"');
+    expect(badMessages).toContain('validator.atLeastOne "someFallback"');
+    expect(badMessages).not.toContain("secretForMaps");
+    expect(badMessages).not.toContain("twoSecrets");
+
+    // Non-secret presentIff missing when provider=maps still fails too.
+    const missingEndpoint = await settingsFrom({
+      ...baseDoc,
+      environments: {
+        Production: {
+          settings: {
+            "acme::MapsCfg.provider": "maps",
+            "acme::MapsCfg.fallbackHost": "fallback.example",
+          },
+        },
+      },
+    });
+    expect(settingsFindings(res.root, missingEndpoint).map((f) => f.message).join("\n")).toContain(
+      'validator.presentIff "endpointForMaps"',
+    );
+  });
 });

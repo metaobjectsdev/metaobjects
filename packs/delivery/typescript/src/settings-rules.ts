@@ -615,12 +615,13 @@ function* checkEnvironmentSettings(model: Model, settings: Settings): Iterable<M
         const own = appAddr === undefined ? {} : (envs[envName]?.variables?.[appAddr] ?? {});
         const effective = new Map<string, unknown>();
         const presentSecrets = new Set<string>();
+        const unknownPresence = new Set<string>();
         let at = ["environments", envName, "settings"];
         for (const f of group.fields()) {
           const settingKey = `${groupKey}.${f.name}`;
           const secret = f.attr(FIELD_ATTR_SECRET) === true;
           if (secret) {
-            presentSecrets.add(f.name);
+            unknownPresence.add(f.name);
             continue;
           }
           const envVar = settingEnvName(group, f);
@@ -635,7 +636,7 @@ function* checkEnvironmentSettings(model: Model, settings: Settings): Iterable<M
             if (def !== undefined) effective.set(f.name, def);
           }
         }
-        for (const problem of validateSettingsGroup(group, effective, presentSecrets)) {
+        for (const problem of validateSettingsGroup(group, effective, presentSecrets, unknownPresence)) {
           const message = `${at.join(".")} (${groupKey}): ${problem}.`;
           if (reported.has(message)) continue;
           reported.add(message);

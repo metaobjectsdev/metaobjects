@@ -263,6 +263,8 @@ describe("app @settings typed link and value validation", () => {
     expect(validateSettingValue(field("bind"), "127.0.0.1")).toEqual([]);
     expect(validateSettingValue(field("bind"), "999.999.999.999")).not.toEqual([]);
     expect(validateSettingValue(field("ttl"), "PT30S")).toEqual([]);
+    expect(validateSettingValue(field("ttl"), "PT1.5S")).toEqual([]);
+    expect(validateSettingValue(field("ttl"), "P1Y")).not.toEqual([]);
     expect(validateSettingValue(field("ttl"), "30s")).not.toEqual([]);
   });
 
@@ -304,5 +306,73 @@ describe("app @settings typed link and value validation", () => {
     const group = root.children().filter(isMetaObject).find((o) => o.name === "Rate")!;
     expect(validateSettingsGroup(group, new Map([["minRate", "2.5"], ["maxRate", "10.5"]]))).toEqual([]);
     expect(validateSettingsGroup(group, new Map([["minRate", "10.5"], ["maxRate", "2.5"]]))).toHaveLength(1);
+  });
+
+  test("validateSettingsGroup compares durations as spans in comparison and equals checks", async () => {
+    const root = await loadModel(
+      withSettings([
+        {
+          "object.settings": {
+            name: "Timing",
+            children: [
+              { "field.duration": { name: "minWait" } },
+              { "field.duration": { name: "maxWait" } },
+              { "field.string": { name: "note" } },
+              { "field.string": { name: "strictNote" } },
+              { "validator.comparison": { name: "bounds", "@left": "minWait", "@op": "lte", "@right": "maxWait" } },
+              { "validator.requiredWhen": { name: "needNote", "@field": "note", "@when": "minWait", "@equals": "PT1M" } },
+              { "validator.presentIff": { name: "iffNote", "@field": "strictNote", "@when": "maxWait", "@equals": "PT1M" } },
+            ],
+          },
+        },
+      ]),
+    );
+    const group = root.children().filter(isMetaObject).find((o) => o.name === "Timing")!;
+
+    // PT10M > PT9M (lexicographic order gets this backwards: "PT10M" < "PT9M").
+    expect(validateSettingsGroup(group, new Map([["minWait", "PT10M"], ["maxWait", "PT9M"]]))).toHaveLength(1);
+    // PT90S <= P1D (lexicographic order gets this backwards: "PT90S" > "P1D").
+    expect(validateSettingsGroup(group, new Map([["minWait", "PT90S"], ["maxWait", "P1D"]]))).toEqual([]);
+    // PT60S equals PT1M in requiredWhen and presentIff.
+    expect(validateSettingsGroup(group, new Map([["minWait", "PT60S"], ["maxWait", "PT60S"]]))).toHaveLength(2);
+    expect(
+      validateSettingsGroup(group, new Map([["minWait", "PT60S"], ["maxWait", "PT60S"], ["note", "ok"], ["strictNote", "ok"]])),
+    ).toEqual([]);
+    // When maxWait is PT2M (!= PT1M), strictNote must not be set.
+    expect(validateSettingsGroup(group, new Map([["minWait", "PT30S"], ["maxWait", "PT2M"], ["strictNote", "bad"]]))).toHaveLength(1);
+  });
+
+  test("validateSettingsGroup does not report unprovable errors when fields have unknown presence", async () => {
+    const root = await loadModel(
+      withSettings([
+        {
+          "object.settings": {
+            name: "Provider",
+            children: [
+              { "field.string": { name: "provider" } },
+              { "field.string": { name: "apiKey", "@secret": true } },
+              { "field.string": { name: "backupKey", "@secret": true } },
+              { "field.string": { name: "plainA" } },
+              { "field.string": { name: "plainB" } },
+              { "validator.presentIff": { name: "keyForMaps", "@field": "apiKey", "@when": "provider", "@equals": "maps" } },
+              { "validator.exactlyOne": { name: "oneAuth", "@fields": ["apiKey", "backupKey", "plainA", "plainB"] } },
+            ],
+          },
+        },
+      ]),
+    );
+    const group = root.children().filter(isMetaObject).find((o) => o.name === "Provider")!;
+    const unknown = new Set(["apiKey", "backupKey"]);
+
+    // Secret might be unset when provider=none, and one of the secrets might be set for exactlyOne.
+    expect(validateSettingsGroup(group, new Map([["provider", "none"]]), new Set(), unknown)).toEqual([]);
+    // Secret might be set when provider=maps.
+    expect(validateSettingsGroup(group, new Map([["provider", "maps"]]), new Set(), unknown)).toEqual([]);
+    // One plain field set alongside unknown secrets: secrets could both be unset -> count=1 possible.
+    expect(validateSettingsGroup(group, new Map([["provider", "none"], ["plainA", "tok"]]), new Set(), unknown)).toEqual([]);
+    // Two plain fields set alongside unknown secrets: provably >= 2 -> violation reported!
+    expect(
+      validateSettingsGroup(group, new Map([["provider", "none"], ["plainA", "a"], ["plainB", "b"]]), new Set(), unknown),
+    ).toHaveLength(1);
   });
 });

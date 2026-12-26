@@ -14,6 +14,7 @@ import {
   TYPE_VALIDATOR,
   isMetaObject,
   lookupReference,
+  parseDurationLiteral,
   toSnakeCase,
   type AttrValue,
   type MetaData,
@@ -243,7 +244,6 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?$/;
 const TIMESTAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ISO_DURATION_RE = /^[+-]?P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?$/;
 const DECIMAL_STRING_RE = /^[+-]?\d+(?:\.\d+)?$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HOSTNAME_RE = /^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
@@ -385,7 +385,7 @@ export function validateSettingValue(field: MetaField, value: unknown): string[]
       break;
     }
     case "duration": {
-      if (typeof value !== "string" || !ISO_DURATION_RE.test(value)) {
+      if (typeof value !== "string" || parseDurationLiteral(value) === undefined) {
         return [`value ${JSON.stringify(value)} is not a valid ISO-8601 duration (e.g. PT30S, P7D)`];
       }
       stringValue = value;
@@ -437,11 +437,13 @@ export function validateSettingValue(field: MetaField, value: unknown): string[]
 
 function matchesEquals(actual: unknown, expected: unknown): boolean {
   if (actual === undefined) return false;
+  if (typeof actual === "bigint" && typeof expected === "bigint") return actual === expected;
+  if (typeof actual === "number" && typeof expected === "number") return actual === expected;
   return String(actual) === String(expected);
 }
 
 function compareValues(left: unknown, op: string, right: unknown): boolean {
-  if (typeof left === "number" && typeof right === "number") {
+  if ((typeof left === "number" && typeof right === "number") || (typeof left === "bigint" && typeof right === "bigint")) {
     switch (op) {
       case "gt": return left > right;
       case "gte": return left >= right;
@@ -468,15 +470,22 @@ function compareValues(left: unknown, op: string, right: unknown): boolean {
 /**
  * Check group-level cross-field validators (`comparison`, `requiredWhen`, `presentIff`,
  * `atLeastOne`, `exactlyOne`) declared on `group` against an environment's resolved field values.
- * `presentSecrets` lists field names that are satisfied by a secret store.
+ * `presentSecrets` lists field names known to be configured via a secret-store key (presence known,
+ * value unknown). `unknownPresence` lists fields whose presence is not known from the settings file
+ * (such as `@secret` fields): a rule reports a violation only when it holds regardless of whether
+ * those fields are set or unset.
  */
 export function validateSettingsGroup(
   group: MetaObject,
   values: ReadonlyMap<string, unknown>,
   presentSecrets: ReadonlySet<string> = new Set(),
+  unknownPresence: ReadonlySet<string> = new Set(),
 ): string[] {
   const problems: string[] = [];
-  const has = (name: string): boolean => values.has(name) || presentSecrets.has(name);
+  const knownPresent = (name: string): boolean => values.has(name) || presentSecrets.has(name);
+  const isUnknown = (name: string): boolean => !knownPresent(name) && unknownPresence.has(name);
+  const knownAbsent = (name: string): boolean => !knownPresent(name) && !isUnknown(name);
+  const valueUnknown = (name: string): boolean => !values.has(name) && (presentSecrets.has(name) || unknownPresence.has(name));
   const subTypes = new Map(group.fields().map((f) => [f.name, f.typeId.subType]));
   const typed = (name: string, value: unknown): unknown => {
     if (typeof value !== "string") return value;
@@ -484,6 +493,10 @@ export function validateSettingsGroup(
     if (subType === "decimal" && DECIMAL_STRING_RE.test(value)) return Number(value);
     if (subType === "time" && TIME_RE.test(value)) return Date.parse(`1970-01-01T${value}Z`);
     if (subType === "timestamp" && TIMESTAMP_RE.test(value)) return Date.parse(value);
+    if (subType === "duration") {
+      const micros = parseDurationLiteral(value);
+      if (micros !== undefined) return micros;
+    }
     return value;
   };
   for (const v of group.children().filter((c) => c.type === TYPE_VALIDATOR)) {
@@ -502,29 +515,41 @@ export function validateSettingsGroup(
       const target = text(v.attr("field"));
       const when = text(v.attr("when"));
       const equals = text(v.attr("equals"));
-      if (target !== undefined && when !== undefined && equals !== undefined && matchesEquals(typed(when, values.get(when)), typed(when, equals)) && !has(target)) {
+      if (
+        target !== undefined &&
+        when !== undefined &&
+        equals !== undefined &&
+        !valueUnknown(when) &&
+        matchesEquals(typed(when, values.get(when)), typed(when, equals)) &&
+        knownAbsent(target)
+      ) {
         problems.push(`validator.requiredWhen "${v.name}": ${target} is required when ${when} equals ${JSON.stringify(equals)}`);
       }
     } else if (v.subType === "presentIff") {
       const target = text(v.attr("field"));
       const when = text(v.attr("when"));
       const equals = text(v.attr("equals"));
-      if (target !== undefined && when !== undefined && equals !== undefined) {
+      if (target !== undefined && when !== undefined && equals !== undefined && !valueUnknown(when)) {
         const cond = matchesEquals(typed(when, values.get(when)), typed(when, equals));
-        if (cond && !has(target)) {
+        if (cond && knownAbsent(target)) {
           problems.push(`validator.presentIff "${v.name}": ${target} must be set when ${when} equals ${JSON.stringify(equals)}`);
-        } else if (!cond && has(target)) {
+        } else if (!cond && knownPresent(target)) {
           problems.push(`validator.presentIff "${v.name}": ${target} must not be set unless ${when} equals ${JSON.stringify(equals)}`);
         }
       }
     } else if (v.subType === "atLeastOne" || v.subType === "exactlyOne") {
       const raw = v.attr("fields");
       const fields = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
-      const count = fields.filter(has).length;
-      if (v.subType === "atLeastOne" && count < 1) {
+      const minCount = fields.filter(knownPresent).length;
+      const maxCount = minCount + fields.filter(isUnknown).length;
+      if (v.subType === "atLeastOne" && maxCount < 1) {
         problems.push(`validator.atLeastOne "${v.name}": at least one of ${fields.join(", ")} must be set`);
-      } else if (v.subType === "exactlyOne" && count !== 1) {
-        problems.push(`validator.exactlyOne "${v.name}": exactly one of ${fields.join(", ")} must be set (got ${count})`);
+      } else if (v.subType === "exactlyOne") {
+        if (minCount > 1) {
+          problems.push(`validator.exactlyOne "${v.name}": exactly one of ${fields.join(", ")} must be set (got ${minCount})`);
+        } else if (maxCount < 1) {
+          problems.push(`validator.exactlyOne "${v.name}": exactly one of ${fields.join(", ")} must be set (got 0)`);
+        }
       }
     }
   }
