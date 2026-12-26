@@ -383,23 +383,80 @@ describe("job triggers and healthCommand", () => {
     expect(prod.facts.some((f) => f.includes("@healthCommand") && f.includes("worker --check"))).toBe(true);
   });
 
-  test("a job whose consume grant comes through a role group gets its queue consumer, or is told nothing starts it", async () => {
-    const grouped = yamlOf("waypost").replace(
-      "                - grant.queue:\n                    resource: events\n                    access: consume\n",
-      "              memberOf:\n                - consumers\n\n          - role.group:\n              name: consumers\n              children:\n                - grant.queue:\n                    resource: events\n                    access: consume\n",
-    );
+  test("a job that is the only user of its queue in its Worker, with its consume grant through a role group, gets its consumer, variables, and product check", async () => {
+    const { ERR_PRODUCT_UNSET, settingsFindings } = await import("@metaobjectsdev/pack-delivery");
+    // Remove Trips.api's publish grant on events so Trips.sweep is the ONLY user of events in the Worker,
+    // and move sweeper's consume grant into role.group consumers via @memberOf.
+    const grouped = yamlOf("waypost")
+      .replace(
+        "                - grant.queue:\n                    resource: events\n                    access: publish\n",
+        "",
+      )
+      .replace(
+        "                - grant.queue:\n                    resource: events\n                    access: consume\n",
+        "              memberOf:\n                - consumers\n\n          - role.group:\n              name: consumers\n              children:\n                - grant.queue:\n                    resource: events\n                    access: consume\n",
+      );
     expect(grouped).not.toBe(yamlOf("waypost"));
+    const root = await load("waypost", grouped);
     const production = async (edit: (s: Json) => void) =>
-      cloudflareSites(await load("waypost", grouped), await edited("waypost", edit))
+      cloudflareSites(root, await edited("waypost", edit))
         .find((s) => s.slug === "trips-api")!
         .environments.find((e) => e.name === "production")!;
 
+    // 1. On Cloudflare Queues: bound as consume-only consumer (no other user in the Worker).
     const bound = await production(() => {});
-    expect(bound.bindings.find((b) => b.of === "waypost::Trips.events")).toMatchObject({ kind: "queue", consumes: true });
+    expect(bound.bindings.find((b) => b.of === "waypost::Trips.events")).toMatchObject({
+      kind: "queue",
+      consumes: true,
+      publishes: false,
+    });
+    expect(bound.facts.some((f) => f.includes("consumes EVENTS through its queue consumer"))).toBe(true);
 
+    // 2. On a non-Cloudflare queue product: not bound, gets its connection variables under sweeper's role, and notes no consumer starts it.
     const elsewhere = await production((s) => void (s.resourceDefaults.cloudflare.queue = { product: "rabbitmq", version: "4" }));
     expect(elsewhere.bindings.some((b) => b.of === "waypost::Trips.events")).toBe(false);
+    expect(elsewhere.vars.some((v) => v.name === "EVENTS_NAME" && v.value === "trips-events")).toBe(true);
+    expect(elsewhere.vars.some((v) => v.name === "EVENTS_USERNAME" && v.value === "trips_sweeper")).toBe(true);
+    expect(elsewhere.secrets.some((v) => v.name === "EVENTS_PASSWORD" && v.key === "TRIPS_SWEEPER_EVENTS_PASSWORD")).toBe(true);
     expect(elsewhere.facts.some((f) => f.includes("No queue consumer starts app.job Trips.sweep"))).toBe(true);
+
+    // 3. Without a queue product in settings: meta verify reports ERR_PRODUCT_UNSET for the group-granted queue.
+    const noQueueProduct = await edited("waypost", (s) => void delete s.resourceDefaults.cloudflare.queue);
+    const findings = settingsFindings(root, noQueueProduct);
+    expect(findings.some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("waypost::Trips.events"))).toBe(true);
+
+    // 4. Sibling cases: a service with a group-held consume grant gets ERR_CLOUDFLARE_TRIGGER,
+    //    and a service with a group-held publish grant gets publishes: true on the queue binding.
+    const serviceGroupConsume = grouped.replace(
+      "          - role.service:\n              name: api\n",
+      "          - role.service:\n              name: api\n              memberOf:\n                - consumers\n",
+    );
+    let err: unknown;
+    try {
+      cloudflareSites(await load("waypost", serviceGroupConsume), await edited("waypost", () => {}));
+    } catch (e) {
+      err = e;
+    }
+    expect(String(err)).toContain("ERR_CLOUDFLARE_TRIGGER");
+    expect(String(err)).toContain("app.service Trips.api");
+
+    const serviceGroupPublish = grouped
+      .replace(
+        "          - role.service:\n              name: api\n",
+        "          - role.service:\n              name: api\n              memberOf:\n                - publishers\n",
+      )
+      .replace(
+        "          - role.group:\n              name: consumers\n",
+        "          - role.group:\n              name: publishers\n              children:\n                - grant.queue:\n                    resource: events\n                    access: publish\n\n          - role.group:\n              name: consumers\n",
+      );
+    const published = cloudflareSites(await load("waypost", serviceGroupPublish), await edited("waypost", () => {}))
+      .find((s) => s.slug === "trips-api")!
+      .environments.find((e) => e.name === "production")!;
+    expect(published.bindings.find((b) => b.of === "waypost::Trips.events")).toMatchObject({
+      kind: "queue",
+      consumes: true,
+      publishes: true,
+    });
   });
 
   test("a non-job app (app.service) with grant.queue consume is refused with ERR_CLOUDFLARE_TRIGGER, even alongside a job with @onMessages", async () => {

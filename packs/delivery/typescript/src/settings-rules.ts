@@ -127,7 +127,7 @@ import {
   WARN_SETTING_UNREAD,
   WARN_TARGET_NO_ZONES,
 } from "./constants.js";
-import { Estate, grantResource, heldTokens, nodeAddress, regionOf, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
+import { Estate, grantResource, heldTokens, nodeAddress, regionOf, rolesHeldBy, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
 import { variableClashes } from "./app-settings.js";
 import { contractVariables, variableSetting } from "./names.js";
 import { readBuild } from "./readers.js";
@@ -314,12 +314,14 @@ class Model {
             if (credential !== undefined) this.adopting.push({ node: n, credential });
             if (n.type === TYPE_ROLE) {
               for (const token of heldTokens(n)) {
-                const hasSecret = token.children().some((g) => {
-                  if (g.type !== TYPE_GRANT) return false;
-                  if (g.subType === "api") return true;
-                  const res = grantResource(g);
-                  return res !== undefined && res.subType !== "volume";
-                });
+                const hasSecret = rolesHeldBy(token)
+                  .flatMap((r) => r.children())
+                  .some((g) => {
+                    if (g.type !== TYPE_GRANT) return false;
+                    if (g.subType === "api") return true;
+                    const res = grantResource(g);
+                    return res !== undefined && res.subType !== "volume";
+                  });
                 if (hasSecret) this.heldTokenAdopting.push({ role: n, token });
               }
             }

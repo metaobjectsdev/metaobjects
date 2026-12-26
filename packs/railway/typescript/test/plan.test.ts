@@ -353,4 +353,44 @@ describe("existing resources, physical names, backups and settingsKeys", () => {
     expect(railwayTs).toContain("times_archive");
     expect(railwayTs).toContain("TIMES_ARCHIVE_PASSWORD");
   });
+
+  test("a job that is the only user of its queue through a role group (@memberOf) gets its variables and product check on Railway", async () => {
+    const { ERR_PRODUCT_UNSET, settingsFindings } = await import("@metaobjectsdev/pack-delivery");
+    const grouped = YAML.replace(
+      "          - app.job:\n              name: tidy\n              runsAs: yard\n",
+      `          - resource.queue:
+              name: inbox
+          - role.group:
+              name: consumers
+              children:
+                - grant.queue:
+                    resource: inbox
+                    access: consume
+          - role.service:
+              name: tidy
+              memberOf:
+                - consumers
+          - app.job:
+              name: tidy
+              runsAs: tidy
+              onMessages:
+                - inbox
+`,
+    );
+    expect(grouped).not.toBe(YAML);
+    const root = await switchyard(grouped);
+
+    const noQueueProduct = await settingsFrom(changed([["resourceDefaults", "railway", "queue"], undefined]));
+    expect(settingsFindings(root, noQueueProduct).some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("switchyard::Signals.inbox"))).toBe(true);
+
+    const withQueueProduct = await settingsFrom();
+    expect(settingsFindings(root, withQueueProduct).some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("switchyard::Signals.inbox"))).toBe(false);
+    const files = railwayTree(root, withQueueProduct, "0".repeat(64));
+    const railwayTs = files.find((f) => f.path.endsWith("/railway.ts"))!.content;
+    expect(railwayTs).toContain("INBOX_NAME");
+    expect(railwayTs).toContain("signals-inbox");
+    expect(railwayTs).toContain("INBOX_USERNAME");
+    expect(railwayTs).toContain("signals_tidy");
+    expect(railwayTs).toContain("INBOX_PASSWORD");
+  });
 });

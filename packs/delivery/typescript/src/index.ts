@@ -84,6 +84,7 @@ export {
   placementRule,
   regionOf,
   roleOf,
+  rolesHeldBy,
   stringAttr,
   usesOf,
   type AppGrant,

@@ -193,3 +193,80 @@ metadata:
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a job that is the only user of its queue through a role group (@memberOf) gets its variables and product check on Compose", async () => {
+  const { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders } = await import("@metaobjectsdev/metadata");
+  const { ERR_PRODUCT_UNSET, provider: deliveryProvider } = await import("@metaobjectsdev/pack-delivery");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+
+  const yaml = `
+metadata:
+  package: acme
+  children:
+    - organization.company: { name: Acme }
+    - location.jurisdiction: { name: US, countries: [US], children: [ { location.region: { name: East } } ] }
+    - environment.stage: { name: Production, owner: Acme, purpose: production }
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - resource.queue: { name: jobs }
+          - role.group:
+              name: consumers
+              children:
+                - grant.queue: { resource: jobs, access: consume }
+          - role.service:
+              name: worker
+              memberOf: [consumers]
+          - app.job:
+              name: drain
+              runsAs: worker
+              onMessages: [jobs]
+              children:
+                - build.image: { name: b, repository: registry.example/shop/drain }
+    - deployment.system: { name: shop-prod, system: Shop, environment: Production, locations: [US.East] }
+`;
+  const registry = composeRegistry([...coreProviders, deliveryProvider]);
+  const res = await new MetaDataLoader({ registry, strict: true }).load([new InMemoryStringSource(yaml, { id: "meta.yaml", format: "yaml" })]);
+  expect(res.errors).toEqual([]);
+
+  const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "mo-compose-group-grant-"));
+  try {
+    const file = join(dir, "settings.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        platforms: { docker: { emitter: "compose" } },
+        targets: { box: { platform: "docker", country: "US" } },
+        placement: [{ location: "US.East", target: "box" }],
+        secrets: { stores: { vault: { product: "openbao" } }, generated: { docker: "vault" } },
+        environments: { Production: { apps: { "acme::Shop.drain": { tag: "1.0.0" } } } },
+      }),
+    );
+    const settingsNoProduct = await loadSettingsFile(file);
+    expect(settingsFindings(res.root, settingsNoProduct).some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("acme::Shop.jobs"))).toBe(true);
+
+    writeFileSync(
+      file,
+      JSON.stringify({
+        platforms: { docker: { emitter: "compose" } },
+        targets: { box: { platform: "docker", country: "US" } },
+        placement: [{ location: "US.East", target: "box" }],
+        resourceDefaults: { docker: { queue: { product: "rabbitmq", version: "4" } } },
+        secrets: { stores: { vault: { product: "openbao" } }, generated: { docker: "vault" } },
+        environments: { Production: { apps: { "acme::Shop.drain": { tag: "1.0.0" } } } },
+      }),
+    );
+    const settings = await loadSettingsFile(file);
+    expect(settingsFindings(res.root, settings).filter((f) => f.severity === "error")).toEqual([]);
+    const files = new Map(composeTree(res.root, settings, "ab".repeat(32)).map((f) => [f.path, f.content] as const));
+    const compose = files.get("deploy/docker/production/shop/box/compose.yaml")!;
+    expect(compose).toContain('JOBS_NAME: "shop-jobs"');
+    expect(compose).toContain('JOBS_USERNAME: "shop_worker"');
+    expect(compose).toContain('JOBS_PASSWORD: "${SHOP_WORKER_JOBS_PASSWORD:?}"');
+    expect(compose).toContain('JOBS_HOST: "${SHOP_JOBS_HOST:?}"');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

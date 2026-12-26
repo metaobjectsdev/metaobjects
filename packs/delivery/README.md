@@ -136,7 +136,7 @@ counted a region witness as every zone of its region.
 **A grant counts by whose resource it names, not by which role carries it:**
 
 - *Used here* (`usesOf`): every resource of the app's own system it has a grant on, through its own
-  `@runsAs` role or a token of its own system, plus what carries an API it `@provides`. Everything
+  `@runsAs` role, any `@memberOf` group it belongs to, or a token of its own system, plus what carries an API it `@provides`. Everything
   that creates, binds, derives or places reads this and nothing else (`keptOf`, placement's
   provision checks and `derivedProvisions`, Cloudflare's `Planner.bind()` and `queueGrants`, and
   the Compose, systemd and Railway packs).
@@ -259,7 +259,7 @@ environment:
 | `resource.queue` | queue `<system>-<resource>`, and `<queue>-dead-letter` when `@deadLetter` |
 | `resource.stream` | a topic `<system>.<event>` per `operation.event` of each eventing API it `@carries`; a consumer group `<system>.<app>` per app whose role consumes it (a `grant.stream` with `consume`, or a `grant.api` on an API it carries, from any system; `<system>.<role>` only for a consuming role no app runs as, such as an external token). An app's `consumerGroup` setting overrides the derived name |
 | `resource.search`, `.keyValue`, `.volume` | the indexes `<system>-<index>` its grants name; the key prefixes its grants name; volume `<system>-<resource>` |
-| An app's variables | per resource it uses (its role's grants, and what carries an API it provides): `<RESOURCE>_<OUTPUT>`, the outputs by kind below; per API its role holds a `grant.api` on: `<API>_ADDRESS`, `<API>_CREDENTIAL`, and for an eventing API `<API>_GROUP`; per cross-system `role.token` its role `@holds`: `<TOKEN_SYSTEM>_<RESOURCE>_<OUTPUT>` and `<API>_ADDRESS` / `<API>_CREDENTIAL` (with the token's login and derived secret keys marked `keySource: "adopted"`); per settings group it names via `app @settings` (config pack): every field under the config pack's derived name (`@envName` or `<GROUP>_<FIELD>`), with `@default` as its default `value`, `@secret` as an `adopted` key under that name, and `@phase: build` marked `"phase": "build"` |
+| An app's variables | per resource it uses (its role's grants, directly or through `@memberOf` groups, and what carries an API it provides): `<RESOURCE>_<OUTPUT>`, the outputs by kind below; per API its role holds a `grant.api` on (directly or through `@memberOf` groups): `<API>_ADDRESS`, `<API>_CREDENTIAL`, and for an eventing API `<API>_GROUP`; per cross-system `role.token` its role `@holds` (including its `@memberOf` groups): `<TOKEN_SYSTEM>_<RESOURCE>_<OUTPUT>` and `<API>_ADDRESS` / `<API>_CREDENTIAL` (with the token's login and derived secret keys marked `keySource: "adopted"`); per settings group it names via `app @settings` (config pack): every field under the config pack's derived name (`@envName` or `<GROUP>_<FIELD>`), with `@default` as its default `value`, `@secret` as an `adopted` key under that name, and `@phase: build` marked `"phase": "build"` |
 
 | Kind | Outputs |
 |---|---|

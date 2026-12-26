@@ -754,7 +754,7 @@ class Planner {
   private bind(e: SiteEnvironment, members: readonly Placed[]): void {
     const seen = new Set<MetaData>();
     for (const m of members) {
-      for (const resource of [...usesOf(m.app).map((u) => u.resource), ...onMessagesOf(m.app)]) {
+      for (const { resource } of usesOf(m.app)) {
         if (seen.has(resource)) continue;
         seen.add(resource);
         const kept = this.estate.resources.find((k) => k.resource === resource && k.environment === e.node && k.target === e.target);

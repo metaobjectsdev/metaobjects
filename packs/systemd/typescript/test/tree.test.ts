@@ -331,3 +331,51 @@ test("an app holding a token for another system's database creates nothing of th
   expect(readme).toContain("`ARCHIVE_VAULT_PASSWORD`");
   expect(readme).toContain("`ARCHIVE_BEACON_READER_VAULT_PASSWORD` (adopted)");
 });
+
+test("a job that is the only user of its queue through a role group (@memberOf) gets its variables and product check on systemd", async () => {
+  const { ERR_PRODUCT_UNSET, settingsFindings } = await import("@metaobjectsdev/pack-delivery");
+  const grouped = edit(
+    edit(
+      YAML,
+      "          - app.job:\n              name: tidy\n              runsAs: api\n",
+      `          - resource.queue:
+              name: inbox
+          - role.group:
+              name: consumers
+              children:
+                - grant.queue:
+                    resource: inbox
+                    access: consume
+          - role.service:
+              name: tidy
+              memberOf:
+                - consumers
+          - app.job:
+              name: tidy
+              runsAs: tidy
+              onMessages:
+                - inbox
+`,
+    ),
+    "          - resource.rdb:\n              name: db\n",
+    "          - resource.rdb:\n              name: db\n",
+  );
+  const root = await lighthouse(grouped);
+
+  const noQueueProduct = await settingsFrom(SETTINGS);
+  expect(settingsFindings(root, noQueueProduct).some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("lighthouse::Beacon.inbox"))).toBe(true);
+
+  const doc = JSON.parse(SETTINGS) as { resourceDefaults: Record<string, Record<string, unknown>> };
+  doc.resourceDefaults["host"]!["queue"] = { product: "rabbitmq" };
+  const withQueueProduct = await settingsFrom(JSON.stringify(doc));
+  expect(settingsFindings(root, withQueueProduct).some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("lighthouse::Beacon.inbox"))).toBe(false);
+
+  const files = systemdTree(root, withQueueProduct, "ab".repeat(32));
+  const unit = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/tidy/release/units/beacon-production-tidy.service"))!.content;
+  expect(unit).toContain('Environment="INBOX_NAME=beacon-inbox"');
+  expect(unit).toContain('Environment="INBOX_USERNAME=beacon_tidy"');
+  const hostSh = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/tidy/host.sh"))!.content;
+  expect(hostSh).toContain("INBOX_PASSWORD");
+  const readme = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/tidy/README.md"))!.content;
+  expect(readme).toContain("| `INBOX_PASSWORD` | key `BEACON_TIDY_INBOX_PASSWORD` (generated) |");
+});

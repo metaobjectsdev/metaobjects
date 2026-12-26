@@ -75,6 +75,7 @@ import {
   RESTART_ON_FAILURE,
   roleName,
   roleOf,
+  rolesHeldBy,
   roleSecretKey,
   snapshotStep,
   stampChecks,
@@ -733,28 +734,25 @@ interface KeyValueUser {
 }
 
 /**
- * Each role that logs in and is granted on a key-value resource, as a Valkey user. A group's grant
- * is a fact: Valkey has no groups, and the names contract gives an app variables only for its own
- * role's grants, so a user made for a member would be one no app reads.
+ * Each role that logs in and holds a grant.keyValue on `r` (directly or through `@memberOf`
+ * groups), as a Valkey user. Valkey has no groups, so a member's effective prefixes are
+ * flattened onto its own Valkey user, matching the credentials `namesContract` gives its apps.
  */
 function keyValueUsers(p: Project, root: MetaRoot, r: Resource): KeyValueUser[] {
-  // Per role, each key prefix its grants cover ("" is every key) and whether one of them may write there.
+  // Per login-capable role, each key prefix its effective grants cover ("" is every key) and whether one of them may write there.
   const byRole = new Map<MetaData, Map<string, boolean>>();
   // ADR-0039: resolving, every system's effective roles and each role's effective grants.
   for (const system of root.children()) {
     for (const role of system.children().filter((c) => c.type === TYPE_ROLE)) {
-      for (const g of role.children().filter((c) => c.type === TYPE_GRANT && c.subType === GRANT_SUBTYPE_KEY_VALUE)) {
-        if (grantResource(g) !== r.node) continue;
-        if (role.subType === ROLE_SUBTYPE_GROUP) {
-          p.facts.push(
-            `role.group ${local(role)} holds a grant.keyValue on ${local(r.node)}: Valkey has no groups and the names contract gives its members no variables for it, so no member gets a user from it; grant the member roles themselves.`,
-          );
-          continue;
+      if (role.subType === ROLE_SUBTYPE_GROUP) continue;
+      for (const holder of rolesHeldBy(role)) {
+        for (const g of holder.children().filter((c) => c.type === TYPE_GRANT && c.subType === GRANT_SUBTYPE_KEY_VALUE)) {
+          if (grantResource(g) !== r.node) continue;
+          const prefixes = byRole.get(role) ?? new Map<string, boolean>();
+          const prefix = stringAttr(g, GRANT_ATTR_KEY_PREFIX) ?? "";
+          prefixes.set(prefix, prefixes.get(prefix) === true || g.attr(GRANT_ATTR_ACCESS) === RDB_ACCESS_READ_WRITE);
+          byRole.set(role, prefixes);
         }
-        const prefixes = byRole.get(role) ?? new Map<string, boolean>();
-        const prefix = stringAttr(g, GRANT_ATTR_KEY_PREFIX) ?? "";
-        prefixes.set(prefix, prefixes.get(prefix) === true || g.attr(GRANT_ATTR_ACCESS) === RDB_ACCESS_READ_WRITE);
-        byRole.set(role, prefixes);
       }
     }
   }

@@ -69,7 +69,7 @@ import type { Settings } from "@metaobjectsdev/sdk";
 import { PHASE_BUILD, readAppSettings, type AppSetting, type Phase } from "@metaobjectsdev/pack-config";
 import { ADDRESS_RESOLVED, ERR_NAMES_CLASH, GRANT_ACCESS_CONSUME, RECORDED_VARIABLES, RELEASE_VARIABLES } from "./constants.js";
 import { credentialKey, derivedCredentialKey, grantCredential } from "./credentials.js";
-import { Estate, appGrants, carriedApis, grantResource, grantedApis, heldTokens, nodeAddress, roleOf, stringAttr, where } from "./placement.js";
+import { Estate, appGrants, carriedApis, grantResource, grantedApis, heldTokens, nodeAddress, roleOf, rolesHeldBy, stringAttr, where } from "./placement.js";
 import { refList, resolveIn } from "./refs.js";
 import { addressList, type AddressEntry } from "./residency.js";
 
@@ -251,14 +251,17 @@ function roleGroupName(role: MetaData): string {
   return `${kebab(sys(role.parent!))}.${kebab(role.name)}`;
 }
 
-/** Every app, in any system of the model, that runs as `role` or presents it as a held token. */
+/** Every app, in any system of the model, that runs as `role`, belongs to it via `@memberOf`, or presents it through a held token. */
 function appsRunningAs(root: MetaRoot, role: MetaData): MetaData[] {
   return root
     .children()
     .flatMap((top) => top.children().filter((c) => c.type === TYPE_APP))
     .filter((app) => {
       const runsAs = roleOf(app);
-      return runsAs === role || (runsAs !== undefined && heldTokens(runsAs).includes(role));
+      return (
+        runsAs !== undefined &&
+        (rolesHeldBy(runsAs).includes(role) || heldTokens(runsAs).some((t) => rolesHeldBy(t).includes(role)))
+      );
     });
 }
 
@@ -419,7 +422,7 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
         out.push({ variable: { name: `${prefix}_ADDRESS`, of, output: "address" }, source });
         // The declared credential the call presents (the grant's, else its role's) is adopted, under
         // its derived name; without one the model makes the key.
-        const declared = grantCredential(grant);
+        const declared = grantCredential(grant, owner);
         const credential: { key: string; keySource: KeySource } =
           declared !== undefined
             ? { key: derivedCredentialKey(declared), keySource: "adopted" }
@@ -440,7 +443,7 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
         const of = api.resolutionKey();
         const source = `held token "${nodeAddress(owner)}" grant.api on "${of}"`;
         out.push({ variable: { name: `${prefix}_ADDRESS`, of, output: "address" }, source });
-        const declared = grantCredential(grant);
+        const declared = grantCredential(grant, owner);
         const key =
           declared !== undefined
             ? derivedCredentialKey(declared)
@@ -493,8 +496,8 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
         });
       }
       if (resource.subType === RESOURCE_SUBTYPE_STREAM) {
-        const consumes = owner
-          .children()
+        const consumes = rolesHeldBy(owner)
+          .flatMap((r) => r.children())
           .some((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_STREAM && grantResource(g) === resource && g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME);
         if (consumes) out.push({ variable: { name: `${prefix}_GROUP`, of, output: "group", value: appGroupName(app) }, source });
       }
@@ -530,8 +533,8 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
         out.push({ variable, source });
       }
       if (resource.subType === RESOURCE_SUBTYPE_STREAM) {
-        const consumes = owner
-          .children()
+        const consumes = rolesHeldBy(owner)
+          .flatMap((r) => r.children())
           .some(
             (g) =>
               g.type === TYPE_GRANT &&
