@@ -497,11 +497,11 @@ export function addressList(root: MetaRoot): AddressEntry[] {
   const out = new Map<string, AddressEntry>();
   for (const p of placements) {
     const env = p.deployment.environment;
-    for (const { grant, api } of calls(p.app)) {
+    for (const { grant, api, owner } of calls(p.app)) {
       const provider = prov.get(api);
       if (provider === undefined) continue;
       const system = provider.parent!;
-      const presented = grantCredential(grant);
+      const presented = grantCredential(grant, owner);
       const credential = presented === undefined ? undefined : nodeAddress(presented);
       if (deployedIn.get(env)?.has(system) === true) {
         // The provider runs in this environment: the nearest-copy rule picks the copy the

@@ -5,7 +5,7 @@
 # Builds the image of one app and labels it with what it was built from: the commit and version of the git
 # checkout it is run in, that commit's time, and the hash of the model.
 #
-#   bash build.sh [--push] api|indexer|label-batch|label-worker|manifest-export|order-import|scan-import [the arguments of docker build]
+#   bash build.sh [--push] api|indexer|label-worker [the arguments of docker build]
 #
 # The arguments are docker build's own, such as the directory to build.
 # To keep the record inside the image too, its Dockerfile copies it: COPY --from=metaobjects build-info.json ./
@@ -17,7 +17,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 
 usage() {
-  echo 'usage: bash build.sh [--push] api|indexer|label-batch|label-worker|manifest-export|order-import|scan-import [the arguments of docker build]' >&2
+  echo 'usage: bash build.sh [--push] api|indexer|label-worker [the arguments of docker build]' >&2
   exit 2
 }
 push=no
@@ -42,30 +42,10 @@ case "$service" in
     title=Parcels.indexer
     image=${PARCELS_INDEXER_IMAGE:?the image to build, with its tag}
     ;;
-  label-batch)
-    app=quillhaven::parcels::Parcels.labelBatch
-    title=Parcels.labelBatch
-    image=${PARCELS_LABEL_BATCH_IMAGE:?the image to build, with its tag}
-    ;;
   label-worker)
     app=quillhaven::parcels::Parcels.labelWorker
     title=Parcels.labelWorker
     image=${PARCELS_LABEL_WORKER_IMAGE:?the image to build, with its tag}
-    ;;
-  manifest-export)
-    app=quillhaven::parcels::Parcels.manifestExport
-    title=Parcels.manifestExport
-    image=${PARCELS_MANIFEST_EXPORT_IMAGE:?the image to build, with its tag}
-    ;;
-  order-import)
-    app=quillhaven::parcels::Parcels.orderImport
-    title=Parcels.orderImport
-    image=${PARCELS_ORDER_IMPORT_IMAGE:?the image to build, with its tag}
-    ;;
-  scan-import)
-    app=quillhaven::parcels::Parcels.scanImport
-    title=Parcels.scanImport
-    image=${PARCELS_SCAN_IMPORT_IMAGE:?the image to build, with its tag}
     ;;
   *) usage ;;
 esac

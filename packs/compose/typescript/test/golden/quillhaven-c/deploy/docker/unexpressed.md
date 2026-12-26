@@ -95,8 +95,6 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - Parcels.db is kept on dc-ashburn, dc-reno (provision parcels-db-us): each project runs its own copy, and nothing copies data between them.
 - Parcels.documents is kept on dc-ashburn, dc-reno (provision parcels-documents-us): each project runs its own copy, and nothing copies data between them.
 - resource.objectStore Parcels.documents is not started: this pack starts no resource.objectStore on seaweedfs yet. Its apps read its outputs from variables README.md lists.
-- Parcels.drops is kept on dc-reno, dc-rotterdam (no provision): each project runs its own copy, and nothing copies data between them.
-- resource.objectStore Parcels.drops is not started: this pack starts no resource.objectStore on seaweedfs yet. Its apps read its outputs from variables README.md lists.
 - Parcels.events is kept on dc-ashburn, dc-reno (provision parcels-events-us): each project runs its own copy, and nothing copies data between them.
 - resource.stream Parcels.events is not started: this pack starts no resource.stream on kafka yet. Its apps read its outputs from variables README.md lists.
 - Parcels.labelJobs is kept on dc-ashburn, dc-reno (provision parcels-labeljobs-us): each project runs its own copy, and nothing copies data between them.
@@ -105,11 +103,6 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - resource.search Parcels.search is not started: this pack starts no resource.search on opensearch yet. Its apps read its outputs from variables README.md lists.
 - Parcels.tracking is kept on dc-ashburn, dc-reno (provision parcels-tracking-us): each project runs its own copy, and nothing copies data between them.
 - resource.document Parcels.tracking is not started: this pack starts no resource.document on mongodb yet. Its apps read its outputs from variables README.md lists.
-- app.job Parcels.labelBatch declares @onMessages quillhaven::parcels::Parcels.labelJobs: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm label-batch`.
-- app.job Parcels.manifestExport runs on "0 2 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm manifest-export`.
-- app.job Parcels.orderImport declares @onFiles quillhaven::parcels::Parcels.drops: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm order-import`.
-- app.job Parcels.orderImport runs on "0 4 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm order-import`.
-- app.job Parcels.scanImport runs on "15 * * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm scan-import`.
 - app.client Parcels.tracker is not a server: Compose does not run it.
 
 ## deploy/docker/production/parcels/dc-rotterdam
@@ -117,7 +110,6 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - Target dc-rotterdam has zones (a, b, c): Compose runs one copy of each service on one Docker host, so which zone runs it is not written.
 - Parcels.db is kept on dc-frankfurt, dc-rotterdam (provision parcels-db-eu): each project runs its own copy, and nothing copies data between them.
 - resource.objectStore Parcels.documents is not started: this pack starts no resource.objectStore on seaweedfs yet. Its apps read its outputs from variables README.md lists.
-- Parcels.drops is kept on dc-reno, dc-rotterdam (no provision): each project runs its own copy, and nothing copies data between them.
 - resource.objectStore Parcels.drops is not started: this pack starts no resource.objectStore on seaweedfs yet. Its apps read its outputs from variables README.md lists.
 - resource.stream Parcels.events is not started: this pack starts no resource.stream on kafka yet. Its apps read its outputs from variables README.md lists.
 - resource.queue Parcels.labelJobs is not started: this pack starts no resource.queue on rabbitmq yet. Its apps read its outputs from variables README.md lists.
