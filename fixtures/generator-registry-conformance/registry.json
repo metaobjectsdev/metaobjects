@@ -672,6 +672,7 @@
         "codegenPackages": ["metaobjects.codegen", "metaobjects.codegen.**", "metaobjects.apidocs", "metaobjects.apidocs.**"],
         "engine": [
           "metaobjects.apidocs.naming",
+          "metaobjects.codegen.collision_names",
           "metaobjects.codegen.config",
           "metaobjects.codegen.constants",
           "metaobjects.codegen.format",

@@ -4,8 +4,15 @@
 
 from __future__ import annotations
 
+from enum import Enum
 from pydantic import BaseModel
 from typing import Literal
+
+
+class StatusEnum(str, Enum):
+    ACTIVE = "active"
+    PAUSED = "paused"
+    CANCELLED = "cancelled"
 
 
 class SubscriberBlurbPayload(BaseModel):

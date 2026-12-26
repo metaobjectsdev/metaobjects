@@ -5,8 +5,15 @@
 from __future__ import annotations
 
 import datetime
+from enum import Enum
 from pydantic import BaseModel, Field
 from typing import Literal
+
+
+class SubscriberStatusEnum(str, Enum):
+    ACTIVE = "active"
+    PAUSED = "paused"
+    CANCELLED = "cancelled"
 
 
 class Subscriber(BaseModel):
