@@ -14,9 +14,11 @@
 //                `renderScreensRoutesFile` (copied beside this file under `templates/`)
 //                produce the file contents — wrap or edit them directly.
 // composes-with: entity.ts, form.ts, grid.ts, grid-hook.ts and hooks.ts into the SAME target
+//                (record.ts too: in a model with `group.views` the record screen shows its part)
 //                (or pass `{ derivedScreens: "custom" }` when rendering derived screens dynamically).
 
 import {
+  effectivePackage,
   hasScreensPlaces,
   screensPlacesModelOf,
   withClientDirective,
@@ -26,7 +28,7 @@ import {
 import { renderScreensPlacesFile } from "../templates/screens-places-file.js";
 import { renderScreensRoutesFile, type ScreensRoutesRenderOpts } from "../templates/screens-routes-file.js";
 
-export interface ScreensRoutesOpts extends ScreensRoutesRenderOpts {
+export interface ScreensRoutesOpts extends Omit<ScreensRoutesRenderOpts, "hasRecordPart"> {
   target?: string;
 }
 
@@ -44,6 +46,15 @@ export const screensRoutes = function screensRoutes(opts?: ScreensRoutesOpts): G
       }
       if (!hasScreensPlaces(ctx.loadedRoot)) return [];
       const model = screensPlacesModelOf(ctx.loadedRoot);
+      // The record screen shows the generated `<Entity>Record` where `recordFile()` writes one.
+      const records = ctx.generators?.find((g) => g.name === "record-file" && g.target === opts?.target);
+      const recordParts = new Set(
+        records === undefined
+          ? []
+          : ctx.loadedRoot.objects()
+            .filter((o) => records.filter?.(o) ?? true)
+            .map((o) => `${effectivePackage(o) ?? ""}::${o.name}`),
+      );
       return [
         {
           path: "screens.places.ts",
@@ -55,6 +66,7 @@ export const screensRoutes = function screensRoutes(opts?: ScreensRoutesOpts): G
             renderScreensRoutesFile(model, ctx.renderContext, {
               componentMap: opts?.componentMap,
               derivedScreens: opts?.derivedScreens,
+              hasRecordPart: (o) => recordParts.has(`${o.pkg ?? ""}::${o.name}`),
             }),
             ctx.renderContext.clientDirective,
           ),

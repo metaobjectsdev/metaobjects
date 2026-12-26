@@ -35,6 +35,12 @@ export interface ScreensRoutesRenderOpts {
    *     no per-entity UI files (for runtime-driven apps like `examples/dynamic-grid`).
    */
   derivedScreens?: "generated" | "custom" | undefined;
+  /**
+   * Whether the run writes a generated `<Entity>Record` for an object (its `recordFile()` is
+   * wired to the same target). In a model with groups the record screen then shows that part,
+   * with its sections and related lists. Absent: no object has one.
+   */
+  hasRecordPart?: ((object: ScreensObjectInfo) => boolean) | undefined;
 }
 
 function capitalize(s: string): string {
@@ -77,8 +83,15 @@ export function writeScreensRoutesFile(
   const reactElement = w.useType("ReactElement", "react");
   const reactNode = w.useType("ReactNode", "react");
 
-  const partStateFromResult =
-    mode === "generated" ? w.use("partStateFromResult", "@metaobjectsdev/runtime-web") : undefined;
+  const parts = (obj: ScreensObjectInfo): GeneratedParts => ({
+    list: obj.hasListPart,
+    record: model.hasGroups && obj.hasItemRoute && opts.hasRecordPart?.(obj) === true,
+    form: model.hasWholeForms,
+  });
+  const drawsRowsHere = mode === "generated" && model.objects.some((obj) => {
+    const { list, record } = parts(obj);
+    return (!list && (!obj.hasDataGrid || obj.isTphSubtype)) || (!record && obj.hasItemRoute);
+  });
   const recordKeyType = w.useType("RecordKey", "@metaobjectsdev/runtime-web");
   const resolvedPlaceType = w.useType("ResolvedPlace", "@metaobjectsdev/runtime-web");
   const screensConfigType = w.useType("ScreensConfig", "@metaobjectsdev/runtime-web");
@@ -157,13 +170,15 @@ export function writeScreensRoutesFile(
   });
 
   // Value formatter + helper functions
-  w.blank();
-  w.block("function formatFieldValue(value: unknown): string {", () => {
-    w.line('if (value === null || value === undefined || value === "") return "—";');
-    w.line('if (typeof value === "boolean") return value ? "Yes" : "No";');
-    w.line('if (typeof value === "object") return JSON.stringify(value);');
-    w.line("return String(value);");
-  });
+  if (drawsRowsHere) {
+    w.blank();
+    w.block("function formatFieldValue(value: unknown): string {", () => {
+      w.line('if (value === null || value === undefined || value === "") return "—";');
+      w.line('if (typeof value === "boolean") return value ? "Yes" : "No";');
+      w.line('if (typeof value === "object") return JSON.stringify(value);');
+      w.line("return String(value);");
+    });
+  }
 
   w.blank();
   w.block(`function resolveAppOpen(screens: ${screensConfigType}<${screensModelType}>): ${webOpenType}<${routePlaceType}> {`, () => {
@@ -216,7 +231,8 @@ export function writeScreensRoutesFile(
   if (mode === "generated") {
     for (const obj of model.objects) {
       generatedDispatchers.push(writeObjectDerivedScreens(w, obj, ctx, {
-        partStateFromResult: partStateFromResult!,
+        partStateFromResult: () => w.use("partStateFromResult", "@metaobjectsdev/runtime-web"),
+        parts: parts(obj),
         reactElement,
         reactNode,
         recordKeyType,
@@ -390,12 +406,23 @@ export function writeScreensRoutesFile(
   });
 }
 
+/** The parts the other generators already write whole for one object, which its screens show. */
+interface GeneratedParts {
+  /** `<Entity>List` of the grid generator: reads its rows, and offers New and the row click. */
+  readonly list: boolean;
+  /** `<Entity>Record` of the record generator: reads its record, sections and related lists. */
+  readonly record: boolean;
+  /** `<Entity>Form` loads, validates and saves by itself, and shows its own refusals. */
+  readonly form: boolean;
+}
+
 function writeObjectDerivedScreens(
   w: TsWriter,
   obj: ScreensObjectInfo,
   ctx: RenderContext,
   refs: {
-    partStateFromResult: string;
+    partStateFromResult: () => string;
+    parts: GeneratedParts;
     reactElement: string;
     reactNode: string;
     recordKeyType: string;
@@ -407,10 +434,21 @@ function writeObjectDerivedScreens(
   const entitySpec = barrelModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, obj.pkg, obj.name, ctx.extStyle);
   const hooksOwner = obj.isTphSubtype && obj.tphBaseName !== undefined ? obj.tphBaseName : obj.name;
   const hooksSpec = barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${hooksOwner}.hooks`, ctx.extStyle);
-  const rowType = w.useType(obj.name, entitySpec, `${id}Row`);
-  const useDetail = obj.hasItemRoute ? w.use(obj.detailHookName, hooksSpec, `use${id}Detail`) : undefined;
+  const { parts } = refs;
+  // The detail hook feeds the record drawn here and the values of a form that does not load itself.
+  const readsDetail = !parts.record || (!parts.form && obj.hasForm && !obj.isProjection && !obj.isAppendOnly);
+  const useDetail = obj.hasItemRoute && readsDetail ? w.use(obj.detailHookName, hooksSpec, `use${id}Detail`) : undefined;
 
-  const useGridDataGrid = obj.hasDataGrid && !obj.isTphSubtype;
+  const listComp = parts.list
+    ? w.use(`${obj.name}List`, barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.columns`, ctx.extStyle), `${id}List`)
+    : undefined;
+  const recordComp = parts.record
+    ? w.use(`${obj.name}Record`, barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.record`, ctx.extStyle), `${id}Record`)
+    : undefined;
+  const useRecord = parts.record
+    ? w.use(`use${obj.name}Record`, barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.record`, ctx.extStyle), `use${id}Record`)
+    : undefined;
+  const useGridDataGrid = !parts.list && obj.hasDataGrid && !obj.isTphSubtype;
   const gridCap = useGridDataGrid ? capitalize(obj.defaultGridName!) : "";
   const lcName = obj.name.charAt(0).toLowerCase() + obj.name.slice(1);
   const useGridHook = useGridDataGrid
@@ -422,7 +460,7 @@ function writeObjectDerivedScreens(
   const gridConfig = useGridDataGrid
     ? w.use(`${lcName}${gridCap}Grid`, barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.columns`, ctx.extStyle), `${id}GridConfig`)
     : undefined;
-  const useListHook = !useGridDataGrid ? w.use(obj.listHookName, hooksSpec, `use${id}List`) : undefined;
+  const useListHook = !parts.list && !useGridDataGrid ? w.use(obj.listHookName, hooksSpec, `use${id}List`) : undefined;
 
   const canCreate = !obj.isProjection && obj.hasForm;
   const canUpdate = !obj.isProjection && !obj.isAppendOnly && obj.hasForm;
@@ -430,10 +468,13 @@ function writeObjectDerivedScreens(
 
   const formSpec = canCreate ? barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${obj.name}.form`, ctx.extStyle) : undefined;
   const formComp = canCreate ? w.use(`${obj.name}Form`, formSpec!, `${id}Form`) : undefined;
-  const insertType = canCreate ? w.useType(`${obj.name}Insert`, entitySpec, `${id}Insert`) : undefined;
-  const updateType = canUpdate ? w.useType(`${obj.name}Update`, entitySpec, `${id}Update`) : undefined;
-  const useCreate = canCreate ? w.use(`useCreate${obj.name}`, hooksSpec, `useCreate${id}`) : undefined;
-  const useUpdate = canUpdate ? w.use(`useUpdate${obj.name}`, hooksSpec, `useUpdate${id}`) : undefined;
+  const drawsRow = !parts.list || (!parts.record && obj.hasItemRoute) || (!parts.form && canCreate);
+  const rowType = drawsRow ? w.useType(obj.name, entitySpec, `${id}Row`) : "never";
+  const useQueryClient = parts.form && canCreate ? w.use("useQueryClient", "@tanstack/react-query") : undefined;
+  const insertType = !parts.form && canCreate ? w.useType(`${obj.name}Insert`, entitySpec, `${id}Insert`) : undefined;
+  const updateType = !parts.form && canUpdate ? w.useType(`${obj.name}Update`, entitySpec, `${id}Update`) : undefined;
+  const useCreate = !parts.form && canCreate ? w.use(`useCreate${obj.name}`, hooksSpec, `useCreate${id}`) : undefined;
+  const useUpdate = !parts.form && canUpdate ? w.use(`useUpdate${obj.name}`, hooksSpec, `useUpdate${id}`) : undefined;
   const useDelete = canDelete ? w.use(`useDelete${obj.name}`, hooksSpec, `useDelete${id}`) : undefined;
 
   const listFn = `${id}GeneratedList`;
@@ -455,6 +496,10 @@ function writeObjectDerivedScreens(
     `function ${listFn}({ place, ctx }: { readonly place: ${refs.routePlaceType}; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
     () => {
       w.line(`const title = ctx.words(\`\${place}.title\` as ${refs.screenWordKeyType});`);
+      if (listComp !== undefined) {
+        w.line(`return <ctx.ui.Page title={title}><${listComp} /></ctx.ui.Page>;`);
+        return;
+      }
       if (canCreate) {
         w.line(`const allowCreate = ctx.canOpen(${createPlaceStr});`);
         w.line(
@@ -472,7 +517,7 @@ function writeObjectDerivedScreens(
         }, ");");
       } else {
         w.line(`const query = ${useListHook!}();`);
-        w.line(`const state = ${refs.partStateFromResult}(query);`);
+        w.line(`const state = ${refs.partStateFromResult()}(query);`);
         w.block("return (", () => {
           w.block(`<ctx.ui.Page title={title}${canCreate ? " actions={createAction}" : ""}>`, () => {
             w.line('{state.status === "reading" && <ctx.ui.Notice tone="info" message="Loading…" />}');
@@ -511,7 +556,7 @@ function writeObjectDerivedScreens(
   w.block(
     `function ${viewFn}({ place, recordKey, ctx }: { readonly place: ${refs.routePlaceType}; readonly recordKey?: ${refs.recordKeyType} | undefined; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
     () => {
-      if (!obj.hasItemRoute || useDetail === undefined) {
+      if (!obj.hasItemRoute) {
         w.line(`return <ctx.ui.Notice tone="warning" title="Not found" message="This view has no single-record route." />;`);
         return;
       }
@@ -523,24 +568,26 @@ function writeObjectDerivedScreens(
       } else {
         w.line("const validKey = hasKey && id.length > 0;");
       }
-      w.line(`const query = ${useDetail}(id, { enabled: validKey });`);
+      w.line(`const query = ${useRecord ?? useDetail!}(id, { enabled: validKey });`);
       if (canDelete) {
         w.line(`const del = ${useDelete!}();`);
       }
       w.line('if (!validKey) return <ctx.ui.Notice tone="warning" title="Not found" message="Missing record key." />;');
-      w.line(`const state = ${refs.partStateFromResult}(query);`);
+      w.line(useRecord !== undefined ? "const state = query.state;" : `const state = ${refs.partStateFromResult()}(query);`);
       w.line('if (state.status === "reading") return <ctx.ui.Notice tone="info" message="Loading…" />;');
       w.line('if (state.status === "gone") return <ctx.ui.Notice tone="warning" title="Not found" message="Record not found." />;');
       w.line('if (state.status === "refused") return <ctx.ui.Notice tone="error" title="Not allowed" message={state.reason} />;');
       w.line('if (state.status === "failed") return <ctx.ui.Notice tone="error" title="Error" message={state.message} />;');
-      w.line(`const record = state.data as ${rowType};`);
-      w.block("const fields = [", () => {
-        for (const f of obj.viewFields) {
-          w.line(
-            `{ key: ${str(f.name)}, label: ${str(f.label)}, value: formatFieldValue(record.${f.name}) },`,
-          );
-        }
-      }, "];");
+      w.line(useRecord !== undefined ? "const record = state.data;" : `const record = state.data as ${rowType};`);
+      if (recordComp === undefined) {
+        w.block("const fields = [", () => {
+          for (const f of obj.viewFields) {
+            w.line(
+              `{ key: ${str(f.name)}, label: ${str(f.label)}, value: formatFieldValue(record.${f.name}) },`,
+            );
+          }
+        }, "];");
+      }
       if (canUpdate || canDelete) {
         w.line(`const allowUpdate = ${canUpdate ? `ctx.canOpen(${updatePlaceStr})` : "false"};`);
         w.line(`const allowDelete = ${canDelete ? `ctx.canDelete(${str(obj.qualifier)})` : "false"};`);
@@ -567,6 +614,10 @@ function writeObjectDerivedScreens(
           }, "</>");
         }, ") : undefined;");
       }
+      if (recordComp !== undefined) {
+        w.line(`return <${recordComp} id={id} record={record} title={title}${canUpdate || canDelete ? " actions={actions}" : ""} />;`);
+        return;
+      }
       w.line(
         `return <ctx.ui.Record entity=${str(obj.name)} title={title} fields={fields}${canUpdate || canDelete ? " actions={actions}" : ""} />;`,
       );
@@ -580,12 +631,13 @@ function writeObjectDerivedScreens(
       `function ${createFn}({ place, presentation, ctx }: { readonly place: ${refs.routePlaceType}; readonly presentation: "page" | "panel"; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
       () => {
         w.line(`const title = ctx.words(\`\${place}.title\` as ${refs.screenWordKeyType});`);
-        w.line(`const create = ${useCreate!}();`);
+        w.line(parts.form ? `const queryClient = ${useQueryClient!}();` : `const create = ${useCreate!}();`);
         w.block(`const form = (`, () => {
           w.open(`<${formComp!}`);
           w.line('submitLabel="Create"');
-          w.line(
-            `onSubmit={(values) => create.mutateAsync(values as ${insertType!}).then((created) => { const nextKey = (created as ${rowType}).${obj.pkField} as ${refs.recordKeyType}; if (presentation === "panel") { ctx.open(${listPlaceStr}, undefined, undefined, { replace: true }); } else { ctx.open(${viewPlaceStr}, nextKey, undefined, { replace: true }); } }, () => undefined)}`,
+          w.line(parts.form
+            ? `onDone={(saved) => { void queryClient.invalidateQueries(); if (presentation === "panel") { ctx.open(${listPlaceStr}, undefined, undefined, { replace: true }); } else { ctx.open(${viewPlaceStr}, saved.${obj.pkField} as ${refs.recordKeyType}, undefined, { replace: true }); } }}`
+            : `onSubmit={(values) => create.mutateAsync(values as ${insertType!}).then((created) => { const nextKey = (created as ${rowType}).${obj.pkField} as ${refs.recordKeyType}; if (presentation === "panel") { ctx.open(${listPlaceStr}, undefined, undefined, { replace: true }); } else { ctx.open(${viewPlaceStr}, nextKey, undefined, { replace: true }); } }, () => undefined)}`,
           );
           w.close("/>");
         }, ");");
@@ -593,7 +645,7 @@ function writeObjectDerivedScreens(
           w.block("return (", () => {
             w.block("<>", () => {
               w.line(`<${listFn} place={${listPlaceStr}} ctx={ctx} />`);
-              w.block(`<ctx.ui.Panel title={title} onClose={() => ctx.open(${listPlaceStr})} error={create.error?.message}>`, () => {
+              w.block(`<ctx.ui.Panel title={title} onClose={() => ctx.open(${listPlaceStr})}${parts.form ? "" : " error={create.error?.message}"}>`, () => {
                 w.line("{form}");
               }, "</ctx.ui.Panel>");
             }, "</>");
@@ -601,7 +653,7 @@ function writeObjectDerivedScreens(
         });
         w.block("return (", () => {
           w.block("<ctx.ui.Page title={title}>", () => {
-            w.line('{create.error !== null && <ctx.ui.Notice tone="error" message={create.error.message} />}');
+            if (!parts.form) w.line('{create.error !== null && <ctx.ui.Notice tone="error" message={create.error.message} />}');
             w.line("{form}");
           }, "</ctx.ui.Page>");
         }, ");");
@@ -610,7 +662,7 @@ function writeObjectDerivedScreens(
   }
 
   // 4. Update screen (saved -> record)
-  if (canUpdate && updateFn !== undefined && useDetail !== undefined) {
+  if (canUpdate && updateFn !== undefined && obj.hasItemRoute) {
     w.blank();
     w.block(
       `function ${updateFn}({ place, recordKey, presentation, ctx }: { readonly place: ${refs.routePlaceType}; readonly recordKey?: ${refs.recordKeyType} | undefined; readonly presentation: "page" | "panel"; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
@@ -623,33 +675,41 @@ function writeObjectDerivedScreens(
         } else {
           w.line("const validKey = hasKey && id.length > 0;");
         }
-        w.line(`const query = ${useDetail}(id, { enabled: validKey });`);
-        w.line(`const update = ${useUpdate!}();`);
+        if (!parts.form) w.line(`const query = ${useDetail!}(id, { enabled: validKey });`);
+        w.line(parts.form ? `const queryClient = ${useQueryClient!}();` : `const update = ${useUpdate!}();`);
         w.line('if (!validKey) return <ctx.ui.Notice tone="warning" title="Not found" message="Missing record key." />;');
-        w.line(`const state = ${refs.partStateFromResult}(query);`);
-        w.line('if (state.status === "reading") return <ctx.ui.Notice tone="info" message="Loading…" />;');
-        w.line('if (state.status === "gone") return <ctx.ui.Notice tone="warning" title="Not found" message="Record not found." />;');
-        w.line('if (state.status === "refused") return <ctx.ui.Notice tone="error" title="Not allowed" message={state.reason} />;');
-        w.line('if (state.status === "failed") return <ctx.ui.Notice tone="error" title="Error" message={state.message} />;');
+        if (!parts.form) {
+          w.line(`const state = ${refs.partStateFromResult()}(query);`);
+          w.line('if (state.status === "reading") return <ctx.ui.Notice tone="info" message="Loading…" />;');
+          w.line('if (state.status === "gone") return <ctx.ui.Notice tone="warning" title="Not found" message="Record not found." />;');
+          w.line('if (state.status === "refused") return <ctx.ui.Notice tone="error" title="Not allowed" message={state.reason} />;');
+          w.line('if (state.status === "failed") return <ctx.ui.Notice tone="error" title="Error" message={state.message} />;');
+        }
         w.block("const form = (", () => {
           w.open(`<${formComp!}`);
-          w.line(`defaultValues={state.data as ${rowType}}`);
+          if (parts.form) {
+            w.line('mode="update"');
+            w.line("id={id}");
+          } else {
+            w.line(`defaultValues={state.data as ${rowType}}`);
+          }
           w.line('submitLabel="Save"');
-          w.line(
-            `onSubmit={(values) => update.mutateAsync({ id, input: values as ${updateType!} }).then(() => { ctx.open(${viewPlaceStr}, recordKey, undefined, { replace: true }); }, () => undefined)}`,
+          w.line(parts.form
+            ? `onDone={() => { void queryClient.invalidateQueries(); ctx.open(${viewPlaceStr}, recordKey, undefined, { replace: true }); }}`
+            : `onSubmit={(values) => update.mutateAsync({ id, input: values as ${updateType!} }).then(() => { ctx.open(${viewPlaceStr}, recordKey, undefined, { replace: true }); }, () => undefined)}`,
           );
           w.close("/>");
         }, ");");
         w.block('if (presentation === "panel") {', () => {
           w.block("return (", () => {
-            w.block(`<ctx.ui.Panel title={title} onClose={() => ctx.open(${viewPlaceStr}, recordKey)} error={update.error?.message}>`, () => {
+            w.block(`<ctx.ui.Panel title={title} onClose={() => ctx.open(${viewPlaceStr}, recordKey)}${parts.form ? "" : " error={update.error?.message}"}>`, () => {
               w.line("{form}");
             }, "</ctx.ui.Panel>");
           }, ");");
         });
         w.block("return (", () => {
           w.block("<ctx.ui.Page title={title}>", () => {
-            w.line('{update.error !== null && <ctx.ui.Notice tone="error" message={update.error.message} />}');
+            if (!parts.form) w.line('{update.error !== null && <ctx.ui.Notice tone="error" message={update.error.message} />}');
             w.line("{form}");
           }, "</ctx.ui.Page>");
         }, ");");

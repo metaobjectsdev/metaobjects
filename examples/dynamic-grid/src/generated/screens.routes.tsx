@@ -64,13 +64,6 @@ export interface ScreensAppProps {
   readonly extraMenuItems?: readonly UiMenuItem<string>[] | undefined;
 }
 
-function formatFieldValue(value: unknown): string {
-  if (value === null || value === undefined || value === "") return "—";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
-}
-
 function resolveAppOpen(screens: ScreensConfig<ScreensModel>): WebOpen<RoutePlace> {
   const raw = screens.open as WebOpen<RoutePlace> | undefined;
   const isWeb = raw !== undefined && typeof raw.parse === "function" && typeof raw.presentation === "function" && "address" in raw;

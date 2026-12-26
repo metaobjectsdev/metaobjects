@@ -13,6 +13,7 @@ import {
   APP_SUBTYPE_CLIENT,
   DOC_ATTR_TITLE,
   FIELD_SUBTYPE_ENUM,
+  GROUP_NAME_LIST,
   LAYOUT_SUBTYPE_DATA_GRID,
   OPERATION_ATTR_ERRORS,
   OPERATION_SUBTYPE_COMMAND,
@@ -54,6 +55,7 @@ import { DEFAULT_ID_FIELD, pkInfoOf, subTypeToTsType } from "./pk-resolver.js";
 import { isProjection } from "./projection/projection-detector.js";
 import { rulesNamesOf } from "./rules-walk.js";
 import { restPath } from "./templates/entity-ui-descriptor.js";
+import { drawsWholeForms, modelHasAnyGroup } from "./templates/record-groups.js";
 import { isTphSubtype, tphDiscriminatorBase } from "./tph.js";
 
 /** One field shown on a generated default list or record screen. */
@@ -76,6 +78,8 @@ export interface ScreensObjectInfo {
   readonly hasForm: boolean;
   readonly hasDataGrid: boolean;
   readonly defaultGridName: string | undefined;
+  /** True when the grid generator writes a whole `<Entity>List` for this object. */
+  readonly hasListPart: boolean;
   readonly hasItemRoute: boolean;
   readonly pkField: string;
   readonly pkType: "number" | "string" | "boolean";
@@ -155,6 +159,10 @@ export interface ScreensPlacesModel {
   readonly guarded: boolean;
   readonly permissions: readonly string[];
   readonly wordKeys: readonly string[];
+  /** True when the model has a `group.views`: the generated list and record read their own rows. */
+  readonly hasGroups: boolean;
+  /** True when the generated forms load and save by themselves. */
+  readonly hasWholeForms: boolean;
 }
 
 const ALREADY_PLURAL_EXCLUDED = new Set(["s", "u", "i", "a"]);
@@ -335,6 +343,8 @@ function buildObjectInfo(qualifier: string, obj: MetaObject, root: MetaRoot): Sc
     hasForm: hasGeneratedForm(obj),
     hasDataGrid: gridName !== undefined,
     defaultGridName: gridName,
+    hasListPart: !isTphSubtype(obj) && modelHasAnyGroup(root)
+      && (gridName !== undefined || obj.group(GROUP_NAME_LIST) !== undefined),
     hasItemRoute: hasItemRoute(obj),
     pkField,
     pkType,
@@ -638,6 +648,8 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
   }
 
   return {
+    hasGroups: modelHasAnyGroup(root),
+    hasWholeForms: drawsWholeForms(root.objects()),
     places,
     arrows: map.arrows,
     objects,

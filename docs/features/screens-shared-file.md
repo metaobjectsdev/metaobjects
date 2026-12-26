@@ -195,6 +195,11 @@ Wire `screensRoutes()` from `@metaobjectsdev/codegen-ts-tanstack` in `metaobject
   `screensRoutes({ derivedScreens: "custom" })` when an app draws derived screens through a
   runtime `renderDerived` callback instead of per-entity generated UI files (as
   `examples/dynamic-grid` does).
+- **What the generated screens show.** In a model with `group.views` the list screen shows the
+  generated `<Entity>List` (its toolbar offers New) and, with `recordFile()` wired to the same
+  target, the record screen shows `<Entity>Record` with its sections and related lists. Where the
+  forms are whole (`formFile` above), they load and save by themselves, so a refused save stays on
+  the form with the reason beside it. Other models get a plain table and field list.
 
 ## See also
 

@@ -47,8 +47,9 @@ afterEach(() => {
   cleanup();
 });
 
-const { formFile } = (await dynamicImport(join(PACKAGES, "codegen-ts-react", "src", "index.ts"))) as {
+const { formFile, recordFile } = (await dynamicImport(join(PACKAGES, "codegen-ts-react", "src", "index.ts"))) as {
   formFile: (opts?: { componentMap?: string }) => Generator;
+  recordFile: () => Generator;
 };
 
 const COMPILER_OPTIONS: ts.CompilerOptions = {
@@ -211,6 +212,9 @@ const SHOP_WITH_PLACES_YAML = `metadata:
           - place: { name: importDone, title: Done, opens: [Order.list] }
 `;
 
+/** The same shop with no `group.views`: the screens draw the list and the record themselves. */
+const SHOP_WITHOUT_GROUPS_YAML = SHOP_WITH_PLACES_YAML.replace(/^ *- group: .*\n/gm, "");
+
 const ENTITIES_ONLY_YAML = `metadata:
   package: acme::plain
   children:
@@ -236,7 +240,7 @@ async function loadYaml(yaml: string, opts: { guarded?: boolean; appendOnly?: st
 async function generateStack(
   dir: string,
   root: MetaRoot,
-  opts: { derivedScreens?: "generated" | "custom"; outputLayout?: "flat" | "package" } = {},
+  opts: { derivedScreens?: "generated" | "custom"; outputLayout?: "flat" | "package"; record?: boolean } = {},
 ): Promise<string[]> {
   writeFileSync(join(dir, "db.ts"), "export const db: unknown = undefined;\n");
   await runGen({
@@ -249,6 +253,7 @@ async function generateStack(
       generators: [
         entityFile({ allowlists: false }),
         formFile(),
+        ...(opts.record ? [recordFile()] : []),
         tanstackQuery(),
         tanstackGrid(),
         tanstackGridHook(),
@@ -517,11 +522,18 @@ export const s = defineScreens<ScreensModel>({
 });
 
 describe("screens-routes — live generated <ScreensApp> routes & free arrows (reqs 2, 3, 4, 7)", () => {
-  test("drives landing page, menu navigation, deep link, all 5 free arrows, projection read-only, and canOpen denial", async () => {
+  const VARIANTS = [
+    { model: "without groups", yaml: SHOP_WITHOUT_GROUPS_YAML, record: false, newLabel: "New Order", customerLabel: "Customer Id" },
+    { model: "with groups", yaml: SHOP_WITH_PLACES_YAML, record: false, newLabel: "New", customerLabel: "Customer" },
+    { model: "with groups and recordFile()", yaml: SHOP_WITH_PLACES_YAML, record: true, newLabel: "New", customerLabel: "Customer" },
+  ];
+  test.each(VARIANTS)("drives landing page, menu navigation, deep link, all 5 free arrows, projection read-only, and canOpen denial ($model)", async ({ yaml, record, newLabel, customerLabel }) => {
     const dir = makeScratchDir("mo-live-");
     try {
-      const root = await loadYaml(SHOP_WITH_PLACES_YAML, { guarded: true });
-      await generateStack(dir, root);
+      const root = await loadYaml(yaml, { guarded: true });
+      await generateStack(dir, root, { record });
+      const generated = walkFiles(dir).filter((f) => /\.tsx?$/.test(f) && f !== "db.ts");
+      expect(compileDir(dir, generated)).toEqual([]);
       // Emit a tiny ESM harness beside `screens.routes.tsx` so `QueryClientProvider` and
       // `EntityFetcherProvider` share the exact same ESM module instances as the generated hooks.
       writeFileSync(
@@ -583,6 +595,7 @@ export function createTestApp(fetcher: EntityFetcher, initialUrl: string, can: (
         { id: 2, orderNumber: "ORD-200", status: "paid", customerId: 10 },
       ];
       let nextOrderId = 3;
+      let posts = 0;
       const customers = [{ id: 10, name: "Acme Corp", email: "ops@acme.test" }];
 
       const fetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
@@ -595,6 +608,10 @@ export function createTestApp(fetcher: EntityFetcher, initialUrl: string, can: (
           return (withCount ? { rows: [...orders], total: orders.length } : [...orders]) as T;
         }
         if (pathname === "/api/orders" && method === "POST") {
+          posts += 1;
+          if (body.orderNumber === "TAKEN") {
+            throw Object.assign(new Error("Order number is taken"), { status: 409 });
+          }
           const created: OrderRow = {
             id: nextOrderId++,
             orderNumber: String(body.orderNumber),
@@ -676,12 +693,21 @@ export function createTestApp(fetcher: EntityFetcher, initialUrl: string, can: (
       expect(view.getByText("ORD-200")).toBeDefined();
 
       // Free arrow 2 + 4 (create): list -> create (`/orders/new`) -> save -> record (`/orders/3`).
-      fireEvent.click(view.getByText("New Order"));
+      fireEvent.click(view.getByText(newLabel));
       await waitFor(() => expect(addr.current()).toBe("/orders/new"));
+      // A refused save says so, stays on the form and keeps what was typed.
+      fireEvent.change(view.getByLabelText("Order Number"), { target: { value: "TAKEN" } });
+      fireEvent.change(view.getByLabelText(customerLabel), { target: { value: "10" } });
+      fireEvent.click(view.getByText("Create"));
+      await waitFor(() => expect(view.getByText(/Order number is taken/)).toBeDefined());
+      expect(addr.current()).toBe("/orders/new");
+      expect((view.getByLabelText("Order Number") as { value: string }).value).toBe("TAKEN");
+      expect(posts).toBe(1);
       fireEvent.change(view.getByLabelText("Order Number"), { target: { value: "ORD-300" } });
-      fireEvent.change(view.getByLabelText("Customer Id"), { target: { value: "10" } });
+      fireEvent.change(view.getByLabelText(customerLabel), { target: { value: "10" } });
       fireEvent.click(view.getByText("Create"));
       await waitFor(() => expect(addr.current()).toBe("/orders/3"));
+      expect(posts).toBe(2);
       await waitFor(() => expect(view.getByText("ORD-300")).toBeDefined());
 
       // Projection: list + view render with NO New, Edit, or Delete buttons.

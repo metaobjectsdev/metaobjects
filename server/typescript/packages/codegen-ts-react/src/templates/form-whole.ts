@@ -85,6 +85,7 @@ import {
   viewForContext,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { humanize, labelForEntry, viewKindForEntry } from "@metaobjectsdev/codegen-ts/templates/field-meta";
+import { drawsWholeForms } from "@metaobjectsdev/codegen-ts/templates/record-groups";
 import {
   NUMERIC_FIELD_SUBTYPES,
   crossFieldLiteral,
@@ -188,16 +189,7 @@ export function hasGeneratedFormTarget(entity: MetaObject, root?: MetaRoot): boo
  */
 export function modelUsesWholeForms(entity: MetaObject, root?: MetaRoot): boolean {
   if (isOperationInputObject(entity, root)) return true;
-  const objects = root !== undefined ? root.objects() : [entity];
-  for (const obj of objects) {
-    if (obj.groups().length > 0) return true;
-    for (const field of obj.fields()) {
-      for (const view of field.views()) {
-        if (view.validators().length > 0) return true;
-      }
-    }
-  }
-  return false;
+  return drawsWholeForms(root !== undefined ? root.objects() : [entity]);
 }
 
 function isAutoManagedField(field: MetaField): boolean {
