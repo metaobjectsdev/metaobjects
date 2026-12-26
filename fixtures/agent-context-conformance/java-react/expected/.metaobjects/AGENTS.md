@@ -51,8 +51,8 @@ database by hand.
   `npx meta migrate --dialect <dialect> --slug <name>` (offline, from the committed snapshot).
   Both rename flags take database names, not metadata field or object names: a renamed column
   needs `--rename-column <db_table>.<old_column>=<new_column>` and a renamed table needs
-  `--rename-table <old_table>=<new_table>` (use the new database table name in
-  `--rename-column` when both change in one run) to keep data. A destructive change is refused until you
+  `--rename-table <old_table>=<new_table>` (pass `--rename-table` before `--rename-column` and use
+  the new database table name in `--rename-column` when both change in one run) to keep data. A destructive change is refused until you
   allow its kind by name: `--allow drop-check` for a changed enum, `--allow drop-column` only
   when the data should go.
 

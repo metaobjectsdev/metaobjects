@@ -13,6 +13,7 @@ import {
   suggestColumnRenames, suggestTableRenames, tableRenameChoices,
 } from "./rename-suggestions.js";
 import {
+  columnShapeRefusal,
   diagnoseColumnRenameFailure,
   diagnoseTableRenameFailure,
   type RenameDiagnosticsContext,
@@ -76,8 +77,6 @@ export async function detectTableRenames(
     if (drop === undefined || create === undefined) {
       throw diagnoseTableRenameFailure(
         d,
-        drop !== undefined,
-        create !== undefined,
         drops.filter((x) => !indicesToRemove.has(x.idx)),
         creates.filter((x) => !indicesToRemove.has(x.idx)),
         consumedFromIds,
@@ -271,12 +270,9 @@ export async function detectColumnRenames(
     const k = keyOf(d.table, d.schema);
     const drop = dropsByTable.get(k)?.find((x) => x.column === d.from);
     const add = addsByTable.get(k)?.find((x) => x.column.name === d.to);
-    const label = `declared column rename ${d.table}.${d.from} → ${d.to}`;
     if (drop === undefined || add === undefined) {
       throw diagnoseColumnRenameFailure(
         d,
-        drop !== undefined,
-        add !== undefined,
         dropsByTable,
         addsByTable,
         consumedDrops,
@@ -287,11 +283,7 @@ export async function detectColumnRenames(
     }
     const shapeChange = shapeDifference(drop.restore, add.column);
     if (shapeChange !== undefined) {
-      throw new DeclaredRenameError(
-        `${label} also changes its ${shapeChange}. One migration cannot rename a column and `
-        + `change its shape: migrate the rename first with the old shape still declared, then `
-        + `change the shape in a second migration`,
-      );
+      throw columnShapeRefusal(d, d.table, d.from, d.to, shapeChange);
     }
     indicesToRemove.add(drop.idx).add(add.idx);
     consumedDrops.add(`${k}.${d.from}`);

@@ -307,17 +307,14 @@ export class PrimaryKeyChangeError extends Error {
 export class DeclaredRenameError extends Error {
   override readonly name = "DeclaredRenameError";
   /**
-   * Working CLI flag text when the refusal can prove the exact command (for example,
-   * when a metadata field or object name was passed instead of the database name).
+   * Working CLI flag text when the refusal can prove the exact replacement flag (for example,
+   * when a new-side metadata field or object name uniquely resolves to one database name).
    */
   readonly suggestedFlag?: string;
-  /** `if <old> became <new>`: set when `suggestedFlag` holds a rename the author did not declare. */
-  readonly suggestedCondition?: string;
 
-  constructor(message: string, suggestedFlag?: string, suggestedCondition?: string) {
+  constructor(message: string, suggestedFlag?: string) {
     super(message);
     if (suggestedFlag !== undefined) this.suggestedFlag = suggestedFlag;
-    if (suggestedCondition !== undefined) this.suggestedCondition = suggestedCondition;
   }
 }
 

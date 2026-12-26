@@ -257,14 +257,13 @@ describe("meta migrate — table+column rename, field/object name refusal, and a
       } as never, root),
     );
     expect(code).toBe(1);
-    expect(err).toContain(`"contactEmail" is not a column`);
-    expect(err).toContain("acme::crm::Customer.contactEmail");
+    expect(err).toContain(`"contactEmail" is the field acme::crm::Customer.contactEmail`);
     expect(err).toContain("column contact_email");
     expect(err).toContain("table public.customers");
     expect(err).toContain("--rename-column customers.email=contact_email");
   });
 
-  test("multiple rename flags refusal tells the caller to keep other flags and drop duplicates", async () => {
+  test("multiple rename flags refusal tells the caller to keep other rename flags", async () => {
     const root = await mkdtemp(join(tmpdir(), "mts-multi-flag-"));
     dirs.push(root);
     await mkdir(join(root, "metaobjects"), { recursive: true });
@@ -283,8 +282,7 @@ describe("meta migrate — table+column rename, field/object name refusal, and a
     );
     expect(code).toBe(1);
     expect(err).toContain("--rename-column clients.email=contact_email");
-    expect(err).toContain("keep your other rename flags");
-    expect(err).toContain("dropping any other flag that the printed command already contains");
+    expect(err).toContain("Replace the failing rename flag with --rename-column clients.email=contact_email and keep your other rename flags");
   });
 });
 

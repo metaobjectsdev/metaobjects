@@ -614,7 +614,7 @@ describe("printed rename commands work verbatim and keep rows (Postgres)", () =>
       initialFlags: ["--rename-table", "customers=clients", "--rename-column", "customers.email=contact_email"],
       extraFlagsOnRetry: ["--rename-table", "customers=clients"],
       assertMessage: (t) => {
-        expect(t).toContain("new database name");
+        expect(t).toContain("takes the table's new name");
         expect(t).toContain("public.clients");
       },
       expectedPrintedArgs: ["--rename-column", "clients.email=contact_email"],

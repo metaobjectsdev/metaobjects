@@ -170,8 +170,9 @@ MIGRATE FLAGS:
                        Declare a column rename using database table and column names
                        (repeatable); keeps the column's data. 'table' is the target
                        database table name (the NEW database table name when the
-                       table is renamed in the same run). The column's type,
-                       nullability and default must not change in the same run.
+                       table is renamed in the same run; pass --rename-table before
+                       --rename-column). The column's type, nullability and default
+                       must not change in the same run.
   --from-db            Introspect live DB instead of using the committed snapshot
   --apply              Run pending migration files against the DB after writing
   --rollback <target>  Roll back applied migrations newer than <target>
@@ -452,14 +453,12 @@ const FK_TARGET_NOT_UNIQUE_HINT =
 const DECLARED_RENAME_HINT =
   "fix or remove the --rename-table / --rename-column flag; both take database table and column names (for --rename-column, use the table's new database name when the table is renamed in the same run)";
 
-type DeclaredRenameRefusal = Error & { suggestedFlag?: string; suggestedCondition?: string };
+type DeclaredRenameRefusal = Error & { suggestedFlag?: string };
 
-function declaredRenameHint({ suggestedFlag, suggestedCondition }: DeclaredRenameRefusal): string {
-  if (suggestedFlag === undefined) return DECLARED_RENAME_HINT;
-  const lead = suggestedCondition === undefined
-    ? "Replace"
-    : `${suggestedCondition.charAt(0).toUpperCase()}${suggestedCondition.slice(1)}, replace`;
-  return `${lead} the failing rename flag with ${suggestedFlag} and keep your other rename flags (dropping any other flag that the printed command already contains)`;
+function declaredRenameHint({ suggestedFlag }: DeclaredRenameRefusal): string {
+  return suggestedFlag !== undefined
+    ? `Replace the failing rename flag with ${suggestedFlag} and keep your other rename flags`
+    : DECLARED_RENAME_HINT;
 }
 
 function refuseDeclaredRenameError(
