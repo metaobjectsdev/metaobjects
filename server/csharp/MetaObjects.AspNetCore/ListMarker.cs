@@ -134,20 +134,25 @@ public static class ListMarker
         }
     }
 
-    /// <summary>Build the additive list envelope: <c>{ rows, total?, more?, next? }</c>.</summary>
-    public static Dictionary<string, object?> PageBody<T>(
+    /// <summary>Build the additive list envelope: <c>{ rows, total?, more?, next? }</c>. Returns an
+    /// anonymous object rather than a dictionary so the host's <c>JsonSerializerOptions.PropertyNamingPolicy</c>
+    /// applies to the envelope's property names.</summary>
+    public static object PageBody<T>(
         IReadOnlyList<T> rows,
         long? total,
         bool? more,
         bool includeNext,
-        string? next)
+        string? next) => (total, more, includeNext) switch
     {
-        var body = new Dictionary<string, object?>(4, StringComparer.Ordinal) { ["rows"] = rows };
-        if (total.HasValue) body["total"] = total.Value;
-        if (more.HasValue) body["more"] = more.Value;
-        if (includeNext) body["next"] = next;
-        return body;
-    }
+        (long t, bool m, true) => new { rows, total = t, more = m, next },
+        (long t, bool m, false) => new { rows, total = t, more = m },
+        (long t, null, true) => new { rows, total = t, next },
+        (long t, null, false) => new { rows, total = t },
+        (null, bool m, true) => new { rows, more = m, next },
+        (null, bool m, false) => new { rows, more = m },
+        (null, null, true) => new { rows, next },
+        (null, null, false) => new { rows },
+    };
 
     private static object? NormalizeForMarker(object? raw) => raw switch
     {

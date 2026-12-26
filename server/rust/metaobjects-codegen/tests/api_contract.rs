@@ -951,12 +951,12 @@ fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
         for f in check(status, &resp_headers, &text, &r["expect"]) {
             faults.push(format!("{name} {id} {method} {path}: {f}"));
         }
-        if let Some(cap) = r.get("capture").and_then(Value::as_object) {
-            if let Ok(parsed) = serde_json::from_str::<Value>(&text) {
-                for (field, var_name) in cap {
-                    if let (Some(val), Some(var)) = (parsed[field].as_str(), var_name.as_str()) {
-                        vars.insert(var.to_string(), val.to_string());
-                    }
+        if let Some(cap) = r.get("capture").and_then(Value::as_object)
+            && let Ok(parsed) = serde_json::from_str::<Value>(&text)
+        {
+            for (field, var_name) in cap {
+                if let (Some(val), Some(var)) = (parsed[field].as_str(), var_name.as_str()) {
+                    vars.insert(var.to_string(), val.to_string());
                 }
             }
         }

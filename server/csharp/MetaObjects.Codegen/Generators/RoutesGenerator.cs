@@ -357,7 +357,7 @@ public class RoutesGenerator : PerEntityGenerator
         List<VoField> VoFields, List<MapVoField> MapVoFields, List<AutoSetField> AutoSetFields,
         List<string> FrozenNavs, List<MetaField> DeniedFields, List<string> Credentials,
         string TableRef, string PkColumnRef, bool IsReport, int? ExportMaxRows,
-        List<MetaField> SortFieldNodes, List<string> SortFields, HashSet<string> DecimalSortFields, bool SqliteSort,
+        List<MetaField> SortFieldNodes, bool SqliteSort,
         List<string> IdentityProps, List<string> NonNullProps)
     {
         /// <summary>The generated DbContext's type, as the route handlers name it.</summary>
@@ -448,7 +448,6 @@ public class RoutesGenerator : PerEntityGenerator
         // case-insensitive lookup so the wire grammar (?sort=createdAt:desc) matches the C#
         // property name (CreatedAt).
         var sortFieldNodes = SortableFields(entity, ctx.Root, IsCredentialField);
-        var sortFields = sortFieldNodes.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList();
 
         // Primary identity and non-null CLR properties for multi-sort tie-breaking and keyset markers.
         var identityProps = isReport
@@ -465,18 +464,15 @@ public class RoutesGenerator : PerEntityGenerator
         // ADR-0019 Amendment 1 (W4): SQLite refuses `ORDER BY` over a decimal expression, and its
         // NUMERIC column is a double anyway, so on SQLite a decimal sorts by its double. Every
         // other engine sorts the exact decimal.
-        var decimalSortFields = entity.Fields()
-            .Where(f => f.SubType == FIELD_SUBTYPE_DECIMAL && !f.ResolvedIsArray()
-                        && CSharpNaming.DbColumnTypeClrOverride(f) is null)
-            .Select(f => CSharpNaming.PropertyName(f, ctx.Config))
-            .ToHashSet(StringComparer.Ordinal);
-        bool sqliteSort = sortFields.Any(decimalSortFields.Contains);
+        bool sqliteSort = sortFieldNodes.Any(f =>
+            f.SubType == FIELD_SUBTYPE_DECIMAL && !f.ResolvedIsArray()
+            && CSharpNaming.DbColumnTypeClrOverride(f) is null);
 
         return new StandardRoutesPlan(
             entity, ctx, cls, dbSet, route, pkFields, pkType, pkProp,
             isProjection, hasItem, writable, writeThrough, readCls, readDbSet,
             voFields, mapVoFields, autoSetFields, frozenNavs, deniedFields, credentials,
-            tableRef, pkColumnRef, isReport, export, sortFieldNodes, sortFields, decimalSortFields, sqliteSort,
+            tableRef, pkColumnRef, isReport, export, sortFieldNodes, sqliteSort,
             identityProps, nonNullProps)
         {
             WriteCls = ReferenceEquals(store, entity)
@@ -888,7 +884,7 @@ public class RoutesGenerator : PerEntityGenerator
         MetaObject BaseEntity, TphPlan Tph, GenContext Ctx, string BaseCls, string DbSet, string BaseRoute,
         string? PkType, string? PkProp, bool HasItem, string DiscProp, MetaField? DiscField,
         List<string> BaseCredentials, HashSet<string> HierarchyCredentials,
-        List<MetaField> SortFieldNodes, List<string> SortFields,
+        List<MetaField> SortFieldNodes,
         List<string> IdentityProps, List<string> NonNullProps)
     {
         /// <summary>The generated DbContext's type, as the route handlers name it.</summary>
@@ -927,7 +923,6 @@ public class RoutesGenerator : PerEntityGenerator
         // Sortable base fields (the polymorphic list sorts on base columns).
         var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(baseEntity, ctx.Root);
         var sortFieldNodes = SortableFields(baseEntity, ctx.Root, f => hierarchyCredentials.Contains(f.Name));
-        var sortFields = sortFieldNodes.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList();
 
         var identityProps = pkFields.Select(name => baseEntity.Fields().FirstOrDefault(f => f.Name == name) is { } f
             ? CSharpNaming.PropertyName(f, ctx.Config)
@@ -939,7 +934,7 @@ public class RoutesGenerator : PerEntityGenerator
             .ToList();
 
         return new TphRoutesPlan(baseEntity, tph, ctx, baseCls, dbSet, baseRoute, pkType, pkProp, hasItem,
-            discProp, discField, baseCredentials, hierarchyCredentials, sortFieldNodes, sortFields,
+            discProp, discField, baseCredentials, hierarchyCredentials, sortFieldNodes,
             identityProps, nonNullProps);
     }
 

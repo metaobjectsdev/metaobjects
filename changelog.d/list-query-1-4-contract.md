@@ -31,3 +31,16 @@
     generated client hooks) exposes `sort` (single or multi-key), `withMore`, `withNext`, `after`,
     `ListPageResponse`, and the `format` parameter in the filter query builder. Generated-output
     change — regenerate to pick it up; three-way merge preserves hand edits.
+
+  Upgrading: in `MetaObjects.Codegen.Generators.RoutesGenerator` (C#), the removed protected
+  helpers `NullsLargestSort` and `WriteListPage` are replaced by `WriteListQuery` and
+  `WriteListPageAndAnswer` (with `EfCoreFilterDispatch.ApplySort` / `ListMarker.PageBody`), and
+  the unused `SortFields` and `DecimalSortFields` properties on `StandardRoutesPlan` and
+  `TphRoutesPlan` are removed (`SortFieldNodes` holds the sortable fields). Regenerate C# routes
+  to pick up `ListQueryParser.Parse(..., servesExport: true)` and `ListMarker.PageBody`. On the
+  JVM, `SpringControllerGenerator` (Java) replaces the removed protected helpers `PARAM_SORT`,
+  `filterAllowlistArgs`, `writeFilterParse`, `writeParseSortHelper`, `writeSortParse`, and
+  `writeTphListHead` with the shared `ListQuery` parser emitted alongside each controller, and
+  `KotlinSpringControllerGenerator` (Kotlin) drops the removed `emitTypedCoercer` helper now that
+  typed filter coercion lives in the emitted `ListQuery` runtime. Regenerate Java and Kotlin
+  controllers to pick up the shared `ListQuery` parser.
