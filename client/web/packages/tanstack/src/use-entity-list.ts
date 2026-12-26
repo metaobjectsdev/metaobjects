@@ -17,6 +17,7 @@ import {
   buildFilterQs,
   createGridState,
   encodeRecordKey,
+  gridFiltersToListFilter,
   partStateFromError,
   type GridExportFormat,
   type GridPagingMode,
@@ -31,7 +32,7 @@ import {
   type UiGridPaging,
 } from "@metaobjectsdev/runtime-web";
 import { useResolvedGridFetcher } from "./reference-batch.js";
-import { fetcherAddress } from "./entity-fetcher.js";
+import { saveExport } from "./save-export.js";
 import { useOptionalScreens } from "./screens-context.js";
 import { useSettled } from "./use-settled.js";
 
@@ -95,8 +96,9 @@ export interface UseEntityListDataResult<Row> {
   readonly controls: UiGridControls<Row & object>;
   /** The selected rows' keys, over all pages. */
   readonly selection: readonly RecordKey[];
-  /** The address that downloads every row matching the current filters, in the current order. */
-  readonly exportHref: (format: GridExportFormat) => string;
+  /** Save every row matching the current filters, in the current order, as a file. The
+   *  application's own fetcher asks for it, so its headers are sent. */
+  readonly download: (format: GridExportFormat) => Promise<void>;
 }
 
 /** The field a column entry reads: `id.link` draws the field `id`. */
@@ -154,8 +156,9 @@ function sortKeysOf(sorting: SortingState): GridSortKey[] {
 /** Rows must satisfy the application's filter AND every column filter, also on the same field. */
 function combineFilters(
   base: Readonly<Record<string, unknown>>,
-  columns: Readonly<Record<string, unknown>>,
+  columnFilters: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
+  const columns = gridFiltersToListFilter(columnFilters);
   const clash = Object.keys(columns).some((field) => base[field] !== undefined);
   return clash ? { and: [base, columns] } : { ...base, ...columns };
 }
@@ -426,10 +429,12 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
   );
   const onSearchChange = useCallback((value: string) => patch({ search: value }), [patch]);
 
-  const exportHref = useCallback(
-    (format: GridExportFormat) =>
-      fetcherAddress(fetcher, `${opts.path}?${buildFilterQs({ ...matching, format })}`, screens?.baseUrl),
-    [fetcher, opts.path, matching, screens?.baseUrl],
+  const download = useCallback(
+    async (format: GridExportFormat) => {
+      if (fetcher === undefined) throw new Error(NO_FETCHER_MESSAGE);
+      await saveExport(fetcher, `${opts.path}?${buildFilterQs({ ...matching, format })}`, format);
+    },
+    [fetcher, opts.path, matching],
   );
 
   const partState: PartState<readonly Row[]> = opts.enabled !== false && fetcher === undefined
@@ -459,6 +464,6 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
     refetch,
     controls,
     selection: grid.selection,
-    exportHref,
+    download,
   };
 }

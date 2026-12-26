@@ -30,7 +30,9 @@ import { WorkOrdersPage } from "./pages/WorkOrdersPage";
 const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(path, init);
   if (!res.ok) throw Object.assign(new Error(res.statusText), { status: res.status, body: await res.json().catch(() => undefined) });
-  return (res.status === 204 ? undefined : await res.json()) as T;
+  // A delete answers 204 with no body, and a CSV download answers text.
+  const isJson = res.headers.get("content-type")?.includes("json") === true;
+  return (res.status === 204 ? undefined : isJson ? await res.json() : await res.text()) as T;
 };
 
 const appParts: UiComponentMap = { ...defaultComponents, DataGrid: defaultDataGrid };
@@ -53,7 +55,6 @@ export const screens = defineScreens<WorkshopScreensModel>({
   grid: {
     paging: "more",
     pageSizes: [25, 50, 100],
-    exports: ["csv"],
     state: addressState(),
     rowActions: "all",
   },
@@ -110,15 +111,15 @@ When an object declares or inherits one or more `group.views` nodes (ADR-0075), 
 
 | Part | Where it comes from |
 |---|---|
-| A filter per column | The field is `@filterable`. The operators are those of the field's type. Filters go in the request, and a change returns to the first page |
+| A filter per column | The field is `@filterable`. The operators are those of the field's type. **is any of** takes several values with a comma between them, or a semicolon for amounts and text. A date and time covers the whole minute you type. A value that cannot be read is reported beside it, and the filter in force stays. Filters go in the request, and a change returns to the first page |
 | Search | The entity has a searchable field. The server is asked once, after a short pause in typing |
 | Sorting | The field is `@sortable`, or `@filterable` without `@sortable: false`. Click a header, or press Enter on it. Hold Shift to add a second and a third column. [`@textSortCase`](api-contract.md) on the grid sets the letter case order of text columns |
 | Paging | `grid.paging`: `"count"` (total, first, last, jump), `"more"` (previous and next, no counting) or `"cursor"` (previous and next, steady while rows are added). `grid.pageSizes` offers page sizes. No page is larger than [`api.pagination.maxLimit`](api-contract.md) when you set it |
 | Row actions | Commands on the entity, `Update` and `Delete`. `grid.rowActions` is `"declared"` (the default: only what a `list` group names), `"all"` or `"none"` |
 | Selection | Appears when a command takes the keys of several rows: an unkeyed command whose input has an array field named `ids` or `<entity>Ids`, of the key's type |
-| CSV | `grid.exports: ["csv"]` draws a download link for every row that matches, in the current order. The server needs [`reportExport()`](api-contract.md#entity-and-projection-list-export-formatcsv) |
+| CSV | `exports={["csv"]}` on the list draws **Download CSV**: every row that matches, in the current order. Your `fetcher` asks for the file, so its headers are sent, and it must return the text of an answer that is not JSON, as in the example above. The server needs [`reportExport()`](api-contract.md#entity-and-projection-list-export-formatcsv) for that entity |
 | Hide and reorder columns | The Columns button |
-| State | `grid.state`: `addressState()` or `localStorageState()`. Without one it stays in memory |
+| State | `grid.state`: `addressState()` or `localStorageState()`. Without one it stays in memory. Each list keeps its own under its key, `<Entity>.<group>`: `?Purchase.list.sort=status:asc`. Two lists of one entity and group on a page each need a `gridKey` |
 
 The list says when it is reading, empty, refused or failed, and a failed list offers to try again. A row, a
 link cell, **New** and an action that leads somewhere go through the shared file's `open`. `can` hides what the
@@ -131,6 +132,7 @@ Each part has a hook, so you change one thing and keep the rest:
 <PurchaseList
   group="desk"
   paging="more"
+  exports={["csv"]}
   filter={{ status: "completed" }}
   cells={{ "amountCents": (row) => <Money cents={row.amountCents} /> }}
   rowActions={(row, { defaults, refresh }) => <>{defaults}<Peek row={row} onClose={refresh} /></>}
@@ -147,8 +149,7 @@ Limits:
 - The list draws no buttons for state changes. `meta gen` names a transition that a `list` group asks for.
 - A command whose array field `extends` the target's key is served as a command on one row, so it is not
   offered on a selection. `meta gen` names it. Declare the array without `extends`.
-- The CSV link is a plain download, so it carries cookies but no `Authorization` header. With bearer tokens,
-  take the address from `exportHref` in the `toolbar` context and fetch it yourself.
+- The CSV file is held in the browser's memory before it is saved.
 - An entity without a `list` group keeps the plain grid of `layout.dataGrid`. Add a `list` group to get the
   list above.
 

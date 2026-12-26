@@ -69,6 +69,7 @@ export {
   GRID_STATE_VERSION,
   createGridState,
   normalizeGridState,
+  gridFiltersToListFilter,
   gridStateToListQuery,
   serializeGridStateQuery,
   parseGridStateQuery,

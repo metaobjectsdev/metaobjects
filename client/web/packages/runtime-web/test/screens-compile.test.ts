@@ -210,7 +210,6 @@ export const screens = defineScreens<WorkshopScreensModel>({
   grid: {
     paging: "more",
     pageSizes: [25, 50, 100],
-    exports: ["csv"],
     state: addressState(),
     rowActions: "all",
   },

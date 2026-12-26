@@ -1,5 +1,5 @@
 import "./setup.js";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
@@ -44,7 +44,28 @@ const spec: ListSpec = {
   ],
 };
 
-interface Call { path: string; method: string; body?: unknown }
+interface Call { path: string; method: string; accept?: string; body?: unknown }
+
+/** What the page handed to the browser to save. */
+let saved: { name: string; text: Promise<string> }[] = [];
+const urls = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+beforeEach(() => {
+  saved = [];
+  let blob: Blob | undefined;
+  URL.createObjectURL = (b) => { blob = b as Blob; return "blob:saved"; };
+  URL.revokeObjectURL = () => {};
+  document.onclick = (e) => {
+    const link = e.target as HTMLAnchorElement;
+    if (link.tagName !== "A" || !link.href.startsWith("blob:")) return;
+    e.preventDefault();
+    saved.push({ name: link.download, text: blob!.text() });
+  };
+});
+afterEach(() => {
+  URL.createObjectURL = urls.create;
+  URL.revokeObjectURL = urls.revoke;
+  document.onclick = null;
+});
 
 function setup(opts: {
   screens?: Partial<ScreensConfig<any>>;
@@ -57,6 +78,7 @@ function setup(opts: {
     const call = {
       path: decodeURIComponent(path),
       method: init?.method ?? "GET",
+      ...(new Headers(init?.headers).has("accept") ? { accept: new Headers(init?.headers).get("accept")! } : {}),
       ...(init?.body !== undefined ? { body: JSON.parse(String(init.body)) } : {}),
     };
     calls.push(call);
@@ -132,7 +154,7 @@ describe("a whole list: finding rows", () => {
     expect(screen.getByRole("columnheader", { name: /Status/ }).getAttribute("aria-sort")).toBe("ascending");
   });
 
-  test("the declared text sort case goes with each text key and no other, in the CSV address too", async () => {
+  test("the declared text sort case goes with each text key and no other, in the CSV file too", async () => {
     const { last } = setup({
       props: {
         spec: {
@@ -140,8 +162,9 @@ describe("a whole list: finding rows", () => {
           defaultSort: { field: "name", order: "desc" },
           textSort: { case: "insensitive", fields: ["name", "status"] },
         },
+        exports: ["csv"],
       },
-      screens: { grid: { exports: ["csv"] } },
+      answer: (call) => (call.path.includes("format=csv") ? "id\r\n" : undefined),
     });
     await ready();
     expect(last()).toMatch(/sort=name:desc:insensitive(&|$)/);
@@ -149,8 +172,9 @@ describe("a whole list: finding rows", () => {
     await waitFor(() => expect(last()).toMatch(/sort=id:desc(&|$)/));
     fireEvent.click(button(/^Status/), { shiftKey: true });
     await waitFor(() => expect(last()).toMatch(/sort=id:desc,status:asc:insensitive(&|$)/));
-    const csv = screen.getByRole("link", { name: "Download CSV" }).getAttribute("href")!;
-    expect(decodeURIComponent(csv)).toContain("sort=id:desc,status:asc:insensitive");
+    fireEvent.click(button("Download CSV"));
+    await waitFor(() => expect(last()).toContain("format=csv"));
+    expect(last()).toContain("sort=id:desc,status:asc:insensitive");
   });
 });
 
@@ -381,6 +405,30 @@ describe("a whole list: actions", () => {
     }));
     await waitFor(() => expect(screen.queryByText("6 selected")).toBeNull());
   });
+
+  test("a row that an action took away is not selected any more", async () => {
+    const { calls } = setup({
+      props: {
+        spec: {
+          ...spec,
+          actions: [
+            { name: "delete", word: "Order.delete", on: "row", method: "DELETE", path: "/orders/:key" },
+            { name: "archive", word: "Order.archive", on: "selection", method: "POST", path: "/orders/archive", keysField: "ids" },
+          ],
+          groupActions: { list: ["delete", "archive"] },
+        },
+      },
+    });
+    await ready();
+    const boxes = screen.getAllByRole("checkbox", { name: /^Select (?!all)/ });
+    fireEvent.click(boxes[0]!);
+    fireEvent.click(boxes[1]!);
+    expect(screen.getByText("2 selected")).toBeDefined();
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+    await screen.findByText("1 selected");
+    fireEvent.click(button("Archive"));
+    await waitFor(() => expect(calls.find((c) => c.path === "/orders/archive")?.body).toEqual({ ids: [2] }));
+  });
 });
 
 describe("a whole list: moving on", () => {
@@ -401,6 +449,14 @@ describe("a whole list: moving on", () => {
     expect(screen.queryByRole("button", { name: "New" })).toBeNull();
     fireEvent.click(screen.getByText("Order 3"));
     expect(opened).toEqual([]);
+  });
+
+  test("a row opens its record when the list itself stands in a dialog", async () => {
+    const { opened, element } = setup();
+    cleanup();
+    render(<div role="dialog" aria-label="Pick an order">{element()}</div>);
+    fireEvent.click(await ready());
+    expect(opened).toEqual([["Order.view", 1]]);
   });
 
   test("an address inside the application is a link", async () => {
@@ -441,16 +497,72 @@ describe("a whole list: columns, state, export and slots", () => {
     expect(again.calls[0]!.path).toContain("offset=5");
   });
 
-  test("the CSV address carries the filters and order, and no page", async () => {
-    setup({ screens: { baseUrl: "/api", grid: { exports: ["csv"] } }, props: { filter: { status: "PAID" } } });
+  test("the CSV comes through the application's fetcher, with the filters and order and no page", async () => {
+    const { calls, last } = setup({
+      screens: { baseUrl: "/api" },
+      props: { filter: { status: "PAID" }, exports: ["csv"] },
+      answer: (call) => (call.path.includes("format=csv") ? "id,name\r\n2,Order 2\r\n" : undefined),
+    });
     await ready();
     fireEvent.click(button(/^Name/));
-    const href = () => decodeURIComponent(screen.getByRole("link", { name: "Download CSV" }).getAttribute("href")!);
-    await waitFor(() => expect(href()).toContain("sort=name:asc"));
-    expect(href()).toStartWith("/api/orders?");
-    expect(href()).toContain("filter[status]=PAID");
-    expect(href()).toContain("format=csv");
-    expect(href()).not.toMatch(/limit|offset|withCount/);
+    await waitFor(() => expect(last()).toContain("sort=name:asc"));
+    fireEvent.click(button("Download CSV"));
+    await waitFor(() => expect(saved.length).toBe(1));
+    expect(saved[0]!.name).toBe("orders.csv");
+    expect(await saved[0]!.text).toBe("id,name\r\n2,Order 2\r\n");
+    const call = calls.find((c) => c.path.includes("format=csv"))!;
+    expect(call.accept).toBe("text/csv");
+    expect(call.path).toStartWith("/api/orders?");
+    expect(call.path).toContain("filter[status]=PAID");
+    expect(call.path).toContain("sort=name:asc");
+    expect(call.path).not.toMatch(/limit|offset|withCount/);
+  });
+
+  test("only the list that asks for it offers the CSV", async () => {
+    const { element } = setup({ props: { exports: ["csv"] } });
+    render(element({ exports: undefined, gridKey: "Order.other" }));
+    await waitFor(() => expect(screen.getAllByText("Order 1").length).toBe(2));
+    expect(screen.getAllByRole("button", { name: "Download CSV" }).length).toBe(1);
+  });
+
+  test("a download that fails or is no file is said beside its button, and nothing is saved", async () => {
+    let answer: () => unknown = () => [{ id: 1 }];
+    setup({ props: { exports: ["csv"] }, answer: (call) => (call.path.includes("format=csv") ? answer() : undefined) });
+    await ready();
+    fireEvent.click(button("Download CSV"));
+    expect((await screen.findByRole("alert")).textContent).toContain("The list route must serve format=csv");
+    answer = () => { throw new SyntaxError("Unexpected token 'i'"); };
+    fireEvent.click(button("Download CSV"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("must return the text"));
+    answer = () => { throw Object.assign(new Error("Forbidden"), { status: 403 }); };
+    fireEvent.click(button("Download CSV"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("You are not allowed to do this."));
+    expect(saved).toEqual([]);
+  });
+
+  test("two lists on one page keep their own order, filters and page in the address", async () => {
+    let search = "/orders?tab=mine";
+    const address = { current: () => search, push: (a: string) => { search = a; }, replace: (a: string) => { search = a; } };
+    const screens = { grid: { state: addressState({ address }) } };
+    const mine = setup({ screens, props: { gridKey: "mine" } });
+    await ready();
+    fireEvent.click(button(/^Status/));
+    await waitFor(() => expect(search).toContain("mine.sort=status%3Aasc"));
+    cleanup();
+
+    const team = setup({ screens, props: { gridKey: "team" } });
+    await ready();
+    expect(team.last()).not.toContain("sort=");
+    fireEvent.click(button("Next"));
+    await waitFor(() => expect(search).toContain("team.page=2"));
+    cleanup();
+
+    const again = setup({ screens, props: { gridKey: "mine" } });
+    await ready();
+    expect(again.last()).toContain("sort=status:asc");
+    expect(again.last()).toContain("offset=0");
+    expect(search).toContain("tab=mine");
+    expect(mine.calls.length).toBeGreaterThan(0);
   });
 
   test("the hooks get what the model declares, and a way to read again", async () => {

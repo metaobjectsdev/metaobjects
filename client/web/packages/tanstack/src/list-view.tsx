@@ -115,8 +115,8 @@ export interface ListSlotContext {
   /** Read the list again. */
   readonly refresh: () => void;
   readonly selection: readonly RecordKey[];
-  /** The address that downloads the rows as filtered and sorted. */
-  readonly exportHref: (format: GridExportFormat) => string;
+  /** Save the rows as filtered and sorted as a file. */
+  readonly download: (format: GridExportFormat) => Promise<void>;
   /** What the list draws there when no hook is given. */
   readonly defaults: ReactNode;
 }
@@ -152,6 +152,8 @@ export interface EntityListHooks<Row extends object, Filter = Record<string, unk
   gridKey?: string | undefined;
   /** Where this list keeps its state; `false` keeps it in memory. */
   gridState?: GridStateAdapter | false | undefined;
+  /** The files this list offers to download. The list's route must serve them. */
+  exports?: readonly GridExportFormat[] | undefined;
   /** Offer row selection although no declared action needs it. */
   selectable?: boolean | undefined;
 }
@@ -356,6 +358,34 @@ function ListAction({ runner, ...target }: ActionTarget & { readonly runner: Act
   );
 }
 
+/** The button that saves the list as a file. */
+function ExportAction(props: { word: string; runner: ActionRunner; download: () => Promise<void> }): ReactElement {
+  const { word, runner, download } = props;
+  const { parts, words, t } = runner;
+  const [pending, setPending] = useState(false);
+  const [refusal, setRefusal] = useState<string>();
+  return (
+    <parts.Action
+      name="export"
+      label={lookupWordOverride(words, word) ?? "Download CSV"}
+      variant="secondary"
+      pending={pending}
+      onRun={async () => {
+        setRefusal(undefined);
+        setPending(true);
+        try {
+          await download();
+        } catch (raw) {
+          setRefusal(refusalSentence(raw, word, words, t, undefined));
+        } finally {
+          setPending(false);
+        }
+      }}
+      refusal={refusal}
+    />
+  );
+}
+
 /** The form of an action, over the grid: a panel in a table cell would sit inside the row. */
 function ActionPanel(props: { target: ActionTarget; runner: ActionRunner; onClose: () => void }): ReactElement {
   const { target, runner, onClose } = props;
@@ -546,7 +576,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
   const create = spec.create;
   const offersNew = create !== undefined && open !== undefined && allowed(create.permission)
     && (named === undefined || named.includes("create"));
-  const exportsCsv = screens?.grid?.exports?.includes("csv") === true;
+  const exportsCsv = props.exports?.includes("csv") === true;
   const toolbarDefaults: ReactNode = offersNew || listActions.length > 0 || exportsCsv
     ? (
       <>
@@ -560,9 +590,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
         )}
         {listActions.map((a) => <ListAction key={a.name} spec={a} runner={runner} />)}
         {exportsCsv && (
-          <a className="metaobjects-list-export" href={list.exportHref("csv")} download>
-            {lookupWordOverride(words, `${spec.object}.${group}.export`) ?? "Download CSV"}
-          </a>
+          <ExportAction word={`${spec.object}.${group}.export`} runner={runner} download={() => list.download("csv")} />
         )}
       </>
     )
@@ -570,7 +598,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
   const slot: ListSlotContext = {
     refresh: list.refetch,
     selection: list.selection,
-    exportHref: list.exportHref,
+    download: list.download,
     defaults: toolbarDefaults,
   };
   const toolbar = props.toolbar !== undefined ? props.toolbar(slot) : toolbarDefaults;

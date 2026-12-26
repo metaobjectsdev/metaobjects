@@ -42,7 +42,7 @@ export default defineConfig({
   generators: [
     entityFile(),
     queriesFile(),
-    // Answers `?format=csv` on the purchase list, for the list's Download CSV button.
+    // Answers `?format=csv` on the purchase list, for a list drawn with `exports={["csv"]}`.
     reportExport({ filter: (e) => e.name === "Purchase" }),
     routesFile(),
     screensModelFile(),

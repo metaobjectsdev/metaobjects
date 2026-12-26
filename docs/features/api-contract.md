@@ -43,7 +43,8 @@ generated):
 - Resolve the `path` argument (always starts with `apiPrefix`, e.g.
   `/api/author?...`) to a fully-qualified URL.
 - Attach auth (cookies / bearer token / API key) per the app's policy.
-- Parse the JSON response and return it typed as `T`.
+- Parse the JSON response and return it typed as `T`. Return the text of an answer that is not
+  JSON, so a list can download its CSV through the same fetcher.
 - Surface non-2xx as a thrown `Error` (hooks rely on this for React Query's
   `error` state).
 

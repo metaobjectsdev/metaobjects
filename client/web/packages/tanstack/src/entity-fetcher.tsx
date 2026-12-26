@@ -3,18 +3,9 @@ import { joinBaseUrl, sharedEntityFetcherContext, type EntityFetcher } from "@me
 
 const EntityFetcherContext = sharedEntityFetcherContext(() => createContext<EntityFetcher | null>(null));
 
-/** A fetcher bound to its base URL, which also tells the address a path is sent to. */
-type BoundFetcher = EntityFetcher & { readonly addressOf?: ((path: string) => string) | undefined };
-
-/** Bind `fetcher` to `baseUrl`. The address is kept so a download can be a plain link. */
+/** Bind `fetcher` to `baseUrl`. */
 export function bindFetcher(fetcher: EntityFetcher, baseUrl: string | undefined): EntityFetcher {
-  const bound = <T,>(path: string, init?: RequestInit) => fetcher<T>(joinBaseUrl(baseUrl, path), init);
-  return Object.assign(bound, { addressOf: (path: string) => joinBaseUrl(baseUrl, path) });
-}
-
-/** The address a bound fetcher sends `path` to; `baseUrl` answers for one bound elsewhere. */
-export function fetcherAddress(fetcher: EntityFetcher | undefined, path: string, baseUrl?: string): string {
-  return (fetcher as BoundFetcher | undefined)?.addressOf?.(path) ?? joinBaseUrl(baseUrl, path);
+  return <T,>(path: string, init?: RequestInit) => fetcher<T>(joinBaseUrl(baseUrl, path), init);
 }
 
 export interface EntityFetcherProviderProps {

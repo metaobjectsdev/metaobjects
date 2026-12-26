@@ -177,8 +177,9 @@ import { AuthorList } from "./generated/Author.columns";
 ```
 
 The hooks are `filter`, `columns`, `cells`, `paging`, `pageSize`, `rowActions`, `toolbar`, `footer`, `onDone`,
-`onRowClick` and `emptyState`. `useAuthorList()` returns the rows and state and draws nothing. Settings for every
-list (`paging`, `pageSizes`, `rowActions`, `exports`, `state`) go under `grid` in the shared screens file. Row
+`onRowClick`, `emptyState` and `exports`. `exports={["csv"]}` offers a download on that list; it needs `reportExport()`
+on the server and a fetcher that returns text for an answer that is not JSON. `useAuthorList()` returns the rows and
+state and draws nothing. Settings for every list (`paging`, `pageSizes`, `rowActions`, `state`) go under `grid` in the shared screens file. Row
 actions show only when a `list` group names them, unless `grid.rowActions` is `"all"`.
 
 ## Cell renderer overrides

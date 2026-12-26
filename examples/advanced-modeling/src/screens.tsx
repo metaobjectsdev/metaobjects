@@ -18,8 +18,9 @@ const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Pro
     const body = await res.json().catch(() => undefined);
     throw Object.assign(new Error(res.statusText), { status: res.status, body });
   }
-  // A delete answers 204, with no body to read.
-  return (res.status === 204 ? undefined : await res.json()) as T;
+  // A delete answers 204, with no body to read, and a CSV download answers text.
+  const isJson = res.headers.get("content-type")?.includes("json") === true;
+  return (res.status === 204 ? undefined : isJson ? await res.json() : await res.text()) as T;
 };
 
 /** One app-wide drawing for `view.badge`, used on list, form and record screens. */
@@ -70,7 +71,6 @@ export const screens = defineScreens<ScreensModel>({
   grid: {
     rowActions: "all",
     pageSizes: [10, 25, 100],
-    exports: ["csv"],
     state: addressState(),
   },
   form: {
