@@ -947,12 +947,15 @@ const view = viewForContext(field, "grid"); // "form", "grid", or your own surfa
 first-declared one wins, so reordering two lines of JSON silently changes generated
 output — and, because more than one generator reads the same list, one declaration ends
 up driving unrelated surfaces at once. `viewForContext` returns the single view when a
-field declares only one (so simple models are unaffected whatever that view is named),
-and throws — naming the field, its views and the surface — when several are declared and
-none is named for yours.
+field declares only one (so simple models are unaffected whatever that view is named).
+When several are declared and one is named for yours, it returns that one. On an object
+that declares `group.views` where every view is named by role (such as `plain` and `link`
+on an abstract base's `id`), it returns the first declared view as the default. On any
+object without view groups, or when any view is unnamed, it throws — naming the field,
+its views and the surface — so surface typos never pass silently.
 
-The packaged generators use `form` and `grid`; an owned generator rendering a third
-surface passes its own name and tells its authors what to name.
+The packaged generators use `form`, `grid` and `record`; an owned generator rendering a
+fourth surface passes its own name and tells its authors what to name.
 
 ## Custom types (custom providers)
 

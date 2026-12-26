@@ -64,6 +64,25 @@
               "of": "corvid::wayfinder::Wayfinder.db",
               "output": "username",
               "value": "wayfinder_solver"
+            },
+            {
+              "name": "ROUTING_MAPS_API_KEY",
+              "of": "corvid::wayfinder::Routing",
+              "output": "mapsApiKey",
+              "secret": true,
+              "key": "ROUTING_MAPS_API_KEY",
+              "keySource": "adopted"
+            },
+            {
+              "name": "ROUTING_MAX_STOPS",
+              "of": "corvid::wayfinder::Routing",
+              "output": "maxStops",
+              "value": "200"
+            },
+            {
+              "name": "ROUTING_TENANT_ID",
+              "of": "corvid::wayfinder::Routing",
+              "output": "tenantId"
             }
           ]
         },
@@ -124,6 +143,25 @@
               "of": "corvid::wayfinder::Wayfinder.db",
               "output": "username",
               "value": "wayfinder_planner"
+            },
+            {
+              "name": "ROUTING_MAPS_API_KEY",
+              "of": "corvid::wayfinder::Routing",
+              "output": "mapsApiKey",
+              "secret": true,
+              "key": "ROUTING_MAPS_API_KEY",
+              "keySource": "adopted"
+            },
+            {
+              "name": "ROUTING_MAX_STOPS",
+              "of": "corvid::wayfinder::Routing",
+              "output": "maxStops",
+              "value": "200"
+            },
+            {
+              "name": "ROUTING_TENANT_ID",
+              "of": "corvid::wayfinder::Routing",
+              "output": "tenantId"
             }
           ]
         }

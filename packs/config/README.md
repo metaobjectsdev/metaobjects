@@ -10,7 +10,7 @@ version `0.1.0`, `preview`, unpublished, outside the default bundle and outside
 |---|---|
 | Provider id | `metaobjects-config` |
 | Ports | **TypeScript** (`@metaobjectsdev/pack-config`). No other port carries it yet; there, a model that uses it fails to load with `ERR_UNKNOWN_SUBTYPE` / `ERR_UNKNOWN_ATTR` naming what it does not know (ADR-0069, the port rule). |
-| Requires | core `>=1.3.0 <2.0.0`; no other pack |
+| Requires | core `>=1.4.0 <2.0.0` (metamodel `>=1.4 <2`); no other pack |
 
 It answers one question: *what does this application need to be told, and which of it is
 secret?* It holds vocabulary and generators only, never the facts of an estate. Deployment
@@ -22,16 +22,22 @@ deployments, platforms), which refer to this pack's nodes by name.
 | Node | What it is |
 |---|---|
 | `object.settings` | A settings group. Each field is one setting: its type, `@required`, `@default`, `@description` and validators work as on any field. Scalar field subtypes only (an environment variable holds one value). It has no source, so it generates no table, query or route. |
+| `@settings` (on `app.*`, string list, typed link) | The concrete `object.settings` groups this application reads. Refused at load when a name does not resolve (`ERR_REF_UNRESOLVED`), resolves to something other than `object.settings`, or names an abstract `object.settings` (`ERR_REF_WRONG_KIND`). An app may name an abstract group's concrete children, never the abstract group itself. |
 | `@secret` (core field attribute, boolean) | Promoted to `metaobjects-core-types` in 1.4.0. On a setting, the value lives in a secret store, never in the model or in generated output, and a secret setting may not declare `@default`. |
 | `@envName` (field, string) | The environment variable name, when the derived one is wrong. Derived: `<GROUP>_<FIELD>` in upper snake case, so `Database.url` is `DATABASE_URL` and `Database.poolSize` is `DATABASE_POOL_SIZE`. |
 | `@phase` (field, `runtime` \| `build`) | When the setting is read. Absent means `runtime`; `build` is a build-time variable, such as a Docker build argument. |
 
-`@envName` and `@phase` are registered on every field subtype by this pack (a pack may add optional
-attributes to a type it does not own, ADR-0050); the generators read them on settings only,
-and the first of them to run warns, naming the field, when a model puts one anywhere else. `@secret`
-is registered by core and is meaningful on entity, projection, report and settings fields alike. An
-abstract settings group is a base: its settings appear under each group that extends it, not
-under its own name.
+`@envName` and `@phase` are registered on every field subtype, and `@settings` on every `app.*`
+subtype, by this pack (a pack may add optional attributes to a type it does not own, ADR-0050);
+the generators read `@envName` and `@phase` on settings only, and the first of them to run warns,
+naming the field, when a model puts one anywhere else. `@secret` is registered by core and is
+meaningful on entity, projection, report and settings fields alike. An abstract settings group is
+a base: its settings appear under each concrete group that extends it, not under its own name, and
+an app's `@settings` may name only those concrete children. Every setting of every group an app
+names becomes a variable of that app in `names.json` and across the deploy packs, under the one
+variable-naming rule (`settingEnvName`: `@envName`, else `<GROUP>_<FIELD>`). Per-environment
+values live in `.metaobjects/settings.json` under `environments.<Env>.settings` (keyed
+`pkg::Group.field`); see [docs/features/settings.md](../../docs/features/settings.md).
 A secret is never referenced by value or by a separate node: it is read under its
 environment name, in the store the settings give it.
 

@@ -44,9 +44,10 @@ describe("codegen-ts-tanstack reference templates", () => {
     for (const name of ["grid", "grid-hook"] as const) {
       const src = readReferenceTemplate(name);
       expect(src).not.toContain("function hasDataGridLayout");
+      expect(src).not.toContain("function hasGridSurface");
       expect(src).not.toContain("function warnMissingDataGridLayout");
       expect(src).not.toContain("data-grid-gate");
-      expect(src).toContain("hasDataGridLayout");
+      expect(src).toContain("hasGridSurface");
       expect(src).toContain("warnMissingDataGridLayout");
       // The gate is ENGINE: it stays in the package and is imported from its public entry —
       // never a deeper specifier, and never copied (it is not in the template closure).

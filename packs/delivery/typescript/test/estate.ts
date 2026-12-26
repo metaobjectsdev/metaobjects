@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders, type MetaRoot } from "@metaobjectsdev/metadata";
+import { configProvider } from "@metaobjectsdev/pack-config";
 import { provider as deliveryProvider } from "../src/index.js";
 
 export const ESTATE_CORPUS = resolve(import.meta.dir, "../../fixtures/quillhaven");
@@ -33,7 +34,7 @@ export function estateFiles(): EstateFile[] {
 
 /** The load's outcome: the root, or the codes of the errors that stopped it. */
 export async function loadEstate(files: readonly EstateFile[]): Promise<{ root?: MetaRoot; errors: { code: string; message: string }[] }> {
-  const registry = composeRegistry([...coreProviders, deliveryProvider]);
+  const registry = composeRegistry([...coreProviders, configProvider, deliveryProvider]);
   const res = await new MetaDataLoader({ registry, strict: true }).load(
     files.map((f) => new InMemoryStringSource(f.yaml, { id: f.id, format: "yaml" })),
   );

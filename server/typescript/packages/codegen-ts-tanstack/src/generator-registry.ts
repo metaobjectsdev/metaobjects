@@ -40,7 +40,7 @@ export const tanstackGeneratorRegistry: Record<string, GeneratorRegistryEntry> =
     tier: "native",
     factory: () => tanstackGrid(),
     factoryExport: "tanstackGrid",
-    options: "filter?, tphSubtypeGrids?, target?, componentMap?",
+    options: "filter?, tphSubtypeGrids?, target?, componentMap?, screens?",
     framework: "tanstack",
     requires: ["entity"],
     runtimePackages: ["@metaobjectsdev/runtime-web"],

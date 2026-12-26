@@ -3,9 +3,7 @@
 //
 // All helpers take a MetaField node.
 
-import { MetaField } from "@metaobjectsdev/metadata";
-import type { MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
-import { stripPackage } from "@metaobjectsdev/metadata";
+import { MetaField, type MetaObject, type MetaView } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_STRING,
   FIELD_SUBTYPE_INT,
@@ -24,7 +22,6 @@ import {
   FIELD_SUBTYPE_INET,
   FIELD_SUBTYPE_DURATION,
   FIELD_SUBTYPE_OBJECT,
-  FIELD_ATTR_OBJECT_REF,
   FIELD_ATTR_DB_COLUMN_TYPE,
   DB_COLUMN_TYPE_JSONB,
   FIELD_ATTR_STRING_FORMAT,
@@ -44,7 +41,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import { enumValues } from "@metaobjectsdev/codegen-ts/engine";
 import { zodEnumExpr } from "./zod-enum.js";
-import { viewForContext } from "@metaobjectsdev/codegen-ts/engine";
+import { viewForContext, valueObjectFor } from "@metaobjectsdev/codegen-ts/engine";
 import { ZOD_INET_EXPR } from "./net-regex.js";
 import { ZOD_DURATION_EXPR } from "./duration-wire-helper.js";
 
@@ -60,15 +57,15 @@ import { ZOD_DURATION_EXPR } from "./duration-wire-helper.js";
  * default. #356: `context` is required rather than defaulting, because a caller
  * that omits it is exactly the caller that renders somebody else's view.
  */
-export function inferViewKind(field: MetaField, context: string): string {
+export function inferViewKind(field: MetaField, context: string, owner?: MetaObject): string {
   // Explicit view for this surface (own or inherited via extends) has highest priority.
-  const viewChild = viewForContext(field, context);
+  const viewChild = viewForContext(field, context, owner);
   if (viewChild) return viewChild.subType;
   // Field subtype → default view.
   return defaultViewForSubType(field.subType);
 }
 
-function defaultViewForSubType(subType: string): string {
+export function defaultViewForSubType(subType: string): string {
   switch (subType) {
     case FIELD_SUBTYPE_BOOLEAN:
       return VIEW_SUBTYPE_CHECKBOX;
@@ -103,6 +100,48 @@ function defaultViewForSubType(subType: string): string {
     default:
       return VIEW_SUBTYPE_TEXT;
   }
+}
+
+/**
+ * Resolve the view kind for a single group entry whose view was already chosen by
+ * `groupViews(object, name)` (explicit `field.view`, first declared view on bare `field`,
+ * or `undefined` meaning derived from the field's subtype).
+ */
+export function viewKindForEntry(field: MetaField, view: MetaView | undefined): string {
+  if (view !== undefined) return view.subType;
+  return defaultViewForSubType(field.subType);
+}
+
+/**
+ * Resolve currency code + locale for a group entry whose view is already resolved.
+ */
+export function currencyMetaForEntry(
+  field: MetaField,
+  view: MetaView | undefined,
+): { currency: string; locale: string } | null {
+  if (field.subType !== FIELD_SUBTYPE_CURRENCY) return null;
+  const currency =
+    (field.attr(FIELD_ATTR_CURRENCY) as string | undefined) ?? FIELD_ATTR_CURRENCY_DEFAULT;
+  const viewChild =
+    view?.subType === VIEW_SUBTYPE_CURRENCY
+      ? view
+      : field.views().find((c) => c.subType === VIEW_SUBTYPE_CURRENCY);
+  const locale =
+    (viewChild?.attr(VIEW_CURRENCY_ATTR_LOCALE) as string | undefined) ??
+    VIEW_CURRENCY_ATTR_LOCALE_DEFAULT;
+  return { currency, locale };
+}
+
+/**
+ * Resolve the human-readable label for a group entry whose view is already resolved:
+ * `@title` on that view first, else `@title` on the field, else humanized field name.
+ */
+export function labelForEntry(field: MetaField, view: MetaView | undefined): string {
+  const title = view?.attr("title");
+  if (typeof title === "string" && title.length > 0) return title;
+  const fieldTitle = field.attr("title");
+  if (typeof fieldTitle === "string" && fieldTitle.length > 0) return fieldTitle;
+  return humanize(field.name);
 }
 
 // ---------------------------------------------------------------------------
@@ -199,6 +238,7 @@ export function zodTypeFor(field: MetaField, timestampMode: "date" | "string" = 
 export function currencyMetaFor(
   field: MetaField,
   context: string,
+  owner?: MetaObject,
 ): { currency: string; locale: string } | null {
   if (field.subType !== FIELD_SUBTYPE_CURRENCY) return null;
   const currency =
@@ -207,7 +247,7 @@ export function currencyMetaFor(
   // currency views with different locales must not be resolved by position.
   // When the surface's view is NOT a currency view (or there is none), keep the
   // pre-#356 scan: an authored @locale anywhere on the field beats the default.
-  const contextView = viewForContext(field, context);
+  const contextView = viewForContext(field, context, owner);
   const viewChild =
     contextView?.subType === VIEW_SUBTYPE_CURRENCY
       ? contextView
@@ -240,14 +280,7 @@ export function currencyMetaFor(
  * form nests. A package-aware resolution is a separate decision with its own blast
  * radius (ADR-0042).
  */
-export function valueObjectFor(field: MetaField, root: MetaRoot): MetaObject | undefined {
-  if (field.subType !== FIELD_SUBTYPE_OBJECT) return undefined;
-  // ADR-0039: resolving — @objectRef may be inherited via extends.
-  const ref = field.attr(FIELD_ATTR_OBJECT_REF);
-  if (typeof ref !== "string" || ref.length === 0) return undefined;
-  const base = stripPackage(ref);
-  return root.objects().find((o) => o.name === base);
-}
+export { valueObjectFor };
 
 // ---------------------------------------------------------------------------
 // labelFor
@@ -263,11 +296,11 @@ export function valueObjectFor(field: MetaField, root: MetaRoot): MetaObject | u
  * (ERR_UNKNOWN_ATTR). `title` is already a registered common attr on every node and
  * already means "a noun phrase", so nothing was registered for this (ADR-0037 step 0).
  */
-export function labelFor(field: MetaField, context: string): string {
+export function labelFor(field: MetaField, context: string, owner?: MetaObject): string {
   // #356: the label reads the view for THIS surface, not whichever view was
   // declared first — a grid header must not retitle the form's field.
   // ADR-0039: resolving — a view may inherit @title via extends.
-  const title = viewForContext(field, context)?.attr("title");
+  const title = viewForContext(field, context, owner)?.attr("title");
   if (typeof title === "string" && title.length > 0) return title;
   const fieldTitle = field.attr("title");
   if (typeof fieldTitle === "string" && fieldTitle.length > 0) return fieldTitle;

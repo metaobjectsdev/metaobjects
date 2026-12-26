@@ -985,4 +985,103 @@ metadata:
     });
     expect(errorCodes(heldByRole.errors)).toContain("ERR_REF_WRONG_KIND");
   });
+
+  test("appGrants follows @memberOf transitively: a job that is the only user of its queue gets usesOf, derivedProvisions, variables, and ERR_PRODUCT_UNSET", async () => {
+    const res = await loadYaml({
+      "meta.estate.yaml": `
+metadata:
+  package: acme
+  children:
+    - organization.company:
+        name: Acme
+    - location.jurisdiction:
+        name: EU
+        countries: [NL]
+        children:
+          - location.region:
+              name: EuWest
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - resource.queue:
+              name: jobs
+          - role.group:
+              name: outerConsumers
+              children:
+                - grant.queue:
+                    resource: jobs
+                    access: consume
+          - role.group:
+              name: innerConsumers
+              memberOf:
+                - outerConsumers
+          - role.service:
+              name: worker
+              memberOf:
+                - innerConsumers
+          - app.job:
+              name: drain
+              runsAs: worker
+              onMessages:
+                - jobs
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [EU.EuWest]
+`,
+    });
+    expect(res.errors).toEqual([]);
+    const triggersRule = modelRulesOf(res.root).find((r) => r.rule.id === "triggers")!.rule;
+    expect(triggersRule.check(res.root)).toEqual([]);
+
+    const shop = res.root.children().find((c) => c.type === "system" && c.name === "Shop")!;
+    const drain = shop.children().find((c) => c.type === "app" && c.name === "drain")!;
+
+    expect(appGrants(drain).map((g) => ({ held: g.held, owner: g.owner.name, subType: g.grant.subType }))).toEqual([
+      { held: false, owner: "worker", subType: "queue" },
+    ]);
+    expect(usesOf(drain).map((u) => u.resource.name)).toEqual(["jobs"]);
+    expect(derivedProvisions(res.root)).toEqual([
+      { environment: "acme::Production", resource: "acme::Shop.jobs", location: "acme::EU.EuWest" },
+    ]);
+
+    const contract = namesContract(res.root);
+    const drainEntry = contract.systems
+      .find((s) => s.system === "acme::Shop")!
+      .apps.find((a) => a.app === "acme::Shop.drain")!;
+    const byName = new Map(drainEntry.variables.map((v) => [v.name, v]));
+    expect(byName.get("JOBS_NAME")?.value).toBe("shop-jobs");
+    expect(byName.get("JOBS_USERNAME")?.value).toBe("shop_worker");
+    expect(byName.get("JOBS_PASSWORD")).toEqual({
+      name: "JOBS_PASSWORD",
+      of: "acme::Shop.jobs",
+      output: "password",
+      secret: true,
+      key: "SHOP_WORKER_JOBS_PASSWORD",
+      keySource: "generated",
+    });
+
+    const settingsWithoutQueueProduct = {
+      files: [],
+      origins: new Map(),
+      originOf: () => undefined,
+      data: {
+        targets: { t1: { platform: "docker", country: "NL" } },
+        placement: [{ location: "EU.EuWest", target: "t1" }],
+        platforms: { docker: { emitter: "compose" } },
+        secrets: {
+          stores: { vault: { product: "infisical" } },
+          generated: { docker: "vault" },
+        },
+      },
+    } as unknown as Settings;
+    const findings = settingsFindings(res.root, settingsWithoutQueueProduct);
+    expect(findings.some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("acme::Shop.jobs"))).toBe(true);
+  });
 });

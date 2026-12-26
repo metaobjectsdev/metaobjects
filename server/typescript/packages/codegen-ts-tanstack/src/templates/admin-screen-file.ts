@@ -21,7 +21,7 @@
 
 import { str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaLayout } from "@metaobjectsdev/metadata";
-import { LAYOUT_SUBTYPE_DATA_GRID } from "@metaobjectsdev/metadata";
+import { GROUP_NAME_LIST, LAYOUT_SUBTYPE_DATA_GRID } from "@metaobjectsdev/metadata";
 import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
 import {
   GENERATED_HEADER,
@@ -32,6 +32,7 @@ import {
   getPkInfo,
   relativeModuleSpecifier,
   pluralize,
+  assertNoProjectionWriteGroup,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { humanize } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 
@@ -73,13 +74,19 @@ export function writeAdminScreenFile(
   ctx: RenderContext,
   opts: AdminScreenFileRenderOpts = {},
 ): void {
+  assertNoProjectionWriteGroup(entity);
   const layout = adminGridLayout(entity);
-  if (layout === undefined) {
-    throw new Error(`record-admin: entity "${entity.name}" declares no layout.dataGrid (the generator's filter admits only entities that do)`);
+  const gridName = layout !== undefined
+    ? (layout.name || "default")
+    : entity.group(GROUP_NAME_LIST) !== undefined
+      ? GROUP_NAME_LIST
+      : undefined;
+  if (gridName === undefined) {
+    throw new Error(`record-admin: entity "${entity.name}" declares no layout.dataGrid or list group (the generator's filter admits only entities that do)`);
   }
   const entityName = entity.name;
   const lcEntity = entityName.charAt(0).toLowerCase() + entityName.slice(1);
-  const gridCap = capitalize(layout.name || "default");
+  const gridCap = capitalize(gridName);
   const pkg = effectivePackage(entity);
   const pk = getPkInfo(entity, ctx).fieldName;
   const sibling = (basename: string) => siblingSpecifier(ctx.selfTarget, pkg, `${entityName}.${basename}`, ctx.extStyle);
@@ -125,7 +132,7 @@ export function writeAdminScreenFile(
   });
   w.blank();
   w.doc(
-    `Generated record-admin screen for ${entityName}: the ${layout.name || "default"} grid as a list,`,
+    `Generated record-admin screen for ${entityName}: the ${gridName} grid as a list,`,
     `a "New" action, and the generated form in a panel to create a ${lcSingular} or edit the`,
     "clicked row. Every piece of chrome comes from the component map.",
   );

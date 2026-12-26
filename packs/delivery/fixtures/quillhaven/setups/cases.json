@@ -1078,7 +1078,27 @@
     },
     {
       "name": "each-credential-names-its-own-store",
-      "about": "No store for adopted keys, but each declared credential the model presents names a store of its own: nothing is unset.",
+      "about": "No store for adopted keys, but each declared credential the model presents names a store of its own (and Wayfinder's settings group is unset in this case so only credentials need stores): nothing is unset.",
+      "changes": [
+        {
+          "op": "unset",
+          "file": "estate/meta.settings.yaml",
+          "node": [
+            "system.software:Wayfinder",
+            "app.service:planner"
+          ],
+          "attr": "settings"
+        },
+        {
+          "op": "unset",
+          "file": "estate/meta.settings.yaml",
+          "node": [
+            "system.software:Wayfinder",
+            "app.job:nightlySolve"
+          ],
+          "attr": "settings"
+        }
+      ],
       "settings": [
         {
           "op": "unset",
@@ -1394,6 +1414,149 @@
       ],
       "expect": {
         "b": [
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-setting-key-that-names-nothing",
+      "about": "A key under environments.<Env>.settings names a field no concrete object.settings holds.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/environments/Production/settings/corvid::wayfinder::Routing.missing",
+          "value": "x"
+        }
+      ],
+      "expectError": "ERR_SETTING_NAMES_NOTHING",
+      "expect": {
+        "b": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_NAMES_NOTHING",
+            "at": "/environments/Production/settings/corvid::wayfinder::Routing.missing"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-secret-setting-value-in-environment-settings",
+      "about": "A plain value in environments.<Env>.settings for a @secret field is refused with ERR_SECRET_VALUE_IN_SETTINGS.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/environments/Production/settings/corvid::wayfinder::Routing.mapsApiKey",
+          "value": "plaintext-key"
+        }
+      ],
+      "expectError": "ERR_SECRET_VALUE_IN_SETTINGS",
+      "expect": {
+        "b": [
+          {
+            "severity": "error",
+            "code": "ERR_SECRET_VALUE_IN_SETTINGS",
+            "at": "/environments/Production/settings/corvid::wayfinder::Routing.mapsApiKey"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-setting-value-failing-validator",
+      "about": "corvid::wayfinder::Routing.maxStops has validator.numeric @min: 1; 0 is refused with ERR_SETTING_INVALID_VALUE.",
+      "settings": [
+        {
+          "op": "set",
+          "pointer": "/environments/Production/settings/corvid::wayfinder::Routing.maxStops",
+          "value": 0
+        }
+      ],
+      "expectError": "ERR_SETTING_INVALID_VALUE",
+      "expect": {
+        "b": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_INVALID_VALUE",
+            "at": "/environments/Production/settings/corvid::wayfinder::Routing.maxStops"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_TARGET_NO_ZONES",
+            "at": "quillhaven::estate::wayfinder-solver-production-us"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.planner/tag"
+          },
+          {
+            "severity": "warn",
+            "code": "WARN_IMAGE_NOT_PINNED",
+            "at": "/environments/Production/apps/corvid::wayfinder::Wayfinder.nightlySolve/tag"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-required-setting-with-no-value",
+      "about": "corvid::wayfinder::Routing.tenantId is @required with no @default; removing it in Staging is refused with ERR_SETTING_REQUIRED.",
+      "settings": [
+        {
+          "op": "unset",
+          "pointer": "/environments/Staging/settings/corvid::wayfinder::Routing.tenantId"
+        }
+      ],
+      "expectError": "ERR_SETTING_REQUIRED",
+      "expect": {
+        "b": [
+          {
+            "severity": "error",
+            "code": "ERR_SETTING_REQUIRED",
+            "at": "/environments/Staging/settings/corvid::wayfinder::Routing.tenantId"
+          },
           {
             "severity": "warn",
             "code": "WARN_TARGET_NO_ZONES",

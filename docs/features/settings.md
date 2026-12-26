@@ -50,7 +50,7 @@ and nothing changes for it.
 | `resourceDefaults` | The `product` and `version` for each kind of resource | Platform, then resource kind |
 | `purposes` | Sizes and counts for every environment of that purpose: plain values for apps, a block per resource kind | `production`, `staging`, `test`, `development` |
 | `apps` | One app's settings across every environment (e.g. `consumerGroup`, `replicas`, `memoryMb`), above generator defaults and below purpose and environment | `pkg::System.app` |
-| `environments` | What differs in one environment: an app's size or tag (`apps`), a resource's name, `provision` or sizes (`resources`), a provision's size (`provisions`), public `hosts`, route `paths` (list of path patterns beside `hosts`), API `addresses`, an app's own `variables`, and the store that keeps its adopted keys (`secrets.adopted`) | Environment, then node name |
+| `environments` | What differs in one environment: an app's size or tag (`apps`), a resource's name, `provision` or sizes (`resources`), a provision's size (`provisions`), public `hosts`, route `paths` (list of path patterns beside `hosts`), API `addresses`, values for `object.settings` fields (`settings`, keyed `pkg::Group.field`), an app's own `variables`, and the store that keeps its adopted keys (`secrets.adopted`) | Environment, then node or setting name |
 | `resources` | One resource's own settings over its platform's defaults: its `product`, physical `name`, `provision` (`create` or `existing`), `backupSchedule` and `backupDays` | `pkg::System.resource` |
 | `placement` | Which target a location means: a list of rules, each a `target` and any of `location`, `purpose`, `environment` and `system`. The narrowest matching rule wins | |
 | `secrets` | The `stores`; which one keeps generated credentials for each platform (`generated`) or for one target (`targets`); which keeps adopted keys (`adopted`); which a developer's tools use when no environment is named (`default`) | |
@@ -79,29 +79,55 @@ change. Any other top-level key is an error.
 `borrow`) names nothing. A location or system may be named with or without its package. A key that
 names no node is `ERR_SETTING_NAMES_NOTHING` (see "Checked against the model").
 
-## An app's own variables
+## An app's settings groups and own variables
 
 Most of what an app reads follows from the model: a grant on a database or a cache gives its
-connection, and a grant on an API gives its address and credential. What no grant gives it (a log
-level, a feature switch, a key somebody else issued) goes under `environments.<environment>.variables`,
-keyed by the app's address and then by the variable's name:
+connection, a grant on an API gives its address and credential, and `app @settings` (from
+`@metaobjectsdev/pack-config`) links an app to one or more concrete `object.settings` groups.
+
+Every field of each named group becomes a variable of that app — in `names.json`, in `.env.example`,
+and in every platform pack — under the config pack's single naming rule (`@envName`, else
+`<GROUP>_<FIELD>`). Per-environment values for those settings go under
+`environments.<environment>.settings`, keyed `pkg::Group.field`, so one value serves every app in
+that environment that names the group:
 
 ```json
 "environments": {
   "Production": {
+    "settings": {
+      "corvid::wayfinder::Routing.tenantId": "quillhaven-prod",
+      "corvid::wayfinder::Routing.maxStops": 500
+    },
     "variables": {
-      "shop::Shop.api": { "LOG_LEVEL": "info", "MAIL_KEY": { "key": "SHOP_MAIL_KEY" } }
+      "corvid::wayfinder::Wayfinder.planner": { "LOG_LEVEL": "info", "MAIL_KEY": { "key": "WAYFINDER_MAIL_KEY" } }
     },
     "secrets": { "adopted": "production" }
   }
 }
 ```
 
-A plain value is written into the generated files. `{ "key": "..." }` is the name a secret is kept
-under, never its value, in the store that keeps adopted keys: the environment's own
-`secrets.adopted` when it names one, else the file's. Every platform gives the app the same names. A
-name the model already gives the app, or one a platform writes to say which release runs
-(`RELEASE_...`), is refused with `ERR_NAMES_CLASH`.
+Precedence, most specific wins: the model's `@default`, then `environments.<Env>.settings`, then
+`environments.<Env>.variables.<app>`. Values in `environments.<Env>.settings` (and per-app
+overrides in `variables.<app>` for a linked setting) are checked against the field's type and
+validators (`ERR_SETTING_INVALID_VALUE`). A key that names no concrete `object.settings` field is
+`ERR_SETTING_NAMES_NOTHING`. A plain value for a `@secret` field is `ERR_SECRET_VALUE_IN_SETTINGS`
+— its value comes from the adopted secret store under its derived env name (or `{ "key": "..." }`
+to use another store key name). A `@required` non-secret setting with no `@default` and no value
+in an environment where a consumer app is deployed is refused (`ERR_SETTING_REQUIRED`) naming the
+exact `environments.<Env>.settings["pkg::Group.field"]` key to add.
+
+For loose variables that do not belong to a settings group, `environments.<environment>.variables`
+keeps working as before: a plain value is written into the generated files, and `{ "key": "..." }`
+names a secret in the adopted store (`environments.<Env>.secrets.adopted`, else `secrets.adopted`).
+Two sources giving one variable name for one app (grants, API calls, `app @settings` groups,
+`RELEASE_...`, or `variables.<app>` colliding with a grant, API or `RELEASE_...`) are refused with
+`ERR_NAMES_CLASH`, naming both. An app that names no settings group gets what it got before.
+
+`@phase: build` settings are passed as build arguments where a platform builds the app (Docker
+`--build-arg` in Compose `build.sh` for `build.dockerfile`, service `env` on Railway repo/upload
+builds, exported build env in Cloudflare Pages and systemd `build.command`); where a platform or
+build mode cannot pass a build variable (pre-built `build.image`, Cloudflare Workers, or build-time
+secrets that must not be written to disk or image layers), its `unexpressed.md` notes say so.
 
 ## `extends` and the layers
 
@@ -213,7 +239,9 @@ nothing in the model (`ERR_SETTING_NAMES_NOTHING`), a location with no target or
 (`ERR_TARGET_OUTSIDE_JURISDICTION`), a product that is unset, cannot do what a provision asks or
 does not speak a pinned protocol (`ERR_PRODUCT_UNSET`, `ERR_PRODUCT_CANNOT`,
 `ERR_PRODUCT_PROTOCOL_MISMATCH`), a secret's plain value written in the settings file instead of a
-secret-store key reference (`ERR_SECRET_VALUE_IN_SETTINGS`), a missing secret store
+secret-store key reference (`ERR_SECRET_VALUE_IN_SETTINGS`), a setting value failing its field's
+type or validators (`ERR_SETTING_INVALID_VALUE`), a `@required` setting with no `@default` missing
+a value in an environment where its app is deployed (`ERR_SETTING_REQUIRED`), a missing secret store
 (`ERR_SECRET_STORE_UNSET`), and any key that no installed generator reads (`WARN_SETTING_UNREAD`,
 naming the settings file, the key and the nearest known key; each pack declares the keys it reads
 on its generator). Its README (`packs/delivery/README.md`, "Settings rules") has the table.

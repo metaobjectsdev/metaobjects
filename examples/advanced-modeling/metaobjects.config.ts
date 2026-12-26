@@ -8,9 +8,10 @@ import { entityFile } from "./codegen/generators/entity";
 import { queriesFile } from "./codegen/generators/queries";
 import { routesFile } from "./codegen/generators/routes";
 import { barrel } from "./codegen/generators/barrel";
-// React form codegen (PATTERN 2 — entity views: the generated form dispatches
-// per view.* control, incl. <ImageUpload> for view.image).
-import { formFile } from "@metaobjectsdev/codegen-ts-react";
+// React form, record and typed screens-model codegen (PATTERN 2 — entity views and
+// PATTERN 5 — app-owned `view.badge` drawn from `src/screens.tsx`).
+import { formFile, recordFile, screensModelFile } from "@metaobjectsdev/codegen-ts-react";
+import { tanstackGrid } from "@metaobjectsdev/codegen-ts-tanstack";
 // Template/payload codegen (PATTERN 4 — LLM/document payloads).
 import {
   promptRender,
@@ -20,6 +21,7 @@ import {
   renderHelper,
 } from "@metaobjectsdev/codegen-ts/generators";
 import { TYPE_SOURCE, type MetaObject } from "@metaobjectsdev/metadata";
+import { catalogViewsProvider } from "./src/views-provider";
 
 // `entityFile`/`queriesFile`/`routesFile` derive DB participation from a
 // declared/inherited `source.*` child (the #248 persistability contract), so
@@ -47,11 +49,15 @@ export default defineConfig({
   dbImport: "../db",
   dialect: "postgres",
   apiPrefix: "/api",
+  providers: [catalogViewsProvider],
   generators: [
     entityFile(),
     queriesFile(),
     routesFile(),
-    formFile({ filter: isPersisted }),
+    screensModelFile(),
+    formFile({ filter: isPersisted, screens: "../screens" }),
+    tanstackGrid({ screens: "../screens" }),
+    recordFile({ filter: (e) => e.name === "Purchase", screens: "../screens" }),
     promptRender(),
     outputParser(),
     extractor(),

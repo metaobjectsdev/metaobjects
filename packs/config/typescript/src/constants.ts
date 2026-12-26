@@ -5,6 +5,9 @@ export const CONFIG_PROVIDER_ID = "metaobjects-config";
 
 export const OBJECT_SUBTYPE_SETTINGS = "settings";
 
+/** On an `app.*`: the concrete `object.settings` groups the application reads. */
+export const APP_ATTR_SETTINGS = "settings";
+
 /** The secret-store product `.keys-axi.toml` is written for, and the keys of such a store in `secrets.stores`. */
 export const STORE_PRODUCT_INFISICAL = "infisical";
 export const STORE_KEY_PROJECT = "project";

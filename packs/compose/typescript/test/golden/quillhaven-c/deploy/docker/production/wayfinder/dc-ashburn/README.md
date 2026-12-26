@@ -54,6 +54,7 @@ Nothing here is marked @pausable, so pause holds nothing.
 
 | Variable | Holds | Kept in | Read by |
 |---|---|---|---|
+| `ROUTING_MAPS_API_KEY` | key `ROUTING_MAPS_API_KEY` (adopted) | store partners (openbao, address https://bao.dc.quillhaven.example, mount partners/) | Wayfinder.nightlySolve, Wayfinder.planner |
 | `WAYFINDER_CACHE_ADMIN_PASSWORD` | key `WAYFINDER_CACHE_ADMIN_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Wayfinder.cache (its administrator) |
 | `WAYFINDER_DB_ADMIN_PASSWORD` | key `WAYFINDER_DB_ADMIN_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Wayfinder.db (its administrator) |
 | `WAYFINDER_PLANNER_CACHE_PASSWORD` | key `WAYFINDER_PLANNER_CACHE_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Wayfinder.planner, provision.sh (wayfinder_planner on Wayfinder.cache) |

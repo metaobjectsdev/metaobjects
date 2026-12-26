@@ -226,6 +226,10 @@ export const ERR_PRODUCT_PROTOCOL_MISMATCH = "ERR_PRODUCT_PROTOCOL_MISMATCH";
 export const ERR_SECRET_STORE_UNSET = "ERR_SECRET_STORE_UNSET";
 /** A settings file writes a plain value for a secret variable (a secret contract variable or an `@secret` field of an `object.settings`). */
 export const ERR_SECRET_VALUE_IN_SETTINGS = "ERR_SECRET_VALUE_IN_SETTINGS";
+/** A value in `environments.<Env>.settings` (or an override in `environments.<Env>.variables`) fails its setting field's type or validators. */
+export const ERR_SETTING_INVALID_VALUE = "ERR_SETTING_INVALID_VALUE";
+/** A `@required` setting with no `@default` has no value in an environment where an app naming its group is deployed. */
+export const ERR_SETTING_REQUIRED = "ERR_SETTING_REQUIRED";
 /** Advisory: a deployment or provision names a zone and its target has no zones, so it runs in the region. */
 export const WARN_TARGET_NO_ZONES = "WARN_TARGET_NO_ZONES";
 /** Advisory: a resource's product gives something up to offer what it offers. */
