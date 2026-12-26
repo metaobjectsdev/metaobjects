@@ -516,20 +516,31 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
     expect(withFkIdx.out).not.toContain("symmetric many-to-many table(s)");
   });
 
-  test("a TPH subtype-only @filterable field never suggests an unapplicable index.lookup edit", async () => {
-    const makeTphModel = (withBaseField: boolean) => JSON.stringify({
+  test("a TPH subtype-only @filterable field suggests declaring index.lookup on the subtype, and goes silent once declared", async () => {
+    const makeTphModel = (opts: { withBaseField?: boolean; withSubtypeIndex?: boolean; withSubtypeFk?: boolean; withSubtypeFkIndex?: boolean } = {}) => JSON.stringify({
       "metadata.root": {
         package: "billing",
         children: [
+          ...(opts.withSubtypeFk ? [{ "object.entity": { name: "Campaign", children: [
+            { "source.rdb": { "@table": "campaigns" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+          ] } }] : []),
           { "object.entity": { name: "Auth", "@discriminator": "kind", children: [
             { "source.rdb": { "@table": "auths" } },
             { "field.long": { name: "id" } },
             { "field.enum": { name: "kind", "@values": ["coupon", "card"], "@required": true } },
-            ...(withBaseField ? [{ "field.string": { name: "reference", "@sortable": true } }] : []),
+            ...(opts.withBaseField ? [{ "field.string": { name: "reference", "@sortable": true } }] : []),
             { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
           ] } },
           { "object.entity": { name: "CouponAuth", extends: "Auth", "@discriminatorValue": "coupon", children: [
             { "field.int": { name: "couponAmount", "@filterable": true } },
+            ...(opts.withSubtypeIndex ? [{ "index.lookup": { name: "couponAuthByCouponAmount", "@fields": ["couponAmount"] } }] : []),
+            ...(opts.withSubtypeFk ? [
+              { "field.long": { name: "campaignId" } },
+              { "identity.reference": { name: "fkCampaign", "@fields": ["campaignId"], "@references": "Campaign" } },
+              ...(opts.withSubtypeFkIndex ? [{ "index.lookup": { name: "couponAuthByCampaignId", "@fields": ["campaignId"] } }] : []),
+            ] : []),
           ] } },
         ],
       },
@@ -538,30 +549,47 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
     const root = await mkdtemp(join(tmpdir(), "verify-tph-query-index-"));
     dirs.push(root);
     await mkdir(join(root, "metaobjects"), { recursive: true });
-    await writeFile(join(root, "metaobjects", "meta.billing.json"), makeTphModel(false), "utf8");
+    await writeFile(join(root, "metaobjects", "meta.billing.json"), makeTphModel(), "utf8");
 
     const text = await capture(() => verifyCommand([], root));
     expect(text.code).toBe(0);
     expect(text.out).toContain("CouponAuth.couponAmount");
     expect(text.out).toContain("A small table does not need an index");
-    expect(text.out).toContain("informational and can be declined");
-    // Must never print an invalid `index.lookup: { ... }` edit on the base for a subtype-only field.
-    expect(text.out).not.toContain("index.lookup: {");
+    expect(text.out).toContain("declare on CouponAuth: index.lookup: { name: couponAuthByCouponAmount, fields: couponAmount }");
+    expect(text.out).not.toContain("cannot be declared");
+    expect(text.out).not.toContain("informational and can be declined");
 
     const { json } = await captureJson(() => verifyCommand([], root, undefined, "json"));
     const rows = (json.antiPatterns as { rows: { rule: string; construct: string; message: string }[] }).rows
       .filter((r) => r.rule === "unindexed-query-field");
     expect(rows.map((r) => r.construct)).toEqual(["billing::CouponAuth.couponAmount"]);
-    expect(rows[0]!.message).not.toContain("index.lookup: {");
-    expect(rows[0]!.message).toContain("informational and can be declined");
+    expect(rows[0]!.message).toContain("declare on CouponAuth: index.lookup: { name: couponAuthByCouponAmount, fields: couponAmount }");
 
-    // When a declarable base field is also present, the text summary uses the declarable field for its example edit.
-    await writeFile(join(root, "metaobjects", "meta.billing.json"), makeTphModel(true), "utf8");
+    // Declaring the suggested index.lookup on the subtype silences the advisory.
+    await writeFile(join(root, "metaobjects", "meta.billing.json"), makeTphModel({ withSubtypeIndex: true }), "utf8");
+    const silenced = await capture(() => verifyCommand([], root));
+    expect(silenced.code).toBe(0);
+    expect(silenced.out).not.toContain("CouponAuth.couponAmount");
+    expect(silenced.out).not.toContain("@sortable/@filterable field(s) with no covering index");
+
+    // When a base field is also unindexed, both are reported with working edits and no stale caveat.
+    await writeFile(join(root, "metaobjects", "meta.billing.json"), makeTphModel({ withBaseField: true }), "utf8");
     const mixed = await capture(() => verifyCommand([], root));
     expect(mixed.code).toBe(0);
     expect(mixed.out).toContain("2 @sortable/@filterable field(s)");
     expect(mixed.out).toContain("index.lookup: { name: authByReference, fields: reference }");
-    expect(mixed.out).not.toContain("authByCouponAmount");
-    expect(mixed.out).toContain("can be declared for subtype-only fields today");
+    expect(mixed.out).not.toContain("can be declared for subtype-only fields today");
+
+    // An unindexed FK on a subtype-only field suggests declaring index.lookup on the subtype, and goes silent once declared.
+    await writeFile(join(root, "metaobjects", "meta.billing.json"), makeTphModel({ withSubtypeIndex: true, withSubtypeFk: true }), "utf8");
+    const fkUnindexed = await capture(() => verifyCommand([], root));
+    expect(fkUnindexed.code).toBe(0);
+    expect(fkUnindexed.out).toContain("CouponAuth.fkCampaign");
+    expect(fkUnindexed.out).toContain("name: couponAuthByCampaignId, fields: campaignId");
+
+    await writeFile(join(root, "metaobjects", "meta.billing.json"), makeTphModel({ withSubtypeIndex: true, withSubtypeFk: true, withSubtypeFkIndex: true }), "utf8");
+    const fkIndexed = await capture(() => verifyCommand([], root));
+    expect(fkIndexed.code).toBe(0);
+    expect(fkIndexed.out).not.toContain("CouponAuth.fkCampaign");
   });
 });
