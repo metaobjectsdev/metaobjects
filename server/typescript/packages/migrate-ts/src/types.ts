@@ -150,6 +150,16 @@ export interface IndexDescriptor {
    * a live key of either kind satisfies the model.
    */
   plainIndex?: true;
+  /**
+   * EXPECTED-ONLY. Set on a TPH subtype unique index whose `where` predicate carries a
+   * generated discriminator filter. Never written to a snapshot; used by `diff()` to tell a
+   * generated discriminator-value-list update from any other predicate edit.
+   */
+  subtypeFilter?: {
+    column: string;
+    values: readonly string[];
+    userWhere?: string;
+  };
 }
 
 export interface CheckDescriptor {
@@ -354,11 +364,22 @@ export type Change =
    */
   | { kind: "change-comment"; table: string; schema?: string; column?: string;
       from?: string; to?: string; status: ChangeStatus }
-  | { kind: "add-index"; table: string; schema?: string; index: IndexDescriptor; status: ChangeStatus }
+  | {
+      kind: "add-index"; table: string; schema?: string; index: IndexDescriptor;
+      /** Carried through a `rename-column` — see `drop-check`'s `carriedByRename`. */
+      carriedByRename?: true;
+      status: ChangeStatus;
+    }
   | {
       kind: "drop-index"; table: string; schema?: string; index: string; restore?: IndexDescriptor;
       /** Carried through a `rename-column` — see `drop-check`'s `carriedByRename`. */
       carriedByRename?: true;
+      /**
+       * Paired with an `add-index` of the same name on the same table where the ONLY
+       * difference is the generated discriminator value list of a TPH subtype unique key
+       * (for example, a new concrete descendant subtype was added). Not gated on `allow.dropIndex`.
+       */
+      subtypeFilterUpdate?: true;
       status: ChangeStatus;
     }
   | { kind: "add-fk"; table: string; schema?: string; fk: FkDescriptor; status: ChangeStatus }
@@ -699,11 +720,21 @@ export type ExprCanonPath = "shadow" | "probe" | "normaliser";
  * - `set-not-null` — `SET NOT NULL` fails on any row holding NULL.
  * - `add-check` — `ADD CONSTRAINT … CHECK` fails on any row that violates it (an enum
  *   narrowed to fewer values is the common case).
+ * - `add-unique-index` — `CREATE UNIQUE INDEX` fails on any existing rows with duplicate keys.
  */
 export type DataHazard =
   | { kind: "add-required-column"; table: string; schema?: string; column: string }
   | { kind: "set-not-null"; table: string; schema?: string; column: string }
-  | { kind: "add-check"; table: string; schema?: string; check: string; expression: string };
+  | { kind: "add-check"; table: string; schema?: string; check: string; expression: string }
+  | {
+      kind: "add-unique-index";
+      table: string;
+      schema?: string;
+      index: string;
+      columns: string[];
+      expr?: string;
+      where?: string;
+    };
 
 /**
  * A rename the author declares, so the diff resolves the drop+add pair as a rename

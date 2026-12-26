@@ -72,6 +72,8 @@ function blockFor(
     case "drop-index":
       // Carried through a rename-column: the same rule over the same data — nothing is lost.
       if (c.carriedByRename === true) return null;
+      // Generated TPH subtype unique index whose discriminator value list updated.
+      if (c.subtypeFilterUpdate === true) return null;
       return gate(allow, "dropIndex", "destructive: drop-index not allowed (pass allow.dropIndex)");
     case "drop-fk":
       // Carried through a rename-column: the same rule over the same data — nothing is lost.

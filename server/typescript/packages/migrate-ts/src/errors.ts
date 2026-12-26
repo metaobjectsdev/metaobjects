@@ -76,7 +76,7 @@ export class FkTargetNotUniqueError extends Error {
       const head = `Entity "${v.entityName}": reference "${v.referenceName}" targets [${fieldList}] on "${v.targetEntityName}", ` +
         `which is not a unique key of its table (its primary key, an identity.secondary without @where/@expr, or a @unique field). `;
       return v.storedIn !== undefined
-        ? head + `"${v.targetEntityName}" is stored in the table of "${v.storedIn}", and a key declared on a TPH subtype is not emitted: ` +
+        ? head + `"${v.targetEntityName}" is stored in the table of "${v.storedIn}", and a key declared on a TPH subtype is emitted as a filtered (partial) unique index, which a foreign key cannot reference: ` +
           `declare it on "${v.storedIn}" (an identity.secondary with @fields [${fieldList}]).`
         : head + `Fix: declare an identity.secondary on "${v.targetEntityName}" with @fields [${fieldList}], or reference its whole primary key.`;
     });
