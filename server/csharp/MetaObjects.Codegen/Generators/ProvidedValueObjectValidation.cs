@@ -335,7 +335,13 @@ public static class ProvidedValueObjectValidation
     // The hand-written member may be a string or an enum, so it is held to @values by its text.
     private static void WriteEnumCheck(CsWriter w, MetaField field, string expr, string wire)
     {
-        var members = string.Join(" or ", Fr010FieldMapping.EnumValues(field).Select(v => $"\"{v}\""));
+        IReadOnlyList<string> values = field.Attr(FIELD_ATTR_VALUES) switch
+        {
+            IReadOnlyList<string> ss => ss,
+            IReadOnlyList<object?> os => os.Select(o => o?.ToString() ?? "").ToList(),
+            _ => [],
+        };
+        var members = string.Join(" or ", values.Select(v => $"\"{v}\""));
         w.Line($"if (((object?){expr})?.ToString() is not (null or {members})) issues.Add(\"invalid_value\", \"{wire} is not one of the declared values\", [.. path, \"{wire}\"]);");
     }
 

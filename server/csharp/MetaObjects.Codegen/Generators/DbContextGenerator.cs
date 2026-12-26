@@ -3203,8 +3203,10 @@ public class DbContextGenerator : IGenerator
     }
 
     /// <summary>
-    /// The JSON key of every member of a <c>@provided</c> value object in an owned-JSON document: the
-    /// model field name, which a generated class states with <c>[JsonPropertyName]</c>.
+    /// Nested <c>OwnsOne</c>/<c>OwnsMany</c> registrations for <c>field.object</c> members inside an
+    /// owned-JSON document (at every depth, whether <c>@provided</c> or generated), plus
+    /// <c>HasJsonPropertyName</c> bindings for <c>@provided</c> value objects whose hand-written
+    /// classes carry no <c>[JsonPropertyName]</c>.
     /// </summary>
     private List<string> ProvidedJsonKeys(MetaObject vo, GenContext ctx, string builder, int depth, HashSet<MetaObject> path)
     {
@@ -3216,13 +3218,14 @@ public class DbContextGenerator : IGenerator
             var prop = PropertyName(nf);
             if (nf.SubType == FIELD_SUBTYPE_OBJECT && ValueObjectNames.ResolveFieldRef(nf, ctx.Root) is { } target)
             {
-                if (!provided && !ProvidedValueObjectValidation.NeedsProvidedValidation(target, ctx.Root)) continue;
+                if (path.Contains(target)) continue;
                 var nested = $"b{depth + 1}";
                 var inner = ProvidedJsonKeys(target, ctx, nested, depth + 1, path);
                 if (provided) inner.Insert(0, $"{nested}.HasJsonPropertyName(\"{nf.Name}\");");
-                if (inner.Count == 0) continue;
                 var owns = nf.ResolvedIsArray() ? "OwnsMany" : "OwnsOne";
-                lines.Add($"{builder}.{owns}(p => p.{prop}, {nested} => {{ {string.Join(" ", inner)} }});");
+                lines.Add(inner.Count == 0
+                    ? $"{builder}.{owns}(p => p.{prop});"
+                    : $"{builder}.{owns}(p => p.{prop}, {nested} => {{ {string.Join(" ", inner)} }});");
                 continue;
             }
             if (!provided) continue;

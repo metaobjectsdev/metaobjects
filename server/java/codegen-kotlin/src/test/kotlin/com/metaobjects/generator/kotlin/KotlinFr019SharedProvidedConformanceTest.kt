@@ -598,13 +598,14 @@ class KotlinFr019SharedProvidedConformanceTest {
 
             val renderInst = cl.loadClass("acme.shop.prompts.SummarizeOrderRenderHelper").getField("INSTANCE").get(null)
             val rendered = renderInst.javaClass.getMethod("render", moneyCls, com.metaobjects.render.Provider::class.java)
-                .invoke(renderInst, parsed, FilesystemProvider(Path.of(promptsDir), "")) as String
+                .invoke(renderInst, parsed, FilesystemProvider(Path.of(promptsDir))) as String
             assertEquals("Amount: 500 USD", rendered.trim())
         } finally {
             out.toFile().deleteRecursively()
         }
     }
 
+    @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
     @Test
     fun `provided value object refuses every shared bad value`() {
         val fixture = Path.of(System.getProperty("user.dir"))

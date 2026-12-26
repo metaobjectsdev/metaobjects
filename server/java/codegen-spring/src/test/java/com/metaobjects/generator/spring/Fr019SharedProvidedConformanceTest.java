@@ -741,7 +741,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             assertTrue(label + ": extractLenient must return external Money", moneyCls.isInstance(extractedMoney));
 
             Method renderMethod = renderCls.getMethod("render", moneyCls, com.metaobjects.render.Provider.class);
-            String rendered = (String) renderMethod.invoke(null, parsed, new FilesystemProvider(Path.of(promptsDir), ""));
+            String rendered = (String) renderMethod.invoke(null, parsed, new FilesystemProvider(Path.of(promptsDir)));
             assertEquals(label + ": render helper must render mustache against external Money", "Amount: 500 USD", rendered.trim());
         }
     }

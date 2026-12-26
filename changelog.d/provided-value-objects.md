@@ -8,4 +8,7 @@
   `metaobjects.config.yaml`), and Rust (`providedPackages` in `metaobjects.config.json`, covering
   both `@provided` value objects and `@provided` enums) omits the class/schema/file and references
   your outside type everywhere it appears, failing with the value object and package name when
-  unmapped. Output for projects that do not mark a value object `@provided` is unchanged.
+  unmapped. Output for projects that do not mark a value object `@provided` is unchanged, except
+  C# `AppDbContext` now emits nested `OwnsOne`/`OwnsMany` registrations for nested `field.object`
+  members inside owned `ToJson` blocks, fixing an EF Core crash when persisting nested value
+  objects.

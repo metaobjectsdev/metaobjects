@@ -46,8 +46,39 @@ object KotlinValidationIssuesEmitter {
         w.use("com.fasterxml.jackson.databind.JsonMappingException")
         w.use("jakarta.validation.ConstraintViolation")
         w.use("jakarta.validation.Path")
-        val addAt = if (withProvidedVos) {
+        w.text(
             """
+            /**
+             * GENERATED — do not hand-edit. The validation envelope a controller collects every issue into
+             * before answering `400 {"error": "validation", "issues": [...]}`.
+             */
+            """
+        )
+        w.open("internal object MetaValidationIssues {")
+        w.line("/** Collects issues; [body] is the response body. */")
+        w.open("class Collector {")
+        w.text(
+            """
+            private val issues = ArrayList<Map<String, Any>>()
+
+            fun isEmpty(): Boolean = issues.isEmpty()
+
+            fun add(code: String, path: List<Any>, message: String): Collector {
+                issues.add(linkedMapOf("code" to code, "path" to ArrayList(path), "message" to message))
+                return this
+            }
+
+            /** Every violation of a whole-bean validate, its path read from the violation after [prefix]. */
+            fun addViolations(violations: Collection<ConstraintViolation<*>>, vararg prefix: Any): Collector {
+                for (v in violations) add(codeOf(v), prefix.toList() + pathOf(v.propertyPath), v.message)
+                return this
+            }
+            """
+        )
+        w.blank()
+        if (withProvidedVos) {
+            w.text(
+                """
                 /** Every violation of a single-property validateValue, preserving nested sub-paths (e.g. @provided VOs). */
                 fun addAt(violations: Collection<ConstraintViolation<*>>, vararg path: Any): Collector {
                     for (v in violations) {
@@ -59,17 +90,100 @@ object KotlinValidationIssuesEmitter {
                     return this
                 }
                 """
+            )
         } else {
-            """
+            w.text(
+                """
                 /** Every violation of a single-property validateValue, at exactly [path]. */
                 fun addAt(violations: Collection<ConstraintViolation<*>>, vararg path: Any): Collector {
                     for (v in violations) add(codeOf(v), path.toList(), v.message)
                     return this
                 }
                 """
+            )
         }
-        val otherCode = if (withProvidedVos) {
+        w.blank()
+        w.text(
             """
+            /** Run [read]; a failure becomes an issue at [field] and yields null. */
+            fun <T> bind(field: String, read: () -> T): T? =
+                try {
+                    read()
+                } catch (e: Exception) {
+                    add(MetaDecimalWire.failureCode(e), listOf(field), "field '" + field + "' is not a valid value")
+                    null
+                }
+
+            /** A body that could not be bound as a whole: an issue at the field it names (skipped if already listed). */
+            fun addFailure(failure: Throwable): Collector {
+                val path = ArrayList<Any>()
+                var t: Throwable? = failure
+                while (t != null) {
+                    if (t is JsonMappingException && t.path.isNotEmpty()) {
+                        for (ref in t.path) {
+                            if (ref.fieldName != null) path.add(ref.fieldName) else if (ref.index >= 0) path.add(ref.index)
+                        }
+                        break
+                    }
+                    t = if (t.cause === t) null else t.cause
+                }
+                if (issues.any { it["path"] == path }) return this
+                val message = if (path.isEmpty()) "request body is not readable" else "field '" + path[path.size - 1] + "' is not a valid value"
+                return add(MetaDecimalWire.failureCode(failure), path, message)
+            }
+
+            fun body(): Map<String, Any> = linkedMapOf("error" to "validation", "issues" to issues)
+            """
+        )
+        w.close("}")
+        w.blank()
+        w.text(
+            """
+            /** A path as wire elements: property names, with array indexes and map keys. */
+            fun pathOf(path: Path): List<Any> {
+                val out = ArrayList<Any>()
+                for (node in path) {
+                    if (node.isInIterable) {
+                        val index = node.index
+                        val key = node.key
+                        if (index != null) out.add(index) else if (key != null) out.add(key.toString())
+                    }
+                    val name = node.name
+                    if (name != null) out.add(name)
+                }
+                return out
+            }
+
+            /** The Zod-style code for a Bean Validation violation, from the constraint's annotation. */
+            """
+        )
+        w.open("fun codeOf(v: ConstraintViolation<*>): String {")
+        w.line("val descriptor = v.constraintDescriptor")
+        w.line("val value = v.invalidValue")
+        w.line("val attrs = descriptor.attributes")
+        w.open("return when (descriptor.annotation.annotationClass.java.simpleName) {")
+        w.text(
+            """
+            "NotNull" -> "invalid_type"
+            "NotBlank", "NotEmpty" -> if (value == null) "invalid_type" else "too_small"
+            "Size", "Length" -> {
+                val max = attrs["max"] as? Number
+                val length: Long? = when (value) {
+                    is CharSequence -> value.length.toLong()
+                    is Collection<*> -> value.size.toLong()
+                    is Map<*, *> -> value.size.toLong()
+                    else -> null
+                }
+                if (max != null && length != null && length > max.toLong()) "too_big" else "too_small"
+            }
+            "Max", "DecimalMax", "Digits", "Negative", "NegativeOrZero" -> "too_big"
+            "Min", "DecimalMin", "Positive", "PositiveOrZero" -> "too_small"
+            "Pattern", "Email", "URL" -> "invalid_format"
+            """
+        )
+        if (withProvidedVos) {
+            w.text(
+                """
                 else -> {
                     val annName = descriptor.annotation.annotationClass.java.simpleName
                     val msg = v.message
@@ -90,111 +204,12 @@ object KotlinValidationIssuesEmitter {
                     } else "custom"
                 }
                 """
+            )
         } else {
-            """
-                else -> "custom"
-                """
+            w.line("""else -> "custom"""")
         }
-        val template = """
-            /**
-             * GENERATED — do not hand-edit. The validation envelope a controller collects every issue into
-             * before answering `400 {"error": "validation", "issues": [...]}`.
-             */
-            internal object MetaValidationIssues {
-                /** Collects issues; [body] is the response body. */
-                class Collector {
-                    private val issues = ArrayList<Map<String, Any>>()
-
-                    fun isEmpty(): Boolean = issues.isEmpty()
-
-                    fun add(code: String, path: List<Any>, message: String): Collector {
-                        issues.add(linkedMapOf("code" to code, "path" to ArrayList(path), "message" to message))
-                        return this
-                    }
-
-                    /** Every violation of a whole-bean validate, its path read from the violation after [prefix]. */
-                    fun addViolations(violations: Collection<ConstraintViolation<*>>, vararg prefix: Any): Collector {
-                        for (v in violations) add(codeOf(v), prefix.toList() + pathOf(v.propertyPath), v.message)
-                        return this
-                    }
-
-                    @ADD_AT@
-
-                    /** Run [read]; a failure becomes an issue at [field] and yields null. */
-                    fun <T> bind(field: String, read: () -> T): T? =
-                        try {
-                            read()
-                        } catch (e: Exception) {
-                            add(MetaDecimalWire.failureCode(e), listOf(field), "field '" + field + "' is not a valid value")
-                            null
-                        }
-
-                    /** A body that could not be bound as a whole: an issue at the field it names (skipped if already listed). */
-                    fun addFailure(failure: Throwable): Collector {
-                        val path = ArrayList<Any>()
-                        var t: Throwable? = failure
-                        while (t != null) {
-                            if (t is JsonMappingException && t.path.isNotEmpty()) {
-                                for (ref in t.path) {
-                                    if (ref.fieldName != null) path.add(ref.fieldName) else if (ref.index >= 0) path.add(ref.index)
-                                }
-                                break
-                            }
-                            t = if (t.cause === t) null else t.cause
-                        }
-                        if (issues.any { it["path"] == path }) return this
-                        val message = if (path.isEmpty()) "request body is not readable" else "field '" + path[path.size - 1] + "' is not a valid value"
-                        return add(MetaDecimalWire.failureCode(failure), path, message)
-                    }
-
-                    fun body(): Map<String, Any> = linkedMapOf("error" to "validation", "issues" to issues)
-                }
-
-                /** A path as wire elements: property names, with array indexes and map keys. */
-                fun pathOf(path: Path): List<Any> {
-                    val out = ArrayList<Any>()
-                    for (node in path) {
-                        if (node.isInIterable) {
-                            val index = node.index
-                            val key = node.key
-                            if (index != null) out.add(index) else if (key != null) out.add(key.toString())
-                        }
-                        val name = node.name
-                        if (name != null) out.add(name)
-                    }
-                    return out
-                }
-
-                /** The Zod-style code for a Bean Validation violation, from the constraint's annotation. */
-                fun codeOf(v: ConstraintViolation<*>): String {
-                    val descriptor = v.constraintDescriptor
-                    val value = v.invalidValue
-                    val attrs = descriptor.attributes
-                    return when (descriptor.annotation.annotationClass.java.simpleName) {
-                        "NotNull" -> "invalid_type"
-                        "NotBlank", "NotEmpty" -> if (value == null) "invalid_type" else "too_small"
-                        "Size", "Length" -> {
-                            val max = attrs["max"] as? Number
-                            val length: Long? = when (value) {
-                                is CharSequence -> value.length.toLong()
-                                is Collection<*> -> value.size.toLong()
-                                is Map<*, *> -> value.size.toLong()
-                                else -> null
-                            }
-                            if (max != null && length != null && length > max.toLong()) "too_big" else "too_small"
-                        }
-                        "Max", "DecimalMax", "Digits", "Negative", "NegativeOrZero" -> "too_big"
-                        "Min", "DecimalMin", "Positive", "PositiveOrZero" -> "too_small"
-                        "Pattern", "Email", "URL" -> "invalid_format"
-                        @OTHER_CODE@
-                    }
-                }
-            }
-            """
-        w.text(
-            template.trimIndent()
-                .replace("        @ADD_AT@", addAt.trimIndent().prependIndent("        "))
-                .replace("            @OTHER_CODE@", otherCode.trimIndent().prependIndent("            "))
-        )
+        w.close("}")
+        w.close("}")
+        w.close("}")
     }
 }

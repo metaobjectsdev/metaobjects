@@ -651,12 +651,12 @@ public class ProvidedValueObjectConformanceTests
                 }
             }
             """;
-        static string Model(string mark) => $$"""
+        static string Model(string mark) => $$$"""
             { "metadata.root": { "package": "acme::shop", "children": [
-              { "object.value": { "name": "Spot", {{mark}} "children": [
+              { "object.value": { "name": "Spot", {{{mark}}} "children": [
                 { "field.string": { "name": "street_name", "@required": true } }
               ]}},
-              { "object.value": { "name": "Profile", {{mark}} "children": [
+              { "object.value": { "name": "Profile", {{{mark}}} "children": [
                 { "field.string": { "name": "first_name", "@required": true } },
                 { "field.object": { "name": "home_spot", "@objectRef": "Spot", "@required": true } },
                 { "field.string": { "name": "nick_names", "isArray": true, "@required": true } }
@@ -712,7 +712,7 @@ public class ProvidedValueObjectConformanceTests
         using (var before = Open(generated, connection))
         {
             before.Database.EnsureCreated();
-            var personType = generated.GetType($"{GeneratedNamespace}.Person")!;
+            var personType = generated.GetType("Acme.External.Person")!;
             var person = JsonSerializer.Deserialize(
                 """
                 { "id": 1,
@@ -726,7 +726,7 @@ public class ProvidedValueObjectConformanceTests
 
         var provided = Build(new AssemblyLoadContext(null, isCollectible: true), mark: "\"@provided\": true,");
         using var after = Open(provided, connection);
-        var type = provided.GetType($"{GeneratedNamespace}.Person")!;
+        var type = provided.GetType("Acme.External.Person")!;
         var row = after.Find(type, 1L)!;
 
         Assert.Equal(
@@ -735,6 +735,124 @@ public class ProvidedValueObjectConformanceTests
         Assert.Equal(
             """{"work":{"Street_name":"High"}}""",
             JsonSerializer.Serialize(type.GetProperty("Spots")!.GetValue(row)));
+    }
+
+    [Fact]
+    public void Generated_nested_value_objects_in_ToJson_roundtrip_on_sqlite_without_provided()
+    {
+        const string model = """
+            { "metadata.root": { "package": "acme::shop", "children": [
+              { "object.value": { "name": "GeoPoint", "children": [
+                { "field.string": { "name": "zone_code", "@required": true } }
+              ]}},
+              { "object.value": { "name": "Stop", "children": [
+                { "field.string": { "name": "label", "@required": true } },
+                { "field.object": { "name": "geo", "@objectRef": "GeoPoint", "@required": true } }
+              ]}},
+              { "object.value": { "name": "RouteDoc", "children": [
+                { "field.object": { "name": "origin", "@objectRef": "Stop", "@required": true } },
+                { "field.object": { "name": "waypoints", "@objectRef": "Stop", "isArray": true, "@required": true } }
+              ]}},
+              { "object.entity": { "name": "Delivery", "children": [
+                { "source.rdb": { "@table": "deliveries" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.object": { "name": "route", "@objectRef": "RouteDoc", "@storage": "jsonb", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+              ]}}
+            ]}}
+            """;
+
+        var load = new MetaDataLoader().Load([new InMemoryStringSource(model, id: "nested.json")]);
+        Assert.Empty(load.Errors);
+        var ctx = Ctx(load.Root, new GenConfig { OutDir = "/tmp", Namespace = GeneratedNamespace });
+        var sources = new EntityGenerator().Generate(ctx).Concat(new DbContextGenerator().Generate(ctx))
+            .Select(f => f.Content)
+            .ToList();
+
+        var compilation = CSharpCompilation.Create(
+            "nested_tojson_" + Guid.NewGuid().ToString("N"),
+            sources.Select(c => CSharpSyntaxTree.ParseText(c, new CSharpParseOptions(LanguageVersion.CSharp12))),
+            DbContextCompileTests.BuildReferences(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        var emitted = compilation.Emit(pe);
+        Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        pe.Position = 0;
+
+        var alc = new AssemblyLoadContext(null, isCollectible: true);
+        var asm = alc.LoadFromStream(pe);
+        var dbType = asm.GetType($"{GeneratedNamespace}.AppDbContext")!;
+        var deliveryType = asm.GetType($"{GeneratedNamespace}.Delivery")!;
+
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        DbContext Open()
+        {
+            var builder = (DbContextOptionsBuilder)Activator.CreateInstance(typeof(DbContextOptionsBuilder<>).MakeGenericType(dbType))!;
+            builder.UseSqlite(connection);
+            return (DbContext)Activator.CreateInstance(dbType, builder.Options)!;
+        }
+
+        using (var writeCtx = Open())
+        {
+            writeCtx.Database.EnsureCreated();
+            var delivery = JsonSerializer.Deserialize(
+                """
+                { "id": 1,
+                  "route": {
+                    "origin": { "label": "Hub", "geo": { "zone_code": "Z1" } },
+                    "waypoints": [
+                      { "label": "DropA", "geo": { "zone_code": "Z2" } },
+                      { "label": "DropB", "geo": { "zone_code": "Z3" } }
+                    ]
+                  }
+                }
+                """,
+                deliveryType, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+            writeCtx.Add(delivery);
+            writeCtx.SaveChanges();
+        }
+
+        using var readCtx = Open();
+        var row = readCtx.Find(deliveryType, 1L)!;
+        var routeJson = JsonSerializer.Serialize(deliveryType.GetProperty("Route")!.GetValue(row));
+        Assert.Equal(
+            """{"origin":{"label":"Hub","geo":{"zone_code":"Z1"}},"waypoints":[{"label":"DropA","geo":{"zone_code":"Z2"}},{"label":"DropB","geo":{"zone_code":"Z3"}}]}""",
+            routeJson);
+    }
+
+    [Fact]
+    public void DbContext_handles_direct_and_indirect_cyclic_value_objects_without_infinite_recursion()
+    {
+        const string model = """
+            { "metadata.root": { "package": "acme::shop", "children": [
+              { "object.value": { "name": "SelfNode", "children": [
+                { "field.string": { "name": "title", "@required": true } },
+                { "field.object": { "name": "children", "@objectRef": "SelfNode", "isArray": true } }
+              ]}},
+              { "object.value": { "name": "NodeA", "children": [
+                { "field.object": { "name": "b", "@objectRef": "NodeB" } }
+              ]}},
+              { "object.value": { "name": "NodeB", "children": [
+                { "field.object": { "name": "a", "@objectRef": "NodeA" } }
+              ]}},
+              { "object.entity": { "name": "TreeDoc", "children": [
+                { "source.rdb": { "@table": "tree_docs" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.object": { "name": "root", "@objectRef": "SelfNode", "@storage": "jsonb" } },
+                { "field.object": { "name": "cycle", "@objectRef": "NodeA", "@storage": "jsonb" } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+              ]}}
+            ]}}
+            """;
+
+        var load = new MetaDataLoader().Load([new InMemoryStringSource(model, id: "cycle.json")]);
+        Assert.Empty(load.Errors);
+        var ctx = Ctx(load.Root, new GenConfig { OutDir = "/tmp", Namespace = GeneratedNamespace });
+        var dbCtx = Assert.Single(new DbContextGenerator().Generate(ctx)).Content;
+        Assert.Contains("OwnsOne(x => x.Root, b => b.ToJson(\"root\"));", dbCtx);
+        Assert.Contains("b.OwnsOne(p => p.B);", dbCtx);
     }
 
     // -------------------------------------------------------------------------
