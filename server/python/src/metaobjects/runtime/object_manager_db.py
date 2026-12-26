@@ -189,27 +189,10 @@ class ObjectManagerDb(ObjectManager):
         pk_field = self._primary_pk_field(entity)
         pk_col = column_of(entity.find_field(pk_field), self._column_naming)
 
-        # FR-017 TPH: the discriminator is immutable — strip it from the patch; the
-        # by-id write is subtype-scoped (a row of a different subtype is invisible).
+        # FR-017 TPH: the by-id write is subtype-scoped (a row of a different subtype is
+        # invisible).
         tph = tph_subtype_of(entity)
-        if tph is not None and tph.field in data:
-            data = {k: v for k, v in data.items() if k != tph.field}
-
-        set_cols: list[str] = []
-        params: list[Any] = []
-        for field_name, raw in data.items():
-            f = entity.find_field(field_name)
-            if f is None:
-                raise ValueError(
-                    f"update('{entity_name}'): no field '{field_name}' in metadata"
-                )
-            # #214: a DERIVED (origin.*) field has no column on the write table (view-computed).
-            # A read-modify-write round-trip PATCHing back the whole read model must not try to
-            # UPDATE it; drop it from the SET list.
-            if f.is_derived():
-                continue
-            set_cols.append(column_of(f, self._column_naming))
-            params.append(coerce_write_value(f, raw))
+        set_cols, params = self._set_list("update", entity, entity_name, data, tph)
         if not set_cols:
             # No columns to set → just read the (scoped) row back by PK (no-op update).
             row = self.find_by_id(entity_name, id_value)
@@ -221,7 +204,7 @@ class ObjectManagerDb(ObjectManager):
         returning_fields = [f for f in entity.fields() if not f.is_derived()]
         all_cols = [column_of(f, self._column_naming) for f in returning_fields]
         col_to_field = {column_of(f, self._column_naming): f.name for f in returning_fields}
-        assignments = ", ".join(f"{self._d.quote(c)} = {self._d.placeholder}" for c in set_cols)
+        assignments = self._assignments(set_cols)
         params.append(coerce_key_value(entity.find_field(pk_field), id_value))
         where = f"{self._d.quote(pk_col)} = {self._d.placeholder}"
         if tph is not None:
@@ -256,6 +239,69 @@ class ObjectManagerDb(ObjectManager):
             if reread is not None:
                 return reread
         return mapped
+
+    def _update_rows(
+        self, entity: MetaObject, entity_name: str, filter: Filter, data: dict[str, Any]
+    ) -> int:
+        """UPDATE core behind :meth:`update_many`: one statement, so the filter is a guard the
+        store itself checks as it writes."""
+        # The caller's own filter is judged BEFORE the subtype scope is added: a subtype's
+        # discriminator alone would still write every row of that subtype.
+        subtypes = self._tph_subtypes(entity)
+        guard = _compile_filter(filter, entity, self._column_naming, self._d, subtypes)
+        if guard is None:
+            raise ValueError(
+                f"update_many on '{entity_name}' requires a non-empty filter: pass an explicit "
+                f"condition or update row by row"
+            )
+        for name in _filter_field_names(filter):
+            f, _ = _resolve_query_field(entity, name, self._column_naming, "filter", subtypes)
+            if f.is_derived():
+                raise ValueError(
+                    f"update_many on '{entity_name}': cannot filter on '{name}', a derived field "
+                    f"with no column on the table being written"
+                )
+        tph = tph_subtype_of(entity)
+        set_cols, params = self._set_list("update_many", entity, entity_name, data, tph)
+        if not set_cols:
+            raise ValueError(f"update_many on '{entity_name}': the data names no column to set")
+        where, where_params = guard
+        params.extend(where_params)
+        if tph is not None:
+            where += f" AND {self._d.quote(column_of(entity.find_field(tph.field), self._column_naming))} = {self._d.placeholder}"
+            params.append(tph.value)
+        sql = f"UPDATE {self._relation(entity)} SET {self._assignments(set_cols)} WHERE {where}"
+        return self._driver.execute_rowcount(sql, tuple(params))
+
+    def _assignments(self, set_cols: Iterable[str]) -> str:
+        return ", ".join(f"{self._d.quote(c)} = {self._d.placeholder}" for c in set_cols)
+
+    def _set_list(
+        self,
+        op: str,
+        entity: MetaObject,
+        entity_name: str,
+        data: dict[str, Any],
+        tph: TphSubtype | None,
+    ) -> tuple[list[str], list[Any]]:
+        """The columns an UPDATE sets and the encoded values bound to them. A TPH subtype's
+        discriminator is immutable, so it is left out."""
+        set_cols: list[str] = []
+        params: list[Any] = []
+        for field_name, raw in data.items():
+            if tph is not None and field_name == tph.field:
+                continue
+            f = entity.find_field(field_name)
+            if f is None:
+                raise ValueError(f"{op}('{entity_name}'): no field '{field_name}' in metadata")
+            # #214: a DERIVED (origin.*) field has no column on the write table (view-computed).
+            # A read-modify-write round-trip PATCHing back the whole read model must not try to
+            # UPDATE it; drop it from the SET list.
+            if f.is_derived():
+                continue
+            set_cols.append(column_of(f, self._column_naming))
+            params.append(coerce_write_value(f, raw))
+        return set_cols, params
 
     def _type_codes(
         self, result: SelectResult, col_to_field: dict[str, str], fields: Iterable[MetaField]
@@ -633,6 +679,16 @@ def _resolve_query_field(
             f"its subtypes map it to columns {', '.join(repr(c) for c in columns)}"
         )
     return matches[0], columns[0]
+
+
+def _filter_field_names(f: Filter) -> Iterable[str]:
+    """Every name a filter puts a condition on, through nested ``and`` lists."""
+    for name, ops in f.items():
+        if name == "and" and isinstance(ops, list):
+            for child in ops:
+                yield from _filter_field_names(child)
+        else:
+            yield name
 
 
 def _compile_filter(

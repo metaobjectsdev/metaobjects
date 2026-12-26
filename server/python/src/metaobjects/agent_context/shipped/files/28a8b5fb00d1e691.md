@@ -75,7 +75,8 @@ try {
 
 `getObjects` also has a filtered overload `om.getObjects(oc, mo, queryOptions)`
 taking a `QueryOptions` (built from an `Expression`). `ValueObject` is the
-map-backed runtime carrier.
+map-backed runtime carrier. `om.updateObjects(oc, mo, expression, values)` writes `values` to every
+matching row in one statement and returns the row count.
 
 ## Serializing a row
 
@@ -227,19 +228,22 @@ physical name.
 ## Enum members and guarded status writes
 
 An enum declared on a field is nested in the DTO (`OrderDto.OrderStatus`); a shared one is its
-own type. No generated Java service enforces a lifecycle yet, and `updateObject` is by primary
-key, so a status change is one parameterised statement that names the state it moves from.
-`execute` returns the affected-row count and needs the transaction `inTransaction` opens:
+own type.
+
+No generated Java service enforces a lifecycle yet, and `updateObject` is by primary key, so a
+status change is an `updateObjects` whose `Expression` names the state it moves from. It is one
+statement and returns how many rows it wrote:
 
 ```java
 import acme.OrderDto.OrderStatus;
+import com.metaobjects.manager.exp.Expression;
 
-int moved = om.inTransaction(oc -> om.execute(oc,
-    "UPDATE " + OrderNames.SOURCE_PRIMARY_TABLE
-    + " SET " + OrderNames.STATUS_COLUMN + " = ?"
-    + " WHERE " + OrderNames.ID_COLUMN + " = ? AND " + OrderNames.STATUS_COLUMN + " = ?",
-    List.of(OrderStatus.PAID.name(), id, OrderStatus.PENDING.name())));
+int moved = om.updateObjects(oc, order,
+    new Expression("id", id).and(new Expression("status", OrderStatus.PENDING.name())),
+    Map.of("status", OrderStatus.PAID.name()));
 if (moved == 0) { /* it was not PENDING: refuse or skip, never ignore */ }
 ```
 
-An enum with `@intValueMap` stores its mapped integer, so bind that integer instead of `name()`.
+`order` is the entity's `MetaObject`, and names are field names. A read-only object, a null
+expression and values with no writable field are refused. An enum with `@intValueMap` is passed as
+its member here too.

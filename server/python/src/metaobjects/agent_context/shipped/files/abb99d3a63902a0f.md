@@ -55,7 +55,7 @@ value-sets against the constructs that replace them.
 `unconsumed-generator` (a whole generator category nothing imports), `stock-generator-copy`
 (an owned generator copy byte-identical to upstream), `retyped-generated-name` (a
 string literal equal to a generated name), `enum-literal` (a declared enum member typed as a
-string), and `ship-without-verify` / `gen-before-verify` (a `package.json` script that ships
+string), `table-name` (a declared table name typed inside SQL), and `ship-without-verify` / `gen-before-verify` (a `package.json` script that ships
 unverified, or regenerates before it verifies). To adopt them without fixing old findings, run
 `meta verify --write-advisory-baseline` once, then `meta verify --new-only` reports only
 findings new since that baseline. Decline a finding with one line and a reason in the ignore list.

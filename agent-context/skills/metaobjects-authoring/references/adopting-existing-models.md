@@ -242,7 +242,7 @@ Install with `pip install metaobjects "pydantic>=2.8"`.
 
 The model's field name is the Pydantic attribute, so keep `snake_case` names in the model. A shared
 `str` Enum is an abstract `field.enum` that each field `extends`. An enum declared inline on the
-field generates a `Literal` instead.
+field is typed `Literal`, with an `<Entity><Field>Enum` class beside it.
 
 ```yaml
 metadata:

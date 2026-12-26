@@ -22,6 +22,7 @@ import com.metaobjects.reporting.ReportReadModel;
 import com.metaobjects.*;
 import com.metaobjects.manager.*;
 import com.metaobjects.manager.db.codec.KeyText;
+import com.metaobjects.manager.db.defs.ColumnDef;
 import com.metaobjects.manager.db.driver.*;
 import com.metaobjects.manager.exp.Expression;
 import com.metaobjects.util.MetaDataUtil;
@@ -31,8 +32,12 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Collection;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import java.sql.Connection;
@@ -503,7 +508,8 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         TphHelper.TphSubtype tph = TphHelper.tphSubtypeOf(mc);
         if (tph == null) return exp;
         Expression disc = new Expression(tph.field(), tph.value());
-        return exp == null ? disc : exp.and(disc);
+        // Grouped: an OR in the caller's expression must not escape the discriminator.
+        return exp == null ? disc : exp.group().and(disc);
     }
 
     /**
@@ -597,6 +603,74 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         //try { Thread.sleep( 200 * failures ); }
         //catch (InterruptedException e) {}
         //}
+    }
+
+    /**
+     * One {@code UPDATE ... SET ... WHERE ...}, returning the number of rows it wrote.
+     *
+     * <p>An empty expression is refused, so a whole-table write is never an accident. Values are
+     * converted to each field's native type and {@code auto: update} fields are stamped, as
+     * {@link #updateObject} does. No object is loaded, so persistence listeners do not fire. A
+     * TPH subtype writes only its own rows, and its discriminator is never written.</p>
+     */
+    @Override
+    public int updateObjects(ObjectConnection c, MetaObject mc, Expression exp, Map<String, Object> values) {
+
+        requireNotReport(mc, "updateObjects");
+
+        if (!isUpdateableClass(mc)) {
+            throw new PersistenceException("MetaClass [" + mc + "] is not writeable");
+        }
+        if (exp == null) {
+            throw new IllegalArgumentException("updateObjects on [" + mc.getName()
+                    + "] requires a non-empty expression");
+        }
+
+        ObjectMappingDB mapping = (ObjectMappingDB) getUpdateMapping(mc);
+        Map<MetaField, Object> columns = updateValues(c, mc, mapping, values);
+        if (columns.isEmpty()) {
+            throw new IllegalArgumentException("updateObjects on [" + mc.getName()
+                    + "] has no writable field to set");
+        }
+
+        Connection conn = (Connection) c.getDatastoreConnection();
+
+        // Check for a valid transaction if enforced
+        checkTransaction(conn, true);
+
+        try {
+            return getTypedDatabaseDriver().updateMany(conn, mc, mapping, columns, scopeToSubtype(mc, exp));
+        } catch (SQLException e) {
+            throw new PersistenceException("Unable to update objects of class [" + mc.getName() + "]: " + kindOf(e), e);
+        }
+    }
+
+    /**
+     * The fields a filtered update sets, with native values. They pass through a carrier object so
+     * conversion and auto-field stamping are the ones a single update uses.
+     */
+    private Map<MetaField, Object> updateValues(ObjectConnection c, MetaObject mc, ObjectMappingDB mapping,
+                                                Map<String, Object> values) {
+        Object carrier = getNewObject(mc);
+        Set<MetaField> fields = new LinkedHashSet<>();
+        for (Map.Entry<String, Object> e : values.entrySet()) {
+            MetaField f = mc.getMetaField(e.getKey()); // throws on a name the class does not have
+            f.setObject(carrier, e.getValue());
+            fields.add(f);
+        }
+        handleAutoFields(c, mc, carrier, AUTO_PRIOR, UPDATE);
+        for (MetaField f : getAutoFields(mc)) {
+            if (AUTO_UPDATE.equals(f.getMetaAttr(AUTO).getValue())) fields.add(f);
+        }
+
+        TphHelper.TphSubtype tph = TphHelper.tphSubtypeOf(mc);
+        Map<MetaField, Object> columns = new LinkedHashMap<>();
+        for (MetaField f : fields) {
+            if (tph != null && tph.field().equals(f.getName())) continue;
+            if (!mapping.isInThisMap(f) || ((ColumnDef) mapping.getArgDef(f)).isAutoIncrementor()) continue;
+            columns.put(f, f.getObject(carrier));
+        }
+        return columns;
     }
 
     /**

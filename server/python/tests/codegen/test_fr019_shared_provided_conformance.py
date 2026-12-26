@@ -320,3 +320,31 @@ def test_two_shared_enums_with_one_name_in_two_packages_are_a_name_collision() -
     entities = [o for o in root.own_children() if isinstance(o, MetaObject)]
     with pytest.raises(ValueError, match=r'ERR_NAME_COLLISION: "alpha::Tier" and "beta::Tier"'):
         materialized_shared_enums(entities)
+
+
+def test_an_inline_enum_has_an_importable_constant_beside_its_literal() -> None:
+    """The constant is named as the TypeScript entity file names its own, a shared enum gets
+    none (it has its class in ``enums.py``), and the model accepts a member as the value."""
+    out = _emit_doc({"metadata.root": {"package": "a::b", "children": [
+        {"field.enum": {"name": "Tier", "abstract": True, "@values": ["gold"]}},
+        {"object.entity": {"name": "Order", "children": [
+            {"field.enum": {"name": "status", "@values": ["pending", "paid"], "@required": True}},
+            {"field.enum": {"name": "tier", "extends": "a::b::Tier"}},
+            {"field.enum": {"name": "case", "@values": ["Open", "open", "None", "_x_"]}},
+        ]}},
+        {"object.value": {"name": "Receipt", "children": [
+            {"field.enum": {"name": "state", "extends": "Order.status"}}]}},
+    ]}})
+    order = out["Order.py"]
+    assert 'status: Literal["pending", "paid"]' in order
+    assert "class TierEnum" not in order and "class OrderTierEnum" not in order
+    assert "class StatusEnum(str, Enum):" in out["Receipt.py"]
+
+    ns: dict[str, object] = {}
+    exec(  # noqa: S102 - the generated module, its one relative import supplied by hand
+        order.replace("from .enums import Tier", "Tier = str"), ns)
+    status = ns["OrderStatusEnum"]
+    assert [(m.name, m.value) for m in status] == [("PENDING", "pending"), ("PAID", "paid")]
+    assert [m.value for m in ns["OrderCaseEnum"]] == ["Open", "open", "None", "_x_"]
+    ns["OrderCreate"].model_rebuild(_types_namespace=ns)
+    assert ns["OrderCreate"](status=status.PAID.value).status == status.PAID

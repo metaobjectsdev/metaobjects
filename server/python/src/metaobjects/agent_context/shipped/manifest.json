@@ -15,7 +15,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -27,7 +27,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -43,7 +43,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "220d1912c13a7586.md"
+          "file": "abb99d3a63902a0f.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -63,7 +63,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -211,7 +211,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -219,7 +219,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -257,7 +257,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -269,7 +269,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -285,7 +285,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "220d1912c13a7586.md"
+          "file": "abb99d3a63902a0f.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -305,7 +305,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -453,7 +453,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -461,7 +461,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -501,7 +501,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -513,7 +513,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -529,7 +529,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "220d1912c13a7586.md"
+          "file": "abb99d3a63902a0f.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -549,7 +549,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -697,7 +697,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -709,7 +709,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -749,7 +749,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -761,7 +761,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -777,7 +777,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "220d1912c13a7586.md"
+          "file": "abb99d3a63902a0f.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -797,7 +797,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -945,7 +945,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -957,7 +957,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -998,7 +998,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -1010,7 +1010,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -1026,7 +1026,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "220d1912c13a7586.md"
+          "file": "abb99d3a63902a0f.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -1046,7 +1046,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -1194,7 +1194,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -1210,7 +1210,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -1251,7 +1251,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -1263,7 +1263,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -1279,7 +1279,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "220d1912c13a7586.md"
+          "file": "abb99d3a63902a0f.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -1299,7 +1299,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -1447,7 +1447,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -1463,7 +1463,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -1503,7 +1503,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -1515,7 +1515,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -1531,7 +1531,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "220d1912c13a7586.md"
+          "file": "abb99d3a63902a0f.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -1551,7 +1551,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -1699,7 +1699,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -1707,7 +1707,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -1747,7 +1747,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -1759,7 +1759,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -1775,7 +1775,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/typescript.md",
-          "file": "220d1912c13a7586.md"
+          "file": "abb99d3a63902a0f.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/vocabulary-hygiene.md",
@@ -1795,7 +1795,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -1943,7 +1943,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -1951,7 +1951,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -1989,7 +1989,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -2001,7 +2001,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -2037,7 +2037,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -2161,15 +2161,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -2207,7 +2207,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -2219,7 +2219,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -2255,7 +2255,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -2379,15 +2379,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -2427,7 +2427,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -2439,7 +2439,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -2475,7 +2475,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -2599,11 +2599,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -2611,7 +2611,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -2651,7 +2651,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -2663,7 +2663,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -2699,7 +2699,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -2823,11 +2823,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -2835,7 +2835,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -2876,7 +2876,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -2888,7 +2888,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -2924,7 +2924,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -3048,11 +3048,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -3064,7 +3064,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -3105,7 +3105,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -3117,7 +3117,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -3153,7 +3153,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -3277,11 +3277,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -3293,7 +3293,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -3333,7 +3333,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -3345,7 +3345,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -3381,7 +3381,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -3505,15 +3505,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -3553,7 +3553,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -3565,7 +3565,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -3601,7 +3601,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -3725,15 +3725,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -3771,7 +3771,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -3783,7 +3783,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -3819,7 +3819,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -3943,7 +3943,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -3951,7 +3951,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -3989,7 +3989,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -4001,7 +4001,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -4037,7 +4037,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -4161,7 +4161,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4169,7 +4169,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -4209,7 +4209,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -4221,7 +4221,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -4257,7 +4257,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -4381,7 +4381,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4393,7 +4393,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -4433,7 +4433,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -4445,7 +4445,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -4481,7 +4481,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -4605,7 +4605,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4617,7 +4617,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -4658,7 +4658,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -4670,7 +4670,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -4706,7 +4706,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -4830,7 +4830,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4846,7 +4846,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -4887,7 +4887,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -4899,7 +4899,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -4935,7 +4935,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -5059,7 +5059,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -5075,7 +5075,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -5115,7 +5115,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -5127,7 +5127,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -5163,7 +5163,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -5287,7 +5287,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -5295,7 +5295,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -5335,7 +5335,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -5347,7 +5347,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/kotlin.md",
@@ -5383,7 +5383,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -5507,7 +5507,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -5515,7 +5515,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -5553,7 +5553,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -5569,7 +5569,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -5601,7 +5601,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -5725,7 +5725,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -5733,7 +5733,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -5771,7 +5771,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -5787,7 +5787,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -5819,7 +5819,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -5943,7 +5943,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -5951,7 +5951,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -5991,7 +5991,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -6007,7 +6007,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -6039,7 +6039,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -6163,7 +6163,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6175,7 +6175,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -6215,7 +6215,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -6231,7 +6231,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -6263,7 +6263,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -6387,7 +6387,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6399,7 +6399,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -6440,7 +6440,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -6456,7 +6456,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -6488,7 +6488,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -6612,7 +6612,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6628,7 +6628,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -6669,7 +6669,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -6685,7 +6685,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -6717,7 +6717,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -6841,7 +6841,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6857,7 +6857,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -6897,7 +6897,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -6913,7 +6913,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -6945,7 +6945,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -7069,7 +7069,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -7077,7 +7077,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -7117,7 +7117,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -7133,7 +7133,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -7165,7 +7165,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -7289,7 +7289,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -7297,7 +7297,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -7335,7 +7335,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -7347,7 +7347,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -7383,7 +7383,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -7507,15 +7507,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
-          "file": "edd29bdaf0e15281.md"
+          "file": "cadf6d2c5ccf2cb0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -7553,7 +7553,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -7565,7 +7565,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -7601,7 +7601,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -7725,15 +7725,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
-          "file": "edd29bdaf0e15281.md"
+          "file": "cadf6d2c5ccf2cb0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -7773,7 +7773,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -7785,7 +7785,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -7821,7 +7821,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -7945,11 +7945,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
-          "file": "edd29bdaf0e15281.md"
+          "file": "cadf6d2c5ccf2cb0.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -7957,7 +7957,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -7997,7 +7997,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -8009,7 +8009,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -8045,7 +8045,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -8169,11 +8169,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
-          "file": "edd29bdaf0e15281.md"
+          "file": "cadf6d2c5ccf2cb0.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -8181,7 +8181,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -8222,7 +8222,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -8234,7 +8234,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -8270,7 +8270,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -8394,11 +8394,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
-          "file": "edd29bdaf0e15281.md"
+          "file": "cadf6d2c5ccf2cb0.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -8410,7 +8410,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -8451,7 +8451,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -8463,7 +8463,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -8499,7 +8499,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -8623,11 +8623,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
-          "file": "edd29bdaf0e15281.md"
+          "file": "cadf6d2c5ccf2cb0.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -8639,7 +8639,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -8679,7 +8679,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -8691,7 +8691,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -8727,7 +8727,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -8851,15 +8851,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
-          "file": "edd29bdaf0e15281.md"
+          "file": "cadf6d2c5ccf2cb0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -8899,7 +8899,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -8911,7 +8911,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -8947,7 +8947,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -9071,15 +9071,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
-          "file": "edd29bdaf0e15281.md"
+          "file": "cadf6d2c5ccf2cb0.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -9117,7 +9117,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -9129,7 +9129,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -9165,7 +9165,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -9277,11 +9277,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -9319,7 +9319,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -9331,7 +9331,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -9367,7 +9367,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -9479,11 +9479,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -9523,7 +9523,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -9535,7 +9535,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -9571,7 +9571,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -9683,7 +9683,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -9691,7 +9691,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -9731,7 +9731,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -9743,7 +9743,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -9779,7 +9779,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -9891,7 +9891,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -9899,7 +9899,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -9940,7 +9940,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -9952,7 +9952,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -9988,7 +9988,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -10100,7 +10100,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -10112,7 +10112,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -10153,7 +10153,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -10165,7 +10165,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -10201,7 +10201,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -10313,7 +10313,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -10325,7 +10325,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -10365,7 +10365,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -10377,7 +10377,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -10413,7 +10413,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -10525,11 +10525,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -10569,7 +10569,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -10581,7 +10581,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/prompt-anti-patterns.md",
@@ -10617,7 +10617,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -10729,11 +10729,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -10772,7 +10772,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -10784,7 +10784,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -10824,7 +10824,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -10960,11 +10960,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -10972,7 +10972,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -11011,7 +11011,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -11023,7 +11023,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -11063,7 +11063,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -11199,11 +11199,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -11211,7 +11211,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -11252,7 +11252,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -11264,7 +11264,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -11304,7 +11304,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -11440,11 +11440,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -11456,7 +11456,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -11497,7 +11497,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -11509,7 +11509,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -11549,7 +11549,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -11685,11 +11685,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -11701,7 +11701,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -11743,7 +11743,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -11755,7 +11755,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -11795,7 +11795,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -11931,11 +11931,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -11951,7 +11951,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -11993,7 +11993,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -12005,7 +12005,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -12045,7 +12045,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -12181,11 +12181,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -12201,7 +12201,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -12242,7 +12242,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -12254,7 +12254,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -12294,7 +12294,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -12430,11 +12430,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -12442,7 +12442,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",
@@ -12483,7 +12483,7 @@
       "files": [
         {
           "path": ".claude/skills/metaobjects-audit/SKILL.md",
-          "file": "1f17c25bb77ba6f6.md"
+          "file": "69db46ed9bce4da1.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
@@ -12495,7 +12495,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
-          "file": "4d8378f8d4f401b4.md"
+          "file": "610a6e3b4cf5d253.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/java.md",
@@ -12535,7 +12535,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/adopting-existing-models.md",
-          "file": "c331219b4ad68697.md"
+          "file": "41b25f2562f2751f.md"
         },
         {
           "path": ".claude/skills/metaobjects-authoring/references/business-rules.md",
@@ -12671,11 +12671,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "8e88ac88837fb660.md"
+          "file": "3b1637a33aefdd1f.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
-          "file": "f7c8d1f628b52db8.md"
+          "file": "28a8b5fb00d1e691.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -12683,7 +12683,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
-          "file": "7158c73ba56dc68c.md"
+          "file": "e5cfd3a4fb7529a2.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/references/migration.md",

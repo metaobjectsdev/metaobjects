@@ -424,8 +424,8 @@ The store is held to the shared persistence corpus (`fixtures/persistence-confor
 `tests/persistence_conformance.rs` generates the corpus model, starts a throwaway Postgres
 (`docker run --rm` on a tmpfs, removed when the test ends; without docker the test says so and
 passes), and runs every scenario through the generated functions, normalized as
-`normalization.md` says. All 56 run, `guarded-update` among them; a scenario this port could not run would go on the
-ledger in that file, which is empty and only shrinks. `tests/repository.rs` runs the same
+`normalization.md` says. All of them run, `guarded-update` among them, except `update-many`: the store has no filtered
+update, so that scenario is on the ledger in that file. `tests/repository.rs` runs the same
 rows on SQLite in memory, and the guarded update on the rules model.
 
 ### `service`: the operations, with the rules

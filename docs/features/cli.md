@@ -157,6 +157,13 @@ Rules of the contract:
 
   The codes and message text are identical in every port, gated by
   [`fixtures/field-lint-conformance/`](../../fixtures/field-lint-conformance/README.md).
+
+  The Node `meta verify` adds two codes for a field that copies another instead of linking to it.
+  `WARN_UNLINKED_FIELD_COPY` flags a field on an object a template's `@payloadRef` or
+  `@responseRef` names, when an entity has a field of that name and type and the copy declares
+  neither `extends` nor an origin. `WARN_FIELD_LENGTHS_DIFFER` flags one string field name on
+  three or more objects with differing `@maxLength`. Everyday names (`name`, `title`, `status`)
+  are skipped by the length rule, and by the payload rule unless exactly one entity has the name.
 - **`WARN_ROUTES_UNGUARDED` (TypeScript, Rust and C#).** When a `routes`, `routes-hono`,
   `service-routes` or `service-routes-hono` generator (TypeScript), Rust's `service-routes`, or
   C#'s `routes` or `service-routes`, is wired and `.metaobjects/config.json` has no `api.guard`,
@@ -787,6 +794,7 @@ before the verify:
 | `stock-generator-copy` | An owned copy in `codegen/generators/` identical to the shipped generator | the package import line, and `meta eject --undo` |
 | `retyped-generated-name` | A string literal equal to a name a generated names module exports (`<Entity>.names.ts`, `rules.names.ts`), in a file that does not import it | import the constant |
 | `enum-literal` | A declared enum member typed as a string, assigned or compared to that enum's field in a file that mentions the entity, where the entity generator exports the constant. A bare local, a union type and a generated file are left alone. `meta gen` prints it too | `<Entity><Field>Enum.enum.<member>` |
+| `table-name` | A declared table or view name typed inside SQL text in a string or template literal (`"SELECT … FROM orders"`). A string that is not clearly SQL, a comment, a `.sql` file, a test, a migration and a generated file are left alone. `meta gen` prints it too | `<Entity>Names.sources.<role>.table`; with no `names` generator wired, wire it first |
 | `ship-without-verify` | A deploy, release or publish script in `package.json` that never reaches `meta verify`, through its own `pre` script or a script it calls | run `meta verify` first and stop on failure |
 | `gen-before-verify` | A `package.json` script that runs `meta gen` and then `meta verify`, so the drift is regenerated away before it is measured | verify first, and regenerate in a separate script |
 

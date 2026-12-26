@@ -61,6 +61,37 @@ def _count(conn: sqlite3.Connection) -> int:
     return conn.execute('SELECT COUNT(*) FROM "notes"').fetchone()[0]
 
 
+# --- the filtered update -----------------------------------------------------------------------
+
+
+def test_update_many_writes_what_matches_and_counts_it(tmp_path: Path) -> None:
+    om, conn = _om(tmp_path)
+    for i in (1, 2, 3):
+        om.create("Note", {"id": i, "body": "draft"})
+    guard = {"id": 1, "body": "draft"}
+    assert om.update_many("Note", guard, {"body": "sent"}) == 1
+    assert om.update_many("Note", guard, {"body": "lost"}) == 0
+    assert om.update_many("Note", {"body": {"eq": "draft"}}, {"body": "closed"}) == 2
+    assert [r["body"] for r in om.find_many("Note", sort=[("id", "asc")])] == ["sent", "closed", "closed"]
+
+
+@pytest.mark.parametrize("empty", [{}, {"and": []}, {"and": [{}]}])
+def test_update_many_refuses_a_filter_with_no_condition(tmp_path: Path, empty: dict[str, Any]) -> None:
+    om, _ = _om(tmp_path)
+    om.create("Note", {"id": 1, "body": "a"})
+    with pytest.raises(ValueError, match="non-empty filter"):
+        om.update_many("Note", empty, {"body": "b"})
+    assert om.find_by_id("Note", 1) == {"id": 1, "body": "a"}
+
+
+def test_update_many_refuses_data_with_nothing_to_set_or_an_unknown_field(tmp_path: Path) -> None:
+    om, _ = _om(tmp_path)
+    with pytest.raises(ValueError, match="no column to set"):
+        om.update_many("Note", {"id": 1}, {})
+    with pytest.raises(ValueError, match="no field 'nope'"):
+        om.update_many("Note", {"id": 1}, {"nope": 1})
+
+
 # --- the split ---------------------------------------------------------------------------------
 
 

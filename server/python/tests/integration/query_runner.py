@@ -149,6 +149,9 @@ def _execute_spec(om: ObjectManagerDb, spec: QuerySpec) -> Any:
             raise ValueError(f"{spec.name}: op:delete supports single-field 'by' only")
         # Returns a boolean (true = a row was deleted). `expect: true|false`.
         return om.delete(spec.entity, ids[0])
+    if spec.op == "updateMany":
+        # The row count; an absent filter reaches the manager as empty and must be refused.
+        return om.update_many(spec.entity, spec.filter or {}, spec.data or {})
     if spec.op == "count":
         return om.count(spec.entity, spec.filter)
     if spec.op == "relate":
@@ -249,7 +252,7 @@ def _assert_typed_decimals(scenario_path: str, spec: QuerySpec, actual: Any, om:
     model declares decimal (an entity field, or a report's derived decimal measure) must be
     ``None`` or a ``Decimal``. A float or a string fails, so the boundary can never launder a
     runtime that read a decimal as a double or as text."""
-    if spec.op in ("count", "delete") or actual is None or isinstance(actual, bool):
+    if spec.op in ("count", "updateMany", "delete") or actual is None or isinstance(actual, bool):
         return
     decimal_fields = [
         f.name for f in om._require_entity(spec.entity).fields() if f.sub_type == "decimal"
@@ -280,7 +283,7 @@ def _assert_result(
 
 
 def _canonicalize_expected(expect: Any, op: str) -> str:
-    if op == "count":
+    if op in ("count", "updateMany"):
         n = int(expect) if not isinstance(expect, int) else expect
         return str(n)
     # `delete` returns a boolean outcome (true = a row was deleted).
@@ -305,7 +308,7 @@ def _canonicalize_expected(expect: Any, op: str) -> str:
 
 
 def _canonicalize_actual(actual: Any, op: str, column_oids: dict[str, int]) -> str:
-    if op == "count":
+    if op in ("count", "updateMany"):
         return str(int(actual) if actual is not None else 0)
     # `delete` returns a boolean — handle BEFORE the dict/normalize_row path
     # (a bool has no ``.items()``; that is the normalization.py:48 AttributeError).

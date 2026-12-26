@@ -9,6 +9,7 @@ layout), and two objects emitting one module into one directory fail with
 ``ERR_NAME_COLLISION``."""
 from __future__ import annotations
 
+import keyword
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -48,9 +49,10 @@ from metaobjects.meta.persistence.origin.origin_constants import (
     ORIGIN_SUBTYPE_AGGREGATE,
 )
 from metaobjects.shared.base_types import TYPE_ORIGIN, TYPE_VALIDATOR
+from metaobjects.codegen.collision_names import pascal_segment
 from metaobjects.codegen.config import GenConfig
 from metaobjects.codegen.constants import GENERATED_MARKER, generated_header_lines
-from metaobjects.codegen.type_map import field_is_array, py_type_for
+from metaobjects.codegen.type_map import effective_enum_values, field_is_array, py_type_for
 from metaobjects.codegen.writer import (
     ERR_WRITER_LEADING_WHITESPACE,
     CodeWriter,
@@ -1093,6 +1095,29 @@ def model_import_closure(entity: MetaObject, objects: list[MetaObject]) -> list[
     return list(seen.values())
 
 
+def _inline_enum_members(values: list[str]) -> dict[str, str]:
+    """Member name to wire value: UPPER_CASE, as in the shared ``enums.py``. An inline enum has
+    always generated, so values that only differ by case keep their own spelling here rather
+    than failing the run."""
+    folded = [v.upper() for v in values]
+    names = folded if len(set(folded)) == len(values) else values
+    # Python reserves `_X_` and `__X` in an enum body, and a keyword is no member name.
+    return {
+        f"VALUE{n}" if n.startswith("_") else f"{n}_" if keyword.iskeyword(n) else n: v
+        for n, v in zip(names, values)
+    }
+
+
+def _write_enum_class(w: PyWriter, name: str, members: dict[str, str]) -> None:
+    """One str-enum: UPPER_CASE member names over the wire values, so ``Name("paid")`` and
+    ``member == "paid"`` both work."""
+    w.open(f"class {name}(str, Enum):")
+    for member, value in members.items():
+        w.line(f'{member} = "{value}"')
+    w.dedent()
+    w.gap()
+
+
 class EntityModelGenerator:
     """``object.*`` → a Pydantic v2 model module per object.
 
@@ -1399,6 +1424,9 @@ class EntityModelGenerator:
                 w.line(statement)
             w.dedent()
         w.gap()
+        for enum_name, members in self._inline_enum_constants(entity).items():
+            w.use("Enum", "enum")
+            _write_enum_class(w, enum_name, members)
         self._write_model(w, self._emit_class_header(entity, base_class), None, body, None)
         if emit_create:
             self._write_model(
@@ -1483,6 +1511,31 @@ class EntityModelGenerator:
             if not (d.target_entity == entity.name and d.target_package == pkg_of(entity))
         }
 
+    def _inline_enum_constants(self, entity: MetaObject) -> dict[str, dict[str, str]]:
+        """The importable constant of each INLINE enum field: ``OrderStatusEnum`` to its
+        members (``{"PAID": "PAID"}``). The field's own annotation stays a ``Literal``; this is
+        what hand-written code imports instead of typing the value. Named as the TypeScript
+        entity file names its own (``enumUnionAliasName``): the owner plus the field, or the
+        field it extends. A shared or ``@provided`` enum has its class already. Override to
+        rename or drop them."""
+        out: dict[str, dict[str, str]] = {}
+        # RESOLVING (fields()): the constant is reached through this model's module, so an
+        # inherited enum field has one here too, as in the TypeScript entity file.
+        for f in entity.fields():
+            if f.sub_type != fc.FIELD_SUBTYPE_ENUM or fr019.shared_enum_for_field(f) is not None:
+                continue
+            values = effective_enum_values(f)
+            if not values:
+                continue
+            base = f.super_data
+            alias = (
+                pascal_segment(base.name)
+                if base is not None
+                else f"{local_name(entity)}{pascal_segment(f.name)}"
+            )
+            out.setdefault(f"{alias}Enum", _inline_enum_members(values))
+        return out
+
     def _render_shared_enums_module(self, entities: list[MetaObject]) -> EmittedFile | None:
         """FR-019: the shared ``enums.py`` module — one module-level
         ``class <Name>(str, Enum)`` per materialized (package-level abstract, non-``@provided``,
@@ -1497,24 +1550,17 @@ class EntityModelGenerator:
         w.use("Enum", "enum")
         w.gap()
         for e in shared:
-            # Member names follow the Python convention (UPPER_CASE constants); the
-            # value preserves the wire form, so ``Enum("statistical")`` and
-            # ``member == "statistical"`` still work (str-enum).
+            # Two values folding to one member name ('Open' / 'open') would make the
+            # second an alias of the first at import time, silently dropping a value.
             names: dict[str, str] = {}
             for m in e.values:
-                # Two values folding to one member name ('Open' / 'open') would make the
-                # second an alias of the first at import time, silently dropping a value.
                 if m.upper() in names:
                     raise ValueError(
                         f"shared enum '{e.name}': values '{names[m.upper()]}' and '{m}' both map "
                         f"to the Python member {m.upper()}; rename one so the members are distinct"
                     )
                 names[m.upper()] = m
-            w.open(f"class {e.name}(str, Enum):")
-            for m in e.values:
-                w.line(f'{m.upper()} = "{m}"')
-            w.dedent()
-            w.gap()
+            _write_enum_class(w, e.name, names)
         return EmittedFile(path="enums.py", content=w.to_string())
 
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
