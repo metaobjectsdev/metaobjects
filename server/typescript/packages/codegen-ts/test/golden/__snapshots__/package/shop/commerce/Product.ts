@@ -104,6 +104,7 @@ export type ProductFilter = {
   limit?: number;
   offset?: number;
   sort?: string;
+  id?: number | { eq?: number; in?: number[] };
   or?: ProductFilter[];
   and?: ProductFilter[];
 };

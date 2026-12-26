@@ -175,7 +175,11 @@ function requestKeyFieldNames(entity: MetaObject, root: MetaRoot | undefined): R
   return names;
 }
 
-function filterableFields(entity: MetaObject, exclude: string | undefined, ctx: RenderContext | undefined): MetaField[] {
+function filterableFields(
+  entity: MetaObject,
+  exclude: string | undefined,
+  ctx: { readonly loadedRoot?: MetaRoot | undefined } | undefined,
+): MetaField[] {
   // fields() returns effective fields, so inherited fields (from extends:/super:) are included in allowlists.
   // A credential is never filterable, whatever @filterable says; a column a sibling subtype of the
   // same table marks as a credential is not either (credentialFieldNames).
@@ -204,7 +208,7 @@ function filterableFields(entity: MetaObject, exclude: string | undefined, ctx: 
 export function filterAllowlistRules(
   entity: MetaObject,
   exclude?: string,
-  ctx?: RenderContext,
+  ctx?: { readonly loadedRoot?: MetaRoot | undefined; readonly timestampMode?: RenderContext["timestampMode"] | undefined },
 ): ReadonlyArray<readonly [string, FilterAllowlistRule]> {
   return filterableFields(entity, exclude, ctx).map((f) => {
     // opsForField, not opsForSubType — an int-backed field.enum (@intValueMap)

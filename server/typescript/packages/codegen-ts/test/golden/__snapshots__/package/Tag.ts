@@ -104,6 +104,7 @@ export type TagFilter = {
   limit?: number;
   offset?: number;
   sort?: string;
+  id?: number | { eq?: number; in?: number[] };
   or?: TagFilter[];
   and?: TagFilter[];
 };

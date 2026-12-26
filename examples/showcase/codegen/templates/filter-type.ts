@@ -14,9 +14,9 @@ import {
   FIELD_SUBTYPE_FLOAT,
   FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_ENUM,
-  opsForField,
 } from "@metaobjectsdev/metadata";
-import { credentialFieldNames, isFilterableField, isSortableField } from "./filter-shared.js";
+import { filterAllowlistRules } from "./filter-allowlist.js";
+import { credentialFieldNames, isSortableField } from "./filter-shared.js";
 import { entityTypeNames } from "./entity-type-names.js";
 import { enumValues } from "@metaobjectsdev/codegen-ts/engine";
 
@@ -54,12 +54,7 @@ function tsNameFor(field: MetaField): string {
   return "string";
 }
 
-function renderFieldUnion(field: MetaField): string {
-  // opsForField, not opsForSubType — an int-backed field.enum (@intValueMap) stores
-  // as an integer, so `like` is not in its band. The client type and the server
-  // allowlist MUST agree: offering `like` here that the allowlist 400s is a
-  // client/server mismatch of exactly the kind filter-shared.ts exists to prevent.
-  const ops = opsForField(field);
+function renderFieldUnion(field: MetaField, ops: readonly string[]): string {
   const tsName = tsNameFor(field);
   // A member union needs parentheses before `[]`; a single type name does not.
   const elementType = tsName.includes(" | ") ? `(${tsName})` : tsName;
@@ -92,6 +87,35 @@ const PAGE_KEYS: ReadonlySet<string> = new Set(["limit", "offset", "sort"]);
 const BRANCH_KEYS: ReadonlySet<string> = new Set(["or", "and"]);
 
 /**
+ * The fields `<Entity>Filter` may inspect, in order. A column a sibling subtype of the same table
+ * marks as a credential is no more filterable or sortable here than in the server allowlist
+ * (credentialFieldNames), or the client type would offer a filter the server answers 400.
+ */
+function filterSurfaceFields(entity: MetaObject, exclude?: string, root?: MetaRoot): MetaField[] {
+  // flatSurfaceFields returns effective fields, so inherited fields (from extends:/super:) are included.
+  const credentials = credentialFieldNames(entity, root);
+  return flatSurfaceFields(entity).filter((c) => c.name !== exclude && !credentials.has(c.name));
+}
+
+type FilterTypeEntry = readonly [field: MetaField, ops: readonly string[]];
+
+function declaredFilterEntries(entity: MetaObject, exclude?: string, root?: MetaRoot): FilterTypeEntry[] {
+  const byName = new Map(filterSurfaceFields(entity, exclude, root).map((f) => [f.name, f]));
+  const out: FilterTypeEntry[] = [];
+  for (const [name, rule] of filterAllowlistRules(entity, exclude, { loadedRoot: root })) {
+    if (BRANCH_KEYS.has(name) || rule.ops.length === 0) continue;
+    const field = byName.get(name);
+    if (field !== undefined) out.push([field, rule.ops]);
+  }
+  return out;
+}
+
+/** The names of the filter fields `<Entity>Filter` declares; a generated client passes them to `buildFilterQs`. */
+export function declaredFilterFieldNames(entity: MetaObject, exclude?: string, root?: MetaRoot): string[] {
+  return declaredFilterEntries(entity, exclude, root).map(([f]) => f.name);
+}
+
+/**
  * Write {@link renderFilterType}'s `<Entity>Filter` type into `w`.
  *
  * A field named like a list option is filtered inside an `and` or `or` branch, where the web client,
@@ -99,14 +123,9 @@ const BRANCH_KEYS: ReadonlySet<string> = new Set(["or", "and"]);
  */
 export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: string, root?: MetaRoot): void {
   const filterName = entityTypeNames(entity).filter;
-  // fields() returns effective fields, so inherited fields (from extends:/super:) are included in filter types.
-  // A column a sibling subtype of the same table marks as a credential is no more filterable or
-  // sortable here than in the server allowlist (credentialFieldNames), or the client type would
-  // offer a filter the server answers 400.
-  const credentials = credentialFieldNames(entity, root);
-  const allFields = flatSurfaceFields(entity).filter((c) => c.name !== exclude && !credentials.has(c.name));
-  const filterableFieldsList = allFields.filter((f) => isFilterableField(f) && !BRANCH_KEYS.has(f.name));
-  const branchOnly = filterableFieldsList.filter((f) => PAGE_KEYS.has(f.name));
+  const allFields = filterSurfaceFields(entity, exclude, root);
+  const filterEntries = declaredFilterEntries(entity, exclude, root);
+  const branchOnly = filterEntries.filter(([f]) => PAGE_KEYS.has(f.name));
   // Sort union uses isSortableField — same predicate as renderSortAllowlist to prevent
   // client/server mismatches (@filterable: true + @sortable: false must be excluded from both).
   const sortFieldNames = allFields.filter(isSortableField).map((f) => `"${f.name}"`);
@@ -116,17 +135,17 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
     ? "string"
     : `\`\${${sortUnion}}:\${"asc" | "desc"}\` | ${sortUnion}`;
 
-  const member = (f: MetaField): string => `${f.name}?: ${renderFieldUnion(f)};`;
+  const member = ([f, ops]: FilterTypeEntry): string => `${f.name}?: ${renderFieldUnion(f, ops)};`;
   const branch = branchOnly.length === 0
     ? filterName
-    : `(Omit<${filterName}, ${branchOnly.map((f) => `"${f.name}"`).join(" | ")}> & { ${branchOnly.map(member).join(" ")} })`;
+    : `(Omit<${filterName}, ${branchOnly.map(([f]) => `"${f.name}"`).join(" | ")}> & { ${branchOnly.map(member).join(" ")} })`;
 
   w.blank();
   w.block(`export type ${filterName} = {`, () => {
     w.line("limit?: number;");
     w.line("offset?: number;");
     w.line(`sort?: ${sortType};`);
-    for (const f of filterableFieldsList) if (!PAGE_KEYS.has(f.name)) w.line(member(f));
+    for (const entry of filterEntries) if (!PAGE_KEYS.has(entry[0].name)) w.line(member(entry));
     w.line(`or?: ${branch}[];`);
     w.line(`and?: ${branch}[];`);
   }, "};");

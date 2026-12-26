@@ -4,7 +4,8 @@
 
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { MetaObject } from "@metaobjectsdev/metadata";
+import { InMemoryStringSource, MetaDataLoader, type MetaObject } from "@metaobjectsdev/metadata";
+import { buildOpenApiDocument } from "../../src/contract/build-openapi.js";
 import { type ContractCase, contractCases, contractTree, loadCaseModel } from "../../scripts/gen-contract-conformance.js";
 import { readTree } from "../../scripts/gen-cube-model-canonical.js";
 import { DECIMAL_CANONICAL_PATTERN } from "../../src/contract/field-schema.js";
@@ -537,9 +538,41 @@ describe("the list query in the document", () => {
   });
 
   test("a list with no filterable field offers neither search nor a combinator", async () => {
+    // An entity with a single-field PK (`Bag`) exposes its PK key filter and combinators, but never `search`.
     const tree = await contractTree(corpusCase("all-fields"));
     const paths = jsonAt(tree, "openapi.json")["paths"] as Record<string, { get?: { operationId: string; parameters: Param[] } }>;
     const bag = Object.values(paths).find((p) => p.get?.operationId === "listBag")!.get!;
-    expect(bag.parameters.filter((p) => p.name === "search" || p.name.startsWith("filter["))).toEqual([]);
+    expect(bag.parameters.filter((p) => p.name === "search")).toEqual([]);
+    expect(bag.parameters.filter((p) => p.name.startsWith("filter[")).map((p) => p.name)).toEqual([
+      "filter[id]",
+      "filter[id][eq]",
+      "filter[id][in]",
+      "filter[or]",
+      "filter[and]",
+    ]);
+
+    // A keyless view with no `@filterable` field has an empty allowlist, so it offers neither search nor combinators.
+    const { root, errors } = await new MetaDataLoader({ strict: true }).load([
+      new InMemoryStringSource(JSON.stringify({
+        "metadata.root": {
+          package: "acme",
+          children: [{
+            "object.projection": {
+              name: "PlainView",
+              children: [
+                { "source.rdb": { "@kind": "view", "@view": "v_plain" } },
+                { "field.string": { name: "label" } },
+              ],
+            },
+          }],
+        },
+      })),
+    ]);
+    expect(errors).toEqual([]);
+    const doc = buildOpenApiDocument({ objects: root.objects(), root, reportExport: false }) as {
+      paths: Record<string, { get?: { operationId: string; parameters: Param[] } }>;
+    };
+    const plain = Object.values(doc.paths).find((p) => p.get?.operationId === "listPlainView")!.get!;
+    expect(plain.parameters.filter((p) => p.name === "search" || p.name.startsWith("filter["))).toEqual([]);
   });
 });

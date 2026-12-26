@@ -3,15 +3,16 @@
 // "See all" filter by the parent. Everything here is generated code, mounted on bun:sqlite.
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Database } from "bun:sqlite";
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/bun-sqlite";
+import ts from "typescript";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { runGen, defineConfig } from "../src/index.js";
-import { entityFile, routesFileHono } from "../src/generators/index.js";
+import { entityFile, openApiFile, routesFileHono } from "../src/generators/index.js";
 import { removeTree } from "../src/scratch-dir.js";
 
 const id = [
@@ -53,7 +54,7 @@ beforeAll(async () => {
       dbImport: "~/server/db",
       outputLayout: "flat",
       dialect: "sqlite",
-      generators: [entityFile(), routesFileHono()],
+      generators: [entityFile(), routesFileHono(), openApiFile()],
     }),
     metadata: root,
   });
@@ -93,5 +94,72 @@ describe("generated routes answer the generated screens with no field marked @fi
     expect((await get("/lessons?filter[title][eq]=Squat")).status).toBe(400);
     expect((await get("/lessons?filter[programId][gt]=1")).status).toBe(400);
     expect((await get("/lessons?sort=programId:asc")).status).toBe(400);
+  });
+
+  test("OpenAPI lists filter[<pk>] and filter[<backReference>] with eq/in only, and omits unmarked ordinary fields, search, and sort", () => {
+    const doc = JSON.parse(readFileSync(join(dir, "openapi.json"), "utf8")) as {
+      paths: Record<string, { get?: { parameters?: Array<{ name: string }> } }>;
+    };
+    const paramNames = (path: string) => (doc.paths[path]?.get?.parameters ?? []).map((p) => p.name);
+
+    const programParams = paramNames("/programs");
+    expect(programParams).toContain("filter[id]");
+    expect(programParams).toContain("filter[id][eq]");
+    expect(programParams).toContain("filter[id][in]");
+    expect(programParams).not.toContain("filter[id][gt]");
+    expect(programParams).not.toContain("filter[title]");
+    expect(programParams).not.toContain("filter[title][eq]");
+    expect(programParams).not.toContain("search");
+    expect(programParams).not.toContain("sort");
+
+    const lessonParams = paramNames("/lessons");
+    expect(lessonParams).toContain("filter[id]");
+    expect(lessonParams).toContain("filter[id][eq]");
+    expect(lessonParams).toContain("filter[id][in]");
+    expect(lessonParams).toContain("filter[programId]");
+    expect(lessonParams).toContain("filter[programId][eq]");
+    expect(lessonParams).toContain("filter[programId][in]");
+    expect(lessonParams).not.toContain("filter[programId][gt]");
+    expect(lessonParams).not.toContain("filter[title]");
+    expect(lessonParams).not.toContain("filter[title][eq]");
+    expect(lessonParams).not.toContain("search");
+    expect(lessonParams).not.toContain("sort");
+  });
+
+  test("generated <Entity>Filter accepts primary key and back-reference key with eq/in only and rejects unmarked ordinary fields", () => {
+    const probePath = join(dir, "check-filter.ts");
+    writeFileSync(
+      probePath,
+      `import type { ProgramFilter } from "./Program";
+import type { LessonFilter } from "./Lesson";
+
+export const okProgram: ProgramFilter = { id: 1 };
+export const okProgramIn: ProgramFilter = { id: { eq: 1, in: [1, 2] } };
+// @ts-expect-error unmarked primary key only accepts eq and in
+export const badProgramOp: ProgramFilter = { id: { gt: 1 } };
+// @ts-expect-error unmarked ordinary field is not in ProgramFilter
+export const badProgramField: ProgramFilter = { title: "Strength" };
+
+export const okLessonPk: LessonFilter = { id: { in: [1, 2] } };
+export const okLessonFk: LessonFilter = { programId: 1 };
+export const okLessonFkOps: LessonFilter = { programId: { eq: 1, in: [1, 2] } };
+// @ts-expect-error unmarked back-reference key only accepts eq and in
+export const badLessonOp: LessonFilter = { programId: { gt: 1 } };
+// @ts-expect-error unmarked ordinary field is not in LessonFilter
+export const badLessonField: LessonFilter = { title: "Squat" };
+`,
+    );
+    const program = ts.createProgram([probePath], {
+      strict: true,
+      noEmit: true,
+      skipLibCheck: true,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      target: ts.ScriptTarget.ES2022,
+    });
+    const diags = ts
+      .getPreEmitDiagnostics(program, program.getSourceFile(probePath))
+      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+    expect(diags).toEqual([]);
   });
 });

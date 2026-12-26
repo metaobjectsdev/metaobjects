@@ -89,6 +89,7 @@ export type CustomerFilter = {
   limit?: number;
   offset?: number;
   sort?: string;
+  id?: number | { eq?: number; in?: number[] };
   or?: CustomerFilter[];
   and?: CustomerFilter[];
 };

@@ -137,6 +137,7 @@ export type ExerciseFilter = {
   limit?: number;
   offset?: number;
   sort?: string;
+  id?: number | { eq?: number; in?: number[] };
   or?: ExerciseFilter[];
   and?: ExerciseFilter[];
 };

@@ -110,6 +110,8 @@ export type LessonFilter = {
   limit?: number;
   offset?: number;
   sort?: string;
+  id?: string | { eq?: string; in?: string[] };
+  programId?: string | { eq?: string; in?: string[] };
   or?: LessonFilter[];
   and?: LessonFilter[];
 };

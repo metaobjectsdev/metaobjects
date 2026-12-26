@@ -548,6 +548,8 @@ export type PurchaseFilter = {
   limit?: number;
   offset?: number;
   sort?: string;
+  id?: string | { eq?: string; in?: string[] };
+  programId?: string | { eq?: string; in?: string[] };
   or?: PurchaseFilter[];
   and?: PurchaseFilter[];
 };

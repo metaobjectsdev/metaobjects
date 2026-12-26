@@ -128,6 +128,7 @@ export type VideoFilter = {
   limit?: number;
   offset?: number;
   sort?: string;
+  id?: number | { eq?: number; in?: number[] };
   or?: VideoFilter[];
   and?: VideoFilter[];
 };

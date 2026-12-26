@@ -113,6 +113,7 @@ export type AuthorFilter = {
   limit?: number;
   offset?: number;
   sort?: string;
+  id?: string | { eq?: string; in?: string[] };
   or?: AuthorFilter[];
   and?: AuthorFilter[];
 };

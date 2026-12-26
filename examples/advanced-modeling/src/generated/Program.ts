@@ -273,6 +273,7 @@ export type ProgramFilter = {
   limit?: number;
   offset?: number;
   sort?: string;
+  id?: string | { eq?: string; in?: string[] };
   or?: ProgramFilter[];
   and?: ProgramFilter[];
 };
