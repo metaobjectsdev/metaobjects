@@ -47,7 +47,13 @@ export const ProgramSummarySortAllowlist = {} as const satisfies SortAllowlist;
 export type ProgramSummaryFilter = {
   limit?: number;
   offset?: number;
-  sort?: string;
+  sort?: string | readonly string[];
+  search?: string;
+  withCount?: boolean | 1;
+  withMore?: boolean | 1;
+  withNext?: boolean | 1;
+  after?: string;
+  format?: "csv" | "json" | "xml";
   or?: ProgramSummaryFilter[];
   and?: ProgramSummaryFilter[];
 };

@@ -110,7 +110,13 @@ export const AuthorSortAllowlist = {} as const satisfies SortAllowlist;
 export type AuthorFilter = {
   limit?: number;
   offset?: number;
-  sort?: string;
+  sort?: string | readonly string[];
+  search?: string;
+  withCount?: boolean | 1;
+  withMore?: boolean | 1;
+  withNext?: boolean | 1;
+  after?: string;
+  format?: "csv" | "json" | "xml";
   or?: AuthorFilter[];
   and?: AuthorFilter[];
 };

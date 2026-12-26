@@ -92,7 +92,7 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
   "security-tests": ["security/security.test.ts"],
 };
 /** The generators that cannot scope their own queries, so they refuse the setting. */
-const REFUSED: ReadonlySet<string> = new Set(["routes", "routes-hono", "node-sqlite-queries"]);
+const REFUSED: ReadonlySet<string> = new Set(["routes", "routes-hono", "node-sqlite-queries", "report-export"]);
 
 let noProjectFile: MetaRoot;
 let without: MetaRoot;

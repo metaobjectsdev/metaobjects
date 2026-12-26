@@ -20,25 +20,41 @@ const SEED: Author[] = [
 ];
 
 function fakeOm(): ObjectManager {
+  const findMany = async (
+    _entity: string,
+    _filter: unknown,
+    opts: { limit?: number; offset?: number; orderBy?: [string, "asc" | "desc"] | [string, "asc" | "desc"][] } = {},
+  ) => {
+    let rows = [...SEED];
+    if (opts.orderBy) {
+      const specs: [string, "asc" | "desc"][] = Array.isArray(opts.orderBy[0])
+        ? (opts.orderBy as [string, "asc" | "desc"][])
+        : [opts.orderBy as [string, "asc" | "desc"]];
+      rows.sort((a, b) => {
+        for (const [field, dir] of specs) {
+          const cmp = String((a as Record<string, unknown>)[field]).localeCompare(
+            String((b as Record<string, unknown>)[field]),
+          );
+          if (cmp !== 0) return dir === "desc" ? -cmp : cmp;
+        }
+        return 0;
+      });
+    }
+    const offset = opts.offset ?? 0;
+    const limit = opts.limit ?? rows.length;
+    return rows.slice(offset, offset + limit);
+  };
   return {
     keyFields: () => ["id"],
     fieldNames: () => ["id", "name", "createdAt"],
-    async findMany(
-      _entity: string,
-      _filter: unknown,
-      opts: { limit?: number; offset?: number; orderBy?: [string, "asc" | "desc"] } = {},
+    findMany,
+    async findPage(
+      entity: string,
+      filter: unknown,
+      opts: { limit?: number; offset?: number; orderBy?: [string, "asc" | "desc"] | [string, "asc" | "desc"][] } = {},
     ) {
-      let rows = [...SEED];
-      if (opts.orderBy) {
-        const [field, dir] = opts.orderBy;
-        rows.sort((a, b) =>
-          String((a as Record<string, unknown>)[field]).localeCompare(String((b as Record<string, unknown>)[field])),
-        );
-        if (dir === "desc") rows.reverse();
-      }
-      const offset = opts.offset ?? 0;
-      const limit = opts.limit ?? rows.length;
-      return rows.slice(offset, offset + limit);
+      const rows = await findMany(entity, filter, opts);
+      return { rows, exactValues: rows.map(() => ({})) };
     },
     async count() {
       return SEED.length;

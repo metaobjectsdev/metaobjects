@@ -1648,13 +1648,22 @@ function appendValidatorChain(
   extraValidators?: readonly MetaValidator[],
 ): Frag {
   const b = fieldBounds(field, extraValidators);
+  const fieldPatternSet = extraValidators !== undefined && extraValidators.length > 0
+    ? new Set(fieldBounds(field).patterns)
+    : undefined;
   let chain: Frag = base;
   // A bound is set only where it applies, so at most one of these pairs is.
   for (const [min, max] of [[b.arrMin, b.arrMax], [b.minLen, b.maxLen], [b.numMin, b.numMax]]) {
     if (min !== undefined) chain = frag(chain, ".min(", min, ")");
     if (max !== undefined) chain = frag(chain, ".max(", max, ")");
   }
-  for (const p of b.patterns) chain = frag(chain, ".regex(new RegExp(", JSON.stringify(p), "))");
+  for (const p of b.patterns) {
+    if (fieldPatternSet !== undefined && !fieldPatternSet.has(p)) {
+      chain = frag(chain, ".regex(new RegExp(", JSON.stringify(p), '), "Invalid format")');
+    } else {
+      chain = frag(chain, ".regex(new RegExp(", JSON.stringify(p), "))");
+    }
+  }
 
   // An assigned PK is insert-REQUIRED whatever @required says — its Drizzle
   // column has no default, so an optional value cannot typecheck into
