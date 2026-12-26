@@ -516,7 +516,9 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
       message: t(`${action.word}.done`, row),
       ...(action.showResult === true && result !== undefined && result !== null ? { result } : {}),
     });
-    if (action.on === "selection") list.controls.selection?.clear();
+    // A row the action may have taken away must not stay selected.
+    if (row === undefined) list.controls.selection?.clear();
+    else list.controls.selection?.setSelected([row], false);
     list.refetch();
     props.onDone?.(action.name, result);
     if (action.opens !== undefined && open !== undefined) {

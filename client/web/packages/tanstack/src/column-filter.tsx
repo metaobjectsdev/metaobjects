@@ -28,6 +28,8 @@ const RULE_WORDS: Readonly<Record<Rule, string>> = {
 const RULE_ORDER = Object.keys(RULE_WORDS) as readonly Rule[];
 const DAY_WORDS: Partial<Record<Rule, string>> = { gte: "from", lte: "until", gt: "after", lt: "before" };
 const DAY_KINDS: ReadonlySet<UiColumnFilterKind> = new Set(["date", "datetime", "instant", "time"]);
+/** Between the values of "is any of": a comma is part of a localized amount or date. */
+const MANY_SEPARATOR = ";";
 
 function rulesFor(spec: UiColumnFilterSpec): Rule[] {
   const has = (op: string): boolean => spec.ops.includes(op);
@@ -103,7 +105,7 @@ function readDraft(spec: UiColumnFilterSpec, value: unknown, fallback: Rule): Dr
   if (rec.isNull !== undefined) return { ...none, rule: String(rec.isNull) === "false" ? "filled" : "empty" };
   if (rec.in !== undefined) {
     const many = Array.isArray(rec.in) ? rec.in.map((v) => toInput(spec, v)) : [toInput(spec, rec.in)];
-    return { ...none, rule: "in", many, from: many.join(", ") };
+    return { ...none, rule: "in", many, from: many.join(`${MANY_SEPARATOR} `) };
   }
   if (rec.gte !== undefined && rec.lte !== undefined) {
     return { ...none, rule: "between", from: toInput(spec, rec.gte), to: toInput(spec, rec.lte) };
@@ -123,7 +125,7 @@ function draftToFilter(spec: UiColumnFilterSpec, draft: Draft): unknown {
     case "filled":
       return { isNull: "false" };
     case "in": {
-      const texts = spec.kind === "choice" ? draft.many : draft.from.split(",");
+      const texts = spec.kind === "choice" ? draft.many : draft.from.split(MANY_SEPARATOR);
       const values = texts.map((t) => toWire(spec, t)).filter((v): v is string => v !== undefined);
       return values.length > 0 ? { in: values } : undefined;
     }
@@ -209,7 +211,7 @@ export function ColumnFilter({ label, spec, value, onChange }: ColumnFilterProps
       type={(draft.rule === "in" ? undefined : INPUT_TYPES[spec.kind]) ?? "text"}
       {...(spec.kind === "number" && draft.rule !== "in" ? { step: "any" } : {})}
       {...(spec.kind === "currency" ? { inputMode: "decimal" as const } : {})}
-      {...(draft.rule === "in" ? { placeholder: "a, b, c" } : {})}
+      {...(draft.rule === "in" ? { placeholder: ["a", "b", "c"].join(`${MANY_SEPARATOR} `) } : {})}
       aria-label={name}
       value={draft[part]}
       onChange={(e) => change({ [part]: e.target.value })}

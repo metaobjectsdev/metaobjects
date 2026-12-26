@@ -412,8 +412,10 @@ export function EntityGrid<T extends object>(
   const columnCount = table.getVisibleLeafColumns().length + (selection !== undefined ? 1 : 0);
 
   const clickRow = (e: MouseEvent, row: T): void => {
-    // A control inside the row answers its own click.
-    if ((e.target as { closest?(selector: string): unknown }).closest?.(INTERACTIVE)) return;
+    // A control inside the row answers its own click, and so does anything it opens outside the row.
+    const target = e.target as Element;
+    const control = target.closest(INTERACTIVE);
+    if (!e.currentTarget.contains(target) || (control !== null && e.currentTarget.contains(control))) return;
     onRowClick!(row);
   };
   const keyRow = (e: KeyboardEvent, row: T): void => {
