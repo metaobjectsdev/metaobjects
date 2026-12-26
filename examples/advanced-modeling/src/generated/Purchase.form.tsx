@@ -138,11 +138,11 @@ function PurchaseFormFields(props: PurchaseFormProps): ReactElement {
                       <div className="metaobjects-field" key="programId" data-entry="programId" data-required={true ? "true" : undefined}>
                         <label className="metaobjects-field-label" htmlFor={Purchase.programId.name}>{wf.word("Purchase.programId.label", "Program", recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
                         {(() => {
-                          const customRender = props.fields?.["programId"] ?? resolveDraw(draw, "text", "form");
+                          const customRender = props.fields?.["programId"] ?? resolveDraw(draw, "hotlink", "form");
                           if (customRender !== undefined) {
                             return (
                               <Controller name="programId" control={form.control} render={({ field: f }) => (
-                                <>{customRender(f.value, { surface: "form", field: "programId", view: "text", name: f.name, label: wf.word("Purchase.programId.label", "Program", recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                                <>{customRender(f.value, { surface: "form", field: "programId", view: "hotlink", name: f.name, label: wf.word("Purchase.programId.label", "Program", recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
                               )} />
                             );
                           }
@@ -170,7 +170,7 @@ function PurchaseFormFields(props: PurchaseFormProps): ReactElement {
                             );
                           }
                           return (
-                            <input className="metaobjects-field-input" {...form.input.programId} type="text" aria-label={wf.word("Purchase.programId.label", "Program", recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Purchase.programId.placeholder", recordObj)} />
+                            <input className="metaobjects-field-input" {...form.input.programId} aria-label={wf.word("Purchase.programId.label", "Program", recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Purchase.programId.placeholder", recordObj)} />
                           );
                         })()}
                         {(() => { const h = wf.optionalWord("Purchase.programId.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
@@ -453,11 +453,11 @@ function PurchaseFormFields(props: PurchaseFormProps): ReactElement {
                       <div className="metaobjects-field" key="programId" data-entry="programId" data-required={true ? "true" : undefined}>
                         <label className="metaobjects-field-label" htmlFor={Purchase.programId.name}>{wf.word("Purchase.programId.label", "Program", recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
                         {(() => {
-                          const customRender = props.fields?.["programId"] ?? resolveDraw(draw, "text", "form");
+                          const customRender = props.fields?.["programId"] ?? resolveDraw(draw, "hotlink", "form");
                           if (customRender !== undefined) {
                             return (
                               <Controller name="programId" control={form.control} render={({ field: f }) => (
-                                <>{customRender(f.value, { surface: "form", field: "programId", view: "text", name: f.name, label: wf.word("Purchase.programId.label", "Program", recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                                <>{customRender(f.value, { surface: "form", field: "programId", view: "hotlink", name: f.name, label: wf.word("Purchase.programId.label", "Program", recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
                               )} />
                             );
                           }
@@ -485,7 +485,7 @@ function PurchaseFormFields(props: PurchaseFormProps): ReactElement {
                             );
                           }
                           return (
-                            <input className="metaobjects-field-input" {...form.input.programId} type="text" aria-label={wf.word("Purchase.programId.label", "Program", recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Purchase.programId.placeholder", recordObj)} />
+                            <input className="metaobjects-field-input" {...form.input.programId} aria-label={wf.word("Purchase.programId.label", "Program", recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Purchase.programId.placeholder", recordObj)} />
                           );
                         })()}
                         {(() => { const h = wf.optionalWord("Purchase.programId.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}

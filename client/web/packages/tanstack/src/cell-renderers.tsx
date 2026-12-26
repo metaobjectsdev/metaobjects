@@ -7,6 +7,7 @@ export type CellRenderer = (ctx: CellContext<any, any>) => ReactNode;
 function renderFormatted(viewKind: string, value: unknown, options?: { currency?: string; locale?: string }): ReactNode {
   const formatted = formatFieldValue(viewKind, value, options);
   if (formatted.kind === "link") {
+    if (formatted.internal) return <a href={formatted.href}>{formatted.text}</a>;
     return (
       <a href={formatted.href} rel="noreferrer noopener" target="_blank">
         {formatted.text}
@@ -42,6 +43,16 @@ export const defaultCellRenderers: Record<string, CellRenderer> = {
   // Same rendering as `dropdown` — a selection control's cell is its chosen value.
   radio:    (ctx) => renderFormatted("radio", ctx.getValue()),
   password: (ctx) => renderFormatted("password", ctx.getValue()),
+  // Not a view: the renderer name a generated grid gives an enum column (`meta.renderer`).
+  badge:    (ctx) => {
+    const text = formatFieldValue("text", ctx.getValue()).text;
+    if (text === "") return "";
+    return (
+      <span className="metaobjects-badge" data-value={text}>
+        {text}
+      </span>
+    );
+  },
 };
 
 /** Presentation knobs for {@link imageCell}. Both have defaults; neither is metadata —

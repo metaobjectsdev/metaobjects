@@ -5,16 +5,15 @@
 # `scripts/ci-local.sh` is the single definition of the checks, and every check workflow in
 # `.github/workflows/` is a thin wrapper over it.
 #
-# THE SPLIT. The language tests run ONCE, on GitHub. `pr-ci.yml` runs every lane the change
-# touches, and branch protection on `main` and `release/1.3` requires its `pr-ci` check, so a
-# pull request with a failing test cannot merge. Validation runs only the checks that take
-# about two minutes together:
-#   test   build and type-check the TypeScript workspace
+# THE SPLIT.
+#   test   build the TypeScript workspace, then `--affected`: the full suites of every language
+#          the branch changed, side by side when there are several (scripts/ci-lane-map.txt
+#          says which). A shared path (docs, fixtures, spec, scripts) adds only `ts-fast`.
 #   lint   `--only gates`, the one lane every change runs
-# Until 2026-12-24 `test` was `--affected`, which repeated on this host the tests that
-# pr-ci.yml runs again on the pull request. The accepted cost is that a failing test shows up
-# in the pull request checks, not here. To see it sooner, run the tests of the code you
-# changed, or `scripts/ci-local.sh --affected`, before you start a validation run.
+# `pr-ci.yml` runs the tests again on the pull request, with every language for a shared path
+# and with the docker suites that `--affected` leaves out, and branch protection requires it.
+# Running the changed languages here too means a failing test, also one that a fix round of the
+# validation caused, is found before the push.
 #
 # ORDER IS LOAD-BEARING, and it is why `test` builds. The pipeline runs test BEFORE lint. The
 # `gates` section contains `site payload is true`, which spawns the `meta` CLI, and the CLI
@@ -24,9 +23,8 @@
 # the build from `test`, and do not merge the two steps into one `--quick`, which runs the
 # gates before the build.
 #
-# --strict-toolchains closes a SKIP hole in `gates`: without it, a host with no bun on PATH
-# SKIPS the `step_if bun` steps and still reports GREEN. `test` needs no such flag, because it
-# calls bun directly and fails without it.
+# --strict-toolchains closes a SKIP hole in both: without it, a host that misses the toolchain
+# of a selected language (bun, mvn, uv, dotnet, cargo) SKIPS its steps and still reports GREEN.
 #
 # NOTE: this file must be at the repo ROOT as `.no-mistakes.yaml` (NOT under
 # .no-mistakes/), and repo commands are read from the DEFAULT BRANCH — so nothing here
@@ -34,11 +32,11 @@
 #
 # There is no `ci` section and none is needed: `no-mistakes status` reports this repository
 # as `ci_mode: local`, so the gate skips the CI step and monitors no forge checks. A
-# validation run that passes therefore says nothing about the language tests: read the pull
-# request's `pr-ci` check for those.
+# validation run that passes therefore says nothing about the docker suites or about a language
+# only a shared path can break: read the pull request's `pr-ci` check for those.
 
 commands:
-  test: "bun install && bun run build && bun run typecheck"
+  test: "bun install && bun run build && scripts/ci-local.sh --affected --strict-toolchains"
   lint: "scripts/ci-local.sh --only gates --strict-toolchains"
 
 # The gate stops after review pass 2 and lists leftover findings in the PR body.
@@ -64,7 +62,7 @@ test:
   live_evidence: false
   base_attribution: true
   instructions: |
-    This repository ships libraries, a code generator and command line tools. There is no server or app to start. The test command only builds and type-checks the TypeScript workspace. The pull request checks on GitHub run the full test suites of every port the change touches, so do not run them here. Drive the changed behavior directly instead: run the affected CLI command or generator on a small fixture from the fixtures directory, or the focused tests of the module the change touches. Keep to at most three scenarios and finish in about ten minutes. Report no-surface when the change has no runtime behavior, such as documentation, comments, CI configuration or metadata.
+    This repository ships libraries, a code generator and command line tools. There is no server or app to start. The test command already ran the full test suites of every port the change touches, and its output begins with the lanes it selected, so do not run them again. Drive the changed behavior directly instead: run the affected CLI command or generator on a small fixture from the fixtures directory, or the focused tests of the module the change touches. Keep to at most three scenarios and finish in about ten minutes. Report no-surface when the change has no runtime behavior, such as documentation, comments, CI configuration or metadata.
   path_instructions:
     - path: "docs/**"
       instructions: |

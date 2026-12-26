@@ -1,6 +1,6 @@
 # acme::learn — screens: abstract Tracked base with id (views `plain` and `link`),
 # timestamps and its `stamps` view group, plus Purchase's app-owned `view.badge`,
-# `list` (adding `id.link` as a second list column), `create`, `update`, and section
+# `list` (with the key drawn as `id.link`), `create`, `update`, and section
 # groups, joined Program section, dependent fields, and the RefundPurchaseInput command form.
 metadata:
   package: acme::learn
@@ -42,14 +42,22 @@ metadata:
               name: status
               values: [pending, completed, refunded]
               default: pending
+              filterable: true
               children:
                 - view.badge: {}
+          - field.currency: { name: amountCents, currency: USD, filterable: true }
+          - field.timestamp: { name: purchasedAt, filterable: true }
+          - field.uuid:
+              name: programId
+              children:
+                - view.hotlink: { name: program, title: Program }
           - field.string:
               name: refundReason
               maxLength: 300
           - field.string:
               name: promoNote
               maxLength: 200
+              filterable: true
           - validator.presentIff:
               name: refundReasonOnlyWhenRefunded
               field: refundReason
@@ -64,7 +72,8 @@ metadata:
               name: program
               objectRef: Program
               cardinality: one
-          - group: { name: list, views: [id, id.link, amountCents, status, purchasedAt] }
+          - group: { name: list, views: [id.link, programId.program, amountCents, status, purchasedAt, promoNote] }
+          - group: { name: desk, title: Purchase desk, views: [id.link, amountCents, status, refundPurchase, archivePurchases, importPurchases] }
           - group: { name: details, title: Purchase Details, views: [programId, amountCents, status, refundReason, promoNote] }
           - group: { name: create, views: [details, purchasedAt, stamps] }
           - group: { name: update, views: [details, purchasedAt, program.listing, stamps] }
@@ -76,11 +85,17 @@ metadata:
               pageSize: 25
               filterable: true
 
-    # Operation input object: extends Author.email (inheriting its regex validator and
+    # Operation input object: `purchaseId` extends the purchase's key, so the command acts on one
+    # purchase and its button sits on that row. Extends Author.email (inheriting its regex validator and
     # views) and adds a required reason textarea. Drawn as RefundPurchaseInputForm.
     - object.value:
         name: RefundPurchaseInput
         children:
+          - field.uuid:
+              name: purchaseId
+              extends: Purchase.id
+              children:
+                - view.text: { name: form }
           - field.string: { name: contactEmail, extends: Author.email }
           - field.string:
               name: reason
@@ -89,10 +104,23 @@ metadata:
               children:
                 - view.textarea: { rows: 3 }
 
+    # A list of keys (`ids`) puts the command on the rows a person selects.
+    - object.value:
+        name: ArchivePurchasesInput
+        children:
+          - field.uuid: { name: ids, isArray: true, required: true }
+
     - api.operational:
         name: CatalogApi
         children:
           - operation.command:
               name: refundPurchase
-              objectRef: Purchase
+              confirm: true
               inputRef: RefundPurchaseInput
+          - operation.command:
+              name: archivePurchases
+              objectRef: Purchase
+              inputRef: ArchivePurchasesInput
+
+    # A page written by hand; the `desk` group names it, so that list has a button to it.
+    - place.page: { name: importPurchases, title: Import purchases }

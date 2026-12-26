@@ -30,7 +30,9 @@ import { WorkOrdersPage } from "./pages/WorkOrdersPage";
 const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(path, init);
   if (!res.ok) throw Object.assign(new Error(res.statusText), { status: res.status, body: await res.json().catch(() => undefined) });
-  return res.json() as Promise<T>;
+  // A delete answers 204 with no body, and a CSV download answers text.
+  const isJson = res.headers.get("content-type")?.includes("json") === true;
+  return (res.status === 204 ? undefined : isJson ? await res.json() : await res.text()) as T;
 };
 
 const appParts: UiComponentMap = { ...defaultComponents, DataGrid: defaultDataGrid };
@@ -53,7 +55,6 @@ export const screens = defineScreens<WorkshopScreensModel>({
   grid: {
     paging: "more",
     pageSizes: [25, 50, 100],
-    exports: ["csv"],
     state: addressState(),
     rowActions: "all",
   },
@@ -99,10 +100,58 @@ When an object declares or inherits one or more `group.views` nodes (ADR-0075), 
 - **Constants.** `<Entity>` (in `<Entity>.ts` and `<Entity>.meta.ts`, and `<Projection>` in `<Projection>.ts`) exposes `$groups` with each group's ordered `order` list and entry map `entries` keyed by entry text (`"id"`, `"id.link"`), plus the typed aliases `<Entity>GroupName` and `<Entity>GroupEntryKey<G>`.
 - **Forms (`formFile`).** `create` and `update` draw their group's entries in order, rendering nested `group` entries as titled sections and to-one `relationship.group` entries in `update` as the joined record's own section headed by its `choice` (one `PATCH` per changed record with its own `If-Match` lock value; unchanged records send nothing; read-only when `can()` denies update; `"none"` when missing; partial-save reporting when a second write is refused; `relationship.group` in `create` and to-many entries in `create`/`update` are refused by name). A joined section follows the main form's `validator.presentIff` and `validator.requiredWhen` rules; its value-object, array and image fields are read-only, drawn as the record page draws them, and never sent. The first entry of a field takes input and later repeats render read-only; fields that take no input (`takesInput`) render read-only in `update` and are omitted from `create`. Dependent fields (`validator.presentIff`, `validator.requiredWhen`) hide or require dynamically and never send a hidden field's old value. Single-field references take a keyboard- and mobile-friendly `ChoicePicker` over the target's list route (`search=<typed>&limit=20`, rows drawn with `choice`, reporting an error when the selected record's label cannot be read). `defaultValues` and `joinedValues` act as opening seeds per form identity (`entity + mode + id`); `mode="update"` with `id` alone reads the record and draws loading/failed states; `initialValues` layer over `@default` and `parent` on create (re-opening with defaults after a successful create) and act as starting edits on update. `form.draft` stores edits only (never whole records or locks, carrying pending joined edits until slow reads settle) with `data-notice="draft"` (and Discard) and `form.warnUnsaved` guarding unsaved edits. Operation `@inputRef` value objects emit input forms with views and validators from extended fields. Each form exports typed `fields` and `sections` hooks keyed by entry text, `onDone`, and a headless `use<Entity>Form()` data hook that draws nothing. Updates derive `If-Match` from the loaded record's `@autoSet: onUpdate` field (no `lockValue` prop), keep typed edits on `409 stale_write`, rebase edits onto the newer copy on reload while naming both-changed fields in `data-notice="overwrites"` (with Discard), map API `issues` onto fields, and resolve refusal sentences from `words`.
 - **Records (`recordFile`).** `<Entity>Record` draws the `view` group in order: nested group entries render as titled sections, to-many `relationship` and `relationship.group` entries render as related lists (target's `list` or named group without the back-reference field, up to 20 rows, a "See all" link filtered by this record for one-to-many — omitted on many-to-many, which displays `20 of N` beside the title when more than 20 rows belong to this record — and a "New" button setting the parent), to-one `relationship.group` entries render related sections, and reference fields display the target's `choice` group read in batches via `filter[<pk>][in]` (up to 100 per request, falling back to the raw id whenever that read is refused or fails; a failed id is asked again the next time it is needed). The generated TypeScript filter allowlist, OpenAPI document, and `<Entity>Filter` type all come from one description that accepts `eq`/`in` on a primary key and on a relationship's back-reference field without `@filterable` (search and sort still require `@filterable`/`@sortable`); [another server](api-contract.md#filters-the-generated-screens-send) needs the mark. When the server refuses to return a whole many-to-many set and reports no total, the related list shows no count. A refused related list (401/403) renders a refusal notice inside its own section while the rest of the record stays intact. `<Entity>Record` accepts `id` or `record`, typed `fields` and `sections` hooks keyed by entry text, and emits pure data hooks (`use<Entity>Record`, `use<Entity><Relation>RelatedList`) that draw nothing. Shared `parts`, `words`, `draw`, `open`, and `can` apply across the record and its related lists.
-- **Lists (`tanstackGrid`, `tanstackGridHook`, `<EntityGrid>`).** One column per entry of `list`, keyed by entry text (`id: "id.link"`, `accessorKey: "id"`). A written `list` group wins over `layout.dataGrid @columns` (and emits a `list` grid even without a `layout.dataGrid`). Headers, sorting (mapped back to the underlying field on the wire), batched reference-by-choice cells (`filter[<pk>][in]`, up to 100 per batch, raw id fallback on 401/403), and the `cells` hook (keyed by entry text) work for every column, including two columns of one field. Grouped models also emit `<Entity>List` (with typed `filter`, `group`, `cells`, and `columns` hooks), `use<Entity>List`, `filter`/`pageSize` options on `use<Entity><Grid>Grid`, and server-paged `use<Source><Relation>List` (`limit`/`offset` with `hasMore`) for many-to-many relationships.
+- **Lists (`tanstackGrid`, `tanstackGridHook`, `<EntityGrid>`).** One column per entry of `list`, keyed by entry text (`id: "id.link"`, `accessorKey: "id"`). A written `list` group wins over `layout.dataGrid @columns` (and emits a `list` grid even without a `layout.dataGrid`). Headers, sorting (mapped back to the underlying field on the wire), batched reference-by-choice cells (`filter[<pk>][in]`, up to 100 per batch, raw id fallback on 401/403), and the `cells` hook (keyed by entry text) work for every column, including two columns of one field. Grouped models also emit `<Entity>List` and `use<Entity>List` (see [Lists](#lists)), `filter`/`pageSize` options on `use<Entity><Grid>Grid`, and server-paged `use<Source><Relation>List` (`limit`/`offset` with `hasMore`) for many-to-many relationships.
 - **Projections.** A projection may declare `list` and `view` groups; the screens generators refuse a `create` or `update` group on a projection by name with a `CodegenError` explaining how to fix it.
 
 **In-flight save limits.** A save plans its requests when Save is pressed and only updates the screen or calls `onDone` while the same form instance still runs that save (answers that arrive after leaving remove only what they saved from the stored draft). Edits typed while a save is in flight are kept, including a field typed back to its old value. A full-record answer from the built-in fetcher becomes the new baseline, and a throwing `validator` or `words` callback releases the save lock. Three limits follow and are accepted: the app is not told (`onDone` is not called) about a save that finishes after its form left; a linked-record request that fails after the form left shows nowhere until that record is re-opened, where its draft notice appears; and leaving a record and returning before its in-flight save settles restores the draft first, so pressing Save again resends the edit with the old lock (returning `409` on update, cleared by Reload, or posting a second record on create).
+
+## Lists
+
+`<Entity>List` draws a whole list from the model. `<PurchaseList />` needs no props.
+
+| Part | Where it comes from |
+|---|---|
+| A filter per column | The field is `@filterable`. The operators are those of the field's type. **is any of** takes several values with a comma between them, or a semicolon for amounts and text. A date and time covers the whole minute you type. A value that cannot be read is reported beside it, and the filter in force stays. Filters go in the request, and a change returns to the first page |
+| Search | The entity has a searchable field. The server is asked once, after a short pause in typing |
+| Sorting | The field is `@sortable`, or `@filterable` without `@sortable: false`. Click a header, or press Enter on it. Hold Shift to add a second and a third column. [`@textSortCase`](api-contract.md) on the grid sets the letter case order of text columns |
+| Paging | `grid.paging`: `"count"` (total, first, last, jump), `"more"` (previous and next, no counting) or `"cursor"` (previous and next, steady while rows are added). `grid.pageSizes` offers page sizes. No page is larger than [`api.pagination.maxLimit`](api-contract.md) when you set it |
+| Row actions | Commands on the entity, `Update` and `Delete`. `grid.rowActions` is `"declared"` (the default: only what a `list` group names), `"all"` or `"none"` |
+| Selection | Appears when a command takes the keys of several rows: an unkeyed command whose input has an array field named `ids` or `<entity>Ids`, of the key's type |
+| CSV | `exports={["csv"]}` on the list draws **Download CSV**: every row that matches, in the current order. Your `fetcher` asks for the file, so its headers are sent, and it must return the text of an answer that is not JSON, as in the example above. The server needs [`reportExport()`](api-contract.md#entity-and-projection-list-export-formatcsv) for that entity |
+| Hide and reorder columns | The Columns button |
+| State | `grid.state`: `addressState()` or `localStorageState()`. Without one it stays in memory. Each list keeps its own under its key, `<Entity>.<group>`: `?Purchase.list.sort=status:asc`. Two lists of one entity and group on a page each need a `gridKey` |
+
+The list says when it is reading, empty, refused or failed, and a failed list offers to try again. A row, a
+link cell, **New** and an action that leads somewhere go through the shared file's `open`. `can` hides what the
+person may not do. The words come from `words`. A command that asks for input opens its form in a dialog, when
+`formFile()` writes to the same target as `tanstackGrid()`.
+
+Each part has a hook, so you change one thing and keep the rest:
+
+```tsx
+<PurchaseList
+  group="desk"
+  paging="more"
+  exports={["csv"]}
+  filter={{ status: "completed" }}
+  cells={{ "amountCents": (row) => <Money cents={row.amountCents} /> }}
+  rowActions={(row, { defaults, refresh }) => <>{defaults}<Peek row={row} onClose={refresh} /></>}
+  toolbar={({ defaults, selection }) => <>{defaults}<output>{selection.length} chosen</output></>}
+  footer={({ refresh }) => <button onClick={refresh}>Refresh</button>}
+/>
+```
+
+`usePurchaseList()` gives the same rows, filters, paging and selection and draws nothing, for cards or a
+layout of your own.
+
+Limits:
+
+- The list draws no buttons for state changes. `meta gen` names a transition that a `list` group asks for.
+- A command whose array field `extends` the target's key is served as a command on one row, so it is not
+  offered on a selection. `meta gen` names it. Declare the array without `extends`.
+- The CSV file is held in the browser's memory before it is saved.
+- An entity without a `list` group keeps the plain grid of `layout.dataGrid`. Add a `list` group to get the
+  list above.
 
 ## See also
 

@@ -10,8 +10,8 @@
 # drift apart. Add or change a check HERE, never in a workflow. When GitHub
 # Actions is off, this script is the only thing that runs them, including the
 # public-repo leak scan. Run it before opening or merging a PR, so nothing red
-# leaves your machine. The no-mistakes validation gate runs only its quick checks
-# (see .no-mistakes.yaml); the language tests run on the pull request.
+# leaves your machine. The no-mistakes validation gate runs `--affected` and
+# `--only gates` (see .no-mistakes.yaml).
 #
 # Usage:
 #   scripts/ci-local.sh              # FULL parity: all-port conformance + full Java

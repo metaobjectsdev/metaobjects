@@ -42,6 +42,7 @@ export async function programSummaryRoutes(fastify: FastifyInstance) {
       filterAllowlist: ProgramSummaryFilterAllowlist,
       sortAllowlist: ProgramSummarySortAllowlist,
       dialect: "postgres",
+      export: { maxRows: 0, json: false },
     });
   }, { prefix: "/api" });
 }

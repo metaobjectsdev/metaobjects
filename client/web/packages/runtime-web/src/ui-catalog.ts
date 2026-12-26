@@ -223,6 +223,79 @@ export type UiCellRenderer<Row = object, N = unknown> = {
   bivarianceHack(row: Row, value: unknown): N;
 }["bivarianceHack"];
 
+/** The control a column filter is drawn with, chosen by the generator from the field's type. */
+export type UiColumnFilterKind =
+  | "text"
+  | "number"
+  | "currency"
+  | "date"
+  | "datetime"
+  | "instant"
+  | "time"
+  | "boolean"
+  | "choice";
+
+/** What a filterable column carries in its `meta.filter`: the wire field and what the server accepts for it. */
+export interface UiColumnFilterSpec {
+  readonly field: string;
+  readonly kind: UiColumnFilterKind;
+  /** The list request's operators for this field (`eq`, `like`, `gte`, …). */
+  readonly ops: readonly string[];
+  readonly options?: readonly UiOption[] | undefined;
+  readonly currency?: string | undefined;
+  readonly locale?: string | undefined;
+}
+
+/** Paging as a grid draws it, the same shape for all three ways of paging. */
+export interface UiGridPaging {
+  readonly mode: "count" | "more" | "cursor";
+  /** 1-based page number; not known when paging by cursor. */
+  readonly page?: number | undefined;
+  /** Known only when the server counts. */
+  readonly pageCount?: number | undefined;
+  readonly total?: number | undefined;
+  readonly pageSize: number;
+  readonly pageSizes: readonly number[];
+  readonly hasPrevious: boolean;
+  readonly hasNext: boolean;
+  first(): void;
+  previous(): void;
+  next(): void;
+  /** Present only when the page count is known. */
+  readonly last?: (() => void) | undefined;
+  /** Present only when the page count is known. */
+  readonly goTo?: ((page: number) => void) | undefined;
+  setPageSize(size: number): void;
+}
+
+/** Row selection, kept over pages and cleared when the filters or the search change. */
+export interface UiGridSelection<Row = object> {
+  readonly count: number;
+  isSelected: { bivarianceHack(row: Row): boolean }["bivarianceHack"];
+  setSelected: { bivarianceHack(rows: readonly Row[], selected: boolean): void }["bivarianceHack"];
+  clear(): void;
+}
+
+/**
+ * Everything a whole list adds to a grid: column filters, paging, selection and the column
+ * choice. Optional as one piece, so a `DataGrid` that ignores it draws the plain grid.
+ */
+export interface UiGridControls<Row = object> {
+  /** Active column filters by field, in the list request's own form. */
+  readonly filters: Readonly<Record<string, unknown>>;
+  /** Set one field's filter; `undefined` removes it. */
+  setFilter(field: string, value: unknown): void;
+  clearFilters(): void;
+  readonly hiddenColumns: readonly string[];
+  /** Column entry texts in the person's order; empty means the declared order. */
+  readonly columnOrder: readonly string[];
+  setHiddenColumns(columns: readonly string[]): void;
+  setColumnOrder(columns: readonly string[]): void;
+  readonly paging: UiGridPaging;
+  /** Present when a bulk action (or the application) needs a selection. */
+  readonly selection?: UiGridSelection<Row> | undefined;
+}
+
 /**
  * A server-driven data grid: exactly the generated grid hook's result, plus the generated
  * column definitions and grid config. `C` is the framework's column-definition type (the
@@ -254,6 +327,8 @@ export interface UiDataGridProps<Row = object, C = unknown, N = unknown> {
   draw?: ScreenDraw<string, DrawRenderer<any, N>> | undefined;
   /** The screens file a grid reads `fetcher`, `baseUrl` and `open` from when none is mounted around it. */
   screens?: ScreensConfig<any> | undefined;
+  /** Column filters, paging, selection and column choice of a whole list. */
+  controls?: UiGridControls<Row> | undefined;
 }
 
 // ---------------------------------------------------------------------------

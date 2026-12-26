@@ -134,10 +134,10 @@ flagless full run
 adds the C#/Java/Kotlin/Python conformance lanes, the Java reactor, the `packs` lane (ADR-0069) and
 `integration-tests.yml`'s Testcontainers matrix. Run `--quick` before opening a PR and the full script before a tag;
 `MO_CI_LIST_ONLY=1 scripts/ci-local.sh [flags]` prints what a selection would run without
-running it. The no-mistakes validation gate runs only the quick checks — see `.no-mistakes.yaml`,
-whose `test` command builds and type-checks the TypeScript workspace and whose `lint` command
-runs `--only gates`. The language tests run once, in `pr-ci.yml` on the pull request, and a failure
-there blocks the merge. That file is read from the **default branch**, so it does nothing until it is merged to `main`.
+running it. The no-mistakes validation gate — see `.no-mistakes.yaml` — has a `test` command that
+builds the TypeScript workspace and runs `--affected` (the suites of every language the branch changed, side by
+side, no docker) and a `lint` command that runs `--only gates`. `pr-ci.yml` runs the tests again on the pull
+request, adding the docker suites and, for a shared path, every language; a failure there blocks the merge. That file is read from the **default branch**, so it does nothing until it is merged to `main`.
 
 **`leak-scan` is hosted again.** The protection on `main` and `release/1.3` requires it and `pr-ci`, and `hygiene.yml`
 is the only thing that publishes `leak-scan` — so while Actions was off, nothing could merge. Rather than

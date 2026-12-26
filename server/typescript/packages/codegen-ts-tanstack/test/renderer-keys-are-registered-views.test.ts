@@ -49,7 +49,9 @@ function rendererKeys(): string[] {
 
 describe("#355 — renderer keys and registered view subtypes agree", () => {
   test("every renderer key is a registered view subtype", () => {
-    const unreachable = rendererKeys().filter((k) => !VIEW_SUBTYPES.includes(k as never));
+    // `badge` is the one key an enum column asks for by its `renderer`, not by its view.
+    const asked = new Set<string>([...VIEW_SUBTYPES, "badge"]);
+    const unreachable = rendererKeys().filter((k) => !asked.has(k));
     // A key no view subtype can produce is unreachable through codegen: fieldViewKind()
     // can only ever emit a registered subType (or the "text" fallback).
     expect(unreachable).toEqual([]);

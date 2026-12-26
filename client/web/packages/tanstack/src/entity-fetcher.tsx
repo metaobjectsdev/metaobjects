@@ -3,6 +3,11 @@ import { joinBaseUrl, sharedEntityFetcherContext, type EntityFetcher } from "@me
 
 const EntityFetcherContext = sharedEntityFetcherContext(() => createContext<EntityFetcher | null>(null));
 
+/** Bind `fetcher` to `baseUrl`. */
+export function bindFetcher(fetcher: EntityFetcher, baseUrl: string | undefined): EntityFetcher {
+  return <T,>(path: string, init?: RequestInit) => fetcher<T>(joinBaseUrl(baseUrl, path), init);
+}
+
 export interface EntityFetcherProviderProps {
   /**
    * Transport only. It receives an already-prefixed URL and never learns about
@@ -33,9 +38,7 @@ export function EntityFetcherProvider({
   // Memoized so the wrapped identity is stable across renders. An unmemoized wrapper is
   // a new function every render, which churns everything downstream that captures it.
   const value = useMemo<EntityFetcher>(
-    () =>
-      (<T,>(path: string, init?: RequestInit) =>
-        fetcher<T>(joinBaseUrl(baseUrl, path), init)) as EntityFetcher,
+    () => bindFetcher(fetcher, baseUrl),
     [fetcher, baseUrl],
   );
   return <EntityFetcherContext.Provider value={value}>{children}</EntityFetcherContext.Provider>;

@@ -48,6 +48,7 @@ export async function programRoutes(fastify: FastifyInstance) {
       filterAllowlist: ProgramFilterAllowlist,
       sortAllowlist: ProgramSortAllowlist,
       dialect: "postgres",
+      export: { maxRows: 0, json: false },
       knownFields: ["id", "title", "status", "summary", "priceCents", "coverKey", "authorId", "syllabus", "instructorProfile", "updatedAt"],
     });
   }, { prefix: "/api" });

@@ -342,6 +342,9 @@ export interface WholeFormOptions<TRow = Record<string, unknown>> {
   readonly parent?: Partial<TRow> | undefined;
   /** Caller-supplied starting values (create defaults or update starting edits). */
   readonly initialValues?: Partial<TRow> | undefined;
+  /** Values the caller already has: sent with the form over `initialValues`, and not asked for by
+   *  the generated form of an operation's input. */
+  readonly given?: Partial<TRow> | undefined;
   readonly onSubmit?: SubmitHandler<Partial<TRow>> | undefined;
   /** Called once all changed records (parent + any changed joined sections) have been saved. */
   readonly onDone?: ((saved: TRow) => void) | undefined;
@@ -1007,9 +1010,12 @@ export function useWholeEntityForm<
   createSchema: ZodTypeAny,
   updateSchema: ZodTypeAny | undefined,
   config: WholeFormConfig,
-  props: WholeFormOptions<TRow> = {},
+  asked: WholeFormOptions<TRow> = {},
   appScreens?: FormScreensSource | undefined,
 ): WholeEntityFormResult<Partial<TRow>, TEntity> {
+  const props = asked.given === undefined
+    ? asked
+    : { ...asked, initialValues: { ...asked.initialValues, ...asked.given } as Partial<TRow> };
   const ctxScreens = useOptionalScreens() as FormScreensSource | undefined;
   const screens = ctxScreens ?? appScreens;
   const mode: "create" | "update" = !config.editable

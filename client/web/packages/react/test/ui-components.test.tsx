@@ -216,6 +216,21 @@ describe("defaultComponents — catalog v1 screen parts", () => {
     expect(dismissed).toBe(true);
   });
 
+  test("Action takes the keyboard into its question and back, and Escape answers no", () => {
+    let runs = 0;
+    const { getByRole, queryByRole } = render(
+      <ui.Action name="delete" label="Delete" confirm="Sure?" confirmLabel="Yes" onRun={() => { runs += 1; }} />,
+    );
+    const trigger = getByRole("button", { name: "Delete" });
+    fireEvent.click(trigger);
+    const dialog = getByRole("dialog");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(runs).toBe(0);
+  });
+
   test("ChoicePicker searches and selects related options; Notice dismisses", () => {
     const queries: string[] = [];
     const picked: Array<string | undefined> = [];

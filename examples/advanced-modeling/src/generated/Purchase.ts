@@ -250,22 +250,22 @@ export const Purchase = {
     },
     list: {
       name: "list",
-      order: ["id", "id.link", "amountCents", "status", "purchasedAt"],
+      order: ["id.link", "programId.program", "amountCents", "status", "purchasedAt", "promoNote"],
       entries: {
-        id: {
-          key: "id",
-          field: "id",
-          view: "text",
-          viewName: "plain",
-          label: "Id",
-          htmlType: "text",
-        },
         "id.link": {
           key: "id.link",
           field: "id",
           view: "hotlink",
           viewName: "link",
           label: "Id",
+        },
+        "programId.program": {
+          key: "programId.program",
+          field: "programId",
+          view: "hotlink",
+          viewName: "program",
+          label: "Program",
+          rules: { required: "Program Id is required" },
         },
         amountCents: {
           key: "amountCents",
@@ -290,6 +290,44 @@ export const Purchase = {
           label: "Purchased At",
           htmlType: "datetime-local",
         },
+        promoNote: {
+          key: "promoNote",
+          field: "promoNote",
+          view: "text",
+          label: "Promo Note",
+          htmlType: "text",
+          rules: { maxLength: { value: 200, message: "Must be 200 characters or fewer" } },
+        },
+      },
+    },
+    desk: {
+      name: "desk",
+      title: "Purchase desk",
+      order: ["id.link", "amountCents", "status"],
+      entries: {
+        "id.link": {
+          key: "id.link",
+          field: "id",
+          view: "hotlink",
+          viewName: "link",
+          label: "Id",
+        },
+        amountCents: {
+          key: "amountCents",
+          field: "amountCents",
+          view: "currency",
+          viewName: "display",
+          label: "Amount Cents",
+          currency: "USD",
+          locale: "en-US",
+        },
+        status: {
+          key: "status",
+          field: "status",
+          view: "badge",
+          label: "Status",
+          options: ["pending", "completed", "refunded"] as const,
+        },
       },
     },
     details: {
@@ -300,9 +338,9 @@ export const Purchase = {
         programId: {
           key: "programId",
           field: "programId",
-          view: "text",
-          label: "Program Id",
-          htmlType: "text",
+          view: "hotlink",
+          viewName: "program",
+          label: "Program",
           rules: { required: "Program Id is required" },
         },
         amountCents: {
@@ -346,9 +384,9 @@ export const Purchase = {
         programId: {
           key: "programId",
           field: "programId",
-          view: "text",
-          label: "Program Id",
-          htmlType: "text",
+          view: "hotlink",
+          viewName: "program",
+          label: "Program",
           rules: { required: "Program Id is required" },
         },
         amountCents: {
@@ -413,9 +451,9 @@ export const Purchase = {
         programId: {
           key: "programId",
           field: "programId",
-          view: "text",
-          label: "Program Id",
-          htmlType: "text",
+          view: "hotlink",
+          viewName: "program",
+          label: "Program",
           rules: { required: "Program Id is required" },
         },
         amountCents: {
@@ -494,9 +532,8 @@ export const Purchase = {
   },
   programId: {
     name: "programId",
-    label: "Program Id",
-    view: "text",
-    htmlType: "text",
+    label: "Program",
+    view: "hotlink",
     rules: { required: "Program Id is required" },
   },
   amountCents: {
@@ -540,14 +577,23 @@ export type PurchaseGroupEntryKey<G extends PurchaseGroupName = PurchaseGroupNam
 export const PurchaseFilterAllowlist = {
   id: { ops: ["eq", "in"] as const, subType: "string" as const, leadingWildcard: false, format: "uuid" as const },
   programId: { ops: ["eq", "in"] as const, subType: "string" as const, leadingWildcard: false, format: "uuid" as const },
+  amountCents: { ops: ["eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+  status: { ops: ["eq", "ne", "in", "like", "isNull"] as const, subType: "string" as const, leadingWildcard: false, enumValues: ["pending", "completed", "refunded"] as const },
+  purchasedAt: { ops: ["eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"] as const, subType: "datetime" as const, leadingWildcard: false, format: "timestamp" as const, instant: true as const },
+  promoNote: { ops: ["eq", "ne", "in", "like", "isNull"] as const, subType: "string" as const, leadingWildcard: false },
 } as const satisfies FilterAllowlist;
 
-export const PurchaseSortAllowlist = {} as const satisfies SortAllowlist;
+export const PurchaseSortAllowlist = {
+  amountCents: {},
+  status: {},
+  purchasedAt: {},
+  promoNote: {},
+} as const satisfies SortAllowlist;
 
 export type PurchaseFilter = {
   limit?: number;
   offset?: number;
-  sort?: string | readonly string[];
+  sort?: (`${"amountCents" | "status" | "purchasedAt" | "promoNote"}:${"asc" | "desc"}` | "amountCents" | "status" | "purchasedAt" | "promoNote") | readonly (`${"amountCents" | "status" | "purchasedAt" | "promoNote"}:${"asc" | "desc"}` | "amountCents" | "status" | "purchasedAt" | "promoNote")[];
   search?: string;
   withCount?: boolean | 1;
   withMore?: boolean | 1;
@@ -556,6 +602,10 @@ export type PurchaseFilter = {
   format?: "csv" | "json" | "xml";
   id?: string | { eq?: string; in?: string[] };
   programId?: string | { eq?: string; in?: string[] };
+  amountCents?: number | { eq?: number; ne?: number; gt?: number; gte?: number; lt?: number; lte?: number; in?: number[]; isNull?: boolean };
+  status?: "pending" | "completed" | "refunded" | { eq?: "pending" | "completed" | "refunded"; ne?: "pending" | "completed" | "refunded"; in?: ("pending" | "completed" | "refunded")[]; like?: string; isNull?: boolean };
+  purchasedAt?: string | { eq?: string; ne?: string; gt?: string; gte?: string; lt?: string; lte?: string; in?: string[]; isNull?: boolean };
+  promoNote?: string | { eq?: string; ne?: string; in?: string[]; like?: string; isNull?: boolean };
   or?: PurchaseFilter[];
   and?: PurchaseFilter[];
 };
