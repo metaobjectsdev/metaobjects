@@ -787,6 +787,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",

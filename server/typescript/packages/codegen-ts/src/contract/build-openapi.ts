@@ -311,6 +311,8 @@ function listComponents(row: MetaObject): Record<string, JsonSchema> {
       title: pageComponent(row),
       type: "object",
       required: ["rows"],
+      minProperties: 2,
+      additionalProperties: false,
       properties: {
         rows,
         total: { type: "integer" },
