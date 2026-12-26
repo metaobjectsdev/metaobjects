@@ -7,7 +7,7 @@ codegen loop on a JSON or YAML model: `init`, `gen`, `verify --codegen`, `verify
 generators ship — from the model crate through the store, the rules, the service and its axum routes
 to a typed client, its commands, prompt helpers, `requirement-tests`, the opt-in `shared-model` publisher and four opt-in
 docs generators — and a project chooses which of them run in
-`metaobjects.config.json`. A generated service passes 77 scenarios of the shared API-contract corpus
+`metaobjects.config.json`. A generated service passes 130 scenarios of the shared API-contract corpus
 over HTTP (see [Conformance](#conformance)); [`examples/rust-service/`](../../examples/rust-service/README.md)
 is a whole app built that way. The four crates are **published on crates.io**: `metaobjects`,
 `metaobjects-render`, `metaobjects-codegen` and `metaobjects-cli` (since 1.3.0; 1.3.5 is the latest). Install the
