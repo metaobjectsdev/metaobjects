@@ -569,7 +569,7 @@ describe("the list query in the document", () => {
       })),
     ]);
     expect(errors).toEqual([]);
-    const doc = buildOpenApiDocument({ objects: root.objects(), root, reportExport: false }) as {
+    const doc = buildOpenApiDocument({ objects: root.objects(), root, apiPrefix: "/api", relationMap: new Map(), reportExport: false }) as {
       paths: Record<string, { get?: { operationId: string; parameters: Param[] } }>;
     };
     const plain = Object.values(doc.paths).find((p) => p.get?.operationId === "listPlainView")!.get!;
