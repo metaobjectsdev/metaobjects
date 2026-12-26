@@ -365,6 +365,16 @@ export function idColumnMembers(entity: MetaObject): string[] {
 }
 
 /**
+ * `keyColumns: [...],` for a composite-key object so list tie-breaking and marker paging end on
+ * every component of the key. Single-key objects emit nothing (`idColumn` or `"id"` suffices).
+ */
+export function keyColumnsMembers(entity: MetaObject): string[] {
+  if (isReport(entity)) return [];
+  const fields = getPkFields(entity).filter((f) => entity.findField(f) !== undefined);
+  return fields.length > 1 ? [`keyColumns: ${jsonLiteral(fields)},`] : [];
+}
+
+/**
  * The `knownFields` option of a mount that accepts writes: present when the project refuses
  * undeclared body keys (`api.unknownFields: reject`, the default), and absent under `drop`, which
  * keeps the mount dropping them silently. `root` is the loaded root the setting is read from.
@@ -450,6 +460,19 @@ export function wireOptionMembers(
   return lines;
 }
 
+/** The `export:` option of a list no export generator covers: `?format=json` is the normal list, `?format=csv` is refused. */
+export const UNEXPORTED_LIST_SPEC = "{ maxRows: 0, json: false }";
+
+/** The source of a list's `export:` option, or undefined when the target wires no export generator. */
+export function listExportOption(
+  ctx: { readonly includeReportExport: boolean; readonly exportsList: (obj: MetaObject) => boolean },
+  obj: MetaObject,
+  moduleRef: () => string,
+): string | undefined {
+  if (!ctx.includeReportExport) return undefined;
+  return ctx.exportsList(obj) ? moduleRef() : UNEXPORTED_LIST_SPEC;
+}
+
 /**
  * The options of a read-only mount (`mountReadOnlyCrudRoutes`) past its fixed ones, as
  * `key: value,` lines, for a projection or a served report. Both route flavors take the same set.
@@ -471,12 +494,13 @@ export function readOnlyMountMembers(
   const report = isReport(entity);
   const lines: string[] = [];
   if (idField !== undefined && idField !== DEFAULT_ID_FIELD) lines.push(`idColumn: ${JSON.stringify(idField)},`);
+  if (idField !== undefined) lines.push(...keyColumnsMembers(entity));
   if (idField === undefined) lines.push("itemRoutes: false,");
   if (report) {
     lines.push(`resource: "report",`);
     if (opts.reportMaxRows !== undefined) lines.push(`reportMaxRows: ${opts.reportMaxRows},`);
-    if (opts.exportRef !== undefined) lines.push(`export: ${opts.exportRef},`);
   }
+  if (opts.exportRef !== undefined) lines.push(`export: ${opts.exportRef},`);
   lines.push(...decimalColumnsMembers(entity, root));
   if (!report) lines.push(...paginationMembers(entity, root));
   return lines;

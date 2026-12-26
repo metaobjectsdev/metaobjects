@@ -25,6 +25,7 @@ import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * A generated Kotlin Spring controller must FILTER on a `@filterable field.decimal` and a
@@ -92,7 +93,11 @@ class DecimalFloatFilterControllerRunTest {
         for (field in listOf("price", "rating")) {
             val (status, body) = exchange("/api/products?filter[$field][gt]=abc")
             assertEquals(400, status, body)
-            assertEquals(mapOf("error" to "invalid_filter_value", "field" to field), mapper.readValue(body, Map::class.java))
+            val parsed = mapper.readValue(body, Map::class.java)
+            assertEquals("invalid_filter_value", parsed["error"])
+            assertEquals(field, parsed["field"])
+            assertEquals("gt", parsed["op"])
+            assertTrue(parsed["expected"] is String)
         }
     }
 

@@ -1759,6 +1759,308 @@
           "field": "title"
         }
       }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-multi-two",
+      "query": "sort=priority:desc,title:asc",
+      "why": "two sort keys keep the first in sort and the second in thenBy",
+      "expect": {
+        "list": {
+          "sort": {
+            "field": "priority",
+            "order": "desc"
+          },
+          "thenBy": [
+            {
+              "field": "title",
+              "order": "asc"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-multi-three-with-default",
+      "query": "sort=status:asc,priority,title:desc",
+      "why": "three sort keys are admitted and a bare key takes its declared default order",
+      "expect": {
+        "list": {
+          "sort": {
+            "field": "status",
+            "order": "asc"
+          },
+          "thenBy": [
+            {
+              "field": "priority",
+              "order": "desc"
+            },
+            {
+              "field": "title",
+              "order": "desc"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-too-many-keys",
+      "query": "sort=status:asc,priority:desc,title:asc,id:asc",
+      "why": "a fourth sort key is refused with sort.too_many_keys naming the limit",
+      "expect": {
+        "error": {
+          "error": "sort.too_many_keys",
+          "limit": 3
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-repeated-field",
+      "query": "sort=title:asc,title:desc",
+      "why": "repeating a field in sort is refused as invalid_sort",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "title",
+          "expected": "each field at most once",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-repeated-field-three",
+      "query": "sort=status:asc,title:desc,status:desc",
+      "why": "repeating a non-adjacent field in sort is refused as invalid_sort",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "status",
+          "expected": "each field at most once",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "sort-multi-second-bad-field",
+      "query": "sort=title:asc,score:asc",
+      "why": "a non-sortable second key is refused as invalid_sort",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "score",
+          "expected": "sort=<field>:asc|desc",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "with-more",
+      "query": "limit=10&withMore=1",
+      "why": "withMore=1 opts into the more flag",
+      "expect": {
+        "list": {
+          "limit": 10,
+          "withMore": true
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "with-more-true",
+      "query": "limit=10&withMore=true",
+      "why": "withMore accepts true as well as 1",
+      "expect": {
+        "list": {
+          "limit": 10,
+          "withMore": true
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "with-next-true",
+      "query": "limit=10&withNext=true",
+      "why": "withNext accepts true as well as 1",
+      "expect": {
+        "list": {
+          "limit": 10,
+          "withNext": true
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "with-next",
+      "query": "limit=10&withNext=1",
+      "why": "withNext=1 opts into the opaque next marker",
+      "expect": {
+        "list": {
+          "limit": 10,
+          "withNext": true
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "after-marker",
+      "query": "limit=10&after=opaque-token",
+      "why": "after carries the opaque marker text as sent",
+      "expect": {
+        "list": {
+          "limit": 10,
+          "after": "opaque-token"
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "with-more-and-next",
+      "query": "limit=10&withMore=1&withNext=1",
+      "why": "withMore and withNext combine additively",
+      "expect": {
+        "list": {
+          "limit": 10,
+          "withMore": true,
+          "withNext": true
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "after-with-offset",
+      "query": "limit=10&offset=5&after=opaque-token",
+      "why": "after cannot combine with offset",
+      "expect": {
+        "error": {
+          "error": "pagination.after_with_offset"
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "after-empty",
+      "query": "limit=10&after=",
+      "why": "an empty after marker is refused as pagination.invalid_value",
+      "expect": {
+        "error": {
+          "error": "pagination.invalid_value",
+          "param": "after",
+          "value": "",
+          "expected": "a marker from this list's `next`, sent with the same sort"
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "limit-zero-with-next",
+      "query": "limit=0&withNext=1",
+      "why": "limit=0 with withNext=1 has no last row for the next marker",
+      "expect": {
+        "error": {
+          "error": "pagination.invalid_value",
+          "param": "limit",
+          "value": "0",
+          "expected": "an integer of 1 or more when paging with withNext or after"
+        }
+      }
+    },
+    {
+      "group": "sort-and-page",
+      "name": "limit-zero-with-after",
+      "query": "limit=0&after=opaque-token",
+      "why": "limit=0 with after has no last row for the next marker",
+      "expect": {
+        "error": {
+          "error": "pagination.invalid_value",
+          "param": "limit",
+          "value": "0",
+          "expected": "an integer of 1 or more when paging with withNext or after"
+        }
+      }
+    },
+    {
+      "group": "fault-order",
+      "name": "sort-before-after",
+      "query": "sort=nope&offset=5&after=opaque-token",
+      "why": "a bad sort is reported before after combined with offset",
+      "expect": {
+        "error": {
+          "error": "invalid_sort",
+          "field": "nope",
+          "expected": "sort=<field>:asc|desc",
+          "allowed": [
+            "id",
+            "title",
+            "code",
+            "status",
+            "severity",
+            "priority",
+            "amount",
+            "feeCents",
+            "active",
+            "dueOn",
+            "opensAt",
+            "createdAt",
+            "wallClock",
+            "ownerId",
+            "timeSpent"
+          ]
+        }
+      }
     }
   ]
 }

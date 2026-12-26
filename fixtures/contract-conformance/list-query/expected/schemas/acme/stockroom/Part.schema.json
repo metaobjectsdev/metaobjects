@@ -34,6 +34,18 @@
         "null"
       ],
       "maxLength": 200
+    },
+    "priority": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        null
+      ]
     }
   },
   "required": [
@@ -42,6 +54,7 @@
     "sku",
     "category",
     "stock",
-    "notes"
+    "notes",
+    "priority"
   ]
 }

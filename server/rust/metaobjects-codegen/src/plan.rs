@@ -637,7 +637,7 @@ fn u64_attr(tree: &Tree, id: NodeId, name: &str) -> Option<u64> {
 }
 
 /// A names attribute, which the model may write as one name or as a list.
-fn names_attr(tree: &Tree, id: NodeId, name: &str) -> Vec<String> {
+pub(crate) fn names_attr(tree: &Tree, id: NodeId, name: &str) -> Vec<String> {
     match tree.attr(id, name) {
         Some(Value::String(s)) => vec![s.clone()],
         Some(Value::Array(a)) => a
@@ -649,7 +649,7 @@ fn names_attr(tree: &Tree, id: NodeId, name: &str) -> Vec<String> {
     }
 }
 
-fn is_a(tree: &Tree, id: NodeId, type_name: &str, sub_type: &str) -> bool {
+pub(crate) fn is_a(tree: &Tree, id: NodeId, type_name: &str, sub_type: &str) -> bool {
     let n = tree.node(id);
     n.type_name == type_name && n.sub_type == sub_type
 }

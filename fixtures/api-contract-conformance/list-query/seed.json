@@ -6,7 +6,8 @@
    "sku": "SKU-001",
    "category": "part",
    "stock": 1,
-   "notes": "bin 1"
+   "notes": "bin 1",
+   "priority": "low"
   },
   {
    "id": 2,
@@ -14,7 +15,8 @@
    "sku": "SKU-002",
    "category": "kit",
    "stock": 2,
-   "notes": "bin 2"
+   "notes": "bin 2",
+   "priority": "medium"
   },
   {
    "id": 3,
@@ -22,7 +24,8 @@
    "sku": "SKU-003",
    "category": "tool",
    "stock": 3,
-   "notes": "bin 3"
+   "notes": "bin 3",
+   "priority": "high"
   },
   {
    "id": 4,
@@ -30,7 +33,8 @@
    "sku": "SKU-004",
    "category": "part",
    "stock": 4,
-   "notes": "bin 4"
+   "notes": "bin 4",
+   "priority": "low"
   },
   {
    "id": 5,
@@ -38,7 +42,8 @@
    "sku": "SKU-005",
    "category": "kit",
    "stock": 5,
-   "notes": "bin 5"
+   "notes": "bin 5",
+   "priority": "medium"
   },
   {
    "id": 6,
@@ -46,7 +51,8 @@
    "sku": "SKU-006",
    "category": "tool",
    "stock": 6,
-   "notes": "bin 6"
+   "notes": "bin 6",
+   "priority": "high"
   },
   {
    "id": 7,
@@ -54,7 +60,8 @@
    "sku": "SKU-007",
    "category": "part",
    "stock": 7,
-   "notes": "bin 0"
+   "notes": "bin 0",
+   "priority": "low"
   },
   {
    "id": 8,
@@ -62,7 +69,8 @@
    "sku": "SKU-008",
    "category": "kit",
    "stock": 8,
-   "notes": "bin 1"
+   "notes": "bin 1",
+   "priority": "medium"
   },
   {
    "id": 9,
@@ -70,7 +78,8 @@
    "sku": "SKU-009",
    "category": "tool",
    "stock": 9,
-   "notes": "bin 2"
+   "notes": "bin 2",
+   "priority": "high"
   },
   {
    "id": 10,
@@ -78,7 +87,8 @@
    "sku": "SKU-010",
    "category": "part",
    "stock": 0,
-   "notes": "bin 3"
+   "notes": "bin 3",
+   "priority": "low"
   },
   {
    "id": 11,
@@ -86,7 +96,8 @@
    "sku": "SKU-011",
    "category": "kit",
    "stock": 1,
-   "notes": "bin 4"
+   "notes": "bin 4",
+   "priority": "medium"
   },
   {
    "id": 12,
@@ -94,7 +105,8 @@
    "sku": "SKU-012",
    "category": "tool",
    "stock": 2,
-   "notes": "bin 5"
+   "notes": "bin 5",
+   "priority": "high"
   },
   {
    "id": 13,
@@ -102,7 +114,8 @@
    "sku": "SKU-013",
    "category": "part",
    "stock": 3,
-   "notes": "bin 6"
+   "notes": "bin 6",
+   "priority": "low"
   },
   {
    "id": 14,
@@ -110,7 +123,8 @@
    "sku": "SKU-014",
    "category": "kit",
    "stock": 4,
-   "notes": "bin 0"
+   "notes": "bin 0",
+   "priority": "medium"
   },
   {
    "id": 15,
@@ -118,7 +132,8 @@
    "sku": "SKU-015",
    "category": "tool",
    "stock": 5,
-   "notes": "bin 1"
+   "notes": "bin 1",
+   "priority": "high"
   },
   {
    "id": 16,
@@ -126,7 +141,8 @@
    "sku": "SKU-016",
    "category": "part",
    "stock": 6,
-   "notes": "bin 2"
+   "notes": "bin 2",
+   "priority": "low"
   },
   {
    "id": 17,
@@ -134,7 +150,8 @@
    "sku": "SKU-017",
    "category": "kit",
    "stock": 7,
-   "notes": "bin 3"
+   "notes": "bin 3",
+   "priority": "medium"
   },
   {
    "id": 18,
@@ -142,7 +159,8 @@
    "sku": "SKU-018",
    "category": "tool",
    "stock": 8,
-   "notes": "bin 4"
+   "notes": "bin 4",
+   "priority": "high"
   },
   {
    "id": 19,
@@ -150,7 +168,8 @@
    "sku": "SKU-019",
    "category": "part",
    "stock": 9,
-   "notes": "bin 5"
+   "notes": "bin 5",
+   "priority": "low"
   },
   {
    "id": 20,
@@ -158,7 +177,8 @@
    "sku": "SKU-020",
    "category": "kit",
    "stock": 0,
-   "notes": "bin 6"
+   "notes": "bin 6",
+   "priority": "medium"
   },
   {
    "id": 21,
@@ -166,7 +186,8 @@
    "sku": "SKU-021",
    "category": "tool",
    "stock": 1,
-   "notes": "bin 0"
+   "notes": "bin 0",
+   "priority": "high"
   },
   {
    "id": 22,
@@ -174,7 +195,8 @@
    "sku": "SKU-022",
    "category": "part",
    "stock": 2,
-   "notes": "bin 1"
+   "notes": "bin 1",
+   "priority": "low"
   },
   {
    "id": 23,
@@ -182,7 +204,8 @@
    "sku": "SKU-023",
    "category": "kit",
    "stock": 3,
-   "notes": "bin 2"
+   "notes": "bin 2",
+   "priority": "medium"
   },
   {
    "id": 24,
@@ -190,7 +213,8 @@
    "sku": "SKU-024",
    "category": "tool",
    "stock": 4,
-   "notes": "bin 3"
+   "notes": "bin 3",
+   "priority": "high"
   },
   {
    "id": 25,
@@ -198,7 +222,8 @@
    "sku": "SKU-025",
    "category": "part",
    "stock": 5,
-   "notes": "bin 4"
+   "notes": "bin 4",
+   "priority": "low"
   },
   {
    "id": 26,
@@ -206,7 +231,8 @@
    "sku": "SKU-026",
    "category": "kit",
    "stock": 6,
-   "notes": "bin 5"
+   "notes": "bin 5",
+   "priority": "medium"
   },
   {
    "id": 27,
@@ -214,7 +240,8 @@
    "sku": "SKU-027",
    "category": "tool",
    "stock": 7,
-   "notes": "bin 6"
+   "notes": "bin 6",
+   "priority": "high"
   },
   {
    "id": 28,
@@ -222,7 +249,8 @@
    "sku": "SKU-028",
    "category": "part",
    "stock": 8,
-   "notes": "bin 0"
+   "notes": "bin 0",
+   "priority": "low"
   },
   {
    "id": 29,
@@ -230,7 +258,8 @@
    "sku": "SKU-029",
    "category": "kit",
    "stock": 9,
-   "notes": "bin 1"
+   "notes": "bin 1",
+   "priority": "medium"
   },
   {
    "id": 30,
@@ -238,7 +267,8 @@
    "sku": "SKU-030",
    "category": "tool",
    "stock": 0,
-   "notes": "bin 2"
+   "notes": "bin 2",
+   "priority": "high"
   },
   {
    "id": 31,
@@ -246,7 +276,8 @@
    "sku": "SKU-031",
    "category": "part",
    "stock": 1,
-   "notes": "bin 3"
+   "notes": "bin 3",
+   "priority": "low"
   },
   {
    "id": 32,
@@ -254,7 +285,8 @@
    "sku": "SKU-032",
    "category": "kit",
    "stock": 2,
-   "notes": "bin 4"
+   "notes": "bin 4",
+   "priority": "medium"
   },
   {
    "id": 33,
@@ -262,7 +294,8 @@
    "sku": "SKU-033",
    "category": "tool",
    "stock": 3,
-   "notes": "bin 5"
+   "notes": "bin 5",
+   "priority": "high"
   },
   {
    "id": 34,
@@ -270,7 +303,8 @@
    "sku": "SKU-034",
    "category": "part",
    "stock": 4,
-   "notes": "bin 6"
+   "notes": "bin 6",
+   "priority": "low"
   },
   {
    "id": 35,
@@ -278,7 +312,8 @@
    "sku": "SKU-035",
    "category": "kit",
    "stock": 5,
-   "notes": "bin 0"
+   "notes": "bin 0",
+   "priority": "medium"
   },
   {
    "id": 36,
@@ -286,7 +321,8 @@
    "sku": "SKU-036",
    "category": "tool",
    "stock": 6,
-   "notes": "bin 1"
+   "notes": "bin 1",
+   "priority": "high"
   },
   {
    "id": 37,
@@ -294,7 +330,8 @@
    "sku": "SKU-037",
    "category": "part",
    "stock": 7,
-   "notes": "bin 2"
+   "notes": "bin 2",
+   "priority": "low"
   },
   {
    "id": 38,
@@ -302,7 +339,8 @@
    "sku": "SKU-038",
    "category": "kit",
    "stock": 8,
-   "notes": "bin 3"
+   "notes": "bin 3",
+   "priority": "medium"
   },
   {
    "id": 39,
@@ -310,7 +348,8 @@
    "sku": "SKU-039",
    "category": "tool",
    "stock": 9,
-   "notes": "bin 4"
+   "notes": "bin 4",
+   "priority": "high"
   },
   {
    "id": 40,
@@ -318,7 +357,8 @@
    "sku": "SKU-040",
    "category": "part",
    "stock": 0,
-   "notes": "bin 5"
+   "notes": "bin 5",
+   "priority": "low"
   },
   {
    "id": 41,
@@ -326,7 +366,8 @@
    "sku": "SKU-041",
    "category": "kit",
    "stock": 1,
-   "notes": "bin 6"
+   "notes": "bin 6",
+   "priority": "medium"
   },
   {
    "id": 42,
@@ -334,7 +375,8 @@
    "sku": "SKU-042",
    "category": "tool",
    "stock": 2,
-   "notes": "bin 0"
+   "notes": "bin 0",
+   "priority": "high"
   },
   {
    "id": 43,
@@ -342,7 +384,8 @@
    "sku": "SKU-043",
    "category": "part",
    "stock": 3,
-   "notes": "bin 1"
+   "notes": "bin 1",
+   "priority": "low"
   },
   {
    "id": 44,
@@ -350,7 +393,8 @@
    "sku": "SKU-044",
    "category": "kit",
    "stock": 4,
-   "notes": "bin 2"
+   "notes": "bin 2",
+   "priority": "medium"
   },
   {
    "id": 45,
@@ -358,7 +402,8 @@
    "sku": "SKU-045",
    "category": "tool",
    "stock": 5,
-   "notes": "bin 3"
+   "notes": "bin 3",
+   "priority": "high"
   },
   {
    "id": 46,
@@ -366,7 +411,8 @@
    "sku": "SKU-046",
    "category": "part",
    "stock": 6,
-   "notes": "bin 4"
+   "notes": "bin 4",
+   "priority": "low"
   },
   {
    "id": 47,
@@ -374,7 +420,8 @@
    "sku": "SKU-047",
    "category": "kit",
    "stock": 7,
-   "notes": "bin 5"
+   "notes": "bin 5",
+   "priority": "medium"
   },
   {
    "id": 48,
@@ -382,7 +429,8 @@
    "sku": "SKU-048",
    "category": "tool",
    "stock": 8,
-   "notes": "bin 6"
+   "notes": "bin 6",
+   "priority": "high"
   },
   {
    "id": 49,
@@ -390,7 +438,8 @@
    "sku": "SKU-049",
    "category": "part",
    "stock": 9,
-   "notes": "bin 0"
+   "notes": "bin 0",
+   "priority": "low"
   },
   {
    "id": 50,
@@ -398,7 +447,8 @@
    "sku": "SKU-050",
    "category": "kit",
    "stock": 0,
-   "notes": "bin 1"
+   "notes": "bin 1",
+   "priority": "medium"
   },
   {
    "id": 51,
@@ -406,7 +456,8 @@
    "sku": "SKU-051",
    "category": "tool",
    "stock": 1,
-   "notes": "bin 2"
+   "notes": "bin 2",
+   "priority": "high"
   },
   {
    "id": 52,
@@ -414,7 +465,8 @@
    "sku": "SKU-052",
    "category": "part",
    "stock": 2,
-   "notes": "bin 3"
+   "notes": "bin 3",
+   "priority": "low"
   },
   {
    "id": 53,
@@ -422,7 +474,8 @@
    "sku": "SKU-053",
    "category": "kit",
    "stock": 3,
-   "notes": "bin 4"
+   "notes": "bin 4",
+   "priority": "medium"
   },
   {
    "id": 54,
@@ -430,7 +483,8 @@
    "sku": "SKU-054",
    "category": "tool",
    "stock": 4,
-   "notes": "bin 5"
+   "notes": "bin 5",
+   "priority": "high"
   },
   {
    "id": 55,
@@ -438,7 +492,8 @@
    "sku": "SKU-055",
    "category": "part",
    "stock": 5,
-   "notes": "bin 6"
+   "notes": "bin 6",
+   "priority": "low"
   },
   {
    "id": 56,
@@ -446,7 +501,8 @@
    "sku": "SKU-056",
    "category": "kit",
    "stock": 6,
-   "notes": "bin 0"
+   "notes": "bin 0",
+   "priority": "medium"
   },
   {
    "id": 57,
@@ -454,7 +510,8 @@
    "sku": "SKU-057",
    "category": "tool",
    "stock": 7,
-   "notes": "bin 1"
+   "notes": "bin 1",
+   "priority": "high"
   },
   {
    "id": 58,
@@ -462,7 +519,8 @@
    "sku": "SKU-058",
    "category": "part",
    "stock": 8,
-   "notes": "bin 2"
+   "notes": "bin 2",
+   "priority": "low"
   },
   {
    "id": 59,
@@ -470,7 +528,8 @@
    "sku": "SKU-059",
    "category": "kit",
    "stock": 9,
-   "notes": "bin 3"
+   "notes": "bin 3",
+   "priority": "medium"
   },
   {
    "id": 60,
@@ -478,7 +537,8 @@
    "sku": "SKU-060",
    "category": "tool",
    "stock": 0,
-   "notes": "bin 4"
+   "notes": "bin 4",
+   "priority": "high"
   }
  ]
 }

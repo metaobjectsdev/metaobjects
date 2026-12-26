@@ -6,7 +6,7 @@
 // optional properties without breaking stored data.
 
 import qs from "qs";
-import { buildFilterQs } from "../filter-qs.js";
+import { buildFilterQs, screenFieldNames } from "../filter-qs.js";
 import { browserAddress, type AddressAdapter, type RecordKey } from "./place.js";
 
 /** Current serialized schema version of {@link GridState}. */
@@ -195,15 +195,17 @@ const GRID_QUERY_KEYS = new Set(["filter", "sort", "search", "limit", "page", "a
 /** Serialize a {@link GridState} into a URL query string in the list request's own form. */
 export function serializeGridStateQuery(state: GridState): string {
   const parts: string[] = [];
-  const listParams: Record<string, unknown> = { ...state.filters };
+  const top: Record<string, unknown> = {};
   if (state.sort.length > 0) {
-    listParams.sort = state.sort.map((s) => `${s.field}:${s.order}`).join(",");
+    top.sort = state.sort.map((s) => `${s.field}:${s.order}`).join(",");
   }
-  if (state.search !== undefined && state.search !== "") listParams.search = state.search;
-  if (state.pageSize !== undefined) listParams.limit = state.pageSize;
+  if (state.search !== undefined && state.search !== "") top.search = state.search;
+  if (state.pageSize !== undefined) top.limit = state.pageSize;
 
-  const baseQs = buildFilterQs(listParams);
-  if (baseQs) parts.push(baseQs);
+  const topQs = qs.stringify(top);
+  if (topQs) parts.push(topQs);
+  const filterQs = buildFilterQs(state.filters, screenFieldNames(state.filters));
+  if (filterQs) parts.push(filterQs);
 
   const extra: Record<string, string> = {};
   if (state.cursor !== undefined && state.cursor !== "") {

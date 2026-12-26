@@ -8,6 +8,7 @@ pub const TABLE: Table = Table {
     schema: None,
     name: "tasks",
     key: Some("id"),
+    identity: &["id"],
     columns: &[
         Column::new("id", "id", Kind::Long),
         Column::new("title", "title", Kind::Text),

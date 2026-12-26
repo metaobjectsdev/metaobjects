@@ -135,7 +135,7 @@ def test_credential_column_is_neither_filterable_nor_sortable() -> None:
     for report, secret in (("AccountsByPin", "pinHash"), ("AccountPinRange", "firstPin")):
         flt, router = _allowlists(report)
         assert f'"{secret}"' not in flt
-        assert f'"{secret}"' not in router.split("_SORT")[1].split("def ")[0]
+        assert f'"{secret}"' not in router.split("_LIST_RULES")[1].split("def ")[0]
     flt, _ = _allowlists("AccountsByPin")
     assert '"accounts"' in flt
     # a plain report's allowlists keep every column

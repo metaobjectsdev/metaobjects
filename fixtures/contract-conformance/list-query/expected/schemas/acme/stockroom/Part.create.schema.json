@@ -32,6 +32,18 @@
         "null"
       ],
       "maxLength": 200
+    },
+    "priority": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        null
+      ]
     }
   },
   "required": [

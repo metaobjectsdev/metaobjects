@@ -8,16 +8,13 @@
 // (more rows than a report answers), `ReportExportError` (an export the spec refuses), and
 // `InvalidIdError` (an id that is no key of the view's key column).
 
-import { sql, eq, and, count, type SQL } from "drizzle-orm";
+import { sql, eq, and, type SQL } from "drizzle-orm";
 import { quoteIdent, type SqlDialect } from "./sql-dialect.js";
-import {
-  parseFilterParams, parsePageBound, pageLimit, parseReportPage, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, type PageSize,
-} from "./drizzle-fastify/filter-parser.js";
-import {
-  assertExportWithinCap, exportWithCountError, isExportCountFlag, parseExportPage, readExportFormat, type ExportFormat, type ReportExportSpec,
-} from "./drizzle-fastify/report-export.js";
+import { parsePageBound, parseReportPage, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, type PageSize } from "./drizzle-fastify/filter-parser.js";
+import type { ReportExportSpec } from "./drizzle-fastify/report-export.js";
 import type { FilterAllowlist, SortAllowlist } from "./drizzle-fastify/filter-allowlist.js";
-import { isTruthyFlag, coerceIdForColumn, rawIdLiteral, viewBaseConfig } from "./drizzle-fastify/util.js";
+import { isPagingFlag, isTruthyFlag, coerceIdForColumn, rawIdLiteral, viewBaseConfig } from "./drizzle-fastify/util.js";
+import { identityOf, noIdentityError, readListPage, type ListReadPage } from "./list-read.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic dispatch over user-supplied views and driver handles
 type Any = any;
@@ -47,7 +44,9 @@ export interface ReadOnlySpec {
   readonly reportMaxRows?: number;
   /** A projection's page size (`api.pagination`); ignored for a report and a raw view. */
   readonly pagination?: PageSize;
-  /** A report's export (`report-export` wired): `?format=` answers the list in that shape. */
+  /** Every column of a composite key, in place of `idColumn`: they end a list's sort. */
+  readonly keyColumns?: readonly string[];
+  /** The export writers (`report-export` wired): `?format=` answers the list in that shape. */
   readonly export?: ReportExportSpec;
   /**
    * A condition every row read meets besides the query's filter: the tenant the caller acts for. A
@@ -56,13 +55,8 @@ export interface ReadOnlySpec {
   readonly scope?: SQL | undefined;
 }
 
-/** A page of a read-only object: its rows, the count when asked (`withCount`), and the export format when one was asked. */
-export interface ReadOnlyPage<T = Record<string, unknown>> {
-  readonly rows: T[];
-  readonly total?: number;
-  /** Set when the query asked for an export (`?format=`): the transport renders the rows in it. */
-  readonly format?: ExportFormat;
-}
+/** A page of a read-only object, and what the query opted into, as any list answers it. */
+export type ReadOnlyPage<T = Record<string, unknown>> = ListReadPage<T>;
 
 function resolveViewName(view: Any): string | undefined {
   const cfg = viewBaseConfig(view);
@@ -135,7 +129,6 @@ async function rawRows(db: Any, dialect: string | undefined, query: unknown): Pr
 export async function readOnlyList(db: Any, view: Any, query: Record<string, unknown>, spec: ReadOnlySpec): Promise<ReadOnlyPage> {
   const isReport = spec.report === true;
   const reportMaxRows = spec.reportMaxRows ?? REPORT_MAX_ROWS;
-  const exportSpec = isReport ? spec.export : undefined;
   const withCount = isTruthyFlag(query["withCount"]);
   const viewName = rawViewName(view);
 
@@ -145,42 +138,29 @@ export async function readOnlyList(db: Any, view: Any, query: Record<string, unk
     const reportPage = isReport ? parseReportPage(query, reportMaxRows) : undefined;
     const limit = reportPage?.limit ?? parsePageBound(query, "limit", RAW_VIEW_MAX_LIMIT) ?? RAW_VIEW_MAX_LIMIT;
     const offset = reportPage?.offset ?? parsePageBound(query, "offset") ?? 0;
-    const rows = await rawRows(db, spec.dialect, sql.raw(`SELECT * FROM ${quoteIdent(spec.dialect, viewName)} LIMIT ${limit} OFFSET ${offset}`));
-    if (reportPage?.unbounded && rows.length > reportMaxRows) throw new ReportTooLargeError(reportMaxRows);
-    const camelRows = rows.map(camelizeRow);
-    if (!withCount) return { rows: camelRows };
+    const withMore = isPagingFlag(query["withMore"]);
+    for (const param of ["withNext", "after"]) {
+      if (param === "after" ? query[param] !== undefined : isPagingFlag(query[param])) throw noIdentityError(param);
+    }
+    const fetched = await rawRows(db, spec.dialect, sql.raw(`SELECT * FROM ${quoteIdent(spec.dialect, viewName)} LIMIT ${withMore ? limit + 1 : limit} OFFSET ${offset}`));
+    if (reportPage?.unbounded && fetched.length > reportMaxRows) throw new ReportTooLargeError(reportMaxRows);
+    const camelRows = fetched.slice(0, limit).map(camelizeRow);
+    const more = withMore ? { more: fetched.length > limit } : {};
+    if (!withCount) return { rows: camelRows, ...more };
     const countRows = await rawRows(db, spec.dialect, sql.raw(`SELECT COUNT(*) AS c FROM ${quoteIdent(spec.dialect, viewName)}`));
-    return { rows: camelRows, total: Number(countRows[0]?.["c"] ?? 0) };
+    return { rows: camelRows, total: Number(countRows[0]?.["c"] ?? 0), ...more };
   }
 
-  // Export mode: the selector is validated before any query runs, and the export cap governs.
-  const format = exportSpec ? readExportFormat(query, exportSpec) : undefined;
-  if (format !== undefined && format !== "json" && isExportCountFlag(query["withCount"])) throw exportWithCountError();
-  const reportPage = exportSpec && format !== undefined
-    ? parseExportPage(query, exportSpec.maxRows)
-    : isReport ? parseReportPage(query, reportMaxRows) : undefined;
-  const parsed = parseFilterParams({ query, table: view, allowlist: spec.filterAllowlist, sortAllowlist: spec.sortAllowlist, dialect: spec.dialect });
-  const where = and(...[parsed.where, parsed.searchWhere, spec.scope].filter((c): c is SQL => c !== undefined));
-  let q = db.select().from(view);
-  if (where) q = q.where(where);
-  if (parsed.orderBy) q = q.orderBy(...parsed.orderBy);
-  // A report fetches one row past the cap when no limit was sent, to tell exactly the cap apart
-  // from more than the cap before any body is written.
-  const limit = reportPage?.limit ?? pageLimit(parsed.limit, spec.pagination);
-  const offset = reportPage?.offset ?? parsed.offset;
-  if (limit !== undefined) q = q.limit(limit);
-  if (offset !== undefined) q = q.offset(offset);
-  const rows = (await q) as Record<string, unknown>[];
-  if (exportSpec && format !== undefined && reportPage) assertExportWithinCap(rows.length, reportPage, exportSpec.maxRows);
-  else if (reportPage?.unbounded && rows.length > reportMaxRows) throw new ReportTooLargeError(reportMaxRows);
-
-  let total: number | undefined;
-  if (withCount) {
-    let cq = db.select({ c: count() }).from(view);
-    if (where) cq = cq.where(where);
-    total = ((await cq)[0] as { c: number } | undefined)?.c ?? 0;
-  }
-  return { rows, ...(total === undefined ? {} : { total }), ...(format === undefined ? {} : { format }) };
+  return readListPage(db, view, query, {
+    filterAllowlist: spec.filterAllowlist,
+    sortAllowlist: spec.sortAllowlist,
+    dialect: spec.dialect,
+    identity: isReport ? [] : identityOf(view, spec.keyColumns ?? [spec.idColumn ?? "id"]),
+    pagination: spec.pagination,
+    scope: spec.scope,
+    reportMaxRows: isReport ? reportMaxRows : undefined,
+    export: spec.export,
+  });
 }
 
 /**

@@ -62,8 +62,6 @@ const ERROR_COMPONENT = "ApiError";
 
 const SHAPE_SUFFIX: Record<ContractShape, string> = { read: "", create: "Create", update: "Update" };
 
-const SORT_DIRECTIONS = ["asc", "desc"] as const;
-
 export interface OpenApiDocumentOptions {
   /** `info.title`. */
   readonly title?: string;
@@ -91,6 +89,8 @@ export interface OpenApiBuildInput extends OpenApiDocumentOptions {
   readonly mounted?: (obj: MetaObject) => boolean;
   /** Whether `report-export` is wired, which adds `?format=` to a served report. */
   readonly reportExport: boolean;
+  /** Which lists `report-export` covers. Absent, it covers reports only. */
+  readonly exportsList?: (obj: MetaObject) => boolean;
 }
 
 function byName(a: MetaObject, b: MetaObject): number {
@@ -241,8 +241,13 @@ function filterParameters(filterable: readonly MetaField[]): JsonSchema[] {
 function sortParameter(obj: MetaObject, excludeField: string | undefined, root: MetaRoot): JsonSchema[] {
   const fields = sortableFields(obj, root).filter((f) => f.name !== excludeField);
   if (fields.length === 0) return [];
-  const values = fields.flatMap((f) => [f.name, ...SORT_DIRECTIONS.map((d) => `${f.name}:${d}`)]);
-  return [{ name: "sort", in: "query", schema: { type: "string", enum: values } }];
+  const allowed = fields.map((f) => f.name).join(", ");
+  return [{
+    name: "sort",
+    in: "query",
+    description: `Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: ${allowed}.`,
+    schema: { type: "string" },
+  }];
 }
 
 /**
@@ -252,7 +257,7 @@ function sortParameter(obj: MetaObject, excludeField: string | undefined, root: 
  * `default` and `maximum` on a list's `limit` parameter. A report keeps its own row cap (a
  * generator option the model does not hold), so it states neither.
  */
-function pageParameters(minLimit: number, page: ApiPagination | undefined, report: boolean): JsonSchema[] {
+function pageParameters(minLimit: number, page: ApiPagination | undefined, report: boolean, keyed: boolean): JsonSchema[] {
   const defaultLimit = page?.defaultLimit ?? DEFAULT_PAGE_LIMIT;
   const maxLimit = page?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
   const limit: JsonSchema = {
@@ -272,7 +277,12 @@ function pageParameters(minLimit: number, page: ApiPagination | undefined, repor
       schema: limit,
     },
     { name: "offset", in: "query", schema: { type: "integer", minimum: 0 } },
-    { name: "withCount", in: "query", description: "Answer { rows, total } instead of the array.", schema: { type: "integer", enum: [1] } },
+    { name: "withCount", in: "query", description: "Answer { rows, total } instead of the array; may combine with withMore and withNext.", schema: { type: "integer", enum: [1] } },
+    { name: "withMore", in: "query", description: "Answer { rows, more } instead of the array; may combine with withCount and withNext.", schema: { type: "integer", enum: [1] } },
+    ...(keyed ? [
+      { name: "withNext", in: "query", description: "Answer { rows, next } with an opaque marker for the next page (null on the last page).", schema: { type: "integer", enum: [1] } },
+      { name: "after", in: "query", description: "Opaque marker from a previous response's next; cannot combine with offset or a different sort.", schema: { type: "string" } },
+    ] : []),
   ];
 }
 
@@ -300,8 +310,15 @@ function listComponents(row: MetaObject): Record<string, JsonSchema> {
     [pageComponent(row)]: {
       title: pageComponent(row),
       type: "object",
-      required: ["rows", "total"],
-      properties: { rows, total: { type: "integer" } },
+      required: ["rows"],
+      minProperties: 2,
+      additionalProperties: false,
+      properties: {
+        rows,
+        total: { type: "integer" },
+        more: { type: "boolean" },
+        next: { type: ["string", "null"] },
+      },
     },
   };
 }
@@ -345,20 +362,30 @@ function writeRowResponses(r: ResourceOps, verb: "update" | "delete"): Record<st
   return guardResponses(accessOf(r), crudPermission(r.row, verb), r.tenant !== undefined && readsBuiltIns(r.tenant));
 }
 
+/** Whether `?format=` on `obj`'s list answers a file. */
+function exported(input: OpenApiBuildInput, obj: MetaObject): boolean {
+  return input.reportExport && (input.exportsList?.(obj) ?? isReport(obj));
+}
+
 function listOperation(r: ResourceOps): JsonSchema {
   const { row } = r;
   const filterable = filterableFields(row, r.excludeField, r.root);
+  const exportFormats = !r.reportExport ? undefined : r.report ? ["csv", "json", "xml"] : ["csv", "json"];
   const parameters = [
     ...filterParameters(filterable),
     ...listQueryParameters(filterable),
     ...sortParameter(row, r.excludeField, r.root),
-    ...pageParameters(r.report ? 1 : 0, r.report ? undefined : apiPaginationOf(r.root), r.report),
-    ...(r.reportExport ? [{ name: "format", in: "query", schema: { type: "string", enum: ["csv", "json", "xml"] } }] : []),
+    ...pageParameters(r.report ? 1 : 0, r.report ? undefined : apiPaginationOf(r.root), r.report, r.item),
+    ...(exportFormats !== undefined ? [{ name: "format", in: "query", schema: { type: "string", enum: exportFormats } }] : []),
   ];
   r.refs.listed.add(row);
   r.refs.shapes.push({ obj: row, shape: "read" });
   const content = jsonContent(listSchema(row));
-  const exports = r.reportExport ? { "text/csv": { schema: { type: "string" } }, "application/xml": { schema: { type: "string" } } } : {};
+  const exports = !r.reportExport
+    ? {}
+    : r.report
+      ? { "text/csv": { schema: { type: "string" } }, "application/xml": { schema: { type: "string" } } }
+      : { "text/csv": { schema: { type: "string" } } };
   return {
     operationId: `list${row.name}`,
     tags: [row.name],
@@ -534,20 +561,20 @@ function pathsOf(obj: MetaObject, input: OpenApiBuildInput, refs: PathRefs, guar
   const shared = isSharedObject(obj, root);
   if (isProjection(obj)) {
     return resourcePaths({
-      row: obj, path, report, reportExport: report && input.reportExport, item: hasItemRoute(obj), refs, root: input.root,
+      row: obj, path, report, reportExport: exported(input, obj), item: hasItemRoute(obj), refs, root: input.root,
       readOnly: true, verbs: new Set<CrudVerb>(["list", "get"]), ...access(obj),
     });
   }
   const plan = tphPlan(obj, root);
   const paths: Record<string, JsonSchema> = {
-    ...resourcePaths({ row: obj, path, report: false, reportExport: false, item: true, refs, root: input.root, readOnly: shared, verbs: verbs(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj), ...access(obj) }),
+    ...resourcePaths({ row: obj, path, report: false, reportExport: exported(input, obj), item: true, refs, root: input.root, readOnly: shared, verbs: verbs(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj), ...access(obj) }),
     ...m2mPaths(obj, path, relationMap, refs, root, guarded, defaultSecurity),
   };
   if (plan === null) return paths;
   for (const { entity, routeSegment } of plan.subtypes) {
     const subPath = `${path}/${routeSegment}`;
     Object.assign(paths, resourcePaths({
-      row: entity, path: subPath, report: false, reportExport: false, item: true, refs, root: input.root,
+      row: entity, path: subPath, report: false, reportExport: exported(input, entity), item: true, refs, root: input.root,
       readOnly: shared, verbs: verbs(CRUD_VERBS, entity), excludeField: plan.discriminatorField, ...access(entity),
     }), m2mPaths(entity, subPath, relationMap, refs, root, guarded, defaultSecurity));
   }

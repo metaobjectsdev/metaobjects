@@ -67,7 +67,10 @@ class EnumFilterControllerRunTest {
         assertEquals(listOf("GREEN"), colorsAt("/api/widgets?filter[color][eq]=GREEN"))
         assertEquals(listOf("BLUE", "RED"), colorsAt("/api/widgets?filter[color][ne]=GREEN"))
         assertEquals(listOf("BLUE", "RED"), colorsAt("/api/widgets?filter[color][in]=RED,BLUE"))
-        assertEquals(listOf("GREEN"), colorsAt("/api/widgets?filter[color][like]=%25EE%25")) // %EE% url-encoded
+        assertEquals(listOf("GREEN"), colorsAt("/api/widgets?filter[color][like]=GR%25")) // trailing wildcard GR%
+        val (wildStatus, wildBody) = exchange("GET", URI.create("/api/widgets?filter[color][like]=%25EE%25"), null)
+        assertEquals(400, wildStatus, wildBody)
+        assertEquals("filter.leading_wildcard_disallowed", mapper.readValue(wildBody, Map::class.java)["error"])
         assertEquals(listOf("BLUE", "GREEN", "RED"), colorsAt("/api/widgets"))
     }
 
@@ -83,8 +86,12 @@ class EnumFilterControllerRunTest {
         assertEquals(listOf("GREEN"), colorsAt("/api/widgets?filter[size][eq]=M"))
         assertEquals(listOf("BLUE", "RED"), colorsAt("/api/widgets?filter[size][ne]=M"))
         assertEquals(listOf("BLUE", "RED"), colorsAt("/api/widgets?filter[size][in]=S,L"))
-        // A symbol that names no member matches no row.
-        assertEquals(emptyList<String>(), colorsAt("/api/widgets?filter[size][eq]=XL"))
+        // Under the 1.3 list-query contract, an enum symbol outside @values is refused with 400 invalid_filter_value.
+        val (badStatus, badBody) = exchange("GET", URI.create("/api/widgets?filter[size][eq]=XL"), null)
+        assertEquals(400, badStatus, badBody)
+        val bad = mapper.readValue(badBody, Map::class.java)
+        assertEquals("invalid_filter_value", bad["error"])
+        assertEquals("size", bad["field"])
     }
 
     /**

@@ -1,7 +1,8 @@
 import type {
-  PersistenceDriver, SelectSpec, CountSpec, InsertSpec, InsertManySpec,
+  PersistenceDriver, SelectSpec, CountSpec, InsertSpec, InsertManySpec, ExactColumn,
   UpdateSpec, UpdateManySpec, DeleteSpec, DeleteManySpec, WhereClause, Row, CompareOp, Operand,
 } from "../persistence-driver.js";
+import { readMarkerAsText, toMarkerValue, type MarkerKind } from "../drizzle-fastify/list-marker.js";
 import { ConstraintViolationError } from "../errors.js";
 import { parseDurationLiteral } from "../duration-wire.js";
 
@@ -91,7 +92,7 @@ function makeDriver(state: State): PersistenceDriver {
       }
       if (spec.offset) rows = rows.slice(spec.offset);
       if (spec.limit !== undefined) rows = rows.slice(0, spec.limit);
-      return rows.map((r) => projectColumns(r, spec.columns));
+      return rows.map((r) => projectColumns(r, spec.columns, spec.exact));
     },
 
     async count(spec) {
@@ -181,11 +182,18 @@ function makeDriver(state: State): PersistenceDriver {
   };
 }
 
-function projectColumns(row: Row, columns: string[]): Row {
-  if (columns.length === 0) return { ...row };
-  const out: Row = {};
-  for (const c of columns) {
-    if (c in row) out[c] = row[c];
+function projectColumns(row: Row, columns: string[], exact?: readonly ExactColumn[]): Row {
+  const out: Row = columns.length === 0 ? { ...row } : {};
+  if (columns.length > 0) {
+    for (const c of columns) {
+      if (c in row) out[c] = row[c];
+    }
+  }
+  if (exact) {
+    for (const ex of exact) {
+      const v = row[ex.column];
+      out[ex.alias] = v === null || v === undefined ? null : readMarkerAsText(ex.kind, "memory") ? String(v) : toMarkerValue(v);
+    }
   }
   return out;
 }
@@ -248,9 +256,11 @@ function truth(row: Row, where: WhereClause): boolean | null {
       const a = operandValue(row, where.left);
       const b = operandValue(row, where.right);
       if (a === null || b === null) return null;
-      if (where.op === "eq") return sameValue(a, b);
-      if (where.op === "ne") return !sameValue(a, b);
-      const c = compareValues(a, b);
+      const exactKind = ("value" in where.left ? where.left.exact : undefined)
+        ?? ("value" in where.right ? where.right.exact : undefined);
+      if (where.op === "eq") return exactKind === "decimal" ? compareDecimalText(String(a), String(b)) === 0 : sameValue(a, b);
+      if (where.op === "ne") return exactKind === "decimal" ? compareDecimalText(String(a), String(b)) !== 0 : !sameValue(a, b);
+      const c = exactKind === "decimal" ? compareDecimalText(String(a), String(b)) : compareValues(a, b);
       return where.op === "gt" ? c > 0 : where.op === "gte" ? c >= 0 : where.op === "lt" ? c < 0 : c <= 0;
     }
     case "nullTest": {
@@ -267,12 +277,48 @@ function truth(row: Row, where: WhereClause): boolean | null {
 /** An operand's value on `row`; NULL (and an absent column) is null. */
 function operandValue(row: Row, o: Operand): unknown {
   if ("column" in o) return row[o.column] ?? null;
-  if ("value" in o) return o.value;
+  if ("value" in o) return coerceExactMemoryValue(o.value, o.exact);
   for (const x of o.coalesce) {
     const v = operandValue(row, x);
     if (v !== null) return v;
   }
   return null;
+}
+
+function coerceExactMemoryValue(v: unknown, exact: MarkerKind | undefined): unknown {
+  if (exact === undefined || v === null || typeof v !== "string") return v;
+  switch (exact) {
+    case "boolean": return v === "true" || v === "1";
+    case "smallint":
+    case "integer":
+    case "float": return Number(v);
+    case "bigint": return /^-?\d+$/.test(v) ? BigInt(v) : Number(v);
+    default: return v;
+  }
+}
+
+/** Exact signed comparison of two canonical decimal strings (no double rounding). */
+function compareDecimalText(a: string, b: string): number {
+  const pa = parseDecimalParts(a);
+  const pb = parseDecimalParts(b);
+  if (pa.neg !== pb.neg) return pa.neg ? -1 : 1;
+  const sign = pa.neg ? -1 : 1;
+  if (pa.int.length !== pb.int.length) return (pa.int.length < pb.int.length ? -1 : 1) * sign;
+  if (pa.int !== pb.int) return (pa.int < pb.int ? -1 : 1) * sign;
+  const len = Math.max(pa.frac.length, pb.frac.length);
+  const fa = pa.frac.padEnd(len, "0");
+  const fb = pb.frac.padEnd(len, "0");
+  return fa === fb ? 0 : (fa < fb ? -1 : 1) * sign;
+}
+
+function parseDecimalParts(s: string): { neg: boolean; int: string; frac: string } {
+  const neg = s.startsWith("-");
+  const body = neg ? s.slice(1) : s;
+  const [rawInt = "0", rawFrac = ""] = body.split(".");
+  const int = rawInt.replace(/^0+(?=\d)/, "");
+  const frac = rawFrac.replace(/0+$/, "");
+  const zero = int === "0" && frac === "";
+  return { neg: zero ? false : neg, int, frac };
 }
 
 // Sort order: nulls are larger than any value, as in the SQL drivers (ASC last, DESC first).
@@ -296,6 +342,8 @@ function asComparable(a: unknown, b: unknown): [unknown, unknown] {
 
 function sameValue(a: unknown, b: unknown): boolean {
   const [x, y] = asComparable(a, b);
+  if (typeof x === "bigint" && typeof y === "number" && Number.isInteger(y)) return x === BigInt(y);
+  if (typeof y === "bigint" && typeof x === "number" && Number.isInteger(x)) return BigInt(x) === y;
   return x === y;
 }
 

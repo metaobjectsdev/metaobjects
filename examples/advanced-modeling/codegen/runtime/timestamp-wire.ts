@@ -29,14 +29,10 @@
 // holding timestamp-shaped text is data. A dialect whose columns do not say so —
 // SQLite stores a field.timestamp in a plain `text()` column — is left as it is.
 
-import { viewBaseConfig } from "./drizzle-fastify/util.js";
+import { columnsOf } from "./drizzle-fastify/util.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a Drizzle table or view, structurally typed
 type AnySource = any;
-
-/** The symbol drizzle-orm itself reads for a table's columns — a `Symbol.for` read is
- *  cross-copy-safe, so this works with two physical copies of drizzle-orm loaded. */
-const DRIZZLE_COLUMNS = Symbol.for("drizzle:Columns");
 
 /** pg-core's two timestamp column classes: `mode: "string"` and `mode: "date"`. */
 const TIMESTAMP_COLUMN_TYPES: ReadonlySet<string> = new Set(["PgTimestampString", "PgTimestamp"]);
@@ -102,20 +98,6 @@ export function canonicalTimestamp(value: unknown, withTimezone: boolean): unkno
   const offsetSeconds = (Number(oh) * 3600 + Number(om ?? 0) * 60 + Number(os ?? 0)) * (sign === "-" ? -1 : 1);
   const utc = formatUtcFields(new Date(local - offsetSeconds * 1000 + ms), true);
   return utc ?? value;
-}
-
-/** The Drizzle column objects of a table or view, keyed by the JS property a row uses. */
-function columnsOf(source: AnySource): Record<string, unknown> {
-  if (source === undefined || source === null) return {};
-  try {
-    const cols = source[DRIZZLE_COLUMNS];
-    if (cols && typeof cols === "object") return cols as Record<string, unknown>;
-  } catch {
-    // A view is a proxy whose handler may throw on an unexpected key — try the view shape.
-  }
-  const fields = viewBaseConfig(source)?.["selectedFields"];
-  if (fields && typeof fields === "object") return fields as Record<string, unknown>;
-  return {};
 }
 
 /** Returned for a source with no timestamp columns — rows pass through as they are. */

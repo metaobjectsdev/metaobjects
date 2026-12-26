@@ -5,16 +5,12 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Validator
-import java.io.ByteArrayOutputStream
-import java.nio.charset.StandardCharsets
-import java.sql.Timestamp
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import org.jetbrains.exposed.sql.Column
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
-import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
@@ -40,238 +36,81 @@ import org.springframework.web.bind.annotation.RequestMethod
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** GENERATED — sort allowlist for Author (cross-port API contract). */
-private val AuthorSortAllowlist = setOf(
-    "id",
-    "name",
-)
-
-/** GENERATED — declared @sortableDefaultOrder per field for Author. */
-private val AuthorSortDefaultOrder: Map<String, String> = mapOf(
-    "name" to "desc",
-)
-
-private fun parseAuthorSort(raw: String): Pair<String, SortOrder>? {
-    val parts = raw.split(":", limit = 2)
-    val field = parts.getOrNull(0) ?: return null
-    if (field !in AuthorSortAllowlist) return null
-    val dirRaw = parts.getOrNull(1)?.lowercase()
-        ?: AuthorSortDefaultOrder[field] ?: "asc"
-    val dir = when (dirRaw) {
-        "asc" -> SortOrder.ASC_NULLS_LAST
-        "desc" -> SortOrder.DESC_NULLS_FIRST
-        else -> return null
-    }
-    return field to dir
-}
-
 /** GENERATED — every field Author declares, as named on the wire: a body key outside it is refused. */
 private val AuthorKnownFields: Set<String> = setOf("id", "name")
 
-/** GENERATED — cross-port cap on `in`-list size (matches TS DEFAULT_MAX_IN_LIST). */
-private const val MAX_IN_LIST = 100
+/** GENERATED — the sort allowlist: every scalar field. */
+private val AuthorSortRules: Map<String, ListSortRule> = mapOf("id" to ListSortRule(), "name" to ListSortRule("desc"))
 
-/** GENERATED — single parsed + validated FR-009 filter predicate. */
+/** GENERATED — one leaf with its value in the column's own type. */
 private data class AuthorFilterPredicate(val field: String, val op: String, val value: Any?)
 
-/** GENERATED — parse outcome: predicates, or a cross-port error envelope key + the field it rejected. */
-private data class AuthorFilterResult(val predicates: List<AuthorFilterPredicate>, val error: String?, val field: String? = null)
-
-/**
- * GENERATED — decode one query component, keeping a malformed escape as written:
- * {@code %XX} is a byte (runs decode as UTF-8), {@code +} is a space, and a {@code %}
- * not followed by two hex digits stays a literal {@code %} — what the TypeScript, C#
- * and Python servers do, where {@code URLDecoder} would throw.
- */
-private fun decodeQueryComponent(raw: String): String {
-    if ('%' !in raw && '+' !in raw) return raw
-    val out = StringBuilder(raw.length)
-    val bytes = ByteArrayOutputStream()
-    var i = 0
-    while (i < raw.length) {
-        val c = raw[i]
-        if (c == '%' && i + 2 < raw.length && raw[i + 1].isHexDigitAscii() && raw[i + 2].isHexDigitAscii()) {
-            bytes.write(raw.substring(i + 1, i + 3).toInt(16))
-            i += 3
-            continue
-        }
-        if (bytes.size() > 0) { out.append(bytes.toString(StandardCharsets.UTF_8)); bytes.reset() }
-        out.append(if (c == '+') ' ' else c)
-        i++
-    }
-    if (bytes.size() > 0) out.append(bytes.toString(StandardCharsets.UTF_8))
-    return out.toString()
-}
-
-private fun Char.isHexDigitAscii(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
-
-/**
- * GENERATED — parse the bracketed-qs FR-009 filter grammar from the raw query
- * string. Returns either a list of validated predicates or one of
- * the cross-port error envelope keys ({@code invalid_filter_field /
- * invalid_filter_op / invalid_filter_value / filter.in_too_large}) plus the
- * field each one is about.
- */
-private fun parseAuthorFilter(rawQuery: String?): AuthorFilterResult {
-    val out = mutableListOf<AuthorFilterPredicate>()
-    for (pair in rawQuery.orEmpty().split('&')) {
-        if (pair.isEmpty()) continue
-        val eq = pair.indexOf('=')
-        val rawKey = decodeQueryComponent(if (eq < 0) pair else pair.substring(0, eq))
-        val value = decodeQueryComponent(if (eq < 0) "" else pair.substring(eq + 1))
-        if (!rawKey.startsWith("filter[")) continue
-        val firstClose = rawKey.indexOf(']', 7)
-        if (firstClose < 0) continue
-        val field = rawKey.substring(7, firstClose)
-        val rest = firstClose + 1
-        val op: String = when {
-            rest >= rawKey.length -> "eq"
-            rawKey[rest] == '[' -> {
-                val secondClose = rawKey.indexOf(']', rest + 1)
-                if (secondClose < 0) continue
-                rawKey.substring(rest + 1, secondClose)
-            }
-            else -> continue
-        }
-        if (field !in AuthorFilterAllowlist.FIELDS) return AuthorFilterResult(emptyList(), "invalid_filter_field", field)
-        val ops = AuthorFilterAllowlist.OPS_BY_FIELD[field]
-        if (ops == null || op !in ops) return AuthorFilterResult(emptyList(), "invalid_filter_op", field)
-        val coerced = coerceAuthorValue(field, op, value)
-            ?: return AuthorFilterResult(emptyList(), "invalid_filter_value", field)
-        val coercedValue = coerced.value
-        if (op == "in" && coercedValue is List<*> && coercedValue.size > MAX_IN_LIST) {
-            return AuthorFilterResult(emptyList(), "filter.in_too_large", field)
-        }
-        out.add(AuthorFilterPredicate(field, op, coercedValue))
-    }
-    return AuthorFilterResult(out, null)
-}
-
-/** Box result: null = invalid; Box(value) = coerced. Distinguishes failure from a legitimate null. */
-private data class AuthorCoercedValue(val value: Any?)
-
-private fun coerceAuthorValue(field: String, op: String, raw: String): AuthorCoercedValue? {
-    if (op == "isNull") return when (raw) {
-        "true" -> AuthorCoercedValue(true)
-        "false" -> AuthorCoercedValue(false)
-        else -> null
-    }
-    return when (field) {
-        "id" -> coerceAuthorLong(op, raw)
-        "name" -> if (op == "in") AuthorCoercedValue(raw.split(",").map { it.trim() }) else AuthorCoercedValue(raw)
-        else -> null
-    }
-}
-
-private fun coerceAuthorLong(op: String, raw: String): AuthorCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Long.parseLong(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthorCoercedValue(list)
-    }
-    return AuthorCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthorInt(op: String, raw: String): AuthorCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Integer.parseInt(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthorCoercedValue(list)
-    }
-    return AuthorCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthorDouble(op: String, raw: String): AuthorCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Double.parseDouble(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthorCoercedValue(list)
-    }
-    return AuthorCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthorDate(op: String, raw: String): AuthorCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { LocalDate.parse(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthorCoercedValue(list)
-    }
-    return AuthorCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthorTime(op: String, raw: String): AuthorCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { LocalTime.parse(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthorCoercedValue(list)
-    }
-    return AuthorCoercedValue(parse(raw) ?: return null)
-}
-
-private val AuthorTimestampFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
-
-private fun coerceAuthorTimestamp(op: String, raw: String): AuthorCoercedValue? {
-    val parse: (String) -> LocalDateTime? = { s -> runCatching { LocalDateTime.parse(s, AuthorTimestampFmt) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthorCoercedValue(list)
-    }
-    return AuthorCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthorBoolean(op: String, raw: String): AuthorCoercedValue? {
-    val parse: (String) -> Boolean? = { s -> when (s) { "true" -> true; "false" -> false; else -> null } }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthorCoercedValue(list)
-    }
-    return AuthorCoercedValue(parse(raw) ?: return null)
-}
-
-/**
- * GENERATED — fold a list of validated predicates into an Exposed
- * {@code Op<Boolean>}, AND-combining each predicate's column-op-value triple
- * against AuthorTable. Returns null when [predicates] is empty so the
- * caller can elide the WHERE clause entirely.
- */
+/** GENERATED — one parsed filter leaf as an Exposed {@code Op<Boolean>} against AuthorTable. */
 @Suppress("UNCHECKED_CAST")
-private fun AuthorWhereOp(predicates: List<AuthorFilterPredicate>): Op<Boolean>? {
-    if (predicates.isEmpty()) return null
+private fun AuthorLeafOp(leaf: FilterLeaf): Op<Boolean> {
+    val value: Any = if (leaf.op == "isNull") leaf.value else when (leaf.field) {
+        "id" -> leaf.operand { (it as Number).toLong() }
+        else -> leaf.value
+    }
+    val p = AuthorFilterPredicate(leaf.field, leaf.op, value)
     return with(SqlExpressionBuilder) {
-        var combined: Op<Boolean>? = null
-        for (p in predicates) {
-            val op: Op<Boolean> = when (p.field) {
-                "id" -> when (p.op) {
-                    "eq" -> AuthorTable.id eq (p.value as Long)
-                    "ne" -> AuthorTable.id neq (p.value as Long)
-                    "gt" -> AuthorTable.id greater (p.value as Long)
-                    "gte" -> AuthorTable.id greaterEq (p.value as Long)
-                    "lt" -> AuthorTable.id less (p.value as Long)
-                    "lte" -> AuthorTable.id lessEq (p.value as Long)
-                    "in" -> AuthorTable.id inList (p.value as List<Long>)
-                    "isNull" -> if (p.value as Boolean) AuthorTable.id.isNull() else AuthorTable.id.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for id: " + p.op)
-                }
-                "name" -> when (p.op) {
-                    "eq" -> AuthorTable.name eq (p.value as String)
-                    "ne" -> AuthorTable.name neq (p.value as String)
-                    "in" -> AuthorTable.name inList (p.value as List<String>)
-                    "like" -> AuthorTable.name like (p.value as String)
-                    "isNull" -> if (p.value as Boolean) AuthorTable.name.isNull() else AuthorTable.name.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for name: " + p.op)
-                }
-                else -> continue
+        when (p.field) {
+            "id" -> when (p.op) {
+                "eq" -> AuthorTable.id eq (p.value as Long)
+                "ne" -> AuthorTable.id neq (p.value as Long)
+                "gt" -> AuthorTable.id greater (p.value as Long)
+                "gte" -> AuthorTable.id greaterEq (p.value as Long)
+                "lt" -> AuthorTable.id less (p.value as Long)
+                "lte" -> AuthorTable.id lessEq (p.value as Long)
+                "in" -> AuthorTable.id inList (p.value as List<Long>)
+                "isNull" -> if (p.value as Boolean) AuthorTable.id.isNull() else AuthorTable.id.isNotNull()
+                else -> throw IllegalStateException("unsupported op for id: " + p.op)
             }
-            combined = combined?.and(op) ?: op
+            "name" -> when (p.op) {
+                "eq" -> AuthorTable.name eq (p.value as String)
+                "ne" -> AuthorTable.name neq (p.value as String)
+                "in" -> AuthorTable.name inList (p.value as List<String>)
+                "like" -> AuthorTable.name like (p.value as String)
+                "isNull" -> if (p.value as Boolean) AuthorTable.name.isNull() else AuthorTable.name.isNotNull()
+                else -> throw IllegalStateException("unsupported op for name: " + p.op)
+            }
+            else -> throw IllegalStateException("Author: filter field has no column (generator drift): " + p.field)
         }
-        combined
+    }
+}
+
+/** GENERATED — the text columns `?search=` reads. */
+private val AuthorSearchColumns: Map<String, Column<*>> = mapOf("name" to AuthorTable.name)
+
+private val AuthorSortColumns: Map<String, Column<*>> = mapOf("id" to AuthorTable.id, "name" to AuthorTable.name)
+private val AuthorIdentityFields: List<String> = listOf("id")
+private val AuthorNonNullFields: Set<String> = setOf("id", "name")
+
+private fun AuthorKeysetOp(field: String, op: String, value: Any): Op<Boolean> {
+    return with(SqlExpressionBuilder) {
+        when (field) {
+            "id" -> {
+                val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
+                when (op) { "eq" -> AuthorTable.id eq v; "gt" -> AuthorTable.id greater v; "gte" -> AuthorTable.id greaterEq v; "lt" -> AuthorTable.id less v; "lte" -> AuthorTable.id lessEq v; else -> error(op) }
+            }
+            "name" -> {
+                val v = value as String
+                when (op) { "eq" -> AuthorTable.name eq v; "gt" -> AuthorTable.name greater v; "gte" -> AuthorTable.name greaterEq v; "lt" -> AuthorTable.name less v; "lte" -> AuthorTable.name lessEq v; else -> error(op) }
+            }
+            else -> throw IllegalArgumentException("Author: unknown sort key: " + field)
+        }
+    }
+}
+
+private fun AuthorKeyValue(row: Author, field: String): Any? {
+    val raw: Any? = when (field) {
+        "id" -> row.id
+        "name" -> row.name
+        else -> error("Author: key field not mapped: " + field)
+    }
+    return when (raw) {
+        null, is Boolean, is Int, is Long, is Double, is Float, is String -> raw
+        else -> raw.toString()
     }
 }
 
@@ -298,38 +137,36 @@ private fun rowToAuthor(row: ResultRow): Author = Author(
 class AuthorController(private val objectMapper: ObjectMapper, private val validator: Validator) {
     @GetMapping
     fun list(
-        @RequestParam(required = false) limit: Int?,
-        @RequestParam(required = false) offset: Int?,
-        @RequestParam(required = false) sort: String?,
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
-        // FR-009 filter operators — short-circuit 400 on invalid field/op/value.
-        val filterResult = parseAuthorFilter(request.queryString)
-        if (filterResult.error != null) {
-            return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
-        }
-        val parsedSort = if (sort == null) null else parseAuthorSort(sort)
-            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        val parsed = ListQueryParser.parse(request.queryString, AuthorFilterAllowlist.RULES, AuthorSortRules, AuthorFilterAllowlist.FIELD_NAMES)
+        if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
+        val listQuery = parsed.query
+        if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, AuthorIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, AuthorNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, AuthorSortColumns, AuthorNonNullFields, ::AuthorKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
-            val whereOp = AuthorWhereOp(filterResult.predicates)
-            var q = if (whereOp != null) AuthorTable.selectAll().where { whereOp } else AuthorTable.selectAll()
-            if (parsedSort != null) {
-                val (field, dir) = parsedSort
-                q = q.orderBy(when (field) {
-                    "id" -> AuthorTable.id
-                    "name" -> AuthorTable.name
-                    else -> error("Author: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val total: Long = if (withCount == 1) q.count() else -1L
-            val effectiveLimit = limit ?: 50
-            val effectiveOffset = (offset ?: 0).toLong()
-            val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToAuthor(it) }
-            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-            else ResponseEntity.ok(rows as Any)
+            val where = listWhere(listQuery, AuthorSearchColumns, ::AuthorLeafOp)
+            val baseQ = if (where != null) AuthorTable.selectAll().where { where } else AuthorTable.selectAll()
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) AuthorTable.selectAll().where { if (where != null) where and keyset else keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, AuthorSortColumns))
+            val effectiveLimit = listQuery.limit?.toInt() ?: 50
+            val effectiveOffset = listQuery.offset ?: 0L
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToAuthor(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { AuthorKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 
@@ -407,8 +244,18 @@ class AuthorController(private val objectMapper: ObjectMapper, private val valid
 
     /** A request body that cannot be read is a client error naming the field, not a 500. */
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException::class)
-    fun handleUnreadableBody(e: org.springframework.http.converter.HttpMessageNotReadableException): ResponseEntity<Any> =
-        ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
+    fun handleUnreadableBody(e: org.springframework.http.converter.HttpMessageNotReadableException): ResponseEntity<Any> {
+        // Text that is not JSON at all names no field: the cross-port `invalid_json`.
+        val causes = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }.take(8)
+        if (causes.any { it is com.fasterxml.jackson.core.JsonParseException }) return ResponseEntity.badRequest().body(mapOf("error" to "invalid_json") as Any)
+        return ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException::class)
+    fun handleInvalidId(e: org.springframework.web.method.annotation.MethodArgumentTypeMismatchException): ResponseEntity<Any> {
+        if (e.name != "id") throw e
+        return ResponseEntity.badRequest().body(mapOf("error" to "invalid_id") as Any)
+    }
 
     /**
      * A database constraint violation is a CLIENT error, not a 500: the

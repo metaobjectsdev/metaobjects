@@ -27,12 +27,21 @@ public final class UnreadableBody {
      * members and array indexes included) and is empty when the body as a whole cannot be read.
      */
     public static Map<String, Object> envelope(Throwable failure) {
+        if (isNotJson(failure)) return Map.of("error", "invalid_json");
         List<Object> path = pathOf(failure);
         ValidationIssues issues = new ValidationIssues().add(
             PatchValidationException.codeOf(failure), path,
             path.isEmpty() ? "request body is not readable" : "field '" + path.get(path.size() - 1) + "' is not a valid value");
         String field = fieldOf(failure);
         return field == null ? issues.body() : issues.body("field", field);
+    }
+
+    /** The body does not parse as JSON at all, as opposed to parsing and not binding. */
+    private static boolean isNotJson(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof com.fasterxml.jackson.core.exc.StreamReadException) return true;
+        }
+        return false;
     }
 
     private static List<Object> pathOf(Throwable failure) {

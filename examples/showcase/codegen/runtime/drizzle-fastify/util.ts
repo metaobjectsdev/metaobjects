@@ -66,11 +66,7 @@ export function rawIdLiteral(raw: string): string | undefined {
 }
 
 // Accepts "1" or boolean true (the qs serialization of withCount: 1 from buildFilterQs).
-export function isTruthyFlag(v: unknown): boolean {
-  if (v === undefined || v === null) return false;
-  if (typeof v === "boolean") return v;
-  return String(v) === "1";
-}
+export { isPagingFlag, isTruthyFlag } from "./list-params.js";
 
 // Cross-port REST contract error envelope (FR-008/009). The internal
 // FilterParseError carries fine-grained dotted codes (filter.unknown_field,
@@ -88,6 +84,7 @@ export function contractErrorCode(internal: string): string {
       return "invalid_filter_value";
     case "sort.unknown_field":
     case "sort.invalid_order":
+    case "sort.repeated_field":
       return "invalid_sort";
     default:
       // Implementation-specific guards (nesting depth, in-list size, leading
@@ -114,6 +111,23 @@ export function viewBaseConfig(view: unknown): Record<string, unknown> | undefin
     // ignore — proxy handler may throw on unexpected shapes
   }
   return undefined;
+}
+
+const DRIZZLE_COLUMNS = Symbol.for("drizzle:Columns");
+
+/** The Drizzle column objects of a table or view, keyed by the JS property a row uses. */
+// biome-ignore lint/suspicious/noExplicitAny: a table or view of the adopter's schema
+export function columnsOf(source: any): Record<string, unknown> {
+  if (source === undefined || source === null) return {};
+  try {
+    const cols = source[DRIZZLE_COLUMNS];
+    if (cols && typeof cols === "object") return cols as Record<string, unknown>;
+  } catch {
+    // A view is a proxy whose handler may throw on an unexpected key — try the view shape.
+  }
+  const fields = viewBaseConfig(source)?.["selectedFields"];
+  if (fields && typeof fields === "object") return fields as Record<string, unknown>;
+  return {};
 }
 
 /**

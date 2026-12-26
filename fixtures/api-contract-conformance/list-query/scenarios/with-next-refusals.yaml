@@ -1,0 +1,72 @@
+name: with-next-refusals
+description: >
+  after combined with offset answers 400 pagination.after_with_offset; after with a different
+  sort, a broken marker, or an empty value answers 400 pagination.invalid_value (param after);
+  limit=0 with withNext or after answers 400 pagination.invalid_value (param limit).
+requests:
+  - id: r1
+    method: GET
+    path: "/api/parts?sort=stock:desc&limit=2&withNext=1"
+    capture:
+      next: m1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsLength: 2
+        nextIsString: true
+  - id: r2
+    method: GET
+    path: "/api/parts?sort=stock:desc&limit=2&offset=2&after={{m1}}"
+    expect:
+      status: 400
+      body:
+        error: "pagination.after_with_offset"
+  - id: r3
+    method: GET
+    path: "/api/parts?sort=stock:asc&limit=2&after={{m1}}"
+    expect:
+      status: 400
+      body:
+        error: "pagination.invalid_value"
+        param: "after"
+  - id: r4
+    method: GET
+    path: "/api/parts?sort=stock:desc&limit=2&after=not-a-valid-marker!!!"
+    expect:
+      status: 400
+      body:
+        error: "pagination.invalid_value"
+        param: "after"
+  - id: r5
+    method: GET
+    path: "/api/parts?sort=stock:desc&limit=2&after="
+    expect:
+      status: 400
+      body:
+        error: "pagination.invalid_value"
+        param: "after"
+  - id: r6
+    method: GET
+    path: "/api/parts?sort=stock:desc&limit=0&withNext=1"
+    expect:
+      status: 400
+      body:
+        error: "pagination.invalid_value"
+        param: "limit"
+  - id: r7
+    method: GET
+    path: "/api/parts?sort=stock:desc&limit=0&after={{m1}}"
+    expect:
+      status: 400
+      body:
+        error: "pagination.invalid_value"
+        param: "limit"
+  - id: r8
+    method: GET
+    path: "/api/parts?sort=stock:desc&limit=2&after=WzEsInN0b2NrOmRlc2MsaWQ6YXNjIixbIm5vdC1hbi1pbnQiLDFdXQ"
+    expect:
+      status: 400
+      body:
+        error: "pagination.invalid_value"
+        param: "after"

@@ -6,7 +6,9 @@
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { OpResult, ReadOnlyPage } from "./index.js";
-import { EXPORT_CONTENT_TYPES, exportContentDisposition, renderExport, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
+import type { ReportExportSpec } from "../drizzle-fastify/report-export.js";
+import { exportResponse } from "../hono/send-export.js";
+import { listBody } from "../list-read.js";
 import { HTTP_STATUS_BAD_REQUEST, INVALID_JSON_BODY } from "../route-errors.js";
 import { refusedWriteBody, type RefusedWriteResource } from "./refused-write.js";
 
@@ -51,8 +53,8 @@ export function methodNotAllowed(c: Context, resource: RefusedWriteResource): Re
 }
 
 /**
- * Answer a read-only list page: the rows mapped to the wire, as a `{ rows, total }` envelope when
- * the count was asked for; with an export spec and an export format asked (`?format=`), the rows
+ * Answer a list page: the rows mapped to the wire, in an envelope when the query opted into one
+ * (`withCount`, `withMore`, `withNext`); with an export spec and an export format asked (`?format=`), the rows
  * rendered in that format as a download named after `path`'s last segment.
  */
 export function sendListPage<T>(
@@ -64,12 +66,7 @@ export function sendListPage<T>(
   if (!result.ok) return c.json(result.error, result.status as ContentfulStatusCode);
   const page = result.value;
   const rows = page.rows.map(toWire);
-  if (exportOf !== undefined && page.format !== undefined) {
-    const body = renderExport(exportOf.spec, page.format, rows as Record<string, unknown>[], page.total);
-    return c.body(body, 200, {
-      "content-disposition": exportContentDisposition(exportOf.path, page.format),
-      "content-type": EXPORT_CONTENT_TYPES[page.format],
-    });
-  }
-  return c.json(page.total === undefined ? rows : { rows, total: page.total });
+  if (exportOf !== undefined && page.format !== undefined) return exportResponse(c, exportOf.spec, page.format, rows, page.total, exportOf.path, page.more);
+  // biome-ignore lint/suspicious/noExplicitAny: Hono types a JSON body it can infer
+  return c.json(listBody(page, rows) as any);
 }

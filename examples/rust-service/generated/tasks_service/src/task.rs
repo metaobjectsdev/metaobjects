@@ -8,6 +8,7 @@ type Row = tasks::Task;
 type Create = tasks::TaskCreate;
 type Patch = tasks::TaskPatch;
 
+#[rustfmt::skip]
 impl<D, A, P, H, E> crate::TasksService<D, A, P, H, E>
 where
     D: meta_service::Db,
@@ -24,19 +25,18 @@ where
         query: &meta_store::Query,
         with_count: bool,
     ) -> Result<Page<Row>, ServiceError> {
+        let opts = meta_service::ListOpts { with_count, ..Default::default() };
+        self.list_task_page(query, &opts).await
+    }
+
+    /// A page of `Task` rows with `withCount`, `withMore`, `withNext`/`after`, or CSV export.
+    pub async fn list_task_page(
+        &self,
+        query: &meta_store::Query,
+        opts: &meta_service::ListOpts,
+    ) -> Result<Page<Row>, ServiceError> {
         let mut c = self.db.read().await?;
-        let mut query = query.clone();
-        let limit = meta_service::page_limit(query.limit, 50, Some(1000))?;
-        query.limit = Some(limit);
-        if query.sort.is_empty() {
-            query.sort.push(meta_store::Sort { field: "id".to_string(), descending: false });
-        }
-        let rows = store::list(&mut *c, &query).await?;
-        let total = match with_count {
-            true => Some(store::count(&mut *c, query.filter.as_ref()).await?),
-            false => None,
-        };
-        Ok(Page { rows, total })
+        meta_service::list_page(&mut *c, &store::TABLE, query, opts, 50, 1000, &["id", "title"]).await
     }
 
     /// The `Task` row `id` names: `not_found` when there is none.

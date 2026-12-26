@@ -71,15 +71,21 @@ export function shadowOpener(url: string | undefined, targetUrl: string): Shadow
       throw new Error(`CREATE DATABASE on the --db server failed: ${messageOf(err)}`);
     }
     let h: KyselyHandle | undefined;
-    const drop = async (): Promise<void> => {
-      try { await h?.close(); } catch { /* the drop below is what matters */ }
-      try {
-        await sql.raw(`DROP DATABASE IF EXISTS ${quoteIdent(name)} WITH (FORCE)`).execute(admin.db);
-      } catch {
-        // Before Postgres 13 there is no WITH (FORCE); our own connection is closed by now.
-        try { await sql.raw(`DROP DATABASE IF EXISTS ${quoteIdent(name)}`).execute(admin.db); } catch { /* best effort */ }
-      }
-      try { await admin.close(); } catch { /* the database is gone; nothing else to release */ }
+    let dropPromise: Promise<void> | undefined;
+    const drop = (): Promise<void> => {
+      dropPromise ??= (async () => {
+        // `h.close()` waits until every connection in the scratch pool has finished closing
+        // (`pgPoolCloser` in kysely.ts), so the drop below never kills our own closing socket.
+        try { await h?.close(); } catch { /* the drop below is what matters */ }
+        try {
+          await sql.raw(`DROP DATABASE IF EXISTS ${quoteIdent(name)} WITH (FORCE)`).execute(admin.db);
+        } catch {
+          // Before Postgres 13 there is no WITH (FORCE); our own connection is closed by now.
+          try { await sql.raw(`DROP DATABASE IF EXISTS ${quoteIdent(name)}`).execute(admin.db); } catch { /* best effort */ }
+        }
+        try { await admin.close(); } catch { /* the database is gone; nothing else to release */ }
+      })();
+      return dropPromise;
     };
     try {
       h = await connect(urlForDatabase(targetUrl, name));
