@@ -41,6 +41,13 @@ import org.springframework.web.bind.annotation.RestController
 /** GENERATED — every field Auth declares, as named on the wire: a body key outside it is refused. */
 private val AuthKnownFields: Set<String> = setOf("id", "type", "reference", "quantity", "couponAmount", "permitNumber")
 
+/** GENERATED — the sort allowlist: every scalar field. */
+private val AuthSortRules: Map<String, ListSortRule> = mapOf(
+    "id" to ListSortRule(),
+    "type" to ListSortRule(),
+    "reference" to ListSortRule("desc"),
+)
+
 /** GENERATED — one leaf with its value in the column's own type. */
 private data class AuthFilterPredicate(val field: String, val op: String, val value: Any?)
 
@@ -198,7 +205,7 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthFilterAllowlist.SORT, AuthFilterAllowlist.FIELD_NAMES)
+        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthSortRules, AuthFilterAllowlist.FIELD_NAMES)
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
@@ -241,7 +248,7 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthFilterAllowlist.SORT, AuthFilterAllowlist.FIELD_NAMES)
+        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthSortRules, AuthFilterAllowlist.FIELD_NAMES)
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
@@ -254,7 +261,7 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         } else null
         return transaction {
             val whereOp = listWhere(listQuery, AuthSearchColumns, ::AuthLeafOp)
-            val discOp = AuthTable.type eq AuthType.Bridge
+            val discOp = with(SqlExpressionBuilder) { AuthTable.type eq AuthType.Bridge }
             val baseWhere = if (whereOp != null) discOp and whereOp else discOp
             val baseQ = AuthTable.selectAll().where { baseWhere }
             val total: Long? = if (withCount == 1) baseQ.count() else null
@@ -354,7 +361,7 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthFilterAllowlist.SORT, AuthFilterAllowlist.FIELD_NAMES)
+        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthSortRules, AuthFilterAllowlist.FIELD_NAMES)
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
@@ -367,7 +374,7 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         } else null
         return transaction {
             val whereOp = listWhere(listQuery, AuthSearchColumns, ::AuthLeafOp)
-            val discOp = AuthTable.type eq AuthType.Coupon
+            val discOp = with(SqlExpressionBuilder) { AuthTable.type eq AuthType.Coupon }
             val baseWhere = if (whereOp != null) discOp and whereOp else discOp
             val baseQ = AuthTable.selectAll().where { baseWhere }
             val total: Long? = if (withCount == 1) baseQ.count() else null
@@ -468,7 +475,7 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthFilterAllowlist.SORT, AuthFilterAllowlist.FIELD_NAMES)
+        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthSortRules, AuthFilterAllowlist.FIELD_NAMES)
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
@@ -481,7 +488,7 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
         } else null
         return transaction {
             val whereOp = listWhere(listQuery, AuthSearchColumns, ::AuthLeafOp)
-            val discOp = AuthTable.type eq AuthType.Permit
+            val discOp = with(SqlExpressionBuilder) { AuthTable.type eq AuthType.Permit }
             val baseWhere = if (whereOp != null) discOp and whereOp else discOp
             val baseQ = AuthTable.selectAll().where { baseWhere }
             val total: Long? = if (withCount == 1) baseQ.count() else null

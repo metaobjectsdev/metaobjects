@@ -38,6 +38,9 @@ import org.springframework.web.bind.annotation.RestController
 /** GENERATED — every field AuthLine declares, as named on the wire: a body key outside it is refused. */
 private val AuthLineKnownFields: Set<String> = setOf("id", "label")
 
+/** GENERATED — the sort allowlist: every scalar field. */
+private val AuthLineSortRules: Map<String, ListSortRule> = mapOf("id" to ListSortRule(), "label" to ListSortRule())
+
 /** GENERATED — one leaf with its value in the column's own type. */
 private data class AuthLineFilterPredicate(val field: String, val op: String, val value: Any?)
 
@@ -78,7 +81,10 @@ private fun AuthLineLeafOp(leaf: FilterLeaf): Op<Boolean> {
 /** GENERATED — the text columns `?search=` reads. */
 private val AuthLineSearchColumns: Map<String, Column<*>> = mapOf("label" to AuthLineTable.label)
 
-private val AuthLineSortColumns: Map<String, Column<*>> = mapOf("id" to AuthLineTable.id)
+private val AuthLineSortColumns: Map<String, Column<*>> = mapOf(
+    "id" to AuthLineTable.id,
+    "label" to AuthLineTable.label,
+)
 private val AuthLineIdentityFields: List<String> = listOf("id")
 private val AuthLineNonNullFields: Set<String> = setOf("id")
 
@@ -89,6 +95,10 @@ private fun AuthLineKeysetOp(field: String, op: String, value: Any): Op<Boolean>
                 val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
                 when (op) { "eq" -> AuthLineTable.id eq v; "gt" -> AuthLineTable.id greater v; "gte" -> AuthLineTable.id greaterEq v; "lt" -> AuthLineTable.id less v; "lte" -> AuthLineTable.id lessEq v; else -> error(op) }
             }
+            "label" -> {
+                val v = value as String
+                when (op) { "eq" -> AuthLineTable.label eq v; "gt" -> AuthLineTable.label greater v; "gte" -> AuthLineTable.label greaterEq v; "lt" -> AuthLineTable.label less v; "lte" -> AuthLineTable.label lessEq v; else -> error(op) }
+            }
             else -> throw IllegalArgumentException("AuthLine: unknown sort key: " + field)
         }
     }
@@ -97,6 +107,7 @@ private fun AuthLineKeysetOp(field: String, op: String, value: Any): Op<Boolean>
 private fun AuthLineKeyValue(row: AuthLine, field: String): Any? {
     val raw: Any? = when (field) {
         "id" -> row.id
+        "label" -> row.label
         else -> error("AuthLine: key field not mapped: " + field)
     }
     return when (raw) {
@@ -131,7 +142,7 @@ class AuthLineController(private val objectMapper: ObjectMapper, private val val
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        val parsed = ListQueryParser.parse(request.queryString, AuthLineFilterAllowlist.RULES, AuthLineFilterAllowlist.SORT, AuthLineFilterAllowlist.FIELD_NAMES)
+        val parsed = ListQueryParser.parse(request.queryString, AuthLineFilterAllowlist.RULES, AuthLineSortRules, AuthLineFilterAllowlist.FIELD_NAMES)
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
