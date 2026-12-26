@@ -1,0 +1,25 @@
+metadata:
+  package: runlog
+  children:
+    # A rule number declared once in the model and generated into src/generated/constants/.
+    - constant.int:
+        name: maxEventLineBytes
+        literal: 4096
+        description: Maximum size in bytes of one JSON line in the event log.
+
+    # A requirement linked to the constant by a typed `ref` attribute declared in
+    # codegen/constants-provider.ts, and proven by tests/requirements.test.ts.
+    - requirement.functional:
+        name: EventLog
+        level: 3
+        status: live
+        statement: The event log only accepts well-formed lines within the configured size limit.
+        counterexample: A malformed or oversized line enters the run fold.
+        children:
+          - requirement.functional:
+              name: OversizedLinesRejected
+              level: 4
+              status: live
+              statement: An event line larger than the size set by maxEventLineBytes is rejected with its line number.
+              counterexample: A line over maxEventLineBytes bytes is parsed as a valid event.
+              dependsOnValue: [maxEventLineBytes]

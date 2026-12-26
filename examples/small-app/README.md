@@ -15,10 +15,13 @@ leaves one program and enters another, and each one is declared once in
 | The JSON `runs` prints | [`src/cli.ts`](src/cli.ts) | scripts, with `jq` | the same `Run` |
 | The notice for a finished run | [`src/notice.ts`](src/notice.ts) | a person | `template.output RunFinishedNotice`, payload `RunNotice` |
 
-`meta gen` writes, from that one file:
+`meta gen` writes, from [`metaobjects/meta.runlog.yaml`](metaobjects/meta.runlog.yaml) and
+[`metaobjects/meta.rules.yaml`](metaobjects/meta.rules.yaml):
 
-- `src/generated/`: a TypeScript type and a Zod schema for each object, and a typed
-  `renderRunFinishedNotice`. The entity modules import `zod` and nothing else.
+- `src/generated/`: a TypeScript type and a Zod schema for each object, a generated constant
+  module (`constants/maxEventLineBytes.ts`, emitted by [`codegen/constants-generator.ts`](codegen/constants-generator.ts)
+  from a project-owned `constant` provider in [`codegen/constants-provider.ts`](codegen/constants-provider.ts)),
+  and a typed `renderRunFinishedNotice`. The entity modules import `zod` and nothing else.
 - `schema/`: JSON Schema for each object, for a reader or writer in a language MetaObjects has
   no generator for. The shell script is one.
 - `docs/generated/site/`: the model explorer, a static site with a map of the objects and of
@@ -47,6 +50,10 @@ hand-written too. All of them compile against the generated types.
   `src/page.ts`: the server and the page cannot disagree about the field.
 - **A template that names a field the payload does not have.** Put `{{minutes}}` in
   `templates/notices/run-finished.mustache` and `meta verify` exits 1.
+- **A broken requirement link or failing requirement test.** `metaobjects/meta.rules.yaml`
+  links `OversizedLinesRejected` to `maxEventLineBytes` through a typed `ref` attribute.
+  Rename the constant and the loader refuses the model; break the size check in `src/store.ts`
+  and `meta verify --requirement-results results.xml --require-verified` exits 1.
 
 ## Run it
 
@@ -55,7 +62,8 @@ The example carries no `package.json`. From a project that has `@metaobjectsdev/
 
 ```sh
 meta gen                               # src/generated/, schema/, docs/generated/site/
-meta verify --prompts templates        # exits 0; `meta gen` reads template text from templates/
+bun test tests/requirements.test.ts --reporter=junit --reporter-outfile=results.xml
+meta verify --prompts templates --requirement-results results.xml --require-verified
 bin/record-event.sh data/events.jsonl r1 nightly-backup started
 bin/record-event.sh data/events.jsonl r1 nightly-backup finished 0
 bun src/cli.ts runs                    # the runs, as JSON
@@ -65,7 +73,8 @@ bun src/server.ts                      # http://localhost:4310
 ```
 
 [`small-app-example.test.ts`](../../server/typescript/packages/cli/test/integration/small-app-example.test.ts)
-runs all of this on every change to this repository, including the three failures above.
+runs all of this on every change to this repository, including the failure cases above.
 
-The walk-through, with the reasoning, is
-[A small app with no database](../../docs/recipes/small-app-file-store.md).
+The walk-throughs:
+- [A small app with no database](../../docs/recipes/small-app-file-store.md)
+- [Link requirements to your own concepts](../../docs/recipes/link-requirements-to-your-own-concepts.md)
