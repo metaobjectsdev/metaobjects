@@ -355,8 +355,6 @@ function crossComparable(left: MetaField, right: MetaField, opName: string): boo
 
 /** Resolved `create` or `update` view group for an entity (ADR-0075). */
 export interface WriteGroupResolution {
-  /** True when the object declares or inherits an explicit `group.views` for this verb. */
-  readonly explicit: boolean;
   /** Distinct field names in the explicit group; undefined when no explicit group is declared. */
   readonly allowedFields: ReadonlySet<string> | undefined;
   /** View-level validators per field name, taken from the field's first entry in `groupViews(obj, verb)`. */
@@ -364,7 +362,6 @@ export interface WriteGroupResolution {
 }
 
 const EMPTY_WRITE_GROUP: WriteGroupResolution = {
-  explicit: false,
   allowedFields: undefined,
   viewValidatorsByField: new Map(),
 };
@@ -376,31 +373,31 @@ const EMPTY_WRITE_GROUP: WriteGroupResolution = {
  */
 export function resolveWriteGroup(obj: MetaObject, verb: "create" | "update"): WriteGroupResolution {
   if (obj.subType !== OBJECT_SUBTYPE_ENTITY || isProjection(obj)) return EMPTY_WRITE_GROUP;
-  const explicit = obj.group(verb) !== undefined;
-  const entries = groupViews(obj, verb);
-  const allowedFields = explicit ? new Set<string>() : undefined;
   const seen = new Set<string>();
   const viewValidatorsByField = new Map<string, readonly MetaValidator[]>();
-  for (const entry of entries) {
-    if (entry.field === undefined) continue;
-    const name = entry.field.name;
-    if (allowedFields !== undefined) allowedFields.add(name);
-    if (seen.has(name)) continue;
-    seen.add(name);
-    if (entry.view !== undefined) {
-      const vals = entry.view.validators();
-      if (vals.length > 0) viewValidatorsByField.set(name, vals);
-    }
+  for (const { field, view } of groupViews(obj, verb)) {
+    if (field === undefined || seen.has(field.name)) continue;
+    seen.add(field.name);
+    const vals = view?.validators() ?? [];
+    if (vals.length > 0) viewValidatorsByField.set(field.name, vals);
   }
-  return { explicit, allowedFields, viewValidatorsByField };
+  return { allowedFields: obj.group(verb) === undefined ? undefined : seen, viewValidatorsByField };
 }
+
+/** True when `group` was declared and leaves `field` out. */
+const leavesOut = (group: WriteGroupResolution, field: MetaField): boolean =>
+  group.allowedFields !== undefined && !group.allowedFields.has(field.name);
+
+/** True when a view of the group makes its field required. */
+export const requiredByView = (validators: readonly MetaValidator[] | undefined): boolean =>
+  validators?.some((v) => v.subType === VALIDATOR_SUBTYPE_REQUIRED) ?? false;
 
 /**
  * Refuse an explicit `create` group on a concrete entity that omits a caller-supplied required
  * field with no default or generated value (ADR-0075 §5.2).
  */
 export function checkCreateGroupRequiredFields(obj: MetaObject, createGroup: WriteGroupResolution): void {
-  if (!createGroup.explicit || createGroup.allowedFields === undefined) return;
+  if (createGroup.allowedFields === undefined) return;
   if (obj.subType !== OBJECT_SUBTYPE_ENTITY || isProjection(obj) || isAbstract(obj)) return;
   const autoGenPkFields = autoGenPkFieldNames(obj);
   const assignedPkFields = assignedPkFieldNames(obj);
@@ -438,7 +435,7 @@ function insertSchemaFieldNameSet(obj: MetaObject): Set<string> {
       (tphPin !== undefined && f.name === tphPin.fieldName) ||
       autoSet === AUTO_SET_ON_CREATE ||
       autoSet === AUTO_SET_ON_UPDATE;
-    if (!serverStamped && createGroup.allowedFields !== undefined && !createGroup.allowedFields.has(f.name)) continue;
+    if (!serverStamped && leavesOut(createGroup, f)) continue;
     out.add(f.name);
   }
   return out;
@@ -823,7 +820,7 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
       if (takesNullOnCreate(obj, child, pkFields)) nullFields.push(child);
       insertFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
     } else {
-      if (createGroup.allowedFields !== undefined && !createGroup.allowedFields.has(child.name)) continue;
+      if (leavesOut(createGroup, child)) continue;
       const viewVals = createGroup.viewValidatorsByField.get(child.name);
       // A stored entity in a contract-only target (runtime: false) is written here too.
       if (takesNullOnCreate(obj, child, pkFields, viewVals)) nullFields.push(child);
@@ -954,8 +951,7 @@ function takesNullOnCreate(
   pkFields: ReadonlySet<string>,
   extraValidators?: readonly MetaValidator[],
 ): boolean {
-  const requiredByView = extraValidators?.some((v) => v.subType === VALIDATOR_SUBTYPE_REQUIRED) ?? false;
-  return hasWritableRdbSource(tphStorageObject(obj)) && !isRequired(field) && !requiredByView && !pkFields.has(field.name);
+  return hasWritableRdbSource(tphStorageObject(obj)) && !isRequired(field) && !requiredByView(extraValidators) && !pkFields.has(field.name);
 }
 
 /**
@@ -998,7 +994,7 @@ export function insertSchemaFields(obj: MetaObject): SchemaFieldShape[] {
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
       out.push({ name: child.name, optional: true, autoSet: true, nullable: takesNullOnCreate(obj, child, pkFields) });
     } else {
-      if (createGroup.allowedFields !== undefined && !createGroup.allowedFields.has(child.name)) continue;
+      if (leavesOut(createGroup, child)) continue;
       const viewVals = createGroup.viewValidatorsByField.get(child.name);
       out.push({
         name: child.name,
@@ -1076,7 +1072,7 @@ export function updateSchemaFields(obj: MetaObject): SchemaFieldShape[] {
       out.push({ name: child.name, optional: true, autoSet: true });
       continue;
     }
-    if (updateGroup.allowedFields !== undefined && !updateGroup.allowedFields.has(child.name)) continue;
+    if (leavesOut(updateGroup, child)) continue;
     // All non-autoSet fields are optional in the update schema (PATCH semantics).
     out.push({ name: child.name, optional: true });
   }
@@ -1149,7 +1145,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
       const insertRequiredPk = isInsertRequiredPk(child, assignedPkFields);
       const preservingLine = frag(child.name, ": ", zodFieldExpr(child, obj, ctx, insertRequiredPk));
       preservingFieldLines.push(preservingLine);
-      if (createGroup.allowedFields === undefined || createGroup.allowedFields.has(child.name)) {
+      if (!leavesOut(createGroup, child)) {
         const createViewVals = createGroup.viewValidatorsByField.get(child.name);
         if (takesNullOnCreate(obj, child, pkFields, createViewVals)) nullFields.push(child);
         const fieldLine = createViewVals === undefined
@@ -1174,7 +1170,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     } else if (autoSet === AUTO_SET_ON_UPDATE) {
       updateFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
     } else {
-      if (updateGroup.allowedFields !== undefined && !updateGroup.allowedFields.has(child.name)) continue;
+      if (leavesOut(updateGroup, child)) continue;
       const updateViewVals = updateGroup.viewValidatorsByField.get(child.name);
       // All non-autoSet fields are optional in the update schema (PATCH semantics).
       // zodFieldExpr already appends .optional() when the field is non-required
@@ -1186,8 +1182,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
       // Keyed on required-ness, NOT fieldWillBeOptional: a required-with-@default
       // field stays non-nullable so an explicit null on it is a 400 (validation),
       // never a silent clear.
-      const requiredOnUpdate = isRequired(child) || (updateViewVals?.some((v) => v.subType === VALIDATOR_SUBTYPE_REQUIRED) ?? false);
-      if (!requiredOnUpdate) expr = frag(expr, ".nullable()");
+      if (!isRequired(child) && !requiredByView(updateViewVals)) expr = frag(expr, ".nullable()");
       updateFieldLines.push(frag(child.name, ": ", expr));
     }
   }
@@ -1654,8 +1649,7 @@ function zodFieldExpr(
  *  caller can avoid stacking a second `.optional()` onto an already-optional expression. */
 export function fieldWillBeOptional(field: MetaField, extraValidators?: readonly MetaValidator[]): boolean {
   const hasDefault = hasStartingValue(field);
-  const requiredByView = extraValidators?.some((v) => v.subType === VALIDATOR_SUBTYPE_REQUIRED) ?? false;
-  return (!isRequired(field) && !requiredByView) || hasDefault;
+  return (!isRequired(field) && !requiredByView(extraValidators)) || hasDefault;
 }
 
 /** Numeric field subtypes whose Zod base is `z.number()` — value bounds apply. */
