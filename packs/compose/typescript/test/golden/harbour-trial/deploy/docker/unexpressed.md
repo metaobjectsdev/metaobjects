@@ -7,13 +7,11 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 
 ## deploy/docker/production/tides/harbour-01
 
-- role.group Tides.readers holds a grant.keyValue on Tides.sessions: Valkey has no groups and the names contract gives its members no variables for it, so no member gets a user from it; grant the member roles themselves.
 - resource.volume Tides.uploads is declared, and no service mounts it: the model does not say which app uses a volume.
 - app.job Tides.sweep runs on "*/10 * * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm sweep`.
 
 ## deploy/docker/trial/tides/harbour-01
 
-- role.group Tides.readers holds a grant.keyValue on Tides.sessions: Valkey has no groups and the names contract gives its members no variables for it, so no member gets a user from it; grant the member roles themselves.
 - Environment Trial is ephemeral: start compose.test.yaml once per test run, under a project name of that run's own (README.md has the commands); the files do not name the run.
 - resource.volume Tides.uploads is declared, and no service mounts it: the model does not say which app uses a volume.
 - app.job Tides.sweep runs on "*/10 * * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm sweep`.

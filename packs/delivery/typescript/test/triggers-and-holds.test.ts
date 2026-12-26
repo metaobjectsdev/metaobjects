@@ -985,4 +985,222 @@ metadata:
     });
     expect(errorCodes(heldByRole.errors)).toContain("ERR_REF_WRONG_KIND");
   });
+
+  test("appGrants follows @memberOf transitively: a job that is the only user of its queue gets usesOf, derivedProvisions, variables, and ERR_PRODUCT_UNSET", async () => {
+    const res = await loadYaml({
+      "meta.estate.yaml": `
+metadata:
+  package: acme
+  children:
+    - organization.company:
+        name: Acme
+    - location.jurisdiction:
+        name: EU
+        countries: [NL]
+        children:
+          - location.region:
+              name: EuWest
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - resource.queue:
+              name: jobs
+          - role.group:
+              name: outerConsumers
+              children:
+                - grant.queue:
+                    resource: jobs
+                    access: consume
+          - role.group:
+              name: innerConsumers
+              memberOf:
+                - outerConsumers
+          - role.service:
+              name: worker
+              memberOf:
+                - innerConsumers
+          - app.job:
+              name: drain
+              runsAs: worker
+              onMessages:
+                - jobs
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [EU.EuWest]
+`,
+    });
+    expect(res.errors).toEqual([]);
+    const triggersRule = modelRulesOf(res.root).find((r) => r.rule.id === "triggers")!.rule;
+    expect(triggersRule.check(res.root)).toEqual([]);
+
+    const shop = res.root.children().find((c) => c.type === "system" && c.name === "Shop")!;
+    const drain = shop.children().find((c) => c.type === "app" && c.name === "drain")!;
+
+    expect(appGrants(drain).map((g) => ({ held: g.held, owner: g.owner.name, subType: g.grant.subType }))).toEqual([
+      { held: false, owner: "worker", subType: "queue" },
+    ]);
+    expect(usesOf(drain).map((u) => u.resource.name)).toEqual(["jobs"]);
+    expect(derivedProvisions(res.root)).toEqual([
+      { environment: "acme::Production", resource: "acme::Shop.jobs", location: "acme::EU.EuWest" },
+    ]);
+
+    const contract = namesContract(res.root);
+    const drainEntry = contract.systems
+      .find((s) => s.system === "acme::Shop")!
+      .apps.find((a) => a.app === "acme::Shop.drain")!;
+    const byName = new Map(drainEntry.variables.map((v) => [v.name, v]));
+    expect(byName.get("JOBS_NAME")?.value).toBe("shop-jobs");
+    expect(byName.get("JOBS_USERNAME")?.value).toBe("shop_worker");
+    expect(byName.get("JOBS_PASSWORD")).toEqual({
+      name: "JOBS_PASSWORD",
+      of: "acme::Shop.jobs",
+      output: "password",
+      secret: true,
+      key: "SHOP_WORKER_JOBS_PASSWORD",
+      keySource: "generated",
+    });
+
+    const settingsWithoutQueueProduct = {
+      files: [],
+      origins: new Map(),
+      originOf: () => undefined,
+      data: {
+        targets: { t1: { platform: "docker", country: "NL" } },
+        placement: [{ location: "EU.EuWest", target: "t1" }],
+        platforms: { docker: { emitter: "compose" } },
+        secrets: {
+          stores: { vault: { product: "infisical" } },
+          generated: { docker: "vault" },
+        },
+      },
+    } as unknown as Settings;
+    const findings = settingsFindings(res.root, settingsWithoutQueueProduct);
+    expect(findings.some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("acme::Shop.jobs"))).toBe(true);
+  });
+
+  test("addressList names the credential held through a role group (@memberOf) when the app's @runsAs role carries @credential", async () => {
+    const res = await loadYaml({
+      "meta.estate.yaml": `
+metadata:
+  package: acme
+  children:
+    - organization.company:
+        name: Acme
+    - location.jurisdiction:
+        name: EU
+        countries: [NL]
+        children:
+          - location.region:
+              name: EuWest
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - api.operational:
+        name: ExternalApi
+    - api.operational:
+        name: InternalApi
+    - system.software:
+        name: Partner
+        owner: Acme
+        children:
+          - app.service:
+              name: ext
+              provides: [ExternalApi]
+    - system.software:
+        name: Billing
+        owner: Acme
+        children:
+          - app.service:
+              name: api
+              provides: [InternalApi]
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - credential.secret:
+              name: ownerKey
+          - credential.secret:
+              name: groupKey
+          - role.group:
+              name: callers
+              children:
+                - grant.api:
+                    api: ExternalApi
+                - grant.api:
+                    api: InternalApi
+          - role.group:
+              name: groupWithCred
+              credential: groupKey
+              children:
+                - grant.api:
+                    api: ExternalApi
+          - role.service:
+              name: worker
+              credential: ownerKey
+              memberOf:
+                - callers
+          - role.service:
+              name: groupCredWorker
+              credential: ownerKey
+              memberOf:
+                - groupWithCred
+          - app.service:
+              name: worker
+              runsAs: worker
+          - app.service:
+              name: groupCredWorker
+              runsAs: groupCredWorker
+    - deployment.system:
+        name: billing-prod
+        system: Billing
+        environment: Production
+        locations: [EU.EuWest]
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [EU.EuWest]
+`,
+    });
+    expect(res.errors).toEqual([]);
+
+    // checkAdoptedKeys sees ownerKey through grantCredential(grant, owner) and raises no WARN_ADOPTED_KEY_UNNAMED.
+    expect(residencyFindings(res.root)).toEqual([]);
+
+    // addressList must agree and include the credential for both adopted and resolved entries.
+    const addrs = addressList(res.root);
+    expect(addrs).toContainEqual({
+      environment: "acme::Production",
+      app: "acme::Shop.worker",
+      api: "acme::ExternalApi",
+      kind: ADDRESS_ADOPTED,
+      credential: "acme::Shop.ownerKey",
+    });
+    expect(addrs).toContainEqual({
+      environment: "acme::Production",
+      app: "acme::Shop.worker",
+      api: "acme::InternalApi",
+      kind: ADDRESS_RESOLVED,
+      from: "acme::EU.EuWest",
+      rule: "sameRegion",
+      reaches: ["billing-prod@acme::EU.EuWest"],
+      credential: "acme::Shop.ownerKey",
+    });
+    // A credential on the group itself still takes precedence over the @runsAs owner's credential.
+    expect(addrs).toContainEqual({
+      environment: "acme::Production",
+      app: "acme::Shop.groupCredWorker",
+      api: "acme::ExternalApi",
+      kind: ADDRESS_ADOPTED,
+      credential: "acme::Shop.groupKey",
+    });
+  });
 });

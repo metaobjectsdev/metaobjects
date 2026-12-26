@@ -20,3 +20,21 @@ requests:
         envelope: true
         rowsLength: 2
         total: 3
+  - id: r3
+    method: GET
+    path: /api/invoice_status_totals?sort=status:asc&limit=2&withMore=1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsLength: 2
+        more: true
+  - id: r4
+    method: GET
+    path: /api/invoice_status_totals?sort=status:asc&limit=3&withMore=1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsLength: 3
+        more: false

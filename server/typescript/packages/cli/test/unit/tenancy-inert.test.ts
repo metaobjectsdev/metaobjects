@@ -88,11 +88,13 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
   ].sort(),
   "service-routes": ["acme/desk/transport/fastify.ts"],
   "service-routes-hono": ["acme/desk/transport/hono.ts"],
+  // Tenant-scoped entities are left out of list export; the shared Region stays exported in both.
+  "report-export": ["Org.export.ts", "Project.export.ts", "Role.export.ts"],
   openapi: ["openapi.json"],
   "security-tests": ["security/security.test.ts"],
 };
 /** The generators that cannot scope their own queries, so they refuse the setting. */
-const REFUSED: ReadonlySet<string> = new Set(["routes", "routes-hono", "node-sqlite-queries", "report-export"]);
+const REFUSED: ReadonlySet<string> = new Set(["routes", "routes-hono", "node-sqlite-queries"]);
 
 let noProjectFile: MetaRoot;
 let without: MetaRoot;

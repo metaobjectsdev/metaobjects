@@ -57,7 +57,7 @@ public static class TagRoutes
             {
                 if (!ListMarker.TryDecode(listQuery.After, __effectiveSort, NonNullProps, out var __afterValues, out var __markerErr))
                     return Results.BadRequest(__markerErr!.Body());
-                if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, NonNullProps, listQuery.After, out q, out var __keysetErr))
+                if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, NonNullProps, listQuery.After, out q, out var __keysetErr, model: db.Model))
                     return Results.BadRequest(__keysetErr!.Body());
             }
             q = ApplySortTag(q, __effectiveSort);
@@ -73,7 +73,7 @@ public static class TagRoutes
             }
             var __wantNext = listQuery.WithNext || listQuery.After is not null;
             var __needMore = listQuery.WithMore || __wantNext;
-            var __fetch = (__needMore && __take > 0) ? __take + 1 : __take;
+            var __fetch = __needMore ? __take + 1 : __take;
             var rows = await q.Take(__fetch).ToListAsync();
             var __hasMore = __needMore && rows.Count > __take;
             if (__hasMore) rows.RemoveAt(rows.Count - 1);

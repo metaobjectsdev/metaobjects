@@ -73,6 +73,7 @@ Restarting a database or cache empties it: run `bash provision.sh` again.
 | `TIDES_MIGRATOR_DB_PASSWORD` | key `TIDES_MIGRATOR_DB_PASSWORD` (generated) | store vault (openbao, address https://bao.harbour.example, mount tides/) | provision.sh (tides_migrator on Tides.db) |
 | `TIDES_SESSIONS_ADMIN_PASSWORD` | key `TIDES_SESSIONS_ADMIN_PASSWORD` (generated) | store vault (openbao, address https://bao.harbour.example, mount tides/) | Tides.sessions (its administrator) |
 | `TIDES_SWEEPER_DB_PASSWORD` | key `TIDES_SWEEPER_DB_PASSWORD` (generated) | store vault (openbao, address https://bao.harbour.example, mount tides/) | Tides.sweep, provision.sh (tides_sweeper on Tides.db) |
+| `TIDES_SWEEPER_SESSIONS_PASSWORD` | key `TIDES_SWEEPER_SESSIONS_PASSWORD` (generated) | store vault (openbao, address https://bao.harbour.example, mount tides/) | Tides.sweep, provision.sh (tides_sweeper on Tides.sessions) |
 | `TIDES_SWEEP_TAG` | the image tag of Tides.sweep | set by whoever deploys | Tides.sweep |
 | `TIDES_WEB_DB_PASSWORD` | key `TIDES_WEB_DB_PASSWORD` (generated) | store vault (openbao, address https://bao.harbour.example, mount tides/) | Tides.web, provision.sh (tides_web on Tides.db) |
 | `TIDES_WEB_SESSIONS_PASSWORD` | key `TIDES_WEB_SESSIONS_PASSWORD` (generated) | store vault (openbao, address https://bao.harbour.example, mount tides/) | Tides.web, provision.sh (tides_web on Tides.sessions) |

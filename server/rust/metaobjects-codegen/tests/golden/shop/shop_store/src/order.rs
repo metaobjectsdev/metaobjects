@@ -8,6 +8,7 @@ pub const TABLE: Table = Table {
     schema: None,
     name: "orders",
     key: Some("id"),
+    identity: &["id"],
     columns: &[
         Column::new("id", "id", Kind::Long),
         Column::new("createdAt", "created_at", Kind::TimestampTz),

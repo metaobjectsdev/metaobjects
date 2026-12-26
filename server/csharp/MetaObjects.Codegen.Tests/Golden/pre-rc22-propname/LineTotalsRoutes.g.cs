@@ -59,17 +59,19 @@ public static class LineTotalsRoutes
                 return Results.BadRequest(new { error = "report_too_large", maxRows });
             if (listQuery.Offset is { } __offset && __offset > 0)
                 q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
-            q = q.Take((int)(limit ?? maxRows + 1L));
+            q = q.Take((int)((limit + (listQuery.WithMore ? 1 : 0)) ?? maxRows + 1L));
 
             var rows = await q.ToListAsync();
             if (limit is null && rows.Count > maxRows)
                 return Results.BadRequest(new { error = "report_too_large", maxRows });
+            var __hasMore = listQuery.WithMore && rows.Count > limit;
+            if (__hasMore) rows.RemoveAt(rows.Count - 1);
 
             // withCount=1 / withMore=1 → additive envelope; otherwise bare row array.
             var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", global::System.StringComparison.OrdinalIgnoreCase));
             if (!withCount && !listQuery.WithMore) return Results.Ok(rows);
             long? __total = withCount ? await EfCoreFilterDispatch.Apply(db.LineTotals.AsNoTracking(), listQuery, LineTotalsFilterAllowlist.Rules).CountAsync() : null;
-            var __pageBody = ListMarker.PageBody(rows, __total, listQuery.WithMore ? false : null, false, null);
+            var __pageBody = ListMarker.PageBody(rows, __total, listQuery.WithMore ? __hasMore : null, false, null);
             return Results.Ok(__pageBody);
         });
 

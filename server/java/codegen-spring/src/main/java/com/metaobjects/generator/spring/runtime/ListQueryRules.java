@@ -15,20 +15,29 @@ import java.util.Set;
  * @param filters   the filterable fields
  * @param sorts     the sortable fields, each with its default direction ("asc" or "desc")
  * @param fieldNames every field of the entity, filterable or not, except a credential
+ * @param unfiltered the value type of each field that takes no filter and is not plain text, which a
+ *                   marker value of that sort key is checked against
  */
-public record ListQueryRules(Map<String, FieldRule> filters, Map<String, String> sorts, Set<String> fieldNames) {
+public record ListQueryRules(Map<String, FieldRule> filters, Map<String, String> sorts, Set<String> fieldNames,
+                             Map<String, FieldRule> unfiltered) {
 
     public ListQueryRules {
         filters = Collections.unmodifiableMap(new LinkedHashMap<>(filters));
         sorts = Collections.unmodifiableMap(new LinkedHashMap<>(sorts));
         fieldNames = Collections.unmodifiableSet(new LinkedHashSet<>(fieldNames));
+        unfiltered = Collections.unmodifiableMap(new LinkedHashMap<>(unfiltered));
+    }
+
+    /** The value type of {@code field}, or null for a field read as plain text. */
+    public FieldRule type(String field) {
+        return filters.getOrDefault(field, unfiltered.get(field));
     }
 
     /** These rules with another sort allowlist; a field absent from {@code defaultOrders} defaults to ascending. */
     public ListQueryRules withSorts(List<String> fields, Map<String, String> defaultOrders) {
         Map<String, String> next = new LinkedHashMap<>();
         for (String field : fields) next.put(field, defaultOrders.getOrDefault(field, ListQuery.ASC));
-        return new ListQueryRules(filters, next, fieldNames);
+        return new ListQueryRules(filters, next, fieldNames, unfiltered);
     }
 
     /** The fields {@code ?search=} matches: the filterable plain-text fields that take {@code like}. */
@@ -50,6 +59,7 @@ public record ListQueryRules(Map<String, FieldRule> filters, Map<String, String>
         private final Map<String, FieldRule> filters = new LinkedHashMap<>();
         private final Map<String, String> sorts = new LinkedHashMap<>();
         private final Set<String> fieldNames = new LinkedHashSet<>();
+        private final Map<String, FieldRule> unfiltered = new LinkedHashMap<>();
 
         private Builder() { }
 
@@ -72,8 +82,13 @@ public record ListQueryRules(Map<String, FieldRule> filters, Map<String, String>
             return this;
         }
 
+        public Builder field(String name, FieldRule type) {
+            unfiltered.put(name, type);
+            return field(name);
+        }
+
         public ListQueryRules build() {
-            return new ListQueryRules(filters, sorts, fieldNames);
+            return new ListQueryRules(filters, sorts, fieldNames, unfiltered);
         }
     }
 }

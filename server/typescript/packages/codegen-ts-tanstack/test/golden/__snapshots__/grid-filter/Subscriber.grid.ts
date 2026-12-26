@@ -32,7 +32,7 @@ export function useSubscriberActiveGrid() {
       offset: pagination.pageIndex * pagination.pageSize,
       ...(search !== "" ? { search } : {}),
       withCount: 1,
-    });
+    }, ["email", "subscribed"]);
   }, [sorting, pagination, columnFilters, search]);
 
   const query = useQuery<{ rows: SubscriberRow[]; total: number }>({

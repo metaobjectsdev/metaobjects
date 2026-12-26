@@ -3,7 +3,7 @@ export { formatCurrency, parseCurrency, minorUnitsFor, currencyDecimalSeparator 
 export { formatFieldValue, type FormatFieldValueOptions, type FormattedFieldValue } from "./format-value.js";
 export { buildFilterQs } from "./filter-qs.js";
 export type {
-  ListSortParam, ListPageParams, ListCountPage, ListMorePage, ListNextPage, ListPageResponse,
+  ListSortParam, ListPageParams, ListPageResponse,
 } from "./filter-qs.js";
 export type { EntityFetcher, GridConfig } from "./fetcher.js";
 export { joinBaseUrl } from "./join-base-url.js";

@@ -53,6 +53,11 @@ public class OrderController {
     private static final List<String> IDENTITY_FIELDS = List.of("id");
     private static final Set<String> NON_NULL_FIELDS = Set.of("id", "customerId", "total", "placedOn");
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(ListQuery.Unsupported.class)
+    public ResponseEntity<?> onUnsupportedQuery(ListQuery.Unsupported e) {
+        return ResponseEntity.badRequest().body(e.body());
+    }
+
     /** Components the server owns on create (primary key, @autoSet): a
      *  @NotNull on one of these describes the RESPONSE shape and must not
      *  reject a create body that legitimately omits it. */
@@ -110,7 +115,7 @@ public class OrderController {
         int actualOffset = query.offset() != null ? (int) Math.min(query.offset(), Integer.MAX_VALUE) : 0;
         boolean wantNext = query.withNext() || query.after() != null;
         boolean needMore = query.withMore() || wantNext;
-        int fetchLimit = (needMore && actualLimit > 0) ? actualLimit + 1 : actualLimit;
+        int fetchLimit = needMore ? actualLimit + 1 : actualLimit;
         List<OrderDto> fetched = repository.list(query.page(fetchLimit, actualOffset));
         boolean hasMore = needMore && fetched.size() > actualLimit;
         List<OrderDto> rows = hasMore ? fetched.subList(0, actualLimit) : fetched;

@@ -124,16 +124,16 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({"personAId", "personBId"})
 
 
 _IDENTITY: tuple[str, ...] = ("personAId", "personBId")
+_FIELD_RULES: dict[str, FilterRule] = {
+    "personAId": FilterRule(kind="number", integer=True),
+    "personBId": FilterRule(kind="number", integer=True),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        FRIENDSHIP_FILTER_OPS_BY_FIELD,
-        {
-            "personAId": FilterRule(kind="number", integer=True),
-            "personBId": FilterRule(kind="number", integer=True),
-        },
-    ),
+    filters=filter_rules(FRIENDSHIP_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={"personAId": SortRule(), "personBId": SortRule()},
     field_names=frozenset({"personAId", "personBId"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

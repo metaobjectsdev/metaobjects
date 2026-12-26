@@ -44,6 +44,11 @@ public class OrderSummaryController {
     private static final List<String> IDENTITY_FIELDS = List.of("id");
     private static final Set<String> NON_NULL_FIELDS = Set.of("id", "total", "placedOn");
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(ListQuery.Unsupported.class)
+    public ResponseEntity<?> onUnsupportedQuery(ListQuery.Unsupported e) {
+        return ResponseEntity.badRequest().body(e.body());
+    }
+
     private final OrderSummaryRepository repository;
 
     public OrderSummaryController(OrderSummaryRepository repository) {
@@ -78,7 +83,7 @@ public class OrderSummaryController {
         int actualOffset = query.offset() != null ? (int) Math.min(query.offset(), Integer.MAX_VALUE) : 0;
         boolean wantNext = query.withNext() || query.after() != null;
         boolean needMore = query.withMore() || wantNext;
-        int fetchLimit = (needMore && actualLimit > 0) ? actualLimit + 1 : actualLimit;
+        int fetchLimit = needMore ? actualLimit + 1 : actualLimit;
         List<OrderSummaryDto> fetched = repository.list(query.page(fetchLimit, actualOffset));
         boolean hasMore = needMore && fetched.size() > actualLimit;
         List<OrderSummaryDto> rows = hasMore ? fetched.subList(0, actualLimit) : fetched;

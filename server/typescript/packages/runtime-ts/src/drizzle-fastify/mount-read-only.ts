@@ -146,7 +146,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
       const qIdx = url.indexOf("?");
       const page = await readOnlyList(db, view, parseListQueryString(qIdx >= 0 ? url.slice(qIdx + 1) : ""), spec);
       const rows = page.rows.map(toWire);
-      if (exportSpec && page.format !== undefined) return sendExport(reply, exportSpec, page.format, rows, page.total, path);
+      if (exportSpec && page.format !== undefined) return sendExport(reply, exportSpec, page.format, rows, page.total, path, page.more);
       return listBody(page, rows);
     } catch (err) {
       if (err instanceof ReportTooLargeError) {

@@ -1,5 +1,5 @@
 import type { SchemaConventions } from "@metaobjectsdev/migrate-ts";
-import { physicalNamingRemovedMessage, type MetaDataTypeProvider, type NamingFunction } from "@metaobjectsdev/metadata";
+import { physicalNamingRemovedMessage, type MetaDataTypeProvider, type MetaObject, type NamingFunction } from "@metaobjectsdev/metadata";
 import { physicalNamingGuideUrl } from "@metaobjectsdev/metadata/release-docs";
 import type { RoutesExpose } from "./routes-expose.js";
 import type { Generator } from "./generator.js";
@@ -136,6 +136,8 @@ export interface ResolvedGenConfig {
   /** Whether the `report-export` generator is active in ANY target of the run: the same fact for a
    *  generator that describes the routes from a target of its own. Undefined => false. */
   reportExportInRun?: boolean;
+  /** Whether an export generator in ANY target of the run writes `obj`'s export module. */
+  exportsListInRun?: (obj: MetaObject) => boolean;
   /** Whether any CLIENT UI generator (form, hook, grid, columns) is active in the
    *  run — aggregated by the runner from the suite's `provides.uiTier` declarations.
    *  `agent/ui.md` reads this to decide whether a UI tier exists to describe;
@@ -181,7 +183,7 @@ export interface NamingStrategies {
   readonly collections?: Readonly<Record<string, NamingFunction>>;
 }
 
-export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport" | "dialect" | "extStyle" | "routesExpose" | "reportExportInRun" | "includeUiTierExplicit" | "includeServiceRoutes" | "includeIamPolicy"> {
+export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport" | "dialect" | "extStyle" | "routesExpose" | "reportExportInRun" | "exportsListInRun" | "includeUiTierExplicit" | "includeServiceRoutes" | "includeIamPolicy"> {
   dbImport?: string;
   dialect?: Dialect;
   /** Import-specifier suffix in generated code. Defaults to `"js"` (`./x.js`), which is

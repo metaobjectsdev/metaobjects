@@ -154,7 +154,7 @@ public static class ListQueryParser
     /// <summary>
     /// The effective sort order: the requested sort keys (resolved to their canonical property names
     /// when <paramref name="sortRules"/> carries them), followed by any missing primary-identity
-    /// keys in the direction of the last requested key (<c>asc</c> when none).
+    /// keys, ascending.
     /// </summary>
     public static IReadOnlyList<ListSort> EffectiveSort(
         IReadOnlyList<ListSort> sorts,
@@ -170,10 +170,9 @@ public static class ListQueryParser
                 : s.Field;
             if (seen.Add(canonical)) result.Add(new ListSort(canonical, s.Order));
         }
-        var tieOrder = result.Count > 0 ? result[^1].Order : "asc";
         foreach (var id in identity)
         {
-            if (seen.Add(id)) result.Add(new ListSort(id, tieOrder));
+            if (seen.Add(id)) result.Add(new ListSort(id, "asc"));
         }
         return result;
     }
@@ -188,13 +187,14 @@ public static class ListQueryParser
     /// such as many-to-many traversals that page without filters or sort).
     /// </summary>
     public static ListQueryResult ParsePageBounds(string? rawQuery) =>
-        ParseCore(rawQuery, EmptyFilterRules, EmptySortRules, null, DefaultMaxNesting, DefaultMaxInList);
+        ParseCore(rawQuery, EmptyFilterRules, EmptySortRules, null, DefaultMaxNesting, DefaultMaxInList, servesExport: false);
 
     /// <summary>
     /// Parse <paramref name="rawQuery"/> (the query string as it arrives, with or without its
     /// leading <c>?</c>). <paramref name="fieldNames"/>, when given, names every field of the
     /// entity, so a bare <c>?notes=x</c> for a field that is not filterable is refused with a reason
-    /// rather than ignored as an unknown parameter.
+    /// rather than ignored as an unknown parameter. <paramref name="servesExport"/> says the route reads
+    /// <c>?format=</c> itself, so a field named <c>format</c> does not claim that parameter.
     /// </summary>
     public static ListQueryResult Parse(
         string? rawQuery,
@@ -202,8 +202,9 @@ public static class ListQueryParser
         IReadOnlyDictionary<string, SortFieldRule> sortRules,
         IReadOnlySet<string>? fieldNames = null,
         int maxNesting = DefaultMaxNesting,
-        int maxInList = DefaultMaxInList) =>
-        ParseCore(rawQuery, rules, sortRules, fieldNames, maxNesting, maxInList);
+        int maxInList = DefaultMaxInList,
+        bool servesExport = false) =>
+        ParseCore(rawQuery, rules, sortRules, fieldNames, maxNesting, maxInList, servesExport);
 
     private static ListQueryResult ParseCore(
         string? rawQuery,
@@ -211,12 +212,13 @@ public static class ListQueryParser
         IReadOnlyDictionary<string, SortFieldRule> sortRules,
         IReadOnlySet<string>? fieldNames,
         int maxNesting,
-        int maxInList)
+        int maxInList,
+        bool servesExport)
     {
         try
         {
             var q = QueryString.Parse(rawQuery);
-            RejectBareFields(q, rules, fieldNames);
+            RejectBareFields(q, rules, fieldNames, servesExport);
             var limit = PageBound(q, "limit");
             var offset = PageBound(q, "offset");
             FilterNode? filter = null;
@@ -270,11 +272,11 @@ public static class ListQueryParser
         public ListQueryError Error { get; }
     }
 
-    private static void RejectBareFields(QueryString.Map q, IReadOnlyDictionary<string, FilterFieldRule> rules, IReadOnlySet<string>? fieldNames)
+    private static void RejectBareFields(QueryString.Map q, IReadOnlyDictionary<string, FilterFieldRule> rules, IReadOnlySet<string>? fieldNames, bool servesExport)
     {
         foreach (var (key, value) in q.Entries())
         {
-            if (ReservedParams.Contains(key)) continue;
+            if (ReservedParams.Contains(key) || (servesExport && key == "format")) continue;
             if (rules.ContainsKey(key))
             {
                 var shown = value is QueryString.Scalar sv ? sv.Value : "<value>";

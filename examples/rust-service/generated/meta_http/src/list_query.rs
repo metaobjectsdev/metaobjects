@@ -29,15 +29,20 @@ use super::wire::{Decimal, Duration};
 pub const MAX_NESTING: usize = 5;
 /// At most 100 `in` elements; more is `filter.in_too_large`.
 pub const MAX_IN_LIST: usize = 100;
+/// At most 3 sort keys; a fourth is `sort.too_many_keys`.
+pub const MAX_SORT_KEYS: usize = 3;
 
 const SORT_EXPECTED: &str = "sort=<field>:asc|desc";
+const SORT_REPEATED_EXPECTED: &str = "each field at most once";
 const PAGINATION_EXPECTED: &str = "a non-negative integer (0 or more)";
+const AFTER_EXPECTED: &str = "a marker from this list's `next`, sent with the same sort";
+const MARKER_LIMIT_EXPECTED: &str = "an integer of 1 or more when paging with withNext or after";
 const INTEGER_EXPECTED: &str = "integer (a whole number)";
-const PLUS_OFFSET_HINT: &str =
-    "a \"+\" in a query string decodes to a space: URL-encode the offset's \"+\" as %2B, or use Z for UTC";
+const PLUS_OFFSET_HINT: &str = "a \"+\" in a query string decodes to a space: URL-encode the offset's \"+\" as %2B, or use Z for UTC";
 /// The largest page bound the TypeScript routes accept (`Number.isSafeInteger`).
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
-const RESERVED: [&str; 6] = ["filter", "sort", "limit", "offset", "search", "withCount"];
+const RESERVED: [&str; 9] =
+    ["filter", "sort", "limit", "offset", "search", "withCount", "withMore", "withNext", "after"];
 
 /// How a filter operand is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,16 +154,27 @@ pub struct Sort {
     pub descending: bool,
 }
 
-/// A parsed list query. Members a query did not send are `None`.
+/// A parsed list query. Members a query did not send are `None` / empty / false.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListQuery {
     pub filter: Option<Node>,
     pub search: Option<Search>,
-    pub sort: Option<Sort>,
+    /// The sort keys, most significant first (at most `MAX_SORT_KEYS`).
+    pub sorts: Vec<Sort>,
     pub limit: Option<u64>,
     pub offset: Option<u64>,
-    /// `withCount=true`.
+    /// `withCount=1` or `withCount=true`.
     pub with_count: bool,
+    /// `withMore=1`.
+    pub with_more: bool,
+    /// `withNext=1`.
+    pub with_next: bool,
+    /// `after=<marker>`.
+    pub after: Option<String>,
+    /// Raw `?format=` parameter when present.
+    pub format: Option<String>,
+    /// Raw `?withCount=` parameter when present (for export checks).
+    pub raw_with_count: Option<String>,
 }
 
 /// A refused list query: the wire code and the members after it in the 400 body.
@@ -196,10 +212,33 @@ fn names<'a>(items: impl Iterator<Item = &'a str>) -> Value {
     Value::Array(items.map(Value::from).collect())
 }
 
+/// The refusal of a malformed or mismatched `after` marker.
+pub fn broken_marker_refusal(value: &str) -> Refusal {
+    Refusal::new(
+        "pagination.invalid_value",
+        vec![
+            ("param", Value::from("after")),
+            ("value", Value::from(value)),
+            ("expected", Value::from(AFTER_EXPECTED)),
+        ],
+    )
+}
+
+/// The refusal of `withNext` or `after` on a list with no identity.
+pub fn no_identity_refusal(param: &str) -> Refusal {
+    Refusal::new("pagination.no_identity", vec![("param", Value::from(param))])
+}
+
 /// Parse `raw` (the query string as it arrives, with or without its leading `?`) against `spec`.
 pub fn parse(raw: &str, spec: &ListSpec) -> Result<ListQuery, Refusal> {
+    parse_served(raw, spec, false)
+}
+
+/// [`parse`] for a list that serves an export when `export` is set: `format` is then its own
+/// parameter, never a bare field.
+pub fn parse_served(raw: &str, spec: &ListSpec, export: bool) -> Result<ListQuery, Refusal> {
     let q = Params::parse(raw);
-    reject_bare_fields(&q, spec)?;
+    reject_bare_fields(&q, spec, export)?;
     let mut out = ListQuery {
         limit: page_bound(&q, "limit")?,
         offset: page_bound(&q, "offset")?,
@@ -209,7 +248,7 @@ pub fn parse(raw: &str, spec: &ListSpec) -> Result<ListQuery, Refusal> {
         out.filter = node(f, spec, 0)?;
     }
     if let Some(Param::Scalar(s)) = q.get("sort") {
-        out.sort = Some(sort(s, spec)?);
+        out.sorts = sorts(s, spec)?;
     }
     if let Some(Param::Scalar(t)) = q.get("search") {
         let fields = spec.search_fields();
@@ -217,14 +256,44 @@ pub fn parse(raw: &str, spec: &ListSpec) -> Result<ListQuery, Refusal> {
             out.search = Some(Search { term: t.clone(), fields });
         }
     }
-    out.with_count =
-        matches!(q.get("withCount"), Some(Param::Scalar(s)) if s == "true" || s == "1");
+    if let Some(wc) = q.get("withCount") {
+        let text = wc.text();
+        out.with_count = text == "true" || text == "1";
+        out.raw_with_count = Some(text);
+    }
+    let flag = |name: &str| matches!(q.get(name), Some(Param::Scalar(s)) if s == "1" || s.eq_ignore_ascii_case("true"));
+    out.with_more = flag("withMore");
+    out.with_next = flag("withNext");
+    if let Some(fmt) = q.get("format") {
+        out.format = Some(fmt.text());
+    }
+    let after_raw = q.get("after");
+    if (out.with_next || after_raw.is_some()) && out.limit == Some(0) {
+        return Err(Refusal::new(
+            "pagination.invalid_value",
+            vec![
+                ("param", Value::from("limit")),
+                ("value", Value::from("0")),
+                ("expected", Value::from(MARKER_LIMIT_EXPECTED)),
+            ],
+        ));
+    }
+    if let Some(raw_after) = after_raw {
+        if out.offset.is_some() {
+            return Err(Refusal::new("pagination.after_with_offset", vec![]));
+        }
+        match raw_after {
+            Param::Scalar(s) if !s.is_empty() => out.after = Some(s.clone()),
+            Param::Scalar(s) => return Err(broken_marker_refusal(s)),
+            _ => return Err(broken_marker_refusal("<value>")),
+        }
+    }
     Ok(out)
 }
 
-fn reject_bare_fields(q: &Params, spec: &ListSpec) -> Result<(), Refusal> {
+fn reject_bare_fields(q: &Params, spec: &ListSpec, export: bool) -> Result<(), Refusal> {
     for (key, value) in q.entries() {
-        if RESERVED.contains(&key) {
+        if RESERVED.contains(&key) || (export && key == "format") {
             continue;
         }
         if spec.filter(key).is_some() {
@@ -259,7 +328,9 @@ fn reject_bare_fields(q: &Params, spec: &ListSpec) -> Result<(), Refusal> {
 }
 
 fn page_bound(q: &Params, param: &'static str) -> Result<Option<u64>, Refusal> {
-    let Some(raw) = q.get(param) else { return Ok(None) };
+    let Some(raw) = q.get(param) else {
+        return Ok(None);
+    };
     let s = raw.text();
     if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
         if let Ok(n) = s.parse::<u64>() {
@@ -289,10 +360,14 @@ fn node(map: &Params, spec: &ListSpec, depth: usize) -> Result<Option<Node>, Ref
     for (key, value) in map.entries() {
         if key == "or" || key == "and" {
             let group = || Refusal::new("invalid_filter_value", vec![("field", Value::from(key))]);
-            let Param::Map(branches) = value else { return Err(group()) };
+            let Param::Map(branches) = value else {
+                return Err(group());
+            };
             let mut subs = Vec::new();
             for (_, branch) in branches.entries() {
-                let Param::Map(branch) = branch else { return Err(group()) };
+                let Param::Map(branch) = branch else {
+                    return Err(group());
+                };
                 if let Some(sub) = node(branch, spec, depth + 1)? {
                     subs.push(sub);
                 }
@@ -441,6 +516,32 @@ fn boolean(s: &str, field: &str, op: &str) -> Result<bool, Refusal> {
     }
 }
 
+fn sorts(spec_text: &str, spec: &ListSpec) -> Result<Vec<Sort>, Refusal> {
+    let parts: Vec<&str> = spec_text.split(',').collect();
+    if parts.len() > MAX_SORT_KEYS {
+        return Err(Refusal::new(
+            "sort.too_many_keys",
+            vec![("limit", Value::from(MAX_SORT_KEYS))],
+        ));
+    }
+    let mut out: Vec<Sort> = Vec::with_capacity(parts.len());
+    for one in parts {
+        let key = sort(one, spec)?;
+        if out.iter().any(|k| k.field == key.field) {
+            return Err(Refusal::new(
+                "invalid_sort",
+                vec![
+                    ("field", Value::from(key.field)),
+                    ("expected", Value::from(SORT_REPEATED_EXPECTED)),
+                    ("allowed", names(spec.sorts.iter().map(|r| r.field))),
+                ],
+            ));
+        }
+        out.push(key);
+    }
+    Ok(out)
+}
+
 fn sort(spec_text: &str, spec: &ListSpec) -> Result<Sort, Refusal> {
     let (field, order) = match spec_text.split_once(':') {
         Some((field, order)) => (field, Some(order)),
@@ -580,7 +681,9 @@ impl<'a> Stamp<'a> {
 
 /// A timestamp bound that fails only because its `+` offset arrived as a space.
 fn unencoded_plus_offset(s: &str) -> bool {
-    let Some((head, zone)) = s.rsplit_once(' ') else { return false };
+    let Some((head, zone)) = s.rsplit_once(' ') else {
+        return false;
+    };
     let digits = |z: &str| z.bytes().all(|b| b.is_ascii_digit());
     let zone_ok = match zone.len() {
         2 | 4 => digits(zone),
@@ -719,11 +822,15 @@ fn array_index(k: &str) -> Option<u64> {
 /// `a[b][c]` is a, b, c. Text after the last balanced bracket pair, or an unclosed `[`, stays
 /// part of the last segment.
 fn key_path(key: &str) -> Vec<String> {
-    let Some(open) = key.find('[').filter(|&at| at > 0) else { return vec![key.to_string()] };
+    let Some(open) = key.find('[').filter(|&at| at > 0) else {
+        return vec![key.to_string()];
+    };
     let mut path = vec![key[..open].to_string()];
     let mut i = open;
     while key[i..].starts_with('[') {
-        let Some(close) = key[i + 1..].find(']') else { break };
+        let Some(close) = key[i + 1..].find(']') else {
+            break;
+        };
         path.push(key[i + 1..i + 1 + close].to_string());
         i += close + 2;
     }

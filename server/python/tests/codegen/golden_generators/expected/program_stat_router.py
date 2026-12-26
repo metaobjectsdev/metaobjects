@@ -67,18 +67,16 @@ _WIRE = WireOutput(decimals="string", null_members="omit")
 
 
 _IDENTITY: tuple[str, ...] = ("programId",)
+_FIELD_RULES: dict[str, FilterRule] = {
+    "programId": FilterRule(kind="number", integer=True),
+    "weekCount": FilterRule(kind="number", integer=True),
+    "totalMinutes": FilterRule(kind="number", integer=True),
+    "avgMinutes": FilterRule(kind="number"),
+    "minMinutes": FilterRule(kind="number", integer=True),
+    "maxMinutes": FilterRule(kind="number", integer=True),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        PROGRAMSTAT_FILTER_OPS_BY_FIELD,
-        {
-            "programId": FilterRule(kind="number", integer=True),
-            "weekCount": FilterRule(kind="number", integer=True),
-            "totalMinutes": FilterRule(kind="number", integer=True),
-            "avgMinutes": FilterRule(kind="number"),
-            "minMinutes": FilterRule(kind="number", integer=True),
-            "maxMinutes": FilterRule(kind="number", integer=True),
-        },
-    ),
+    filters=filter_rules(PROGRAMSTAT_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={
         "programId": SortRule(),
         "weekCount": SortRule(),
@@ -95,6 +93,8 @@ _LIST_RULES = ListRules(
         "minMinutes",
         "maxMinutes",
     }),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

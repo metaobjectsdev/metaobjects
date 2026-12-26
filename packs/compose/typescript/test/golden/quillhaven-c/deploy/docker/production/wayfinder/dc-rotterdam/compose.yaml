@@ -79,6 +79,9 @@ services:
       RELEASE_PROJECT: "corvid::wayfinder::Wayfinder"
       RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
       RELEASE_VERSION: "${RELEASE_VERSION:-}"
+      ROUTING_MAPS_API_KEY: "${ROUTING_MAPS_API_KEY:?}"
+      ROUTING_MAX_STOPS: "500"
+      ROUTING_TENANT_ID: "quillhaven-prod"
     depends_on:
       db:
         condition: service_healthy
@@ -109,6 +112,9 @@ services:
       RELEASE_PROJECT: "corvid::wayfinder::Wayfinder"
       RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
       RELEASE_VERSION: "${RELEASE_VERSION:-}"
+      ROUTING_MAPS_API_KEY: "${ROUTING_MAPS_API_KEY:?}"
+      ROUTING_MAX_STOPS: "500"
+      ROUTING_TENANT_ID: "quillhaven-prod"
     depends_on:
       cache:
         condition: service_healthy

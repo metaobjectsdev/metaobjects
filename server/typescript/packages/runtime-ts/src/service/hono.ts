@@ -66,7 +66,7 @@ export function sendListPage<T>(
   if (!result.ok) return c.json(result.error, result.status as ContentfulStatusCode);
   const page = result.value;
   const rows = page.rows.map(toWire);
-  if (exportOf !== undefined && page.format !== undefined) return exportResponse(c, exportOf.spec, page.format, rows, page.total, exportOf.path);
+  if (exportOf !== undefined && page.format !== undefined) return exportResponse(c, exportOf.spec, page.format, rows, page.total, exportOf.path, page.more);
   // biome-ignore lint/suspicious/noExplicitAny: Hono types a JSON body it can infer
   return c.json(listBody(page, rows) as any);
 }

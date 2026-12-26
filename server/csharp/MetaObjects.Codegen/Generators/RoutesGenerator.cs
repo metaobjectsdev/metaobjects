@@ -299,11 +299,13 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line("if (limit > maxRows)");
         using (w.Hanging()) w.Line($"return {tooLarge};");
         WriteSkip(w);
-        w.Line("q = q.Take((int)(limit ?? maxRows + 1L));");
+        w.Line("q = q.Take((int)((limit + (listQuery.WithMore ? 1 : 0)) ?? maxRows + 1L));");
         w.Blank();
         w.Line("var rows = await q.ToListAsync();");
         w.Line("if (limit is null && rows.Count > maxRows)");
         using (w.Hanging()) w.Line($"return {tooLarge};");
+        w.Line("var __hasMore = listQuery.WithMore && rows.Count > limit;");
+        w.Line("if (__hasMore) rows.RemoveAt(rows.Count - 1);");
     }
 
     // A report-export download: the rows are fetched exactly as the list route fetches them, then
@@ -356,7 +358,7 @@ public class RoutesGenerator : PerEntityGenerator
         List<VoField> VoFields, List<MapVoField> MapVoFields, List<AutoSetField> AutoSetFields,
         List<string> FrozenNavs, List<MetaField> DeniedFields, List<string> Credentials,
         string TableRef, string PkColumnRef, bool IsReport, int? ExportMaxRows,
-        List<MetaField> SortFieldNodes, List<string> SortFields, HashSet<string> DecimalSortFields, bool SqliteSort,
+        List<MetaField> SortFieldNodes, bool SqliteSort,
         List<string> IdentityProps, List<string> NonNullProps)
     {
         /// <summary>The generated DbContext's type, as the route handlers name it.</summary>
@@ -447,7 +449,6 @@ public class RoutesGenerator : PerEntityGenerator
         // case-insensitive lookup so the wire grammar (?sort=createdAt:desc) matches the C#
         // property name (CreatedAt).
         var sortFieldNodes = SortableFields(entity, ctx.Root, IsCredentialField);
-        var sortFields = sortFieldNodes.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList();
 
         // Primary identity and non-null CLR properties for multi-sort tie-breaking and keyset markers.
         var identityProps = isReport
@@ -464,18 +465,15 @@ public class RoutesGenerator : PerEntityGenerator
         // ADR-0019 Amendment 1 (W4): SQLite refuses `ORDER BY` over a decimal expression, and its
         // NUMERIC column is a double anyway, so on SQLite a decimal sorts by its double. Every
         // other engine sorts the exact decimal.
-        var decimalSortFields = entity.Fields()
-            .Where(f => f.SubType == FIELD_SUBTYPE_DECIMAL && !f.ResolvedIsArray()
-                        && CSharpNaming.DbColumnTypeClrOverride(f) is null)
-            .Select(f => CSharpNaming.PropertyName(f, ctx.Config))
-            .ToHashSet(StringComparer.Ordinal);
-        bool sqliteSort = sortFields.Any(decimalSortFields.Contains);
+        bool sqliteSort = sortFieldNodes.Any(f =>
+            f.SubType == FIELD_SUBTYPE_DECIMAL && !f.ResolvedIsArray()
+            && CSharpNaming.DbColumnTypeClrOverride(f) is null);
 
         return new StandardRoutesPlan(
             entity, ctx, cls, dbSet, route, pkFields, pkType, pkProp,
             isProjection, hasItem, writable, writeThrough, readCls, readDbSet,
             voFields, mapVoFields, autoSetFields, frozenNavs, deniedFields, credentials,
-            tableRef, pkColumnRef, isReport, export, sortFieldNodes, sortFields, decimalSortFields, sqliteSort,
+            tableRef, pkColumnRef, isReport, export, sortFieldNodes, sqliteSort,
             identityProps, nonNullProps)
         {
             WriteCls = ReferenceEquals(store, entity)
@@ -586,7 +584,8 @@ public class RoutesGenerator : PerEntityGenerator
     /// <summary>The list route: <c>GET /&lt;route&gt;</c> with filter, sort, paging, <c>withCount</c>/<c>withMore</c>/<c>withNext</c> and export.</summary>
     protected virtual void WriteListRoute(CsWriter w, StandardRoutesPlan p)
     {
-        var (cls, route, readCls, readDbSet, credentials, export) = (p.Cls, p.Route, p.ReadCls, p.ReadDbSet, p.Credentials, p.ExportMaxRows);
+        var (cls, route, readCls, readDbSet, credentials) = (p.Cls, p.Route, p.ReadCls, p.ReadDbSet, p.Credentials);
+        var export = p.Ctx.ExportsList(p.Entity) ? p.ExportMaxRows : null;
         var fm = FilterMapArg($"{cls}FilterAllowlist", p.Entity, p.Ctx.Config);
         var sqliteArg = p.SqliteSort
             ? $", db.Database.ProviderName?.Contains(\"Sqlite\", {Fx}System.StringComparison.OrdinalIgnoreCase) == true"
@@ -596,19 +595,17 @@ public class RoutesGenerator : PerEntityGenerator
         w.Open("{");
         WriteGuardCheck(w, p.Entity, "list", p.Entity, p.Ctx.Root, p.Ctx.Config);
         w.Line("var qs = http.Request.Query;");
-        if (export is not null)
+        if (p.ExportMaxRows is not null)
         {
-            if (p.IsReport)
+            if (!p.IsReport)
+                WriteEntityFormatCheck(w, export is not null);
+            else if (export is null)
+                WriteEntityFormatCheck(w, false);
+            else
             {
                 w.Line("// Export (report-export): ?format=csv|json|xml. An unknown format, or withCount/paging with csv or xml, is refused before any query runs.");
                 w.Line("var format = ReportExportHttp.Requested(qs);");
                 w.Line("if (ReportExportHttp.Refuse(format, qs) is { } exportRefusal) return exportRefusal;");
-            }
-            else
-            {
-                w.Line("// Export (report-export): ?format=csv on entity and projection lists.");
-                w.Line("var format = ReportExportHttp.Requested(qs);");
-                w.Line("if (ReportExportHttp.Refuse(format, qs, ReportExportHttp.EntityFormats) is { } exportRefusal) return exportRefusal;");
             }
         }
         w.Line($"IQueryable<{readCls}> q = db." + readDbSet + ".AsNoTracking();");
@@ -616,7 +613,7 @@ public class RoutesGenerator : PerEntityGenerator
         WriteListQuery(w, readCls, $"{cls}FilterAllowlist", fm, "SortRules",
             "IdentityProps", "NonNullProps",
             $"ApplySort{cls}(q, __effectiveSort{sqliteArg})",
-            hasIdentity: p.IdentityProps.Count > 0);
+            hasIdentity: p.IdentityProps.Count > 0, servesExport: p.ExportMaxRows is not null);
         w.Blank();
         if (p.IsReport)
         {
@@ -630,7 +627,7 @@ public class RoutesGenerator : PerEntityGenerator
             else
                 w.Line($"if (!withCount && !listQuery.WithMore) return format is null ? {OkResult("rows", credentials)} : ReportExportHttp.Json(http, \"{route}\", rows{ExportOmit(credentials, false)});");
             w.Line($"long? __total = withCount ? await EfCoreFilterDispatch.Apply(db.{readDbSet}.AsNoTracking(), listQuery, {cls}FilterAllowlist.Rules{fm}).CountAsync() : null;");
-            w.Line("var __pageBody = ListMarker.PageBody(rows, __total, listQuery.WithMore ? false : null, false, null);");
+            w.Line("var __pageBody = ListMarker.PageBody(rows, __total, listQuery.WithMore ? __hasMore : null, false, null);");
             if (export is null)
                 w.Line($"return {OkResult("__pageBody", credentials, envelope: true)};");
             else
@@ -639,14 +636,14 @@ public class RoutesGenerator : PerEntityGenerator
         else
         {
             if (export is not null)
-                WriteEntityCsvExportBranch(w, cls, route, export.Value);
+                WriteEntityCsvExportBranch(w, $"{cls}Export", route, export.Value);
             WriteListPageAndAnswer(w, p.Ctx.Root.Api.Pagination, $"db.{readDbSet}.AsNoTracking()", $"{cls}FilterAllowlist", fm, credentials);
         }
         w.Close("});");
     }
 
     /// <summary>The entity/projection <c>?format=csv</c> export branch (reuses <c>report-export</c> writer and cap).</summary>
-    protected virtual void WriteEntityCsvExportBranch(CsWriter w, string cls, string route, int exportMaxRows)
+    protected virtual void WriteEntityCsvExportBranch(CsWriter w, string exportModule, string route, int exportMaxRows)
     {
         var max = exportMaxRows.ToString(System.Globalization.CultureInfo.InvariantCulture);
         w.Line("if (format == \"csv\")");
@@ -657,9 +654,17 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line("q = q.Take((int)(listQuery.Limit ?? exportMaxRows + 1L));");
         w.Line("var exportRows = await q.ToListAsync();");
         w.Line("if (listQuery.Limit is null && exportRows.Count > exportMaxRows) return ReportExportHttp.TooLarge(exportMaxRows);");
-        w.Line($"return ReportExportHttp.Csv(http, \"{route}\", w => {cls}Export.WriteCsv(w, exportRows));");
+        w.Line($"return ReportExportHttp.Csv(http, \"{route}\", w => {exportModule}.WriteCsv(w, exportRows));");
         w.Close("}");
         w.Blank();
+    }
+
+    // A list that exports nothing still answers ?format=json as the list itself.
+    private static void WriteEntityFormatCheck(CsWriter w, bool exported)
+    {
+        var allowed = exported ? "EntityFormats" : "UnexportedFormats";
+        w.Line("var format = ReportExportHttp.Requested(qs);");
+        w.Line($"if (ReportExportHttp.Refuse(format, qs, ReportExportHttp.{allowed}) is {{ }} exportRefusal) return exportRefusal;");
     }
 
     /// <summary>Entity/projection pagination (<c>offset</c>, <c>limit</c>, <c>withMore</c>, <c>withNext</c>, <c>withCount</c>) and response.</summary>
@@ -678,7 +683,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Close("}");
         w.Line("var __wantNext = listQuery.WithNext || listQuery.After is not null;");
         w.Line("var __needMore = listQuery.WithMore || __wantNext;");
-        w.Line("var __fetch = (__needMore && __take > 0) ? __take + 1 : __take;");
+        w.Line("var __fetch = __needMore ? __take + 1 : __take;");
         w.Line("var rows = await q.Take(__fetch).ToListAsync();");
         w.Line("var __hasMore = __needMore && rows.Count > __take;");
         w.Line("if (__hasMore) rows.RemoveAt(rows.Count - 1);");
@@ -917,7 +922,7 @@ public class RoutesGenerator : PerEntityGenerator
         MetaObject BaseEntity, TphPlan Tph, GenContext Ctx, string BaseCls, string DbSet, string BaseRoute,
         string? PkType, string? PkProp, bool HasItem, string DiscProp, MetaField? DiscField,
         List<string> BaseCredentials, HashSet<string> HierarchyCredentials,
-        List<MetaField> SortFieldNodes, List<string> SortFields,
+        List<MetaField> SortFieldNodes,
         List<string> IdentityProps, List<string> NonNullProps)
     {
         /// <summary>The generated DbContext's type, as the route handlers name it.</summary>
@@ -956,7 +961,6 @@ public class RoutesGenerator : PerEntityGenerator
         // Sortable base fields (the polymorphic list sorts on base columns).
         var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(baseEntity, ctx.Root);
         var sortFieldNodes = SortableFields(baseEntity, ctx.Root, f => hierarchyCredentials.Contains(f.Name));
-        var sortFields = sortFieldNodes.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList();
 
         var identityProps = pkFields.Select(name => baseEntity.Fields().FirstOrDefault(f => f.Name == name) is { } f
             ? CSharpNaming.PropertyName(f, ctx.Config)
@@ -968,7 +972,7 @@ public class RoutesGenerator : PerEntityGenerator
             .ToList();
 
         return new TphRoutesPlan(baseEntity, tph, ctx, baseCls, dbSet, baseRoute, pkType, pkProp, hasItem,
-            discProp, discField, baseCredentials, hierarchyCredentials, sortFieldNodes, sortFields,
+            discProp, discField, baseCredentials, hierarchyCredentials, sortFieldNodes,
             identityProps, nonNullProps);
     }
 
@@ -1059,7 +1063,7 @@ public class RoutesGenerator : PerEntityGenerator
             // --- Per-subtype CRUD sets ---
             var hierarchy = p.Hierarchy;
             foreach (var st in tph.Subtypes)
-                WriteTphSubtypeRoutes(w, st, hierarchy, ctx.Root, ctx.Config, p.BaseRoute, baseCls, p.DbSet, p.PkType!, p.PkProp!, p.DiscProp, p.DiscField, ctx.Warn, ctx.ReportExportMaxRows);
+                WriteTphSubtypeRoutes(w, st, hierarchy, ctx.Root, ctx.Config, p.BaseRoute, baseCls, p.DbSet, p.PkType!, p.PkProp!, p.DiscProp, p.DiscField, ctx.Warn, ctx.ReportExportMaxRows, ctx.ExportsList(st.Entity));
         }
 
         w.Blank();
@@ -1085,21 +1089,18 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteTphListRoute(CsWriter w, TphRoutesPlan p)
     {
         var (baseCls, dbSet, ctx) = (p.BaseCls, p.DbSet, p.Ctx);
-        var export = ctx.ReportExportMaxRows;
+        var export = ctx.ExportsList(p.BaseEntity) ? ctx.ReportExportMaxRows : null;
         var fmB = FilterMapArg($"{baseCls}FilterAllowlist", p.BaseEntity, ctx.Config);
         w.Line("app.MapGet(prefix + \"/" + p.BaseRoute + "\", async (HttpContext http, " + p.ContextType + " db) =>");
         w.Open("{");
         WriteGuardCheck(w, p.BaseEntity, "list", p.BaseEntity, ctx.Root, ctx.Config);
         w.Line("var qs = http.Request.Query;");
-        if (export is not null)
-        {
-            w.Line("var format = ReportExportHttp.Requested(qs);");
-            w.Line("if (ReportExportHttp.Refuse(format, qs, ReportExportHttp.EntityFormats) is { } exportRefusal) return exportRefusal;");
-        }
+        if (ctx.ReportExportMaxRows is not null)
+            WriteEntityFormatCheck(w, export is not null);
         w.Line($"IQueryable<{baseCls}> q = db.{dbSet}.AsNoTracking();");
-        WriteListQuery(w, baseCls, $"{baseCls}FilterAllowlist", fmB, "SortRules", "IdentityProps", "NonNullProps", "ApplySort(q, __effectiveSort)", hasIdentity: p.IdentityProps.Count > 0);
+        WriteListQuery(w, baseCls, $"{baseCls}FilterAllowlist", fmB, "SortRules", "IdentityProps", "NonNullProps", "ApplySort(q, __effectiveSort)", hasIdentity: p.IdentityProps.Count > 0, servesExport: ctx.ReportExportMaxRows is not null);
         if (export is not null)
-            WriteEntityCsvExportBranch(w, baseCls, p.BaseRoute, export.Value);
+            WriteEntityCsvExportBranch(w, $"{baseCls}Export", p.BaseRoute, export.Value);
         WriteListPageAndAnswer(w, ctx.Root.Api.Pagination, $"db.{dbSet}.AsNoTracking()", $"{baseCls}FilterAllowlist", fmB, p.BaseCredentials);
         w.Close("});");
     }
@@ -1544,34 +1545,16 @@ public class RoutesGenerator : PerEntityGenerator
         using (w.Hanging()) w.Line($"q = q.Skip((int){Fx}System.Math.Min({varName}, int.MaxValue));");
     }
 
-    protected virtual void WriteListPage(CsWriter w, ApiPagination? page)
-    {
-        var defaultLimit = page?.DefaultLimit ?? ApiSettings.DefaultPageLimit;
-        var maxLimit = page?.MaxLimit ?? ApiSettings.DefaultMaxPageLimit;
-        w.Line("// Pagination: ?offset=N first (skip), then ?limit=N (take).");
-        WriteSkip(w);
-        if (page is not null)
-            w.Line("// api.pagination: no limit takes defaultLimit; a limit above maxLimit is refused.");
-        else
-            w.Line($"// No api.pagination: no limit takes the default page of {defaultLimit}; a limit above {maxLimit} is refused.");
-        w.Line($"var __take = {defaultLimit};");
-        w.Line("if (listQuery.Limit is { } __limit)");
-        w.Open("{");
-        w.Line($"if (__limit > {maxLimit}) return RouteErrors.LimitTooLarge({maxLimit});");
-        w.Line($"__take = (int){Fx}System.Math.Min(__limit, int.MaxValue);");
-        w.Close("}");
-        w.Line("q = q.Take(__take);");
-    }
-
     // The REST standard's list handling (ListQueryParser): the filter tree with or/and groups, ?search, multi-key
     // sort with primary-identity tie-break, keyset ?after= marker, and named refusals. Leaves `listQuery` and
     // `__effectiveSort` in scope for paging, CSV export and the additive envelope.
     protected virtual void WriteListQuery(
         CsWriter w, string entityType, string allowlist, string fm, string sortRules,
-        string identityPropsExpr, string nonNullPropsExpr, string sortExpr, bool hasIdentity)
+        string identityPropsExpr, string nonNullPropsExpr, string sortExpr, bool hasIdentity, bool servesExport)
     {
         w.Line("// ?filter[...] (or/and groups), ?search, ?sort (up to 3 keys), ?after and page bounds, against the allowlist.");
-        w.Line($"var __parsed = ListQueryParser.Parse(http.Request.QueryString.Value, {allowlist}.Rules, {sortRules}, {allowlist}.FieldNames);");
+        var exportArg = servesExport ? ", servesExport: true" : "";
+        w.Line($"var __parsed = ListQueryParser.Parse(http.Request.QueryString.Value, {allowlist}.Rules, {sortRules}, {allowlist}.FieldNames{exportArg});");
         w.Line("if (__parsed.Error is { } __refused) return Results.BadRequest(__refused.Body());");
         w.Line("var listQuery = __parsed.Query!;");
         w.Line($"if (EfCoreFilterDispatch.Validate<{entityType}>(listQuery{fm}) is {{ }} __invalid) return Results.BadRequest(__invalid.Body());");
@@ -1589,7 +1572,7 @@ public class RoutesGenerator : PerEntityGenerator
             w.Open("{");
             w.Line($"if (!ListMarker.TryDecode(listQuery.After, __effectiveSort, {nonNullPropsExpr}, out var __afterValues, out var __markerErr))");
             using (w.Hanging()) w.Line("return Results.BadRequest(__markerErr!.Body());");
-            w.Line($"if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, {nonNullPropsExpr}, listQuery.After, out q, out var __keysetErr{fm}))");
+            w.Line($"if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, {nonNullPropsExpr}, listQuery.After, out q, out var __keysetErr{fm}, model: db.Model))");
             using (w.Hanging()) w.Line("return Results.BadRequest(__keysetErr!.Body());");
             w.Close("}");
         }
@@ -2240,7 +2223,7 @@ public class RoutesGenerator : PerEntityGenerator
     // that never touches the PK or the discriminator.
     protected virtual void WriteTphSubtypeRoutes(
         CsWriter w, TphSubtypePlan st, IReadOnlyList<MetaObject> hierarchy, MetaRoot root, GenConfig config, string baseRoute, string baseCls, string dbSet,
-        string pkType, string pkProp, string discProp, MetaField? discField, Action<string> onWarn, int? exportMaxRows = null)
+        string pkType, string pkProp, string discProp, MetaField? discField, Action<string> onWarn, int? exportMaxRows = null, bool exported = false)
     {
         // #362 — field.object columns on a TPH subtype stay out of scope (Program D §6), but a
         // field.map @objectRef is NOT: it reaches the settable set, so its value objects reach
@@ -2273,29 +2256,14 @@ public class RoutesGenerator : PerEntityGenerator
         WriteGuardCheck(w, st.Entity, "list", hierarchy[0], root, config);
         w.Line("var qs = http.Request.Query;");
         if (exportMaxRows is not null)
-        {
-            w.Line("var format = ReportExportHttp.Requested(qs);");
-            w.Line("if (ReportExportHttp.Refuse(format, qs, ReportExportHttp.EntityFormats) is { } exportRefusal) return exportRefusal;");
-        }
+            WriteEntityFormatCheck(w, exported);
         w.Line($"IQueryable<{subType}> q = db.{dbSet}.OfType<{subType}>().AsNoTracking();");
         var fmS = FilterMapArg(subAllowlist, st.Entity, config);
         WriteListQuery(w, subType, subAllowlist, fmS, $"{subCls}SortRules", "IdentityProps", $"{subCls}NonNullProps",
-            $"EfCoreFilterDispatch.ApplySort(q, __effectiveSort, {subCls}NonNullProps{fmS})", hasIdentity: true);
-        if (exportMaxRows is not null)
-        {
-            var max = exportMaxRows.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            w.Line("if (format == \"csv\")");
-            w.Open("{");
-            w.Line($"const int exportMaxRows = {max};");
-            w.Line("if (listQuery.Limit > exportMaxRows) return ReportExportHttp.TooLarge(exportMaxRows);");
-            WriteSkip(w, "__exportOffset");
-            w.Line("q = q.Take((int)(listQuery.Limit ?? exportMaxRows + 1L));");
-            w.Line("var exportRows = await q.ToListAsync();");
-            w.Line("if (listQuery.Limit is null && exportRows.Count > exportMaxRows) return ReportExportHttp.TooLarge(exportMaxRows);");
-            w.Line($"return ReportExportHttp.Csv(http, \"{seg}\", w => {subExport}.WriteCsv(w, exportRows));");
-            w.Close("}");
-            w.Blank();
-        }
+            $"EfCoreFilterDispatch.ApplySort(q, __effectiveSort, {subCls}NonNullProps{fmS})", hasIdentity: true,
+            servesExport: exportMaxRows is not null);
+        if (exported && exportMaxRows is { } cap)
+            WriteEntityCsvExportBranch(w, subExport, seg, cap);
         WriteListPageAndAnswer(w, root.Api.Pagination, $"db.{dbSet}.OfType<{subType}>().AsNoTracking()", subAllowlist, fmS, credentials);
         w.Close("});");
 
@@ -2577,25 +2545,4 @@ public class RoutesGenerator : PerEntityGenerator
         var fkField = nav.Junction.FindField(nav.SourceField);
         return fkField is not null && CSharpNaming.ScalarFor(fkField.SubType) is not null ? KeyClrType(fkField.SubType) : "long";
     }
-
-    /// <summary>
-    /// Emit a case-insensitive dictionary of each sortable field's DECLARED
-    /// <c>@sortableDefaultOrder</c>, keyed by the SAME Pascal name the sort allowlist
-    /// carries so the generated lookup can key on the allowlist's resolved value.
-    /// </summary>
-    /// <remarks>
-    /// Declared orders only — a field with no <c>@sortableDefaultOrder</c> is absent and
-    /// the generated handler supplies ascending. That split matches the other four ports:
-    /// one place per port spells the fallback, so no port can drift by baking a different
-    /// default into its map. <c>Attr()</c> is the RESOLVING accessor (ADR-0039), so an
-    /// order inherited via <c>extends</c> is honoured.
-    /// </remarks>
-    /// <summary>
-    /// The emitted sort expression for one column, with nulls LARGER than any value: ASC puts
-    /// them last, DESC first, on every provider (Postgres's own default; SQLite and MySQL
-    /// would otherwise put them first on ASC). A leading `col == null` key says it in a way
-    /// every EF Core provider translates, where `NULLS LAST` is not portable.
-    /// </summary>
-    protected static string NullsLargestSort(string query, string column) =>
-        $"desc ? {query}.OrderByDescending(x => {column} == null).ThenByDescending(x => {column}) : {query}.OrderBy(x => {column} == null).ThenBy(x => {column})";
 }

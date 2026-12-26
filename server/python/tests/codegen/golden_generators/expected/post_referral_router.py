@@ -124,16 +124,16 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({"postId", "referralId"})
 
 
 _IDENTITY: tuple[str, ...] = ("postId", "referralId")
+_FIELD_RULES: dict[str, FilterRule] = {
+    "postId": FilterRule(kind="number", integer=True),
+    "referralId": FilterRule(kind="number", integer=True),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        POSTREFERRAL_FILTER_OPS_BY_FIELD,
-        {
-            "postId": FilterRule(kind="number", integer=True),
-            "referralId": FilterRule(kind="number", integer=True),
-        },
-    ),
+    filters=filter_rules(POSTREFERRAL_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={"postId": SortRule(), "referralId": SortRule()},
     field_names=frozenset({"postId", "referralId"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

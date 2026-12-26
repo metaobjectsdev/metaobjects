@@ -73,19 +73,17 @@ _WIRE = WireOutput(decimals="string", null_members="omit")
 
 
 _IDENTITY: tuple[str, ...] = ()
+_FIELD_RULES: dict[str, FilterRule] = {
+    "entries": FilterRule(kind="number", integer=True),
+    "total": FilterRule(kind="number", format="decimal"),
+    "totalOrZero": FilterRule(kind="number", format="decimal"),
+    "mean": FilterRule(kind="number", format="decimal"),
+    "top": FilterRule(kind="number", format="decimal"),
+    "flaggedShare": FilterRule(kind="number", format="decimal"),
+    "perFlagged": FilterRule(kind="number", format="decimal"),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        ENTRYTOTALS_FILTER_OPS_BY_FIELD,
-        {
-            "entries": FilterRule(kind="number", integer=True),
-            "total": FilterRule(kind="number", format="decimal"),
-            "totalOrZero": FilterRule(kind="number", format="decimal"),
-            "mean": FilterRule(kind="number", format="decimal"),
-            "top": FilterRule(kind="number", format="decimal"),
-            "flaggedShare": FilterRule(kind="number", format="decimal"),
-            "perFlagged": FilterRule(kind="number", format="decimal"),
-        },
-    ),
+    filters=filter_rules(ENTRYTOTALS_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={
         "bucket": SortRule(),
         "entries": SortRule(),
@@ -106,6 +104,8 @@ _LIST_RULES = ListRules(
         "flaggedShare",
         "perFlagged",
     }),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 
@@ -206,7 +206,10 @@ def list_entry_totals(
     # refusal comes before any body is written.
     peek = query.with_more and requested_limit is not None
     fetch_limit = (requested_limit + 1 if peek else requested_limit) if requested_limit is not None else max_rows + 1
-    rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
     if requested_limit is None and len(rows) > max_rows:
         return too_large
     has_more = (len(rows) > requested_limit) if (peek and requested_limit is not None) else False

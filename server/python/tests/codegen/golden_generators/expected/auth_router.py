@@ -138,16 +138,14 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({
 
 
 _IDENTITY: tuple[str, ...] = ("id",)
+_FIELD_RULES: dict[str, FilterRule] = {
+    "id": FilterRule(kind="number", integer=True),
+    "type": FilterRule(enum_values=("Bridge", "Coupon", "Permit", "Referral")),
+    "quantity": FilterRule(kind="number", integer=True),
+    "couponAmount": FilterRule(kind="number", format="decimal"),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        AUTH_FILTER_OPS_BY_FIELD,
-        {
-            "id": FilterRule(kind="number", integer=True),
-            "type": FilterRule(enum_values=("Bridge", "Coupon", "Permit", "Referral")),
-            "quantity": FilterRule(kind="number", integer=True),
-            "couponAmount": FilterRule(kind="number", format="decimal"),
-        },
-    ),
+    filters=filter_rules(AUTH_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={
         "id": SortRule(),
         "type": SortRule(),
@@ -166,6 +164,8 @@ _LIST_RULES = ListRules(
         "approver",
         "urgency",
     }),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

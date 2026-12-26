@@ -124,16 +124,19 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({"id", "state", "history"})
 
 
 _IDENTITY: tuple[str, ...] = ("id",)
-_LIST_RULES = ListRules(
-    filters=filter_rules(
-        INTENUMARRAY_FILTER_OPS_BY_FIELD,
-        {
-            "id": FilterRule(kind="number", integer=True),
-            "state": FilterRule(enum_values=("DRAFT", "PUBLISHED", "ARCHIVED")),
-        },
+_FIELD_RULES: dict[str, FilterRule] = {
+    "id": FilterRule(kind="number", integer=True),
+    "state": FilterRule(
+        enum_values=("DRAFT", "PUBLISHED", "ARCHIVED"),
+        stored={"DRAFT": 0, "PUBLISHED": 5, "ARCHIVED": 9},
     ),
+}
+_LIST_RULES = ListRules(
+    filters=filter_rules(INTENUMARRAY_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={"id": SortRule(), "state": SortRule(), "history": SortRule()},
     field_names=frozenset({"id", "state", "history"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

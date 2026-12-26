@@ -97,7 +97,7 @@ describe("Quillhaven estate: placement and residency", () => {
     expect(rules).toEqual([...Object.keys(RULES), "settings"]);
   });
 
-  test("the base loads with no error, three advisories, 52 derived provisions and 34 addresses", async () => {
+  test("the base loads with no error, three advisories, 52 derived provisions and 33 addresses", async () => {
     const got = await verify(estateFiles());
     const text = JSON.stringify(got, null, 2) + "\n";
     if (UPDATE) {
@@ -107,9 +107,9 @@ describe("Quillhaven estate: placement and residency", () => {
     expect(got.findings.filter((f) => f.severity === "error")).toEqual([]);
     expect(got.findings.filter((f) => f.severity === "warn")).toHaveLength(3);
     expect(got.derivedProvisions).toHaveLength(52);
-    // 13 handed or borrowed (the provider is not deployed in the environment) and 21 resolved
+    // 13 handed or borrowed (the provider is not deployed in the environment) and 20 resolved
     // by the nearest-copy rule.
-    expect(got.addresses).toHaveLength(34);
+    expect(got.addresses).toHaveLength(33);
     expect(text).toBe(readFileSync(VERIFY_JSON, "utf8"));
   });
 

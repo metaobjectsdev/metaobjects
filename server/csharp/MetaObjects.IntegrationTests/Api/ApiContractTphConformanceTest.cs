@@ -48,21 +48,55 @@ public sealed class ApiContractTphConformanceTest
         await RunAsync(scenario, server.BaseUrl);
     }
 
+    [Fact]
+    public async Task Api_contract_tph_list_14_generated()
+    {
+        var scenarioPath = Path.Combine(ApiContractCorpusPaths.TphDir, "list-query", "tph-list-14.yaml");
+        var scenario = ApiContractScenarioLoader.LoadScenario(scenarioPath);
+        await using var pg = await PostgresContainer.StartAsync();
+        await using var server = await TphGeneratedServerFactory.StartAsync(pg);
+        await server.ApplySeedAsync();
+        await RunAsync(scenario, server.BaseUrl);
+    }
+
     private static async Task RunAsync(ApiScenario scenario, string baseUrl)
     {
         using var client = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        var captured = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var req in scenario.Requests)
         {
-            var request = new HttpRequestMessage(new HttpMethod(req.Method), ApiContractWire.VerbatimUri(client, req.Path));
+            var path = req.Path;
+            foreach (var (varName, varVal) in captured)
+                path = path.Replace("{{" + varName + "}}", Uri.EscapeDataString(varVal), StringComparison.Ordinal);
+            var request = new HttpRequestMessage(new HttpMethod(req.Method), ApiContractWire.VerbatimUri(client, path));
             if (req.Body is not null)
             {
                 string json = JsonSerializer.Serialize(req.Body, JsonOpts);
                 request.Content = new StringContent(json, Encoding.UTF8, "application/json");
             }
             var response = await client.SendAsync(request);
-            string bodyText = await response.Content.ReadAsStringAsync();
+            string bodyText = Encoding.UTF8.GetString(await response.Content.ReadAsByteArrayAsync());
+            ApiContractExportAssertions.AssertHeaders(scenario.Name, req, response);
+            if (ApiContractExportAssertions.IsRawBody(req))
+            {
+                if ((int)response.StatusCode != req.ExpectStatus)
+                    throw new Xunit.Sdk.XunitException(
+                        $"{scenario.Name} / {req.Id}: expected status {req.ExpectStatus}, got {(int)response.StatusCode}; body: {bodyText}");
+                ApiContractExportAssertions.AssertRawBody(scenario.Name, req, bodyText);
+                continue;
+            }
             object? parsed = string.IsNullOrEmpty(bodyText) ? null : ToObject(JsonNode.Parse(bodyText));
             ApiContractAssertions.AssertResponse(scenario.Name, req, (int)response.StatusCode, parsed);
+            if (req.Capture is not null && parsed is Dictionary<string, object?> map)
+            {
+                foreach (var (field, varName) in req.Capture)
+                {
+                    if (!map.TryGetValue(field, out var val) || val is not string s || s.Length == 0)
+                        throw new Xunit.Sdk.XunitException(
+                            $"{scenario.Name} / {req.Id}: capture.{field} missing or not a non-empty string in {bodyText}");
+                    captured[varName] = s;
+                }
+            }
         }
     }
 

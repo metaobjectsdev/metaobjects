@@ -180,6 +180,7 @@
       "devDependencies": {
         "@metaobjectsdev/codegen-ts": "workspace:*",
         "@metaobjectsdev/metadata": "workspace:*",
+        "@metaobjectsdev/pack-config": "workspace:*",
         "@metaobjectsdev/sdk": "workspace:*",
       },
       "peerDependencies": {
@@ -207,6 +208,9 @@
     "packs/delivery/typescript": {
       "name": "@metaobjectsdev/pack-delivery",
       "version": "0.1.0",
+      "dependencies": {
+        "@metaobjectsdev/pack-config": "workspace:*",
+      },
       "devDependencies": {
         "@metaobjectsdev/metadata": "workspace:*",
         "@metaobjectsdev/migrate-ts": "workspace:*",
@@ -263,6 +267,7 @@
       "devDependencies": {
         "@metaobjectsdev/codegen-ts": "workspace:*",
         "@metaobjectsdev/metadata": "workspace:*",
+        "@metaobjectsdev/pack-config": "workspace:*",
         "@metaobjectsdev/sdk": "workspace:*",
       },
       "peerDependencies": {

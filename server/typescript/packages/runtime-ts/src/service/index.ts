@@ -334,8 +334,6 @@ export interface ListSpec {
   readonly pagination?: PageSize;
   /** The key field that ends every sort, so a page is stable. Default `id`. */
   readonly keyField?: string;
-  /** Every field of a composite key, in place of `keyField`. */
-  readonly keyFields?: readonly string[];
   /** The list's CSV writer (`report-export` wired): `?format=` answers the rows as a file. */
   readonly export?: ReportExportSpec;
   /**
@@ -369,7 +367,7 @@ export async function listRows(db: Drizzle, src: Drizzle, query: ListQueryInput,
     filterAllowlist: spec.filterAllowlist,
     sortAllowlist: spec.sortAllowlist,
     dialect: spec.dialect,
-    identity: identityOf(src, spec.keyFields ?? [spec.keyField ?? "id"]),
+    identity: identityOf(src, [spec.keyField ?? "id"]),
     pagination: spec.pagination,
     scope: spec.scope,
     export: spec.export,

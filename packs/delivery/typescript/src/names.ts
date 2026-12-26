@@ -66,9 +66,10 @@ import {
   type ModelRuleFinding,
 } from "@metaobjectsdev/metadata";
 import type { Settings } from "@metaobjectsdev/sdk";
-import { ADDRESS_RESOLVED, ERR_NAMES_CLASH, GRANT_ACCESS_CONSUME } from "./constants.js";
+import { PHASE_BUILD, readAppSettings, type AppSetting, type Phase } from "@metaobjectsdev/pack-config";
+import { ADDRESS_RESOLVED, ERR_NAMES_CLASH, GRANT_ACCESS_CONSUME, RECORDED_VARIABLES, RELEASE_VARIABLES } from "./constants.js";
 import { credentialKey, derivedCredentialKey, grantCredential } from "./credentials.js";
-import { Estate, appGrants, carriedApis, grantResource, grantedApis, heldTokens, nodeAddress, roleOf, stringAttr, where } from "./placement.js";
+import { Estate, appGrants, carriedApis, grantResource, grantedApis, heldTokens, nodeAddress, roleOf, rolesHeldBy, stringAttr, where } from "./placement.js";
 import { refList, resolveIn } from "./refs.js";
 import { addressList, type AddressEntry } from "./residency.js";
 
@@ -99,6 +100,8 @@ export interface NameVariable {
   readonly key?: string;
   /** generated: the generators make the value; adopted: the model names a key someone else issued, or a held token's key copied by a person from the token owner's store into the adopted store, so a missing one is reported, never made. */
   readonly keySource?: KeySource;
+  /** Present and `"build"` when the variable comes from a `@phase: build` setting; absent means runtime. */
+  readonly phase?: Phase;
   /**
    * The declared credential the key belongs to (`pkg::System.credential`), whose settings
    * (`credentials.<credential>`) may name the key's store: resolve it with the sdk's
@@ -110,12 +113,19 @@ export interface NameVariable {
 /** The declared credential each adopted variable presents: how a platform finds the settings of its key. */
 const presents = new WeakMap<NameVariable, MetaData>();
 
+/** The settings-group field each setting-backed contract variable came from (`app @settings`). */
+const settingOf = new WeakMap<NameVariable, AppSetting>();
+
 /** The held token that owns a secret variable derived from `role.service @holds`. */
 const heldTokenOwners = new WeakMap<NameVariable, MetaData>();
-
 /** The declared credential `v` presents, when it is the credential variable of a call that presents one. */
 export function variableCredential(v: NameVariable): MetaData | undefined {
   return presents.get(v);
+}
+
+/** The setting `v` came from, when it was derived from a group named by `app @settings`. */
+export function variableSetting(v: NameVariable): AppSetting | undefined {
+  return settingOf.get(v);
 }
 
 export interface NameRole {
@@ -241,14 +251,17 @@ function roleGroupName(role: MetaData): string {
   return `${kebab(sys(role.parent!))}.${kebab(role.name)}`;
 }
 
-/** Every app, in any system of the model, that runs as `role` or presents it as a held token. */
+/** Every app, in any system of the model, that runs as `role`, belongs to it via `@memberOf`, or presents it through a held token. */
 function appsRunningAs(root: MetaRoot, role: MetaData): MetaData[] {
   return root
     .children()
     .flatMap((top) => top.children().filter((c) => c.type === TYPE_APP))
     .filter((app) => {
       const runsAs = roleOf(app);
-      return runsAs === role || (runsAs !== undefined && heldTokens(runsAs).includes(role));
+      return (
+        runsAs !== undefined &&
+        (rolesHeldBy(runsAs).includes(role) || heldTokens(runsAs).some((t) => rolesHeldBy(t).includes(role)))
+      );
     });
 }
 
@@ -409,7 +422,7 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
         out.push({ variable: { name: `${prefix}_ADDRESS`, of, output: "address" }, source });
         // The declared credential the call presents (the grant's, else its role's) is adopted, under
         // its derived name; without one the model makes the key.
-        const declared = grantCredential(grant);
+        const declared = grantCredential(grant, owner);
         const credential: { key: string; keySource: KeySource } =
           declared !== undefined
             ? { key: derivedCredentialKey(declared), keySource: "adopted" }
@@ -430,7 +443,7 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
         const of = api.resolutionKey();
         const source = `held token "${nodeAddress(owner)}" grant.api on "${of}"`;
         out.push({ variable: { name: `${prefix}_ADDRESS`, of, output: "address" }, source });
-        const declared = grantCredential(grant);
+        const declared = grantCredential(grant, owner);
         const key =
           declared !== undefined
             ? derivedCredentialKey(declared)
@@ -483,8 +496,8 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
         });
       }
       if (resource.subType === RESOURCE_SUBTYPE_STREAM) {
-        const consumes = owner
-          .children()
+        const consumes = rolesHeldBy(owner)
+          .flatMap((r) => r.children())
           .some((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_STREAM && grantResource(g) === resource && g.attr(GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME);
         if (consumes) out.push({ variable: { name: `${prefix}_GROUP`, of, output: "group", value: appGroupName(app) }, source });
       }
@@ -520,8 +533,8 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
         out.push({ variable, source });
       }
       if (resource.subType === RESOURCE_SUBTYPE_STREAM) {
-        const consumes = owner
-          .children()
+        const consumes = rolesHeldBy(owner)
+          .flatMap((r) => r.children())
           .some(
             (g) =>
               g.type === TYPE_GRANT &&
@@ -572,6 +585,21 @@ function sourcedContractVariables(app: MetaData): SourcedVariable[] {
       }
     }
   }
+  for (const s of readAppSettings(app)) {
+    const variable: NameVariable = {
+      name: s.envName,
+      of: s.group.resolutionKey(),
+      output: s.field.name,
+      ...(s.secret
+        ? { secret: true as const, key: s.envName, keySource: "adopted" as const }
+        : s.default !== undefined
+          ? { value: s.default }
+          : {}),
+      ...(s.phase === PHASE_BUILD ? { phase: PHASE_BUILD } : {}),
+    };
+    settingOf.set(variable, s);
+    out.push({ variable, source: `setting "${s.setting}"` });
+  }
 
   return out.sort((a, b) => cmp(a.variable.name, b.variable.name) || cmp(a.source, b.source));
 }
@@ -592,9 +620,18 @@ export function namesFindings(root: MetaRoot): ModelRuleFinding[] {
     .children()
     .flatMap((top) => top.children().filter((c) => c.type === TYPE_APP))
     .sort((a, b) => cmp(nodeAddress(a), nodeAddress(b)));
+  const reserved = new Set<string>([...RELEASE_VARIABLES, ...RECORDED_VARIABLES]);
   for (const app of apps) {
     const seen = new Map<string, string>();
     for (const { variable, source } of sourcedContractVariables(app)) {
+      if (reserved.has(variable.name)) {
+        findings.push({
+          severity: "error",
+          code: ERR_NAMES_CLASH,
+          node: app,
+          message: `${where(app)} ("${nodeAddress(app)}") gets variable "${variable.name}" from both ${source} and what says which release is running. Give that source another name.`,
+        });
+      }
       const first = seen.get(variable.name);
       if (first === undefined) {
         seen.set(variable.name, source);
@@ -614,7 +651,7 @@ export function namesFindings(root: MetaRoot): ModelRuleFinding[] {
 /** The names-clash check as one model rule, registered by the delivery provider so `meta verify` refuses clashes before generation. */
 export const namesRule: ModelRule = {
   id: "names",
-  description: "Refuses models where two sources (own grants or held tokens) would give one app the same variable name (ERR_NAMES_CLASH).",
+  description: "Refuses models where two sources (own grants or held tokens) would give one app the same variable name, or one a release variable already has (ERR_NAMES_CLASH).",
   check: namesFindings,
 };
 
@@ -673,16 +710,26 @@ export function namesContract(root: MetaRoot): NamesContract {
       for (const t of r.topics ?? []) claim("topic", t, r.resource);
       if (r.volume !== undefined) claim("volume", r.volume, r.resource);
     }
+    const reserved = new Set<string>([...RELEASE_VARIABLES, ...RECORDED_VARIABLES]);
     for (const a of apps) {
       const seen = new Map<string, string>();
       for (const v of a.variables) {
+        const fromSetting = settingOf.get(v);
+        const source = fromSetting !== undefined ? fromSetting.setting : v.of;
+        if (reserved.has(v.name)) {
+          clashes.push(`variable "${v.name}" of ${a.app}: ${source} and what says which release is running`);
+        }
         const first = seen.get(v.name);
-        if (first === undefined) seen.set(v.name, v.of);
-        else clashes.push(`variable "${v.name}" of ${a.app}: ${first} and ${v.of}`);
+        if (first === undefined) seen.set(v.name, source);
+        else clashes.push(`variable "${v.name}" of ${a.app}: ${first} and ${source}`);
         if (v.key !== undefined) {
-          const tokenOwner = heldTokenOwners.get(v);
-          const owner = tokenOwner !== undefined ? nodeAddress(tokenOwner) : (a.runsAs ?? system.resolutionKey());
-          claim("key", v.key, `${owner} ${v.output} of ${v.of}`);
+          if (fromSetting !== undefined) {
+            claim("key", v.key, `setting ${fromSetting.setting}`);
+          } else {
+            const tokenOwner = heldTokenOwners.get(v);
+            const owner = tokenOwner !== undefined ? nodeAddress(tokenOwner) : (a.runsAs ?? system.resolutionKey());
+            claim("key", v.key, `${owner} ${v.output} of ${v.of}`);
+          }
         }
       }
     }

@@ -31,7 +31,7 @@ export function useSubscriberDefaultGrid() {
       offset: pagination.pageIndex * pagination.pageSize,
       ...(search !== "" ? { search } : {}),
       withCount: 1,
-    });
+    }, []);
   }, [sorting, pagination, columnFilters, search]);
 
   const query = useQuery<{ rows: SubscriberRow[]; total: number }>({

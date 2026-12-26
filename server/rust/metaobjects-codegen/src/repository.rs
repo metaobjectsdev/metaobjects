@@ -313,6 +313,9 @@ fn table_item(w: &mut CodeWriter, e: &StoredEntity) {
         .map_or("None".to_string(), |(f, v)| {
             format!("Some(({}, {}))", literal(f), literal(v))
         });
+    let identity = |fields: &[String]| -> Vec<metaobjects_codegen::writer::Piece> {
+        fields.iter().map(|f| literal(f).into()).collect()
+    };
     let table = |schema: &Option<String>,
                  name: &str,
                  columns: &[ColumnPlan],
@@ -326,6 +329,7 @@ fn table_item(w: &mut CodeWriter, e: &StoredEntity) {
             format!("schema: {}", opt(schema)).into(),
             format!("name: {}", literal(name)).into(),
             format!("key: {}", opt(&e.key_field)).into(),
+            piece!["identity: ", list("&[", identity(&e.identity), "]")],
             piece!["columns: ", list("&[", columns, "]")],
             format!("writable: {writable}").into(),
             format!("discriminator: {discriminator}").into(),

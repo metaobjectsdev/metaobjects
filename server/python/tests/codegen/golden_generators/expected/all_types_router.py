@@ -175,28 +175,29 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({
 
 
 _IDENTITY: tuple[str, ...] = ("id",)
-_LIST_RULES = ListRules(
-    filters=filter_rules(
-        ALLTYPES_FILTER_OPS_BY_FIELD,
-        {
-            "id": FilterRule(format="uuid"),
-            "iVal": FilterRule(kind="number", integer=True),
-            "lVal": FilterRule(kind="number", integer=True),
-            "dVal": FilterRule(kind="number"),
-            "fVal": FilterRule(kind="number"),
-            "decVal": FilterRule(kind="number", format="decimal"),
-            "bVal": FilterRule(kind="boolean"),
-            "dateVal": FilterRule(kind="datetime", format="date"),
-            "timeVal": FilterRule(kind="datetime", format="time"),
-            "tsVal": FilterRule(kind="datetime", format="timestamp"),
-            "tsTzVal": FilterRule(kind="datetime", format="timestamp", instant=True),
-            "moneyVal": FilterRule(kind="number", integer=True),
-            "enumVal": FilterRule(enum_values=("LOW", "MEDIUM", "HIGH")),
-            "intEnumVal": FilterRule(enum_values=("DRAFT", "PUBLISHED", "ARCHIVED")),
-            "uuidVal": FilterRule(format="uuid"),
-            "durationVal": FilterRule(format="duration"),
-        },
+_FIELD_RULES: dict[str, FilterRule] = {
+    "id": FilterRule(format="uuid"),
+    "iVal": FilterRule(kind="number", integer=True),
+    "lVal": FilterRule(kind="number", integer=True),
+    "dVal": FilterRule(kind="number"),
+    "fVal": FilterRule(kind="number"),
+    "decVal": FilterRule(kind="number", format="decimal"),
+    "bVal": FilterRule(kind="boolean"),
+    "dateVal": FilterRule(kind="datetime", format="date"),
+    "timeVal": FilterRule(kind="datetime", format="time"),
+    "tsVal": FilterRule(kind="datetime", format="timestamp"),
+    "tsTzVal": FilterRule(kind="datetime", format="timestamp", instant=True),
+    "moneyVal": FilterRule(kind="number", integer=True),
+    "enumVal": FilterRule(enum_values=("LOW", "MEDIUM", "HIGH")),
+    "intEnumVal": FilterRule(
+        enum_values=("DRAFT", "PUBLISHED", "ARCHIVED"),
+        stored={"DRAFT": 0, "PUBLISHED": 5, "ARCHIVED": 9},
     ),
+    "uuidVal": FilterRule(format="uuid"),
+    "durationVal": FilterRule(format="duration"),
+}
+_LIST_RULES = ListRules(
+    filters=filter_rules(ALLTYPES_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={
         "id": SortRule(),
         "sVal": SortRule(),
@@ -243,6 +244,8 @@ _LIST_RULES = ListRules(
         "settings",
         "labels",
     }),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

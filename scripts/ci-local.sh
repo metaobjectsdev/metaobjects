@@ -802,12 +802,53 @@ gate_pack_manifests() { bun_install && bun scripts/check-pack-manifests.ts; }
 # One pack's TypeScript checks, against core's working tree.
 gate_pack_ts() { # gate_pack_ts <name>
   local n="$1" dir="packs/$1/typescript"
+  if bun -e 'const p = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); process.exit(p.scripts?.build ? 0 : 1);' "$dir/package.json"; then
+    ( cd "$dir" && bun run build ) || return 1
+  fi
   ( cd "$dir" && bun run typecheck ) || return 1
   bun scripts/pack-vocabulary.ts "$n" || return 1
   bun scripts/pack-conformance.ts "$n" || return 1
   if [ -n "$(find "$dir" -path "$dir/node_modules" -prune -o \( -name '*.test.ts' -o -name '*.test.tsx' \) -print -quit)" ]; then
     ( cd "$dir" && bun test ) || return 1
   fi
+}
+# Sort packs in topological dependency order (dependencies, devDependencies, peerDependencies on
+# sibling workspace packs), breaking ties alphabetically, so every pack a downstream pack depends
+# on is built before the downstream pack is built or typechecked.
+sort_packs_by_deps() {
+  bun -e '
+    const fs = require("node:fs");
+    const names = process.argv.slice(1).sort();
+    const pkgToPack = new Map();
+    const pkgs = new Map();
+    for (const n of names) {
+      const pkg = JSON.parse(fs.readFileSync(`packs/${n}/typescript/package.json`, "utf8"));
+      if (pkg.name) pkgToPack.set(pkg.name, n);
+      pkgs.set(n, pkg);
+    }
+    const edges = new Map(names.map((n) => [n, new Set()]));
+    for (const n of names) {
+      const pkg = pkgs.get(n);
+      for (const sec of [pkg.dependencies, pkg.devDependencies, pkg.peerDependencies]) {
+        for (const dep of Object.keys(sec ?? {})) {
+          const target = pkgToPack.get(dep);
+          if (target && target !== n) edges.get(n).add(target);
+        }
+      }
+    }
+    const done = new Set();
+    const out = [];
+    while (out.length < names.length) {
+      const ready = names.filter((n) => !done.has(n) && [...edges.get(n)].every((d) => done.has(d)));
+      if (ready.length === 0) {
+        for (const n of names) if (!done.has(n)) { done.add(n); out.push(n); }
+        break;
+      }
+      done.add(ready[0]);
+      out.push(ready[0]);
+    }
+    process.stdout.write(out.join("\n") + "\n");
+  ' "$@"
 }
 # packs_changed_paths — print this change's paths, once per run for every pack; fail when the
 # base cannot be resolved or the listing fails, so every uncertainty makes every pack block.
@@ -823,7 +864,7 @@ packs_changed_paths() {
 run_packs_steps() {
   want packs || return 0
   local n paths="" all_block=0
-  local -a packs=()
+  local -a packs=() sorted_packs=()
   for n in packs/*/typescript/package.json; do
     [ -f "$n" ] || continue
     n="${n#packs/}"; packs+=("${n%%/*}")
@@ -833,6 +874,10 @@ run_packs_steps() {
     return 0
   fi
   if ! have bun; then step_if bun "packs" true; return 0; fi
+  while IFS= read -r n; do
+    [ -n "$n" ] && sorted_packs+=("$n")
+  done < <(sort_packs_by_deps "${packs[@]}")
+  if [ "${#sorted_packs[@]}" -eq "${#packs[@]}" ]; then packs=("${sorted_packs[@]}"); fi
   if [ "${MO_CI_LIST_ONLY:-0}" != "1" ] && [ "${MO_CI_WORKSPACE_BUILT:-0}" != "1" ] \
      && ! step_passed "ts build + typecheck" && ! step_passed "ts build"; then
     step "packs: core build" gate_ts_build

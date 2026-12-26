@@ -142,7 +142,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             outFile,
             render(
                 pkg, shortName, className, opsByField, fields,
-                sortableFields(entity, credentials),
+                KotlinGenUtil.sortableFields(entity, credentials),
                 fields.map { it.name }.distinct().filterNot { it in credentials },
             ),
         )
@@ -190,7 +190,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             w.line(
                 "val SORT: Map<String, ListSortRule> = ",
                 map(sortFields.map { f ->
-                    val order = defaultOrder(f)
+                    val order = KotlinGenUtil.sortDefaultOrder(f)
                     listOf(KotlinWriter.str(f.name), " to ", if (order == null) "ListSortRule()" else "ListSortRule(\"$order\")")
                 }),
             )
@@ -238,11 +238,6 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             }
         }
         return "ListFilterRule(${args.joinToString(", ")})"
-    }
-
-    private fun defaultOrder(field: MetaField<*>): String? {
-        if (!field.hasMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true)) return null
-        return field.getMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true).valueAsString.takeIf { it == "asc" || it == "desc" }
     }
 
     internal companion object {
@@ -295,12 +290,6 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             }
             return out
         }
-
-        /**
-         * The sortable fields of [entity], in declaration order. Delegates to [KotlinGenUtil.sortableFields].
-         */
-        fun sortableFields(entity: MetaObject, credentials: Collection<String>): List<MetaField<*>> =
-            KotlinGenUtil.sortableFields(entity, credentials)
 
         /** True iff `field` carries `@filterable: true` as a metadata attribute. */
         private fun isFilterable(field: MetaField<*>): Boolean = flag(field, ATTR_FILTERABLE) == true

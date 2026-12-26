@@ -184,6 +184,8 @@ interface App {
   /** The variables these files fix, and the ones the environment file supplies. */
   readonly fixed: readonly { readonly name: string; readonly value: string }[];
   readonly supplied: readonly NameVariable[];
+  /** Non-secret `@phase: build` variables passed to `build.command` in `deploy.sh`. */
+  readonly buildEnv: readonly { readonly name: string; readonly value: string }[];
   /** The databases in the cluster on its host that a deployment backs up before it migrates, by their directories' names. */
   readonly backups: readonly HostResource[];
 }
@@ -330,8 +332,17 @@ function apps(
     const read = appVariables(settings, environment, node, variables.get(nodeAddress(node)) ?? [], { provisions });
     const fixed: { name: string; value: string }[] = [];
     const supplied: NameVariable[] = [];
+    const buildEnv: { name: string; value: string }[] = [];
+    const buildSkipped: string[] = [];
+    const buildSecrets: string[] = [];
     const backups: HostResource[] = [];
     for (const v of read) {
+      if (v.phase === "build") {
+        if (image) buildSkipped.push(`\`${v.name}\``);
+        else if (v.secret === true) buildSecrets.push(`\`${v.name}\``);
+        else if (v.value !== undefined) buildEnv.push({ name: v.name, value: v.value });
+        continue;
+      }
       const address = v.output === OUTPUT_ADDRESS ? addresses?.[v.of] : undefined;
       // A database in the cluster on this host is reached on the loopback address, at the cluster's port.
       const cluster = clusterOf(resources, v.of, environment, host.target);
@@ -340,6 +351,12 @@ function apps(
       const value = v.secret === true ? undefined : (v.value ?? local ?? (typeof address === "string" ? address : undefined));
       if (value !== undefined) fixed.push({ name: v.name, value });
       else supplied.push(v);
+    }
+    if (buildSkipped.length > 0) {
+      fact(`has build-time setting${buildSkipped.length === 1 ? "" : "s"} ${buildSkipped.join(", ")} (@phase: build): it runs a pre-built image, so systemd cannot pass build variables.`);
+    }
+    if (buildSecrets.length > 0) {
+      fact(`has build-time secret${buildSecrets.length === 1 ? "" : "s"} ${buildSecrets.join(", ")} (@phase: build): deploy.sh never writes a secret to disk, so pass ${buildSecrets.length === 1 ? "it" : "them"} in the build environment by hand.`);
     }
 
     const usesDatabase = read.some((v) => v.output === OUTPUT_DATABASE);
@@ -394,6 +411,7 @@ function apps(
       keep,
       fixed,
       supplied,
+      buildEnv,
       backups,
     });
     if (host.zones.length > 0) addFact(facts, group, `Target ${host.target} has zones (${host.zones.join(", ")}): these units run on its one host, and which zone that is in is not written.`);
@@ -618,8 +636,17 @@ function deploySh(a: App, send: SnapshotStep | undefined, project: string): stri
     // Both kinds of build are assigned, so the body reads no unset variable; only one is non-empty.
     "# shellcheck disable=SC2034 # an app has a build command or an image, and the other is empty",
     `BUILD_COMMAND=${shell("command" in a.build ? a.build.command : "")}`,
+    ...(a.buildEnv.length > 0 ? [`BUILD_ENV=(${a.buildEnv.map((v) => shell(`${v.name}=${v.value}`)).join(" ")})`] : []),
     `IMAGE=${shell(image?.image ?? "")} IMAGE_TAG=${shell(image?.tag ?? "")}`,
-  ].join("\n") + `\n${send === undefined ? DEPLOY_SH : sending(a, send, project)}`;
+  ].join("\n") + `\n${applyBuildEnv(a, send === undefined ? DEPLOY_SH : sending(a, send, project))}`;
+}
+
+function applyBuildEnv(a: App, body: string): string {
+  if (a.buildEnv.length === 0) return body;
+  return body.replace(
+    '(cd "$tree" && bash -c "$BUILD_COMMAND")',
+    '(cd "$tree" && env "${BUILD_ENV[@]}" bash -c "$BUILD_COMMAND")',
+  );
 }
 
 /** deploy.sh's body with the sending step: defined before `main`, called as its last statement. */

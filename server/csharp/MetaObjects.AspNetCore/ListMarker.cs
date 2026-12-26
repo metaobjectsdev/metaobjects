@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace MetaObjects.AspNetCore;
 
@@ -134,20 +135,29 @@ public static class ListMarker
         }
     }
 
-    /// <summary>Build the additive list envelope: <c>{ rows, total?, more?, next? }</c>.</summary>
-    public static Dictionary<string, object?> PageBody<T>(
+    /// <summary>Build the additive list envelope: <c>{ rows, total?, more?, next? }</c>. Returns a typed
+    /// object rather than a dictionary so the host's <c>JsonSerializerOptions.PropertyNamingPolicy</c>
+    /// applies to the envelope's property names. A member the request asked for is written under any
+    /// <c>DefaultIgnoreCondition</c>: <c>next</c> is <c>null</c> on the last page.</summary>
+    public static object PageBody<T>(
         IReadOnlyList<T> rows,
         long? total,
         bool? more,
         bool includeNext,
-        string? next)
-    {
-        var body = new Dictionary<string, object?>(4, StringComparer.Ordinal) { ["rows"] = rows };
-        if (total.HasValue) body["total"] = total.Value;
-        if (more.HasValue) body["more"] = more.Value;
-        if (includeNext) body["next"] = next;
-        return body;
-    }
+        string? next) => includeNext
+            ? new PageWithNext<T>(rows, total, more, next)
+            : new Page<T>(rows, total, more);
+
+    private sealed record Page<T>(
+        IReadOnlyList<T> rows,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? total,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? more);
+
+    private sealed record PageWithNext<T>(
+        IReadOnlyList<T> rows,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? total,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? more,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? next);
 
     private static object? NormalizeForMarker(object? raw) => raw switch
     {

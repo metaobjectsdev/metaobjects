@@ -33,6 +33,8 @@ from metaobjects import MetaDataLoader
 from .corpus_config import attach_corpus_wire
 from metaobjects.codegen.generators.entity_model import render_entity_model
 from metaobjects.codegen.generators.filter_allowlist_generator import render_filter_allowlist
+from metaobjects.codegen.generators.report_export_generator import ReportExportGenerator
+from metaobjects.codegen.runtime.list_query import ListQuery, decode_marker, effective_sort
 from metaobjects.codegen.runtime.m2m_codegen import build_object_index
 from metaobjects.codegen.generators.router_generator import render_router
 from metaobjects.codegen.generators.tph_plan import tph_plan_for
@@ -101,9 +103,14 @@ def build_generated_tph_app(tph_dir: Path) -> tuple[FastAPI, "InMemoryTphReposit
     pkg_spec.loader.exec_module(pkg_mod)
 
     allowlist_src = render_filter_allowlist(base, index)
-    router_src = render_router(base, index)
+    exp_gen = ReportExportGenerator(max_rows=60)
+    router_src = render_router(base, index, report_export=True)
     if allowlist_src is None or router_src is None:
         raise RuntimeError(f"generators returned None for {base.name}")
+    (pkg_dir / "report_export_writer.py").write_text(exp_gen.render_writer())
+    (pkg_dir / f"{snake}_export.py").write_text(exp_gen.render_report(base))
+    for st in plan.subtypes:
+        (pkg_dir / f"{_snake(st.entity.name)}_export.py").write_text(exp_gen.render_report(st.entity))
     (pkg_dir / f"{snake}_filter_allowlist.py").write_text(allowlist_src)
     # FR-036: the generated TPH router imports each concrete subtype's entity + PATCH
     # models (`from .BridgeAuth import BridgeAuth, BridgeAuthPatch`, …) to run field
@@ -186,6 +193,81 @@ class InMemoryTphRepository:
 
     def count(self, subtype: str | None, filters: list[Any]) -> int:
         return len(filter_rows(self._scoped(subtype), filters))
+
+    def list_query(self, subtype: str | None, query: ListQuery) -> list[Any]:
+        from functools import cmp_to_key
+        from metaobjects.codegen.runtime.filter_parser import FilterPredicate
+        from metaobjects.codegen.runtime.list_query import FilterAnd, FilterLeaf
+
+        def _leaves(node: Any) -> list[FilterPredicate]:
+            if node is None:
+                return []
+            if isinstance(node, FilterLeaf):
+                return [FilterPredicate(node.field, node.op, node.value)]
+            if isinstance(node, FilterAnd):
+                out: list[FilterPredicate] = []
+                for c in node.nodes:
+                    out.extend(_leaves(c))
+                return out
+            return []
+
+        rows = filter_rows(self._scoped(subtype), _leaves(query.filter))
+        sorts = effective_sort(query.sort, ("id",))
+
+        def _cmp_vals(a: Any, b: Any, desc: bool) -> int:
+            if a is None and b is None:
+                return 0
+            if a is None:
+                return -1 if desc else 1
+            if b is None:
+                return 1 if desc else -1
+            if isinstance(a, (int, Decimal)) and isinstance(b, (int, Decimal)):
+                c = -1 if a < b else (1 if a > b else 0)
+            else:
+                sa, sb = str(a), str(b)
+                c = -1 if sa < sb else (1 if sa > sb else 0)
+            return -c if desc else c
+
+        def _cmp_rows(a: dict[str, Any], b: dict[str, Any]) -> int:
+            for s in sorts:
+                c = _cmp_vals(a.get(s.field), b.get(s.field), s.order == "desc")
+                if c != 0:
+                    return c
+            return 0
+
+        rows.sort(key=cmp_to_key(_cmp_rows))
+        if query.after is not None:
+            marker = decode_marker(query.after, query.sort, ("id",))
+            kept: list[dict[str, Any]] = []
+            for row in rows:
+                for s, mv in zip(sorts, marker):
+                    c = _cmp_vals(row.get(s.field), mv, s.order == "desc")
+                    if c != 0:
+                        if c > 0:
+                            kept.append(row)
+                        break
+            rows = kept
+        offset = query.offset or 0
+        limit = query.limit if query.limit is not None else len(rows)
+        return rows[offset : offset + limit]
+
+    def count_query(self, subtype: str | None, query: ListQuery) -> int:
+        from metaobjects.codegen.runtime.filter_parser import FilterPredicate
+        from metaobjects.codegen.runtime.list_query import FilterAnd, FilterLeaf
+
+        def _leaves(node: Any) -> list[FilterPredicate]:
+            if node is None:
+                return []
+            if isinstance(node, FilterLeaf):
+                return [FilterPredicate(node.field, node.op, node.value)]
+            if isinstance(node, FilterAnd):
+                out: list[FilterPredicate] = []
+                for c in node.nodes:
+                    out.extend(_leaves(c))
+                return out
+            return []
+
+        return len(filter_rows(self._scoped(subtype), _leaves(query.filter)))
 
     def find_by_id(self, subtype: str | None, id: int) -> Any | None:
         for r in self._scoped(subtype):

@@ -7,7 +7,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
 import { loadSettingsFile, resolveAdoptedStore, type Settings } from "@metaobjectsdev/sdk";
-import { NamesError, appVariables, estateTargets, namesContract, nodeAddress, publicHosts, publicPaths, resourcePhysicalName } from "../src/index.js";
+import {
+  AppSettingsError,
+  ERR_SECRET_VALUE_IN_SETTINGS,
+  ERR_SETTING_REQUIRED,
+  NamesError,
+  appVariables,
+  estateTargets,
+  namesContract,
+  namesFindings,
+  nodeAddress,
+  publicHosts,
+  publicPaths,
+  resourcePhysicalName,
+} from "../src/index.js";
 import { ESTATE_CORPUS, estateFiles, loadEstate } from "./estate.js";
 
 const PLANNER = "corvid::wayfinder::Wayfinder.planner";
@@ -107,4 +120,107 @@ test("two environments get two bucket names and a declared consumerGroup wins, w
   expect(publicPaths(s, apiProd.environment, apiProd.app)).toEqual(["/api/*", "/health"]);
   expect(publicPaths(s, apiStg.environment, apiStg.app)).toEqual([]);
   expect(resourcePhysicalName(s, apiProd.environment, "quillhaven::parcels::Parcels.documents", "parcels-documents")).toBe("quillhaven-prod-documents");
+});
+
+test("settings-group precedence: @default < environments.<Env>.settings < environments.<Env>.variables.<app>", async () => {
+  const root = await estate();
+  const base = await settings();
+  const prodPlanner = planner(root, base)[0]!;
+  const stgPlanner = estateTargets(root, base).apps.find((a) => nodeAddress(a.app) === PLANNER && a.environment.name === "Staging")!;
+  const contract = contractOf(root);
+
+  // Production: settings.json overrides both tenantId and maxStops; mapsApiKey is adopted secret.
+  const prodVars = appVariables(base, prodPlanner.environment, prodPlanner.app, contract);
+  expect(prodVars.find((v) => v.name === "ROUTING_TENANT_ID")?.value).toBe("quillhaven-prod");
+  expect(prodVars.find((v) => v.name === "ROUTING_MAX_STOPS")?.value).toBe("500");
+  expect(prodVars.find((v) => v.name === "ROUTING_MAPS_API_KEY")).toMatchObject({ secret: true, key: "ROUTING_MAPS_API_KEY", keySource: "adopted" });
+
+  // Staging: tenantId comes from Staging settings; maxStops falls back to model @default (200).
+  const stgVars = appVariables(base, stgPlanner.environment, stgPlanner.app, contract);
+  expect(stgVars.find((v) => v.name === "ROUTING_TENANT_ID")?.value).toBe("quillhaven-staging");
+  expect(stgVars.find((v) => v.name === "ROUTING_MAX_STOPS")?.value).toBe("200");
+
+  // Per-app environments.<Env>.variables.<app> wins over environments.<Env>.settings and @default, and can override secret key name.
+  const overridden = await withVariables({
+    ROUTING_MAX_STOPS: 999,
+    ROUTING_MAPS_API_KEY: { key: "CUSTOM_MAPS_KEY" },
+  });
+  const overVars = appVariables(overridden, prodPlanner.environment, prodPlanner.app, contract);
+  expect(overVars.find((v) => v.name === "ROUTING_MAX_STOPS")?.value).toBe("999");
+  expect(overVars.find((v) => v.name === "ROUTING_MAPS_API_KEY")).toMatchObject({ secret: true, key: "CUSTOM_MAPS_KEY", keySource: "adopted" });
+  expect(overVars.filter((v) => v.name === "ROUTING_MAX_STOPS")).toHaveLength(1);
+});
+
+test("appVariables refuses a missing @required setting naming the exact key to add, and refuses a plain value for a @secret setting", async () => {
+  const root = await estate();
+  const missing = await settings((d) => {
+    delete (d.environments["Staging"]!["settings"] as Record<string, unknown>)["corvid::wayfinder::Routing.tenantId"];
+  });
+  const stgPlanner = estateTargets(root, missing).apps.find((a) => nodeAddress(a.app) === PLANNER && a.environment.name === "Staging")!;
+  let err: unknown;
+  try {
+    appVariables(missing, stgPlanner.environment, stgPlanner.app, contractOf(root));
+  } catch (e) {
+    err = e;
+  }
+  expect(err).toBeInstanceOf(AppSettingsError);
+  expect((err as AppSettingsError).code).toBe(ERR_SETTING_REQUIRED);
+  expect((err as Error).message).toContain('environments.Staging.settings["corvid::wayfinder::Routing.tenantId"]');
+
+  const plainSecret = await settings((d) => {
+    (d.environments["Production"]!["settings"] as Record<string, unknown>)["corvid::wayfinder::Routing.mapsApiKey"] = "plaintext";
+  });
+  const prodPlanner = planner(root, plainSecret)[0]!;
+  let secretErr: unknown;
+  try {
+    appVariables(plainSecret, prodPlanner.environment, prodPlanner.app, contractOf(root));
+  } catch (e) {
+    secretErr = e;
+  }
+  expect(secretErr).toBeInstanceOf(AppSettingsError);
+  expect((secretErr as AppSettingsError).code).toBe(ERR_SECRET_VALUE_IN_SETTINGS);
+});
+
+test("two sources giving one variable name on an app (grant + settings group) are refused by namesContract, naming both", async () => {
+  const clashFiles = estateFiles().map((f) => {
+    if (!f.id.endsWith("meta.settings.yaml")) return f;
+    return {
+      ...f,
+      yaml: f.yaml.replace(
+        "              required: true\n              secret: true\n",
+        "              required: true\n              secret: true\n          - field.string:\n              name: host\n              envName: DB_HOST\n",
+      ),
+    };
+  });
+  const { root, errors } = await loadEstate(clashFiles);
+  expect(errors).toEqual([]);
+  let err: unknown;
+  try {
+    namesContract(root!);
+  } catch (e) {
+    err = e;
+  }
+  expect(err).toBeInstanceOf(NamesError);
+  expect((err as NamesError).clashes.join("\n")).toContain('variable "DB_HOST" of corvid::wayfinder::Wayfinder.planner');
+  expect((err as NamesError).clashes.join("\n")).toContain("corvid::wayfinder::Wayfinder.db");
+  expect((err as NamesError).clashes.join("\n")).toContain("corvid::wayfinder::Routing.host");
+});
+
+test("a setting that takes a release variable's name is refused before generation", async () => {
+  const files = estateFiles().map((f) =>
+    f.id.endsWith("meta.settings.yaml")
+      ? {
+          ...f,
+          yaml: f.yaml.replace(
+            "              required: true\n              secret: true\n",
+            "              required: true\n              secret: true\n          - field.string:\n              name: commit\n              envName: RELEASE_COMMIT\n",
+          ),
+        }
+      : f,
+  );
+  const { root, errors } = await loadEstate(files);
+  expect(errors).toEqual([]);
+  const messages = namesFindings(root!).map((f) => f.message).join("\n");
+  expect(messages).toContain('variable "RELEASE_COMMIT"');
+  expect(() => namesContract(root!)).toThrow(NamesError);
 });

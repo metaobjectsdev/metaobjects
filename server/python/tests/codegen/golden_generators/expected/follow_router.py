@@ -124,16 +124,16 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({"followerId", "followeeId"})
 
 
 _IDENTITY: tuple[str, ...] = ("followerId", "followeeId")
+_FIELD_RULES: dict[str, FilterRule] = {
+    "followerId": FilterRule(kind="number", integer=True),
+    "followeeId": FilterRule(kind="number", integer=True),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        FOLLOW_FILTER_OPS_BY_FIELD,
-        {
-            "followerId": FilterRule(kind="number", integer=True),
-            "followeeId": FilterRule(kind="number", integer=True),
-        },
-    ),
+    filters=filter_rules(FOLLOW_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={"followerId": SortRule(), "followeeId": SortRule()},
     field_names=frozenset({"followerId", "followeeId"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

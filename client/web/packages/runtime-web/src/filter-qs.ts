@@ -16,24 +16,6 @@ export interface ListPageParams<S extends string = string> {
   format?: "csv" | "json" | "xml";
 }
 
-/** List response envelope when `withCount=1` is requested. */
-export interface ListCountPage<T> {
-  rows: T[];
-  total: number;
-}
-
-/** List response envelope when `withMore=1` is requested. */
-export interface ListMorePage<T> {
-  rows: T[];
-  more: boolean;
-}
-
-/** List response envelope when `withNext=1` or `after=<marker>` is requested. */
-export interface ListNextPage<T> {
-  rows: T[];
-  next: string | null;
-}
-
 /** Combined list response envelope when any subset of `withCount`, `withMore`, `withNext`/`after` is requested. */
 export interface ListPageResponse<T> {
   rows: T[];
@@ -44,6 +26,26 @@ export interface ListPageResponse<T> {
 
 function isTruthyListFlag(v: unknown): boolean {
   return v === true || v === 1 || v === "1" || v === "true";
+}
+
+/**
+ * The list options a filter map carries beside its fields, each with the form that marks a value
+ * as the option when the caller does not name its filter fields.
+ */
+const LIST_OPTIONS = new Map<string, (value: unknown) => boolean>([
+  ["withCount", (v) => v === true || v === false || v === 1 || v === 0 || v === "1" || v === "true" || v === "0" || v === "false"],
+  ["withMore", (v) => v === true],
+  ["withNext", (v) => v === true],
+  ["after", (v) => typeof v === "string"],
+  ["search", (v) => typeof v === "string"],
+  ["format", (v) => v === "csv" || v === "json"],
+]);
+/** The options sent as `=1`. */
+const LIST_FLAGS: ReadonlySet<string> = new Set(["withCount", "withMore", "withNext"]);
+
+/** The keys of a screen's filter map to read as declared filter fields. */
+export function screenFieldNames(filter: Readonly<Record<string, unknown>>): string[] {
+  return Object.keys(filter);
 }
 
 /**
@@ -63,14 +65,19 @@ function isTruthyListFlag(v: unknown): boolean {
  * `filter`. The `or` / `and` keys (if present) move inside `filter` so they nest correctly
  * for the server's parser.
  *
+ * `fieldNames` names the entity's declared filter fields; generated clients pass it. A named key is
+ * a field, even when it has the name of a list option (`limit`, `offset` and `sort` excepted).
+ * Without it, `withMore` and `withNext` are options only when `true`, `format` only when `"csv"`
+ * or `"json"`, and `after` only when a string.
+ *
  * `sort` accepts either a single wire string (`"a:asc,b:desc"`) or an array of sort keys
  * (`["a:asc", "b:desc"]`), joined with commas.
  *
- * `withCount`, `withMore`, and `withNext` accept `1` or `true` and are sent as `=1`; `false`,
- * `0` and `undefined` emit nothing.
+ * `withCount`, `withMore`, and `withNext` options accept `1` or `true` and are sent as `=1`;
+ * `false`, `0` and `undefined` emit nothing.
  */
-export function buildFilterQs(filter: Record<string, unknown>): string {
-  const { limit, offset, sort, withCount, withMore, withNext, after, search, format, or, and, ...fields } = filter as any;
+export function buildFilterQs(filter: Record<string, unknown>, fieldNames?: readonly string[]): string {
+  const { limit, offset, sort, or, and, ...fields } = filter as any;
   const top: Record<string, unknown> = {};
   if (limit !== undefined) top.limit = limit;
   if (offset !== undefined) top.offset = offset;
@@ -79,13 +86,17 @@ export function buildFilterQs(filter: Record<string, unknown>): string {
   } else if (sort !== undefined) {
     top.sort = sort;
   }
-  if (isTruthyListFlag(withCount)) top.withCount = 1;
-  if (isTruthyListFlag(withMore)) top.withMore = 1;
-  if (isTruthyListFlag(withNext)) top.withNext = 1;
-  if (after !== undefined) top.after = after;
-  if (search !== undefined) top.search = search;
-  if (format !== undefined) top.format = format;
   const filterObj: Record<string, unknown> = { ...fields };
+  for (const [key, hasOptionForm] of LIST_OPTIONS) {
+    const value = filterObj[key];
+    if (fieldNames === undefined ? !hasOptionForm(value) : fieldNames.includes(key)) continue;
+    delete filterObj[key];
+    if (LIST_FLAGS.has(key)) {
+      if (isTruthyListFlag(value)) top[key] = 1;
+    } else if (value !== undefined) {
+      top[key] = value;
+    }
+  }
   if (or !== undefined) filterObj.or = or;
   if (and !== undefined) filterObj.and = and;
   return qs.stringify({ ...top, filter: filterObj });

@@ -85,7 +85,8 @@ first one missing; nothing secret is written into a file.
 
 `provision.sh` starts the project's databases and caches (`docker compose up -d --wait`), runs
 each database's script through `psql` over the container's local socket, sets each login's
-password, and creates a Valkey user per role holding a `grant.keyValue` on a cache, restricted to
+password, and creates a Valkey user per login-capable role holding a `grant.keyValue` on a cache
+(directly or through `@memberOf` groups), restricted to
 its key prefixes, with `+@read` (and `+@write` for `readWrite`), then `ACL SAVE`. Beside a prefix
 the role writes, one it only reads is `%R~<prefix>*`, so the write does not reach it. Every password
 is read from the environment and passed into the container by name, or on valkey-cli's input,
@@ -289,8 +290,7 @@ In the standing `compose.yaml` a volume keeps its data until you remove it.
 as a decision: copies of a resource on other targets (nothing copies data between them; Compose
 across sites is later work), a target's zones, an ephemeral environment's per-branch project, the
 resources this pack does not start yet (object stores, documents, search, queues and streams, and
-a database or cache on another product, or PostgreSQL older than 15), a group's key-value grant
-(Valkey has no groups, and the names contract gives its members no variables for it), a
+a database or cache on another product, or PostgreSQL older than 15), a
 volume no service mounts, and each job's schedule (a host timer that runs it is not written). For
 each process it lists what Compose keeps in part or not at all: a health page nothing asks between
 deployments, a process with no page to ask, old and new running side by side, a restart rule that is

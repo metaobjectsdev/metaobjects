@@ -19,6 +19,13 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
+/** GENERATED — the sort allowlist: every scalar field. */
+private val SalesReportSortRules: Map<String, ListSortRule> = mapOf(
+    "id" to ListSortRule(),
+    "regionName" to ListSortRule(),
+    "totalCents" to ListSortRule(),
+)
+
 /** GENERATED — one leaf with its value in the column's own type. */
 private data class SalesReportFilterPredicate(val field: String, val op: String, val value: Any?)
 
@@ -71,7 +78,11 @@ private fun SalesReportLeafOp(leaf: FilterLeaf): Op<Boolean> {
 /** GENERATED — the text columns `?search=` reads. */
 private val SalesReportSearchColumns: Map<String, Column<*>> = mapOf("regionName" to SalesReportTable.regionName)
 
-private val SalesReportSortColumns: Map<String, Column<*>> = emptyMap()
+private val SalesReportSortColumns: Map<String, Column<*>> = mapOf(
+    "id" to SalesReportTable.id,
+    "regionName" to SalesReportTable.regionName,
+    "totalCents" to SalesReportTable.totalCents,
+)
 private val SalesReportIdentityFields: List<String> = emptyList()
 private val SalesReportNonNullFields: Set<String> = emptySet()
 
@@ -102,7 +113,7 @@ class SalesReportController {
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        val parsed = ListQueryParser.parse(request.queryString, SalesReportFilterAllowlist.RULES, SalesReportFilterAllowlist.SORT, SalesReportFilterAllowlist.FIELD_NAMES)
+        val parsed = ListQueryParser.parse(request.queryString, SalesReportFilterAllowlist.RULES, SalesReportSortRules, SalesReportFilterAllowlist.FIELD_NAMES)
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)

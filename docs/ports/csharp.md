@@ -1414,7 +1414,7 @@ integer is `400 pagination.invalid_value` with or without the setting.
 
 **Known gaps** (full list with workarounds in
 [KNOWN_GAPS.md](https://github.com/metaobjectsdev/metaobjects/blob/main/server/csharp/MetaObjects.Codegen/Generators/KNOWN_GAPS.md)):
-a single sort key only (`G3`); by default the sort set is wider than the contract's sortable set (`G10`; [`RoutesSort.Declared`](#which-fields-a-list-sorts-on) narrows it); the `<Entity>View` / `<Entity>Views` names are reserved for a
+by default the sort set is wider than the contract's sortable set (`G10`; [`RoutesSort.Declared`](#which-fields-a-list-sorts-on) narrows it); the `<Entity>View` / `<Entity>Views` names are reserved for a
 write-through entity's generated read model; an `EmitMappedClass` override does not reach that
 read model; M:N traversal on a write-through entity is not routed through the replica view; there is no metadata-driven runtime tier (EF Core output is
 generated code), and no `migrate` surface (EF Core Migrations, or the Node `meta migrate` reference helper).

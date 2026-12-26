@@ -658,12 +658,20 @@ class Planner {
         .filter((k) => k.environment === env.node && k.target === env.target && k.provision !== undefined)
         .map((k) => [nodeAddress(k.resource), k.provision!.node.name] as const),
     );
+    const buildOnlyOnImage: string[] = [];
     for (const v of appVariables(this.settings, env.node, s.node, this.contract.get(nodeAddress(s.node)) ?? [], { provisions })) {
+      if (v.phase === "build" && s.source !== undefined && "image" in s.source) {
+        buildOnlyOnImage.push(`\`${v.name}\``);
+        continue;
+      }
       const read = this.variable(env, s, v);
       s.variables.push(read);
       if (read.value === undefined && read.copy === undefined && !this.generated(env, v)) {
         byHand.push(`\`${v.name}\` (${v.key !== undefined ? `key \`${v.key}\` in ${storeText(this.store(env, v.keySource, v.credential))}` : `the ${v.output} of ${v.of}`})`);
       }
+    }
+    if (buildOnlyOnImage.length > 0) {
+      env.facts.push(`${what} has build-time setting${buildOnlyOnImage.length === 1 ? "" : "s"} ${buildOnlyOnImage.join(", ")} (@phase: build): it runs a pre-built image, so Railway does not build it and cannot pass build variables.`);
     }
     if (byHand.length > 0) {
       env.facts.push(`${what} reads ${byHand.join(", ")}, and nothing here sets ${byHand.length === 1 ? "it" : "them"}. Pipe each value in: \`… | railway variable set <NAME> --stdin --service ${shellWord(s.name)} --environment ${env.name} --skip-deploys\`. Sealing one is done in Railway's dashboard.`);

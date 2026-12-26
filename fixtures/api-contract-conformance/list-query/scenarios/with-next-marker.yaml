@@ -14,7 +14,7 @@ requests:
       status: 200
       body:
         envelope: true
-        rowsIds: [59, 29]
+        rowsIds: [29, 59]
         nextIsString: true
         absent: ["total", "more"]
   - id: r2
@@ -41,7 +41,7 @@ requests:
       status: 200
       body:
         envelope: true
-        rowsIds: [38, 8]
+        rowsIds: [8, 38]
         total: 6
         more: true
         nextIsString: true
@@ -52,6 +52,6 @@ requests:
       status: 200
       body:
         envelope: true
-        rowsIds: [47, 17]
+        rowsIds: [17, 47]
         nextIsNull: true
         absent: ["total", "more"]

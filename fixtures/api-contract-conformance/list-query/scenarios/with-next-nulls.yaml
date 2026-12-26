@@ -56,7 +56,7 @@ requests:
       status: 200
       body:
         envelope: true
-        rowsIds: [4]
+        rowsIds: [2]
         nextIsString: true
   - id: r7
     method: GET
@@ -67,7 +67,7 @@ requests:
       status: 200
       body:
         envelope: true
-        rowsIds: [2]
+        rowsIds: [4]
         nextIsString: true
   - id: r8
     method: GET

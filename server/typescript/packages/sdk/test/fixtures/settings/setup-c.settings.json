@@ -81,12 +81,19 @@
       "addresses": {
         "larkspur::pay::PaymentsApi": "https://api.larkspur.example",
         "tidewell::CustomsFilingIntake": "sftp.tidewell.example:22"
+      },
+      "settings": {
+        "corvid::wayfinder::Routing.tenantId": "quillhaven-prod",
+        "corvid::wayfinder::Routing.maxStops": 500
       }
     },
     "Staging": {
       "addresses": {
         "larkspur::pay::PaymentsApi": "https://sandbox.larkspur.example",
         "tidewell::CustomsFilingIntake": "sftp-test.tidewell.example:22"
+      },
+      "settings": {
+        "corvid::wayfinder::Routing.tenantId": "quillhaven-staging"
       }
     }
   }

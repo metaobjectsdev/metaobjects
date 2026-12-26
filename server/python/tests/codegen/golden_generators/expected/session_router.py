@@ -124,17 +124,17 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({"id", "weekId", "minutes"})
 
 
 _IDENTITY: tuple[str, ...] = ("id",)
+_FIELD_RULES: dict[str, FilterRule] = {
+    "id": FilterRule(kind="number", integer=True),
+    "weekId": FilterRule(kind="number", integer=True),
+    "minutes": FilterRule(kind="number", integer=True),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        SESSION_FILTER_OPS_BY_FIELD,
-        {
-            "id": FilterRule(kind="number", integer=True),
-            "weekId": FilterRule(kind="number", integer=True),
-            "minutes": FilterRule(kind="number", integer=True),
-        },
-    ),
+    filters=filter_rules(SESSION_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={"id": SortRule(), "weekId": SortRule(), "minutes": SortRule()},
     field_names=frozenset({"id", "weekId", "minutes"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

@@ -66,17 +66,17 @@ _WIRE = WireOutput(decimals="string", null_members="omit")
 
 
 _IDENTITY: tuple[str, ...] = ()
+_FIELD_RULES: dict[str, FilterRule] = {
+    "kind": FilterRule(enum_values=("Bridge", "Coupon", "Permit", "Referral")),
+    "auths": FilterRule(kind="number", integer=True),
+    "distinctRefs": FilterRule(kind="number", integer=True),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        AUTHSBYKIND_FILTER_OPS_BY_FIELD,
-        {
-            "kind": FilterRule(enum_values=("Bridge", "Coupon", "Permit", "Referral")),
-            "auths": FilterRule(kind="number", integer=True),
-            "distinctRefs": FilterRule(kind="number", integer=True),
-        },
-    ),
+    filters=filter_rules(AUTHSBYKIND_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={"kind": SortRule(), "auths": SortRule(), "distinctRefs": SortRule()},
     field_names=frozenset({"kind", "auths", "distinctRefs"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 
@@ -177,7 +177,10 @@ def list_auths_by_kinds(
     # refusal comes before any body is written.
     peek = query.with_more and requested_limit is not None
     fetch_limit = (requested_limit + 1 if peek else requested_limit) if requested_limit is not None else max_rows + 1
-    rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
     if requested_limit is None and len(rows) > max_rows:
         return too_large
     has_more = (len(rows) > requested_limit) if (peek and requested_limit is not None) else False

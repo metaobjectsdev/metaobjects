@@ -524,6 +524,11 @@ public sealed class GenContext
     public int? ReportExportMaxRows =>
         Generators.Select(g => g.ReportExportMaxRows).FirstOrDefault(m => m is not null);
 
+    /// <summary>Whether a wired export generator writes the export module of <paramref name="obj"/>'s list
+    /// (<see cref="IGenerator.ExportsList"/>).</summary>
+    public bool ExportsList(MetaObject obj) =>
+        Generators.Any(g => g.ReportExportMaxRows is not null && g.ExportsList(obj));
+
     /// <summary>
     /// What the api-docs generator asks of the generators it documents (see
     /// <see cref="GeneratorApplicability"/>): the packaged generators' answers.
@@ -643,6 +648,13 @@ public interface IGenerator
     int? ReportExportMaxRows => null;
 
     /// <summary>
+    /// Whether this export entry writes the export module of <paramref name="obj"/>'s list. Asked only
+    /// of an entry whose <see cref="ReportExportMaxRows"/> is not <c>null</c>. An entry that does not
+    /// say so covers reports only.
+    /// </summary>
+    bool ExportsList(MetaObject obj) => obj.IsReport();
+
+    /// <summary>
     /// <c>true</c> when this entry's files are built from the WHOLE model (the <c>AppDbContext</c>),
     /// so an <c>--entities</c> selection never narrows them: they render from every object and are
     /// written even when no selected object contributes to them. <c>false</c>, the default, has the
@@ -716,6 +728,8 @@ internal sealed class HandEditsGenerator(IGenerator inner, HandEdits handEdits) 
     public HandEdits HandEdits { get; } = handEdits;
     /// <inheritdoc/>
     public int? ReportExportMaxRows => Inner.ReportExportMaxRows;
+    /// <inheritdoc/>
+    public bool ExportsList(MetaObject obj) => Inner.ExportsList(obj);
     /// <inheritdoc/>
     public bool WholeModel => Inner.WholeModel;
     /// <inheritdoc/>

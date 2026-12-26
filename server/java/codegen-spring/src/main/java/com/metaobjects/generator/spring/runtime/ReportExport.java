@@ -24,8 +24,11 @@ public final class ReportExport {
     /** The wired report formats, in the order the {@code invalid_format} envelope lists them. */
     public static final List<String> FORMATS = List.of("csv", "json", "xml");
 
-    /** The wired entity/projection list formats: CSV only. */
-    public static final List<String> ENTITY_FORMATS = List.of("csv");
+    /** The wired entity/projection list formats: CSV, and JSON as the list's own answer. */
+    public static final List<String> ENTITY_FORMATS = List.of("csv", "json");
+
+    /** The formats of a list no {@code report-export} generator covers: its own answer. */
+    public static final List<String> UNEXPORTED_FORMATS = List.of("json");
 
     public static final String CSV = "csv";
     public static final String JSON = "json";
@@ -61,6 +64,14 @@ public final class ReportExport {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("error", "invalid_format");
         body.put("expected", ENTITY_FORMATS);
+        return body;
+    }
+
+    /** The {@code 400} body for a format a list without an export does not answer. */
+    public static Map<String, Object> invalidUnexportedFormat() {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "invalid_format");
+        body.put("expected", UNEXPORTED_FORMATS);
         return body;
     }
 

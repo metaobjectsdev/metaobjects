@@ -24,6 +24,7 @@
   "devDependencies": {
     "@metaobjectsdev/codegen-ts": "workspace:*",
     "@metaobjectsdev/metadata": "workspace:*",
+    "@metaobjectsdev/pack-config": "workspace:*",
     "@metaobjectsdev/sdk": "workspace:*"
   },
   "license": "Apache-2.0"

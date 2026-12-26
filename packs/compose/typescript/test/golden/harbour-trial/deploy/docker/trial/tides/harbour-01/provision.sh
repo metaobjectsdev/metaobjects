@@ -11,6 +11,7 @@ cd "$(dirname "$0")"
 : "${TIDES_SWEEPER_DB_PASSWORD:?the password of tides_sweeper}"
 : "${TIDES_WEB_DB_PASSWORD:?the password of tides_web}"
 : "${TIDES_SESSIONS_ADMIN_PASSWORD:?the administrator password of Tides.sessions}"
+: "${TIDES_SWEEPER_SESSIONS_PASSWORD:?the password of tides_sweeper}"
 : "${TIDES_WEB_SESSIONS_PASSWORD:?the password of tides_web}"
 
 # Runs psql in a database's container as its administrator, over the local socket.
@@ -55,6 +56,7 @@ SQL
 
 # resource.keyValue Tides.sessions: a user per role granted on it, then ACL SAVE so a restart keeps them.
 {
+  acl_user tides_sweeper "$TIDES_SWEEPER_SESSIONS_PASSWORD" '~session:*' +@read
   acl_user tides_web "$TIDES_WEB_SESSIONS_PASSWORD" '%R~flag:*' '~rate:*' '~session:*' +@read +@write
   echo "ACL SAVE"
 } | REDISCLI_AUTH="$TIDES_SESSIONS_ADMIN_PASSWORD" valkey sessions

@@ -21,6 +21,7 @@ import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.SQLiteDialect
 import org.jetbrains.exposed.sql.vendors.currentDialect
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -37,6 +38,9 @@ import org.springframework.web.bind.annotation.RestController
 
 /** GENERATED — every field Author declares, as named on the wire: a body key outside it is refused. */
 private val AuthorKnownFields: Set<String> = setOf("id", "name")
+
+/** GENERATED — the sort allowlist: every scalar field. */
+private val AuthorSortRules: Map<String, ListSortRule> = mapOf("id" to ListSortRule(), "name" to ListSortRule("desc"))
 
 /** GENERATED — one leaf with its value in the column's own type. */
 private data class AuthorFilterPredicate(val field: String, val op: String, val value: Any?)
@@ -136,7 +140,7 @@ class AuthorController(private val objectMapper: ObjectMapper, private val valid
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        val parsed = ListQueryParser.parse(request.queryString, AuthorFilterAllowlist.RULES, AuthorFilterAllowlist.SORT, AuthorFilterAllowlist.FIELD_NAMES)
+        val parsed = ListQueryParser.parse(request.queryString, AuthorFilterAllowlist.RULES, AuthorSortRules, AuthorFilterAllowlist.FIELD_NAMES)
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
@@ -196,8 +200,8 @@ class AuthorController(private val objectMapper: ObjectMapper, private val valid
             val values: AuthorTable.(InsertStatement<Number>) -> Unit = {
                 it[AuthorTable.name] = dto.name
             }
-            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
-            val saved = if (currentDialect is PostgreSQLDialect) {
+            // PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back.
+            val saved = if (currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect) {
                 AuthorTable.insertReturning(body = values).single()
             } else {
                 val newId = AuthorTable.insert(values)[AuthorTable.id]

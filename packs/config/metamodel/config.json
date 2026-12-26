@@ -48,6 +48,25 @@
           "description": "On a setting: when the application reads it. runtime (the meaning when absent) is read by the running process; build is a build-time variable, such as a Docker build argument. Read only on settings."
         }
       ]
+    },
+    {
+      "type": "app",
+      "subType": "*",
+      "children": [
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "settings",
+          "isArray": true,
+          "min": 0,
+          "max": 1,
+          "description": "Settings groups (object.settings) this application reads. Every setting of each named group becomes an environment variable of the application under the config pack's derived name (@envName or <GROUP>_<FIELD>). Must name concrete settings groups, never an abstract base.",
+          "ref": {
+            "targetType": "object",
+            "targetSubTypes": ["settings"]
+          }
+        }
+      ]
     }
   ]
 }

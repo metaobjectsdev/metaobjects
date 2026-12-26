@@ -15,7 +15,8 @@
 //   bun scripts/sync-owned-template-copies.ts            # write
 //   bun scripts/sync-owned-template-copies.ts --check    # report, exit 1 if stale
 //
-// It copies ONLY names that already exist as an owned copy in a directory. It never
+// It copies ONLY names that already exist as an owned copy in a directory (and, in an owned
+// runtime tree, the files those reach by relative import, without which they do not compile). It never
 // introduces a new owned generator into an example — which copies an example owns is
 // that example's decision, and adding one silently would change what it demonstrates. The
 // template modules are different: they are not a decision, they are what the generators
@@ -62,19 +63,28 @@ for (const tier of ownedTiers()) {
 
 // ADR-0034 Amendment 3 (2026-09-24): an example owning `entity` / `routes` also owns the
 // HTTP-adapter source their output imports, under `codegen/runtime/`, verbatim from
-// runtime-ts/src. Same rule as above — only files that already exist are re-synced.
+// runtime-ts/src. The files that exist are re-synced, and so is every file they import by a
+// relative path.
 const RUNTIME_SRC = join(REPO_ROOT, "server/typescript/packages/runtime-ts/src");
 const examplesDir = join(REPO_ROOT, "examples");
 if (existsSync(examplesDir)) {
   for (const e of readdirSync(examplesDir, { withFileTypes: true })) {
     const root = join(examplesDir, e.name, "codegen", "runtime");
     if (!e.isDirectory() || !existsSync(root)) continue;
-    for (const f of readdirSync(root, { recursive: true, withFileTypes: true })) {
-      if (!f.isFile() || !f.name.endsWith(".ts")) continue;
-      const path = join(f.parentPath, f.name);
-      const upstream = join(RUNTIME_SRC, relative(root, path));
+    const reached = new Set(
+      readdirSync(root, { recursive: true, withFileTypes: true })
+        .filter((f) => f.isFile() && f.name.endsWith(".ts"))
+        .map((f) => relative(root, join(f.parentPath, f.name))),
+    );
+    // A Set is iterated in insertion order, so a file added while walking is walked too.
+    for (const file of reached) {
+      const upstream = join(RUNTIME_SRC, file);
       if (!existsSync(upstream)) continue;
-      sync(path, readFileSync(upstream, "utf8"));
+      const source = readFileSync(upstream, "utf8");
+      sync(join(root, file), source);
+      for (const [, specifier] of source.matchAll(/(?:\bfrom|\bimport\s*\()\s*["'](\.\.?\/[^"']+)\.js["']/g)) {
+        reached.add(relative(RUNTIME_SRC, resolve(dirname(upstream), `${specifier}.ts`)));
+      }
     }
   }
 }

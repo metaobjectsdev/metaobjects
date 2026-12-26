@@ -793,11 +793,6 @@
           "path": "quillhaven::estate::parcels-production-us"
         },
         {
-          "severity": "error",
-          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
-          "path": "quillhaven::estate::parcels-production-us"
-        },
-        {
           "severity": "warn",
           "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
           "path": "quillhaven::estate::rates-production"
@@ -862,7 +857,7 @@
     },
     {
       "name": "a-provision-where-nothing-runs",
-      "about": "An unused provision. The US drop box is moved to an EU region where no Production copy of Parcels runs; the US copy, in two regions, is then left with no provision of it (P4).",
+      "about": "An unused provision. The US drop box is moved to an EU region where no Production copy of Parcels runs; only jobs use the drop box, and they run in US.UsEast alone (P9), so its copy there is derived and P4 does not apply.",
       "stage": "verify",
       "rules": [
         "placement",
@@ -883,11 +878,6 @@
       ],
       "expectError": "WARN_PROVISION_UNUSED",
       "expectFindings": [
-        {
-          "severity": "error",
-          "code": "ERR_REPLICATION_UNDECLARED",
-          "path": "quillhaven::estate::parcels-production-us"
-        },
         {
           "severity": "warn",
           "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",

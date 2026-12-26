@@ -262,7 +262,7 @@ export function mountListRoute(opts: VerbOptions): void {
         export: opts.export,
       });
       const rows = page.rows.map(toWire);
-      if (opts.export !== undefined && page.format !== undefined) return sendExport(reply, opts.export, page.format, rows, page.total, opts.path);
+      if (opts.export !== undefined && page.format !== undefined) return sendExport(reply, opts.export, page.format, rows, page.total, opts.path, page.more);
       return listBody(page, rows);
     } catch (err) {
       if (err instanceof FilterParseError) {

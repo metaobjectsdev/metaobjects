@@ -55,7 +55,7 @@ its query string, so a port could not be held to the TypeScript behaviour.
 
 **Accepted** (2026-12-25), for 1.4.0. Registers no vocabulary (`metamodelVersion` unchanged) and
 adds no project setting. All six ports — TypeScript, C#, Java, Kotlin, Python and Rust — now
-pass both `fixtures/list-query-conformance/` (110 cases) and
+pass both `fixtures/list-query-conformance/` (112 cases) and
 `fixtures/api-contract-conformance/list-query/` (27 scenarios; plus 14 in `projection/`).
 
 Four additions extend the cross-port list contract while keeping every existing request's answer
@@ -65,8 +65,8 @@ unchanged (apart from deterministic tie-breaking by primary identity):
    `400 { "error": "sort.too_many_keys", "limit": 3 }`. Each key obeys the existing allowlist,
    default-direction and nulls-as-larger rules; a repeated field answers
    `400 { "error": "invalid_sort", "field": "<f>", "expected": "each field at most once", "allowed": [...] }`.
-   The object's primary identity is always appended last (unless already named) in the direction
-   of the last sort key (`asc` when none) so pages never overlap or shuffle ties.
+   The object's primary identity is always appended last (unless already named), ascending
+   whatever the direction of the sort keys, so pages never overlap or shuffle ties.
 2. **`withMore=1` and additive page envelopes.** `withMore=1` reads `limit + 1` rows and answers
    `{ rows, more }` without running a `COUNT(*)`. `withCount`, `withMore` and `withNext` combine
    additively in one `{ rows, total?, more?, next? }` envelope rather than refusing each other,
@@ -85,7 +85,7 @@ unchanged (apart from deterministic tie-breaking by primary identity):
 4. **Entity and projection CSV export (`format=csv`).** When `report-export` is wired (and in
    Rust's generated list routes), entity and projection lists answer `?format=csv` with the
    filtered and sorted rows, reusing `report-export`'s RFC 4180 CSV writer, formula-injection
-   guard, `maxRows` cap and refusals (`invalid_format` with `expected: ["csv"]`,
+   guard, `maxRows` cap and refusals (`invalid_format` with `expected: ["csv", "json"]`,
    `export_with_count`, `export_too_large`, and `export_with_paging` with `param` for
    `withMore` / `withNext` / `after`). Columns come from `layout.dataGrid @columns` when present,
    else all declared fields, never a credential (`@secret` or `view.password`), computed in one

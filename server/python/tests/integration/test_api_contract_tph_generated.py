@@ -19,8 +19,10 @@ Run on-demand:
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 import yaml
@@ -48,9 +50,12 @@ _SEED: dict[str, list[dict[str, Any]]] = json.loads((_TPH_DIR / "seed.json").rea
 
 def _load_scenarios() -> list[tuple[str, dict[str, Any]]]:
     out: list[tuple[str, dict[str, Any]]] = []
-    for path in sorted((_TPH_DIR / "scenarios").glob("*.yaml")):
-        raw = yaml.safe_load(path.read_text())
-        out.append((raw["name"], raw))
+    for folder in (_TPH_DIR / "scenarios", _TPH_DIR / "list-query"):
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.glob("*.yaml")):
+            raw = yaml.safe_load(path.read_text())
+            out.append((raw["name"], raw))
     return out
 
 
@@ -73,13 +78,18 @@ def test_api_contract_tph_generated_scenario(scenario_name: str, scenario: dict[
         pytest.skip(_PORT_SKIPS[scenario_name])
     _REPO.reset()
     _REPO.seed(_SEED["auths"])
+    captured: dict[str, str] = {}
     for req in scenario.get("requests", []):
-        _run_request(scenario_name, req)
+        _run_request(scenario_name, req, captured)
 
 
-def _run_request(scenario_name: str, req: dict[str, Any]) -> None:
+def _run_request(scenario_name: str, req: dict[str, Any], captured: dict[str, str]) -> None:
     method = str(req["method"]).upper()
-    path = str(req["path"])
+    path = re.sub(
+        r"\{\{([^}]+)\}\}",
+        lambda m: quote(captured[m.group(1)], safe=""),
+        str(req["path"]),
+    )
     expect = req["expect"]
     body = req.get("body")
     if body is not None:
@@ -94,7 +104,13 @@ def _run_request(scenario_name: str, req: dict[str, Any]) -> None:
         expect_body=expect.get("body"),
         status=response.status_code,
         body=parsed,
+        raw_text=response.text,
+        headers=dict(response.headers),
+        expect_headers=expect.get("headers"),
     )
+    for field_name, var_name in (req.get("capture") or {}).items():
+        if isinstance(parsed, dict) and isinstance(parsed.get(field_name), str):
+            captured[var_name] = parsed[field_name]
 
 
 def _parse_response_body(text: str | None) -> Any:

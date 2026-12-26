@@ -43,6 +43,11 @@ public class CustomerStatusTotalsController {
     private static final List<String> IDENTITY_FIELDS = List.of();
     private static final Set<String> NON_NULL_FIELDS = Set.of("status", "customers", "activeCustomers");
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(ListQuery.Unsupported.class)
+    public ResponseEntity<?> onUnsupportedQuery(ListQuery.Unsupported e) {
+        return ResponseEntity.badRequest().body(e.body());
+    }
+
     private final CustomerStatusTotalsRepository repository;
 
     public CustomerStatusTotalsController(CustomerStatusTotalsRepository repository) {
@@ -82,14 +87,18 @@ public class CustomerStatusTotalsController {
         if (parsed.query().withNext() || parsed.query().after() != null) {
             return ResponseEntity.badRequest().body(ListQueryParser.noIdentity(parsed.query().after() != null ? "after" : "withNext"));
         }
-        ListQuery query = parsed.query().page(requestedLimit != null ? requestedLimit : maxRows + 1, actualOffset);
+        boolean withMore = parsed.query().withMore();
+        ListQuery query = parsed.query().page(requestedLimit != null ? requestedLimit + (withMore ? 1 : 0) : maxRows + 1, actualOffset);
         List<CustomerStatusTotalsDto> rows = repository.list(query);
         if (requestedLimit == null && rows.size() > maxRows) {
             return ResponseEntity.badRequest().body(Map.of("error", "report_too_large", "maxRows", maxRows));
         }
-        if (withCount != null && withCount == 1) {
-            long total = repository.count(query);
-            return ResponseEntity.ok(Map.of("rows", rows, "total", total));
+        boolean hasMore = withMore && requestedLimit != null && rows.size() > requestedLimit;
+        if (hasMore) rows = rows.subList(0, requestedLimit);
+        boolean wantCount = withCount != null && withCount == 1;
+        if (wantCount || withMore) {
+            Long total = wantCount ? repository.count(query) : null;
+            return ResponseEntity.ok(ListMarker.pageBody(rows, total, withMore ? hasMore : null, false, null));
         }
         return ResponseEntity.ok(rows);
     }

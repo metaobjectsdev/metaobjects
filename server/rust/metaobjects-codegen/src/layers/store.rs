@@ -17,7 +17,9 @@ use metaobjects::validate::util::ObjectIndex;
 
 use crate::generator::{ERR_UNSUPPORTED, GenContext, GenError};
 use crate::names::literal;
-use crate::plan::{FieldPlan, Kind, Plan, Route, STORE_SUFFIX, SUPPORT_CRATE, StructPlan, Ty};
+use crate::plan::{
+    FieldPlan, Kind, Plan, Route, STORE_SUFFIX, SUPPORT_CRATE, StructPlan, Ty, is_a, names_attr,
+};
 
 const ATTR_DISCRIMINATOR: &str = "discriminator";
 const ATTR_DB_COLUMN_TYPE: &str = "dbColumnType";
@@ -27,6 +29,9 @@ const ATTR_STRING_VALUE_MAP: &str = "stringValueMap";
 const ATTR_STORAGE: &str = "storage";
 const STORAGE_FLATTENED: &str = "flattened";
 const TYPE_ORIGIN: &str = "origin";
+const TYPE_IDENTITY: &str = "identity";
+const IDENTITY_PRIMARY: &str = "primary";
+const ATTR_FIELDS: &str = "fields";
 const TYPE_SOURCE: &str = "source";
 const ATTR_SCHEMA: &str = "schema";
 const TYPE_RELATIONSHIP: &str = "relationship";
@@ -99,6 +104,8 @@ pub struct StoredEntity {
     pub key: Option<(String, String)>,
     /// Every field of the primary identity, for `TABLE.key` when it is a single one.
     pub key_field: Option<String>,
+    /// Every field of the primary identity, in its order, for `TABLE.identity`.
+    pub identity: Vec<String>,
     /// The key's member on the row type, with `key`.
     pub key_ident: Option<String>,
     pub read_only: bool,
@@ -334,9 +341,15 @@ fn stored_entity(
         }),
         None => None,
     };
-    let primary: Vec<&FieldPlan> = s.fields.iter().filter(|f| f.primary).collect();
-    let key_field = match primary.as_slice() {
-        [only] => Some(only.wire.clone()),
+    let identity: Vec<String> = tree
+        .children(s.node)
+        .iter()
+        .filter(|&&c| is_a(tree, c, TYPE_IDENTITY, IDENTITY_PRIMARY))
+        .flat_map(|&c| names_attr(tree, c, ATTR_FIELDS))
+        .filter(|name| s.fields.iter().any(|f| f.primary && &f.wire == name))
+        .collect();
+    let key_field = match identity.as_slice() {
+        [only] => Some(only.clone()),
         _ => None,
     };
     let key = route.key.map(|k| {
@@ -377,6 +390,7 @@ fn stored_entity(
         columns,
         key,
         key_field,
+        identity,
         read_only: route.read_only,
         discriminator: discriminator(tree, s.node),
         lifecycles: cycles,

@@ -50,6 +50,6 @@ export function sendListPage<T>(
   if (!result.ok) return reply.code(result.status).send(result.error);
   const page = result.value;
   const rows = page.rows.map(toWire);
-  if (exportOf !== undefined && page.format !== undefined) return sendExport(reply, exportOf.spec, page.format, rows, page.total, exportOf.path);
+  if (exportOf !== undefined && page.format !== undefined) return sendExport(reply, exportOf.spec, page.format, rows, page.total, exportOf.path, page.more);
   return reply.send(listBody(page, rows));
 }

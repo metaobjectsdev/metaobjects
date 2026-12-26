@@ -81,6 +81,13 @@ describe("tenancy: generators that cannot scope their queries refuse", () => {
     });
   }
 
+  test("reportExport leaves a tenant-scoped entity out of the list export and writes the rest", async () => {
+    const run = await generate(root, reportExport(only("Project", "Region")));
+    const written = run.files.map((f) => f.path.split("/").pop());
+    expect(written).toContain("Region.export.ts");
+    expect(written).not.toContain("Project.export.ts");
+  });
+
   test("cube-model refuses a cube over an owned table", async () => {
     await expect(generate(root, cubeModel({ dialect: "postgres" }))).rejects.toThrow("belongs to a tenant");
   });

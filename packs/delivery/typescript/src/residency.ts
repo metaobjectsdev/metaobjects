@@ -392,10 +392,10 @@ function* checkAdoptedKeys(root: MetaRoot, placements: readonly Placement[]): It
   const deployedAnywhere = new Set(placements.map((p) => p.app.parent!));
   const seen = new Set<MetaData>();
   for (const p of placements) {
-    for (const { grant, api } of calls(p.app)) {
+    for (const { grant, api, owner } of calls(p.app)) {
       const provider = prov.get(api);
       if (provider === undefined || deployedAnywhere.has(provider.parent!) || seen.has(grant)) continue;
-      if (grantCredential(grant) !== undefined) continue;
+      if (grantCredential(grant, owner) !== undefined) continue;
       seen.add(grant);
       // Reported at the role: a grant has no name, and the role is where the key may be named too.
       yield advice(
@@ -435,14 +435,14 @@ export function providers(root: MetaRoot): Map<MetaData, MetaData> {
   return out;
 }
 
-/** The grant.api nodes an app holds (its `@runsAs` role's and any held `role.token`'s), each with the API it names. */
-export function calls(app: MetaData): { grant: MetaData; api: MetaData }[] {
-  const out: { grant: MetaData; api: MetaData }[] = [];
-  for (const { grant } of appGrants(app)) {
+/** The grant.api nodes an app holds (its `@runsAs` role's, its `@memberOf` groups', and any held `role.token`'s), each with the API it names and the signing-in owner role. */
+export function calls(app: MetaData): { grant: MetaData; api: MetaData; owner: MetaData }[] {
+  const out: { grant: MetaData; api: MetaData; owner: MetaData }[] = [];
+  for (const { grant, owner } of appGrants(app)) {
     if (grant.subType !== GRANT_SUBTYPE_API) continue;
     const raw = refList(grant, GRANT_ATTR_API)[0];
     const api = raw === undefined ? undefined : resolveIn(grant, GRANT_ATTR_API, raw, [TYPE_API]);
-    if (api?.type === TYPE_API) out.push({ grant, api });
+    if (api?.type === TYPE_API) out.push({ grant, api, owner });
   }
   return out;
 }
@@ -497,11 +497,11 @@ export function addressList(root: MetaRoot): AddressEntry[] {
   const out = new Map<string, AddressEntry>();
   for (const p of placements) {
     const env = p.deployment.environment;
-    for (const { grant, api } of calls(p.app)) {
+    for (const { grant, api, owner } of calls(p.app)) {
       const provider = prov.get(api);
       if (provider === undefined) continue;
       const system = provider.parent!;
-      const presented = grantCredential(grant);
+      const presented = grantCredential(grant, owner);
       const credential = presented === undefined ? undefined : nodeAddress(presented);
       if (deployedIn.get(env)?.has(system) === true) {
         // The provider runs in this environment: the nearest-copy rule picks the copy the

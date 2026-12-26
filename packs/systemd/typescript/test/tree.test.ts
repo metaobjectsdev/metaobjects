@@ -209,6 +209,84 @@ test("a release lists the units a pause holds: a worker's service, a scheduled j
   const none = await tree(YAML.replaceAll(/^ +pausable: true\n/gm, ""), SETTINGS);
   expect(none.filter((f) => f.path.endsWith("/release/pausable"))).toEqual([]);
 });
+test("app @settings reaches systemd units per environment, secrets go to README/.env, and @phase: build passes to build.command or notes unexpressed", async () => {
+  const { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders } = await import("@metaobjectsdev/metadata");
+  const { configProvider } = await import("@metaobjectsdev/pack-config");
+  const { provider: deliveryProvider } = await import("@metaobjectsdev/pack-delivery");
+  const { provider: systemdProvider } = await import("../src/index.js");
+
+  const yaml = `
+metadata:
+  package: acme
+  children:
+    - organization.company: { name: Acme }
+    - location.jurisdiction: { name: US, countries: [US], children: [ { location.region: { name: East } } ] }
+    - environment.stage: { name: Production, owner: Acme, purpose: production }
+    - environment.stage: { name: Staging, owner: Acme, purpose: staging }
+    - object.settings:
+        name: AppCfg
+        children:
+          - field.string: { name: tenantId, required: true }
+          - field.string: { name: apiKey, required: true, secret: true }
+          - field.string: { name: buildTag, phase: build, default: dev }
+          - field.string: { name: npmToken, phase: build, secret: true }
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - app.service:
+              name: api
+              settings: [AppCfg]
+              children:
+                - build.command: { name: b, command: "npm run build" }
+                - runtime.process: { name: web, command: "node dist/server.js", port: 8080, healthPath: /health }
+          - app.service:
+              name: worker
+              settings: [AppCfg]
+              children:
+                - build.image: { name: b, repository: registry.example/shop/worker }
+    - deployment.system: { name: shop-prod, system: Shop, environment: Production, locations: [US.East] }
+    - deployment.system: { name: shop-stg, system: Shop, environment: Staging, locations: [US.East] }
+`;
+  const registry = composeRegistry([...coreProviders, configProvider, deliveryProvider, systemdProvider]);
+  const res = await new MetaDataLoader({ registry, strict: true }).load([new InMemoryStringSource(yaml, { id: "meta.yaml", format: "yaml" })]);
+  expect(res.errors).toEqual([]);
+
+  const settings = await settingsFrom(
+    JSON.stringify({
+      platforms: { host: { emitter: "systemd" } },
+      targets: { srv: { platform: "host", country: "US", host: "srv.example", scope: "system", installRoot: "/opt/apps" } },
+      placement: [{ location: "US.East", target: "srv" }],
+      secrets: { stores: { vault: { product: "openbao" } }, generated: { host: "vault" }, adopted: "vault" },
+      environments: {
+        Production: {
+          apps: { "acme::Shop.worker": { tag: "1.0.0" } },
+          settings: { "acme::AppCfg.tenantId": "prod-tenant", "acme::AppCfg.buildTag": "prod-build" },
+        },
+        Staging: {
+          apps: { "acme::Shop.worker": { tag: "1.0.0" } },
+          settings: { "acme::AppCfg.tenantId": "stg-tenant" },
+        },
+      },
+    }),
+  );
+  const files = new Map(systemdTree(res.root, settings, "ab".repeat(32)).map((f) => [f.path, f.content] as const));
+  const prodUnit = files.get("deploy/host/production/shop/srv/api/release/units/shop-production-api.service")!;
+  const stgUnit = files.get("deploy/host/staging/shop/srv/api/release/units/shop-staging-api.service")!;
+  expect(prodUnit).toContain('Environment="APP_CFG_TENANT_ID=prod-tenant"');
+  expect(stgUnit).toContain('Environment="APP_CFG_TENANT_ID=stg-tenant"');
+  expect(prodUnit).not.toContain("APP_CFG_BUILD_TAG");
+  const prodDeploy = files.get("deploy/host/production/shop/srv/api/deploy.sh")!;
+  expect(prodDeploy).toContain("BUILD_ENV=('APP_CFG_BUILD_TAG=prod-build')");
+  expect(prodDeploy).toContain('env "${BUILD_ENV[@]}" bash -c "$BUILD_COMMAND"');
+  const prodHost = files.get("deploy/host/production/shop/srv/api/host.sh")!;
+  expect(prodHost).toContain("REQUIRED=(APP_CFG_API_KEY)");
+  const prodReadme = files.get("deploy/host/production/shop/srv/api/README.md")!;
+  expect(prodReadme).toContain("| `APP_CFG_API_KEY` | key `APP_CFG_API_KEY` (adopted) | store vault");
+  const unexpressed = files.get("deploy/host/unexpressed.md")!;
+  expect(unexpressed).toContain("`APP_CFG_NPM_TOKEN` (@phase: build): deploy.sh never writes a secret to disk");
+  expect(unexpressed).toContain("app.service Shop.worker has build-time settings `APP_CFG_BUILD_TAG`, `APP_CFG_NPM_TOKEN` (@phase: build): it runs a pre-built image");
+});
 
 test("@healthCommand writes a cmd line in release/health and names it in the README", async () => {
   const withCmd = edit(
@@ -252,4 +330,52 @@ test("an app holding a token for another system's database creates nothing of th
   const readme = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/README.md"))!.content;
   expect(readme).toContain("`ARCHIVE_VAULT_PASSWORD`");
   expect(readme).toContain("`ARCHIVE_BEACON_READER_VAULT_PASSWORD` (adopted)");
+});
+
+test("a job that is the only user of its queue through a role group (@memberOf) gets its variables and product check on systemd", async () => {
+  const { ERR_PRODUCT_UNSET, settingsFindings } = await import("@metaobjectsdev/pack-delivery");
+  const grouped = edit(
+    edit(
+      YAML,
+      "          - app.job:\n              name: tidy\n              runsAs: api\n",
+      `          - resource.queue:
+              name: inbox
+          - role.group:
+              name: consumers
+              children:
+                - grant.queue:
+                    resource: inbox
+                    access: consume
+          - role.service:
+              name: tidy
+              memberOf:
+                - consumers
+          - app.job:
+              name: tidy
+              runsAs: tidy
+              onMessages:
+                - inbox
+`,
+    ),
+    "          - resource.rdb:\n              name: db\n",
+    "          - resource.rdb:\n              name: db\n",
+  );
+  const root = await lighthouse(grouped);
+
+  const noQueueProduct = await settingsFrom(SETTINGS);
+  expect(settingsFindings(root, noQueueProduct).some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("lighthouse::Beacon.inbox"))).toBe(true);
+
+  const doc = JSON.parse(SETTINGS) as { resourceDefaults: Record<string, Record<string, unknown>> };
+  doc.resourceDefaults["host"]!["queue"] = { product: "rabbitmq" };
+  const withQueueProduct = await settingsFrom(JSON.stringify(doc));
+  expect(settingsFindings(root, withQueueProduct).some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("lighthouse::Beacon.inbox"))).toBe(false);
+
+  const files = systemdTree(root, withQueueProduct, "ab".repeat(32));
+  const unit = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/tidy/release/units/beacon-production-tidy.service"))!.content;
+  expect(unit).toContain('Environment="INBOX_NAME=beacon-inbox"');
+  expect(unit).toContain('Environment="INBOX_USERNAME=beacon_tidy"');
+  const hostSh = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/tidy/host.sh"))!.content;
+  expect(hostSh).toContain("INBOX_PASSWORD");
+  const readme = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/tidy/README.md"))!.content;
+  expect(readme).toContain("| `INBOX_PASSWORD` | key `BEACON_TIDY_INBOX_PASSWORD` (generated) |");
 });

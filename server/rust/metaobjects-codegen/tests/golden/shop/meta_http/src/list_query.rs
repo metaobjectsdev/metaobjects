@@ -231,8 +231,14 @@ pub fn no_identity_refusal(param: &str) -> Refusal {
 
 /// Parse `raw` (the query string as it arrives, with or without its leading `?`) against `spec`.
 pub fn parse(raw: &str, spec: &ListSpec) -> Result<ListQuery, Refusal> {
+    parse_served(raw, spec, false)
+}
+
+/// [`parse`] for a list that serves an export when `export` is set: `format` is then its own
+/// parameter, never a bare field.
+pub fn parse_served(raw: &str, spec: &ListSpec, export: bool) -> Result<ListQuery, Refusal> {
     let q = Params::parse(raw);
-    reject_bare_fields(&q, spec)?;
+    reject_bare_fields(&q, spec, export)?;
     let mut out = ListQuery {
         limit: page_bound(&q, "limit")?,
         offset: page_bound(&q, "offset")?,
@@ -255,8 +261,9 @@ pub fn parse(raw: &str, spec: &ListSpec) -> Result<ListQuery, Refusal> {
         out.with_count = text == "true" || text == "1";
         out.raw_with_count = Some(text);
     }
-    out.with_more = matches!(q.get("withMore"), Some(Param::Scalar(s)) if s == "1");
-    out.with_next = matches!(q.get("withNext"), Some(Param::Scalar(s)) if s == "1");
+    let flag = |name: &str| matches!(q.get(name), Some(Param::Scalar(s)) if s == "1" || s.eq_ignore_ascii_case("true"));
+    out.with_more = flag("withMore");
+    out.with_next = flag("withNext");
     if let Some(fmt) = q.get("format") {
         out.format = Some(fmt.text());
     }
@@ -284,9 +291,9 @@ pub fn parse(raw: &str, spec: &ListSpec) -> Result<ListQuery, Refusal> {
     Ok(out)
 }
 
-fn reject_bare_fields(q: &Params, spec: &ListSpec) -> Result<(), Refusal> {
+fn reject_bare_fields(q: &Params, spec: &ListSpec, export: bool) -> Result<(), Refusal> {
     for (key, value) in q.entries() {
-        if RESERVED.contains(&key) {
+        if RESERVED.contains(&key) || (export && key == "format") {
             continue;
         }
         if spec.filter(key).is_some() {

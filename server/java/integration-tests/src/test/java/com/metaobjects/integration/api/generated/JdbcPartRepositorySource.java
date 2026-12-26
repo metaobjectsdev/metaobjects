@@ -31,7 +31,10 @@ public final class JdbcPartRepositorySource {
         import java.util.Optional;
 
         public final class JdbcPartRepository implements PartRepository {
-            private static final List<String> FIELDS = List.of("id", "name", "sku", "category", "stock", "notes");
+            private static final List<String> FIELDS = List.of("id", "name", "sku", "category", "stock", "notes", "priority");
+            private static final Map<String, Integer> PRIORITY = Map.of("low", 10, "medium", 20, "high", 30);
+            private static final Map<String, java.util.function.Function<Object, Object>> STORED =
+                Map.of("priority", value -> PRIORITY.get(value.toString()));
             private static final java.util.Set<String> NON_NULL = java.util.Set.of("id", "name", "sku", "category", "stock");
             private static final Map<String, String> COLUMNS = new LinkedHashMap<>();
             static {
@@ -51,14 +54,14 @@ public final class JdbcPartRepositorySource {
 
             // No @Override on the two ListQuery methods: the interface's defaults are what they replace.
             public List<PartDto> list(ListQuery query) {
-                ListQuerySql sql = ListQuerySql.of(query, COLUMNS, Map.of(), NON_NULL);
+                ListQuerySql sql = ListQuerySql.of(query, COLUMNS, STORED, NON_NULL);
                 String orderBy = sql.orderBy().isEmpty() ? "\\"id\\" ASC" : sql.orderBy();
                 String text = "SELECT * FROM \\"parts\\"" + where(sql) + " ORDER BY " + orderBy + " LIMIT ? OFFSET ?";
                 return run(text, sql, List.of(query.limit(), query.offset()), this::rows);
             }
 
             public long count(ListQuery query) {
-                ListQuerySql sql = ListQuerySql.of(query.withoutAfter(), COLUMNS, Map.of(), NON_NULL);
+                ListQuerySql sql = ListQuerySql.of(query.withoutAfter(), COLUMNS, STORED, NON_NULL);
                 return run("SELECT COUNT(*) FROM \\"parts\\"" + where(sql), sql, List.of(), ps -> {
                     try (ResultSet rs = ps.executeQuery()) {
                         rs.next();
@@ -71,12 +74,13 @@ public final class JdbcPartRepositorySource {
             public List<PartDto> list(int limit, int offset, SortClause sort, List<FilterPredicate> filters) {
                 List<ListQuery.Sort> keys = sort == null
                     ? List.of() : List.of(new ListQuery.Sort(sort.field(), sort.direction()));
-                return list(new ListQuery(and(filters), null, keys, (long) limit, (long) offset));
+                return list(new ListQuery(and(filters), null, keys, (long) limit, (long) offset,
+                    false, false, null, null, null));
             }
 
             @Override
             public long count(List<FilterPredicate> filters) {
-                return count(new ListQuery(and(filters), null, List.of(), null, null));
+                return count(new ListQuery(and(filters), null, List.of(), null, null, false, false, null, null, null));
             }
 
             @Override
@@ -168,6 +172,9 @@ public final class JdbcPartRepositorySource {
                     while (rs.next()) {
                         Map<String, Object> row = new LinkedHashMap<>();
                         for (String f : FIELDS) row.put(f, rs.getObject(f));
+                        PRIORITY.forEach((member, stored) -> {
+                            if (stored.equals(row.get("priority"))) row.put("priority", member);
+                        });
                         out.add(mapper.convertValue(row, PartDto.class));
                     }
                 }

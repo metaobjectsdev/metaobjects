@@ -25,6 +25,7 @@ import {
   resolveGridDefaultSort,
   type GridDefaultSort,
 } from "@metaobjectsdev/codegen-ts/templates/filter-shared";
+import { declaredFilterFieldNames } from "@metaobjectsdev/codegen-ts/templates/filter-type";
 
 /** The DB-free `<Entity>.meta` descriptor. The UI generator writes it into ITS OWN target,
  *  beside this file, so it is always a sibling import — never the entity module's path,
@@ -122,6 +123,11 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
   const columnsModule = siblingSpecifier(ctx.selfTarget, pkg, `${entityName}.columns`, ctx.extStyle);
 
   const useState = w.use("useState", "react");
+  // The hook sets `search` and `withCount` itself, so those two stay list options.
+  const filterFields = declaredFilterFieldNames(entity, undefined, ctx.loadedRoot)
+    .filter((n) => n !== "search" && n !== "withCount")
+    .map(str)
+    .join(", ");
   const rowsType = `{ rows: ${row}[]; total: number }`;
   for (const grid of grids) {
     const cap = capitalize(grid.name);
@@ -158,7 +164,7 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.line("offset: pagination.pageIndex * pagination.pageSize,");
         w.line('...(search !== "" ? { search } : {}),');
         w.line("withCount: 1,");
-      }, "});");
+      }, `}, [${filterFields}]);`);
       w.close("}, [sorting, pagination, columnFilters, search]);");
       w.blank();
       w.block(`const query = ${w.use("useQuery", "@tanstack/react-query")}<${rowsType}>({`, () => {

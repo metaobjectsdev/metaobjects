@@ -67,7 +67,7 @@ export async function readListPage(db: Any, src: Any, request: Record<string, un
   if (format !== undefined) assertExportAlone(query, format);
 
   const capped = format !== undefined && spec.export !== undefined
-    ? parseExportPage(query, spec.export.maxRows)
+    ? parseExportPage(query, spec.export.maxRows, spec.reportMaxRows === undefined)
     : spec.reportMaxRows !== undefined ? parseReportPage(query, spec.reportMaxRows) : undefined;
   const searchable = spec.filterAllowlist !== undefined && spec.sortAllowlist !== undefined;
   const parsed = parseFilterParams({

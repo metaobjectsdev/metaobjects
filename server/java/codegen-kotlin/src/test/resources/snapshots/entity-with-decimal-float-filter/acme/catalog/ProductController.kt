@@ -22,6 +22,7 @@ import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.SQLiteDialect
 import org.jetbrains.exposed.sql.vendors.currentDialect
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -38,6 +39,14 @@ import org.springframework.web.bind.annotation.RestController
 
 /** GENERATED — every field Product declares, as named on the wire: a body key outside it is refused. */
 private val ProductKnownFields: Set<String> = setOf("id", "name", "price", "rating")
+
+/** GENERATED — the sort allowlist: every scalar field. */
+private val ProductSortRules: Map<String, ListSortRule> = mapOf(
+    "id" to ListSortRule(),
+    "name" to ListSortRule(),
+    "price" to ListSortRule(),
+    "rating" to ListSortRule(),
+)
 
 /** GENERATED — one leaf with its value in the column's own type. */
 private data class ProductFilterPredicate(val field: String, val op: String, val value: Any?)
@@ -105,6 +114,7 @@ private val ProductSearchColumns: Map<String, Column<*>> = mapOf("name" to Produ
 
 private val ProductSortColumns: Map<String, Column<*>> = mapOf(
     "id" to ProductTable.id,
+    "name" to ProductTable.name,
     "price" to ProductTable.price,
     "rating" to ProductTable.rating,
 )
@@ -117,6 +127,10 @@ private fun ProductKeysetOp(field: String, op: String, value: Any): Op<Boolean> 
             "id" -> {
                 val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
                 when (op) { "eq" -> ProductTable.id eq v; "gt" -> ProductTable.id greater v; "gte" -> ProductTable.id greaterEq v; "lt" -> ProductTable.id less v; "lte" -> ProductTable.id lessEq v; else -> error(op) }
+            }
+            "name" -> {
+                val v = value as String
+                when (op) { "eq" -> ProductTable.name eq v; "gt" -> ProductTable.name greater v; "gte" -> ProductTable.name greaterEq v; "lt" -> ProductTable.name less v; "lte" -> ProductTable.name lessEq v; else -> error(op) }
             }
             "price" -> {
                 val v = BigDecimal(value.toString())
@@ -134,6 +148,7 @@ private fun ProductKeysetOp(field: String, op: String, value: Any): Op<Boolean> 
 private fun ProductKeyValue(row: Product, field: String): Any? {
     val raw: Any? = when (field) {
         "id" -> row.id
+        "name" -> row.name
         "price" -> row.price
         "rating" -> row.rating
         else -> error("Product: key field not mapped: " + field)
@@ -173,7 +188,7 @@ class ProductController(private val objectMapper: ObjectMapper, private val vali
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        val parsed = ListQueryParser.parse(request.queryString, ProductFilterAllowlist.RULES, ProductFilterAllowlist.SORT, ProductFilterAllowlist.FIELD_NAMES)
+        val parsed = ListQueryParser.parse(request.queryString, ProductFilterAllowlist.RULES, ProductSortRules, ProductFilterAllowlist.FIELD_NAMES)
         if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
         val listQuery = parsed.query
         if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
@@ -245,8 +260,8 @@ class ProductController(private val objectMapper: ObjectMapper, private val vali
                 it[ProductTable.price] = dto.price
                 it[ProductTable.rating] = dto.rating
             }
-            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
-            val saved = if (currentDialect is PostgreSQLDialect) {
+            // PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back.
+            val saved = if (currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect) {
                 ProductTable.insertReturning(body = values).single()
             } else {
                 val newId = ProductTable.insert(values)[ProductTable.id]

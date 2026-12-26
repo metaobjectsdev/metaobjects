@@ -455,9 +455,12 @@ projection has none, since you usually read one rather than build one. Set
 
 ### Queries the generated code runs
 
-On PostgreSQL a create is one `INSERT … RETURNING`, which does not show a change an `AFTER INSERT`
-trigger makes. Other databases, and an entity read through a view, insert and then read the row back.
-A request the controller refuses with a 400 opens no transaction.
+On PostgreSQL and SQLite (3.35+) — and on MariaDB (10.5+) when generating for Exposed 1.x
+(`exposedApi=1`) — a create is one `INSERT … RETURNING`, which does not show a change an `AFTER INSERT` trigger makes.
+Stores where Exposed cannot return the row (MySQL, H2, Oracle, SQL Server, and MariaDB under
+Exposed 0.x), and a write-through entity read through a view, insert and then read the row back
+by key. Many-to-many reads select the target's columns only, not the junction's. A request the
+controller refuses with a 400 opens no transaction.
 
 ### `@provided` enums (`providedEnumNamespace` / `providedEnumPackages`)
 

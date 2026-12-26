@@ -272,8 +272,9 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
         if (!pkg.isEmpty()) w.packageName(pkg);
         String runtime = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
         w.use(runtime + ".ListQueryRules");
-        if (!opsByField.isEmpty()) w.use(runtime + ".FieldRule");
-        if (opsByField.keySet().stream().anyMatch(n -> formatOf(named(allFields, n)) != null)) {
+        boolean anyRule = allFields.stream().anyMatch(f -> !credentials.contains(f.getName()));
+        if (anyRule) w.use(runtime + ".FieldRule");
+        if (allFields.stream().anyMatch(f -> !credentials.contains(f.getName()) && formatOf(f) != null)) {
             w.use(runtime + ".FilterValueFormat");
         }
         w.use("java.util.Map");
@@ -334,7 +335,17 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
             for (MetaField f : allFields) {
                 if (!credentials.contains(f.getName())) names.add(f.getName());
             }
-            for (String name : names) w.line(".field(\"" + name + "\")");
+            for (String name : names) {
+                MetaField f = named(allFields, name);
+                String type = opsByField.containsKey(name) || f.isArrayType() || f instanceof ObjectField
+                    || f instanceof com.metaobjects.field.MapField
+                    || !com.metaobjects.query.FilterOps.supportsFiltering(f.getSubType())
+                    ? null : fieldRule(f, Set.of(), durationsIso);
+                // A marker value of a field with no type here is read as text.
+                boolean typed = type != null
+                    && (formatOf(f) != null || !type.startsWith("FieldRule.of(FieldRule.Kind.STRING)"));
+                w.line(typed ? ".field(\"" + name + "\", " + type + ")" : ".field(\"" + name + "\")");
+            }
             w.line(".build();");
         });
     }
@@ -379,7 +390,7 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
             : "DATE".equals(format) || "TIME".equals(format) || "TIMESTAMP".equals(format) ? "DATETIME"
             : "STRING";
         StringBuilder rule = new StringBuilder("FieldRule.of(FieldRule.Kind.")
-            .append(kind).append(", ").append(quotedList(ops)).append(')');
+            .append(kind).append(ops.isEmpty() ? "" : ", " + quotedList(ops)).append(')');
         if (format != null) rule.append(".withFormat(FilterValueFormat.Format.").append(format).append(')');
         if ("TIMESTAMP".equals(format) && !SpringTypeMapper.localTimeOptIn(f)) rule.append(".asInstant()");
         if (!f.isArrayType() && (f instanceof com.metaobjects.field.IntegerField

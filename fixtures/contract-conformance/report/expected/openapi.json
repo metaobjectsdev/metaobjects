@@ -78,7 +78,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -781,7 +782,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -1154,7 +1156,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -3366,7 +3369,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -4587,7 +4591,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -5238,7 +5243,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -6403,7 +6409,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -7021,6 +7028,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7094,6 +7103,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7174,6 +7185,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7297,6 +7310,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7390,6 +7405,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7424,6 +7441,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7496,6 +7515,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7559,6 +7580,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7649,6 +7672,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7743,6 +7768,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7810,6 +7837,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7879,6 +7908,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -7993,6 +8024,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -8020,6 +8053,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -8118,6 +8153,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -8213,6 +8250,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -8276,6 +8315,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -8367,6 +8408,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -8458,6 +8501,8 @@
         "required": [
           "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",

@@ -1078,6 +1078,35 @@ public object KotlinGenUtil {
         }
         return sb.toString()
     }
+
+    /**
+     * The sortable fields of [entity], in declaration order: `@sortable: true`, or no `@sortable`
+     * and `@filterable: true`. Never a credential, an array, or a field with no scalar column.
+     * Lives on [KotlinGenUtil] (engine surface) so both the filter-allowlist and controller
+     * generators read one rule without an ejected controller depending on another generator.
+     */
+    fun sortableFields(entity: MetaObject, credentials: Collection<String>): List<MetaField<*>> =
+        columnFields(entity).filter { f ->
+            f !is ObjectField && f !is com.metaobjects.field.MapField && !f.isArrayType &&
+                !KotlinTypeMapper.isJsonbOpenBag(f) && f.name !in credentials &&
+                (boolAttr(f, MetaField.ATTR_SORTABLE) ?: (boolAttr(f, "filterable") == true))
+        }
+
+    /** [field]'s `@sortable.defaultOrder` when it is `asc` or `desc`. */
+    fun sortDefaultOrder(field: MetaField<*>): String? {
+        if (!field.hasMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true)) return null
+        return field.getMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true).valueAsString.takeIf { it == "asc" || it == "desc" }
+    }
+
+    private fun boolAttr(field: MetaField<*>, attr: String): Boolean? {
+        if (!field.hasMetaAttr(attr, true)) return null
+        return when (val raw = runCatching { field.getMetaAttr(attr, true).value }.getOrNull()) {
+            is Boolean -> raw
+            is String -> raw.equals("true", ignoreCase = true)
+            else -> false
+        }
+    }
+
     /**
      * ADR-0075: resolved reserved write-group ("create" or "update") for an entity.
      * [explicit] is true iff an effective `group.views` named [verb] exists (own or inherited).
@@ -1150,28 +1179,6 @@ public object KotlinGenUtil {
                         "with no default or generated value."
                 )
             }
-        }
-    }
-
-    /**
-     * The sortable fields of [entity], in declaration order: `@sortable: true`, or no `@sortable`
-     * and `@filterable: true`. Never a credential, an array, or a field with no scalar column.
-     * Lives on [KotlinGenUtil] (engine surface) so both the filter-allowlist and controller
-     * generators read one rule without an ejected controller depending on another generator.
-     */
-    fun sortableFields(entity: MetaObject, credentials: Collection<String>): List<MetaField<*>> =
-        columnFields(entity).filter { f ->
-            f !is ObjectField && f !is com.metaobjects.field.MapField && !f.isArrayType &&
-                !KotlinTypeMapper.isJsonbOpenBag(f) && f.name !in credentials &&
-                (boolAttr(f, MetaField.ATTR_SORTABLE) ?: (boolAttr(f, "filterable") == true))
-        }
-
-    private fun boolAttr(field: MetaField<*>, attr: String): Boolean? {
-        if (!field.hasMetaAttr(attr, true)) return null
-        return when (val raw = runCatching { field.getMetaAttr(attr, true).value }.getOrNull()) {
-            is Boolean -> raw
-            is String -> raw.equals("true", ignoreCase = true)
-            else -> false
         }
     }
 }

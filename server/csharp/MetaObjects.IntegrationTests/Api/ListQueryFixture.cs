@@ -15,12 +15,15 @@ internal static class ListQueryFixture
           "category"  TEXT NOT NULL,
           "stock"     INTEGER NOT NULL,
           "notes"     VARCHAR(200) NULL,
+          "priority"  INTEGER NULL,
           CONSTRAINT "parts_pkey" PRIMARY KEY ("id"),
           CONSTRAINT "parts_sku_key" UNIQUE ("sku")
         );
         """;
 
-    private static readonly string[] Columns = ["id", "name", "sku", "category", "stock", "notes"];
+    private static readonly string[] Columns = ["id", "name", "sku", "category", "stock", "notes", "priority"];
+
+    private static readonly Dictionary<string, int> Priority = new() { ["low"] = 10, ["medium"] = 20, ["high"] = 30 };
 
     public static async Task ProvisionSchemaAsync(string connString)
     {
@@ -49,6 +52,7 @@ internal static class ListQueryFixture
                 object val = v is null ? DBNull.Value
                     : Columns[i] == "id" ? v.GetValue<long>()
                     : Columns[i] == "stock" ? v.GetValue<int>()
+                    : Columns[i] == "priority" ? Priority[v.GetValue<string>()]
                     : v.GetValue<string>();
                 ins.Parameters.AddWithValue("@p" + i, val);
             }
