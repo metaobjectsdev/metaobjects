@@ -125,7 +125,7 @@ export interface Provision {
 export interface Placement {
   readonly app: MetaData;
   readonly deployment: Deployment;
-  /** The deployment's regions, less those an app-level deployment of this app takes over (P2). */
+  /** The deployment's regions the app runs in: less those an app-level deployment of this app takes over (P2), and only the first for a job P9 narrows. */
   readonly regions: readonly MetaData[];
 }
 
@@ -207,6 +207,15 @@ export function regionNames(regions: readonly MetaData[]): string {
   return regions.map(nodeAddress).join(", ");
 }
 
+/** Rule P9: a job in an active-active `deployment.system` runs at the deployment's first location only. */
+export function runsAtFirstLocationOnly(app: MetaData, d: Deployment): boolean {
+  return (
+    d.system !== undefined &&
+    app.subType === APP_SUBTYPE_JOB &&
+    stringAttr(d.node, DEPLOYMENT_ATTR_MODE) === MODE_ACTIVE_ACTIVE
+  );
+}
+
 /** Everything the placement rules read, resolved once. The settings rules read it too. */
 export class Estate {
   readonly deployments: Deployment[] = [];
@@ -264,7 +273,8 @@ export class Estate {
   /**
    * Every (app, deployment) pair, with the regions the app holds through it (P2). An
    * app-level deployment replaces its system's deployment for that app in the regions they
-   * share; a system deployment left with no region for an app places it nowhere.
+   * share; a system deployment left with no region for an app places it nowhere. A job that
+   * {@link runsAtFirstLocationOnly} holds at most the first location's region (P9).
    */
   placements(): Placement[] {
     const out: Placement[] = [];
@@ -279,7 +289,8 @@ export class Estate {
         const taken = new Set(
           appLevel.filter((a) => a.app === app && a.environment === d.environment).flatMap((a) => a.regions),
         );
-        const regions = d.regions.filter((r) => !taken.has(r));
+        const runs = runsAtFirstLocationOnly(app, d) ? d.regions.slice(0, 1) : d.regions;
+        const regions = runs.filter((r) => !taken.has(r));
         if (regions.length > 0) out.push({ app, deployment: d, regions });
       }
     }

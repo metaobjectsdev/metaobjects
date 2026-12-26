@@ -12,7 +12,7 @@ target=dc-reno
 
 usage() { printf '%s\n' 'usage: bash control.sh start|stop|restart|status [<process>]
        bash control.sh pause|resume
-       bash control.sh logs [<process>] [--follow]' 'processes: api, indexer, label-batch, label-worker, manifest-export, order-import, scan-import' >&2; exit 2; }
+       bash control.sh logs [<process>] [--follow]' 'processes: api, indexer, label-worker' >&2; exit 2; }
 verb="${1:-}" process="" follow=""
 case "$verb" in start|stop|restart|pause|resume|status|logs) shift ;; *) usage ;; esac
 while [ $# -gt 0 ]; do
@@ -39,11 +39,7 @@ compose() { docker compose --project-name "$name" "$@"; }
 services="$(cat <<'SERVICES'
 service api 4 - - 60 - -
 service indexer 2 - - 60 - -
-job label-batch 1 - - 60 - -
 service label-worker 2 - - 60 - -
-job manifest-export 1 - - 60 - -
-job order-import 1 - - 60 - -
-job scan-import 1 - - 60 - -
 SERVICES
 )"
 # What the model marks @pausable: the services pause holds, and the jobs it cannot hold, since nothing here starts them.

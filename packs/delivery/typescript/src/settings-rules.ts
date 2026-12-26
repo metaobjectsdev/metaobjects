@@ -127,7 +127,7 @@ import {
   WARN_SETTING_UNREAD,
   WARN_TARGET_NO_ZONES,
 } from "./constants.js";
-import { Estate, grantResource, heldTokens, nodeAddress, regionOf, rolesHeldBy, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
+import { Estate, grantResource, heldTokens, nodeAddress, regionOf, rolesHeldBy, runsAtFirstLocationOnly, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
 import { variableClashes } from "./app-settings.js";
 import { contractVariables, variableSetting } from "./names.js";
 import { readBuild } from "./readers.js";
@@ -846,8 +846,33 @@ function checkSharedTargets(target: Map<MetaData, Map<MetaData, string>>, enviro
 // ---------------------------------------------------------------------------------------------
 
 
+/**
+ * Every app placed on a target in an environment, with the locations placed there: the placed
+ * locations of its deployment whose region is in `pl.regions`, or the first of them alone for a
+ * job that {@link runsAtFirstLocationOnly} (P9).
+ */
+function appsOnTargets(model: Model, placements: Placements): AppOnTarget[] {
+  const apps: AppOnTarget[] = [];
+  for (const pl of model.estate.placements()) {
+    const byLocation = placements.target.get(pl.deployment.node);
+    if (byLocation === undefined) continue;
+    const d = pl.deployment;
+    const byTarget = new Map<string, MetaData[]>();
+    const locations = runsAtFirstLocationOnly(pl.app, d) ? d.locations.slice(0, 1) : [...byLocation.keys()];
+    for (const location of locations) {
+      const t = byLocation.get(location);
+      if (t === undefined || !pl.regions.includes(regionOf(location))) continue;
+      byTarget.set(t, [...(byTarget.get(t) ?? []), location]);
+    }
+    for (const [target, locations] of byTarget) {
+      apps.push({ app: pl.app, environment: pl.deployment.environment, target, deployment: pl.deployment.node, locations });
+    }
+  }
+  return apps;
+}
+
 /** Every resource kept on a target: each provision's copies, and each resource an app uses where it runs. */
-function keptOf(model: Model, placements: Placements): ResourceOnTarget[] {
+function keptOf(model: Model, placements: Placements, apps: readonly AppOnTarget[] = appsOnTargets(model, placements)): ResourceOnTarget[] {
   const out = new Map<string, ResourceOnTarget>();
   const add = (u: ResourceOnTarget): void => {
     const key = `${nodeAddress(u.resource)}|${nodeAddress(u.environment)}|${u.target}`;
@@ -859,17 +884,14 @@ function keptOf(model: Model, placements: Placements): ResourceOnTarget[] {
       if (t !== undefined) add({ resource: p.resource, environment: p.environment, target: t, provision: p });
     }
   }
-  for (const pl of model.estate.placements()) {
-    const byLocation = placements.target.get(pl.deployment.node);
-    if (byLocation === undefined) continue;
-    const used = usesOf(pl.app).map((u) => u.resource);
-    for (const [location, t] of byLocation) {
-      if (!pl.regions.includes(regionOf(location))) continue;
+  for (const a of apps) {
+    const used = usesOf(a.app).map((u) => u.resource);
+    for (const location of a.locations) {
       for (const resource of used) {
         const provision = model.estate.provisions.find(
-          (v) => v.resource === resource && v.environment === pl.deployment.environment && v.regions.includes(regionOf(location)),
+          (v) => v.resource === resource && v.environment === a.environment && v.regions.includes(regionOf(location)),
         );
-        add({ resource, environment: pl.deployment.environment, target: t, ...(provision !== undefined ? { provision } : {}) });
+        add({ resource, environment: a.environment, target: a.target, ...(provision !== undefined ? { provision } : {}) });
       }
     }
   }
@@ -916,7 +938,7 @@ function pinnedProtocols(resource: MetaData): string[] {
   return out;
 }
 
-function checkProducts(model: Model, settings: Settings, placements: Placements): ModelRuleFinding[] {
+function checkProducts(model: Model, settings: Settings, placements: Placements, apps: readonly AppOnTarget[]): ModelRuleFinding[] {
   const findings: ModelRuleFinding[] = [];
   const unset = new Map<string, { platform: string; kind: string; resources: MetaData[] }>();
   const reported = new Set<string>();
@@ -927,7 +949,7 @@ function checkProducts(model: Model, settings: Settings, placements: Placements)
     if (p === undefined) pinned.set(resource, (p = pinnedProtocols(resource)));
     return p;
   };
-  for (const use of keptOf(model, placements)) {
+  for (const use of keptOf(model, placements, apps)) {
     const platform = settings.data.targets![use.target]!.platform;
     const kind = use.resource.subType;
     const product = productOf(use, settings);
@@ -1114,20 +1136,8 @@ export interface EstateTargets {
 export function estateTargets(root: MetaRoot, settings: Settings): EstateTargets {
   const model = new Model(root, new Estate(root));
   const placements = place(model, settings);
-  const apps: AppOnTarget[] = [];
-  for (const pl of model.estate.placements()) {
-    const byLocation = placements.target.get(pl.deployment.node);
-    if (byLocation === undefined) continue;
-    const byTarget = new Map<string, MetaData[]>();
-    for (const [location, t] of byLocation) {
-      if (!pl.regions.includes(regionOf(location))) continue;
-      byTarget.set(t, [...(byTarget.get(t) ?? []), location]);
-    }
-    for (const [target, locations] of byTarget) {
-      apps.push({ app: pl.app, environment: pl.deployment.environment, target, deployment: pl.deployment.node, locations });
-    }
-  }
-  return { apps, resources: keptOf(model, placements) };
+  const apps = appsOnTargets(model, placements);
+  return { apps, resources: keptOf(model, placements, apps) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1177,6 +1187,7 @@ function* checkUnreadKeys(
   settings: Settings,
   placements: Placements,
   installed: readonly SettingsKeys[],
+  apps: readonly AppOnTarget[],
 ): Iterable<ModelRuleFinding> {
   const d = settings.data;
   const emitterOfTarget = (t: string): string | undefined => {
@@ -1191,27 +1202,22 @@ function* checkUnreadKeys(
   const appEmitters = new Map<MetaData, Set<string>>();
   const appEnvEmitters = new Map<string, Set<string>>();
   const purposeAppEmitters = new Map<SettingsPurpose, Set<string>>();
-  for (const pl of model.estate.placements()) {
-    const byLoc = placements.target.get(pl.deployment.node);
-    if (byLoc === undefined) continue;
-    const env = pl.deployment.environment;
+  for (const a of apps) {
+    const em = emitterOfTarget(a.target);
+    if (em === undefined) continue;
+    const env = a.environment;
     const purpose = purposeOf(env);
-    for (const [loc, t] of byLoc) {
-      if (!pl.regions.includes(regionOf(loc))) continue;
-      const em = emitterOfTarget(t);
-      if (em === undefined) continue;
-      let s = appEmitters.get(pl.app);
-      if (s === undefined) appEmitters.set(pl.app, (s = new Set()));
-      s.add(em);
-      const ek = `${env.name}\u0000${nodeAddress(pl.app)}`;
-      let se = appEnvEmitters.get(ek);
-      if (se === undefined) appEnvEmitters.set(ek, (se = new Set()));
-      se.add(em);
-      if (purpose !== undefined) {
-        let sp = purposeAppEmitters.get(purpose);
-        if (sp === undefined) purposeAppEmitters.set(purpose, (sp = new Set()));
-        sp.add(em);
-      }
+    let s = appEmitters.get(a.app);
+    if (s === undefined) appEmitters.set(a.app, (s = new Set()));
+    s.add(em);
+    const ek = `${env.name}\u0000${nodeAddress(a.app)}`;
+    let se = appEnvEmitters.get(ek);
+    if (se === undefined) appEnvEmitters.set(ek, (se = new Set()));
+    se.add(em);
+    if (purpose !== undefined) {
+      let sp = purposeAppEmitters.get(purpose);
+      if (sp === undefined) purposeAppEmitters.set(purpose, (sp = new Set()));
+      sp.add(em);
     }
   }
 
@@ -1219,7 +1225,7 @@ function* checkUnreadKeys(
   const resEnvEmitters = new Map<string, Set<string>>();
   const provEmitters = new Map<string, Set<string>>();
   const purposeKindEmitters = new Map<string, Set<string>>();
-  for (const use of keptOf(model, placements)) {
+  for (const use of keptOf(model, placements, apps)) {
     const em = emitterOfTarget(use.target);
     if (em === undefined) continue;
     let sr = resEmitters.get(use.resource);
@@ -1363,15 +1369,16 @@ export function settingsFindings(
   if (settings === undefined) return [];
   const model = new Model(root, new Estate(root));
   const placements = place(model, settings);
+  const apps = appsOnTargets(model, placements);
   return [
     ...checkNames(model, settings),
     ...checkVariables(model, settings),
     ...checkEnvironmentSettings(model, settings),
     ...placements.findings,
-    ...checkProducts(model, settings, placements),
+    ...checkProducts(model, settings, placements, apps),
     ...checkSecrets(model, settings, placements),
     ...checkPinned(model, settings),
-    ...(settingsKeys === undefined ? [] : checkUnreadKeys(model, settings, placements, settingsKeys)),
+    ...(settingsKeys === undefined ? [] : checkUnreadKeys(model, settings, placements, settingsKeys, apps)),
   ];
 }
 

@@ -196,7 +196,7 @@ returns the findings without `meta verify`.
 
 The whole Quillhaven estate is the corpus [`fixtures/quillhaven/`](fixtures/quillhaven/README.md):
 its base raises no error and three advisories, derives 52 provisions, 13 addresses the settings
-must supply and 21 calls the nearest-copy rule resolves, and each of its cases raises its code.
+must supply and 20 calls the nearest-copy rule resolves, and each of its cases raises its code.
 
 ## Settings rules
 
