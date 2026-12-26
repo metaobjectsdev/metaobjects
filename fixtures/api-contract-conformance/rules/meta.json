@@ -64,6 +64,15 @@
       },
       {
         "object.value": {
+          "name": "DecideManyInput",
+          "children": [
+            { "field.long": { "name": "requestIds", "isArray": true, "extends": "PurchaseRequest.id", "@required": true } },
+            { "field.boolean": { "name": "approve", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
           "name": "RequestTotals",
           "children": [
             { "field.long": { "name": "count" } },
@@ -84,6 +93,15 @@
                 "@permission": "purchasing.decide",
                 "@errors": ["note_required"],
                 "children": [{ "binding.rest": { "@method": "PUT", "@path": "/purchase-requests/{id}/decision" } }]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "decideMany",
+                "@inputRef": "DecideManyInput",
+                "@transitions": ["approve", "reject"],
+                "@permission": "purchasing.decide",
+                "children": [{ "binding.rest": { "@method": "POST", "@path": "/purchase-requests/decisions" } }]
               }
             },
             {

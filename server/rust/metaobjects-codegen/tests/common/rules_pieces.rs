@@ -2,7 +2,7 @@
 // hook and the event hook. Not compiled here: the service and transport probes include it.
 use acme_purchasing_contract::operations::DecideBusinessError;
 use acme_purchasing_service::{
-    BodyError, Cx, Db, DecideAnswer, DecideMove, PurchasingBodies, PurchasingError, PurchasingEvents,
+    BodyError, Cx, Db, DecideAnswer, DecideManyAnswer, DecideManyMove, DecideMove, PurchasingBodies, PurchasingError, PurchasingEvents,
     PurchasingAfter, PurchasingHooks, PurchasingPolicy, PurchasingService, RequestTotalsAnswer, ServiceError,
     WriteEvent, WriteKind,
 };
@@ -49,6 +49,15 @@ impl PurchasingBodies<Actor, SqliteConnection> for Bodies {
             return Err(BodyError::Business(DecideBusinessError::NoteRequired));
         }
         Ok(if input.approve { DecideMove::Approve } else { DecideMove::Reject })
+    }
+
+    async fn decide_many<'a>(
+        &'a self,
+        input: &'a acme_purchasing_contract::operations::DecideManyInput,
+        _rows: &'a [acme_purchasing::PurchaseRequest],
+        _cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> DecideManyAnswer {
+        Ok(if input.approve { DecideManyMove::Approve } else { DecideManyMove::Reject })
     }
 
     async fn request_totals<'a>(&'a self, cx: Cx<'a, Actor, SqliteConnection>) -> RequestTotalsAnswer {

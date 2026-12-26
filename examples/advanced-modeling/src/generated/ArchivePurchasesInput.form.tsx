@@ -22,14 +22,14 @@ import {
 const WHOLE_FORM_CONFIG: WholeFormConfig = {
   entityName: "ArchivePurchasesInput",
   editable: false,
-  createEditableFields: ["ids"],
+  createEditableFields: ["purchaseIds"],
   updateEditableFields: [],
   createBlankFields: [],
   updateBlankFields: [],
-  fieldLabels: {"ids":"Ids"},
+  fieldLabels: {"purchaseIds":"Purchase Ids"},
 };
 
-export type ArchivePurchasesInputFormEntryKey = "ids";
+export type ArchivePurchasesInputFormEntryKey = "purchaseIds";
 export type ArchivePurchasesInputFormSectionKey = never;
 
 export interface ArchivePurchasesInputFormProps extends WholeFormOptions<ArchivePurchasesInputRow> {
@@ -97,26 +97,26 @@ export function ArchivePurchasesInputForm(props: ArchivePurchasesInputFormProps)
         {wf.isEdit && wf.status === "none" && <p className="metaobjects-form-none" data-form-state="none">{wf.word("ArchivePurchasesInput.view.empty", "Record not found.", recordObj)}</p>}
         {wf.status === "ready" && (
           <>
-            {props.given?.["ids"] === undefined && (
-              <div className="metaobjects-field" key="ids" data-entry="ids" data-required={true ? "true" : undefined}>
-                <label className="metaobjects-field-label" htmlFor={ArchivePurchasesInput.ids.name}>{wf.word("ArchivePurchasesInput.ids.label", ArchivePurchasesInput.ids.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+            {props.given?.["purchaseIds"] === undefined && (
+              <div className="metaobjects-field" key="purchaseIds" data-entry="purchaseIds" data-required={true ? "true" : undefined}>
+                <label className="metaobjects-field-label" htmlFor={ArchivePurchasesInput.purchaseIds.name}>{wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
                 {(() => {
-                  const customRender = props.fields?.["ids"] ?? resolveDraw(draw, "text", "form");
+                  const customRender = props.fields?.["purchaseIds"] ?? resolveDraw(draw, "text", "form");
                   if (customRender !== undefined) {
                     return (
-                      <Controller name="ids" control={form.control} render={({ field: f }) => (
-                        <>{customRender(f.value, { surface: "form", field: "ids", view: "text", name: f.name, label: wf.word("ArchivePurchasesInput.ids.label", ArchivePurchasesInput.ids.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                      <Controller name="purchaseIds" control={form.control} render={({ field: f }) => (
+                        <>{customRender(f.value, { surface: "form", field: "purchaseIds", view: "text", name: f.name, label: wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
                       )} />
                     );
                   }
                   return (
-                    <input className="metaobjects-field-input" {...form.input.ids} type="text" aria-label={wf.word("ArchivePurchasesInput.ids.label", ArchivePurchasesInput.ids.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("ArchivePurchasesInput.ids.placeholder", recordObj)} />
+                    <input className="metaobjects-field-input" {...form.input.purchaseIds} type="text" aria-label={wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("ArchivePurchasesInput.purchaseIds.placeholder", recordObj)} />
                   );
                 })()}
-                {(() => { const h = wf.optionalWord("ArchivePurchasesInput.ids.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
-                {form.formState.errors.ids !== undefined && (
+                {(() => { const h = wf.optionalWord("ArchivePurchasesInput.purchaseIds.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                {form.formState.errors.purchaseIds !== undefined && (
                   <span className="metaobjects-field-error" role="alert">
-                    {String(form.formState.errors.ids?.message ?? "")}
+                    {String(form.formState.errors.purchaseIds?.message ?? "")}
                   </span>
                 )}
               </div>

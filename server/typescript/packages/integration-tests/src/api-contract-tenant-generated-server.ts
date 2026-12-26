@@ -73,6 +73,9 @@ const tenantDeps: TenantDeps = {
     renameProject: async (input: { projectId: number; name: string }, ctx: TenantBodyCtx) => {
       await exec(ctx.tx, sql`UPDATE "projects" SET "name" = ${input.name} WHERE "id" = ${input.projectId}`);
     },
+    renameProjects: async (input: { name: string }, ctx: TenantBodyCtx & { readonly rows: readonly { id: number }[] }) => {
+      for (const row of ctx.rows) await exec(ctx.tx, sql`UPDATE "projects" SET "name" = ${input.name} WHERE "id" = ${row.id}`);
+    },
     projectCount: async (ctx: TenantBodyCtx) => {
       const r = await exec(ctx.tx, sql`SELECT count(*)::bigint AS "count" FROM "projects" WHERE "orgId" = ${ctx.tenant}`);
       return { count: Number(r.rows[0]!["count"]) };

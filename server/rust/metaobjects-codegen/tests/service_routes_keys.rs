@@ -113,15 +113,20 @@ fn a_declared_route_that_differs_from_a_derived_one_by_a_placeholder_name_is_ref
 }
 
 /// A command on one country at the key's own name. The derived item route has no `POST`, so
-/// the command and that route are mounted together.
+/// the command and that route are mounted together. `publishAll` takes a list of the same key,
+/// so it acts on many rows at an address with no key in it.
 const PUBLISH: &str = r#",
   { "object.value": { "name": "PublishInput", "children": [
     { "field.string": { "name": "code", "extends": "Country.code" } }
   ] } },
+  { "object.value": { "name": "PublishAllInput", "children": [
+    { "field.string": { "name": "codes", "isArray": true, "extends": "Country.code", "@required": true } }
+  ] } },
   { "api.operational": { "name": "admin", "children": [
     { "operation.command": { "name": "publish", "@inputRef": "PublishInput", "@outputRef": "Country", "@public": true, "children": [
       { "binding.rest": { "@path": "/countries/{code}" } }
-    ] } }
+    ] } },
+    { "operation.command": { "name": "publishAll", "@inputRef": "PublishAllInput", "@public": true } }
   ] } }"#;
 
 const PUBLISH_DEPENDENCIES: &str = "mounted = { path = \"../out/mounted\" }\n\
@@ -152,6 +157,17 @@ impl mounted_service::MountedBodies<(), sqlx::SqliteConnection> for Bodies {
     ) -> mounted_service::PublishAnswer {
         Ok(())
     }
+
+    async fn publish_all<'a>(
+        &'a self,
+        _input: &'a mounted_contract::operations::PublishAllInput,
+        rows: &'a [mounted::Country],
+        _cx: mounted_service::Cx<'a, (), sqlx::SqliteConnection>,
+    ) -> mounted_service::PublishAllAnswer {
+        let codes: Vec<&str> = rows.iter().map(|r| r.code.as_str()).collect();
+        println!("publish_all {codes:?}");
+        Ok(())
+    }
 }
 
 /// What `method uri` answers: the status, the error code, and two fields of the row.
@@ -166,7 +182,7 @@ async fn call(app: &axum::Router, method: &str, uri: &str, body: &'static str) -
     let status = answer.status().as_u16();
     let text = answer.into_body().collect().await.unwrap().to_bytes();
     let text = String::from_utf8_lossy(&text);
-    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
     format!("{status} {} {} {}", v["error"], v["code"], v["title"])
 }
 
@@ -183,7 +199,8 @@ async fn main() {
             "title" TEXT NOT NULL,
             "status" TEXT NOT NULL
         );
-        INSERT INTO "countries" ("code", "title", "status") VALUES ('FR', 'France', 'open');"#,
+        INSERT INTO "countries" ("code", "title", "status") VALUES
+            ('FR', 'France', 'open'), ('BE', 'Belgium', 'open');"#,
     )
     .execute(&pool)
     .await
@@ -196,6 +213,8 @@ async fn main() {
         ("POST", "/api/countries/FR", "{}"),
         ("GET", "/api/countries/FR", ""),
         ("POST", "/api/countries/XX", "{}"),
+        ("POST", "/api/countries/publishAll", r#"{"codes":["FR","BE","FR"]}"#),
+        ("POST", "/api/countries/publishAll", r#"{"codes":["FR","XX"]}"#),
     ] {
         println!("{method} {uri} {}", call(&app, method, uri, body).await);
     }
@@ -230,7 +249,10 @@ fn a_declared_route_that_shares_a_derived_paths_shape_under_another_method_serve
         run_probe(&ws),
         "POST /api/countries/FR 200 null \"FR\" \"France\"\n\
          GET /api/countries/FR 200 null \"FR\" \"France\"\n\
-         POST /api/countries/XX 404 \"not_found\" null null\n"
+         POST /api/countries/XX 404 \"not_found\" null null\n\
+         publish_all [\"BE\", \"FR\"]\n\
+         POST /api/countries/publishAll 204 null null null\n\
+         POST /api/countries/publishAll 404 \"not_found\" null null\n"
     );
 }
 

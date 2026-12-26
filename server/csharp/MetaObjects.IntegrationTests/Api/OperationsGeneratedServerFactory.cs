@@ -128,6 +128,13 @@ internal sealed class OperationsGeneratedServerFactory : IAsyncDisposable
                 return Task.FromResult(Digest(key));
             }
 
+            public Task<NoteCount> PinNotesAsync(PinNotesInput input, BodyContext<Actor> ctx)
+            {
+                if (input.NoteIds.Any(id => !store.Rows.ContainsKey(id))) throw ctx.NotFound();
+                foreach (var id in input.NoteIds) store.Rows[id] = store.Rows[id] with { Pinned = true };
+                return NoteCountAsync(ctx);
+            }
+
             public Task<NoteDigest> NoteDigestAsync(long key, NoteRef input, BodyContext<Actor> ctx)
             {
                 if (!store.Rows.ContainsKey(key)) throw ctx.NotFound();

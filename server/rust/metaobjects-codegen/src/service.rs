@@ -406,6 +406,9 @@ pub fn lib_file(s: &ServicePackage) -> String {
                     if o.keyed {
                         let e = &s.entities[o.target.expect("a keyed operation has a target")];
                         params.push(format!("row: &'a {}", short(s, &e.store.row)));
+                    } else if o.loads() {
+                        let e = &s.entities[o.target.expect("a key list has a target")];
+                        params.push(format!("rows: &'a [{}]", short(s, &e.store.row)));
                     }
                     if o.many && !o.command() {
                         params.push("query: &'a meta_store::Query".to_string());
@@ -956,6 +959,39 @@ fn load(n: &Names, lock: bool) -> Body {
     b
 }
 
+/// `key`, an owned key of `e`, as the `id` the store takes.
+fn key_of(e: &ServiceEntity) -> &'static str {
+    match &e.store.key {
+        Some((_, ty)) if ty == "&str" => "let id = key.as_str();",
+        _ => "let id = *key;",
+    }
+}
+
+/// Load every row the input's key list names into `rows`, each once and in key order, so two
+/// requests that share rows lock them in the same order. One that is missing refuses the request.
+fn load_each(n: &Names, e: &ServiceEntity, ident: &str, optional: bool, lock: bool) -> Body {
+    let owned = match &e.store.key {
+        Some((_, ty)) if ty == "&str" => "String",
+        Some((_, ty)) => ty.as_str(),
+        None => unreachable!("a key list has a target with a key"),
+    };
+    let flatten = if optional { ".flatten()" } else { "" };
+    let mut b = Body::default();
+    b.line("// All or nothing: one row that is missing or refused refuses the whole request.")
+        .line(format!(
+            "let mut keys: Vec<{owned}> = input.{ident}.iter(){flatten}.cloned().collect();"
+        ))
+        .line("keys.sort_unstable();")
+        .line("keys.dedup();")
+        .line("let mut rows = Vec::with_capacity(keys.len());")
+        .block("for key in &keys {", "}", |b| {
+            b.line(key_of(e))
+                .append(load(n, lock))
+                .line("rows.push(current);");
+        });
+    b
+}
+
 /// Read the row `id` names back into `row`.
 fn read_back(n: &Names) -> Body {
     let mut b = Body::default();
@@ -1373,7 +1409,7 @@ pub fn operations_file(s: &ServicePackage) -> String {
     let targets: BTreeSet<usize> = s
         .operations
         .iter()
-        .filter_map(|o| o.target.filter(|_| o.keyed))
+        .filter_map(|o| o.target.filter(|_| o.loads()))
         .collect();
     let mut uses = vec![format!("{} as contract", contract)];
     for i in &targets {
@@ -1472,14 +1508,15 @@ fn operation(w: &mut CodeWriter, s: &ServicePackage, o: &ServiceOperation) {
         o.has_input,
         "conn",
     ));
-    if !o.moves.is_empty() {
-        for m in &o.moves {
-            body.line(format!(
-                "let move_{} = {};",
-                snake(&m.name),
-                n.rules_path(&m.path)
-            ));
-        }
+    for m in &o.moves {
+        body.line(format!(
+            "let move_{} = {};",
+            snake(&m.name),
+            n.rules_path(&m.path)
+        ));
+    }
+    let state_check = || {
+        let mut body = Body::default();
         body.block("let movable = [", "];", |b| {
             for m in &o.moves {
                 b.line(format!(
@@ -1492,6 +1529,28 @@ fn operation(w: &mut CodeWriter, s: &ServicePackage, o: &ServiceOperation) {
         .block("if !movable.contains(&true) {", "}", |b| {
             b.line("return Err(ServiceError::InvalidTransition);");
         });
+        body
+    };
+    if let (Some((ident, optional)), Some(e)) = (&o.input_key_list, target) {
+        body.append(load_each(&n, e, ident, *optional, o.command()));
+        if o.permission.is_some() || !o.moves.is_empty() {
+            body.block("for current in &rows {", "}", |b| {
+                if o.permission.is_some() {
+                    b.append(permission_check(
+                        s,
+                        o.permission.as_ref(),
+                        true,
+                        true,
+                        "conn",
+                    ));
+                }
+                if !o.moves.is_empty() {
+                    b.append(state_check());
+                }
+            });
+        }
+    } else if !o.moves.is_empty() {
+        body.append(state_check());
     }
     let mut args = Vec::new();
     if o.has_input {
@@ -1499,6 +1558,8 @@ fn operation(w: &mut CodeWriter, s: &ServicePackage, o: &ServiceOperation) {
     }
     if o.keyed {
         args.push("&current");
+    } else if o.loads() {
+        args.push("&rows");
     }
     if o.many && !o.command() {
         args.push("query");
@@ -1529,6 +1590,8 @@ fn operation(w: &mut CodeWriter, s: &ServicePackage, o: &ServiceOperation) {
                 .line(format!("event.entity = {entity};"));
             if o.keyed {
                 b.line("event.key = Some(meta_service::json(&id));");
+            } else if o.loads() {
+                b.line("event.key = Some(meta_service::json(&keys));");
             }
             b.line(format!("event.operation = Some({name});"))
                 .line("self.events.on_write(&event, &mut *conn).await?;");
@@ -1554,8 +1617,14 @@ fn operation(w: &mut CodeWriter, s: &ServicePackage, o: &ServiceOperation) {
                         ),
                         "}",
                         |b| {
-                            b.line(format!("let t = move_{};", snake(&m.name)))
-                                .append(make_move(&n, e, m, &o.names.name));
+                            b.line(format!("let t = move_{};", snake(&m.name)));
+                            if o.keyed {
+                                b.append(make_move(&n, e, m, &o.names.name));
+                                return;
+                            }
+                            b.block("for (current, key) in rows.iter().zip(&keys) {", "}", |b| {
+                                b.line(key_of(e)).append(make_move(&n, e, m, &o.names.name));
+                            });
                         },
                     );
                 }
@@ -1616,6 +1685,16 @@ fn steps(o: &ServiceOperation) -> Vec<&'static str> {
     } else {
         "no permission point (it is `@public`)"
     });
+    if o.input_key_list.is_some() {
+        s.push(if o.command() {
+            "load every row the input's key list names under a row lock (`not_found` for the whole request when one is missing)"
+        } else {
+            "read every row the input's key list names (`not_found` for the whole request when one is missing)"
+        });
+        if o.permission.is_some() {
+            s.push("the permission point again for each row");
+        }
+    }
     if !o.moves.is_empty() {
         s.push("the state (`invalid_transition`)");
     }

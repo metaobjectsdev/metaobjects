@@ -181,6 +181,14 @@ public static class Lifecycles
             .Select(c => c.Owner).ToList();
     }
 
+    /// <summary>Whether a field of the value borrows a primary key field of <paramref name="entity"/> as an array.</summary>
+    private static bool BorrowsKeyList(MetaData value, MetaData entity)
+    {
+        var keys = PrimaryKeyFields(entity);
+        return value.Children().Any(f => f.Type == TYPE_FIELD && f.ResolvedIsArray()
+            && ExtendedMember(f) is { } ext && ReferenceEquals(ext.Owner, entity) && keys.Contains(ext.Member));
+    }
+
     /// <summary>The base entity of a projection: the entity its extended identity names, else the one
     /// entity its extended fields name. Null when there is none or more than one.</summary>
     public static MetaData? ProjectionBaseEntity(MetaData projection)
@@ -246,13 +254,16 @@ public static class Lifecycles
     /// <summary>
     /// Whether the operation addresses one row of its target by key, so its derived path is
     /// <c>/&lt;collection&gt;/{key}/&lt;operation&gt;</c>: its input borrows the target's key, or it is a
-    /// query with no input and no @many whose target comes from its output (a get by key).
+    /// query with no input and no @many whose target comes from its output (a get by key). A borrowed key
+    /// field that is an array names many rows, so it never binds the one-row key.
     /// </summary>
     public static bool OperationIsKeyed(MetaData op)
     {
         var derived = DeriveOperationTarget(op);
         if (derived is null) return false;
-        if (derived.ViaInput) return true;
+        if (derived.ViaInput)
+            return ResolveObjectOn(op, StringValue(op, OPERATION_ATTR_INPUT_REF)!) is { } input
+                && !BorrowsKeyList(input, derived.Entity);
         return op.SubType == OPERATION_SUBTYPE_QUERY
             && StringValue(op, OPERATION_ATTR_INPUT_REF) is null
             && op.Attr(OPERATION_ATTR_MANY) is not true;

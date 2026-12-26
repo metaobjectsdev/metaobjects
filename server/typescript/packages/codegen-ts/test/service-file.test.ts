@@ -532,6 +532,27 @@ describe("service generators — commands and keyed operations address the objec
   });
 });
 
+describe("service generators — a command whose input lists its target's keys", () => {
+  const settleAll = {
+    "object.value": { name: "SettleAllInput", children: [{ "field.long": { name: "orderIds", extends: "Order.id", isArray: true } }] },
+  };
+  const command = (attrs: object) => ({ "operation.command": { name: "settleAll", "@inputRef": "SettleAllInput", "@public": true, ...attrs } });
+
+  test("answers at the many-rows address and loads every row the list names", async () => {
+    const files = await gen(await load("acme::shop", [order([pay]), settleAll, api(command({}))]), tier());
+    expect(files["acme/shop/transport/fastify.ts"]).toContain('/orders/settleAll');
+    const op = files["acme/shop/service/settleAll.ts"]!;
+    expect(op).toContain("for (const id of distinctKeys(values.orderIds)) {");
+    expect(op).toContain("loadForWrite(tx, orders, cond,");
+    expect(files["acme/shop/service/index.ts"]).toMatch(/settleAll\(.*readonly rows: readonly Order\[\]/);
+  });
+
+  test("that answers one row of its target is refused, naming the command and its list", async () => {
+    const root = await load("acme::shop", [order([pay]), settleAll, api(command({ "@outputRef": "Order" }))]);
+    await expect(gen(root, tier())).rejects.toThrow(/command settleAll acts on every Order its SettleAllInput\.orderIds names/);
+  });
+});
+
 describe("service generator — a store without interactive transactions (ADR-0067 §4)", () => {
   const noTx = (): Generator[] => [entityFile(), contractTypes(), serviceFile({ interactiveTransactions: false }), serviceRoutesFile()];
   const peek = { "operation.query": { name: "peek", "@objectRef": "Order", "@outputRef": "Order", "@public": true } };

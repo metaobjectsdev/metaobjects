@@ -18,8 +18,8 @@ operations. A hand-rolled reference server would answer every scenario by constr
 - Value objects: `NoteCount` (`count`, `pinned`), `SearchInput` (`q`, `@required`, `@maxLength`
   40), `SearchHits` (`hits`), `PostMessageInput` (`to`, `@maxLength` 40, and `text`, `@maxLength`
   200, both `@required`), `MessageReceipt` (`to`, `length`), `RenameInput` (`noteId` extends
-  `Note.id`, `title`), `NoteRef` (`noteId` extends `Note.id`) and `NoteDigest` (`id`, `title`,
-  `length`).
+  `Note.id`, `title`), `NoteRef` (`noteId` extends `Note.id`), `PinNotesInput` (`noteIds`, an array
+  that extends `Note.id`, `@required`) and `NoteDigest` (`id`, `title`, `length`).
 - API `Notes`:
 
   | Operation | Kind | Route | Input | Output | Permission | Errors |
@@ -29,6 +29,7 @@ operations. A hand-rolled reference server would answer every scenario by constr
   | `postMessage` | command | `POST /messages` | `PostMessageInput` | `MessageReceipt` | `messages.post` | `recipient_unknown` |
   | `clearDrafts` | command | `DELETE /drafts` | none | none (204) | `@public` | |
   | `renameNote` | command | `PUT /notes/{id}/title` (keyed: `noteId` borrows the key) | `RenameInput` | `NoteDigest` | `notes.write` | `title_unchanged` |
+  | `pinNotes` | command | `POST /notes/pinNotes` (not keyed: `noteIds` is a list of keys; derived path) | `PinNotesInput` | `NoteCount` | `notes.write` | |
   | `noteDigest` | query | `GET /notes/{id}/noteDigest` (keyed, derived path) | `NoteRef` | `NoteDigest` | `notes.read` | |
   | `noteRecord` | query | `GET /notes/{id}/noteRecord` (keyed, derived path) | `NoteRef` | `Note` | `notes.read` | |
   | `noteRecords` | query | `GET /note-records` | none | many `Note` | `@public` | |
@@ -49,6 +50,9 @@ These are the app's code, not the generator's, and every port's lane writes the 
 - **`clearDrafts`.** Does nothing.
 - **`renameNote`.** A key that names no note is `not_found`. Refuse `title_unchanged` when the
   title is the note's own; otherwise store the new title and answer the note's digest.
+- **`pinNotes`.** When any key names no note, the whole request is `not_found` and no note changes;
+  otherwise pin every note the list names and answer the counts `noteCount` answers. A port whose
+  generated service loads the rows has made the check before the body runs.
 - **`noteDigest`.** A key that names no note is `not_found`; otherwise the note's `id`, `title` and
   the title's length.
 - **`noteRecord`.** A key that names no note is `not_found`; otherwise the whole note, its `editKey`
@@ -61,6 +65,9 @@ These are the app's code, not the generator's, and every port's lane writes the 
   and a missing `@required` member or a member over its `@maxLength` is `400 {"error":
   "validation"}` with every issue listed. A caller with no actor still learns its input is wrong.
 - A keyed operation's borrowed input member is filled from the path.
+- A command whose input borrows the key as an array is not keyed: it has the many-rows address of any
+  command on the entity, and its body holds the list. An empty list acts on no rows, a key given
+  twice counts once, and an element of the wrong type is `400 {"error": "validation"}`.
 - A permission the policy refuses is `401 {"error": "unauthenticated"}` when no actor is present,
   and `403 {"error": "forbidden"}` when an actor lacks the permission; a `@public` operation needs
   no actor.
@@ -80,6 +87,6 @@ policy is asked first and answers 403 (see `docs/ports/java.md`, `docs/ports/pyt
 | TypeScript | `server/typescript/packages/integration-tests/test/api-contract-operations.test.ts`: `service-routes` (Fastify) and `service-routes-hono`, both output layouts |
 | Java | `server/java/integration-tests/.../api/OperationsGeneratedApiContractConformanceTest.java`: the `service` and `service-routes` output over an embedded Tomcat |
 | Kotlin | `server/java/integration-tests-kotlin/.../api/operations/OperationsGeneratedApiContractConformanceTest.kt`: the same over an embedded Tomcat |
-| Rust | not run on this corpus yet; its `service-routes` serves declared operations under the `rules/` lane |
+| Rust | `server/rust/metaobjects-codegen/tests/api_contract.rs`: the generated `service-routes` crate over SQLite, without `command-input-refused` and `query-input-from-query-string` (`SCENARIO_LEDGER` there says why) |
 | Python | `server/python/tests/integration/test_api_contract_operations.py`: the `service` and `service-routes` output over FastAPI's `TestClient`, both output layouts |
 | C# | `server/csharp/MetaObjects.IntegrationTests/Api/ApiContractOperationsConformanceTest.cs`: the `service` and `service-routes` output over Kestrel |

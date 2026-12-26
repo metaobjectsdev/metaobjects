@@ -104,11 +104,18 @@ metadata:
               children:
                 - view.textarea: { rows: 3 }
 
-    # A list of keys (`ids`) puts the command on the rows a person selects.
+    # A list that extends the purchase's key puts the command on the rows a person selects, and
+    # the command has one address for all of them: POST /purchases/archivePurchases.
     - object.value:
         name: ArchivePurchasesInput
         children:
-          - field.uuid: { name: ids, isArray: true, required: true }
+          - field.uuid:
+              name: purchaseIds
+              isArray: true
+              required: true
+              extends: Purchase.id
+              children:
+                - view.text: { name: form }
 
     - api.operational:
         name: CatalogApi
@@ -119,7 +126,6 @@ metadata:
               inputRef: RefundPurchaseInput
           - operation.command:
               name: archivePurchases
-              objectRef: Purchase
               inputRef: ArchivePurchasesInput
 
     # A page written by hand; the `desk` group names it, so that list has a button to it.

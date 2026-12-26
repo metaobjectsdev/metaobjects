@@ -4,7 +4,7 @@
 //
 // The shells are generated; what an app writes by hand is supplied here, exactly as the corpus
 // README specifies it so every port's lane implements the same behaviour: the actor resolver,
-// the policy, the two operation bodies, one hook and the event hook. Nothing here re-implements a
+// the policy, the three operation bodies, one hook and the event hook. Nothing here re-implements a
 // rule the shell owns: the check order, the guarded update, `state_managed` and the rollback are
 // all the emitted code's.
 
@@ -139,6 +139,7 @@ export const db = drizzle(pool);
         if (!input.approve && (input.note === undefined || input.note === null || input.note === "")) ctx.refuse("note_required");
         return input.approve ? "approve" : "reject";
       },
+      decideMany: (input: { approve: boolean }) => (input.approve ? "approve" : "reject"),
       requestTotals: async (ctx: Ctx) => {
         const r = await exec(
           ctx.tx,

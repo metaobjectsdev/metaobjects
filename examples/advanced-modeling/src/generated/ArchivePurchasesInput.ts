@@ -5,11 +5,11 @@
 import { z } from "zod";
 
 export interface ArchivePurchasesInput {
-  ids: string[];
+  purchaseIds: string[];
 }
 
 export const ArchivePurchasesInputInsertSchema = z.object({
-  ids: z.array(z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid")),
+  purchaseIds: z.array(z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid")),
 });
 
 /**
@@ -18,11 +18,11 @@ export const ArchivePurchasesInputInsertSchema = z.object({
  */
 export const ArchivePurchasesInput = {
   $entity: "ArchivePurchasesInput",
-  ids: {
-    name: "ids",
-    label: "Ids",
+  purchaseIds: {
+    name: "purchaseIds",
+    label: "Purchase Ids",
     view: "text",
     htmlType: "text",
-    rules: { required: "Ids is required" },
+    rules: { required: "Purchase Ids is required" },
   },
 } as const;

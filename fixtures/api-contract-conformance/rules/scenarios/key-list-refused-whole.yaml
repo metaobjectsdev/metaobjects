@@ -1,0 +1,50 @@
+name: key-list-refused-whole
+description: >
+  One request that cannot move refuses the whole list, and the others stay as they were: a key
+  that names no request (404), a request whose state the move does not start from (409
+  `invalid_transition`), and one whose `@condition` fails after the request before it was moved
+  (409 `transition_condition_failed`, rolled back).
+requests:
+  - id: r1
+    method: POST
+    path: "/api/purchase-requests/decisions"
+    headers: { x-actor: "rita", x-grants: "purchasing.decide" }
+    body: { requestIds: [2, 99], approve: true }
+    expect:
+      status: 404
+      body: { error: "not_found" }
+  - id: r2
+    method: POST
+    path: "/api/purchase-requests/decisions"
+    headers: { x-actor: "rita", x-grants: "purchasing.decide" }
+    body: { requestIds: [2, 1], approve: true }
+    expect:
+      status: 409
+      body: { error: "invalid_transition" }
+  - id: r3
+    method: POST
+    path: "/api/purchase-requests/decisions"
+    headers: { x-actor: "rita", x-grants: "purchasing.decide" }
+    body: { requestIds: [2, 3], approve: true }
+    expect:
+      status: 409
+      body: { error: "transition_condition_failed" }
+  - id: r4
+    method: POST
+    path: "/api/purchase-requests/decisions"
+    body: { requestIds: [2], approve: true }
+    expect:
+      status: 401
+      body: { error: "unauthenticated" }
+  - id: r5
+    method: GET
+    path: "/api/purchase_requests/2"
+    expect:
+      status: 200
+      body: { row: { id: 2, status: "submitted" } }
+  - id: r6
+    method: GET
+    path: "/api/audit_entries"
+    expect:
+      status: 200
+      body: { length: 0 }

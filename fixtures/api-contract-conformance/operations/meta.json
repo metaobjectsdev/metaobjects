@@ -71,6 +71,12 @@
       },
       {
         "object.value": {
+          "name": "PinNotesInput",
+          "children": [{ "field.long": { "name": "noteIds", "isArray": true, "extends": "Note.id", "@required": true } }]
+        }
+      },
+      {
+        "object.value": {
           "name": "NoteDigest",
           "children": [
             { "field.long": { "name": "id" } },
@@ -124,6 +130,14 @@
                 "@permission": "notes.write",
                 "@errors": ["title_unchanged"],
                 "children": [{ "binding.rest": { "@method": "PUT", "@path": "/notes/{id}/title" } }]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "pinNotes",
+                "@inputRef": "PinNotesInput",
+                "@outputRef": "NoteCount",
+                "@permission": "notes.write"
               }
             },
             {
