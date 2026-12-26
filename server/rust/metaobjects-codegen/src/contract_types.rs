@@ -39,11 +39,11 @@ use metaobjects_codegen::generator::{
 use metaobjects_codegen::names::{PRELUDE_TYPES, crate_name, literal, type_ident};
 use metaobjects_codegen::plan::{
     CONTRACT_CRATE, EnumPlan, FieldPlan, NullMembers, Plan, SUPPORT_CRATE, StructPlan, Ty,
-    is_served_read,
+    dep_spec, is_served_read,
 };
 use metaobjects_codegen::sent_secrets::{debug_derive, debug_impl};
 use metaobjects_codegen::writer::{
-    CodeWriter, Manifest, RUSTFMT_TOML, file, fixed, item, list, sibling_dep, toml_string,
+    CodeWriter, Manifest, RUSTFMT_TOML, file, fixed, item, list, toml_string,
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
@@ -488,12 +488,7 @@ pub fn cargo_toml(c: &ContractCrate) -> String {
     let mut deps = c.deps.clone();
     deps.insert(CONTRACT_CRATE.to_string());
     for dep in &deps {
-        let spec = c
-            .external_deps
-            .get(dep)
-            .cloned()
-            .unwrap_or_else(|| sibling_dep(dep));
-        m.entry(dep, &spec);
+        m.entry(dep, &dep_spec(&c.external_deps, dep));
     }
     m.finish()
 }

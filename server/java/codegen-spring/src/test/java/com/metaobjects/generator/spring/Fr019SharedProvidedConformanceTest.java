@@ -745,4 +745,43 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             assertEquals(label + ": render helper must render mustache against external Money", "Amount: 500 USD", rendered.trim());
         }
     }
+
+    @Test
+    public void providedValueObjectRefusesEverySharedBadValue() throws Exception {
+        Path fixture = Path.of(System.getProperty("user.dir")).resolve("../../..").normalize()
+            .resolve("fixtures/codegen-conformance/provided-value-object-rules");
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(tmp.newFolder().toPath(), "providedRules",
+            Files.readString(fixture.resolve("input/meta.rules.json")));
+        Path genDir = tmp.newFolder("provided-rules-gen").toPath();
+        Map<String, String> args = Map.of(
+            "outputDir", genDir.toString(),
+            "providedEnumPackages", "acme::rules=com.example.ext.rules");
+        new SpringValueObjectGenerator().setArgs(args).execute(loader);
+        new SpringDtoGenerator().setArgs(args).execute(loader);
+        Path external = genDir.resolve("com/example/ext/rules/Ticket.java");
+        Files.createDirectories(external.getParent());
+        Files.writeString(external, """
+            package com.example.ext.rules;
+            public record Ticket(String code, String status, Integer weight, java.util.List<Ticket> replies) {}
+            """);
+        Path classesDir = tmp.newFolder("provided-rules-classes").toPath();
+        SpringTestFixtures.compileGenerated(genDir, classesDir);
+
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { classesDir.toUri().toURL() }, getClass().getClassLoader());
+             ValidatorFactory vf = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = vf.getValidator();
+            ObjectMapper mapper = new ObjectMapper();
+            Class<?> deskCls = cl.loadClass("acme.rules.DeskDto");
+            JsonNode cases = mapper.readTree(Files.readString(fixture.resolve("cases.json")));
+
+            Object valid = mapper.treeToValue(mapper.createObjectNode().put("id", 1).set("ticket", cases.get("valid")), deskCls);
+            assertTrue(validator.validate(valid).isEmpty());
+            for (Iterator<String> names = cases.get("invalid").fieldNames(); names.hasNext(); ) {
+                String name = names.next();
+                Object bad = mapper.treeToValue(
+                    mapper.createObjectNode().put("id", 1).set("ticket", cases.get("invalid").get(name)), deskCls);
+                assertFalse(name, validator.validate(bad).isEmpty());
+            }
+        }
+    }
 }

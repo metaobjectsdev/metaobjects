@@ -516,6 +516,10 @@ value object and its package.
 | **Python** | `providedEnumPackages: { "acme::common": "my_app.domain.money" }` in `metaobjects.config.yaml` (or `GenConfig.provided_enum_packages`) | `providedEnumNamespace: "my_app.domain"` (or `GenConfig.provided_enum_namespace`) |
 | **Rust** | `"providedPackages": { "acme::common": { "crate": "acme-money", "module": "...", "path": "..." } }` in `metaobjects.config.json` (source: exactly one of `path`, `workspace: true`, or `version`) | None (every package with a `@provided` type must be listed) |
 
+In TypeScript the two marks treat a relative specifier differently. A `@provided` value object's
+relative path is read from the `outDir` root and adjusted for each importing file. A `@provided`
+enum's configured string is written as it is.
+
 #### What your hand-written class must provide
 
 Model validation always runs on `@provided` value objects — generated validators inspect the
@@ -539,9 +543,11 @@ annotations or schemas**:
   declared short name with typed attributes matching the model field names (keyword construction
   and attribute access; no `Field(...)` constraints needed).
 - **Rust:** Export a `pub struct` at the configured crate/module path with the declared PascalCase
-  name, `pub` `snake_case` fields matching the model, and
+  name, `pub` `snake_case` fields matching the model (an inline enum field is a `String`), and
   `#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]` (no `validate()`
-  method or `meta_support` dependency needed).
+  method or `meta_support` dependency needed). The struct must serialize under the model's field
+  names, for example with `#[serde(rename_all = "camelCase")]` or a per-field
+  `#[serde(rename = "...")]`.
 
 ## What each port generates
 

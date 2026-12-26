@@ -220,7 +220,10 @@ package.
 (for `field.enum`) at the configured crate/module path under the declared PascalCase name, with:
 
 - public fields matching the model's `snake_case` field names and mapped Rust types (for a value
-  object);
+  object; an inline enum field is a `String`, which validation holds to the declared `@values`);
+- serialized names that match the model's field names: generated code reads and writes the
+  struct's JSON as it is, so a camelCase model needs `#[serde(rename_all = "camelCase")]` or a
+  `#[serde(rename = "...")]` on each field whose name differs;
 - `#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]`;
 - no `validate()` method and no `meta_support` dependency — model validation still runs via
   generated crate-private validator helpers invoked by every enclosing `validate()`.

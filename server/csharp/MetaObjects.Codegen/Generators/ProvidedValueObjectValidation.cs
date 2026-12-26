@@ -291,11 +291,17 @@ public static class ProvidedValueObjectValidation
             var (amin, amax) = ArrayBounds(field);
             if (required)
                 w.Line($"if (value.{prop} is null) issues.Add(\"invalid_type\", \"{wire} is required\", [.. path, \"{wire}\"]);");
-            if (amin is not null || amax is not null)
+            var isEnum = field.SubType == FIELD_SUBTYPE_ENUM;
+            if (amin is not null || amax is not null || isEnum)
             {
                 w.Line(required ? "else" : $"if (value.{prop} is not null)");
                 w.Open("{");
                 WriteArrayCountChecks(w, prop, wire, amin, amax, fx);
+                if (isEnum)
+                {
+                    w.Line($"foreach (var __member in value.{prop})");
+                    using (w.Hanging()) WriteEnumCheck(w, field, "__member", wire);
+                }
                 w.Close("}");
             }
             return;
@@ -319,8 +325,18 @@ public static class ProvidedValueObjectValidation
             w.Line($"if ({nullCheck}) issues.Add(\"invalid_type\", \"{wire} is required\", [.. path, \"{wire}\"]);");
         }
 
+        if (field.SubType == FIELD_SUBTYPE_ENUM)
+            WriteEnumCheck(w, field, $"value.{prop}", wire);
+
         if (scalar is not null)
             WriteNumericChecks(w, field, prop, wire, scalar);
+    }
+
+    // The hand-written member may be a string or an enum, so it is held to @values by its text.
+    private static void WriteEnumCheck(CsWriter w, MetaField field, string expr, string wire)
+    {
+        var members = string.Join(" or ", Fr010FieldMapping.EnumValues(field).Select(v => $"\"{v}\""));
+        w.Line($"if (((object?){expr})?.ToString() is not (null or {members})) issues.Add(\"invalid_value\", \"{wire} is not one of the declared values\", [.. path, \"{wire}\"]);");
     }
 
     private static void WriteStringChecks(
@@ -375,11 +391,11 @@ public static class ProvidedValueObjectValidation
         if (max is long mx)
             w.Line($"if (value.{prop}.Length > {mx}) issues.Add(\"too_big\", \"{wire} must be at most {mx} characters\", [.. path, \"{wire}\"]);");
         foreach (var pattern in regexes)
-            w.Line($"if (!{fx}System.Text.RegularExpressions.Regex.IsMatch(value.{prop}, \"^(?:{EscapeAttrString(pattern)})$\")) issues.Add(\"invalid_format\", \"{wire} does not match pattern\", [.. path, \"{wire}\"]);");
+            w.Line($"if (!{fx}System.Text.RegularExpressions.Regex.IsMatch(value.{prop}, \"^(?:{EscapeAttrString(pattern)})\\\\z\")) issues.Add(\"invalid_format\", \"{wire} does not match pattern\", [.. path, \"{wire}\"]);");
         if (stringFormat == STRING_FORMAT_EMAIL)
             w.Line($"if (!new {fx}System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(value.{prop})) issues.Add(\"invalid_format\", \"{wire} is not a valid email address\", [.. path, \"{wire}\"]);");
         else if (stringFormat == STRING_FORMAT_HOSTNAME)
-            w.Line($"if (!{fx}System.Text.RegularExpressions.Regex.IsMatch(value.{prop}, @\"{CSharpNaming.HostnameRegex}\")) issues.Add(\"invalid_format\", \"{wire} is not a valid hostname\", [.. path, \"{wire}\"]);");
+            w.Line($"if (!{fx}System.Text.RegularExpressions.Regex.IsMatch(value.{prop}, @\"(?:{CSharpNaming.HostnameRegex})\\z\")) issues.Add(\"invalid_format\", \"{wire} is not a valid hostname\", [.. path, \"{wire}\"]);");
         w.Close("}");
     }
 

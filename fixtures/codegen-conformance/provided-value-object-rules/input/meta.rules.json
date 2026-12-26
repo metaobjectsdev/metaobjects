@@ -1,0 +1,46 @@
+{
+  "metadata.root": {
+    "package": "acme::rules",
+    "children": [
+      {
+        "object.value": {
+          "name": "Ticket",
+          "@provided": true,
+          "children": [
+            {
+              "field.string": {
+                "name": "code",
+                "@required": true,
+                "children": [
+                  { "validator.regex": { "name": "shape", "@pattern": "[A-Z]{2}-[0-9]{2}" } }
+                ]
+              }
+            },
+            { "field.enum": { "name": "status", "@values": ["OPEN", "CLOSED"], "@required": true } },
+            {
+              "field.int": {
+                "name": "weight",
+                "@required": true,
+                "children": [
+                  { "validator.numeric": { "name": "nonNegative", "@min": 0 } }
+                ]
+              }
+            },
+            { "field.object": { "name": "replies", "@objectRef": "acme::rules::Ticket", "isArray": true } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Desk",
+          "children": [
+            { "field.long": { "name": "id", "@required": true } },
+            { "field.object": { "name": "ticket", "@objectRef": "acme::rules::Ticket", "@storage": "jsonb", "@required": true } },
+            { "source.rdb": { "@table": "desks" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      }
+    ]
+  }
+}

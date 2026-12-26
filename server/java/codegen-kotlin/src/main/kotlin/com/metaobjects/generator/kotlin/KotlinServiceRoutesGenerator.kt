@@ -60,18 +60,14 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
         currentLoader = loader
         val wire = WireFormat.of(loader.root)
         val files = ArrayList<EmittedFile>()
+        val providedVoPackages = KotlinCrossFieldRules.packagesReachingProvidedVos(loader)
         for (pkg in OperationWalk.packagesOf(loader.root)) {
             val ktPkg = PackageMapping.toKotlin(pkg.pkg())
             val stem = OperationWalk.serviceStem(pkg.pkg())
             val dir = if (ktPkg.isEmpty()) "" else ktPkg.replace('.', '/') + "/"
-            val hasProvidedVos = pkg.operations().any { op ->
-                val inp = op.input()
-                inp != null && (Fr019SharedEnum.isProvidedValueObject(inp)
-                    || KotlinCrossFieldRules.providedValueObjectsIn(inp.metaFields, loader).isNotEmpty())
-            }
             files += EmittedFile(dir + "Actors.kt", actors(ktPkg))
             files += EmittedFile(dir + "${stem}ServiceRoutes.kt", routes(pkg, ktPkg, stem))
-            files += EmittedFile(dir + "${KotlinValidationIssuesEmitter.FILE_NAME}.kt", KotlinValidationIssuesEmitter.render(ktPkg, hasProvidedVos))
+            files += EmittedFile(dir + "${KotlinValidationIssuesEmitter.FILE_NAME}.kt", KotlinValidationIssuesEmitter.render(ktPkg, ktPkg in providedVoPackages))
             files += EmittedFile(dir + "${KotlinUnknownBodyKeysEmitter.FILE_NAME}.kt", KotlinUnknownBodyKeysEmitter.render(ktPkg))
             files += EmittedFile(dir + "${KotlinDecimalWireEmitter.FILE_NAME}.kt", KotlinDecimalWireEmitter.render(ktPkg, wire))
         }

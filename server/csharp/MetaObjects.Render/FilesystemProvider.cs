@@ -34,9 +34,7 @@ public sealed class FilesystemProvider : IProvider
         if (segments.Length == 0) return null;
 
         var stem = Path.GetFullPath(Path.Combine([_root, .. segments]));
-        var combined = !string.IsNullOrEmpty(_extension) && stem.EndsWith(_extension, StringComparison.OrdinalIgnoreCase)
-            ? stem
-            : stem + _extension;
+        var combined = stem + _extension;
 
         // Path-traversal guard: the resolved file must stay under the root.
         if (!combined.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal) &&

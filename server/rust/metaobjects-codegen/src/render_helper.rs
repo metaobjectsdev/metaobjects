@@ -46,11 +46,11 @@ use metaobjects_codegen::generator::{
     ERR_UNSUPPORTED, EmittedFile, GenContext, GenError, Generator,
 };
 use metaobjects_codegen::names::{crate_name, literal, snake};
-use metaobjects_codegen::plan::Plan;
+use metaobjects_codegen::plan::{Plan, dep_spec};
 use metaobjects_codegen::render::verify::{self, PayloadField, VerifyOptions};
 use metaobjects_codegen::render::{FilesystemProvider, Provider};
 use metaobjects_codegen::writer::{
-    CodeWriter, Manifest, RUSTFMT_TOML, file, item, list, padded, sibling_dep, toml_string,
+    CodeWriter, Manifest, RUSTFMT_TOML, file, item, list, padded, toml_string,
 };
 use serde_json::Value;
 
@@ -597,12 +597,7 @@ pub fn cargo_toml(name: &str, c: &PromptsCrate<'_>) -> String {
     m.blank().table("dependencies");
     m.entry(RENDER_CRATE, &toml_string(RENDER_VERSION));
     for dep in &c.deps {
-        let spec = c
-            .external_deps
-            .get(dep)
-            .cloned()
-            .unwrap_or_else(|| sibling_dep(dep));
-        m.entry(dep, &spec);
+        m.entry(dep, &dep_spec(&c.external_deps, dep));
     }
     m.finish()
 }

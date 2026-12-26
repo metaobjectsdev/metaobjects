@@ -44,6 +44,7 @@ use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generato
 use metaobjects_codegen::names::{literal, pascal, snake};
 use metaobjects_codegen::plan::{
     CLIENT_CRATE, CLIENT_SUFFIX, CratePlan, FieldPlan, Plan, Route, SUPPORT_CRATE, StructPlan, Ty,
+    dep_spec,
 };
 use metaobjects_codegen::writer::{
     CodeWriter, Manifest, RUSTFMT_TOML, file, fixed, item, list, piece, sibling_dep, toml_string,
@@ -245,12 +246,7 @@ pub fn cargo_toml(name: &str, c: &CratePlan, deps: &BTreeSet<String>) -> String 
     m.blank().table("dependencies");
     m.entry(CLIENT_CRATE, &sibling_dep(CLIENT_CRATE));
     for dep in deps {
-        let spec = c
-            .external_deps
-            .get(dep)
-            .cloned()
-            .unwrap_or_else(|| sibling_dep(dep));
-        m.entry(dep, &spec);
+        m.entry(dep, &dep_spec(&c.external_deps, dep));
     }
     m.finish()
 }

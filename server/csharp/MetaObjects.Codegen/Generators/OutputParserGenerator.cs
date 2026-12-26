@@ -61,7 +61,7 @@ public class OutputParserGenerator : IGenerator
 {
     public virtual string Name => "output-parser-generator";
 
-    private bool _hasProvided;
+    private string? _providedNames;
 
     public virtual IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
@@ -140,7 +140,9 @@ public class OutputParserGenerator : IGenerator
         bool emitStrict = !FindInbound.IsXml(format);
 
         var required = emitStrict && vo is not null ? RequiredFields(vo, ctx) : [];
-        _hasProvided = vo is not null && ExtractDelegateEmitter.MirrorClosure(vo, ctx.Root).Any(ValueObjectNames.IsProvided);
+        _providedNames = vo is not null && ExtractDelegateEmitter.MirrorClosure(vo, ctx.Root).Any(ValueObjectNames.IsProvided)
+            ? ProvidedJsonNames.Ref(ctx.Config)
+            : null;
 
         var w = NewWriter();
         WriteFileHeader(w, emitStrict, requiredFields: required.Count > 0, emitExtract);
@@ -199,7 +201,7 @@ public class OutputParserGenerator : IGenerator
             w.Using("System.Text.Json");
             w.Using("System.Text.Json.Serialization");
         }
-        if (requiredFields) w.Using("System.Text.Json.Serialization.Metadata");
+        if (requiredFields || (strict && _providedNames is not null)) w.Using("System.Text.Json.Serialization.Metadata");
         if (extract) w.Using("MetaObjects.Render.Extract");
     }
 
@@ -211,12 +213,14 @@ public class OutputParserGenerator : IGenerator
             // Case-sensitive (default) — every value-object POCO member carries its metadata
             // field name in [JsonPropertyName], which is the key the model is asked to produce.
             w.Line("PropertyNameCaseInsensitive = false,");
-            if (_hasProvided)
-                w.Line("PropertyNamingPolicy = JsonNamingPolicy.CamelCase,");
             // A field.enum travels as its member symbol, as the output-format prompt says.
             w.Line("Converters = { new JsonStringEnumConverter() },");
-            if (required.Count > 0)
-                w.Line("TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { RequireDeclaredFields } },");
+            // The provided names are applied first: the required check matches the field names.
+            List<string> modifiers = [];
+            if (_providedNames is not null) modifiers.Add($"{_providedNames}.Apply");
+            if (required.Count > 0) modifiers.Add("RequireDeclaredFields");
+            if (modifiers.Count > 0)
+                w.Line($"TypeInfoResolver = new DefaultJsonTypeInfoResolver {{ Modifiers = {{ {string.Join(", ", modifiers)} }} }},");
         }
     }
 

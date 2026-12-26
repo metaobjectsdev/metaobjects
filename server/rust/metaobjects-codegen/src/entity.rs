@@ -52,11 +52,11 @@ use std::collections::HashSet;
 use metaobjects::node::NodeId;
 use metaobjects_codegen::emitted::{PATTERN_RS, VALIDATION_RS, WIRE_RS};
 use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generator};
-use metaobjects_codegen::names::{PRELUDE_TYPES, literal, module_name};
+use metaobjects_codegen::names::{PRELUDE_TYPES, crate_name, literal, module_name};
 use metaobjects_codegen::plan::{
     Class, CmpOp, Cond, CratePlan, CrossKind, CrossRule, EnumPlan, FieldPlan, Format, Kind,
     Literal, NullMembers, Operand, Plan, Presence, ProvidedStructPlan, SUPPORT_CRATE, StructPlan,
-    Ty,
+    Ty, dep_spec,
 };
 use metaobjects_codegen::sent_secrets::{debug_derive, debug_impl};
 use metaobjects_codegen::writer::{
@@ -306,12 +306,7 @@ pub fn cargo_toml(name: &str, c: &CratePlan) -> String {
     m.entry("serde", r#"{ version = "1", features = ["derive"] }"#);
     m.entry(SUPPORT_CRATE, &sibling_dep(SUPPORT_CRATE));
     for dep in &c.deps {
-        let spec = c
-            .external_deps
-            .get(dep)
-            .cloned()
-            .unwrap_or_else(|| sibling_dep(dep));
-        m.entry(dep, &spec);
+        m.entry(dep, &dep_spec(&c.external_deps, dep));
     }
     m.finish()
 }
@@ -348,6 +343,7 @@ fn text(s: impl Into<String>) -> Piece {
 
 /// Spells a std type by its short name, or by its full path in a crate that declares a type
 /// with the same name (an object called `Option` must not capture the field types).
+#[derive(Default)]
 pub struct Qualifier<'a> {
     shadowed: HashSet<&'a str>,
 }
@@ -717,9 +713,19 @@ fn format_check(format: Format) -> (&'static str, &'static str) {
     }
 }
 
-/// Helper function name validating an externally-provided value object `p`.
-fn provided_validate_fn_name(p: &ProvidedStructPlan) -> String {
-    format!("validate_{}", module_name(&p.type_name))
+/// Helper function name validating an externally-provided value object `p`, qualified by its
+/// package when another provided value object has the same type name.
+pub(crate) fn provided_validate_fn_name(plan: &Plan, p: &ProvidedStructPlan) -> String {
+    let name = module_name(&p.type_name);
+    let shared = plan
+        .provided_structs
+        .iter()
+        .any(|o| o.node != p.node && module_name(&o.type_name) == name);
+    if shared {
+        format!("validate_{}_{name}", crate_name(&p.package))
+    } else {
+        format!("validate_{name}")
+    }
 }
 
 /// The checks of one member's own rules.
@@ -742,7 +748,45 @@ fn member_checks(plan: &Plan, recv: &str, f: &FieldPlan, a: Access, out: &mut Ve
         f.ty.type_ref()
             .filter(|_| f.kind == Kind::Map)
             .and_then(|t| plan.provided_struct_of(t));
+    let over_items = |each: &dyn Fn(&str) -> Stmt| match a {
+        Access::Plain => each(&format!("{m}.iter()")),
+        Access::Opt => each(&format!("{m}.iter().flatten()")),
+        Access::Tri => Stmt::Block(
+            format!("if let Some(items) = {WIRE}::set(&{m}) {{"),
+            vec![each("items.iter()")],
+        ),
+    };
+    let item_prefix = || {
+        Stmt::Line(text(format!(
+            "let prefix = format!(\"{}[{{at}}]\");",
+            f.wire
+        )))
+    };
+    let one_of = |field: &str, value: String| {
+        let members: Vec<String> = rules.one_of.iter().map(|v| literal(v)).collect();
+        call(
+            "format",
+            vec![
+                "&mut out".into(),
+                field.to_string(),
+                value,
+                format!("|v| matches!(v, {})", members.join(" | ")),
+                literal(&format!("be one of {}", rules.one_of.join(", "))),
+            ],
+        )
+    };
     if f.array {
+        if !rules.one_of.is_empty() {
+            out.push(over_items(&|items| {
+                Stmt::Block(
+                    format!("for (at, value) in {items}.enumerate() {{"),
+                    vec![
+                        item_prefix(),
+                        one_of("&prefix", "Some(value.as_str())".into()),
+                    ],
+                )
+            }));
+        }
         if rules.min_items.is_some() || rules.max_items.is_some() {
             let count = match a {
                 Access::Plain => format!("Some({m}.len())"),
@@ -762,32 +806,21 @@ fn member_checks(plan: &Plan, recv: &str, f: &FieldPlan, a: Access, out: &mut Ve
         }
         if nested_gen || nested_provided.is_some() {
             let validate_expr = match nested_provided {
-                Some(p) => format!("{}(value)", provided_validate_fn_name(p)),
+                Some(p) => format!("{}(value)", provided_validate_fn_name(plan, p)),
                 None => "value.validate()".to_string(),
             };
-            let each = |items: &str| {
+            out.push(over_items(&|items| {
                 Stmt::Block(
                     format!("for (at, value) in {items}.enumerate() {{"),
                     vec![
-                        Stmt::Line(text(format!(
-                            "let prefix = format!(\"{}[{{at}}]\");",
-                            f.wire
-                        ))),
+                        item_prefix(),
                         call(
                             "nested",
                             vec!["&mut out".into(), "&prefix".into(), validate_expr.clone()],
                         ),
                     ],
                 )
-            };
-            out.push(match a {
-                Access::Plain => each(&format!("{m}.iter()")),
-                Access::Opt => each(&format!("{m}.iter().flatten()")),
-                Access::Tri => Stmt::Block(
-                    format!("if let Some(items) = {WIRE}::set(&{m}) {{"),
-                    vec![each("items.iter()")],
-                ),
-            });
+            }));
         }
         return;
     }
@@ -831,6 +864,9 @@ fn member_checks(plan: &Plan, recv: &str, f: &FieldPlan, a: Access, out: &mut Ve
             ],
         ));
     }
+    if !rules.one_of.is_empty() {
+        out.push(one_of(&name, str_value(recv, f, a)));
+    }
     if let Some(format) = rules.format {
         let (check, must) = format_check(format);
         out.push(call(
@@ -869,7 +905,7 @@ fn member_checks(plan: &Plan, recv: &str, f: &FieldPlan, a: Access, out: &mut Ve
             )),
         }
     } else if let Some(p) = nested_provided {
-        let fn_name = provided_validate_fn_name(p);
+        let fn_name = provided_validate_fn_name(plan, p);
         let nested_call = |value: &str| {
             call(
                 "nested",
@@ -894,7 +930,7 @@ fn member_checks(plan: &Plan, recv: &str, f: &FieldPlan, a: Access, out: &mut Ve
             )),
         }
     } else if let Some(p) = map_provided {
-        let fn_name = provided_validate_fn_name(p);
+        let fn_name = provided_validate_fn_name(plan, p);
         let each = |entries: &str| {
             Stmt::Block(
                 format!("for (key, value) in {entries} {{"),
@@ -1283,11 +1319,14 @@ pub fn validate_item(
     });
 }
 
-/// Collect every `@provided` value object transitively referenced by `s`'s fields, in first-seen order.
-fn referenced_provided_vos<'a>(plan: &'a Plan, s: &StructPlan) -> Vec<&'a ProvidedStructPlan> {
+/// Collect every `@provided` value object transitively referenced by `fields`, in first-seen order.
+pub(crate) fn referenced_provided_vos<'a>(
+    plan: &'a Plan,
+    fields: &[FieldPlan],
+) -> Vec<&'a ProvidedStructPlan> {
     let mut out: Vec<&'a ProvidedStructPlan> = Vec::new();
     let mut seen: HashSet<NodeId> = HashSet::new();
-    let mut queue: Vec<&FieldPlan> = s.fields.iter().collect();
+    let mut queue: Vec<&FieldPlan> = fields.iter().collect();
     while let Some(f) = queue.pop() {
         if matches!(f.kind, Kind::Object | Kind::Map)
             && let Some(t) = f.ty.type_ref()
@@ -1303,7 +1342,7 @@ fn referenced_provided_vos<'a>(plan: &'a Plan, s: &StructPlan) -> Vec<&'a Provid
 
 /// Emit a private free validator for an externally-provided value object so model rules run
 /// without requiring the external type to implement `.validate()`.
-fn validate_provided_item(
+pub(crate) fn validate_provided_item(
     w: &mut CodeWriter,
     plan: &Plan,
     p: &ProvidedStructPlan,
@@ -1318,7 +1357,7 @@ fn validate_provided_item(
     for rule in &p.cross {
         cross_check("value", &p.fields, Shape::Read, rule, &mut n, &mut stmts);
     }
-    let fn_name = provided_validate_fn_name(p);
+    let fn_name = provided_validate_fn_name(plan, p);
     let ty_path = p.type_ref.rust_path(current);
     let vec = q.vec();
     w.block(
@@ -1356,7 +1395,7 @@ pub fn struct_file<P: EntityParts + ?Sized>(
     } else {
         items.push(item(|w| parts.validate_item(w, plan, s, Shape::Read, q))?);
     }
-    for p in referenced_provided_vos(plan, s) {
+    for p in referenced_provided_vos(plan, &s.fields) {
         items.push(item(|w| validate_provided_item(w, plan, p, current, q))?);
     }
     for e in &s.enums {

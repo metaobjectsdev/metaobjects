@@ -637,6 +637,13 @@ export default defineConfig({
 If a `@provided` enum or value object's declaring package is missing from `providedEnumModule`,
 generation stops and names both the type and its package.
 
+**Relative paths differ between the two.** For a `@provided` value object, write a relative
+specifier as seen from the `outDir` root: the generator adjusts it to each importing file's depth
+and import-extension style. For a `@provided` enum, the generator writes the configured string as
+it is, so use a package name, a path alias, or a path that resolves from every importing file.
+When a relative path cannot serve both, keep the two kinds in separate metadata packages and map
+each one.
+
 **What your TypeScript type must provide.** Export a plain `interface`, `type`, or data class
 under the declared short name with public properties matching the model's field names and types
 (no Zod schema, no MetaObjects imports, and no private-only fields). Model validation still runs:

@@ -657,3 +657,84 @@ def test_provided_vo_validator_covers_regex_array_hostname_and_nested_vo() -> No
                 del sys.modules[mod_name]
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
+
+
+@pytest.mark.parametrize("subject", ["shared_bad_values", "cross_field"])
+def test_shared_bad_values_and_cross_field_rules_are_refused(subject: str) -> None:
+    """A ``@provided`` value is refused for every value in the shared
+    ``provided-value-object-rules/cases.json``, and for a broken cross-field rule."""
+    fixture = _FIXTURE_ROOT.parent / "provided-value-object-rules"
+    scratch_base = Path(os.environ.get("DEV_SCRATCH", tempfile.gettempdir())) / "mo-provided-objects" / "python"
+    scratch_base.mkdir(parents=True, exist_ok=True)
+    work_dir = Path(tempfile.mkdtemp(prefix=f"{subject}_", dir=scratch_base))
+    gen_pkg = f"gen_{subject}"
+    ext_pkg = f"ext_{subject}"
+    try:
+        ext_dir = work_dir / ext_pkg
+        ext_dir.mkdir()
+        (ext_dir / "__init__.py").write_text("", encoding="utf-8")
+        (ext_dir / "rules.py").write_text(
+            "from __future__ import annotations\n\n"
+            "from dataclasses import dataclass\n\n\n"
+            "@dataclass\nclass Ticket:\n"
+            "    code: str\n    status: str\n    weight: int\n    replies: list[Ticket] | None = None\n",
+            encoding="utf-8",
+        )
+        cases = json.loads((fixture / "cases.json").read_text(encoding="utf-8"))
+        if subject == "shared_bad_values":
+            result = MetaDataLoader.from_directory(fixture / "input", discover_naming=False)
+        else:
+            doc = json.loads((fixture / "input" / "meta.rules.json").read_text(encoding="utf-8"))
+            ticket = doc["metadata.root"]["children"][0]["object.value"]
+            ticket["children"].append(
+                {
+                    "validator.comparison": {
+                        "name": "weightWithinLimit",
+                        "@left": "weight",
+                        "@op": "lte",
+                        "@right": "limit",
+                    }
+                }
+            )
+            ticket["children"].append({"field.int": {"name": "limit"}})
+            result = MetaDataLoader().load(
+                [InMemoryStringSource(json.dumps(doc), id="rules.json", format=MetaDataFormat.JSON)]
+            )
+        assert not result.errors, [str(e) for e in result.errors]
+        if subject == "cross_field":
+            (ext_dir / "rules.py").write_text(
+                (ext_dir / "rules.py").read_text(encoding="utf-8") + "    limit: int | None = None\n",
+                encoding="utf-8",
+            )
+            cases = {
+                "valid": {**cases["valid"], "limit": 1},
+                "invalid": {"weight above the limit": {**cases["valid"], "limit": 0}},
+            }
+        run_gen(
+            GenConfig(out_dir=str(work_dir / gen_pkg), provided_enum_namespace=f"{ext_pkg}.rules"),
+            result.root,
+            generators=[entity_model()],
+        )
+
+        sys.path.insert(0, str(work_dir))
+        try:
+            ticket_cls = importlib.import_module(f"{ext_pkg}.rules").Ticket
+            desk_create = importlib.import_module(f"{gen_pkg}.Desk").DeskCreate
+
+            def build(value: dict):
+                replies = value.get("replies")
+                return ticket_cls(
+                    **{**value, "replies": None if replies is None else [build(r) for r in replies]}
+                )
+
+            desk_create(ticket=build(cases["valid"]))
+            for name, bad in cases["invalid"].items():
+                with pytest.raises(ValidationError):
+                    desk_create(ticket=build(bad))
+                    pytest.fail(f"accepted: {name}")
+        finally:
+            sys.path.remove(str(work_dir))
+            for mod_name in [m for m in sys.modules if m.split(".")[0] in (gen_pkg, ext_pkg)]:
+                del sys.modules[mod_name]
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)

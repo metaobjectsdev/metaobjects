@@ -180,6 +180,9 @@ public class EntityGenerator : IGenerator
         // @provided shared enums emit nothing here (referenced from configured external namespace).
         // With no shared enums in the model (the common inline case) no file is emitted.
         files.AddRange(EmitSharedEnumFiles(ctx, valueObjects));
+        if (ProvidedJsonNames.Needed(ctx.Root)
+            && (ctx.Generators.OfType<EntityGenerator>().FirstOrDefault() is not { } first || ReferenceEquals(first, this)))
+            files.Add(ProvidedJsonNames.File(ctx));
 
         foreach (var e in mapped)
         {

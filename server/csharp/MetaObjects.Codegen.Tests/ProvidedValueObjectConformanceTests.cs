@@ -6,6 +6,8 @@ using System.Runtime.Loader;
 using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using MetaObjects.AspNetCore;
 using MetaObjects.Codegen;
 using MetaObjects.Codegen.ApiDocs;
@@ -183,8 +185,6 @@ public class ProvidedValueObjectConformanceTests
         var dbCtx = Assert.Single(dbContextFiles).Content;
         Assert.Contains($"MapJsonb.Converter<global::{ExternalCommonNamespace}.Money>()", dbCtx);
         Assert.Contains($"MapJsonb.Comparer<global::{ExternalCommonNamespace}.Money>()", dbCtx);
-        Assert.Contains("OwnsOne(x => x.Total, b => b.ToJson(", dbCtx);
-        Assert.Contains("OwnsMany(x => x.Adjustments, b => b.ToJson(", dbCtx);
         Assert.Contains("OwnsOne(x => x.Destination, b =>", dbCtx);
         Assert.Contains("b.Property(p => p.Street).HasColumnName(\"destination_street\")", dbCtx);
         Assert.Contains("b.Property(p => p.City).HasColumnName(\"destination_city\")", dbCtx);
@@ -217,7 +217,6 @@ public class ProvidedValueObjectConformanceTests
         Assert.Contains($"public static global::{ExternalCommonNamespace}.Money Parse(string text)", parser);
         Assert.Contains($"out global::{ExternalCommonNamespace}.Money? value", parser);
         Assert.Contains($"info.Type == typeof(global::{ExternalCommonNamespace}.Money)", parser);
-        Assert.Contains("PropertyNamingPolicy = JsonNamingPolicy.CamelCase", parser);
 
         // ApiDocs: does not emit a generated MODEL unit for @provided Money / Address.
         var apiModel = new CSharpApiModelBuilder(ctx.Config).Build(root, "shop");
@@ -559,6 +558,183 @@ public class ProvidedValueObjectConformanceTests
         {
             alc.Unload();
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Shared bad values: provided-value-object-rules/cases.json
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Shared_bad_values_are_refused()
+    {
+        const string hand = """
+            #nullable enable
+            namespace Acme.External.Rules
+            {
+                public class Ticket
+                {
+                    public string Code { get; set; } = "";
+                    public string Status { get; set; } = "";
+                    public int Weight { get; set; }
+                    public System.Collections.Generic.List<Ticket>? Replies { get; set; }
+                }
+            }
+            """;
+        var fixture = Path.Combine(FixtureRoot(), "..", "provided-value-object-rules");
+        var load = MetaDataLoader.FromDirectory(Path.Combine(fixture, "input"));
+        Assert.Empty(load.Errors);
+        var ctx = Ctx(load.Root, new GenConfig
+        {
+            OutDir = "/tmp",
+            Namespace = GeneratedNamespace,
+            IncludeNames = true,
+            PackageNamespaces = new Dictionary<string, string> { ["acme::rules"] = "Acme.External.Rules" },
+        });
+        var sources = new IGenerator[]
+            {
+                new EntityGenerator(), new DbContextGenerator(), new RoutesGenerator(),
+                new FilterAllowlistGenerator(), new NamesGenerator(),
+            }
+            .SelectMany(g => g.Generate(ctx))
+            .Select(f => f.Content)
+            .Append(hand);
+        var compilation = CSharpCompilation.Create(
+            "provided_rules_" + Guid.NewGuid().ToString("N"),
+            sources.Select(c => CSharpSyntaxTree.ParseText(c, new CSharpParseOptions(LanguageVersion.CSharp12))),
+            new List<MetadataReference>(DbContextCompileTests.BuildReferences())
+            {
+                MetadataReference.CreateFromFile(typeof(ValidationIssues).Assembly.Location),
+                MetadataReference.CreateFromFile(typeof(Renderer).Assembly.Location),
+                MetadataReference.CreateFromFile(typeof(MetaObject).Assembly.Location),
+                MetadataReference.CreateFromFile(typeof(ValueObjectNames).Assembly.Location),
+            },
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        var emitted = compilation.Emit(pe);
+        Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        pe.Position = 0;
+        var asm = new AssemblyLoadContext(null, isCollectible: true).LoadFromStream(pe);
+        var ticket = asm.GetType("Acme.External.Rules.Ticket")!;
+        var validate = asm.GetType($"{GeneratedNamespace}.DeskRoutes")!
+            .GetMethod("ValidateProvidedTicket", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+
+        bool Accepts(JsonElement value)
+        {
+            var issues = new ValidationIssues();
+            validate.Invoke(null, [value.Deserialize(ticket, new JsonSerializerOptions(JsonSerializerDefaults.Web)), issues, null, new object[] { "ticket" }]);
+            return !issues.Any;
+        }
+
+        using var cases = JsonDocument.Parse(File.ReadAllText(Path.Combine(fixture, "cases.json")));
+        Assert.True(Accepts(cases.RootElement.GetProperty("valid")));
+        foreach (var bad in cases.RootElement.GetProperty("invalid").EnumerateObject())
+            Assert.False(Accepts(bad.Value), bad.Name);
+    }
+
+    // -------------------------------------------------------------------------
+    // Stored rows: a document written before the class was marked @provided reads back
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Row_written_before_marking_provided_reads_back_into_the_provided_class()
+    {
+        const string hand = """
+            #nullable enable
+            namespace Acme.External
+            {
+                public class Spot { public string Street_name { get; set; } = ""; }
+                public class Profile
+                {
+                    public string First_name { get; set; } = "";
+                    public Spot Home_spot { get; set; } = new();
+                    public System.Collections.Generic.List<string> Nick_names { get; set; } = new();
+                }
+            }
+            """;
+        static string Model(string mark) => $$"""
+            { "metadata.root": { "package": "acme::shop", "children": [
+              { "object.value": { "name": "Spot", {{mark}} "children": [
+                { "field.string": { "name": "street_name", "@required": true } }
+              ]}},
+              { "object.value": { "name": "Profile", {{mark}} "children": [
+                { "field.string": { "name": "first_name", "@required": true } },
+                { "field.object": { "name": "home_spot", "@objectRef": "Spot", "@required": true } },
+                { "field.string": { "name": "nick_names", "isArray": true, "@required": true } }
+              ]}},
+              { "object.entity": { "name": "Person", "children": [
+                { "source.rdb": { "@table": "people" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.object": { "name": "profile", "@objectRef": "Profile", "@storage": "jsonb", "@required": true } },
+                { "field.map": { "name": "spots", "@objectRef": "Spot", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+              ]}}
+            ]}}
+            """;
+
+        Assembly Build(AssemblyLoadContext alc, string mark)
+        {
+            var load = new MetaDataLoader().Load([new InMemoryStringSource(Model(mark), id: "shop.json")]);
+            Assert.Empty(load.Errors);
+            var ctx = Ctx(load.Root, new GenConfig
+            {
+                OutDir = "/tmp",
+                Namespace = GeneratedNamespace,
+                PackageNamespaces = new Dictionary<string, string> { ["acme::shop"] = "Acme.External" },
+            });
+            var sources = new EntityGenerator().Generate(ctx).Concat(new DbContextGenerator().Generate(ctx))
+                .Select(f => f.Content)
+                .ToList();
+            if (mark.Length > 0) sources.Add(hand);
+            var compilation = CSharpCompilation.Create(
+                "provided_rows_" + Guid.NewGuid().ToString("N"),
+                sources.Select(c => CSharpSyntaxTree.ParseText(c, new CSharpParseOptions(LanguageVersion.CSharp12))),
+                DbContextCompileTests.BuildReferences(),
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            using var pe = new MemoryStream();
+            var emitted = compilation.Emit(pe);
+            Assert.True(emitted.Success, string.Join("\n", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+            pe.Position = 0;
+            return alc.LoadFromStream(pe);
+        }
+
+        static DbContext Open(Assembly asm, SqliteConnection connection)
+        {
+            var type = asm.GetType($"{GeneratedNamespace}.AppDbContext")!;
+            var builder = (DbContextOptionsBuilder)Activator.CreateInstance(typeof(DbContextOptionsBuilder<>).MakeGenericType(type))!;
+            builder.UseSqlite(connection);
+            return (DbContext)Activator.CreateInstance(type, builder.Options)!;
+        }
+
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        var generated = Build(new AssemblyLoadContext(null, isCollectible: true), mark: "");
+        using (var before = Open(generated, connection))
+        {
+            before.Database.EnsureCreated();
+            var personType = generated.GetType($"{GeneratedNamespace}.Person")!;
+            var person = JsonSerializer.Deserialize(
+                """
+                { "id": 1,
+                  "profile": { "first_name": "Ada", "home_spot": { "street_name": "Main" }, "nick_names": ["a", "b"] },
+                  "spots": { "work": { "street_name": "High" } } }
+                """,
+                personType, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+            before.Add(person);
+            before.SaveChanges();
+        }
+
+        var provided = Build(new AssemblyLoadContext(null, isCollectible: true), mark: "\"@provided\": true,");
+        using var after = Open(provided, connection);
+        var type = provided.GetType($"{GeneratedNamespace}.Person")!;
+        var row = after.Find(type, 1L)!;
+
+        Assert.Equal(
+            """{"First_name":"Ada","Home_spot":{"Street_name":"Main"},"Nick_names":["a","b"]}""",
+            JsonSerializer.Serialize(type.GetProperty("Profile")!.GetValue(row)));
+        Assert.Equal(
+            """{"work":{"Street_name":"High"}}""",
+            JsonSerializer.Serialize(type.GetProperty("Spots")!.GetValue(row)));
     }
 
     // -------------------------------------------------------------------------

@@ -197,7 +197,7 @@ export function writeEnumTypeAliases(w: TsWriter, entity: MetaObject, ctx?: Rend
     // Shared / provided enum — re-export from the materialized module or the
     // configured external module; never redeclare the union here.
     const spec = shared.provided
-      ? providedEnumImportSpecifier(ctx!, shared.name, shared.package, effectivePackage(entity))
+      ? providedEnumImportSpecifier(ctx!, shared.name, shared.package)
       : sharedEnumImportSpecifier(ctx!, effectivePackage(entity));
     // Re-export the runtime constant beside the type for a MATERIALIZED shared enum, so a
     // consumer reaches its members the same way it reaches an inline enum's, without having
@@ -376,7 +376,7 @@ function valueObjectFieldType(w: TsWriter, entity: MetaObject, field: MetaField,
         const shared = sharedEnumForField(field);
         if (shared !== undefined) {
           const spec = shared.provided
-            ? providedEnumImportSpecifier(ctx, shared.name, shared.package, effectivePackage(entity))
+            ? providedEnumImportSpecifier(ctx, shared.name, shared.package)
             : sharedEnumImportSpecifier(ctx, effectivePackage(entity));
           const sym = w.useType(shared.name, spec);
           return field.resolvedIsArray() ? `${sym}[]` : sym;

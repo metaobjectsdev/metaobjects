@@ -108,16 +108,15 @@ function adjustSpecifierForPath(spec: string, fromPath: string, extStyle: ExtSty
 /**
  * Specifier to import an externally-PROVIDED enum. Resolved from codegen config
  * (`providedEnumModule`); throws a clear codegen-time error when unset or when
- * the map has no entry for `enumPkg`.
+ * the map has no entry for `enumPkg`. The configured string is returned as written,
+ * unlike a `@provided` value object's relative path.
  */
 export function providedEnumImportSpecifier(
   ctx: RenderContext,
   enumName: string,
   enumPkg?: string,
-  fromPkg?: string,
 ): string {
-  const spec = lookupProvidedModule(ctx, "enum", enumName, enumPkg);
-  return relativeModuleSpecifier(ctx.selfTarget.outputLayout, fromPkg, spec, ctx.extStyle);
+  return lookupProvidedModule(ctx, "enum", enumName, enumPkg);
 }
 
 /**

@@ -130,6 +130,8 @@ pub struct TypeRef {
     /// Optional Rust module path inside the crate (e.g. `"domain::money"`). `None` for generated crates.
     pub module: Option<String>,
     pub type_name: String,
+    /// The `@provided` declaration this type is, when it is one.
+    pub provided: Option<NodeId>,
 }
 
 impl TypeRef {
@@ -138,6 +140,7 @@ impl TypeRef {
             crate_name,
             module: None,
             type_name,
+            provided: None,
         }
     }
 
@@ -297,6 +300,9 @@ pub struct Rules {
     /// The `validator.regex` pattern, which the value must match in full.
     pub pattern: Option<String>,
     pub format: Option<Format>,
+    /// The symbols a text member must be one of. Set only for an inline enum of a
+    /// `@provided` value object; a generated enum type holds its own members.
+    pub one_of: Vec<String>,
 }
 
 /// Whether a body carries a member, and whether it must.
@@ -1219,6 +1225,7 @@ impl Plan {
                                 let tr = resolve_provided_type(
                                     provided_packages,
                                     "enum",
+                                    decl,
                                     &tree.node(decl).name,
                                     &pkg,
                                     &type_name,
@@ -1667,18 +1674,9 @@ impl Plan {
         }
     }
 
-    /// Cargo dependency specifier for `dep`: its configured external source if `dep` is a
-    /// provided crate, else `sibling_dep(dep)`.
-    pub fn dep_spec(&self, dep: &str) -> String {
-        self.external_deps
-            .get(dep)
-            .cloned()
-            .unwrap_or_else(|| sibling_dep(dep))
-    }
-
     /// The externally-provided value object `t` names, if any.
     pub fn provided_struct_of(&self, t: &TypeRef) -> Option<&ProvidedStructPlan> {
-        self.provided_structs.iter().find(|p| &p.type_ref == t)
+        self.provided_struct_by_node(t.provided?)
     }
 
     /// The externally-provided value object declared by `node`, if any.
@@ -2447,12 +2445,22 @@ fn strongly_connected(adjacency: &[Vec<usize>]) -> Vec<usize> {
     s.component
 }
 
+/// The Cargo dependency specifier of `dep`: its configured source when `external` names it (a
+/// provided crate), else the path of the generated sibling crate.
+pub fn dep_spec(external: &BTreeMap<String, String>, dep: &str) -> String {
+    external
+        .get(dep)
+        .cloned()
+        .unwrap_or_else(|| sibling_dep(dep))
+}
+
 /// Resolve an externally-provided type (`@provided` enum or value object) against
 /// `"providedPackages"` in `metaobjects.config.json`. Stops with a clear error naming the type
 /// and its declaring package when the setting or package entry is missing.
 fn resolve_provided_type(
     provided: Option<&ProvidedPackages>,
     kind: &str,
+    node: NodeId,
     name: &str,
     package: &str,
     type_name: &str,
@@ -2473,13 +2481,21 @@ fn resolve_provided_type(
         )));
     };
     let (entry, dep_prefix) = cfg;
-    external_deps
-        .entry(entry.crate_name.clone())
-        .or_insert_with(|| entry.cargo_dep(dep_prefix));
+    let spec = entry.cargo_dep(dep_prefix);
+    if let Some(other) = external_deps.insert(entry.crate_name.clone(), spec.clone())
+        && other != spec
+    {
+        return Err(unsupported(format!(
+            "\"{PROVIDED_PACKAGES_KEY}\" in {GENERATOR_LIST_FILE} maps the crate \"{}\" to two dependency \
+             sources, {other} and {spec}; give every entry for one crate the same source",
+            entry.crate_name
+        )));
+    }
     Ok(TypeRef {
         crate_name: entry.crate_name.clone(),
         module: entry.module.clone(),
         type_name: type_name.to_string(),
+        provided: Some(node),
     })
 }
 
@@ -2509,6 +2525,7 @@ fn plan_provided_vo(
     let type_ref = resolve_provided_type(
         provided_packages,
         "value object",
+        node,
         &n.name,
         &pkg,
         &type_name,
@@ -2547,6 +2564,7 @@ fn plan_provided_vo(
                         Ty::Ref(resolve_provided_type(
                             provided_packages,
                             "enum",
+                            decl,
                             &tree.node(decl).name,
                             &epkg,
                             &ename,
@@ -2562,8 +2580,8 @@ fn plan_provided_vo(
                         Ty::Ref(target.clone())
                     }
                 } else {
-                    // Inline enum inside a provided value object: the external struct owns its
-                    // type; validation uses the declared members if needed, no generated enum.
+                    // Inline enum inside a provided value object: the external struct holds
+                    // text, which validation holds to the declared members.
                     Ty::Str
                 }
             }
@@ -2642,6 +2660,10 @@ fn plan_provided_vo(
         };
         let array = array && kind != Kind::Map;
         let required = bool_attr(tree, f, ATTR_REQUIRED);
+        let mut rules = field_rules(tree, f, kind, array, required, lenient);
+        if kind == Kind::Enum && ty == Ty::Str {
+            rules.one_of = enum_members(tree, f, &what)?;
+        }
         fields.push(FieldPlan {
             node: f,
             wire: fnode.name.clone(),
@@ -2658,7 +2680,7 @@ fn plan_provided_vo(
             local_time: bool_attr(tree, f, ATTR_LOCAL_TIME),
             create: Presence::Absent,
             patch: false,
-            rules: field_rules(tree, f, kind, array, required, lenient),
+            rules,
             filter_ops: Vec::new(),
             sortable: false,
         });

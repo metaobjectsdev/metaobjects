@@ -506,6 +506,8 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"public static IEndpointRouteBuilder Map{p.Cls}Routes(this IEndpointRouteBuilder app, string prefix = \"/api\")");
         }
         w.Open("{");
+        if (ProvidedJsonNames.Needed(ctx.Root))
+            w.Line(ProvidedJsonNames.InstallStatement(ctx.Config));
         if (ctx.Root.Api.IsGuarded)
         {
             var policies = new List<string> { PolicyTypeFor(entity, entity, ctx.Config) };
@@ -989,6 +991,8 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"public static IEndpointRouteBuilder Map{baseCls}Routes(this IEndpointRouteBuilder app, string prefix = \"/api\")");
         }
         w.Open("{");
+        if (ProvidedJsonNames.Needed(ctx.Root))
+            w.Line(ProvidedJsonNames.InstallStatement(ctx.Config));
         if (ctx.Root.Api.IsGuarded)
         {
             var policies = new List<string> { PolicyTypeFor(baseEntity, baseEntity, ctx.Config) };

@@ -457,7 +457,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // and an unreadable body through its package's generated MetaDecimalWire (no MetaObjects import).
         val decimalWirePackages = linkedSetOf<String>()
         val durationWirePackages = linkedSetOf<String>()
-        val providedVoPackages = linkedSetOf<String>()
+        val providedVoPackages = KotlinCrossFieldRules.packagesReachingProvidedVos(loader)
         durationsIso = WireFormat.of(loader.root).durationsIso()
 
         for (declared in loader.metaObjects) {
@@ -510,11 +510,6 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // F22 — a view-only projection gets a READ-ONLY controller: reads served, every
             // write verb answering the cross-port 405 envelope.
             decimalWirePackages.add(PackageMapping.splitFqn(entity.name).first)
-            // ADR-0026: track packages that reference a @provided value object so MetaValidationIssues
-            // carries sub-path + code mapping for @Provided*Check without changing non-provided output.
-            if (KotlinCrossFieldRules.providedValueObjectsIn(entity.metaFields, loader).isNotEmpty()) {
-                providedVoPackages.add(PackageMapping.splitFqn(entity.name).first)
-            }
             // field.duration: a filter operand / PATCH value reads through the package's MetaDurationWire.
             if ((entity.metaFields + KotlinTphPlan.collectSubtypeFields(entity, loader)).any { it is DurationField }) {
                 durationWirePackages.add(PackageMapping.splitFqn(entity.name).first)

@@ -478,7 +478,7 @@ class PlainContractModule {
       if (shared.provided) {
         const type = this.w.useType(
           shared.name,
-          providedEnumImportSpecifier(this.ctx, shared.name, shared.package, effectivePackage(this.obj)),
+          providedEnumImportSpecifier(this.ctx, shared.name, shared.package),
         );
         return { type, read: `${c}.oneOf<${type}>(${list})` };
       }

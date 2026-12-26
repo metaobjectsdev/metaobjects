@@ -69,7 +69,7 @@
           "name": "SummarizeOrder",
           "@payloadRef": "acme::common::Money",
           "@responseRef": "acme::common::Money",
-          "@textRef": "summarize-order.mustache",
+          "@textRef": "summarize-order",
           "@format": "text"
         }
       }

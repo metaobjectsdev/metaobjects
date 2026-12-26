@@ -425,3 +425,271 @@ fn main() {
     );
     let _ = Path::new("ok");
 }
+
+/// A keyed command whose `@inputRef` is `@provided`, and two `Fee` value objects of different
+/// packages that one hand-written type stands for.
+const OPERATION_MODEL: &str = r#"{ "metadata.root": { "package": "pin", "children": [
+  { "object.entity": { "name": "Country", "children": [
+    { "source.rdb": { "@table": "countries" } },
+    { "field.string": { "name": "code", "@maxLength": 2 } },
+    { "identity.primary": { "name": "pk", "@fields": ["code"] } },
+    { "field.string": { "name": "title", "@required": true } }
+  ] } },
+  { "object.value": { "name": "PublishInput", "@provided": true, "children": [
+    { "field.string": { "name": "code", "extends": "Country.code" } },
+    { "field.string": { "name": "note", "@required": true, "@maxLength": 5 } },
+    { "field.object": { "name": "fee", "@objectRef": "acme::a::Fee" } },
+    { "field.object": { "name": "tip", "@objectRef": "acme::b::Fee" } }
+  ] } },
+  { "api.operational": { "name": "admin", "children": [
+    { "operation.command": { "name": "publish", "@inputRef": "PublishInput", "@outputRef": "Country", "@public": true, "children": [
+      { "binding.rest": { "@path": "/countries/{code}" } }
+    ] } }
+  ] } }
+] } }"#;
+
+const FEE_A: &str = r#"{ "metadata.root": { "package": "acme::a", "children": [
+  { "object.value": { "name": "Fee", "@provided": true, "children": [
+    { "field.long": { "name": "amount", "@required": true, "children": [
+      { "validator.numeric": { "name": "atLeast", "@min": 0 } } ] } }
+  ] } }
+] } }"#;
+
+const FEE_B: &str = r#"{ "metadata.root": { "package": "acme::b", "children": [
+  { "object.value": { "name": "Fee", "@provided": true, "children": [
+    { "field.long": { "name": "amount", "@required": true, "children": [
+      { "validator.numeric": { "name": "atMost", "@max": 10 } } ] } }
+  ] } }
+] } }"#;
+
+const OPERATION_CONFIG: &str = r#"{
+  "generators": ["entity", "rules-names", "contract-types", "repository", "service", "service-routes"],
+  "providedPackages": {
+    "pin": { "crate": "ext_inputs", "path": "./crates/ext_inputs" },
+    "acme::a": { "crate": "ext_inputs", "path": "./crates/ext_inputs" },
+    "acme::b": { "crate": "ext_inputs", "path": "./crates/ext_inputs" }
+  }
+}"#;
+
+const EXT_INPUTS_TOML: &str = r#"[package]
+name = "ext_inputs"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+"#;
+
+const EXT_INPUTS_LIB: &str = r#"#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Fee {
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PublishInput {
+    #[serde(default)]
+    pub code: Option<String>,
+    pub note: String,
+    #[serde(default)]
+    pub fee: Option<Fee>,
+    #[serde(default)]
+    pub tip: Option<Fee>,
+}
+"#;
+
+const OPERATION_DEPENDENCIES: &str = "pin = { path = \"../out/pin\" }\n\
+    pin_contract = { path = \"../out/pin_contract\" }\n\
+    pin_http = { path = \"../out/pin_http\" }\n\
+    pin_service = { path = \"../out/pin_service\" }\n\
+    axum = { version = \"0.8\", default-features = false, features = [\"http1\", \"tokio\"] }\n\
+    http-body-util = \"0.1\"\n\
+    serde_json = \"1\"\n\
+    sqlx = { version = \"0.8\", default-features = false, features = [\"sqlite\", \"runtime-tokio\"] }\n\
+    tokio = { version = \"1\", features = [\"rt\", \"macros\"] }\n\
+    tower = { version = \"0.5\", default-features = false, features = [\"util\"] }\n";
+
+const OPERATION_MAIN: &str = r##"
+use axum::body::Body;
+use axum::http::Request;
+use http_body_util::BodyExt;
+use tower::ServiceExt;
+
+struct Bodies;
+
+impl pin_service::PinBodies<(), sqlx::SqliteConnection> for Bodies {
+    async fn publish<'a>(
+        &'a self,
+        input: &'a pin_contract::operations::PublishInput,
+        _row: &'a pin::Country,
+        _cx: pin_service::Cx<'a, (), sqlx::SqliteConnection>,
+    ) -> pin_service::PublishAnswer {
+        println!("body ran for {:?}", input.code);
+        Ok(())
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        r#"CREATE TABLE "countries" ("code" TEXT PRIMARY KEY NOT NULL, "title" TEXT NOT NULL);
+        INSERT INTO "countries" ("code", "title") VALUES ('FR', 'France');"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let app = axum::Router::new().nest(
+        "/api",
+        pin_http::router(pin_service::PinService::new(pool, Bodies), ()),
+    );
+    for body in [
+        r#"{"note":"hi","fee":{"amount":11},"tip":{"amount":-1}}"#,
+        r#"{"note":"toolong"}"#,
+        r#"{"note":"hi","fee":{"amount":-1}}"#,
+        r#"{"note":"hi","tip":{"amount":11}}"#,
+    ] {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/countries/FR")
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        let answer = app.clone().oneshot(request).await.unwrap();
+        let status = answer.status().as_u16();
+        let text = answer.into_body().collect().await.unwrap().to_bytes();
+        let v: serde_json::Value = serde_json::from_slice(&text).unwrap();
+        println!("{status} {}", v["error"]);
+    }
+}
+"##;
+
+fn operation_project(tag: &str, config_json: &str) -> common::Scratch {
+    common::Scratch::project(
+        tag,
+        &[
+            ("metaobjects/meta.pin.json", OPERATION_MODEL),
+            ("metaobjects/meta.a.json", FEE_A),
+            ("metaobjects/meta.b.json", FEE_B),
+            (GENERATOR_LIST_FILE, config_json),
+            ("crates/ext_inputs/Cargo.toml", EXT_INPUTS_TOML),
+            ("crates/ext_inputs/src/lib.rs", EXT_INPUTS_LIB),
+        ],
+    )
+}
+
+#[test]
+fn a_provided_operation_input_is_keyed_and_held_to_the_model_by_the_service() {
+    let project = operation_project("pvo-operation", OPERATION_CONFIG);
+    let mut opts = RunOptions::new(project.path());
+    opts.out_dir = PathBuf::from("generated");
+    run(&opts, &shipped_generators()).unwrap_or_else(|e| panic!("gen failed: {e}"));
+
+    let ws = common::generated_workspace(
+        "pvo-operation-ws",
+        &project,
+        Some((OPERATION_DEPENDENCIES, OPERATION_MAIN)),
+    );
+    common::copy_tree(&project.path().join("crates"), &ws.path().join("crates"));
+    common::assert_formatted(&ws);
+    assert_eq!(
+        common::run_probe(&ws),
+        "body ran for Some(\"FR\")\n\
+         200 null\n\
+         400 \"validation\"\n\
+         400 \"validation\"\n\
+         400 \"validation\"\n"
+    );
+}
+
+#[test]
+fn one_crate_mapped_to_two_dependency_sources_is_refused() {
+    let config =
+        OPERATION_CONFIG.replacen(r#""path": "./crates/ext_inputs""#, r#""version": "0.1""#, 1);
+    let project = operation_project("pvo-conflict", &config);
+    let mut opts = RunOptions::new(project.path());
+    opts.out_dir = PathBuf::from("generated");
+    let msg = run(&opts, &shipped_generators()).unwrap_err().to_string();
+    assert!(
+        msg.contains("ext_inputs") && msg.contains("providedPackages"),
+        "{msg}"
+    );
+}
+
+const RULES_MODEL: &str = include_str!(
+    "../../../../fixtures/codegen-conformance/provided-value-object-rules/input/meta.rules.json"
+);
+const RULES_CASES: &str =
+    include_str!("../../../../fixtures/codegen-conformance/provided-value-object-rules/cases.json");
+
+const EXT_TICKET_TOML: &str = r#"[package]
+name = "ext_ticket"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+"#;
+
+const EXT_TICKET_LIB: &str = r#"#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Ticket {
+    pub code: String,
+    pub status: String,
+    pub weight: i32,
+    pub replies: Option<Vec<Ticket>>,
+}
+"#;
+
+#[test]
+fn a_provided_value_object_refuses_every_shared_bad_value() {
+    let project = common::Scratch::project(
+        "pvo-rules",
+        &[
+            ("metaobjects/meta.rules.json", RULES_MODEL),
+            (
+                GENERATOR_LIST_FILE,
+                r#"{"generators": ["entity"], "providedPackages": {
+                    "acme::rules": { "crate": "ext_ticket", "path": "./crates/ext_ticket" }
+                }}"#,
+            ),
+            ("crates/ext_ticket/Cargo.toml", EXT_TICKET_TOML),
+            ("crates/ext_ticket/src/lib.rs", EXT_TICKET_LIB),
+        ],
+    );
+    let mut opts = RunOptions::new(project.path());
+    opts.out_dir = PathBuf::from("generated");
+    run(&opts, &shipped_generators()).unwrap_or_else(|e| panic!("gen failed: {e}"));
+
+    let main = format!(
+        r###"
+fn main() {{
+    let cases: serde_json::Value = serde_json::from_str(r##"{RULES_CASES}"##).unwrap();
+    let accepts = |ticket: &serde_json::Value| {{
+        let body: acme_rules::DeskCreate =
+            serde_json::from_value(serde_json::json!({{ "ticket": ticket }})).unwrap();
+        body.validate().is_empty()
+    }};
+    println!("valid {{}}", accepts(&cases["valid"]));
+    for (name, bad) in cases["invalid"].as_object().unwrap() {{
+        if accepts(bad) {{
+            println!("accepted {{name}}");
+        }}
+    }}
+}}
+"###
+    );
+    let ws = common::generated_workspace(
+        "pvo-rules-ws",
+        &project,
+        Some((
+            "acme_rules = { path = \"../out/acme_rules\" }\nserde_json = \"1\"\n",
+            &main,
+        )),
+    );
+    common::copy_tree(&project.path().join("crates"), &ws.path().join("crates"));
+    common::assert_formatted(&ws);
+    assert_eq!(common::run_probe(&ws), "valid true\n");
+}

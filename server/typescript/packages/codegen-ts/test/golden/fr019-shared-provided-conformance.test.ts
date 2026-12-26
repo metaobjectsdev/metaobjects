@@ -596,4 +596,47 @@ describe("ADR-0026 @provided value objects conformance (TS)", () => {
       removeTree(tmp);
     }
   });
+
+  test("refuses every value in the shared provided-value-object-rules cases", async () => {
+    const fxDir = join(findRepoRoot(import.meta.dir), "fixtures", "codegen-conformance", "provided-value-object-rules");
+    const res = await new MetaDataLoader().load([
+      new InMemoryStringSource(readFileSync(join(fxDir, "input", "meta.rules.json"), "utf-8"), { id: "meta.rules.json", format: "json" }),
+    ]);
+    expect(res.errors).toEqual([]);
+    const cases = JSON.parse(readFileSync(join(fxDir, "cases.json"), "utf-8")) as {
+      valid: unknown;
+      invalid: Record<string, unknown>;
+    };
+    const tmp = mkdtempSync(join(import.meta.dir, "tmp-provided-vo-rules-"));
+    const outDir = join(tmp, "generated");
+    mkdirSync(join(tmp, "external"), { recursive: true });
+    writeFileSync(
+      join(tmp, "external", "ticket.ts"),
+      "export interface Ticket { code: string; status: string; weight: number; replies?: Ticket[] }\n",
+    );
+    try {
+      await runGen({
+        config: defineConfig({
+          outDir,
+          extStyle: "none",
+          dbImport: "../external/db",
+          dialect: "postgres",
+          providedEnumModule: "../external/ticket",
+          generators: [entityFile({ allowlists: false }), plainContracts()],
+        }),
+        metadata: res.root,
+      });
+      const zod = await import(join(outDir, "Desk.ts"));
+      const plain = await import(join(outDir, "Desk.plain.ts"));
+
+      expect(zod.DeskInsertSchema.safeParse({ ticket: cases.valid }).success).toBe(true);
+      expect(plain.parseDeskCreate({ ticket: cases.valid }).ok).toBe(true);
+      for (const [name, ticket] of Object.entries(cases.invalid)) {
+        expect(zod.DeskInsertSchema.safeParse({ ticket }).success, name).toBe(false);
+        expect(plain.parseDeskCreate({ ticket }).ok, name).toBe(false);
+      }
+    } finally {
+      removeTree(tmp);
+    }
+  });
 });

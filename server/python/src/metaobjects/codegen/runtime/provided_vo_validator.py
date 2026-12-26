@@ -142,18 +142,21 @@ def _field_rule_spec(field: MetaField, *, wire: bool) -> dict[str, object]:
     return spec
 
 
-def validator_fn_name(vo: MetaObject) -> str:
+def validator_fn_name(vo: MetaObject, suffix: str = "") -> str:
     """Module-private validator helper name for *vo* (collision-safe via ``local_name``)."""
-    return f"_validate_{snake_case(local_name(vo))}"
+    return f"_validate_{snake_case(local_name(vo))}{suffix}"
 
 
 def has_declared_rules(
     vo: MetaObject, *, wire: bool, _seen: frozenset[str] = frozenset()
 ) -> bool:
-    """True iff *vo* (or any reachable nested VO) has at least one declared rule to enforce."""
+    """True iff *vo* (or any reachable nested VO) has at least one declared rule to enforce.
+    A cross-field validator is a wire-tier rule, as it is on a generated model."""
     key = vo.resolution_key()
     if key in _seen:
         return False
+    if wire and any(c.type == TYPE_VALIDATOR for c in vo.children()):
+        return True
     next_seen = _seen | {key}
     for f in vo.fields():
         spec = _field_rule_spec(f, wire=wire)
@@ -208,10 +211,16 @@ def provided_fields_of(fields: Iterable[MetaField], *, wire: bool) -> list[tuple
 
 
 def _write_one_validator(
-    w: PyWriter, vo: MetaObject, *, wire: bool, validated_keys: set[str]
+    w: PyWriter,
+    vo: MetaObject,
+    *,
+    wire: bool,
+    validated_keys: set[str],
+    suffix: str,
+    rules_fn: str | None,
 ) -> None:
     w.use("Any", "typing")
-    fn = validator_fn_name(vo)
+    fn = validator_fn_name(vo, suffix)
     w.open(f"def {fn}(v: Any) -> Any:")
     w.doc(f"Validate declared metadata constraints on ``{local_name(vo)}``.")
     w.open("if v is None:")
@@ -298,7 +307,7 @@ def _write_one_validator(
                 w.line(f"raise ValueError({str_lit(f'{f.name}: invalid enum value')})")
                 w.dedent()
         if nested_vo is not None:
-            nested_fn = validator_fn_name(nested_vo)
+            nested_fn = validator_fn_name(nested_vo, suffix)
             if f.sub_type == fc.FIELD_SUBTYPE_MAP:
                 w.open("for _item in _val.values():")
                 w.line(f"{nested_fn}(_item)")
@@ -310,15 +319,23 @@ def _write_one_validator(
             else:
                 w.line(f"{nested_fn}(_val)")
         w.dedent()
+    if rules_fn is not None:
+        w.line(f"{rules_fn}(v)")
     w.line("return v")
     w.dedent()
 
 
 def write_provided_vo_validators(
-    w: PyWriter, roots: Iterable[MetaObject], *, wire: bool
+    w: PyWriter,
+    roots: Iterable[MetaObject],
+    *,
+    wire: bool,
+    suffix: str = "",
+    rules_fns: dict[str, str] | None = None,
 ) -> list[MetaObject]:
     """Emit module-level ``_validate_<vo>`` helpers for every VO reachable from *roots* that
-    has declared rules. Returns the list of emitted VOs (empty when none)."""
+    has declared rules. *rules_fns* names, by ``resolution_key()``, the cross-field rule
+    function the caller wrote for a VO. Returns the list of emitted VOs (empty when none)."""
     vos = reachable_validated_vos(roots, wire=wire)
     if not vos:
         return []
@@ -326,12 +343,19 @@ def write_provided_vo_validators(
     for i, vo in enumerate(vos):
         if i > 0:
             w.gap()
-        _write_one_validator(w, vo, wire=wire, validated_keys=validated_keys)
+        _write_one_validator(
+            w,
+            vo,
+            wire=wire,
+            validated_keys=validated_keys,
+            suffix=suffix,
+            rules_fn=(rules_fns or {}).get(vo.resolution_key()),
+        )
     return vos
 
 
 def write_field_validators(
-    w: PyWriter, fields: Iterable[MetaField], *, wire: bool
+    w: PyWriter, fields: Iterable[MetaField], *, wire: bool, suffix: str = ""
 ) -> bool:
     """Emit Pydantic ``@field_validator`` methods inside a ``BaseModel`` class for every field
     among *fields* whose target is a ``@provided`` value object carrying declared rules.
@@ -342,7 +366,7 @@ def write_field_validators(
     w.use("field_validator", "pydantic")
     w.use("Any", "typing")
     for f, target in pairs:
-        fn = validator_fn_name(target)
+        fn = validator_fn_name(target, suffix)
         w.blank()
         w.line(f'@field_validator({str_lit(f.name)}, mode="after")')
         w.line("@classmethod")

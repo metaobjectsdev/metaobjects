@@ -6,9 +6,13 @@ package com.metaobjects.generator.kotlin
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinNaming
+import com.metaobjects.generator.kotlin.KotlinTphPlan
 import com.metaobjects.generator.kotlin.PackageMapping
 
 import com.metaobjects.MetaData
+import com.metaobjects.api.ApiConstants
+import com.metaobjects.api.Lifecycles
+import com.metaobjects.api.RulesCheck
 import com.metaobjects.database.CoreDBMetaDataProvider
 import com.metaobjects.field.BooleanField
 import com.metaobjects.field.CurrencyField
@@ -31,6 +35,7 @@ import com.metaobjects.field.TimestampField
 import com.metaobjects.field.UriField
 import com.metaobjects.field.UuidField
 import com.metaobjects.loader.MetaDataLoader
+import com.metaobjects.loader.References
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.validator.ArrayValidator
 import com.metaobjects.validator.AtLeastOneValidator
@@ -308,6 +313,33 @@ object KotlinCrossFieldRules {
             val vo = valueObjectTargetOf(field, loader) ?: continue
             if (Fr019SharedEnum.isProvidedValueObject(vo)) {
                 out.putIfAbsent(vo.name, vo)
+            }
+        }
+        return out
+    }
+
+    /**
+     * The Kotlin packages whose generated validation can meet a `@provided` value object, through an
+     * object's fields (TPH subtypes and nested value objects included) or an operation's input. Both
+     * generators that write a package's `MetaValidationIssues` answer from this.
+     */
+    fun packagesReachingProvidedVos(loader: MetaDataLoader): Set<String> {
+        fun reaches(fields: Collection<MetaField<*>>, seen: MutableSet<String>): Boolean =
+            fields.any { field ->
+                val vo = valueObjectTargetOf(field, loader) ?: return@any false
+                Fr019SharedEnum.isProvidedValueObject(vo) || (seen.add(vo.name) && reaches(vo.metaFields, seen))
+            }
+
+        val out = LinkedHashSet<String>()
+        for (obj in loader.metaObjects) {
+            val fields = obj.metaFields + KotlinTphPlan.collectSubtypeFields(obj, loader)
+            if (reaches(fields, HashSet())) out.add(PackageMapping.splitFqn(obj.name).first)
+        }
+        for (op in RulesCheck.modelOperations(loader.root)) {
+            val ref = Lifecycles.stringValue(op, ApiConstants.ATTR_INPUT_REF) ?: continue
+            val input = Lifecycles.resolveObjectOn(op, ref) as? MetaObject ?: continue
+            if (Fr019SharedEnum.isProvidedValueObject(input) || reaches(input.metaFields, HashSet())) {
+                out.add(PackageMapping.toKotlin(References.effectivePackageOf(op)))
             }
         }
         return out

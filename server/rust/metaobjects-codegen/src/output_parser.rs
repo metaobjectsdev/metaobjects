@@ -38,10 +38,10 @@ use metaobjects_codegen::inbound::{
     extract_schema, inbound_templates, reply_format, response_object,
 };
 use metaobjects_codegen::names::{crate_name, field_ident, literal, snake};
-use metaobjects_codegen::plan::Plan;
+use metaobjects_codegen::plan::{Plan, dep_spec};
 use metaobjects_codegen::render::extract::{ExtractSchema, FieldSpec, Format, normalize};
 use metaobjects_codegen::writer::{
-    CodeWriter, Manifest, Piece, RUSTFMT_TOML, file, item, list, padded, sibling_dep, toml_string,
+    CodeWriter, Manifest, Piece, RUSTFMT_TOML, file, item, list, padded, toml_string,
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
@@ -289,12 +289,7 @@ pub fn cargo_toml(name: &str, c: &ParsersCrate) -> String {
         m.entry("serde_json", &toml_string("1"));
     }
     for dep in &c.deps {
-        let spec = c
-            .external_deps
-            .get(dep)
-            .cloned()
-            .unwrap_or_else(|| sibling_dep(dep));
-        m.entry(dep, &spec);
+        m.entry(dep, &dep_spec(&c.external_deps, dep));
     }
     m.finish()
 }

@@ -875,11 +875,17 @@ def _ordered_check(left: str, right: str, op: str, label: str) -> WriteStep:
 
 
 def _cross_field_rules_method(
-    entity: MetaObject, model_name: str, model_fields: set[str], imports: set[str]
+    entity: MetaObject,
+    model_name: str,
+    model_fields: set[str],
+    imports: set[str],
+    *,
+    function_name: str | None = None,
 ) -> WriteStep | None:
     """A ``model_validator(mode="after")`` enforcing the entity's cross-field validators
     over the fields the model actually carries; ``None`` when none apply. A validator whose
-    referenced field is missing from the model is skipped silently (as the DB CHECK is)."""
+    referenced field is missing from the model is skipped silently (as the DB CHECK is).
+    With *function_name*, the same rules are a module function over a ``@provided`` value."""
     by_name = {f.name: f for f in entity.fields() if f.name in model_fields}
     checks: list[WriteStep] = []
     builder = _ConditionBuilder(by_name, imports)
@@ -952,9 +958,12 @@ def _cross_field_rules_method(
     helpers = [h for h in _CONDITION_HELPERS if h in builder.helpers]
 
     def write(w: PyWriter) -> None:
-        w.blank()
-        w.line('@model_validator(mode="after")')
-        w.open(f"def _cross_field_rules(self) -> {model_name}:")
+        if function_name is None:
+            w.blank()
+            w.line('@model_validator(mode="after")')
+            w.open(f"def _cross_field_rules(self) -> {model_name}:")
+        else:
+            w.open(f"def {function_name}(self: Any) -> {model_name}:")
         for helper in helpers:
             helper(w)
             w.blank()
@@ -1410,6 +1419,18 @@ class EntityModelGenerator:
         )
         create_extra = _combine(create_prov_step, cross_rules)
 
+        # The read model holds a @provided value to the rules a generated nested model
+        # declares on itself. An inherited member keeps the validator of its generated base.
+        read_carried = {m.group(1) for line in lines if (m := re.match(r"(\w+):", flat(line)))}
+        read_prov_fields = [f for f, _vo in pvv.provided_fields_of(
+            [f for f in entity.fields() if f.name in read_carried], wire=False
+        )]
+        read_prov_step: WriteStep | None = (
+            (lambda writer: pvv.write_field_validators(writer, read_prov_fields, wire=False, suffix="_read"))
+            if read_prov_fields
+            else None
+        )
+
         # FR-018 M:N — the nav collections' target imports are DEFERRED into a
         # `if TYPE_CHECKING:` block, never emitted at module level.
         #
@@ -1454,10 +1475,29 @@ class EntityModelGenerator:
                 w.line(statement)
             w.dedent()
         w.gap()
-        self._write_model(w, self._emit_class_header(entity, base_class), None, body, None)
         if prov_roots:
-            if pvv.write_provided_vo_validators(w, prov_roots, wire=True):
+            rules_fns: dict[str, str] = {}
+            for vo in pvv.reachable_validated_vos(prov_roots, wire=True):
+                rule_imports: set[str] = set()
+                fn = f"{pvv.validator_fn_name(vo)}_rules"
+                rules = _cross_field_rules_method(
+                    vo, "Any", {f.name for f in vo.fields()}, rule_imports, function_name=fn
+                )
+                if rules is None:
+                    continue
+                for statement in sorted(rule_imports):
+                    use_import(w, statement)
+                w.use("Any", "typing")
+                rules(w)
                 w.gap()
+                rules_fns[vo.resolution_key()] = fn
+            if pvv.write_provided_vo_validators(w, prov_roots, wire=True, rules_fns=rules_fns):
+                w.gap()
+        if read_prov_fields:
+            read_roots = [vo for _f, vo in pvv.provided_fields_of(read_prov_fields, wire=False)]
+            if pvv.write_provided_vo_validators(w, read_roots, wire=False, suffix="_read"):
+                w.gap()
+        self._write_model(w, self._emit_class_header(entity, base_class), None, body, read_prov_step)
         if emit_create:
             self._write_model(
                 w,

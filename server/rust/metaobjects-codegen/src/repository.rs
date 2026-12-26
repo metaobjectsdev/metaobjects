@@ -47,7 +47,7 @@ use metaobjects_codegen::layers::store::{
     ColumnPlan, StoredEntity, TraversalPlan, stored_crates_in,
 };
 use metaobjects_codegen::names::literal;
-use metaobjects_codegen::plan::{CratePlan, Plan, STORE_CRATE, SUPPORT_CRATE};
+use metaobjects_codegen::plan::{CratePlan, Plan, STORE_CRATE, SUPPORT_CRATE, dep_spec};
 use metaobjects_codegen::writer::{
     CodeWriter, Manifest, RUSTFMT_TOML, file, fixed, item, list, padded, piece, sibling_dep,
     toml_string,
@@ -208,12 +208,7 @@ pub fn cargo_toml(name: &str, c: &CratePlan, deps: &BTreeSet<String>) -> String 
     m.blank().table("dependencies");
     m.entry(STORE_CRATE, &sibling_dep(STORE_CRATE));
     for dep in deps {
-        let spec = c
-            .external_deps
-            .get(dep)
-            .cloned()
-            .unwrap_or_else(|| sibling_dep(dep));
-        m.entry(dep, &spec);
+        m.entry(dep, &dep_spec(&c.external_deps, dep));
     }
     m.finish()
 }

@@ -604,4 +604,45 @@ class KotlinFr019SharedProvidedConformanceTest {
             out.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `provided value object refuses every shared bad value`() {
+        val fixture = Path.of(System.getProperty("user.dir"))
+            .resolve("../../..").normalize()
+            .resolve("fixtures/codegen-conformance/provided-value-object-rules")
+        val loader = loadString("providedRulesFixture", fixture.resolve("input/meta.rules.json").readText())
+        val out = Files.createTempDirectory("kgen-provided-rules-")
+        try {
+            val args = mapOf("outputDir" to out.toString(), "providedEnumPackages" to "acme::rules=com.example.ext.rules")
+            KotlinEntityGenerator().apply { setArgs(args) }.execute(loader)
+            val generated = Files.walk(out).use { s -> s.filter { it.isRegularFile() }.sorted().toList() }
+            val extTicket = SourceFile.kotlin(
+                "ProvidedTicket.kt",
+                """
+                package com.example.ext.rules
+                data class Ticket(val code: String?, val status: String?, val weight: Int?, val replies: List<Ticket>?)
+                """.trimIndent(),
+            )
+            val result = KotlinCompilation().apply {
+                sources = generated.mapIndexed { i, p -> SourceFile.kotlin("g${i}_${p.fileName}", p.readText()) } + extTicket
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+
+            val mapper = ObjectMapper().registerKotlinModule()
+            val validator = Validation.buildDefaultValidatorFactory().validator
+            val deskCls = result.classLoader.loadClass("acme.rules.Desk")
+            val cases = mapper.readTree(fixture.resolve("cases.json").readText())
+            fun violations(ticket: com.fasterxml.jackson.databind.JsonNode) =
+                validator.validate(mapper.treeToValue(mapper.createObjectNode().put("id", 1).set("ticket", ticket), deskCls))
+
+            assertTrue(violations(cases["valid"]).isEmpty(), "the valid case must pass")
+            for ((name, bad) in cases["invalid"].fields()) {
+                assertFalse(violations(bad).isEmpty(), "accepted: $name")
+            }
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
 }

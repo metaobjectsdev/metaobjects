@@ -83,6 +83,8 @@ public class ServiceRoutesGenerator : IGenerator
                             "this global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app, " +
                             "global::System.Func<global::Microsoft.AspNetCore.Http.HttpContext, TActor?> actorOf, string prefix = \"/api\")"))
             {
+                if (ProvidedJsonNames.Needed(ctx.Root))
+                    w.Line(ProvidedJsonNames.InstallStatement(ctx.Config));
                 foreach (var op in package.Operations)
                 {
                     WriteRoute(w, package, op, ctx, ns, reject);

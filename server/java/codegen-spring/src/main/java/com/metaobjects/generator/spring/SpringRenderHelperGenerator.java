@@ -326,9 +326,6 @@ public class SpringRenderHelperGenerator extends MultiFileDirectGeneratorBase<Me
     protected static void gateRef(String templateName, String ref,
                                 FilesystemProvider provider, List<PayloadField> fields) {
         String text = provider.resolve(ref);
-        if (text == null && ref.endsWith(".mustache")) {
-            text = provider.resolve(ref.substring(0, ref.length() - ".mustache".length()));
-        }
         if (text == null) {
             throw new GeneratorException(
                 "render-helper drift: template \"" + templateName + "\" ref \"" + ref

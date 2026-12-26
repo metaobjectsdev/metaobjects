@@ -227,7 +227,6 @@ open class KotlinRenderHelperGenerator : MultiFileDirectGeneratorBase<MetaObject
     private fun gateRef(templateName: String, ref: String,
                         provider: FilesystemProvider, fields: List<PayloadField>) {
         val text = provider.resolve(ref)
-            ?: (if (ref.endsWith(".mustache")) provider.resolve(ref.removeSuffix(".mustache")) else null)
             ?: throw GeneratorException(
                 "render-helper drift: template \"$templateName\" ref \"$ref\" " +
                     "— unresolved (provider returned no text)")
