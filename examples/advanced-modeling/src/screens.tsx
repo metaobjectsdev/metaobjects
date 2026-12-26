@@ -27,7 +27,7 @@ export function StatusBadge(value: unknown, context?: DrawContext): ReactNode {
   if (context?.onChange !== undefined && !context.readOnly) {
     return (
       <select
-        className={`catalog-badge catalog-badge-${text}`}
+        className={`metaobjects-field-input catalog-badge catalog-badge-${text}`}
         data-badge={text}
         aria-label={context.label ?? "Status"}
         name={context.name}

@@ -27,6 +27,11 @@
 }
 .metaobjects-field-input:focus-visible { border-color: var(--mo-accent, #c9a467); }
 textarea.metaobjects-field-input { resize: vertical; min-height: 6rem; }
+select.metaobjects-field-input { min-height: 2.75rem; }
+select.metaobjects-field-input option {
+  background: var(--mo-field-bg, #142a33);
+  color: var(--mo-fg, #eae3d3);
+}
 
 .metaobjects-field-value {
   padding: 0.75rem 0;

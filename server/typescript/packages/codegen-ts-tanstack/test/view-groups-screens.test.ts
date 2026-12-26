@@ -174,7 +174,7 @@ async function loadModel(children: Json[]) {
   const { root, errors } = await new MetaDataLoader({ strict: true, registry }).load([
     new InMemoryStringSource(JSON.stringify({ "metadata.root": { package: "shop", children } })),
   ]);
-  expect(errors.map((e) => `${e.code ?? ""}: ${e.message}`)).toEqual([]);
+  expect(errors.map((e) => `${(e as { code?: string }).code ?? ""}: ${e.message}`)).toEqual([]);
   return root;
 }
 

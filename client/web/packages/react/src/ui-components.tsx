@@ -349,7 +349,9 @@ function RelatedList(props: UiRelatedListProps<ReactNode>): ReactElement {
       <header className="metaobjects-related-list-header">
         <h3 className="metaobjects-related-list-title">
           {props.title}
-          {props.count !== undefined && <span className="metaobjects-related-list-count"> ({props.count})</span>}
+          {(props.countLabel !== undefined || props.count !== undefined) && (
+            <span className="metaobjects-related-list-count"> ({props.countLabel ?? props.count})</span>
+          )}
         </h3>
         <div className="metaobjects-related-list-actions">
           {(props.seeAllHref !== undefined || props.onSeeAll !== undefined) && (

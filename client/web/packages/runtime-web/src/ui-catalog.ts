@@ -338,6 +338,8 @@ export interface UiRecordProps<N = unknown> {
 export interface UiRelatedListProps<N = unknown> {
   title: string;
   count?: number | undefined;
+  /** Optional formatted count text beside the title (e.g. `"20 of 25"` when capped without a "See all" link). */
+  countLabel?: string | undefined;
   seeAllHref?: string | undefined;
   onSeeAll?: (() => unknown) | undefined;
   seeAllLabel?: string | undefined;

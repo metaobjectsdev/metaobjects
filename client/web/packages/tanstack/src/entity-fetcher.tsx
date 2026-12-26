@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { joinBaseUrl, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import { joinBaseUrl, sharedEntityFetcherContext, type EntityFetcher } from "@metaobjectsdev/runtime-web";
 
-const EntityFetcherContext = createContext<EntityFetcher | null>(null);
+const EntityFetcherContext = sharedEntityFetcherContext(() => createContext<EntityFetcher | null>(null));
 
 export interface EntityFetcherProviderProps {
   /**
@@ -72,6 +72,11 @@ export function useEntityPathFetcher(): EntityFetcher {
     );
   }
   return fetcher;
+}
+
+/** Read the nearest `<EntityFetcherProvider>`, or `undefined` when none is mounted. */
+export function useOptionalEntityPathFetcher(): EntityFetcher | undefined {
+  return useContext(EntityFetcherContext) ?? undefined;
 }
 
 /**
