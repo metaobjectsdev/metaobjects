@@ -26,6 +26,7 @@ import {
   entityOutputPath,
   withClientDirective,
   effectivePackage,
+  assertNoProjectionWriteGroups,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { hasRecordAdminScreen } from "@metaobjectsdev/codegen-ts-tanstack";
 import { renderAdminScreenFile } from "../templates/admin-screen-file.js";
@@ -52,25 +53,31 @@ export interface RecordAdminOpts {
  */
 export const recordAdmin = function recordAdmin(opts?: RecordAdminOpts): Generator {
   const userFilter = opts?.filter ?? (() => true);
+  const emit = perEntity((entity, ctx) => {
+    if (!ctx.renderContext) {
+      throw new Error("record-admin: renderContext is required (provided by runGen)");
+    }
+    // The framework-coupled seam: prepend a directive your framework needs here.
+    const body = withClientDirective(
+      renderAdminScreenFile(entity, ctx.renderContext, { componentMap: opts?.componentMap }),
+      ctx.renderContext.clientDirective,
+    );
+    return {
+      path: entityOutputPath(ctx.renderContext.outputLayout, effectivePackage(entity), `${entity.name}.admin.tsx`),
+      content: body,
+    };
+  });
   const generator: Generator = {
     name: "record-admin",
     // Part of the CLIENT UI tier: `agent/ui.md` describes the tier this run emits.
     provides: { uiTier: true },
     filter: (e: MetaObject) => userFilter(e) && hasRecordAdminScreen(e),
-    generate: perEntity((entity, ctx) => {
-      if (!ctx.renderContext) {
-        throw new Error("record-admin: renderContext is required (provided by runGen)");
-      }
-      // The framework-coupled seam: prepend a directive your framework needs here.
-      const body = withClientDirective(
-        renderAdminScreenFile(entity, ctx.renderContext, { componentMap: opts?.componentMap }),
-        ctx.renderContext.clientDirective,
+    generate: async (ctx) => {
+      assertNoProjectionWriteGroups(
+        ctx.entities.filter((e) => (ctx.selected?.(e) ?? true) && userFilter(e)),
       );
-      return {
-        path: entityOutputPath(ctx.renderContext.outputLayout, effectivePackage(entity), `${entity.name}.admin.tsx`),
-        content: body,
-      };
-    }),
+      return emit(ctx);
+    },
   };
   if (opts?.target) {
     generator.target = opts.target;

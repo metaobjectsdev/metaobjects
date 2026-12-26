@@ -51,16 +51,40 @@ export interface EntityFieldMeta {
   readonly rules?: RegisterOptions;
 }
 
+export interface EntityGroupEntryMeta {
+  readonly key: string;
+  readonly field: string;
+  readonly view: string;
+  readonly viewName?: string;
+  readonly label: string;
+  readonly htmlType?: string;
+  readonly step?: string;
+  readonly inputMode?: string;
+  readonly currency?: string;
+  readonly locale?: string;
+  readonly options?: readonly string[];
+  readonly rules?: RegisterOptions;
+}
+
+export interface EntityGroupMeta {
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly order: readonly string[];
+  readonly entries: Readonly<Record<string, EntityGroupEntryMeta>>;
+}
+
 /**
  * Minimal shape of an entity constants object. The `$`-prefixed keys are
- * entity-level meta (entity name, table, route path). Every other key is a
- * field-level meta object.
+ * entity-level meta (entity name, table, route path, optional view groups). Every other
+ * key is a field-level meta object.
  */
 export interface EntityMeta {
   readonly $entity: string;
   readonly $table: string;
   readonly $path: string;
-  readonly [field: string]: string | EntityFieldMeta;
+  readonly $groups?: Readonly<Record<string, EntityGroupMeta>>;
+  readonly [field: string]: string | EntityFieldMeta | Readonly<Record<string, EntityGroupMeta>> | undefined;
 }
 
 // ---------------------------------------------------------------------------

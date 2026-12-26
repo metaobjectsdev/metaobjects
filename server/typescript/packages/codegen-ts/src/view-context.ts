@@ -12,15 +12,20 @@
 //      order (#356).
 //
 //   3. When a field declares SEVERAL views and none is named for `context`:
-//      - If EVERY view carries an explicit name (e.g. `plain` and `link` on `Tracked.id`,
-//        screens design §3.1/§3.2), the first declared view is the field's default view.
-//      - If ANY view is unnamed, the declaration is ambiguous and throws `CodegenError`.
+//      - On an object that declares view groups (`group.views`, screens design §3.1/§3.2)
+//        and where EVERY view carries an explicit name (such as `plain` and `link` on
+//        `Tracked.id`), the first declared view is the field's default view.
+//      - Otherwise (no view groups on the object, or any unnamed view), the declaration
+//        is ambiguous and throws `CodegenError` (#356).
 
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   FIELD_ATTR_OBJECT_REF,
   FIELD_SUBTYPE_OBJECT,
+  GROUP_NAME_CREATE,
+  GROUP_NAME_UPDATE,
+  OBJECT_SUBTYPE_PROJECTION,
   VIEW_SUBTYPES,
   stripPackage,
   type MetaField,
@@ -31,6 +36,7 @@ import {
 import { CodegenError } from "./errors.js";
 import { flatSurfaceFields } from "./flattened.js";
 import type { GenContext } from "./generator.js";
+import { isProjection } from "./projection/projection-detector.js";
 
 /** The form surface (generated `<Entity>.form.tsx` and `<Entity>` field descriptors). */
 export const VIEW_CONTEXT_FORM = "form";
@@ -119,6 +125,16 @@ function fieldPath(field: MetaField): string {
   return owner !== undefined && owner.length > 0 ? `${owner}.${field.name}` : field.name;
 }
 
+function ownerHasGroups(field: MetaField): boolean {
+  const parent = field.parent;
+  return (
+    parent !== undefined &&
+    "groups" in parent &&
+    typeof (parent as MetaObject).groups === "function" &&
+    (parent as MetaObject).groups().length > 0
+  );
+}
+
 /**
  * The view a field declares for `context`, or `undefined` when it declares none
  * at all (the caller's existing "no view" path — an inferred default — applies).
@@ -126,8 +142,9 @@ function fieldPath(field: MetaField): string {
  * Uses the RESOLVING accessor (ADR-0039): a view inherited through `extends` is
  * as much the field's view as one declared on it.
  *
- * @throws CodegenError when the field declares several views, none is named for
- *   `context`, and at least one view is unnamed (ambiguous declaration).
+ * @throws CodegenError when the field declares several views and none is named for
+ *   `context` (except on an object declaring `group.views` where every view is named
+ *   by role, such as `plain` and `link`).
  */
 export function viewForContext(field: MetaField, context: string): MetaView | undefined {
   const declared = field.views();
@@ -137,10 +154,11 @@ export function viewForContext(field: MetaField, context: string): MetaView | un
   const match = declared.find((v) => v.name === context);
   if (match !== undefined) return match;
 
-  // Screens design §3.1/§3.2: when every view has an explicit name (such as `plain`
-  // and `link` on an abstract `Tracked` base's `id`), the first declared view is the
-  // field's default view.
-  if (declared.every((v) => v.name.length > 0)) return declared[0];
+  // Screens design §3.1/§3.2: on an object that declares view groups (`group.views`),
+  // views are named by role (such as `plain` and `link` on `Tracked.id`) rather than
+  // surface, and the first declared view is the field's default view. Without view
+  // groups (#356), no surface match remains a hard error so typos never pass silently.
+  if (ownerHasGroups(field) && declared.every((v) => v.name.length > 0)) return declared[0];
 
   throw new CodegenError(
     `Field "${fieldPath(field)}" declares ${declared.length} views ` +
@@ -244,7 +262,7 @@ function tokenizeSource(src: string): Token[] {
     if (ch === "\"" || ch === "'" || ch === "`") {
       let val = "";
       let end = i + 1;
-      while (end < n && src[end] !== ch && (ch === "`" || src[end] !== "\n")) {
+      while (end < n && src[end] !== ch && (ch === "`" || src.charCodeAt(end) !== 10)) {
         if (src[end] === "\\" && end + 1 < n) end += 1;
         val += src[end]!;
         end += 1;
@@ -482,4 +500,30 @@ export function warnMissingAppOwnedViewDrawings(
         `${fallback}. Add \`${name}\` to \`defineScreens({ draw })\` to draw it.`,
     );
   }
+}
+
+/**
+ * Refuse a `create` or `update` group on a projection (screens design §3.5, §5.2).
+ *
+ * A projection is read-only and has no create or update form. The loader permits the
+ * group (it is valid metadata), and the screens generators refuse it by name with the
+ * way out.
+ */
+export function assertNoProjectionWriteGroup(entity: MetaObject): void {
+  if (entity.subType !== OBJECT_SUBTYPE_PROJECTION && !isProjection(entity)) return;
+  for (const name of [GROUP_NAME_CREATE, GROUP_NAME_UPDATE] as const) {
+    if (entity.group(name) !== undefined) {
+      throw new CodegenError(
+        `Projection "${entity.name}" declares a "${name}" group, but a projection is read-only ` +
+          `and has no create or update form. Remove the "${name}" group from "${entity.name}", ` +
+          `or model it as an extended entity (an object.entity extending a writable base with a ` +
+          `read-only view source) if records need to be edited.`,
+      );
+    }
+  }
+}
+
+/** Refuse a `create` or `update` group on any projection in `entities`. */
+export function assertNoProjectionWriteGroups(entities: readonly MetaObject[]): void {
+  for (const entity of entities) assertNoProjectionWriteGroup(entity);
 }

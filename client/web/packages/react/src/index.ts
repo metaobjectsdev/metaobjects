@@ -5,6 +5,8 @@ export {
   booleanValueAs,
   arrayValueAs,
   type EntityFieldMeta,
+  type EntityGroupEntryMeta,
+  type EntityGroupMeta,
   type EntityMeta,
   type BoundInputProps,
   type InputAccessor,

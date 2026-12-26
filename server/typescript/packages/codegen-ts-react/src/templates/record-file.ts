@@ -1,20 +1,24 @@
 // React record template — emits a per-entity read-only `<Entity>Record` component rendered
 // through the UI catalog v1 `Record` part (defaulting to `defaultComponents.Record`).
 //
-// Each visible field resolves its view on the `"record"` surface (`VIEW_CONTEXT_RECORD`)
-// and draws its value through `renderRecordFieldValue` from `@metaobjectsdev/react`, which
-// checks `defineScreens({ draw })` first (via `props.draw`, `<ScreensProvider>`, or the
-// configured `screens` module) and falls back to the built-in record drawing or plain text.
-// Nested and repeated value objects (`field.object` with `@objectRef`) check `draw` for the
-// object field first, and otherwise render each member through `draw` / built-in formatting.
+// Each visible field (or entry of the `view` group when declared) resolves its view on the
+// `"record"` surface (`VIEW_CONTEXT_RECORD`) and draws its value through
+// `renderRecordFieldValue` from `@metaobjectsdev/react`, which checks `defineScreens({ draw })`
+// first (via `props.draw`, `<ScreensProvider>`, or the configured `screens` module) and falls
+// back to the built-in record drawing or plain text. Nested and repeated value objects
+// (`field.object` with `@objectRef`) check `draw` for the object field first, and otherwise
+// render each member through `draw` / built-in formatting.
 
 import { arr, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
 import {
   FIELD_SUBTYPE_OBJECT,
+  GROUP_NAME_VIEW,
   VIEW_SUBTYPE_HIDDEN,
+  groupViews,
   type MetaField,
   type MetaObject,
   type MetaRoot,
+  type MetaView,
 } from "@metaobjectsdev/metadata";
 import {
   type RenderContext,
@@ -29,12 +33,16 @@ import {
   viewForContext,
   isAppOwnedView,
   VIEW_CONTEXT_RECORD,
+  assertNoProjectionWriteGroup,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   inferViewKind,
   labelFor,
   currencyMetaFor,
   valueObjectFor,
+  viewKindForEntry,
+  labelForEntry,
+  currencyMetaForEntry,
 } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import { isTphDiscriminatorBase } from "@metaobjectsdev/codegen-ts/templates/tph-discriminator";
 
@@ -55,15 +63,51 @@ export interface RecordFileRenderOpts {
   screens?: string | undefined;
 }
 
+interface RecordEntrySpec {
+  readonly key: string;
+  readonly field: MetaField;
+  readonly view: MetaView | undefined;
+  readonly viewKind: string;
+  readonly label: string;
+  readonly currency: { currency: string; locale: string } | null;
+}
+
+function defaultRecordViewKind(field: MetaField): string {
+  return (
+    viewForContext(field, VIEW_CONTEXT_RECORD)?.subType ??
+    (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : inferViewKind(field, VIEW_CONTEXT_RECORD))
+  );
+}
+
 function visibleRecordFields(entity: MetaObject): MetaField[] {
   const out: MetaField[] = [];
   for (const field of flatSurfaceFields(entity)) {
     if (isCredentialField(field)) continue;
-    const viewKind =
-    viewForContext(field, VIEW_CONTEXT_RECORD)?.subType ??
-    (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : inferViewKind(field, VIEW_CONTEXT_RECORD));
-    if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
+    if (defaultRecordViewKind(field) === VIEW_SUBTYPE_HIDDEN) continue;
     out.push(field);
+  }
+  return out;
+}
+
+function visibleRecordGroupEntries(entity: MetaObject): RecordEntrySpec[] {
+  const out: RecordEntrySpec[] = [];
+  for (const entry of groupViews(entity, GROUP_NAME_VIEW)) {
+    if (entry.field === undefined) continue;
+    if (isCredentialField(entry.field)) continue;
+    const viewKind =
+      entry.view?.subType ??
+      (entry.field.subType === FIELD_SUBTYPE_OBJECT
+        ? FIELD_SUBTYPE_OBJECT
+        : viewKindForEntry(entry.field, entry.view));
+    if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
+    out.push({
+      key: entry.text,
+      field: entry.field,
+      view: entry.view,
+      viewKind,
+      label: labelForEntry(entry.field, entry.view),
+      currency: currencyMetaForEntry(entry.field, entry.view),
+    });
   }
   return out;
 }
@@ -107,14 +151,26 @@ function collectNestedRecordViews(
 
 /**
  * App-owned view subtypes the record screen of `entity` renders (including views on
- * `field.object` fields and members inside nested or repeated value objects), mapped
- * to what the record falls back to when no `draw` entry exists for that view.
+ * `field.object` fields, members inside nested or repeated value objects, and entries of
+ * a written `view` group), mapped to what the record falls back to when no `draw` entry exists.
  */
 export function recordAppOwnedViewFallbacks(
   entity: MetaObject,
   loadedRoot?: MetaRoot,
 ): Map<string, RecordAppOwnedViewFallback> {
   const out = new Map<string, RecordAppOwnedViewFallback>();
+  if (entity.group(GROUP_NAME_VIEW) !== undefined) {
+    for (const entry of visibleRecordGroupEntries(entity)) {
+      const vo = loadedRoot !== undefined ? valueObjectFor(entry.field, loadedRoot) : undefined;
+      if (isAppOwnedView(entry.viewKind)) {
+        mergeRecordFallback(out, entry.viewKind, vo !== undefined ? "nested" : "text");
+      }
+      if (vo !== undefined && loadedRoot !== undefined) {
+        collectNestedRecordViews(vo, loadedRoot, out, new Set<string>([entity.fqn()]), 0);
+      }
+    }
+    return out;
+  }
   for (const field of visibleRecordFields(entity)) {
     const vo = loadedRoot !== undefined ? valueObjectFor(field, loadedRoot) : undefined;
     const view = viewForContext(field, VIEW_CONTEXT_RECORD);
@@ -145,11 +201,10 @@ function recordValueExpr(
   renderRecordFieldValue: string,
   visited: Set<string>,
   depth: number,
+  explicit?: { viewKind: string; currency: { currency: string; locale: string } | null },
 ): string {
-  const viewKind =
-    viewForContext(field, VIEW_CONTEXT_RECORD)?.subType ??
-    (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : inferViewKind(field, VIEW_CONTEXT_RECORD));
-  const currency = currencyMetaFor(field, VIEW_CONTEXT_RECORD);
+  const viewKind = explicit?.viewKind ?? defaultRecordViewKind(field);
+  const currency = explicit !== undefined ? explicit.currency : currencyMetaFor(field, VIEW_CONTEXT_RECORD);
   const currencyArg = currency !== null
     ? `, { currency: ${str(currency.currency)}, locale: ${str(currency.locale)} }`
     : "";
@@ -167,7 +222,7 @@ function recordValueExpr(
   nextVisited.add(voKey);
   const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
   const voFields = vo.fields().filter(
-    (sub) => !isCredentialField(sub) && inferViewKind(sub, VIEW_CONTEXT_RECORD) !== VIEW_SUBTYPE_HIDDEN,
+    (sub) => !isCredentialField(sub) && defaultRecordViewKind(sub) !== VIEW_SUBTYPE_HIDDEN,
   );
   if (voFields.length === 0) return scalarCall;
 
@@ -226,6 +281,7 @@ export function writeRecordFile(
   ctx: RenderContext,
   opts: RecordFileRenderOpts = {},
 ): void {
+  assertNoProjectionWriteGroup(entity);
   const entityName = entity.name;
   const pkg = effectivePackage(entity);
   const entityFileSpec = entityModuleSpecifier(
@@ -262,8 +318,16 @@ export function writeRecordFile(
     sidecarComment(`${entityName}.extra.tsx`),
   );
 
-  const fields = visibleRecordFields(entity);
+  const hasViewGroup = entity.group(GROUP_NAME_VIEW) !== undefined;
+  const groupEntries = hasViewGroup ? visibleRecordGroupEntries(entity) : undefined;
+  const fields = hasViewGroup ? [] : visibleRecordFields(entity);
   const drawType = `${screenDraw}<string, ${drawRenderer}<any, ${reactNode}>> | undefined`;
+
+  if (groupEntries !== undefined) {
+    const entryKeys = [...new Set(groupEntries.map((e) => e.key))];
+    w.blank();
+    w.line(`export type ${entityName}RecordEntryKey = ${entryKeys.length === 0 ? "never" : entryKeys.map(str).join(" | ")};`);
+  }
 
   w.blank();
   w.block(`export interface ${entityName}RecordProps {`, () => {
@@ -271,6 +335,9 @@ export function writeRecordFile(
     w.line("title?: string | undefined;");
     w.line(`actions?: ${reactNode} | undefined;`);
     w.line(`draw?: ${drawType};`);
+    if (groupEntries !== undefined) {
+      w.line(`fields?: Partial<Record<${entityName}RecordEntryKey, (record: ${rowType}, value: unknown) => ${reactNode}>> | undefined;`);
+    }
     w.line(`children?: ${reactNode} | undefined;`);
   });
 
@@ -291,23 +358,45 @@ export function writeRecordFile(
         : `const RecordPart = ${defaultComponents}.Record;`,
     );
     w.line("const recordObj = props.record as unknown as Readonly<Record<string, unknown>>;");
-    const fieldSpecs: Props[] = fields.map((f) => {
-      const label = labelFor(f, VIEW_CONTEXT_RECORD);
-      const valueCall = recordValueExpr(
-        w,
-        f,
-        `props.record.${f.name}`,
-        str(f.name),
-        ctx,
-        renderRecordFieldValue,
-        new Set<string>([entity.fqn()]),
-        0,
-      );
-      return props()
-        .set("key", str(f.name))
-        .set("label", str(label))
-        .set("value", valueCall);
-    });
+    const fieldSpecs: Props[] = groupEntries !== undefined
+      ? groupEntries.map((e) => {
+          const defaultCall = recordValueExpr(
+            w,
+            e.field,
+            `props.record.${e.field.name}`,
+            str(e.key),
+            ctx,
+            renderRecordFieldValue,
+            new Set<string>([entity.fqn()]),
+            0,
+            { viewKind: e.viewKind, currency: e.currency },
+          );
+          const valueCall =
+            `props.fields?.[${str(e.key)}] !== undefined ` +
+            `? props.fields[${str(e.key)}]!(props.record, props.record.${e.field.name}) ` +
+            `: ${defaultCall}`;
+          return props()
+            .set("key", str(e.key))
+            .set("label", str(e.label))
+            .set("value", valueCall);
+        })
+      : fields.map((f) => {
+          const label = labelFor(f, VIEW_CONTEXT_RECORD);
+          const valueCall = recordValueExpr(
+            w,
+            f,
+            `props.record.${f.name}`,
+            str(f.name),
+            ctx,
+            renderRecordFieldValue,
+            new Set<string>([entity.fqn()]),
+            0,
+          );
+          return props()
+            .set("key", str(f.name))
+            .set("label", str(label))
+            .set("value", valueCall);
+        });
     w.line(`const fields: ${recordFieldType}<${reactNode}>[] = `, arr(fieldSpecs), ";");
     w.block("return (", () => {
       w.open("<RecordPart");

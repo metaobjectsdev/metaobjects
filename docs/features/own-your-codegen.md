@@ -948,11 +948,11 @@ first-declared one wins, so reordering two lines of JSON silently changes genera
 output — and, because more than one generator reads the same list, one declaration ends
 up driving unrelated surfaces at once. `viewForContext` returns the single view when a
 field declares only one (so simple models are unaffected whatever that view is named).
-When several are declared and one is named for yours, it returns that one. When several
-are declared, none is named for yours, and every view is named (such as `plain` and
-`link` on an abstract base's `id`), it returns the first declared view. It throws — naming
-the field, its views and the surface — when several are declared, none is named for yours,
-and at least one is unnamed.
+When several are declared and one is named for yours, it returns that one. On an object
+that declares `group.views` where every view is named by role (such as `plain` and `link`
+on an abstract base's `id`), it returns the first declared view as the default. On any
+object without view groups, or when any view is unnamed, it throws — naming the field,
+its views and the surface — so surface typos never pass silently.
 
 The packaged generators use `form`, `grid` and `record`; an owned generator rendering a
 fourth surface passes its own name and tells its authors what to name.

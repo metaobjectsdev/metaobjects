@@ -1,6 +1,12 @@
 import type { MetaObject } from "@metaobjectsdev/metadata";
-import { perEntity, type Generator, type GeneratorFactory, entityOutputPath, withClientDirective,
+import {
+  perEntity,
+  type Generator,
+  type GeneratorFactory,
+  entityOutputPath,
+  withClientDirective,
   effectivePackage,
+  assertNoProjectionWriteGroups,
 } from "@metaobjectsdev/codegen-ts";
 import { hasRecordAdminScreen } from "./record-admin-gate.js";
 import { renderAdminScreenFile } from "./templates/admin-screen-file.js";
@@ -19,7 +25,7 @@ export interface RecordAdminOpts {
 
 /**
  * Per-entity record-admin screen, `<Entity>.admin.tsx`: list, create and edit, derived
- * from the entity's generated form and its `layout.dataGrid`. No metadata of its own.
+ * from the entity's generated form and its `layout.dataGrid` (or `list` group). No metadata of its own.
  *
  * It imports the files of four other generators from the same target, so wire them
  * beside it: `formFile()`, `tanstackGrid()`, `tanstackGridHook()` and `tanstackQuery()`.
@@ -27,23 +33,29 @@ export interface RecordAdminOpts {
  */
 export const recordAdmin = function recordAdmin(opts?: RecordAdminOpts): Generator {
   const userFilter = opts?.filter ?? (() => true);
+  const emit = perEntity((entity, ctx) => {
+    if (!ctx.renderContext) {
+      throw new Error("record-admin: renderContext is required (provided by runGen)");
+    }
+    return {
+      path: entityOutputPath(ctx.renderContext.outputLayout, effectivePackage(entity), `${entity.name}.admin.tsx`),
+      content: withClientDirective(
+        renderAdminScreenFile(entity, ctx.renderContext, { componentMap: opts?.componentMap }),
+        ctx.renderContext.clientDirective,
+      ),
+    };
+  });
   const generator: Generator = {
     name: "record-admin",
     // Part of the CLIENT UI tier (see form-file.ts).
     provides: { uiTier: true },
     filter: (e: MetaObject) => userFilter(e) && hasRecordAdminScreen(e),
-    generate: perEntity((entity, ctx) => {
-      if (!ctx.renderContext) {
-        throw new Error("record-admin: renderContext is required (provided by runGen)");
-      }
-      return {
-        path: entityOutputPath(ctx.renderContext.outputLayout, effectivePackage(entity), `${entity.name}.admin.tsx`),
-        content: withClientDirective(
-        renderAdminScreenFile(entity, ctx.renderContext, { componentMap: opts?.componentMap }),
-          ctx.renderContext.clientDirective,
-        ),
-      };
-    }),
+    generate: async (ctx) => {
+      assertNoProjectionWriteGroups(
+        ctx.entities.filter((e) => (ctx.selected?.(e) ?? true) && userFilter(e)),
+      );
+      return emit(ctx);
+    },
   };
   if (opts?.target) {
     generator.target = opts.target;

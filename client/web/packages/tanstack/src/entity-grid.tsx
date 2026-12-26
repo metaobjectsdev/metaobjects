@@ -55,6 +55,8 @@ export interface EntityGridProps<T> {
   emptyState?: ReactNode;
   onRowClick?: ((row: T) => void) | undefined;
   actions?:    ((row: T) => ReactNode) | undefined;
+  /** Per-column cell overrides keyed by the column's entry text (`col.id`, e.g. `"id"`, `"id.link"`). Wins over `draw` and `CellRendererProvider`. */
+  cells?:      Partial<Record<string, (row: T, value: unknown) => ReactNode>> | undefined;
   /** App-wide value drawings (`defineScreens({ draw })`), overriding default cell renderers. */
   draw?:       ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
   className?:           string;
@@ -87,21 +89,28 @@ export function EntityGrid<T extends object>(
 
   const columns = useMemo<ColumnDef<T>[]>(() => {
     const base: ColumnDef<T>[] = props.columns.map((col): ColumnDef<T> => {
+      const colKey =
+        col.id ??
+        (typeof (col as { accessorKey?: unknown }).accessorKey === "string"
+          ? (col as { accessorKey: string }).accessorKey
+          : undefined);
+      const cellOverride = colKey !== undefined ? props.cells?.[colKey] : undefined;
+      if (cellOverride !== undefined) {
+        return {
+          ...col,
+          cell: (ctx) => cellOverride(ctx.row.original, ctx.getValue()),
+        } as ColumnDef<T>;
+      }
       if (col.cell) return col;
       const viewKey = (col.meta as { view?: string } | undefined)?.view;
       const drawFn = resolveDraw(draw, viewKey, "grid");
       if (drawFn !== undefined) {
-        const fieldName =
-          col.id ??
-          (typeof (col as { accessorKey?: unknown }).accessorKey === "string"
-            ? (col as { accessorKey: string }).accessorKey
-            : undefined);
         return {
           ...col,
           cell: (ctx) =>
             drawFn(ctx.getValue(), {
               surface: "grid",
-              field: fieldName,
+              field: colKey,
               view: viewKey,
               record: ctx.row.original as Readonly<Record<string, unknown>>,
             }),
@@ -130,7 +139,7 @@ export function EntityGrid<T extends object>(
       });
     }
     return base;
-  }, [props.columns, props.actions, renderers, draw]);
+  }, [props.columns, props.actions, props.cells, renderers, draw]);
 
   // A generated grid hook returns 0 until the first response, so a 0 while loading is no total.
   const total = props.isLoading && props.rowCount === 0 ? undefined : props.rowCount;

@@ -202,18 +202,10 @@ describe("#356 multi-view selection", () => {
     expect(currencyMetaFor(f, VIEW_CONTEXT_FORM)).toEqual({ currency: "EUR", locale: "fr-FR" });
   });
 
-  test("several explicitly named views (none named for the surface) → selects first declared view", async () => {
+  test("several views, none named for the surface → throws naming field, views and surface", async () => {
     const f = await loadField(twoViews(
       { "view.text": { name: "compact" } },
       { "view.textarea": { name: "detail" } },
-    ));
-    expect(inferViewKind(f, VIEW_CONTEXT_FORM)).toBe("text");
-  });
-
-  test("several views with an unnamed view, none named for the surface → throws naming field, views and surface", async () => {
-    const f = await loadField(twoViews(
-      { "view.text": { name: "compact" } },
-      { "view.textarea": {} },
     ));
     expect(() => inferViewKind(f, VIEW_CONTEXT_FORM)).toThrow(/declares 2 views/);
     expect(() => inferViewKind(f, VIEW_CONTEXT_FORM)).toThrow(/X\.outcome/);

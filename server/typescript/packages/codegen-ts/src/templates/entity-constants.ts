@@ -27,14 +27,17 @@
 // picks them up from this object automatically.
 
 import type { Frag } from "../writer/ts-fragment.js";
-import { TsWriter } from "../writer/ts-writer.js";
+import { key as tsKey, TsWriter } from "../writer/ts-writer.js";
 import { MetaObject } from "@metaobjectsdev/metadata";
 import { resolveTableName } from "@metaobjectsdev/metadata";
 import { physicalNameExpr } from "../names.js";
 import {
   buildEntityUiDescriptor,
+  buildUiGroupDescriptors,
   resourcePath,
   type UiFieldDescriptor,
+  type UiGroupDescriptor,
+  type UiGroupEntryDescriptor,
   type UiRule,
 } from "./entity-ui-descriptor.js";
 
@@ -67,6 +70,29 @@ function renderRule(r: UiRule): string {
   }
 }
 
+/** Deduplicate rules by `kind` so a field + view pair never emits duplicate object keys (TS1117). */
+function uniqueRulesForObject(rules: readonly UiRule[]): UiRule[] {
+  const byKind = new Map<UiRule["kind"], number>();
+  const out: UiRule[] = [];
+  for (const r of rules) {
+    const idx = byKind.get(r.kind);
+    if (idx === undefined) {
+      byKind.set(r.kind, out.length);
+      out.push(r);
+      continue;
+    }
+    const prev = out[idx]!;
+    if (r.kind === "minLength" && prev.kind === "minLength") {
+      if (r.value > prev.value) out[idx] = r;
+    } else if (r.kind === "maxLength" && prev.kind === "maxLength") {
+      if (r.value < prev.value) out[idx] = r;
+    } else if (r.kind === "pattern") {
+      out[idx] = r;
+    }
+  }
+  return out;
+}
+
 /** The members of one nested field object: `name`, `label`, `view`, then what the field has. */
 function fieldEntryMembers(f: UiFieldDescriptor): string[] {
   const entries: string[] = [
@@ -77,7 +103,8 @@ function fieldEntryMembers(f: UiFieldDescriptor): string[] {
   if (f.htmlType !== undefined) entries.push(`htmlType: ${JSON.stringify(f.htmlType)}`);
   if (f.step !== undefined) entries.push(`step: ${JSON.stringify(f.step)}`);
   if (f.inputMode !== undefined) entries.push(`inputMode: ${JSON.stringify(f.inputMode)}`);
-  if (f.rules.length > 0) entries.push(`rules: { ${f.rules.map(renderRule).join(", ")} }`);
+  const rules = uniqueRulesForObject(f.rules);
+  if (rules.length > 0) entries.push(`rules: { ${rules.map(renderRule).join(", ")} }`);
 
   // A `field.enum`'s member symbols. Emitted whenever the field has them, because the
   // descriptor reports `view: "dropdown"` for an enum and a dropdown without options is
@@ -101,6 +128,73 @@ function writeFieldEntry(w: TsWriter, f: UiFieldDescriptor): void {
   }, "},");
 }
 
+function groupEntryMembers(e: UiGroupEntryDescriptor): string[] {
+  const members: string[] = [
+    `key: ${JSON.stringify(e.key)}`,
+    `field: ${JSON.stringify(e.field)}`,
+    `view: ${JSON.stringify(e.view)}`,
+  ];
+  if (e.viewName !== undefined) members.push(`viewName: ${JSON.stringify(e.viewName)}`);
+  members.push(`label: ${JSON.stringify(e.label)}`);
+  if (e.htmlType !== undefined) members.push(`htmlType: ${JSON.stringify(e.htmlType)}`);
+  if (e.step !== undefined) members.push(`step: ${JSON.stringify(e.step)}`);
+  if (e.inputMode !== undefined) members.push(`inputMode: ${JSON.stringify(e.inputMode)}`);
+  const rules = uniqueRulesForObject(e.rules);
+  if (rules.length > 0) members.push(`rules: { ${rules.map(renderRule).join(", ")} }`);
+  if (e.options !== undefined && e.options.length > 0) {
+    members.push(`options: [${e.options.map((v) => JSON.stringify(v)).join(", ")}] as const`);
+  }
+  if (e.currency !== undefined) {
+    members.push(`currency: ${JSON.stringify(e.currency.currency)}`);
+    members.push(`locale: ${JSON.stringify(e.currency.locale)}`);
+  }
+  return members;
+}
+
+/**
+ * Emit `$groups: { ... },` inside an entity/projection/VO descriptor constant when the
+ * object declares or inherits at least one `group.views`. Emits nothing when `groups` is
+ * empty so objects without groups stay byte-for-byte identical.
+ */
+export function writeGroupsMember(w: TsWriter, groups: readonly UiGroupDescriptor[]): void {
+  if (groups.length === 0) return;
+  w.block("$groups: {", () => {
+    for (const g of groups) {
+      w.block(`${tsKey(g.name)}: {`, () => {
+        w.line(`name: ${JSON.stringify(g.name)},`);
+        if (g.title !== undefined) w.line(`title: ${JSON.stringify(g.title)},`);
+        if (g.description !== undefined) w.line(`description: ${JSON.stringify(g.description)},`);
+        w.line(`order: [${g.order.map((k) => JSON.stringify(k)).join(", ")}],`);
+        if (g.entries.length === 0) {
+          w.line("entries: {},");
+        } else {
+          w.block("entries: {", () => {
+            for (const entry of g.entries) {
+              w.block(`${tsKey(entry.key)}: {`, () => {
+                for (const m of groupEntryMembers(entry)) w.line(m, ",");
+              }, "},");
+            }
+          }, "},");
+        }
+      }, "},");
+    }
+  }, "},");
+}
+
+/**
+ * Emit typed group-name and per-group entry-key unions beside an object's descriptor const
+ * when the object has at least one `group.views`.
+ */
+export function writeGroupTypes(w: TsWriter, entityName: string, groups: readonly UiGroupDescriptor[]): void {
+  if (groups.length === 0) return;
+  w.blank();
+  w.line(`export type ${entityName}GroupName = keyof typeof ${entityName}.$groups;`);
+  w.line(
+    `export type ${entityName}GroupEntryKey<G extends ${entityName}GroupName = ${entityName}GroupName> = ` +
+      `(typeof ${entityName}.$groups)[G]["order"][number];`,
+  );
+}
+
 /**
  * The field-rules constant of an `object.value`: `export const <VO> = { $entity, <field>: { name,
  * label, view, rules, ... } } as const`. The same per-field shape an entity's constant carries,
@@ -117,6 +211,7 @@ export function renderValueObjectConstants(obj: MetaObject, emittedName?: string
 /** Write {@link renderValueObjectConstants}'s constant into `w`. */
 export function writeValueObjectConstants(w: TsWriter, obj: MetaObject, emittedName?: string): void {
   const descriptor = buildEntityUiDescriptor(obj);
+  const groups = buildUiGroupDescriptors(obj);
   // The emitted name (collision-qualified, ADR-0044) matches the value object's interface.
   const name = emittedName ?? descriptor.entity;
   w.blank();
@@ -128,8 +223,10 @@ export function writeValueObjectConstants(w: TsWriter, obj: MetaObject, emittedN
   `);
   w.block(`export const ${name} = {`, () => {
     w.line(`$entity: ${JSON.stringify(descriptor.entity)},`);
+    writeGroupsMember(w, groups);
     for (const f of descriptor.fields) writeFieldEntry(w, f);
   }, "} as const;");
+  writeGroupTypes(w, name, groups);
 }
 
 export function renderEntityConstants(
@@ -165,6 +262,7 @@ export function writeEntityConstants(
   // entity-ui-descriptor.ts. The descriptor already walks the RESOLVING fields(), so
   // inherited fields (from extends:/super:) appear here as they always have.
   const descriptor = buildEntityUiDescriptor(obj);
+  const groups = buildUiGroupDescriptors(obj);
   const entityName = descriptor.entity;
   const tableName = resolveTableName(obj);
   const exampleField = descriptor.fields[0]?.name ?? "fieldName";
@@ -204,6 +302,8 @@ export function writeEntityConstants(
     // parameter as well as `namesRef`'s own `{ resolved, symbol }`.
     w.line("$table: ", physicalNameExpr(names, tableName, obj), ",");
     w.line(`$path: ${JSON.stringify(descriptor.path)},`);
+    writeGroupsMember(w, groups);
     for (const f of descriptor.fields) writeFieldEntry(w, f);
   }, "} as const;");
+  writeGroupTypes(w, entityName, groups);
 }

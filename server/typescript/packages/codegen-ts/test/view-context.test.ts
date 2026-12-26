@@ -22,13 +22,14 @@ import {
   warnMissingAppOwnedViewDrawings,
 } from "../src/view-context.js";
 
-async function fieldWithViews(views: unknown[]): Promise<MetaField> {
+async function fieldWithViews(views: unknown[], extraChildren: unknown[] = []): Promise<MetaField> {
   const json = JSON.stringify({
     "metadata.root": {
       package: "acme",
       children: [
         { "object.entity": { name: "AuditEntry", children: [
           { "field.enum": { name: "outcome", "@values": ["PASS", "FAIL"], children: views } },
+          ...extraChildren,
         ]}},
       ],
     },
@@ -103,14 +104,23 @@ describe("viewForContext — several views select by name", () => {
     expect(message).toContain('Name one of them "grid"');
   });
 
-  test("several explicitly named non-surface views (e.g. plain and link) select the first declared view", async () => {
-    const f = await fieldWithViews([
+  test("several explicitly named non-surface views throw without groups, and select the first declared view on an object with view groups", async () => {
+    const noGroup = await fieldWithViews([
       { "view.text": { name: "plain" } },
       { "view.hotlink": { name: "link" } },
     ]);
-    expect(viewForContext(f, VIEW_CONTEXT_FORM)?.subType).toBe("text");
-    expect(viewForContext(f, VIEW_CONTEXT_GRID)?.subType).toBe("text");
-    expect(viewForContext(f, VIEW_CONTEXT_RECORD)?.subType).toBe("text");
+    expect(() => viewForContext(noGroup, VIEW_CONTEXT_GRID)).toThrow(/none is named "grid"/);
+
+    const withGroup = await fieldWithViews(
+      [
+        { "view.text": { name: "plain" } },
+        { "view.hotlink": { name: "link" } },
+      ],
+      [{ "group.views": { name: "list", "@views": ["outcome", "outcome.link"] } }],
+    );
+    expect(viewForContext(withGroup, VIEW_CONTEXT_FORM)?.subType).toBe("text");
+    expect(viewForContext(withGroup, VIEW_CONTEXT_GRID)?.subType).toBe("text");
+    expect(viewForContext(withGroup, VIEW_CONTEXT_RECORD)?.subType).toBe("text");
   });
 });
 

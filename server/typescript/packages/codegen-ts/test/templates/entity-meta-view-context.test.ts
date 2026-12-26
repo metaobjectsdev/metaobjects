@@ -59,18 +59,10 @@ describe("#356 the descriptor selects the view named 'form'", () => {
     expect(await render([{ "view.textarea": { name: "display" } }])).toContain('view: "textarea"');
   });
 
-  test("several explicitly named views (none named 'form') use the first declared view as default", async () => {
-    const out = await render([
-      { "view.text": { name: "compact" } },
-      { "view.textarea": { name: "detail" } },
-    ]);
-    expect(out).toContain('view: "text"');
-  });
-
-  test("several views with an unnamed view and none named 'form' fails the build", async () => {
+  test("several views and none named 'form' fails the build", async () => {
     await expect(render([
       { "view.text": { name: "compact" } },
-      { "view.textarea": {} },
+      { "view.textarea": { name: "detail" } },
     ])).rejects.toThrow(/none is named "form"/);
   });
 });

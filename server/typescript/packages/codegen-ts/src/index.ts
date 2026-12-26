@@ -171,13 +171,26 @@ export {
   entityAppOwnedViews,
   modelAppOwnedViews,
   warnMissingAppOwnedViewDrawings,
+  assertNoProjectionWriteGroup,
+  assertNoProjectionWriteGroups,
   type ScreenSurface,
 } from "./view-context.js";
 // The shared per-field UI derivation. `valueObjectFor` is the predicate the React form
 // generator and the `agent/ui.md` docs page must both ask — it decides whether a field is
 // rendered as an input at all — and `humanize` is the one body behind every generated
 // label. Both are exported so the react tier reads them rather than keeping a copy.
-export { humanize, inferViewKind, labelFor, currencyMetaFor, valueObjectFor, numericInputControl } from "./templates/field-meta.js";
+export {
+  humanize,
+  inferViewKind,
+  defaultViewForSubType,
+  viewKindForEntry,
+  labelFor,
+  labelForEntry,
+  currencyMetaFor,
+  currencyMetaForEntry,
+  valueObjectFor,
+  numericInputControl,
+} from "./templates/field-meta.js";
 // The DB-free descriptor module the UI tier imports from (see entity-meta-file.ts).
 export { renderEntityMetaFile, entityMetaFileName, entityMetaSpecifier } from "./templates/entity-meta-file.js";
 // FR-017 TPH helpers — used by the per-framework codegen packages (tanstack,

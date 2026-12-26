@@ -10,6 +10,7 @@ import {
   effectivePackage,
   VIEW_CONTEXT_RECORD,
   warnMissingAppOwnedViewDrawings,
+  assertNoProjectionWriteGroups,
 } from "@metaobjectsdev/codegen-ts";
 import {
   recordAppOwnedViewFallbackNote,
@@ -65,6 +66,9 @@ export const recordFile = function recordFile(opts?: RecordFileOpts): Generator 
     provides: { uiTier: true },
     filter: (e: MetaObject) => userFilter(e) && servesClientTier(e),
     generate: async (ctx) => {
+      assertNoProjectionWriteGroups(
+        ctx.entities.filter((e) => (ctx.selected?.(e) ?? true) && userFilter(e)),
+      );
       const fallbacks = new Map<string, RecordAppOwnedViewFallback>();
       for (const entity of ctx.entities) {
         if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;

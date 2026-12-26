@@ -138,6 +138,72 @@ export const Purchase = {
   $entity: "Purchase",
   $table: "purchases",
   $path: "/purchases",
+  $groups: {
+    stamps: {
+      name: "stamps",
+      order: ["createdAt", "updatedAt"],
+      entries: {
+        createdAt: {
+          key: "createdAt",
+          field: "createdAt",
+          view: "date",
+          label: "Created At",
+          htmlType: "datetime-local",
+        },
+        updatedAt: {
+          key: "updatedAt",
+          field: "updatedAt",
+          view: "date",
+          label: "Updated At",
+          htmlType: "datetime-local",
+        },
+      },
+    },
+    list: {
+      name: "list",
+      order: ["id", "id.link", "amountCents", "status", "purchasedAt"],
+      entries: {
+        id: {
+          key: "id",
+          field: "id",
+          view: "text",
+          viewName: "plain",
+          label: "Id",
+          htmlType: "text",
+        },
+        "id.link": {
+          key: "id.link",
+          field: "id",
+          view: "hotlink",
+          viewName: "link",
+          label: "Id",
+        },
+        amountCents: {
+          key: "amountCents",
+          field: "amountCents",
+          view: "currency",
+          viewName: "display",
+          label: "Amount Cents",
+          currency: "USD",
+          locale: "en-US",
+        },
+        status: {
+          key: "status",
+          field: "status",
+          view: "badge",
+          label: "Status",
+          options: ["pending", "completed", "refunded"] as const,
+        },
+        purchasedAt: {
+          key: "purchasedAt",
+          field: "purchasedAt",
+          view: "date",
+          label: "Purchased At",
+          htmlType: "datetime-local",
+        },
+      },
+    },
+  },
   id: {
     name: "id",
     label: "Id",
@@ -183,6 +249,9 @@ export const Purchase = {
     htmlType: "datetime-local",
   },
 } as const;
+
+export type PurchaseGroupName = keyof typeof Purchase.$groups;
+export type PurchaseGroupEntryKey<G extends PurchaseGroupName = PurchaseGroupName> = (typeof Purchase.$groups)[G]["order"][number];
 
 export const PurchaseFilterAllowlist = {} as const satisfies FilterAllowlist;
 

@@ -13,7 +13,7 @@
 //                file, `templates/screens-model-file.ts`) writes the type definitions.
 
 import type { MetaObject } from "@metaobjectsdev/metadata";
-import type { Generator, GeneratorFactory } from "@metaobjectsdev/codegen-ts/engine";
+import { assertNoProjectionWriteGroups, type Generator, type GeneratorFactory } from "@metaobjectsdev/codegen-ts/engine";
 import { renderScreensModelFile } from "../templates/screens-model-file.js";
 
 export interface ScreensModelFileOpts {
@@ -33,6 +33,7 @@ export const screensModelFile = function screensModelFile(opts?: ScreensModelFil
     filter: (e: MetaObject) => userFilter(e),
     generate: (ctx) => {
       const matched = ctx.entities.filter((e) => ctx.matches(e));
+      assertNoProjectionWriteGroups(matched);
       return [
         {
           path: "screens-model.ts",
