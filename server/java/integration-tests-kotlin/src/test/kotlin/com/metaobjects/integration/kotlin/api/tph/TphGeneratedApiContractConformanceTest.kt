@@ -82,6 +82,32 @@ internal class TphGeneratedApiContractConformanceTest {
         assertEquals(listOf(1, 2), rows5.map { (it["id"] as Number).toInt() })
     }
 
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun tphList14Scenario() {
+        val corpus = ApiContractScenarioLoader.findCorpusRoot()
+        val scenarios = ApiContractScenarioLoader.loadScenarios(corpus.resolve("tph/list-query"))
+        for (scenario in scenarios) {
+            HARNESS.reset()
+            val captured = mutableMapOf<String, String>()
+            for (req in scenario.requests) {
+                var path = req.path
+                for ((k, v) in captured) {
+                    path = path.replace("{{$k}}", java.net.URLEncoder.encode(v, StandardCharsets.UTF_8))
+                }
+                val res = HARNESS.exchange(req.method, path, req.body)
+                val parsed = HARNESS.parseBody(res.body)
+                ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed, res.body, res.headers)
+                if (req.capture.isNotEmpty() && parsed is Map<*, *>) {
+                    for ((field, varName) in req.capture) {
+                        val v = parsed[field] as? String ?: error("${scenario.name} / ${req.id}: missing capture $field")
+                        captured[varName] = v
+                    }
+                }
+            }
+        }
+    }
+
     companion object {
         private val MAPPER = ObjectMapper().enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
 

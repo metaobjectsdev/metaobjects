@@ -575,11 +575,12 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
          */
         @JvmStatic
         fun listExportColumns(entity: MetaObject): List<MetaField<*>> {
-            val credentials = entity.metaFields
+            val all = ancestorFirstFields(entity)
+            val credentials = all
                 .filter { KotlinGenUtil.isCredentialField(it) }
                 .map { it.name }
                 .toSet()
-            val byName = entity.metaFields.associateBy { it.name }
+            val byName = all.associateBy { it.name }
             for (grid in entity.getChildren(DataGridLayout::class.java, true)) {
                 if (!grid.hasMetaAttr(DataGridLayout.ATTR_COLUMNS)) continue
                 val raw = grid.getMetaAttr(DataGridLayout.ATTR_COLUMNS).value
@@ -598,7 +599,24 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
                     if (chosen.isNotEmpty()) return chosen
                 }
             }
-            return entity.metaFields.filter { it.name !in credentials }
+            return all.filter { it.name !in credentials }
+        }
+
+        private fun ancestorFirstFields(entity: MetaObject): List<MetaField<*>> {
+            val chain = mutableListOf<MetaObject>()
+            var cur: MetaObject? = entity
+            while (cur != null) {
+                chain.add(cur)
+                cur = cur.superObject
+            }
+            chain.reverse()
+            val ordered = LinkedHashMap<String, MetaField<*>>()
+            for (node in chain) {
+                for (f in node.getChildren(MetaField::class.java, false)) {
+                    ordered[f.name] = f
+                }
+            }
+            return ordered.values.toList()
         }
     }
 

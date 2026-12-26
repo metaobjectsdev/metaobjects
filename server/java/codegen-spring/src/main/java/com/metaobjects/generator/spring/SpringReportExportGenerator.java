@@ -217,9 +217,7 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
         List<String> credentials = tph
             ? SpringGeneratorSupport.hierarchyCredentialNames(entity)
             : SpringGeneratorSupport.credentialNames(entity);
-        List<MetaField> all = tph
-            ? SpringGeneratorSupport.scalarFields(entity)
-            : SpringGeneratorSupport.dtoComponentFields(entity);
+        List<MetaField> all = ancestorFirstFields(entity, tph);
         java.util.Map<String, MetaField> byName = new java.util.LinkedHashMap<>();
         for (MetaField f : all) byName.put(f.getName(), f);
 
@@ -249,6 +247,23 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
             if (!credentials.contains(f.getName())) fallback.add(f);
         }
         return fallback;
+    }
+
+    /** Declared fields ordered from root ancestor to {@code entity} so subtype CSV headers match the other ports. */
+    private static List<MetaField> ancestorFirstFields(MetaObject entity, boolean scalarOnly) {
+        List<MetaObject> chain = new ArrayList<>();
+        for (MetaObject cur = entity; cur != null; cur = cur.getSuperObject()) chain.add(cur);
+        java.util.Collections.reverse(chain);
+        java.util.Map<String, MetaField> ordered = new java.util.LinkedHashMap<>();
+        for (MetaObject node : chain) {
+            for (MetaField f : node.getChildren(MetaField.class, false)) {
+                if (f instanceof com.metaobjects.field.ObjectField) {
+                    if (scalarOnly || !SpringGeneratorSupport.isValueObjectJsonbField(f)) continue;
+                }
+                ordered.put(f.getName(), f);
+            }
+        }
+        return new ArrayList<>(ordered.values());
     }
 
     /** The package prefix every served report shares, or {@code export} when they share none. */

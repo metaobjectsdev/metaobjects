@@ -9,6 +9,8 @@ import com.metaobjects.generator.kotlin.KotlinEntityGenerator
 import com.metaobjects.generator.kotlin.KotlinExposedTableGenerator
 import com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator
 import com.metaobjects.generator.kotlin.KotlinNamesGenerator
+import com.metaobjects.generator.RunAware
+import com.metaobjects.generator.kotlin.KotlinReportExportGenerator
 import com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator
 import com.metaobjects.loader.uri.URIHelper
 import com.metaobjects.metadata.ktx.loadUris
@@ -88,13 +90,15 @@ class GeneratedTphControllerHarness(
 
         val srcDir = genDir.resolve("src")
         Files.createDirectories(srcDir)
-        for (g in listOf(
+        val generators = listOf(
             KotlinEntityGenerator(),
             KotlinNamesGenerator(),
             KotlinExposedTableGenerator(),
             KotlinFilterAllowlistGenerator(),
+            KotlinReportExportGenerator(),
             KotlinSpringControllerGenerator(),
-        )) {
+        )
+        for (g in generators) {
             // Task 6 — free compile-level proof that <Entity>Names const val references
             // actually resolve; useNames is ignored by every other generator. TPH
             // subtype-only columns stay literal regardless (out of Task 6's scope —
@@ -102,6 +106,7 @@ class GeneratedTphControllerHarness(
             // lane also proves that descoping compiles cleanly alongside the base
             // entity's own substituted columns.
             g.setArgs(mapOf("outputDir" to srcDir.toString(), "useNames" to "true"))
+            if (g is RunAware) g.setRun(generators)
             g.execute(loader)
         }
 
@@ -199,7 +204,7 @@ class GeneratedTphControllerHarness(
     fun exchange(method: String, path: String, jsonBody: Any?): Response {
         val server = host ?: error("reset() must be called before exchange(...)")
         val res = server.exchange(method, path, jsonBody?.let { mapper.writeValueAsString(it) })
-        return Response(res.status, res.body)
+        return Response(res.status, res.body, res.headers)
     }
 
     fun parseBody(body: String?): Any? = TomcatHost.parseBody(mapper, body)
@@ -208,7 +213,7 @@ class GeneratedTphControllerHarness(
         host?.close() // H2 in-mem is reclaimed at JVM exit (DB_CLOSE_DELAY=-1).
     }
 
-    data class Response(val status: Int, val body: String)
+    data class Response(val status: Int, val body: String, val headers: Map<String, String> = emptyMap())
 
     private companion object {
         const val ENTITY_PKG = "acme.auth"

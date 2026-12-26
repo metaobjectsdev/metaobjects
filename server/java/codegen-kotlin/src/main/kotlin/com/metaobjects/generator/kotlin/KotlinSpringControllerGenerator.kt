@@ -279,7 +279,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             return
         }
         w.line("val filtered = listWhere(listQuery, ${shortName}SearchColumns, ::${shortName}LeafOp)")
-        w.line("val inScope = $scope")
+        val inScopeExpr = if (exposedApi() == ExposedApi.V1) scope else "with(SqlExpressionBuilder) { $scope }"
+        w.line("val inScope = $inScopeExpr")
         w.line("val where = if (filtered != null) inScope and filtered else inScope")
         w.line("var q = $table.selectAll().where { where }")
     }
@@ -782,7 +783,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // FR-009: ListQueryParser does the parse; this emits the typed column comparisons.
         // #214: the filter + sort surface reads through the READ object (the view for a
         // write-through entity), so its per-field Exposed dispatch binds against `readObj`.
-        emitFilterPipeline(w, shortName, readObj, allowlistName, scalarFields, keysetSpecs, identityFields, nonNullFields)
+        emitFilterPipeline(w, shortName, readObj, allowlistName, scalarFields, keysetSpecs, identityFields, nonNullFields, creds)
 
         appendRowToMapper(w, shortName, entity, readObj)
         appendRedactor(w, shortName, creds, strips)
@@ -1324,7 +1325,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // FR-009 filter pipeline over the UNION columns (parse + per-field Exposed Op dispatch),
         // shared by the polymorphic + per-subtype list handlers — matches the Python/TS TPH lanes.
         appendSortRules(w, shortName, sortRuleFields)
-        emitFilterPipeline(w, shortName, table, allowlistName, filterSpecs, keysetSpecs, identityFields, nonNullFields)
+        emitFilterPipeline(w, shortName, table, allowlistName, filterSpecs, keysetSpecs, identityFields, nonNullFields, creds)
 
         // rowTo<Base>: union ResultRow → data class
         w.line("/** GENERATED — map an Exposed ResultRow to the union $shortName data class. */")
@@ -1428,7 +1429,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.close("} else null")
             openTransactionBody(w)
             w.line("val whereOp = listWhere(listQuery, ${shortName}SearchColumns, ::${shortName}LeafOp)")
-            w.line("val discOp = $table.${plan.discriminatorField} eq $disc")
+            val discOpExpr = if (api == ExposedApi.V1) "$table.${plan.discriminatorField} eq $disc" else "with(SqlExpressionBuilder) { $table.${plan.discriminatorField} eq $disc }"
+            w.line("val discOp = $discOpExpr")
             w.line("val baseWhere = if (whereOp != null) discOp and whereOp else discOp")
             w.line("val baseQ = $table.selectAll().where { baseWhere }")
             w.line("val total: Long? = if (withCount == ${if (export == ListExport.FILE) "\"1\"" else "1"}) baseQ.count() else null")
@@ -1920,6 +1922,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         keysetSpecs: List<ScalarFieldSpec> = emptyList(),
         identityFields: List<String> = emptyList(),
         nonNullFields: Set<String> = emptySet(),
+        credentials: Collection<String> = emptyList(),
     ) {
         val api = exposedApi()
         w.line("/** GENERATED — one leaf with its value in the column's own type. */")
@@ -1961,10 +1964,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (api != ExposedApi.V1) w.close("}")
         w.close("}").blank()
 
-        // The searched columns: the fields ListQueryParser may name in a search.
+        // The searched columns: the fields ListQueryParser may name in a search (never credentials).
         w.line("/** GENERATED — the text columns `?search=` reads. */")
+        val credSet = credentials.toSet()
         val searchable = scalarFields.distinctBy { it.name }
-            .filter { it.subType !in NON_TEXT_SUBTYPES }
+            .filter { it.subType !in NON_TEXT_SUBTYPES && it.name !in credSet }
         w.line(
             "private val ${shortName}SearchColumns: Map<String, Column<*>> = ",
             if (searchable.isEmpty()) "emptyMap()"
@@ -2456,7 +2460,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // #484: a report's credential column is not sortable (the order would leak the hidden value).
         val sortRuleFields = listSortFields(
             entity,
-            entity.metaFields,
+            entity.metaFields.toList(),
             entity.metaFields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name } +
                 if (GeneratorUtil.isReport(entity)) KotlinGenUtil.reportCredentialNames(entity) else emptyList(),
         )
@@ -2550,7 +2554,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.blank()
 
         appendSortRules(w, shortName, sortRuleFields)
-        emitFilterPipeline(w, shortName, readObj, allowlistName, scalarFields, keysetSpecs, identityFields, nonNullFields)
+        emitFilterPipeline(w, shortName, readObj, allowlistName, scalarFields, keysetSpecs, identityFields, nonNullFields, creds)
         appendRowToMapper(w, shortName, entity, readObj)
         appendRedactor(w, shortName, creds, creds.isNotEmpty())
 
