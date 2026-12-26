@@ -3,6 +3,7 @@ package com.metaobjects.generator.apidocs;
 // Eject note (ADR-0034 Amendment 8): `mvn metaobjects:eject` copies this file with the rest of the
 // api reference. The siblings below stay in their packages as engine, so each is imported by name.
 import com.metaobjects.generator.apidocs.GeneratorApplicability;
+import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.FindInbound;
 import com.metaobjects.generator.spring.SpringM2mSupport;
@@ -80,6 +81,7 @@ import java.util.List;
 public final class JavaApiModelBuilder {
 
     private final GeneratorApplicability applies;
+    private final Fr019SharedEnum.ProvidedEnumConfig fr019Config;
 
     /** A builder that documents what the packaged generators emit for. */
     public JavaApiModelBuilder() {
@@ -88,7 +90,14 @@ public final class JavaApiModelBuilder {
 
     /** @param applies what each documented generator emits for; see {@link GeneratorApplicability}. */
     public JavaApiModelBuilder(GeneratorApplicability applies) {
+        this(applies, new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of()));
+    }
+
+    /** @param fr019Config namespaces for {@code @provided} enums and {@code @provided} value objects. */
+    public JavaApiModelBuilder(GeneratorApplicability applies, Fr019SharedEnum.ProvidedEnumConfig fr019Config) {
         this.applies = applies;
+        this.fr019Config = fr019Config == null
+            ? new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of()) : fr019Config;
     }
 
     /** Build the SDK-surface model for {@code project} from the loaded {@code loader}. */
@@ -137,7 +146,7 @@ public final class JavaApiModelBuilder {
         // a read DTO for a projection, below).
         // A report has NO model symbol: the Java model tier generates no class for one
         // (GeneratorUtil.getFilteredMetaData drops reports); its row is the DTO below.
-        if (!IOUtil.isAbstract(obj) && !report) {
+        if (!IOUtil.isAbstract(obj) && !report && !Fr019SharedEnum.isProvidedValueObject(obj)) {
             symbols.add(symbol(
                 shortName, ApiSymbolKind.MODEL, fqn(javaPkg, shortName),
                 "class " + shortName,
@@ -151,7 +160,7 @@ public final class JavaApiModelBuilder {
         // decision is delegated to the generator's appliesTo so documented == generated.
         if (applies.dto().test(obj)) {
             String dto = SpringNaming.dtoName(shortName);
-            List<FieldShape> dtoFields = JavaFieldShapes.dtoFields(obj);
+            List<FieldShape> dtoFields = JavaFieldShapes.dtoFields(obj, fr019Config);
             symbols.add(symbolWithFields(
                 dto, ApiSymbolKind.DTO, fqn(javaPkg, dto),
                 "record " + dto,
@@ -309,10 +318,10 @@ public final class JavaApiModelBuilder {
         if (payloadVo != null) {
             String payload = SpringNaming.splitFqn(payloadVo.getName())[1];
             symbols.add(symbolWithFields(
-                payload, ApiSymbolKind.PAYLOAD, SpringNaming.valueObjectRef(payloadVo),
+                payload, ApiSymbolKind.PAYLOAD, Fr019SharedEnum.valueObjectTypeReference(payloadVo, fr019Config),
                 "record " + payload,
                 "the typed payload value object the template renders",
-                JavaFieldShapes.payloadFieldsOf(payloadVo, loader)));
+                JavaFieldShapes.payloadFieldsOf(payloadVo, loader, fr019Config)));
         }
         if (applies.renderHelper().test(tmpl, loader)) {
             String render = SpringNaming.renderHelperName(shortName);
@@ -348,10 +357,10 @@ public final class JavaApiModelBuilder {
             if (shape != null && (payloadVo == null || !shape.vo().getName().equals(payloadVo.getName()))) {
                 String response = SpringNaming.splitFqn(shape.vo().getName())[1];
                 symbols.add(symbolWithFields(
-                    response, ApiSymbolKind.PAYLOAD, SpringNaming.valueObjectRef(shape.vo()),
+                    response, ApiSymbolKind.PAYLOAD, Fr019SharedEnum.valueObjectTypeReference(shape.vo(), fr019Config),
                     "record " + response,
                     "the typed response value object a model reply is parsed into",
-                    JavaFieldShapes.payloadFieldsOf(shape.vo(), loader)));
+                    JavaFieldShapes.payloadFieldsOf(shape.vo(), loader, fr019Config)));
             }
         }
 

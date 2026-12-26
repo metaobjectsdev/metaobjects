@@ -506,6 +506,8 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"public static IEndpointRouteBuilder Map{p.Cls}Routes(this IEndpointRouteBuilder app, string prefix = \"/api\")");
         }
         w.Open("{");
+        if (ProvidedJsonNames.Needed(ctx.Root))
+            w.Line(ProvidedJsonNames.InstallStatement(ctx.Config));
         if (ctx.Root.Api.IsGuarded)
         {
             var policies = new List<string> { PolicyTypeFor(entity, entity, ctx.Config) };
@@ -550,6 +552,11 @@ public class RoutesGenerator : PerEntityGenerator
         if (p.Writable && p.AutoSetFields.Count > 0)
             WriteInsertPreserving(w, p.WriteCls, p.DbSet, p.ContextType);
         WriteOmitResultClass(w, p.Credentials.Count > 0 || (p.HasItem && M2mTargetHasCredentials([entity], ctx.Root, ctx.Config)));
+        if (p.Writable)
+            ProvidedValueObjectValidation.WriteHelpers(
+                w,
+                p.VoFields.Select(v => v.Target).Concat(p.MapVoFields.Select(m => m.Target)).OfType<MetaObject>(),
+                ctx.Root, ctx.Config, ValueObjectNames.CompanionNamespace(entity, ctx.Config), Fx);
         w.Close("}");
 
         return new EmittedFile(OutputPaths.Of(entity, ctx, $"{p.Cls}Routes.g.cs"), w.ToString()) { SourceNode = entity.ResolutionKey() };
@@ -984,6 +991,8 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"public static IEndpointRouteBuilder Map{baseCls}Routes(this IEndpointRouteBuilder app, string prefix = \"/api\")");
         }
         w.Open("{");
+        if (ProvidedJsonNames.Needed(ctx.Root))
+            w.Line(ProvidedJsonNames.InstallStatement(ctx.Config));
         if (ctx.Root.Api.IsGuarded)
         {
             var policies = new List<string> { PolicyTypeFor(baseEntity, baseEntity, ctx.Config) };
@@ -1042,6 +1051,11 @@ public class RoutesGenerator : PerEntityGenerator
                 if (AutoSetFields(st.Entity, ctx.Config).Count > 0)
                     WriteInsertPreserving(w, ValueObjectNames.TypeRef(st.Entity, ctx.Root, ctx.Config, ValueObjectNames.Namespace(baseEntity, ctx.Config)), p.DbSet, p.ContextType);
         WriteOmitResultClass(w, p.BaseCredentials.Count > 0 || (p.HasItem && M2mTargetHasCredentials(p.Hierarchy, ctx.Root, ctx.Config)));
+        if (p.HasItem)
+            ProvidedValueObjectValidation.WriteHelpers(
+                w,
+                tph.Subtypes.SelectMany(st => MapValueObjectFields(st.Entity, ctx.Root, ctx.Config)).Select(m => m.Target).OfType<MetaObject>(),
+                ctx.Root, ctx.Config, ValueObjectNames.CompanionNamespace(baseEntity, ctx.Config), Fx);
         w.Close("}");
 
         return new EmittedFile(OutputPaths.Of(baseEntity, ctx, $"{baseCls}Routes.g.cs"), w.ToString()) { SourceNode = baseEntity.ResolutionKey() };
@@ -1337,7 +1351,12 @@ public class RoutesGenerator : PerEntityGenerator
     // splicing into the post-save null-clear SQL; IsArray / Required drive the merge semantics
     // (present-null: a nullable single/array clears, a @required column 400s).
     protected record VoField(
-        IReadOnlyList<string> WireKeys, string WireName, string Nav, string DeserType, string JsonColumnRef, bool IsArray, bool Required);
+        IReadOnlyList<string> WireKeys, string WireName, string Nav, string DeserType, string JsonColumnRef, bool IsArray, bool Required)
+    {
+        /// <summary>The resolved value-object target (for model-driven validation of <c>@provided</c> value objects).</summary>
+        public MetaObject? Target { get; init; }
+        internal MetaRoot? Root { get; init; }
+    }
 
     // #362 — the `field.map @objectRef` columns, deliberately NOT folded into VoField.
     // A VoField drives the owned-nav machinery (EF OwnsMany/.ToJson, deserialization as an
@@ -1345,12 +1364,19 @@ public class RoutesGenerator : PerEntityGenerator
     // with a jsonb converter and none of that applies. What it DOES share is the nested
     // value-object graph, which the create and PATCH paths must validate — before this the
     // map reached neither, so its values were written unchecked on every write path.
-    protected record MapVoField(IReadOnlyList<string> WireKeys, string WireName, string Nav, string DeserType);
+    protected record MapVoField(IReadOnlyList<string> WireKeys, string WireName, string Nav, string DeserType)
+    {
+        /// <summary>The resolved value-object target (for model-driven validation of <c>@provided</c> value objects).</summary>
+        public MetaObject? Target { get; init; }
+        internal MetaRoot? Root { get; init; }
+    }
 
     // A value object named from the routes file: bare in the earlier layout, global::-qualified
-    // when package namespaces are on.
+    // when package namespaces are on or the value object is @provided.
     protected static string VoTypeRef(MetaData target, MetaRoot root, GenConfig config) =>
-        config.PackageNamespacesFromMetadata ? ValueObjectNames.GlobalRef(target, config) : ValueObjectNames.TypeName(target, root);
+        config.PackageNamespacesFromMetadata || ValueObjectNames.IsProvided(target)
+            ? ValueObjectNames.GlobalRef(target, config)
+            : ValueObjectNames.TypeName(target, root);
 
     protected static List<MapVoField> MapValueObjectFields(MetaObject entity, MetaRoot root, GenConfig config)
     {
@@ -1365,7 +1391,11 @@ public class RoutesGenerator : PerEntityGenerator
             list.Add(new MapVoField(
                 WireKeys: WireKeys(f, config), WireName: f.Name,
                 Nav: CSharpNaming.PropertyName(f, config),
-                DeserType: $"{Fx}System.Collections.Generic.Dictionary<string, {VoTypeRef(target, root, config)}>"));
+                DeserType: $"{Fx}System.Collections.Generic.Dictionary<string, {VoTypeRef(target, root, config)}>")
+            {
+                Target = target,
+                Root = root,
+            });
         }
         return list;
     }
@@ -1388,7 +1418,11 @@ public class RoutesGenerator : PerEntityGenerator
                 DeserType: isArray ? $"{Fx}System.Collections.Generic.List<{voType}>" : voType,
                 JsonColumnRef: CSharpNaming.ColumnRef(entity, f, strategy, includeNames, config),
                 IsArray: isArray,
-                Required: f.IsRequired));
+                Required: f.IsRequired)
+            {
+                Target = target,
+                Root = root,
+            });
         }
         return list;
     }
@@ -1708,13 +1742,23 @@ public class RoutesGenerator : PerEntityGenerator
         CsWriter w, IReadOnlyList<VoField> voFields, IReadOnlyList<MapVoField> mapVoFields)
     {
         foreach (var vf in voFields)
-            w.Line($"ValueObjectValidator.Collect(input.{vf.Nav}, __issues, jsonOpts, \"{vf.WireName}\");");
+        {
+            if (vf.Target is not null && vf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(vf.Target, vf.Root))
+                ProvidedValueObjectValidation.WriteFieldValidation(w, vf.Target, $"input.{vf.Nav}", vf.WireName, vf.IsArray, isMap: false, "__issues", "jsonOpts", vf.Root);
+            else
+                w.Line($"ValueObjectValidator.Collect(input.{vf.Nav}, __issues, jsonOpts, \"{vf.WireName}\");");
+        }
         // #362 — a field.map @objectRef's values are value objects and get the same graph
         // validation. ValueObjectValidator unwraps an IDictionary to its Values; before that
         // arm existed a Dictionary hit the IEnumerable arm, yielded KeyValuePair structs, and
         // validated vacuously — so this line and that arm are one fix, not two.
         foreach (var mf in mapVoFields)
-            w.Line($"ValueObjectValidator.Collect(input.{mf.Nav}, __issues, jsonOpts, \"{mf.WireName}\");");
+        {
+            if (mf.Target is not null && mf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(mf.Target, mf.Root))
+                ProvidedValueObjectValidation.WriteFieldValidation(w, mf.Target, $"input.{mf.Nav}", mf.WireName, isArray: false, isMap: true, "__issues", "jsonOpts", mf.Root);
+            else
+                w.Line($"ValueObjectValidator.Collect(input.{mf.Nav}, __issues, jsonOpts, \"{mf.WireName}\");");
+        }
     }
 
     // The configured System.Text.Json options local (`jsonOpts`) — the app's
@@ -1853,7 +1897,16 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"{vf.DeserType} {v};");
             w.Line($"try {{ {v} = {Fx}System.Text.Json.JsonSerializer.Deserialize<{vf.DeserType}>(prop.Value.GetRawText(), jsonOpts); }}");
             w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{vf.WireName}\"); continue; }}");
-            w.Line($"if (!ValueObjectValidator.Collect({v}, __issues, jsonOpts, \"{vf.WireName}\")) continue;");
+            if (vf.Target is not null && vf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(vf.Target, vf.Root))
+            {
+                w.Line($"var __voBefore{i} = __issues.Count;");
+                ProvidedValueObjectValidation.WriteFieldValidation(w, vf.Target, v, vf.WireName, vf.IsArray, isMap: false, "__issues", "jsonOpts", vf.Root);
+                w.Line($"if (__issues.Count != __voBefore{i}) continue;");
+            }
+            else
+            {
+                w.Line($"if (!ValueObjectValidator.Collect({v}, __issues, jsonOpts, \"{vf.WireName}\")) continue;");
+            }
             w.Line($"existing.{vf.Nav} = {v}{(vf.Required ? "!" : "")};");
             w.Line("continue;");
             w.Close("}");
@@ -1874,7 +1927,16 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"{mf.DeserType}? {mv};");
             w.Line($"try {{ {mv} = {Fx}System.Text.Json.JsonSerializer.Deserialize<{mf.DeserType}>(prop.Value.GetRawText(), jsonOpts); }}");
             w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{mf.WireName}\"); continue; }}");
-            w.Line($"if (!ValueObjectValidator.Collect({mv}, __issues, jsonOpts, \"{mf.WireName}\")) continue;");
+            if (mf.Target is not null && mf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(mf.Target, mf.Root))
+            {
+                w.Line($"var __mapBefore{i} = __issues.Count;");
+                ProvidedValueObjectValidation.WriteFieldValidation(w, mf.Target, mv, mf.WireName, isArray: false, isMap: true, "__issues", "jsonOpts", mf.Root);
+                w.Line($"if (__issues.Count != __mapBefore{i}) continue;");
+            }
+            else
+            {
+                w.Line($"if (!ValueObjectValidator.Collect({mv}, __issues, jsonOpts, \"{mf.WireName}\")) continue;");
+            }
             w.Line($"existing.{mf.Nav} = {mv};");
             w.Line("continue;");
             w.Close("}");

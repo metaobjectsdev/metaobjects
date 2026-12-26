@@ -46,11 +46,11 @@ use metaobjects_codegen::generator::{
     ERR_UNSUPPORTED, EmittedFile, GenContext, GenError, Generator,
 };
 use metaobjects_codegen::names::{crate_name, literal, snake};
-use metaobjects_codegen::plan::Plan;
+use metaobjects_codegen::plan::{Plan, dep_spec};
 use metaobjects_codegen::render::verify::{self, PayloadField, VerifyOptions};
 use metaobjects_codegen::render::{FilesystemProvider, Provider};
 use metaobjects_codegen::writer::{
-    CodeWriter, Manifest, RUSTFMT_TOML, file, item, list, padded, sibling_dep, toml_string,
+    CodeWriter, Manifest, RUSTFMT_TOML, file, item, list, padded, toml_string,
 };
 use serde_json::Value;
 
@@ -196,6 +196,10 @@ pub fn render<P: RenderHelperParts + ?Sized>(
             .entry(format!("{}{PROMPTS_SUFFIX}", crate_name(&package)))
             .or_default();
         c.package = package;
+        if let Some(ext) = plan.external_deps.get(&helper.payload_crate) {
+            c.external_deps
+                .insert(helper.payload_crate.clone(), ext.clone());
+        }
         c.deps.insert(helper.payload_crate.clone());
         c.helpers.push(helper);
     }
@@ -367,6 +371,7 @@ pub struct HelperPlan<'t> {
     pub is_email: bool,
     pub payload_name: String,
     pub payload_crate: String,
+    pub payload_use_path: String,
     pub payload_type: String,
     pub parts: Vec<PartPlan<'t>>,
     pub fields: Vec<PayloadField>,
@@ -388,16 +393,25 @@ fn helper_of<'t>(
             "{what}: @payloadRef \"{payload_ref}\" resolves to no object"
         ))
     })?;
-    let s = plan
-        .structs
-        .iter()
-        .find(|s| s.node == payload)
-        .ok_or_else(|| {
-            unsupported(format!(
+    let (payload_crate, payload_use_path, payload_type) =
+        if let Some(s) = plan.structs.iter().find(|s| s.node == payload) {
+            (
+                s.crate_name.clone(),
+                s.crate_name.clone(),
+                s.type_name.clone(),
+            )
+        } else if let Some(p) = plan.provided_struct_by_node(payload) {
+            (
+                p.type_ref.crate_name.clone(),
+                p.type_ref.use_module_path(),
+                p.type_name.clone(),
+            )
+        } else {
+            return Err(unsupported(format!(
                 "{what}: the payload \"{payload_ref}\" is not a value object, and the Rust port \
              generates a type only for value objects and entities"
-            ))
-        })?;
+            )));
+        };
     let required = |attr: &str| {
         str_attr(tree, t, attr).ok_or_else(|| unsupported(format!("{what} declares no @{attr}")))
     };
@@ -442,8 +456,9 @@ fn helper_of<'t>(
         module,
         is_email,
         payload_name: tree.node(payload).name.clone(),
-        payload_crate: s.crate_name.clone(),
-        payload_type: s.type_name.clone(),
+        payload_crate,
+        payload_use_path,
+        payload_type,
         parts,
         fields: field_tree(tree, index, payload, &HashSet::new()),
     })
@@ -531,6 +546,7 @@ fn gate(
 pub struct PromptsCrate<'t> {
     pub package: String,
     pub deps: BTreeSet<String>,
+    pub external_deps: BTreeMap<String, String>,
     pub helpers: Vec<HelperPlan<'t>>,
 }
 
@@ -581,7 +597,7 @@ pub fn cargo_toml(name: &str, c: &PromptsCrate<'_>) -> String {
     m.blank().table("dependencies");
     m.entry(RENDER_CRATE, &toml_string(RENDER_VERSION));
     for dep in &c.deps {
-        m.entry(dep, &sibling_dep(dep));
+        m.entry(dep, &dep_spec(&c.external_deps, dep));
     }
     m.finish()
 }
@@ -635,7 +651,7 @@ pub fn helper_file<P: RenderHelperParts + ?Sized>(
     }
     let mut uses = CodeWriter::new();
     uses.use_list("metaobjects_render", &imports);
-    uses.use_list(&h.payload_crate, &[&h.payload_type]);
+    uses.use_list(&h.payload_use_path, &[&h.payload_type]);
     let mut items = vec![uses.finish()?];
     let mut statics = Vec::new();
     field_statics("FIELDS", &h.fields, &mut statics);

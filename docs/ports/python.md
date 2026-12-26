@@ -477,6 +477,37 @@ Two objects that would write one module into one directory are refused with
 object is never renamed to avoid the clash. The remedy is the package layout, which gives
 each its own directory, or renaming one of them.
 
+### `@provided` enums and value objects (`providedEnumPackages` / `providedEnumNamespace`)
+
+A package-level abstract `field.enum` or concrete `object.value` marked `@provided: true` is your
+own Python type: MetaObjects writes no module or class for it, and every generated reference
+(entity models, arrays, maps, nested value objects, projections, prompt payloads, extractors, and
+service contracts) imports your class from the module configured for its declaring metadata
+package. Configure the mapping at the top level of `metaobjects.config.yaml` (or on `GenConfig`
+via `provided_enum_packages` / `provided_enum_namespace`):
+
+```yaml
+# metaobjects.config.yaml
+metadata: metaobjects
+providedEnumPackages:
+  "acme::common": my_app.domain.money
+  "acme::geo": my_app.domain.address
+# Fallback module when a declaring package is not listed above:
+# providedEnumNamespace: my_app.domain
+```
+
+`providedEnumPackages` is checked first and `providedEnumNamespace` is the fallback. If neither
+resolves a `@provided` type's declaring package, generation stops and names both the type and its
+package.
+
+**What your Python class must provide.** Export either a standard-library `@dataclass` or a plain
+Pydantic `BaseModel` under the declared short name with typed attributes matching the model's
+field names (keyword construction and attribute access; no `Field(...)` constraints and no
+MetaObjects imports needed). Model validation still runs: generated models enforce every declared
+constraint on the `@provided` value object's fields via Pydantic `@field_validator` /
+`AfterValidator` helpers. See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
+for the cross-language guide.
+
 ### REST collection segments and reverse finders
 
 A route is mounted at `<apiPrefix>/<segment>`. With nothing configured the segment is the

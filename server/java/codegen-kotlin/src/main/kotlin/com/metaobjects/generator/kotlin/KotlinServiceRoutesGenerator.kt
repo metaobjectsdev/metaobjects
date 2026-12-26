@@ -4,6 +4,8 @@ package com.metaobjects.generator.kotlin
 // com.metaobjects.generator.kotlin when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.kotlin.Fr019SharedEnum
+import com.metaobjects.generator.kotlin.KotlinCrossFieldRules
 import com.metaobjects.generator.kotlin.KotlinDecimalWireEmitter
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinNaming
@@ -47,17 +49,25 @@ import java.util.Locale
  */
 open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
 
+    /** FR-019 / ADR-0026: where `@provided` enums and `@provided` value objects are referenced from. */
+    private val providedEnums: Fr019SharedEnum.ProvidedEnumConfig
+        get() = Fr019SharedEnum.ProvidedEnumConfig.fromArgs(args)
+
+    private var currentLoader: MetaDataLoader? = null
+
     override fun generate(loader: MetaDataLoader): List<EmittedFile> {
         TenancyRefusal.refuseDataAccess(this, loader)
+        currentLoader = loader
         val wire = WireFormat.of(loader.root)
         val files = ArrayList<EmittedFile>()
+        val providedVoPackages = KotlinCrossFieldRules.packagesReachingProvidedVos(loader)
         for (pkg in OperationWalk.packagesOf(loader.root)) {
             val ktPkg = PackageMapping.toKotlin(pkg.pkg())
             val stem = OperationWalk.serviceStem(pkg.pkg())
             val dir = if (ktPkg.isEmpty()) "" else ktPkg.replace('.', '/') + "/"
             files += EmittedFile(dir + "Actors.kt", actors(ktPkg))
             files += EmittedFile(dir + "${stem}ServiceRoutes.kt", routes(pkg, ktPkg, stem))
-            files += EmittedFile(dir + "${KotlinValidationIssuesEmitter.FILE_NAME}.kt", KotlinValidationIssuesEmitter.render(ktPkg))
+            files += EmittedFile(dir + "${KotlinValidationIssuesEmitter.FILE_NAME}.kt", KotlinValidationIssuesEmitter.render(ktPkg, ktPkg in providedVoPackages))
             files += EmittedFile(dir + "${KotlinUnknownBodyKeysEmitter.FILE_NAME}.kt", KotlinUnknownBodyKeysEmitter.render(ktPkg))
             files += EmittedFile(dir + "${KotlinDecimalWireEmitter.FILE_NAME}.kt", KotlinDecimalWireEmitter.render(ktPkg, wire))
         }
@@ -113,11 +123,19 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
             w.line("private val validator: Validator,")
         }
         w.block(") {") {
+            val providedInputs = LinkedHashMap<String, MetaObject>()
+            for (op in pkg.operations()) {
+                val inp = op.input()
+                if (inp != null && Fr019SharedEnum.isProvidedValueObject(inp)) {
+                    providedInputs.putIfAbsent(inp.name, inp)
+                }
+            }
+            val providedInputStems = KotlinCrossFieldRules.providedVoCheckStems(providedInputs)
             var first = true
             for (op in pkg.operations()) {
                 if (!first) w.blank()
                 first = false
-                writeRoute(w, op)
+                writeRoute(w, op, providedInputStems)
             }
             w.blank()
             w.text(
@@ -164,6 +182,9 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
                     ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e))
                 """
             )
+            currentLoader?.let { l ->
+                KotlinCrossFieldRules.writeProvidedVoDirectValidators(w, providedInputs, providedInputStems, l)
+            }
             val withInput = pkg.operations().filter { it.input() != null }
             if (withInput.isNotEmpty()) {
                 w.blank()
@@ -197,6 +218,10 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
         listOf(op.output()) + KotlinTphPlan.planFor(op.output(), op.output().loader)?.subtypes.orEmpty().map { it.entity }
 
     protected open fun writeRoute(w: KotlinWriter, op: Operation) {
+        writeRoute(w, op, emptyMap())
+    }
+
+    protected open fun writeRoute(w: KotlinWriter, op: Operation, providedInputStems: Map<String, String>) {
         val params = ArrayList<String>()
         val key = if (op.keyed()) op.keyField().shortName else null
         for (v in OperationWalk.pathVariables(op.path())) {
@@ -221,7 +246,7 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
         if (op.keyed()) args += pathParam(key!!)
         val input = op.input()
         if (input != null) {
-            val type = KotlinNaming.strictRef(input)
+            val type = Fr019SharedEnum.operationTypeOf(input, providedEnums)
             val known = knownConstant(op)
             if (op.inputFromQuery()) {
                 w.line("val given = objectMapper.createObjectNode()")
@@ -238,6 +263,11 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
                 w.line("given.set<JsonNode>(${KotlinWriter.str(it)}, objectMapper.valueToTree(${pathParam(key!!)}))")
             }
             w.line("val input = readInput(given, $known, ${requiredConstant(op)}, $type::class.java)")
+            providedInputStems[input.name]?.let { pStem ->
+                w.line("val __providedIssues = MetaValidationIssues.Collector()")
+                w.line("__validateProvided$pStem(input, __providedIssues, emptyList())")
+                w.line("if (!__providedIssues.isEmpty()) throw ServiceRefusal(400, __providedIssues.body())")
+            }
             args += "input"
         }
         if (op.many()) {

@@ -12,14 +12,17 @@ import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import { dialectModule } from "@metaobjectsdev/codegen-ts/engine";
 import type { Dialect } from "@metaobjectsdev/codegen-ts/engine";
 import {
-  type MetaField, FIELD_SUBTYPE_OBJECT, FIELD_ATTR_OBJECT_REF,
+  isMetaObject, type MetaField, FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_MAP, FIELD_ATTR_OBJECT_REF,
 } from "@metaobjectsdev/metadata";
 import type { ColumnNamingStrategy } from "@metaobjectsdev/codegen-ts/engine";
+import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
+import { isProvidedValueObject } from "@metaobjectsdev/codegen-ts/engine";
 import { mapColumnType, DURATION_COLUMN_FN, type EnumIntCustomType } from "@metaobjectsdev/codegen-ts/engine";
 import { writeEnumIntCustomType } from "./enum-int-codec.js";
 import { writeDurationCustomType } from "./duration-wire-helper.js";
 import { zodTypeFor } from "./field-meta.js";
 import { inlineObjectLiteral } from "./drizzle-schema.js";
+import { inlineProvidedValueObjectZod } from "./zod-validators.js";
 import { columnExpr, type ObjectNames } from "@metaobjectsdev/codegen-ts/engine";
 
 export interface ViewDeclOpts {
@@ -77,6 +80,10 @@ export interface ViewDeclOpts {
    * is consistent with that view's NAME already being a known literal for the same reason.
    */
   readonly schema?: string | Frag | undefined;
+  /** Render context for resolving `@provided` value objects into inline read Zod schemas. */
+  readonly ctx?: RenderContext | undefined;
+  /** Package of the module containing the view (for relative imports of `@provided` value objects). */
+  readonly fromPkg?: string | undefined;
 }
 
 /**
@@ -258,11 +265,31 @@ export function writeViewReadZodObject(w: TsWriter, fields: readonly MetaField[]
         typeof f.attr(FIELD_ATTR_OBJECT_REF) === "string" &&
         (f.attr(FIELD_ATTR_OBJECT_REF) as string).length > 0;
       if (hasObjectRef) {
+        const target = opts.ctx?.resolveValueObject(f);
+        if (opts.ctx && target !== undefined && isMetaObject(target) && isProvidedValueObject(target)) {
+          const inline = inlineProvidedValueObjectZod(target, opts.ctx, opts.fromPkg, true);
+          const expr = f.resolvedIsArray() ? frag(`${z}.array(`, inline, ")") : inline;
+          w.line(`${f.name}: `, expr, `${nullable},`);
+          continue;
+        }
         // #228 — the <Ref>InsertSchema symbol + its module resolved together from the
         // field's ref, so a cross-package collision qualifies both consistently.
         const schema = w.useImport(opts.voRef(f, "InsertSchema", false));
         w.line(`${f.name}: ${f.resolvedIsArray() ? `${z}.array(${schema})` : schema}${nullable},`);
         continue;
+      }
+      if (
+        f.subType === FIELD_SUBTYPE_MAP &&
+        typeof f.attr(FIELD_ATTR_OBJECT_REF) === "string" &&
+        (f.attr(FIELD_ATTR_OBJECT_REF) as string).length > 0 &&
+        opts.ctx
+      ) {
+        const target = opts.ctx.resolveValueObject(f);
+        if (target !== undefined && isMetaObject(target) && isProvidedValueObject(target)) {
+          const inline = inlineProvidedValueObjectZod(target, opts.ctx, opts.fromPkg, true);
+          w.line(`${f.name}: ${z}.record(${z}.string(), `, inline, `)${nullable},`);
+          continue;
+        }
       }
       // #204 — an array passthrough reads as `T[]`; zodTypeFor returns the ELEMENT type.
       // CRITICAL 3: thread timestampMode through so a FIELD_SUBTYPE_TIMESTAMP column

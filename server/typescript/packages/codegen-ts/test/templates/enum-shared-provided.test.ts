@@ -225,6 +225,53 @@ describe("FR-019 enum-provided", () => {
     expect(msg).toContain("Status");
     expect(msg).toContain("providedEnumModule");
   });
+
+  test("a relative providedEnumModule for a @provided enum is emitted verbatim from a nested package folder", async () => {
+    const nestedModel = {
+      "metadata.root": {
+        package: "acme::shop",
+        children: [
+          { "field.enum": { name: "Status", abstract: true, "@provided": true, "@values": ["DRAFT", "PAID"] } },
+          {
+            "object.entity": {
+              name: "Order",
+              children: [
+                { "field.long": { name: "id" } },
+                { "field.enum": { name: "status", extends: "Status" } },
+                { "source.rdb": { "@table": "orders" } },
+                { "identity.primary": { "name": "id", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+        ],
+      },
+    };
+    const root = await loadRoot(nestedModel);
+    const configured = "../../../domain/enums";
+    for (const providedEnumModule of [configured, { "acme::shop": configured }] as const) {
+      const tmp = makeScratchDir("enum-provided-rel-");
+      try {
+        await runGen({
+          config: defineConfig({
+            outDir: tmp,
+            extStyle: "js",
+            dbImport: "~/db",
+            outputLayout: "package",
+            dialect: "sqlite",
+            generators: [entityFile(), barrel()],
+            providedEnumModule,
+          }),
+          metadata: root,
+        });
+        const orderTs = readFileSync(join(tmp, "acme", "shop", "Order.ts"), "utf-8");
+        expect(orderTs).toContain(`from "${configured}"`);
+        expect(orderTs).not.toContain(`from "../../../../../domain/enums`);
+        expect(orderTs).not.toContain(`from "${configured}.js"`);
+      } finally {
+        removeTree(tmp);
+      }
+    }
+  });
 });
 
 describe("FR-019 inline enum unchanged", () => {

@@ -11,13 +11,17 @@ use metaobjects::node::{NodeId, Tree};
 use metaobjects::rules_names::{OperationKind, RulesNamesOperation};
 use metaobjects::validate::util::ObjectIndex;
 
+use crate::entity::{
+    Qualifier, provided_validate_fn_name, referenced_provided_vos, validate_provided_item,
+};
 use crate::generator::{ERR_NAME_COLLISION, ERR_UNSUPPORTED, GenContext, GenError};
 use crate::layers::rules::{
     EntityNames, RULES_SUFFIX, RulesCrate, crud_permission_name, rules_crates_in,
 };
 use crate::layers::store::{StoredCrate, StoredEntity, stored_crates_in};
 use crate::names::{pascal, snake, type_ident};
-use crate::plan::{Plan, Presence, StructPlan};
+use crate::plan::{Plan, Presence, ProvidedStructPlan, StructPlan};
+use crate::writer::item;
 
 pub use crate::plan::{CONTRACT_SUFFIX, SERVICE_CRATE, SERVICE_SUFFIX};
 
@@ -130,6 +134,8 @@ pub struct ServiceOperation {
     pub target: Option<usize>,
     pub keyed: bool,
     pub has_input: bool,
+    /// The function that validates a `@provided` input, which has no `validate()` of its own.
+    pub input_validator: Option<String>,
     /// The input's member that borrows the target's key, and whether it is an `Option`.
     pub input_key: Option<(String, bool)>,
     pub has_output: bool,
@@ -167,6 +173,10 @@ pub struct ServicePackage {
     /// `api.guard: required`: derived CRUD methods take `actor` and ask the policy.
     pub guarded: bool,
     pub deps: BTreeSet<String>,
+    /// Cargo dependency specifiers for external crates in `deps`.
+    pub external_deps: BTreeMap<String, String>,
+    /// The validator functions of the operations' `@provided` inputs.
+    pub input_validators: Vec<String>,
     pub create_initial: bool,
     /// `api.pagination`: the default page and the largest, when the project sets them.
     pub pagination: Option<(u64, u64)>,
@@ -422,6 +432,7 @@ pub fn service_packages_in(
         }
 
         let mut operations = Vec::new();
+        let mut provided_inputs = Vec::new();
         if let Some(r) = rc {
             for o in &r.operations {
                 let target = match o.target {
@@ -443,9 +454,14 @@ pub fn service_packages_in(
                 }
                 let input = index.ref_target(tree, o.node, ATTR_INPUT_REF);
                 let output = index.ref_target(tree, o.node, ATTR_OUTPUT_REF);
-                let input_key = match (&o.input_key_field, input.and_then(|i| struct_of(plan, i))) {
-                    (Some(field), Some(v)) if keyed => v
-                        .fields
+                let provided_input = input.and_then(|i| plan.provided_struct_by_node(i));
+                provided_inputs.extend(provided_input);
+                let input_fields = input
+                    .and_then(|i| struct_of(plan, i))
+                    .map(|s| &s.fields)
+                    .or_else(|| provided_input.map(|p| &p.fields));
+                let input_key = match (&o.input_key_field, input_fields) {
+                    (Some(field), Some(fields)) if keyed => fields
                         .iter()
                         .find(|f| &f.wire == field)
                         .map(|f| (f.ident.clone(), f.optional)),
@@ -471,6 +487,7 @@ pub fn service_packages_in(
                     target,
                     keyed,
                     has_input: input.is_some(),
+                    input_validator: provided_input.map(|p| provided_validate_fn_name(plan, p)),
                     input_key,
                     has_output: output.is_some(),
                     output_is_row: command
@@ -531,9 +548,19 @@ pub fn service_packages_in(
         }
         let contract = contract.map(|c| format!("{c}::operations"));
         deps.insert(store.clone());
+        let name = format!("{model}{SERVICE_SUFFIX}");
+        let (input_validators, external_crates) =
+            provided_validators(plan, &provided_inputs, &name)?;
+        let external_deps = plan
+            .external_deps
+            .iter()
+            .filter(|(k, _)| external_crates.contains(*k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        deps.extend(external_crates);
         let service = service_type_name(&package);
         out.push(ServicePackage {
-            name: format!("{model}{SERVICE_SUFFIX}"),
+            name,
             stem: service.trim_end_matches("Service").to_string(),
             service,
             package,
@@ -546,6 +573,8 @@ pub fn service_packages_in(
             has_policy,
             guarded,
             deps,
+            external_deps,
+            input_validators,
             create_initial: settings.lifecycle_create == RulesLifecycleCreate::Initial,
             pagination: ctx
                 .collection
@@ -571,4 +600,26 @@ pub fn entity_verbs(e: &ServiceEntity) -> Vec<&'static str> {
         }
     }
     v
+}
+
+/// The validators of the `@provided` value objects `roots` and of every one they reach, for the
+/// crate `current`, which is not one of their model crates, with the external crates they name.
+fn provided_validators(
+    plan: &Plan,
+    roots: &[&ProvidedStructPlan],
+    current: &str,
+) -> Result<(Vec<String>, BTreeSet<String>), GenError> {
+    let q = Qualifier::default();
+    let mut seen: BTreeSet<NodeId> = BTreeSet::new();
+    let mut items = Vec::new();
+    let mut crates = BTreeSet::new();
+    for &root in roots {
+        for p in std::iter::once(root).chain(referenced_provided_vos(plan, &root.fields)) {
+            if seen.insert(p.node) {
+                items.push(item(|w| validate_provided_item(w, plan, p, current, &q))?);
+                crates.insert(p.type_ref.crate_name.clone());
+            }
+        }
+    }
+    Ok((items, crates))
 }

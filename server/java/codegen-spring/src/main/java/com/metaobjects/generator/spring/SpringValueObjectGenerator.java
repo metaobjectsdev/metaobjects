@@ -84,12 +84,11 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
     private boolean emitToBuilder;
 
     /**
-     * FR-019 per-port config for resolving {@code @provided} enum namespaces, parsed from the
-     * same {@code providedEnumNamespace} / {@code providedEnumPackages} generator args
-     * {@link SpringDtoGenerator} reads — a value-object field may equally reach a shared
-     * declaration (a projection/value-object field extending an entity field that in turn
-     * extends a root-level abstract enum), and the two generators must resolve it to the SAME
-     * reference.
+     * FR-019 / ADR-0026 per-port config for resolving {@code @provided} enum and {@code @provided}
+     * {@code object.value} namespaces, parsed from the same {@code providedEnumNamespace} /
+     * {@code providedEnumPackages} generator args {@link SpringDtoGenerator} reads — a value-object
+     * field may equally reach a shared/{@code @provided} declaration, and the two generators must
+     * resolve it to the SAME reference.
      */
     private Fr019SharedEnum.ProvidedEnumConfig fr019Config =
         new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of());
@@ -141,6 +140,9 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
             if (SpringNaming.isLegalPayloadTarget(obj)) out.add(obj);
         }
         out.addAll(GeneratorUtil.reachedImportedValueObjects(loader));
+        // ADR-0026: @provided value objects are supplied externally — emit NO record/file for them.
+        // Own-only check (ADR-0039): a non-provided VO extending a @provided VO IS materialized.
+        out.removeIf(Fr019SharedEnum::isProvidedValueObject);
         out.sort(java.util.Comparator.comparing(MetaObject::getName));
         return out;
     }
@@ -151,6 +153,8 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
         String recordName = split[1];
 
         List<MetaField> fields = new ArrayList<>(vo.getMetaFields());
+        java.util.Map<String, MetaObject> providedVos = SpringGeneratorSupport.providedValueObjectsIn(fields);
+        java.util.Map<String, String> providedStems = SpringGeneratorSupport.providedVoCheckStems(providedVos);
         List<String> annotations = new ArrayList<>(fields.size());
         boolean usesValidation = false;
         boolean usesValid = false;
@@ -165,6 +169,10 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
                 usesValid = true;
             }
             if (!a.isEmpty()) usesValidation = true;
+            String providedCheck = SpringGeneratorSupport.providedVoCheckAnnotation(field, providedStems);
+            if (!providedCheck.isEmpty()) {
+                a = a.isEmpty() ? providedCheck : a + " " + providedCheck;
+            }
             annotations.add(a);
         }
 
@@ -220,13 +228,14 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
         // A value object is constructed by its caller, so it carries the Java builder (#365).
         Set<String> credentials = SpringGeneratorSupport.credentialComponents(vo);
         if (!hasEnumDecls(vo, fields) && !SpringRecordBuilder.applies(recordName, components)
-                && !SpringRedaction.hides(components, credentials)) {
+                && !SpringRedaction.hides(components, credentials) && providedVos.isEmpty()) {
             w.line(") {}");
         } else {
             try (CodeWriter.Block body = w.block(") {")) {
                 writeEnumDecls(w, vo, fields);
                 SpringRedaction.writeToString(w, recordName, components, credentials);
                 SpringRecordBuilder.writeMembers(w, recordName, components, emitToBuilder);
+                SpringGeneratorSupport.writeProvidedVoValidationMembers(w, providedVos, providedStems);
             }
         }
 
@@ -250,13 +259,8 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
      * reference because both call {@link Fr019SharedEnum#sharedEnumForField}.
      */
     private String componentTypeFr019(MetaField<?> field, MetaObject owner) {
-        if (field instanceof EnumField) {
-            Fr019SharedEnum.SharedEnum shared = Fr019SharedEnum.sharedEnumForField(field);
-            if (shared != null) {
-                String ref = Fr019SharedEnum.typeReference(shared, owner, fr019Config);
-                return field.isArrayType() ? "java.util.List<" + ref + ">" : ref;
-            }
-        }
+        String fr019 = Fr019SharedEnum.fr019ComponentTypeOrNull(field, owner, fr019Config);
+        if (fr019 != null) return fr019;
         return SpringGeneratorSupport.componentType(field, owner);
     }
 

@@ -613,6 +613,44 @@ operands by those options. `meta migrate` warns for a decimal declared with `@pr
 on SQLite or D1. `meta verify --codegen` names the `wire` block that reproduces committed output
 generated under another setting.
 
+### `@provided` enums and value objects (`providedEnumModule`)
+
+A package-level abstract `field.enum` or concrete `object.value` marked `@provided: true` is your
+own type: MetaObjects emits no file, class, or schema for it, and every generated reference
+(entity fields, arrays, maps, nested value objects, projections, prompt payloads and responses,
+plain contracts, and forms) imports the outside type under its declared short name. Configure
+where it lives with `providedEnumModule` in `metaobjects.config.ts` — either one module specifier
+for every `@provided` type or a map keyed by the declaring metadata package:
+
+```ts
+export default defineConfig({
+  outDir: "src/generated",
+  providedEnumModule: {
+    "acme::common": "../domain/money",
+    "acme::geo": "../domain/address",
+  },
+  // Or one module for all packages: providedEnumModule: "../domain/types",
+  generators: [entityFile(), barrel()],
+});
+```
+
+If a `@provided` enum or value object's declaring package is missing from `providedEnumModule`,
+generation stops and names both the type and its package.
+
+**Relative paths differ between the two.** For a `@provided` value object, write a relative
+specifier as seen from the `outDir` root: the generator adjusts it to each importing file's depth
+and import-extension style. For a `@provided` enum, the generator writes the configured string as
+it is, so use a package name, a path alias, or a path that resolves from every importing file.
+When a relative path cannot serve both, keep the two kinds in separate metadata packages and map
+each one.
+
+**What your TypeScript type must provide.** Export a plain `interface`, `type`, or data class
+under the declared short name with public properties matching the model's field names and types
+(no Zod schema, no MetaObjects imports, and no private-only fields). Model validation still runs:
+generated Zod and plain-contract validators check every declared field constraint inline and
+return your type. See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
+for the cross-language guide.
+
 ### Types exported per entity
 
 Code that talks to a generated entity imports these names, so they are a contract. Each
