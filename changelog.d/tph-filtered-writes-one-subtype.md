@@ -8,8 +8,10 @@
   **Who is affected:** TypeScript projects that call `updateMany` or `deleteMany` on a subtype, on
   every `@metaobjectsdev/runtime-ts` release from 0.10.0. Until you upgrade, put the subtype in the
   filter: `om.deleteMany("BridgeAuth", { $and: [{ type: { $eq: "Bridge" } }, filter] })`, where `type`
-  is the `@discriminator` field. Single-row writes, generated queries and generated routes were always
-  right. Rows already changed or deleted are not restored by upgrading.
+  is the `@discriminator` field. Do this only when `filter` is not empty: the added condition passes
+  the empty-filter check, so an empty `filter` would reach every row of the subtype. Single-row writes,
+  generated queries and generated routes were always right. Rows already changed or deleted are not
+  restored by upgrading.
 
   `ObjectManager.createMany` on a subtype, on the same releases, saved its rows without the type (or
   with a different type given in the data), so the subtype could not see them. It now writes the
