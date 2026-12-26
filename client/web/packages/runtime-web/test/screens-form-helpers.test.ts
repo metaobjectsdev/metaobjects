@@ -7,6 +7,7 @@ import {
   evaluateDependentFields,
   extractListRows,
   extractServerFormError,
+  forgetSaved,
   formatChoiceLabel,
   formatChoiceOption,
   hasFormDraft,
@@ -17,13 +18,18 @@ import {
   openSlot,
   parseStoredDraft,
   patchOf,
+  pruneSavedDraft,
   rebase,
+  runSave,
   saved,
   slotValues,
   stripHiddenDependentValues,
   toStoredDraft,
   type DependentFieldRule,
+  type FormDraftAdapter,
   type FormState,
+  type SaveRequest,
+  type SaveStep,
   type SlotDraft,
 } from "../src/index.js";
 
@@ -432,5 +438,105 @@ describe("form state module (runtime-web)", () => {
     expect(cleanRecovered.pendingDraft).toBeUndefined();
     expect(cleanRecovered.edits).toEqual({});
     expect(isSlotDirty(cleanRecovered)).toBe(false);
+  });
+
+  test("saved with typed keeps edits made after Save was pressed and drops saved or matching edits", () => {
+    let slot = openSlot("42", { orderNumber: "ORD-1", notes: "v1", updatedAt: "u1" });
+    slot = edit(slot, { orderNumber: "ORD-LATER", notes: "typed-at-save" }, ["orderNumber", "notes"]);
+
+    const after = saved(
+      slot,
+      { orderNumber: "ORD-1", notes: "typed-at-save", updatedAt: "u2" },
+      { notes: "typed-at-save" },
+      { notes: "typed-at-save" },
+    );
+    expect(after.baseline).toEqual({ orderNumber: "ORD-1", notes: "typed-at-save", updatedAt: "u2" });
+    expect(after.edits).toEqual({ orderNumber: "ORD-LATER" });
+    expect(isSlotDirty(after)).toBe(true);
+  });
+
+  test("runSave executes planned requests in order, reports saved/done, and stops on first failure", async () => {
+    const events: string[] = [];
+    const req1: SaveRequest = {
+      slot: "main",
+      id: "42",
+      typed: { notes: "a" },
+      patch: { notes: "a" },
+      record: { notes: "a" },
+      send: async () => ({ id: 42, notes: "a", updatedAt: "u2" }),
+    };
+    const req2: SaveRequest = {
+      slot: "customer.contact",
+      id: "7",
+      typed: { email: "new@acme.test" },
+      patch: { email: "new@acme.test" },
+      record: { email: "new@acme.test" },
+      send: async () => ({ id: 7, email: "new@acme.test", updatedAt: "c2" }),
+    };
+    const steps: SaveStep[] = [];
+    await runSave({ draft: undefined, draftKey: "k", requests: [req1, req2] }, (step) => {
+      steps.push(step);
+      events.push(step.type === "done" ? "done" : `${step.type}:${step.request.slot}`);
+    });
+    expect(events).toEqual(["saved:main", "saved:customer.contact", "done"]);
+    expect(steps[2]).toEqual({ type: "done", mainAnswer: { id: 42, notes: "a", updatedAt: "u2" } });
+
+    const failEvents: string[] = [];
+    let secondCalled = false;
+    const failingReq: SaveRequest = {
+      ...req1,
+      send: async () => { throw new Error("boom"); },
+    };
+    const neverReq: SaveRequest = {
+      ...req2,
+      send: async () => { secondCalled = true; return {}; },
+    };
+    await runSave({ draft: undefined, draftKey: "k", requests: [failingReq, neverReq] }, (step) => {
+      failEvents.push(step.type === "done" ? "done" : `${step.type}:${step.request.slot}`);
+    });
+    expect(failEvents).toEqual(["failed:main"]);
+    expect(secondCalled).toBe(false);
+  });
+
+  test("pruneSavedDraft and forgetSaved remove only matching saved edits for the same record id", () => {
+    const store = new Map<string, Record<string, unknown>>();
+    const draft: FormDraftAdapter = {
+      load: (k) => store.get(k),
+      save: (k, v) => { store.set(k, v); },
+      clear: (k) => { store.delete(k); },
+    };
+
+    // Seed draft containing both main (2 fields) and joined (1 field).
+    store.set("Order:update:42", {
+      v: 1,
+      main: { id: "42", edits: { notes: "saved-note", orderNumber: "later-edit" }, base: { notes: "v1", orderNumber: "ORD-1" }, overwrites: ["notes", "orderNumber"] },
+      joined: { "customer.contact": { id: "7", edits: { email: "new@acme.test" }, base: { email: "old@acme.test" }, overwrites: [] } },
+    });
+
+    // Wrong record id leaves draft completely untouched.
+    forgetSaved({ draft, draftKey: "Order:update:42" }, { slot: "main", id: "99", typed: { notes: "saved-note" } });
+    expect((store.get("Order:update:42") as { main: SlotDraft }).main.edits).toEqual({ notes: "saved-note", orderNumber: "later-edit" });
+
+    // Matching main id removes only saved-note, preserving later-edit and joined entry.
+    forgetSaved({ draft, draftKey: "Order:update:42" }, { slot: "main", id: "42", typed: { notes: "saved-note" } });
+    const afterMain = parseStoredDraft(store.get("Order:update:42"))!;
+    expect(afterMain.main?.edits).toEqual({ orderNumber: "later-edit" });
+    expect(afterMain.main?.base).toEqual({ orderNumber: "ORD-1" });
+    expect(afterMain.main?.overwrites).toEqual(["orderNumber"]);
+    expect(afterMain.joined?.["customer.contact"]?.edits).toEqual({ email: "new@acme.test" });
+
+    // Removing the remaining joined and main edits clears the draft key.
+    forgetSaved({ draft, draftKey: "Order:update:42" }, { slot: "customer.contact", id: "7", typed: { email: "new@acme.test" } });
+    expect(parseStoredDraft(store.get("Order:update:42"))?.joined).toBeUndefined();
+    forgetSaved({ draft, draftKey: "Order:update:42" }, { slot: "main", id: "42", typed: { orderNumber: "later-edit" } });
+    expect(store.has("Order:update:42")).toBe(false);
+
+    // Pure pruneSavedDraft returns undefined when last entry empties.
+    expect(
+      pruneSavedDraft(
+        { v: 1, main: { id: undefined, edits: { orderNumber: "ORD-NEW" }, base: {}, overwrites: [] } },
+        { slot: "main", id: undefined, typed: { orderNumber: "ORD-NEW" } },
+      ),
+    ).toBeUndefined();
   });
 });

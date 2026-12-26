@@ -38,7 +38,7 @@ export function TimestampInput({
 }: TimestampInputProps): ReactElement {
   const entered = useRef<{ text: string; wire: string } | undefined>(undefined);
   const original = useRef(value);
-  const echo = entered.current !== undefined && value === entered.current.wire ? entered.current : undefined;
+  const echo = entered.current !== undefined && (value ?? "") === entered.current.wire ? entered.current : undefined;
   if (echo === undefined) original.current = value;
   const text = echo?.text ?? timestampInputValue(value, localTime);
 

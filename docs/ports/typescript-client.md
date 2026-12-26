@@ -222,6 +222,9 @@ plus `.input` — so `handleSubmit`, `formState`, `setValue`, etc. are all
 available. Validation runs through `zodResolver` against the generated
 `AuthorInsertSchema`. On edit the form switches to `AuthorUpdateSchema`.
 
+Forms with sections, joined records, pickers and drafts are described in
+[`docs/features/screens-shared-file.md`](../features/screens-shared-file.md#view-groups-groupviews-on-generated-screens).
+
 ## Generated TanStack hooks + grids
 
 `tanstackQuery()` emits `<Entity>.hooks.ts` per entity — 2 query hooks for
