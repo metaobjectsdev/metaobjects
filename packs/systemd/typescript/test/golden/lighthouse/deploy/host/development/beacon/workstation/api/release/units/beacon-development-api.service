@@ -3,6 +3,7 @@
 
 [Unit]
 Description=lighthouse::Beacon.api (Development)
+AssertPathIsDirectory=%h/apps/beacon-development-media/data
 
 [Service]
 Type=exec
@@ -15,6 +16,7 @@ Environment="DB_HOST=127.0.0.1"
 Environment="DB_NAME=beacon_db"
 Environment="DB_PORT=5432"
 Environment="DB_USERNAME=beacon_api"
+Environment="MEDIA_PATH=%h/apps/beacon-development-media/data"
 ExecStart=/bin/sh -c "exec python3 -u dist/server.py 8080"
 Restart=always
 RestartSec=2

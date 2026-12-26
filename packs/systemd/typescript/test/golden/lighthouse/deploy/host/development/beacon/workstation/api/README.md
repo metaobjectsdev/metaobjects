@@ -28,6 +28,7 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 - Run `../db/provision.sh`, which creates database `beacon_db` in the cluster on the host and installs the script that dumps it.
 - `loginctl enable-linger <account>` on the host, once, so the units run while the account is not logged in.
+- Run `../media/provision.sh`, which creates the directory `~/apps/beacon-development-media/data`.
 - Write `~/apps/beacon-development-api/app.env`, mode 600: one `NAME=value` a line for each variable below. Whoever operates the host writes it; nothing here does.
 - Where the migration needs more than the app reads, such as the password of the login that owns the schema, write it to `~/apps/beacon-development-api/migrate.env` the same way.
 
@@ -36,6 +37,14 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 | Variable | Holds | Kept in |
 |---|---|---|
 | `DB_PASSWORD` | key `BEACON_API_DB_PASSWORD` (generated) | store vault (openbao, address https://bao.lighthouse.example, mount beacon/) |
+
+## Volumes
+
+| Variable | Directory on the host | Access |
+|---|---|---|
+| `MEDIA_PATH` | `~/apps/beacon-development-media/data` | read and write |
+
+The app does not start while a directory is missing.
 
 ## Health
 
