@@ -297,6 +297,9 @@ public static class VerifyCommand
     /// <summary>Raises <c>WARN_REQUIREMENT_NOTHING_IMPLEMENTS</c> to an error, beside <c>--require-implementers</c>.</summary>
     public const string REQUIRE_IMPLEMENTERS_ENV = "META_REQUIRE_IMPLEMENTERS";
 
+    /// <summary>Raises <c>WARN_REQUIREMENT_LIVE_NOT_VERIFIED</c> to an error, beside <c>--require-verified</c>.</summary>
+    public const string REQUIRE_VERIFIED_ENV = "META_REQUIRE_VERIFIED";
+
     /// <summary>The command prefix the gate's summary, recorded-gaps and error-count lines carry.</summary>
     private const string RequirementPrefix = "dotnet meta verify — requirements: ";
 
@@ -318,7 +321,13 @@ public static class VerifyCommand
     /// report there will be. Any other exception surfaces, so a gate that broke cannot read as a gate
     /// that passed.</para>
     /// </summary>
-    public static int RunRequirementGate(Options opts, bool requireImplementers, TextWriter output, bool loadFailureReported)
+    public static int RunRequirementGate(
+        Options opts,
+        bool requireImplementers,
+        TextWriter output,
+        bool loadFailureReported,
+        IReadOnlyList<string>? requirementResults = null,
+        bool requireVerified = false)
     {
         var load = LoadMetadata(opts);
         if (load.Errors.Count > 0)
@@ -333,9 +342,31 @@ public static class VerifyCommand
             return 1;
         }
 
+        IReadOnlyDictionary<string, TestOutcome>? testResults = null;
+        if (requirementResults is { Count: > 0 })
+        {
+            try
+            {
+                testResults = RequirementResults.ReadJUnitResults(requirementResults);
+            }
+            catch (RequirementResultsException ex)
+            {
+                output.WriteLine(RequirementPrefix + ex.Message);
+                return 1;
+            }
+        }
+
+        var effectiveRequireVerified =
+            requireVerified
+            || Environment.GetEnvironmentVariable(REQUIRE_VERIFIED_ENV) == "1"
+            || opts.Rules.RequirementsVerified == "required";
+
         var scan = RequirementCheck.Scan(
-            load.Root, requireImplementers: requireImplementers || Environment.GetEnvironmentVariable(REQUIRE_IMPLEMENTERS_ENV) == "1",
-            requirementsMissing: opts.Rules.RequirementsMissing);
+            load.Root,
+            requireImplementers: requireImplementers || Environment.GetEnvironmentVariable(REQUIRE_IMPLEMENTERS_ENV) == "1",
+            requirementsMissing: opts.Rules.RequirementsMissing,
+            testResults: testResults,
+            requireVerified: effectiveRequireVerified);
         var summary = RequirementCheck.Summarise(load.Root, scan);
         if (summary is null)
         {
@@ -438,9 +469,53 @@ public static class VerifyCommand
     /// <summary>The summary line, minus its command prefix. Statuses in the closed enum's order, zero counts omitted.</summary>
     private static string SummaryText(RequirementSummary summary, int files)
     {
-        var statuses = string.Join(", ", REQUIREMENT_STATUSES
-            .Where(s => summary.ByStatus.GetValueOrDefault(s) > 0)
-            .Select(s => string.Create(CultureInfo.InvariantCulture, $"{summary.ByStatus[s]} {s}")));
+        var parts = new List<string>();
+        foreach (var s in REQUIREMENT_STATUSES)
+        {
+            var n = summary.ByStatus.GetValueOrDefault(s);
+            if (n <= 0) continue;
+            if (s != REQUIREMENT_STATUS_LIVE)
+            {
+                parts.Add(string.Create(CultureInfo.InvariantCulture, $"{n} {s}"));
+                continue;
+            }
+            var details = new List<string>
+            {
+                string.Create(CultureInfo.InvariantCulture, $"{summary.LiveLinked} linked"),
+            };
+            if (summary.VerificationMeasured)
+            {
+                details.Add(string.Create(CultureInfo.InvariantCulture, $"{summary.LiveVerified ?? 0} verified"));
+                var notVerified = summary.LiveNotVerified ?? 0;
+                if (notVerified > 0)
+                {
+                    var breakdown = new List<string>();
+                    if (summary.UntouchedStubs > 0)
+                    {
+                        var noun = summary.UntouchedStubs == 1 ? "stub" : "stubs";
+                        breakdown.Add(string.Create(CultureInfo.InvariantCulture, $"{summary.UntouchedStubs} untouched {noun}"));
+                    }
+                    if ((summary.LiveFailed ?? 0) > 0)
+                        breakdown.Add(string.Create(CultureInfo.InvariantCulture, $"{summary.LiveFailed} failed"));
+                    if ((summary.LiveSkipped ?? 0) > 0)
+                        breakdown.Add(string.Create(CultureInfo.InvariantCulture, $"{summary.LiveSkipped} skipped"));
+                    if ((summary.LiveMissing ?? 0) > 0)
+                        breakdown.Add(string.Create(CultureInfo.InvariantCulture, $"{summary.LiveMissing} not in results"));
+                    details.Add(string.Create(CultureInfo.InvariantCulture, $"{notVerified} not verified ({string.Join(", ", breakdown)})"));
+                }
+            }
+            else if (summary.UntouchedStubs > 0)
+            {
+                var noun = summary.UntouchedStubs == 1 ? "stub" : "stubs";
+                details.Add(string.Create(CultureInfo.InvariantCulture, $"verified: not measured ({summary.UntouchedStubs} untouched {noun})"));
+            }
+            else
+            {
+                details.Add("verified: not measured");
+            }
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"{n} live: {string.Join(", ", details)}"));
+        }
+        var statuses = string.Join(", ", parts);
         var coverage = summary.EntitiesTotal is null
             // The absence of the ratio is the statement that the project authored no requirement of its own.
             ? "coverage: not measured (no project-authored requirements)."

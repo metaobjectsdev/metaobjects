@@ -41,6 +41,18 @@ public sealed record RequirementDiagnostic(string Severity, string Code, string?
 /// <summary>A requirement paired with its ADDRESS: the dotted chain of requirement names from the root.</summary>
 public sealed record AddressedRequirement(MetaRequirement Node, string Path);
 
+public enum RequirementVerificationStatus
+{
+    Verified,
+    Failed,
+    Skipped,
+    Missing,
+}
+
+public sealed record RequirementVerificationState(
+    RequirementVerificationStatus Status,
+    IReadOnlyList<string> Ids);
+
 /// <summary>
 /// What one run computes once and both the gate and the summary read, so the printed summary
 /// cannot disagree with the diagnostics beneath it.
@@ -50,7 +62,11 @@ public sealed record RequirementScan(
     IReadOnlySet<string> ClaimedObjects,
     bool MeasureCoverage,
     bool RequireImplementers,
-    string RequirementsMissing = "warn");
+    string RequirementsMissing = "warn",
+    IReadOnlyDictionary<MetaRequirement, int>? EstateLinks = null,
+    IReadOnlyDictionary<string, TestOutcome>? TestResults = null,
+    bool RequireVerified = false,
+    IReadOnlyDictionary<MetaRequirement, RequirementVerificationState>? VerificationByReq = null);
 
 /// <summary>
 /// Counts behind the summary line printed on every run, clean or not. <c>EntitiesTotal</c> and
@@ -65,7 +81,15 @@ public sealed record RequirementSummary(
     int Undecided,
     int DeferredUntracked,
     int? EntitiesClaimed,
-    int? EntitiesTotal);
+    int? EntitiesTotal,
+    int LiveLinked = 0,
+    bool VerificationMeasured = false,
+    int UntouchedStubs = 0,
+    int? LiveVerified = null,
+    int? LiveNotVerified = null,
+    int? LiveFailed = null,
+    int? LiveSkipped = null,
+    int? LiveMissing = null);
 
 /// <summary>The requirement gate: the walk, the scan, the checks and the summary.</summary>
 public static class RequirementCheck
@@ -85,6 +109,7 @@ public static class RequirementCheck
     public const string WARN_REQUIREMENT_DEFERRED_UNTRACKED = "WARN_REQUIREMENT_DEFERRED_UNTRACKED";
     public const string WARN_REQUIREMENT_LEDGER_EMPTY = "WARN_REQUIREMENT_LEDGER_EMPTY";
     public const string WARN_REQUIREMENT_NOTHING_IMPLEMENTS = "WARN_REQUIREMENT_NOTHING_IMPLEMENTS";
+    public const string WARN_REQUIREMENT_LIVE_NOT_VERIFIED = "WARN_REQUIREMENT_LIVE_NOT_VERIFIED";
 
     /// <summary>
     /// Severity of the object-coverage gate. It stays a warning: on a real estate carrying a
@@ -153,15 +178,154 @@ public static class RequirementCheck
     /// <param name="requireImplementers">
     /// The strict switch: raise <see cref="WARN_REQUIREMENT_NOTHING_IMPLEMENTS"/> to an error.
     /// </param>
-    public static RequirementScan Scan(MetaData root, bool? measureCoverage = null, bool requireImplementers = false, string requirementsMissing = "warn")
+    public static RequirementScan Scan(
+        MetaData root,
+        bool? measureCoverage = null,
+        bool requireImplementers = false,
+        string requirementsMissing = "warn",
+        IReadOnlyDictionary<string, TestOutcome>? testResults = null,
+        bool requireVerified = false)
     {
         var addressed = CollectLedger(root);
+        var estateLinks = CollectEstateTypedLinkCounts(root);
+        var verificationByReq = new Dictionary<MetaRequirement, RequirementVerificationState>(ReferenceEqualityComparer.Instance);
+        if (testResults is not null)
+        {
+            foreach (var item in addressed)
+            {
+                if (IsVerifiableLiveRequirement(item.Node))
+                    verificationByReq[item.Node] = EvaluateRequirementResults(root, item, testResults);
+            }
+        }
         return new RequirementScan(
             addressed,
             ClaimedObjectKeys(root, addressed.Select(a => a.Node)),
             measureCoverage ?? ProjectAuthoredRequirements(addressed, (root as MetaRoot)?.ImportScope),
             requireImplementers,
-            requirementsMissing);
+            requirementsMissing,
+            estateLinks,
+            testResults,
+            requireVerified,
+            verificationByReq);
+    }
+
+    /// <summary>True when a requirement is a live L4/L5 functional requirement subject to test-result verification.</summary>
+    public static bool IsVerifiableLiveRequirement(MetaRequirement req) =>
+        !req.IsArchitectural()
+        && req.Status == REQUIREMENT_STATUS_LIVE
+        && req.RawLevel is >= REQUIREMENT_LINK_FLOOR_LEVEL;
+
+    /// <summary>
+    /// Collect typed ref-facet links between requirements and non-requirement nodes (outgoing
+    /// <c>requirement.* -&gt; non-requirement</c> and incoming <c>non-requirement -&gt; requirement.*</c>).
+    /// Requirement-to-requirement links (such as <c>@supersededBy</c>) are excluded.
+    /// </summary>
+    private static Dictionary<MetaRequirement, int> CollectEstateTypedLinkCounts(MetaData root)
+    {
+        var counts = new Dictionary<MetaRequirement, int>(ReferenceEqualityComparer.Instance);
+        WalkEstateLinks(root, counts);
+        return counts;
+    }
+
+    private static void WalkEstateLinks(MetaData node, Dictionary<MetaRequirement, int> counts)
+    {
+        if (node is not MetaRoot)
+        {
+            var sourceIsReq = node is MetaRequirement;
+            var seenAttrNames = new HashSet<string>(StringComparer.Ordinal);
+            var seenSupers = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
+            for (MetaData? cur = node; cur is not null && seenSupers.Add(cur); cur = cur.SuperData)
+            {
+                foreach (var attrName in cur.OwnAttrs().Keys)
+                {
+                    if (!seenAttrNames.Add(attrName)) continue;
+                    if (cur.ResolvedTargetOf(attrName) is { } single)
+                    {
+                        RecordEstateLink(node, sourceIsReq, single, counts);
+                    }
+                    else if (cur.ResolvedTargetsOf(attrName) is { } list)
+                    {
+                        foreach (var target in list)
+                        {
+                            if (target is not null) RecordEstateLink(node, sourceIsReq, target, counts);
+                        }
+                    }
+                }
+            }
+        }
+        foreach (var child in node.Children())
+        {
+            WalkEstateLinks(child, counts);
+        }
+    }
+
+    private static void RecordEstateLink(
+        MetaData source, bool sourceIsReq, MetaData target, Dictionary<MetaRequirement, int> counts)
+    {
+        var targetIsReq = target is MetaRequirement;
+        if (sourceIsReq && !targetIsReq)
+        {
+            var req = (MetaRequirement)source;
+            counts[req] = counts.GetValueOrDefault(req) + 1;
+        }
+        else if (!sourceIsReq && targetIsReq)
+        {
+            var req = (MetaRequirement)target;
+            counts[req] = counts.GetValueOrDefault(req) + 1;
+        }
+    }
+
+    private static RequirementVerificationState EvaluateRequirementResults(
+        MetaData root, AddressedRequirement item, IReadOnlyDictionary<string, TestOutcome> testResults)
+    {
+        var req = item.Node;
+        var referrerPkg = EffectivePackage(req);
+        var targets = new List<ResolvedClaim>();
+        foreach (var reference in req.ImplementedBy)
+        {
+            var target = RequirementClaims.ResolveClaim(root, reference, referrerPkg);
+            if (target is not null)
+                targets.Add(new ResolvedClaim(reference, target, RequirementTestIdentities.ConcernOf(target)));
+        }
+        var concerns = new List<string>();
+        foreach (var t in targets)
+        {
+            if (!concerns.Contains(t.Concern, StringComparer.Ordinal)) concerns.Add(t.Concern);
+        }
+        var walked = new WalkedRequirement(
+            req,
+            new RequirementView(req.SubType, req.Level, req.Status, item.Path, referrerPkg, concerns),
+            targets);
+        var failedIds = new List<string>();
+        var skippedIds = new List<string>();
+        var missingIds = new List<string>();
+        foreach (var unit in RequirementTestIdentities.Units(walked, RequirementTestGrain.Concern))
+        {
+            var id = RequirementTestIdentities.IdentityOf(walked, unit.Unit);
+            TestOutcome? outcome = testResults.TryGetValue(id.Id, out var o1) ? o1 : null;
+            if (testResults.TryGetValue(id.WitnessKey, out var o2))
+                outcome = RequirementResults.Merge(outcome, o2);
+            if (outcome == TestOutcome.Passed) continue;
+            if (outcome == TestOutcome.Failed) failedIds.Add(id.Id);
+            else if (outcome == TestOutcome.Skipped) skippedIds.Add(id.Id);
+            else missingIds.Add(id.Id);
+        }
+        if (failedIds.Count > 0)
+        {
+            failedIds.Sort(StringComparer.Ordinal);
+            return new RequirementVerificationState(RequirementVerificationStatus.Failed, failedIds);
+        }
+        if (skippedIds.Count > 0)
+        {
+            skippedIds.Sort(StringComparer.Ordinal);
+            return new RequirementVerificationState(RequirementVerificationStatus.Skipped, skippedIds);
+        }
+        if (missingIds.Count > 0)
+        {
+            missingIds.Sort(StringComparer.Ordinal);
+            return new RequirementVerificationState(RequirementVerificationStatus.Missing, missingIds);
+        }
+        return new RequirementVerificationState(RequirementVerificationStatus.Verified, Array.Empty<string>());
     }
 
     /// <summary>
@@ -295,20 +459,33 @@ public static class RequirementCheck
     }
 
     /// <summary>
-    /// True when this requirement, or anything nested beneath it, names an implementing node.
-    /// Subtree-scoped deliberately: an L1 solution that delegates everything to its children
-    /// implements nothing directly, and flagging that would fire on the correct shape of every
-    /// tree.
+    /// True when this requirement, or anything nested beneath it, has a typed link
+    /// (<c>@implementedBy</c> or an estate <c>ref</c>-facet link).
     /// </summary>
-    private static bool SubtreeClaimsAnything(MetaRequirement req)
+    private static bool SubtreeHasTypedLink(MetaRequirement req, IReadOnlyDictionary<MetaRequirement, int>? estateLinks)
     {
-        if (req.ImplementedBy.Count > 0) return true;
+        if (req.ImplementedBy.Count > 0 || (estateLinks is not null && estateLinks.GetValueOrDefault(req) > 0))
+            return true;
         foreach (var child in req.Children())
         {
             if (child.Type != TYPE_REQUIREMENT) continue;
-            if (SubtreeClaimsAnything((MetaRequirement)child)) return true;
+            if (SubtreeHasTypedLink((MetaRequirement)child, estateLinks)) return true;
         }
         return false;
+    }
+
+    private static bool IsCleanlyLinked(
+        MetaData root, MetaRequirement req, IReadOnlyDictionary<MetaRequirement, int>? estateLinks)
+    {
+        var refs = req.ImplementedBy;
+        var estateCount = estateLinks is not null ? estateLinks.GetValueOrDefault(req) : 0;
+        if (refs.Count == 0 && estateCount == 0) return false;
+        var referrerPkg = EffectivePackage(req);
+        foreach (var reference in refs)
+        {
+            if (RequirementClaims.ResolveClaim(root, reference, referrerPkg) is null) return false;
+        }
+        return true;
     }
 
     // -- the ledger -------------------------------------------------------------------------
@@ -501,17 +678,47 @@ public static class RequirementCheck
             }
 
             // -- functional existence, SUBTREE-scoped ---------------------------------------
-            // The strict switch raises the SEVERITY only. The code keeps its WARN_ name on
-            // purpose: it identifies the finding, and one finding under two codes would split
-            // every suppression and corpus case that keys on it.
-            if (!architectural && live && !SubtreeClaimsAnything(req))
+            // Counts @implementedBy and estate ref-facet links. The strict switch raises the
+            // SEVERITY only; the code keeps its WARN_ name on purpose.
+            if (!architectural && live && !SubtreeHasTypedLink(req, scan.EstateLinks))
             {
                 output.Add(new RequirementDiagnostic(
                     scan.RequireImplementers ? SeverityError : SeverityWarn,
                     WARN_REQUIREMENT_NOTHING_IMPLEMENTS, reqPath,
-                    $"is '{Show(status)}' but neither it nor anything nested under it names an " +
-                    "implementing node. A functional requirement's check is existence — a subtree that claims " +
-                    "nothing is a capability nobody built."));
+                    $"is '{Show(status)}' but neither it nor anything nested under it has a " +
+                    "typed link. A functional requirement's check is existence — a subtree with " +
+                    "no typed link is connected to nothing in the model."));
+            }
+
+            // -- test-result verification for live L4/L5 functional requirements ------------
+            if (IsVerifiableLiveRequirement(req))
+            {
+                if (scan.TestResults is not null)
+                {
+                    if (scan.VerificationByReq is not null
+                        && scan.VerificationByReq.TryGetValue(req, out var state)
+                        && state.Status != RequirementVerificationStatus.Verified)
+                    {
+                        var idsText = string.Join(", ", state.Ids.Select(i => $"'{i}'"));
+                        var reason = state.Status switch
+                        {
+                            RequirementVerificationStatus.Failed => $"failed ({idsText})",
+                            RequirementVerificationStatus.Skipped => $"was skipped ({idsText})",
+                            _ => $"is not in the results ({idsText})",
+                        };
+                        output.Add(new RequirementDiagnostic(
+                            scan.RequireVerified ? SeverityError : SeverityWarn,
+                            WARN_REQUIREMENT_LIVE_NOT_VERIFIED, reqPath,
+                            $"is 'live' but its requirement test {reason}."));
+                    }
+                }
+                else if (scan.RequireVerified)
+                {
+                    output.Add(new RequirementDiagnostic(
+                        SeverityError,
+                        WARN_REQUIREMENT_LIVE_NOT_VERIFIED, reqPath,
+                        "is 'live' and verification is required, but no test results file was supplied."));
+                }
             }
 
             if (disposition == REQUIREMENT_DISPOSITION_DEFERRED && req.TrackedBy.Count == 0)
@@ -586,6 +793,9 @@ public static class RequirementCheck
         if (reqs.Count == 0) return null; // opt-in by declaration
 
         int functional = 0, architectural = 0, undecided = 0, deferredUntracked = 0;
+        int liveLinked = 0;
+        var measured = scan.TestResults is not null;
+        int liveVerified = 0, liveNotVerified = 0, liveFailed = 0, liveSkipped = 0, liveMissing = 0;
         var byStatus = new Dictionary<string, int>(StringComparer.Ordinal);
 
         // `undecided` counts only the requirements a `@disposition` could actually SETTLE. A
@@ -618,6 +828,32 @@ public static class RequirementCheck
                 undecided++;
             if (req.Disposition == REQUIREMENT_DISPOSITION_DEFERRED && req.TrackedBy.Count == 0)
                 deferredUntracked++;
+            if (req.Status == REQUIREMENT_STATUS_LIVE && IsCleanlyLinked(root, req, scan.EstateLinks))
+                liveLinked++;
+            if (measured && IsVerifiableLiveRequirement(req))
+            {
+                if (scan.VerificationByReq is not null
+                    && scan.VerificationByReq.TryGetValue(req, out var state)
+                    && state.Status == RequirementVerificationStatus.Verified)
+                {
+                    liveVerified++;
+                }
+                else
+                {
+                    liveNotVerified++;
+                    if (scan.VerificationByReq is not null
+                        && scan.VerificationByReq.TryGetValue(req, out var st))
+                    {
+                        if (st.Status == RequirementVerificationStatus.Failed) liveFailed++;
+                        else if (st.Status == RequirementVerificationStatus.Skipped) liveSkipped++;
+                        else liveMissing++;
+                    }
+                    else
+                    {
+                        liveMissing++;
+                    }
+                }
+            }
         }
 
         // Both sides of the ratio come from the SAME scan the gate read.
@@ -631,6 +867,14 @@ public static class RequirementCheck
 
         return new RequirementSummary(
             reqs.Count, functional, architectural, byStatus, undecided, deferredUntracked,
-            entitiesClaimed, entitiesTotal);
+            entitiesClaimed, entitiesTotal,
+            LiveLinked: liveLinked,
+            VerificationMeasured: measured,
+            UntouchedStubs: 0,
+            LiveVerified: measured ? liveVerified : null,
+            LiveNotVerified: measured ? liveNotVerified : null,
+            LiveFailed: measured ? liveFailed : null,
+            LiveSkipped: measured ? liveSkipped : null,
+            LiveMissing: measured ? liveMissing : null);
     }
 }
