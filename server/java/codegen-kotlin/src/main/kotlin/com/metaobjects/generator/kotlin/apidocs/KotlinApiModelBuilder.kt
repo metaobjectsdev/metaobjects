@@ -3,6 +3,7 @@ package com.metaobjects.generator.kotlin.apidocs
 import com.metaobjects.field.EnumField
 import com.metaobjects.field.MetaField
 import com.metaobjects.field.ObjectField
+import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinM2mSupport
 import com.metaobjects.generator.kotlin.FindInbound
@@ -130,7 +131,7 @@ class KotlinApiModelBuilder(
         // object / projection → MODEL only (plus a read-only data-access surface for a projection,
         // below). The data class is a plain (Jackson-compatible) model AND (for an entity) the
         // controller body — no kotlinx @Serializable.
-        if (!KotlinGenUtil.isAbstractEntity(obj)) {
+        if (!KotlinGenUtil.isAbstractEntity(obj) && !Fr019SharedEnum.isProvidedValueObject(obj)) {
             symbols.add(
                 ApiSymbol(
                     name = shortName,
@@ -359,9 +360,11 @@ class KotlinApiModelBuilder(
         val format = (tmpl.format ?: "").lowercase()
 
         if (payloadVo != null) {
-            // PAYLOAD — the @payloadRef value object's OWN data class (ADR-0056): emitted by the
-            // entity generator in the value object's package, never a template-named copy.
-            val (payloadPkg, payload) = PackageMapping.splitFqn(payloadVo.name)
+            // PAYLOAD — the @payloadRef value object's OWN data class (ADR-0056 / ADR-0026):
+            // emitted by the entity generator in the value object's package, or external when @provided.
+            val payloadClass = Fr019SharedEnum.valueObjectClassName(payloadVo, providedEnums)
+            val payloadPkg = payloadClass.packageName
+            val payload = payloadClass.simpleName
             symbols.add(
                 ApiSymbol(
                     name = payload,
@@ -404,9 +407,11 @@ class KotlinApiModelBuilder(
         val inbound = FindInbound.responseShape(loader, tmpl)
         if (inbound != null) {
             // The RESPONSE value object the parser returns — the @responseRef object's own data
-            // class (ADR-0056), not the @payloadRef one documented above. When the two refs name
-            // the same value object it is documented once.
-            val (responsePkg, response) = PackageMapping.splitFqn(inbound.vo.name)
+            // class (ADR-0056 / ADR-0026), not the @payloadRef one documented above. When the two
+            // refs name the same value object it is documented once.
+            val responseClass = Fr019SharedEnum.valueObjectClassName(inbound.vo, providedEnums)
+            val responsePkg = responseClass.packageName
+            val response = responseClass.simpleName
             if (inbound.vo.name != payloadVo?.name) {
                 symbols.add(
                     ApiSymbol(

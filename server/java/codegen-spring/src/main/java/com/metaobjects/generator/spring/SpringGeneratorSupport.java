@@ -1213,4 +1213,501 @@ public final class SpringGeneratorSupport {
         out.add(runtimePackage + ".CanonicalDurationSerializer");
         return out;
     }
+
+    // =========================================================================
+    // ADR-0026: model-driven validation for @provided object.value types
+    // =========================================================================
+
+    /** Email matcher for {@code @stringFormat: email} on a {@code @provided} value-object field. */
+    public static final String EMAIL_REGEX = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
+
+    /**
+     * Own-only check for {@code @provided: true} on an {@code object.value} (ADR-0026, ADR-0039).
+     * Mirrors {@code Fr019SharedEnum.isProvidedValueObject} without introducing a dependency on it
+     * so {@code SpringGeneratorSupport} stays self-contained when ejected.
+     */
+    public static boolean isProvidedValueObject(MetaObject obj) {
+        if (obj == null || !MetaObject.SUBTYPE_VALUE.equals(obj.getSubType())) return false;
+        if (!obj.hasMetaAttr(MetaObject.ATTR_PROVIDED, false)) return false;
+        Object raw = obj.getMetaAttr(MetaObject.ATTR_PROVIDED, false).getValue();
+        if (raw instanceof Boolean b) return b;
+        return Boolean.parseBoolean(String.valueOf(raw));
+    }
+
+    /**
+     * Collect every distinct {@code @provided} value object directly referenced by {@code fields}
+     * (single {@code field.object}, array {@code field.object}, or {@code field.map @objectRef}),
+     * in encounter order, keyed by FQN. Returns an empty map when no field references a
+     * {@code @provided} value object (keeping existing output byte-identical).
+     */
+    public static Map<String, MetaObject> providedValueObjectsIn(List<MetaField> fields) {
+        Map<String, MetaObject> out = new java.util.LinkedHashMap<>();
+        for (MetaField field : fields) {
+            MetaObject vo = valueObjectRefOf(field);
+            if (vo != null && isProvidedValueObject(vo)) {
+                out.putIfAbsent(vo.getName(), vo);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Assign a unique, deterministic stem per {@code @provided} value object FQN in
+     * {@code providedVos}: the short name when unique, else package-prefixed PascalCase.
+     * Used to name the nested {@code @Provided<Stem>Check} annotation and validator class.
+     */
+    public static Map<String, String> providedVoCheckStems(Map<String, MetaObject> providedVos) {
+        Map<String, Integer> shortCounts = new java.util.HashMap<>();
+        for (MetaObject vo : providedVos.values()) {
+            String shortName = SpringNaming.splitFqn(vo.getName())[1];
+            shortCounts.merge(shortName, 1, Integer::sum);
+        }
+        Map<String, String> stems = new java.util.LinkedHashMap<>();
+        for (MetaObject vo : providedVos.values()) {
+            String[] split = SpringNaming.splitFqn(vo.getName());
+            String stem;
+            if (shortCounts.get(split[1]) == 1) {
+                stem = SpringNaming.capitalize(split[1]);
+            } else {
+                StringBuilder sb = new StringBuilder();
+                for (String seg : split[0].split("\\.")) {
+                    if (!seg.isEmpty()) sb.append(SpringNaming.capitalize(seg));
+                }
+                stem = sb.append(SpringNaming.capitalize(split[1])).toString();
+            }
+            stems.put(vo.getName(), stem);
+        }
+        return stems;
+    }
+
+    /**
+     * The Jakarta constraint annotation to place on {@code field} when its referenced value object
+     * is {@code @provided} (e.g. {@code "@ProvidedMoneyCheck"}), or {@code ""} otherwise.
+     */
+    public static String providedVoCheckAnnotation(MetaField<?> field, Map<String, String> checkStems) {
+        if (checkStems.isEmpty()) return "";
+        MetaObject vo = valueObjectRefOf(field);
+        if (vo == null) return "";
+        String stem = checkStems.get(vo.getName());
+        return stem == null ? "" : "@Provided" + stem + "Check";
+    }
+
+    /**
+     * Write the nested Jakarta {@code @Constraint} annotations, {@code ConstraintValidator}
+     * implementations, and reflection property reader enforcing every model-declared field rule
+     * ({@code @required}, {@code @maxLength}, {@code validator.length}, {@code validator.numeric},
+     * {@code validator.regex}, {@code validator.array}, {@code @stringFormat}, enum {@code @values},
+     * and nested value objects) on each {@code @provided} value object in {@code providedVos}.
+     *
+     * <p>The hand-written external class needs ZERO Jakarta annotations and ZERO MetaObjects
+     * imports — only public Java record accessors ({@code amount()}), JavaBean getters
+     * ({@code getAmount()} / {@code isActive()}), or public fields ({@code amount}).</p>
+     */
+    public static void writeProvidedVoValidationMembers(
+            CodeWriter w, Map<String, MetaObject> providedVos, Map<String, String> checkStems) {
+        if (providedVos.isEmpty()) return;
+
+        // Discover the full transitive closure of value objects (provided or nested inside a
+        // provided VO) so nested VO validation delegates cleanly and handles cycles.
+        Map<String, MetaObject> closure = new java.util.LinkedHashMap<>();
+        for (MetaObject vo : providedVos.values()) {
+            collectVoClosure(vo, closure);
+        }
+        Map<String, String> closureStems = providedVoCheckStems(closure);
+        // Keep the top-level stems stable so annotation names match component annotations.
+        closureStems.putAll(checkStems);
+
+        for (MetaObject vo : providedVos.values()) {
+            String stem = checkStems.get(vo.getName());
+            String ann = "Provided" + stem + "Check";
+            String validatorCls = "Provided" + stem + "Validator";
+            w.blank();
+            w.line("/** Model-declared validation constraint for @provided value object " + vo.getShortName() + ". */");
+            w.line("@java.lang.annotation.Target({ java.lang.annotation.ElementType.FIELD, java.lang.annotation.ElementType.RECORD_COMPONENT })");
+            w.line("@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)");
+            w.line("@jakarta.validation.Constraint(validatedBy = " + validatorCls + ".class)");
+            try (CodeWriter.Block a = w.block("public @interface " + ann + " {")) {
+                w.line("String message() default \"invalid " + escapeJavaString(vo.getShortName()) + "\";");
+                w.line("Class<?>[] groups() default {};");
+                w.line("Class<? extends jakarta.validation.Payload>[] payload() default {};");
+            }
+            w.blank();
+            try (CodeWriter.Block c = w.block(
+                    "public static final class " + validatorCls
+                        + " implements jakarta.validation.ConstraintValidator<" + ann + ", Object> {")) {
+                w.line("@Override");
+                try (CodeWriter.Block m = w.block(
+                        "public boolean isValid(Object value, jakarta.validation.ConstraintValidatorContext ctx) {")) {
+                    w.line("if (value == null) return true;");
+                    try (CodeWriter.Block b = w.block("if (value instanceof java.util.Collection<?> __c) {")) {
+                        w.line("boolean __ok = true;");
+                        w.line("int __i = 0;");
+                        try (CodeWriter.Block f = w.block("for (Object __el : __c) {")) {
+                            w.line("if (__el != null && !__validateProvided" + stem + "(__el, ctx, java.util.List.of(Integer.valueOf(__i)))) __ok = false;");
+                            w.line("__i++;");
+                        }
+                        w.line("return __ok;");
+                    }
+                    try (CodeWriter.Block b = w.block("if (value instanceof java.util.Map<?, ?> __m) {")) {
+                        w.line("boolean __ok = true;");
+                        try (CodeWriter.Block f = w.block("for (java.util.Map.Entry<?, ?> __en : __m.entrySet()) {")) {
+                            w.line("if (__en.getValue() != null && !__validateProvided" + stem + "(__en.getValue(), ctx, java.util.List.of(new String[] { String.valueOf(__en.getKey()) }))) __ok = false;");
+                        }
+                        w.line("return __ok;");
+                    }
+                    w.line("return __validateProvided" + stem + "(value, ctx, java.util.List.of());");
+                }
+            }
+        }
+
+        for (MetaObject vo : closure.values()) {
+            String stem = closureStems.get(vo.getName());
+            w.blank();
+            try (CodeWriter.Block m = w.block(
+                    "private static boolean __validateProvided" + stem
+                        + "(Object __v, jakarta.validation.ConstraintValidatorContext __ctx, java.util.List<Object> __prefix) {")) {
+                w.line("boolean __ok = true;");
+                writeProvidedVoFieldChecks(w, vo, closureStems, false);
+                w.line("return __ok;");
+            }
+        }
+
+        writeProvidedVoViolationHelper(w);
+        writeProvidedPropReader(w);
+    }
+
+    /**
+     * Write a direct {@code ValidationIssues}-populating validator method for a standalone
+     * {@code @provided} value object (used by {@code SpringServiceRoutesGenerator} when an
+     * operation's {@code @inputRef} is directly a {@code @provided} value object).
+     */
+    public static void writeProvidedVoDirectValidators(
+            CodeWriter w, Map<String, MetaObject> providedVos, Map<String, String> checkStems) {
+        if (providedVos.isEmpty()) return;
+        Map<String, MetaObject> closure = new java.util.LinkedHashMap<>();
+        for (MetaObject vo : providedVos.values()) collectVoClosure(vo, closure);
+        Map<String, String> closureStems = providedVoCheckStems(closure);
+        closureStems.putAll(checkStems);
+
+        for (MetaObject vo : closure.values()) {
+            String stem = closureStems.get(vo.getName());
+            w.blank();
+            try (CodeWriter.Block m = w.block(
+                    "private static void __validateProvided" + stem
+                        + "(Object __v, ValidationIssues __issues, java.util.List<Object> __prefix) {")) {
+                w.line("if (__v == null) return;");
+                writeProvidedVoFieldChecks(w, vo, closureStems, true);
+            }
+        }
+        writeProvidedPropReader(w);
+    }
+
+    private static void collectVoClosure(MetaObject vo, Map<String, MetaObject> out) {
+        if (vo == null || out.containsKey(vo.getName())) return;
+        out.put(vo.getName(), vo);
+        for (MetaField<?> field : vo.getMetaFields()) {
+            MetaObject nested = nestedValueObjectOf(field);
+            if (nested != null) collectVoClosure(nested, out);
+        }
+    }
+
+    private static MetaObject nestedValueObjectOf(MetaField<?> field) {
+        if (field instanceof ObjectField of && of.hasMetaAttr(ObjectField.ATTR_OBJECTREF)) {
+            try {
+                MetaObject ref = of.getObjectRef();
+                if (ref != null && MetaObject.SUBTYPE_VALUE.equals(ref.getSubType())) return ref;
+            } catch (RuntimeException ignored) { /* unresolved */ }
+        }
+        return SpringTypeMapper.mapValueObjectRefOf(field);
+    }
+
+    /**
+     * Emit per-field validation statements for {@code vo}. When {@code directIssues} is false,
+     * reports failures to a Jakarta {@code ConstraintValidatorContext __ctx} and sets {@code __ok = false};
+     * when true, appends directly to {@code ValidationIssues __issues}.
+     */
+    private static void writeProvidedVoFieldChecks(
+            CodeWriter w, MetaObject vo, Map<String, String> closureStems, boolean directIssues) {
+        int idx = 0;
+        for (MetaField<?> field : vo.getMetaFields()) {
+            String fName = field.getName();
+            String fLit = "\"" + escapeJavaString(fName) + "\"";
+            String var = "__f" + (idx++);
+            boolean isArray = field.isArrayType();
+            boolean isString = field instanceof StringField;
+            boolean required = isRequired(field);
+            MetaObject nestedVo = nestedValueObjectOf(field);
+
+            Integer lengthMin = null;
+            Integer lengthMax = null;
+            if (isString && !isArray) {
+                LengthValidator lv = validator(field, LengthValidator.class);
+                if (lv != null) {
+                    lengthMin = attrInt(lv, LengthValidator.ATTR_MIN);
+                    lengthMax = attrInt(lv, LengthValidator.ATTR_MAX);
+                }
+                Integer maxLen = attrInt(field, StringField.ATTR_MAX_LENGTH);
+                if (maxLen != null) {
+                    lengthMax = (lengthMax == null) ? maxLen : Math.min(lengthMax, maxLen);
+                }
+                if (required) {
+                    if (lengthMin == null) lengthMin = 1;
+                    else if (lengthMin == 0) lengthMin = null;
+                }
+            }
+            RegexValidator rv = validator(field, RegexValidator.class);
+            String regex = rv != null ? rv.resolvePattern() : null;
+
+            NumericValidator nv = validator(field, NumericValidator.class);
+            String numMin = (nv != null && nv.hasMetaAttr(NumericValidator.ATTR_MIN))
+                ? nv.getMetaAttr(NumericValidator.ATTR_MIN).getValueAsString().trim() : null;
+            String numMax = (nv != null && nv.hasMetaAttr(NumericValidator.ATTR_MAX))
+                ? nv.getMetaAttr(NumericValidator.ATTR_MAX).getValueAsString().trim() : null;
+
+            ArrayValidator av = validator(field, ArrayValidator.class);
+            Integer arrMin = av != null ? attrInt(av, ArrayValidator.ATTR_MIN) : null;
+            Integer arrMax = av != null ? attrInt(av, ArrayValidator.ATTR_MAX) : null;
+
+            String stringFormat = (isString && !isArray && field.hasMetaAttr(StringField.ATTR_STRING_FORMAT))
+                ? String.valueOf(field.getMetaAttr(StringField.ATTR_STRING_FORMAT).getValue()).trim() : null;
+
+            List<String> enumValues = (field instanceof EnumField ef)
+                ? SpringTypeMapper.effectiveEnumValues(ef) : List.of();
+
+            boolean hasAnyRule = required || lengthMin != null || lengthMax != null
+                || regex != null || numMin != null || numMax != null
+                || arrMin != null || arrMax != null
+                || StringField.STRING_FORMAT_EMAIL.equals(stringFormat)
+                || StringField.STRING_FORMAT_HOSTNAME.equals(stringFormat)
+                || !enumValues.isEmpty() || nestedVo != null;
+            if (!hasAnyRule) continue;
+
+            w.line("Object " + var + " = __readProvidedProp(__v, " + fLit + ");");
+            if (required) {
+                try (CodeWriter.Block b = w.block("if (" + var + " == null) {")) {
+                    emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_TYPE", fLit, "\"must not be null\"");
+                }
+            }
+            try (CodeWriter.Block nonNull = w.block("if (" + var + " != null) {")) {
+                if (lengthMin != null || lengthMax != null || regex != null
+                        || StringField.STRING_FORMAT_EMAIL.equals(stringFormat)
+                        || StringField.STRING_FORMAT_HOSTNAME.equals(stringFormat)) {
+                    try (CodeWriter.Block cs = w.block("if (" + var + " instanceof CharSequence __s) {")) {
+                        if (lengthMin != null) {
+                            try (CodeWriter.Block b = w.block("if (__s.length() < " + lengthMin + ") {")) {
+                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_SMALL", fLit,
+                                    "\"length must be at least " + lengthMin + "\"");
+                            }
+                        }
+                        if (lengthMax != null) {
+                            try (CodeWriter.Block b = w.block("if (__s.length() > " + lengthMax + ") {")) {
+                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_BIG", fLit,
+                                    "\"length must be at most " + lengthMax + "\"");
+                            }
+                        }
+                        if (regex != null) {
+                            try (CodeWriter.Block b = w.block(
+                                    "if (!java.util.regex.Pattern.compile(\"" + escapeJavaString(regex)
+                                        + "\").matcher(__s).matches()) {")) {
+                                emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_FORMAT", fLit,
+                                    "\"must match pattern\"");
+                            }
+                        }
+                        if (StringField.STRING_FORMAT_EMAIL.equals(stringFormat)) {
+                            try (CodeWriter.Block b = w.block(
+                                    "if (!java.util.regex.Pattern.compile(\"" + escapeJavaString(EMAIL_REGEX)
+                                        + "\").matcher(__s).matches()) {")) {
+                                emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_FORMAT", fLit,
+                                    "\"must be a valid email\"");
+                            }
+                        } else if (StringField.STRING_FORMAT_HOSTNAME.equals(stringFormat)) {
+                            try (CodeWriter.Block b = w.block(
+                                    "if (!java.util.regex.Pattern.compile(\"" + escapeJavaString(HOSTNAME_REGEX)
+                                        + "\").matcher(__s).matches()) {")) {
+                                emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_FORMAT", fLit,
+                                    "\"must be a valid hostname\"");
+                            }
+                        }
+                    }
+                }
+                if (numMin != null || numMax != null) {
+                    try (CodeWriter.Block nb = w.block("if (" + var + " instanceof Number __n) {")) {
+                        w.line("java.math.BigDecimal __bd = new java.math.BigDecimal(__n.toString());");
+                        if (numMin != null) {
+                            try (CodeWriter.Block b = w.block(
+                                    "if (__bd.compareTo(new java.math.BigDecimal(\"" + escapeJavaString(numMin) + "\")) < 0) {")) {
+                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_SMALL", fLit,
+                                    "\"must be >= " + escapeJavaString(numMin) + "\"");
+                            }
+                        }
+                        if (numMax != null) {
+                            try (CodeWriter.Block b = w.block(
+                                    "if (__bd.compareTo(new java.math.BigDecimal(\"" + escapeJavaString(numMax) + "\")) > 0) {")) {
+                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_BIG", fLit,
+                                    "\"must be <= " + escapeJavaString(numMax) + "\"");
+                            }
+                        }
+                    }
+                }
+                if (arrMin != null || arrMax != null) {
+                    w.line("int __sz = (" + var + " instanceof java.util.Collection<?> __col) ? __col.size() : ("
+                        + var + ".getClass().isArray() ? java.lang.reflect.Array.getLength(" + var + ") : -1);");
+                    if (arrMin != null) {
+                        try (CodeWriter.Block b = w.block("if (__sz >= 0 && __sz < " + arrMin + ") {")) {
+                            emitProvidedFail(w, directIssues, "ValidationIssues.TOO_SMALL", fLit,
+                                "\"size must be at least " + arrMin + "\"");
+                        }
+                    }
+                    if (arrMax != null) {
+                        try (CodeWriter.Block b = w.block("if (__sz >= 0 && __sz > " + arrMax + ") {")) {
+                            emitProvidedFail(w, directIssues, "ValidationIssues.TOO_BIG", fLit,
+                                "\"size must be at most " + arrMax + "\"");
+                        }
+                    }
+                }
+                if (!enumValues.isEmpty()) {
+                    List<String> lits = new ArrayList<>(enumValues.size());
+                    for (String ev : enumValues) lits.add("\"" + escapeJavaString(ev) + "\"");
+                    String setExpr = "java.util.Set.of(" + String.join(", ", lits) + ")";
+                    String msgLit = "\"must be one of " + escapeJavaString(String.join(", ", enumValues)) + "\"";
+                    if (isArray) {
+                        try (CodeWriter.Block cb = w.block("if (" + var + " instanceof java.util.Collection<?> __ec) {")) {
+                            w.line("java.util.Set<String> __allowed = " + setExpr + ";");
+                            try (CodeWriter.Block fe = w.block("for (Object __ev : __ec) {")) {
+                                w.line("if (__ev == null) continue;");
+                                w.line("String __es = (__ev instanceof Enum<?> __en) ? __en.name() : String.valueOf(__ev);");
+                                try (CodeWriter.Block bad = w.block("if (!__allowed.contains(__es)) {")) {
+                                    emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_VALUE", fLit, msgLit);
+                                }
+                            }
+                        }
+                    } else {
+                        w.line("String __es = (" + var + " instanceof Enum<?> __en) ? __en.name() : String.valueOf(" + var + ");");
+                        try (CodeWriter.Block bad = w.block("if (!" + setExpr + ".contains(__es)) {")) {
+                            emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_VALUE", fLit, msgLit);
+                        }
+                    }
+                }
+                if (nestedVo != null) {
+                    String nStem = closureStems.get(nestedVo.getName());
+                    if (field instanceof com.metaobjects.field.MapField) {
+                        try (CodeWriter.Block mb = w.block("if (" + var + " instanceof java.util.Map<?, ?> __nm) {")) {
+                            try (CodeWriter.Block fe = w.block("for (java.util.Map.Entry<?, ?> __ne : __nm.entrySet()) {")) {
+                                w.line("if (__ne.getValue() == null) continue;");
+                                w.line("java.util.List<Object> __np = new java.util.ArrayList<>(__prefix);");
+                                w.line("__np.add(" + fLit + ");");
+                                w.line("__np.add(new String[] { String.valueOf(__ne.getKey()) });");
+                                if (directIssues) {
+                                    w.line("__validateProvided" + nStem + "(__ne.getValue(), __issues, __np);");
+                                } else {
+                                    w.line("if (!__validateProvided" + nStem + "(__ne.getValue(), __ctx, __np)) __ok = false;");
+                                }
+                            }
+                        }
+                    } else if (isArray) {
+                        try (CodeWriter.Block cb = w.block("if (" + var + " instanceof java.util.Collection<?> __nc) {")) {
+                            w.line("int __ni = 0;");
+                            try (CodeWriter.Block fe = w.block("for (Object __nel : __nc) {")) {
+                                try (CodeWriter.Block nn = w.block("if (__nel != null) {")) {
+                                    w.line("java.util.List<Object> __np = new java.util.ArrayList<>(__prefix);");
+                                    w.line("__np.add(" + fLit + ");");
+                                    w.line("__np.add(Integer.valueOf(__ni));");
+                                    if (directIssues) {
+                                        w.line("__validateProvided" + nStem + "(__nel, __issues, __np);");
+                                    } else {
+                                        w.line("if (!__validateProvided" + nStem + "(__nel, __ctx, __np)) __ok = false;");
+                                    }
+                                }
+                                w.line("__ni++;");
+                            }
+                        }
+                    } else {
+                        w.line("java.util.List<Object> __np = new java.util.ArrayList<>(__prefix);");
+                        w.line("__np.add(" + fLit + ");");
+                        if (directIssues) {
+                            w.line("__validateProvided" + nStem + "(" + var + ", __issues, __np);");
+                        } else {
+                            w.line("if (!__validateProvided" + nStem + "(" + var + ", __ctx, __np)) __ok = false;");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void emitProvidedFail(CodeWriter w, boolean directIssues, String codeExpr, String fLit, String msgLit) {
+        if (directIssues) {
+            w.line("java.util.List<Object> __p = new java.util.ArrayList<>();");
+            w.line("for (Object __seg : __prefix) __p.add((__seg instanceof String[] __k) ? __k[0] : __seg);");
+            w.line("__p.add(" + fLit + ");");
+            w.line("__issues.add(" + codeExpr + ", __p, " + msgLit + ");");
+        } else {
+            w.line("__addProvidedViolation(__ctx, __prefix, " + fLit + ", " + msgLit + ");");
+            w.line("__ok = false;");
+        }
+    }
+
+    private static void writeProvidedVoViolationHelper(CodeWriter w) {
+        w.blank();
+        w.text("""
+            private static void __addProvidedViolation(jakarta.validation.ConstraintValidatorContext ctx, java.util.List<Object> prefix, String prop, String msg) {
+                ctx.disableDefaultConstraintViolation();
+                var __b = ctx.buildConstraintViolationWithTemplate(msg);
+                java.util.function.Function<String, jakarta.validation.ConstraintValidatorContext.ConstraintViolationBuilder.NodeBuilderCustomizableContext> __add = __b::addPropertyNode;
+                java.util.function.Supplier<jakarta.validation.ConstraintValidatorContext> __end = null;
+                java.util.List<Object> __segs = new java.util.ArrayList<>(prefix);
+                __segs.add(prop);
+                Object __pendingIter = null;
+                for (Object __seg : __segs) {
+                    if (__seg instanceof Integer || __seg instanceof String[]) { __pendingIter = __seg; continue; }
+                    var __node = __add.apply(String.valueOf(__seg));
+                    if (__pendingIter == null) {
+                        __add = __node::addPropertyNode;
+                        __end = __node::addConstraintViolation;
+                    } else {
+                        var __at = __pendingIter instanceof Integer __i
+                            ? __node.inIterable().atIndex(__i)
+                            : __node.inIterable().atKey(((String[]) __pendingIter)[0]);
+                        __add = __at::addPropertyNode;
+                        __end = __at::addConstraintViolation;
+                        __pendingIter = null;
+                    }
+                }
+                __end.get();
+            }
+            """);
+    }
+
+    private static void writeProvidedPropReader(CodeWriter w) {
+        w.blank();
+        w.text("""
+            private static Object __readProvidedProp(Object target, String name) {
+                Class<?> cls = target.getClass();
+                try {
+                    java.lang.reflect.Method m = cls.getMethod(name);
+                    if (m.getParameterCount() == 0) return m.invoke(target);
+                } catch (NoSuchMethodException ignored) {
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException("failed reading property '" + name + "' on " + cls.getName(), e);
+                }
+                String cap = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+                for (String pfx : new String[] { "get", "is" }) {
+                    try {
+                        java.lang.reflect.Method m = cls.getMethod(pfx + cap);
+                        if (m.getParameterCount() == 0) return m.invoke(target);
+                    } catch (NoSuchMethodException ignored) {
+                    } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException("failed reading property '" + name + "' on " + cls.getName(), e);
+                    }
+                }
+                try {
+                    return cls.getField(name).get(target);
+                } catch (NoSuchFieldException ignored) {
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException("failed reading field '" + name + "' on " + cls.getName(), e);
+                }
+                throw new IllegalStateException("provided value object " + cls.getName() + " has no public accessor '" + name + "()', 'get" + cap + "()', 'is" + cap + "()', or public field '" + name + "'");
+            }
+            """);
+    }
 }

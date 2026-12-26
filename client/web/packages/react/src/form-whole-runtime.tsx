@@ -1656,9 +1656,11 @@ export function useWholeEntityForm<
   // ---------------------------------------------------------------------------
   const reload = useCallback(async () => {
     if (runRef.current !== null) return;
+    const startIdentity = stateRef.current.identity;
     const mainId = stateRef.current.main.id;
     await readSlot({ kind: "main", mode: "reload", id: mainId });
     for (const sec of joinedConfigs) {
+      if (runRef.current !== null || stateRef.current.identity !== startIdentity) return;
       const fkStr = toIdString(slotValues(stateRef.current.main)[sec.fkField]) ?? stateRef.current.joined[sec.key]?.id;
       if (fkStr !== undefined && fetcher !== undefined) {
         await readSlot({ kind: "joined", mode: "reload", sec, id: fkStr });
@@ -1693,10 +1695,7 @@ export function useWholeEntityForm<
     if (step.type === "saved") {
       const { request, answer } = step;
       if (request.slot === "main") {
-        const effectiveBaseline =
-          typeof answer === "object" && answer !== null && !Array.isArray(answer)
-            ? (answer as Record<string, unknown>)
-            : { ...(stateRef.current.main.baseline ?? {}), ...request.patch };
+        const effectiveBaseline = saved(stateRef.current.main, answer, request.patch).baseline ?? undefined;
         const next = applyAction({
           type: "MAIN_SAVED",
           answer,

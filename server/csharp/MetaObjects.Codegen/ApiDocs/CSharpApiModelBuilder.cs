@@ -83,6 +83,7 @@ public sealed class CSharpApiModelBuilder
 
     private ApiUnit? BuildObjectUnit(MetaObject obj, MetaRoot root)
     {
+        if (ValueObjectNames.IsProvided(obj)) return null;
         var entity = obj.IsEntity();
         var projection = obj.IsProjection();
         var ns = ResolveNamespace(obj);
@@ -335,7 +336,7 @@ public sealed class CSharpApiModelBuilder
 
     // The symbol's display C# namespace, resolved the SAME way the generators resolve it.
     private string ResolveNamespace(MetaObject obj) =>
-        PackageBindingResolver.Resolve(_config, PackageBindingResolver.EffectivePackage(obj), obj.Name);
+        ValueObjectNames.Namespace(obj, _config);
 
     // Template-emitted helpers land at the configured default namespace (the render/prompt/
     // parser generators all emit `namespace ctx.Config.Namespace`).

@@ -74,6 +74,10 @@
           "attrs": "`@collectionName`, `@filter`"
         },
         {
+          "typeSubType": "object.value",
+          "attrs": "`@provided`"
+        },
+        {
           "typeSubType": "origin.aggregate",
           "attrs": "`@agg`, `@distinct`, `@filter`, `@of`, `@orderBy`, `@via`"
         },

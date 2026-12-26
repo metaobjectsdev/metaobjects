@@ -429,6 +429,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td>metaobjects-core-types</td>
 <td>JVM-only (ADR-0005): the fully-qualified name of an ObjectAdapter that takes over value access for this object&#39;s instances. Every port loads and type-checks it; only Java and Kotlin act on it.</td>
 </tr>
+<tr>
+<td><code>@provided</code></td>
+<td>boolean</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-core-types</td>
+<td>ADR-0026: marks this object.value as externally provided — codegen writes no class, schema type or file for it and references the outside type (resolved via per-port codegen config bound to the declaring metadata package) wherever the model uses it. Default false. The declared fields remain in metadata so validation, storage and the API contract do not change.</td>
+</tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>
 <ul>

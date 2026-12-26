@@ -457,6 +457,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // and an unreadable body through its package's generated MetaDecimalWire (no MetaObjects import).
         val decimalWirePackages = linkedSetOf<String>()
         val durationWirePackages = linkedSetOf<String>()
+        val providedVoPackages = KotlinCrossFieldRules.packagesReachingProvidedVos(loader)
         durationsIso = WireFormat.of(loader.root).durationsIso()
 
         for (declared in loader.metaObjects) {
@@ -525,7 +526,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val wire = WireFormat.of(loader.root)
         for (pkg in decimalWirePackages) KotlinDecimalWireEmitter.write(pkg, outRoot, wire)
         // The validation envelope every controller collects its issues into, beside MetaDecimalWire.
-        for (pkg in decimalWirePackages) KotlinValidationIssuesEmitter.write(pkg, outRoot)
+        for (pkg in decimalWirePackages) KotlinValidationIssuesEmitter.write(pkg, outRoot, pkg in providedVoPackages)
         for (pkg in decimalWirePackages) KotlinListQueryExposedEmitter.write(pkg, outRoot, exposedApi())
         if (rejectUnknown) for (pkg in decimalWirePackages) KotlinUnknownBodyKeysEmitter.write(pkg, outRoot)
         for (pkg in durationWirePackages) KotlinDurationWireEmitter.write(pkg, outRoot)
@@ -2400,19 +2401,20 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     /** The fully-qualified Kotlin type of the value object a dict-of-VO map's values reference. */
     private fun voMapValueTypeFqn(field: MapField, loader: MetaDataLoader): String {
         val target = readObjectRef(field)?.let { KotlinGenUtil.lookupCanonicalObject(loader, it) }
-        return target?.let { PackageMapping.toKotlin(it.name) } ?: "kotlin.Any"
+        return target?.let { Fr019SharedEnum.valueObjectRef(it, providedEnums) } ?: "kotlin.Any"
     }
 
     /**
      * The fully-qualified Kotlin type of the value object a [field] `field.object` references
-     * (e.g. `acme.store.Marker`) — the Jackson bind target for the PATCH TypeReference. Emitted
-     * fully-qualified so the generated controller needs no extra import (mirrors the Exposed
-     * column codec in [KotlinExposedTableGenerator]). Falls back to a Jackson `JsonNode` when the
-     * `@objectRef` cannot resolve (defensive — the loader gates the attr's presence).
+     * (e.g. `acme.store.Marker`, or `<ns>.Money` when `@provided`) — the Jackson bind target for
+     * the PATCH TypeReference. Emitted fully-qualified so the generated controller needs no extra
+     * import (mirrors the Exposed column codec in [KotlinExposedTableGenerator]). Falls back to a
+     * Jackson `JsonNode` when the `@objectRef` cannot resolve (defensive — the loader gates the
+     * attr's presence).
      */
     private fun voElementTypeFqn(field: ObjectField, loader: MetaDataLoader): String {
         val target = readObjectRef(field)?.let { KotlinGenUtil.lookupCanonicalObject(loader, it) }
-        return target?.let { PackageMapping.toKotlin(it.name) }
+        return target?.let { Fr019SharedEnum.valueObjectRef(it, providedEnums) }
             ?: "com.fasterxml.jackson.databind.JsonNode"
     }
 

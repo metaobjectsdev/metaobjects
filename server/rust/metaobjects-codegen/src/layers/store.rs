@@ -139,7 +139,7 @@ fn ty_path(ty: &Ty) -> String {
         Ty::Ip => "std::net::IpAddr".to_string(),
         Ty::Decimal => format!("{SUPPORT_CRATE}::wire::Decimal"),
         Ty::Duration => format!("{SUPPORT_CRATE}::wire::Duration"),
-        Ty::Ref(r) => format!("{}::{}", r.crate_name, r.type_name),
+        Ty::Ref(r) => r.external_rust_path(),
         Ty::Map(v) => format!("std::collections::BTreeMap<String, {}>", ty_path(v)),
     }
 }

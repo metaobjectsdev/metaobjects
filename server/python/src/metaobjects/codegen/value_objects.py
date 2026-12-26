@@ -21,10 +21,12 @@ import weakref
 from collections.abc import Mapping
 
 from metaobjects.codegen.collision_names import package_qualified_name
+from metaobjects.codegen.config import GenConfig
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.core.object.object_constants import (
+    OBJECT_ATTR_PROVIDED,
     OBJECT_SUBTYPE_PROJECTION,
     OBJECT_SUBTYPE_VALUE,
 )
@@ -55,6 +57,55 @@ def root_of(node: MetaData) -> MetaData:
     while node.parent is not None:
         node = node.parent
     return node
+
+
+def is_provided_value_object(obj: MetaData) -> bool:
+    """``@provided`` truth of an ``object.value`` declaration (ADR-0026).
+
+    ADR-0039 sanctioned own (Python naming inversion: ``attr()`` is the OWN read,
+    ``get_meta_attr()`` resolves). ``@provided`` is a declaration-layer provenance
+    marker — "THIS value object is supplied by hand-written/third-party code", like
+    ``is_abstract`` — and does not flow down an ``extends`` chain. A subtype such as
+    ``DiscountedMoney extends Money`` (where ``Money`` is ``@provided``) is NOT
+    treated as provided and is still materialized.
+    """
+    return (
+        obj.type == TYPE_OBJECT
+        and obj.sub_type == OBJECT_SUBTYPE_VALUE
+        and obj.attr(OBJECT_ATTR_PROVIDED) is True
+    )
+
+
+def provided_value_object_module(obj: MetaData, config: GenConfig) -> str:
+    """Resolve the Python import module for a ``@provided`` value object from *config*.
+
+    Looks up ``config.provided_enum_packages.get(pkg_of(obj))`` first, then falls back
+    to ``config.provided_enum_namespace`` (the same per-port config knobs FR-019 uses
+    for ``@provided`` enums — ADR-0026 / ADR-0001). Raises ``ValueError`` naming both
+    the value object and its declaring metadata package when neither resolves.
+    """
+    meta_pkg = pkg_of(obj)
+    module = config.provided_enum_packages.get(meta_pkg) or config.provided_enum_namespace
+    if not module:
+        raise ValueError(
+            f'provided value object "{obj.name}" (declared in package "{meta_pkg}") is '
+            f"marked @provided but no Python import module is configured to reference it "
+            f'from. Map its package in GenConfig.provided_enum_packages["{meta_pkg}"] = '
+            f'"your_app.models" (or providedEnumPackages in metaobjects.config.yaml), or '
+            f"set the single provided_enum_namespace / providedEnumNamespace fallback, so "
+            f'the generated code can import "{obj.name}".'
+        )
+    return module
+
+
+def provided_value_object_import(
+    obj: MetaData, config: GenConfig, alias: str | None = None
+) -> str:
+    """``from <module> import <Name> [as <alias>]`` for a ``@provided`` value object."""
+    module = provided_value_object_module(obj, config)
+    target_alias = local_name(obj) if alias is None else alias
+    bound = obj.name if target_alias == obj.name else f"{obj.name} as {target_alias}"
+    return f"from {module} import {bound}"
 
 
 # ---------------------------------------------------------------------------

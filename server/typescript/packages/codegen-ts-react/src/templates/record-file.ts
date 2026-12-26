@@ -709,7 +709,7 @@ function writeGroupedRecordFile(
         `targetEntity=${str(spec.targetEntity)}`,
         `targetGroup=${str(spec.targetGroup)}`,
         `targetPkField=${str(spec.targetPkField)}`,
-        `title=${str(spec.title)}`,
+        `title={${str(spec.title)}}`,
         `fetchSpec={${fetchSpecExpr}}`,
         `columns={${colsConst}}`,
       ];

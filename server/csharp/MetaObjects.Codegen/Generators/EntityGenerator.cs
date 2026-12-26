@@ -168,7 +168,8 @@ public class EntityGenerator : IGenerator
         // concrete sourceless projection, whether or not an entity reaches it, plus any
         // abstract value object an entity object-field does reach (its owned-type navigation
         // needs the class).
-        var valueObjects = ValueShapes(ReferencedValueObjects([.. mapped, .. unmappedShapes], ctx), ctx);
+        var referencedValueObjects = ReferencedValueObjects([.. mapped, .. unmappedShapes], ctx);
+        var valueObjects = ValueShapes(referencedValueObjects, ctx);
         if (ScopesValueObjectClosure && ctx.Scope is { } scope)
             valueObjects = valueObjects.Where(scope).ToList();
 
@@ -180,6 +181,9 @@ public class EntityGenerator : IGenerator
         // @provided shared enums emit nothing here (referenced from configured external namespace).
         // With no shared enums in the model (the common inline case) no file is emitted.
         files.AddRange(EmitSharedEnumFiles(ctx, valueObjects));
+        if (ProvidedJsonNames.Needed(ctx.Root)
+            && (ctx.Generators.OfType<EntityGenerator>().FirstOrDefault() is not { } first || ReferenceEquals(first, this)))
+            files.Add(ProvidedJsonNames.File(ctx));
 
         foreach (var e in mapped)
         {
@@ -281,7 +285,8 @@ public class EntityGenerator : IGenerator
 
         // field.duration — the duration wire helper, ONCE per namespace that has a duration
         // property (the same shape sets the decimal helper is seeded from).
-        var durationNamespaces = HelperNamespaces(mapped.Concat(unmappedShapes).Concat(valueObjects).Where(HasDurationField), ctx);
+        var durationNamespaces = HelperNamespaces(mapped.Concat(unmappedShapes).Concat(valueObjects)
+            .Concat(referencedValueObjects.Where(ValueObjectNames.IsProvided)).Where(HasDurationField), ctx);
         foreach (var ns in durationNamespaces)
             files.Add(EmitDurationWireFile(ns, HelperFileName("DurationWire", ns, durationNamespaces)));
         return files;
@@ -3114,8 +3119,9 @@ public static class MetaNetValidation
     {
         var byFqn = new Dictionary<string, MetaObject>(StringComparer.Ordinal);
         foreach (var vo in referenced)
-            byFqn.TryAdd(vo.ResolutionKey(), vo);
-        foreach (var o in ctx.Entities.Where(o => !o.IsAbstract && ValueObjectNames.IsValueShape(o)))
+            if (!ValueObjectNames.IsProvided(vo))
+                byFqn.TryAdd(vo.ResolutionKey(), vo);
+        foreach (var o in ctx.Entities.Where(o => !o.IsAbstract && ValueObjectNames.IsValueShape(o) && !ValueObjectNames.IsProvided(o)))
             byFqn.TryAdd(o.ResolutionKey(), o);
         return byFqn.Values
             .OrderBy(o => ValueObjectNames.TypeName(o, ctx.Root), StringComparer.Ordinal)

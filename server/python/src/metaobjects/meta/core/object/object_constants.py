@@ -25,6 +25,9 @@ OBJECT_ATTR_DISCRIMINATOR_VALUE = "discriminatorValue"
 # ["csharp"]). Loaded and type-checked here on
 # object.entity / projection / report; no Python generator acts on it yet.
 OBJECT_ATTR_COLLECTION_NAME = "collectionName"
+# ADR-0026: marks an object.value as externally provided — codegen writes no class,
+# schema type or file for it and references the outside type instead. Default false.
+OBJECT_ATTR_PROVIDED = "provided"
 # Deprecated alias of collectionName (ports ["csharp"]; rc.19): the EF Core DbSet property name.
 # On object.base, so every object subtype carries them. ``@object`` (ADR-0001) and
 # ``@objectAdapter`` (ADR-0005) are JVM-only (ports ["java", "kotlin"]). Python loads and type-checks both; it acts on neither.

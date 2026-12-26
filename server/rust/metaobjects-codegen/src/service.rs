@@ -44,7 +44,7 @@ use metaobjects_codegen::layers::service::{
     ServiceStamp, service_packages,
 };
 use metaobjects_codegen::names::{literal, pascal, snake, type_ident};
-use metaobjects_codegen::plan::{Presence, STORE_CRATE, SUPPORT_CRATE};
+use metaobjects_codegen::plan::{Presence, STORE_CRATE, SUPPORT_CRATE, dep_spec};
 use metaobjects_codegen::writer::{
     CodeWriter, Manifest, RUST_INDENT, RUSTFMT_TOML, file, fixed, item, list, padded, piece,
     sibling_dep, toml_string,
@@ -200,7 +200,7 @@ pub fn cargo_toml(s: &ServicePackage) -> String {
     m.entry(SUPPORT_CRATE, &sibling_dep(SUPPORT_CRATE));
     for dep in &s.deps {
         if dep != SUPPORT_CRATE {
-            m.entry(dep, &sibling_dep(dep));
+            m.entry(dep, &dep_spec(&s.external_deps, dep));
         }
     }
     m.entry("serde_json", &toml_string("1"));
@@ -1388,6 +1388,7 @@ pub fn operations_file(s: &ServicePackage) -> String {
     };
     header(&mut head, service, &uses, &[]);
     items.push(head.finish().expect("a header opens no block"));
+    items.extend(s.input_validators.iter().cloned());
     for o in &s.operations {
         let moves: Vec<&ServiceMove> = o.moves.iter().collect();
         items.extend(condition_items(&o.names.name, &moves));
@@ -1450,7 +1451,11 @@ fn operation(w: &mut CodeWriter, s: &ServicePackage, o: &ServiceOperation) {
             .line(format!("input.{ident} = {value};"));
     }
     if o.has_input {
-        body.line("meta_service::validated(input.validate())?;");
+        let violations = match &o.input_validator {
+            Some(validate) => format!("{validate}(&input)"),
+            None => "input.validate()".to_string(),
+        };
+        body.line(format!("meta_service::validated({violations})?;"));
     }
     body.append(permission_check(
         s,

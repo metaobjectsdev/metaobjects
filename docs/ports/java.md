@@ -669,7 +669,7 @@ A generated value-object record has a static `builder()`. Set `<emitToBuilder>tr
 the `<args>` of `SpringValueObjectGenerator` to add `toBuilder()`, a builder that starts from the
 record's own values. It is off by default. A record with a component named `toBuilder` gets none.
 
-### Shared and `@provided` enums
+### Shared enums and `@provided` types
 
 A package-level abstract `field.enum` that fields extend is one top-level Java `enum`,
 `<pkg>/<Name>.java`, referenced by every DTO, value-object record and output parser that
@@ -689,11 +689,34 @@ copies of one class:
 </generator>
 ```
 
-A `@provided` enum is never generated. All three generators reference it where
-`providedEnumNamespace` (one namespace for every provided enum) or `providedEnumPackages`
-(`<metaPackage>=<namespace>` entries separated by `;`) point, and fail at generate time,
-naming the enum, when neither resolves it. Set them once for every generator in the plugin's
-`<globals>`.
+A `@provided` enum or concrete `object.value` (`@provided: true`) is never generated. Every Java
+generator that references it (`SpringDtoGenerator`, `SpringValueObjectGenerator`,
+`SpringRenderHelperGenerator`, `SpringOutputParserGenerator`, `SpringServiceGenerator`,
+`SpringServiceRoutesGenerator`, and `JavaApiDocsGenerator`) resolves its external package from
+`providedEnumPackages` (`<metaPackage>=<namespace>` entries separated by `;`) or the fallback
+`providedEnumNamespace` (one namespace for every provided type), and stops at generate time,
+naming both the type and its declaring metadata package, when neither resolves it. Set them once
+for every generator in the plugin's `<globals>`:
+
+```xml
+<configuration>
+  <globals>
+    <!-- One package for every @provided enum or value object ... -->
+    <providedEnumNamespace>com.acme.domain</providedEnumNamespace>
+    <!-- ... or one per metadata package: <metaPackage>=<javaPackage>, separated by ';'. -->
+    <providedEnumPackages>acme::common=com.acme.money;acme::geo=com.acme.geo</providedEnumPackages>
+  </globals>
+</configuration>
+```
+
+**What your Java value-object class must provide.** Export a `public` `record` or POJO in the
+configured Java package under the declared short name that is Jackson-serializable/deserializable
+for the declared field names and exposes each declared field via a public `name()` accessor,
+JavaBean `getName()`/`isName()` getter, or public field `name`. No Jakarta Validation annotations
+and no MetaObjects imports are required: model validation still runs through generated Jakarta
+`@Constraint` validators on consuming DTOs, value objects, and service routes. See
+[Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
+for the cross-language guide.
 
 **If you own `value-object` or `output-parser`.** A copy ejected before 1.1.0 nests a shared or
 `@provided` enum inside the value-object record (`TicketPayload.Priority`) and parses into that

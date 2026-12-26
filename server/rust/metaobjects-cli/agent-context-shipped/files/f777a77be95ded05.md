@@ -316,16 +316,18 @@ scalar emits a literal initializer; an override of `EmitClassDeclarationLine` mu
 concrete parent as the C# base (the child already declares the parent's properties, so a base would
 redeclare them; only an emitted abstract shape is a base); an `object.value`'s default storage is jsonb.
 
-**Shared + externally-provided enums.** A package-level abstract
+**Shared + externally-provided enums and value objects.** A package-level abstract
 `field.enum` (`abstract: true`, `@values`) extended by concrete entity fields is
 materialized **once** (`<package>/<Enum>.g.cs`, its `@intValueMap` ints and `@enumDoc` docs on the members) and referenced — no per-entity nested enum.
-Adding `@provided: true` to that declaration suppresses materialization entirely:
-consuming fields reference a hand-written/third-party enum, and the C# namespace
-**binds to the enum's declaring metadata package** via
-`GenConfig.PackageNamespaces["<pkg>"] = "Your.Namespace"` (one entry per namespace;
-`ProvidedEnumNamespace` is the single fallback). The `@values` still drive the DB
-`CHECK` + validation. This replaces the retired C#-only `@csEnumType` FQN attr
-(ADR-0026) — no language FQN ever lives in metadata (ADR-0001).
+Adding `@provided: true` to a shared `field.enum` or concrete `object.value` suppresses
+materialization entirely: consuming fields reference your hand-written/third-party type,
+and the C# namespace **binds to the declaring metadata package** via
+`GenConfig.PackageNamespaces["<pkg>"] = "Your.Namespace"` (or `csharp.packageNamespaces` in
+`.metaobjects/config.json`, one entry per namespace; `ProvidedEnumNamespace` is the single
+fallback). The `@values` and value-object fields still drive the DB `CHECK`, storage mapping,
+and validation (generated routes validate `@provided` value objects automatically). This replaces
+the retired C#-only `@csEnumType` FQN attr (ADR-0026) — no language FQN ever lives in metadata
+(ADR-0001).
 
 ## Re-scaffold this context
 

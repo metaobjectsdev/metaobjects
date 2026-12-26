@@ -4,6 +4,7 @@ package com.metaobjects.generator.spring;
 // com.metaobjects.generator.spring when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.SpringNaming;
 
@@ -100,6 +101,10 @@ public class SpringRenderHelperGenerator extends MultiFileDirectGeneratorBase<Me
     /** Arg key for the on-disk template dir used by the build-time drift gate. */
     public static final String ARG_TEMPLATE_ROOT = "templateRoot";
 
+    /** FR-019 / ADR-0026 config for resolving {@code @provided} value-object namespaces. */
+    private Fr019SharedEnum.ProvidedEnumConfig fr019Config =
+        new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of());
+
     /** The template root is an input (ADR-0064): editing a template regenerates. */
     @Override
     public java.util.List<String> extraInputs() {
@@ -115,6 +120,8 @@ public class SpringRenderHelperGenerator extends MultiFileDirectGeneratorBase<Me
     public void execute(MetaDataLoader loader) {
         parseArgs();
         Path outRoot = Paths.get(outDir.getAbsolutePath());
+        fr019Config = Fr019SharedEnum.ProvidedEnumConfig.of(
+            getArg("providedEnumNamespace"), getArg("providedEnumPackages"));
 
         String templateRoot = getArg(ARG_TEMPLATE_ROOT, false);
         if (templateRoot == null || templateRoot.isEmpty()) {
@@ -185,10 +192,12 @@ public class SpringRenderHelperGenerator extends MultiFileDirectGeneratorBase<Me
         String templateShort = split[1];
         String outPkg = SpringNaming.promptsPackage(templatePkg);
         String helperClass = SpringNaming.renderHelperName(templateShort);
-        // ADR-0056 — the payload IS the @payloadRef value object's own record, emitted by
-        // SpringValueObjectGenerator in the value object's package; referenced fully qualified.
-        SpringNaming.requireReferenceable(outPkg, payloadVo, "template '" + template.getName() + "'");
-        String payloadClass = SpringNaming.valueObjectRef(payloadVo);
+        // ADR-0056 / ADR-0026 — the payload IS the @payloadRef value object's own record (or its
+        // configured external class when @provided), referenced fully qualified.
+        if (!Fr019SharedEnum.isProvidedValueObject(payloadVo)) {
+            SpringNaming.requireReferenceable(outPkg, payloadVo, "template '" + template.getName() + "'");
+        }
+        String payloadClass = Fr019SharedEnum.valueObjectTypeReference(payloadVo, fr019Config);
 
         // Payload field tree — reused by both the build-time gate AND baked into
         // the emitted RenderRequest.verify so the runtime check matches the gate.

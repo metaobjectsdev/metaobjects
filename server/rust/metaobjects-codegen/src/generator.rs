@@ -59,6 +59,9 @@ pub struct GenContext<'a> {
     /// `{ generatedBy, sourceNode }`, this run's and the ones the manifest records outside
     /// it. `None` for every other generator, and outside a run.
     pub generated_files: Option<&'a Map<String, Value>>,
+    /// External crates supplying `@provided` value objects and `@provided` enums, from
+    /// `"providedPackages"` in `metaobjects.config.json`. `None` when none are configured.
+    pub provided_packages: Option<&'a crate::generator_list::ProvidedPackages>,
 }
 
 /// A generator failed: a shared-style error code and a message for people.

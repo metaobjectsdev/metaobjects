@@ -46,7 +46,12 @@ from metaobjects.codegen.generators.find_inbound import (
     inbound_templates,
     response_shape,
 )
-from metaobjects.codegen.value_objects import is_field_required, local_name, pkg_of
+from metaobjects.codegen.value_objects import (
+    is_field_required,
+    is_provided_value_object,
+    local_name,
+    pkg_of,
+)
 from metaobjects.codegen.writer import PyWriter, call, seq, str_lit
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.object.meta_object import MetaObject
@@ -54,6 +59,7 @@ from metaobjects.meta.meta_data import MetaData
 
 from ..runtime import extract_delegate_emitter as rde
 from ..runtime import fr010_field_mapping as fm
+from ..runtime import provided_vo_validator as pvv
 from ..runtime.shared_predicates import has_literal_default
 
 _GENERATOR_NAME = "extractor-generator"
@@ -108,15 +114,27 @@ def _emit_mapper(w: PyWriter, vo: MetaData, root: MetaData) -> None:
     """One ``_to_strict_<vo>(m) -> <Vo>`` mapper, one-shot-constructing the value object's
     model from the mirror ``m``."""
     strict = local_name(vo)
+    validate = (
+        isinstance(vo, MetaObject)
+        and is_provided_value_object(vo)
+        and pvv.has_declared_rules(vo, wire=False)
+    )
     w.open(f"def {_mapper_name(vo)}(m) -> {strict}:")
     w.doc(
         f"Map the all-nullable extracted mirror onto the strict ``{strict}``.",
         "One-shot constructed; generated.",
     )
-    w.open(f"return {strict}(")
-    for f in fm.fields(vo):
-        w.line(_strict_kwarg(f, root), ",")
-    w.close(")")
+    if validate:
+        assert isinstance(vo, MetaObject)
+        w.open(f"return {pvv.validator_fn_name(vo)}({strict}(")
+        for f in fm.fields(vo):
+            w.line(_strict_kwarg(f, root), ",")
+        w.close("))")
+    else:
+        w.open(f"return {strict}(")
+        for f in fm.fields(vo):
+            w.line(_strict_kwarg(f, root), ",")
+        w.close(")")
     w.dedent()
 
 
@@ -217,6 +235,13 @@ def render_extractor(
     w.dedent()
 
     # One mirror→strict mapper per reachable VO (root + nested), in BFS order.
+    provided_vos = [
+        vo for vo in vos if isinstance(vo, MetaObject) and is_provided_value_object(vo)
+    ]
+    if provided_vos and any(pvv.has_declared_rules(vo, wire=False) for vo in provided_vos):
+        w.gap()
+        pvv.write_provided_vo_validators(w, provided_vos, wire=False)
+
     emit_mapper = generator._emit_mapper if generator is not None else _emit_mapper
     for vo in vos:
         w.gap()
@@ -259,7 +284,7 @@ class ExtractorGenerator:
         files: list[EmittedFile] = []
         # ADR-0052: the direction rule lives in FindInbound, never re-derived here.
         for tmpl in inbound_templates(root):
-            scope = ModuleScope(ctx.config.output_layout, pkg_of(tmpl))
+            scope = ModuleScope(ctx.config.output_layout, pkg_of(tmpl), config=ctx.config)
             content = self._render_module(tmpl, root, scope)
             if content is None:
                 ctx.warn(

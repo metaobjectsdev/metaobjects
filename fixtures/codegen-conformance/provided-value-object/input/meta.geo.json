@@ -1,0 +1,17 @@
+{
+  "metadata.root": {
+    "package": "acme::geo",
+    "children": [
+      {
+        "object.value": {
+          "name": "Address",
+          "@provided": true,
+          "children": [
+            { "field.string": { "name": "street", "@required": true, "@maxLength": 120 } },
+            { "field.string": { "name": "city", "@required": true, "@maxLength": 80 } }
+          ]
+        }
+      }
+    ]
+  }
+}

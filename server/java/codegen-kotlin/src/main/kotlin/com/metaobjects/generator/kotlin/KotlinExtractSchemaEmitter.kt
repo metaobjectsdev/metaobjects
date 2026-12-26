@@ -104,13 +104,16 @@ object KotlinExtractSchemaEmitter {
     /** The full Kotlin source of [vo]'s mirror file. */
     fun mirrorSource(vo: MetaObject, provided: Fr019SharedEnum.ProvidedEnumConfig): String {
         val (pkg, short) = PackageMapping.splitFqn(vo.name)
+        val isProvided = Fr019SharedEnum.isProvidedValueObject(vo)
+        val strictTarget = if (isProvided) Fr019SharedEnum.valueObjectRef(vo, provided) else short
         val mirror = mirrorName(vo)
         val fields = vo.metaFields.toList()
         val w = KotlinWriter().packageName(pkg)
         w.header("// GENERATED — DO NOT EDIT — lenient extraction mirror of value object `${vo.name}`")
+        if (isProvided) w.use("com.fasterxml.jackson.module.kotlin.jacksonObjectMapper")
         w.use("com.metaobjects.render.extract.ExtractMap")
         w.doc(
-            "All-nullable mirror of [$short] for tolerant extraction: a partial model",
+            "All-nullable mirror of [$strictTarget] for tolerant extraction: a partial model",
             "reply still maps. [toStrict] converts it once no `@required` field was lost or malformed.",
         )
         val properties = fields.map { "val ${it.name}: ${mirrorPropertyType(it)} = null" }
@@ -121,10 +124,23 @@ object KotlinExtractSchemaEmitter {
                 KotlinRedaction.writeToString(w, mirror, names, credentials)
                 w.blank()
             }
-            w.doc("The strict [$short]. Call only once the extract report shows no lost or malformed required field.")
-            w.block("fun toStrict(): $short = $short(", ")") {
-                for (field in fields) {
-                    w.line("${field.name} = ${strictArg(field, vo, provided)},")
+            w.doc("The strict [$strictTarget]. Call only once the extract report shows no lost or malformed required field.")
+            if (isProvided) {
+                w.block("fun toStrict(): $strictTarget {") {
+                    w.line("val __m = linkedMapOf<String, Any?>(")
+                    w.indented {
+                        for (field in fields) {
+                            w.line("${KotlinWriter.str(field.name)} to ${strictArg(field, vo, provided)},")
+                        }
+                    }
+                    w.line(")")
+                    w.line("return jacksonObjectMapper().findAndRegisterModules().convertValue(__m, $strictTarget::class.java)")
+                }
+            } else {
+                w.block("fun toStrict(): $short = $short(", ")") {
+                    for (field in fields) {
+                        w.line("${field.name} = ${strictArg(field, vo, provided)},")
+                    }
                 }
             }
             w.blank()
@@ -237,7 +253,9 @@ object KotlinExtractSchemaEmitter {
         // Enum BEFORE the generic scalar-array branch: the mirror keeps the member symbol as a
         // String, the strict property is the generated enum class. `valueOf` is safe because the
         // loader validated @values against the enum constants.
-        if (field is EnumField) {
+        val providedInlineEnum = Fr019SharedEnum.isProvidedValueObject(owner) &&
+            Fr019SharedEnum.resolveSharedEnumDecl(field) == null
+        if (field is EnumField && !providedInlineEnum) {
             val enumType = KotlinTypeMapper.enumTypeName(field, owner, provided)
             if (enumType != null) {
                 val enumFqn = enumType.canonicalName

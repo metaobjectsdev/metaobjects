@@ -44,6 +44,7 @@ use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generato
 use metaobjects_codegen::names::{literal, pascal, snake};
 use metaobjects_codegen::plan::{
     CLIENT_CRATE, CLIENT_SUFFIX, CratePlan, FieldPlan, Plan, Route, SUPPORT_CRATE, StructPlan, Ty,
+    dep_spec,
 };
 use metaobjects_codegen::writer::{
     CodeWriter, Manifest, RUSTFMT_TOML, file, fixed, item, list, piece, sibling_dep, toml_string,
@@ -245,7 +246,7 @@ pub fn cargo_toml(name: &str, c: &CratePlan, deps: &BTreeSet<String>) -> String 
     m.blank().table("dependencies");
     m.entry(CLIENT_CRATE, &sibling_dep(CLIENT_CRATE));
     for dep in deps {
-        m.entry(dep, &sibling_dep(dep));
+        m.entry(dep, &dep_spec(&c.external_deps, dep));
     }
     m.finish()
 }
@@ -326,7 +327,8 @@ fn param(f: &FieldPlan, deps: &mut BTreeSet<String>) -> Param {
         }
         // An enum is written as its member's wire spelling.
         Ty::Ref(r) => {
-            let ty = model_type(&r.crate_name, &r.type_name, deps);
+            deps.insert(r.crate_name.clone());
+            let ty = r.external_rust_path();
             Param {
                 element: ty.clone(),
                 ty,

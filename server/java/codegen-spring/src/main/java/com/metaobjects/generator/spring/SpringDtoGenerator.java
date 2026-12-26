@@ -96,10 +96,11 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
     private String runtimePackage = RUNTIME_PACKAGE;
 
     /**
-     * FR-019 per-port config for resolving {@code @provided} enum namespaces, parsed from the
-     * {@code providedEnumNamespace} (single fallback) + {@code providedEnumPackages}
-     * (package&rarr;namespace map) generator args. Empty (no namespaces) by default; a referenced
-     * provided enum with no resolvable namespace is a codegen-time error.
+     * FR-019 / ADR-0026 per-port config for resolving {@code @provided} enum and {@code @provided}
+     * {@code object.value} namespaces, parsed from the {@code providedEnumNamespace} (single
+     * fallback) + {@code providedEnumPackages} (package&rarr;namespace map) generator args. Empty
+     * (no namespaces) by default; a referenced provided enum or value object with no resolvable
+     * namespace is a codegen-time error.
      */
     private Fr019SharedEnum.ProvidedEnumConfig fr019Config =
         new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of());
@@ -211,6 +212,8 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
 
     protected void emit(MetaObject entity, Path outRoot) {
         List<MetaField> fields = SpringGeneratorSupport.dtoComponentFields(entity);
+        java.util.Map<String, MetaObject> providedVos = SpringGeneratorSupport.providedValueObjectsIn(fields);
+        java.util.Map<String, String> providedStems = SpringGeneratorSupport.providedVoCheckStems(providedVos);
         // Each field carries its full validation (the standard, non-TPH DTO). A value-object
         // jsonb column additionally gets @Valid so the POST path's validator.validate(dto)
         // cascades into the nested VO's constraints (spec section 0 — @Valid cascades on
@@ -223,6 +226,10 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
             // which types such a map as z.record(z.string(), <VO>InsertSchema): the map's
             // values ARE validated there, so the JVM port must validate them as well.
             if (SpringGeneratorSupport.valueObjectRefOf(field) != null) a = a.isEmpty() ? "@Valid" : "@Valid " + a;
+            // ADR-0026: a @provided value object has no Jakarta annotations on the external class,
+            // so attach the record-nested @Provided<Name>Check constraint to enforce model rules.
+            String providedCheck = SpringGeneratorSupport.providedVoCheckAnnotation(field, providedStems);
+            if (!providedCheck.isEmpty()) a = a.isEmpty() ? providedCheck : a + " " + providedCheck;
             // #234: a STRICT field.uri / field.inet component binds through the codegen-owned
             // literal deserializer (absolute-scheme URI / IPv4-or-IPv6 literal, no DNS) so a
             // malformed value is rejected at the wire tier (HTTP 400), aligning the JVM DTO with
@@ -712,7 +719,12 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         boolean builder = !MetaObject.SUBTYPE_PROJECTION.equals(entity.getSubType()) && !GeneratorUtil.isReport(entity)
             && SpringRecordBuilder.applies(recordName, components);
         Set<String> credentials = SpringGeneratorSupport.credentialComponents(entity);
-        if (!hasEnumDecls(fields) && !stamps && !crossField && !builder && !SpringRedaction.hides(components, credentials)) {
+        boolean hasProvidedChecks = annotationsPerField.stream().anyMatch(a -> a.contains("@Provided"));
+        java.util.Map<String, MetaObject> providedVos = hasProvidedChecks
+            ? SpringGeneratorSupport.providedValueObjectsIn(fields) : java.util.Map.of();
+        java.util.Map<String, String> providedStems = SpringGeneratorSupport.providedVoCheckStems(providedVos);
+        if (!hasEnumDecls(fields) && !stamps && !crossField && !builder && !SpringRedaction.hides(components, credentials)
+                && providedVos.isEmpty()) {
             w.line(") {}");
         } else {
             try (CodeWriter.Block body = w.block(") {")) {
@@ -725,6 +737,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                 if (stamps) writeAutoSetStampHelpers(w, entity, fields, recordName);
                 if (crossField) SpringGeneratorSupport.writeCrossFieldValidationMembers(w, entity, fields);
                 if (builder) SpringRecordBuilder.writeMembers(w, recordName, components);
+                SpringGeneratorSupport.writeProvidedVoValidationMembers(w, providedVos, providedStems);
             }
         }
         writeJavaFile(entity, outRoot, pkg, recordName, w);
@@ -861,13 +874,8 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
      * static {@link SpringGeneratorSupport#componentType(MetaField, MetaObject)}, so the inline default stays byte-identical.
      */
     private String componentTypeFr019(MetaField<?> field, MetaObject owner) {
-        if (field instanceof EnumField) {
-            Fr019SharedEnum.SharedEnum shared = Fr019SharedEnum.sharedEnumForField(field);
-            if (shared != null) {
-                String ref = Fr019SharedEnum.typeReference(shared, owner, fr019Config);
-                return field.isArrayType() ? "java.util.List<" + ref + ">" : ref;
-            }
-        }
+        String fr019 = Fr019SharedEnum.fr019ComponentTypeOrNull(field, owner, fr019Config);
+        if (fr019 != null) return fr019;
         return SpringGeneratorSupport.componentType(field, owner);
     }
 
