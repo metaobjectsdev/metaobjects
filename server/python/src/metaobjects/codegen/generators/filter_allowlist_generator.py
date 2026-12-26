@@ -33,8 +33,6 @@ no allowlist — they share the "no router emitted" gate with
 """
 from __future__ import annotations
 
-from typing import Any
-
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import generated_header_lines
 from metaobjects.codegen.writer import PyWriter, call, group, str_lit
@@ -42,7 +40,6 @@ from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
 from metaobjects.codegen.generators.tph_plan import (
-    TphSubtypePlan,
     request_key_field_names,
     route_rules_suffix,
     tph_credential_names,
