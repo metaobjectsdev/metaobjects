@@ -75,6 +75,38 @@ public class MetaEndpointTest {
             hasFieldNamed(rawSubscriber, "createdAt"));
     }
 
+    @Test
+    public void metaJsonAndMetaDocsJsonServeViewGroupsAndViewValidators() throws IOException {
+        Path dir = CorpusRoot.locate().resolveSibling("explorer-conformance").resolve("groups");
+        Path metaFile = dir.resolve("project/metaobjects/meta.shop.json");
+        String content = Files.readString(metaFile, StandardCharsets.UTF_8);
+        MetaDataLoader loader = new MetaDataLoader(
+            LoaderOptions.create(false, false, true),
+            MetaDataLoader.SUBTYPE_MANUAL, "meta-endpoint-groups-test");
+        loader.init();
+        loader.load(List.of(new InMemoryStringSource(content, "meta.shop.json")));
+        assertTrue("fixture load errors: " + loader.getErrors(), loader.getErrors().isEmpty());
+
+        String meta = MetaEndpoint.metaJson(loader.getRoot());
+        JsonObject order = findObjectByName(meta, "Order");
+        List<String> orderGroups = new java.util.ArrayList<>();
+        for (JsonElement child : order.getAsJsonArray("children")) {
+            JsonObject wrapper = child.getAsJsonObject();
+            if (wrapper.has("group.views")) {
+                orderGroups.add(wrapper.getAsJsonObject("group.views").get("name").getAsString());
+            }
+        }
+        assertEquals(List.of("stamps", "list", "create", "update"), orderGroups);
+
+        JsonObject tag = findObjectByName(meta, "Tag");
+        for (JsonElement child : tag.getAsJsonArray("children")) {
+            assertFalse(child.getAsJsonObject().has("group.views"));
+        }
+
+        String expectedDocs = Files.readString(dir.resolve("expected.json"), StandardCharsets.UTF_8);
+        assertEquals(expectedDocs, MetaEndpoint.metaDocsJson(loader.getRoot()));
+    }
+
     // -----------------------------------------------------------------------
     // Fixture loading — mirrors the established Java conformance idiom (see
     // conformance.StrictRunnerHardFailTest / object.ObjectModelConformanceTest): a fresh

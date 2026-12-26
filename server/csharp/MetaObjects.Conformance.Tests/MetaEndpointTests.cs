@@ -62,6 +62,26 @@ public class MetaEndpointTests
         Assert.True(MetaEndpoint.MetaDocs(DocsViewConformanceTests.Load("model-alone")).Matches("W/\"nope\", *"));
     }
 
+    [Fact]
+    public void MetaJson_and_MetaDocsJson_serve_view_groups_and_view_validators()
+    {
+        var root = DocsViewConformanceTests.Load("groups");
+        var meta = System.Text.Json.Nodes.JsonNode.Parse(MetaEndpoint.MetaJson(root))!;
+        var topChildren = meta["metadata.root"]!["children"]!.AsArray();
+        var order = topChildren.Single(c => c?["object.entity"]?["name"]?.GetValue<string>() == "Order")!["object.entity"]!;
+        var groupNames = order["children"]!.AsArray()
+            .Where(c => c?["group.views"] is not null)
+            .Select(c => c!["group.views"]!["name"]!.GetValue<string>())
+            .ToList();
+        Assert.Equal(["stamps", "list", "create", "update"], groupNames);
+
+        var tag = topChildren.Single(c => c?["object.entity"]?["name"]?.GetValue<string>() == "Tag")!["object.entity"]!;
+        Assert.Empty(tag["children"]!.AsArray().Where(c => c?["group.views"] is not null));
+
+        var expectedDocs = File.ReadAllText(Path.Combine(DocsViewConformanceTests.Corpus(), "groups", "expected.json"));
+        Assert.Equal(expectedDocs, MetaEndpoint.MetaDocsJson(root));
+    }
+
     private static LoadResult LoadExtendsFixture()
     {
         // Load the extends-abstract-base conformance fixture.

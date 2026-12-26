@@ -31,9 +31,17 @@ import {
   FIELD_SUBTYPE_DECIMAL,
   FIELD_SUBTYPE_MAP,
   FIELD_SUBTYPE_OBJECT,
+  GROUP_NAME_CREATE,
+  GROUP_NAME_UPDATE,
+  GROUP_SUBTYPE_VIEWS,
+  OBJECT_ATTR_DISCRIMINATOR,
   OBJECT_SUBTYPE_VALUE,
   TYPE_FIELD,
+  TYPE_GROUP,
+  TYPE_VALIDATOR,
+  groupViews,
   hasCredentialMark,
+  takesInput,
   WIRE_DECIMALS_STRING,
   WIRE_NULL_MEMBERS_NATIVE,
   isMetaObject,
@@ -534,6 +542,68 @@ export function hasGeneratedForm(entity: MetaObject): boolean {
   // to be a subtype.
   if (declaresTphDiscriminator(entity)) return false;
   return servesWriteApi(entity) && !isProjection(entity);
+}
+
+/**
+ * One compact line per declared or inherited `group.views` on `obj` (unwritten defaults omitted).
+ * Reads groups through resolving `obj.children()` and `groupViews(obj, name)`, so inherited and
+ * replaced groups and `group extends group` resolve accurately. For `create` and `update` groups,
+ * lists the distinct fields a save accepts (`takesInput` and not write-denied). Where a view
+ * named in the group carries `validator.*` children, names each validator.
+ */
+export function viewGroupLines(obj: MetaObject, prefix?: string): string[] {
+  const groups = obj
+    .children()
+    .filter((c) => c.type === TYPE_GROUP && c.subType === GROUP_SUBTYPE_VIEWS);
+  if (groups.length === 0) return [];
+  const out: string[] = [];
+  for (const g of groups) {
+    const entries = groupViews(obj, g.name);
+    const label = prefix !== undefined ? `${prefix}.${g.name}` : g.name;
+    const viewsPart = entries.length === 0 ? "none" : entries.map((e) => `\`${e.text}\``).join(", ");
+    const parts = [`\`${label}\``, `views: ${viewsPart}`];
+
+    if (g.name === GROUP_NAME_CREATE || g.name === GROUP_NAME_UPDATE) {
+      const mode = g.name;
+      const rawDisc = obj.attr(OBJECT_ATTR_DISCRIMINATOR);
+      const discriminator = typeof rawDisc === "string" && rawDisc !== "" ? rawDisc : undefined;
+      const accepted: string[] = [];
+      const seen = new Set<string>();
+      for (const e of entries) {
+        if (e.field === undefined || seen.has(e.field.name)) continue;
+        if (mode === GROUP_NAME_UPDATE && discriminator === e.field.name) continue;
+        if (takesInput(e.field, mode, obj) && !isApiWriteDenied(e.field)) {
+          seen.add(e.field.name);
+          accepted.push(e.field.name);
+        }
+      }
+      parts.push(`accepts: ${accepted.length === 0 ? "none" : accepted.map((f) => `\`${f}\``).join(", ")}`);
+    }
+
+    const validatorItems: string[] = [];
+    const seenViews = new Set<string>();
+    for (const e of entries) {
+      if (e.view === undefined) continue;
+      const viewRef =
+        e.field !== undefined && e.view.name !== ""
+          ? `${e.field.name}.${e.view.name}`
+          : e.text;
+      if (seenViews.has(viewRef)) continue;
+      const validators = e.view.children().filter((c) => c.type === TYPE_VALIDATOR);
+      if (validators.length === 0) continue;
+      seenViews.add(viewRef);
+      const vList = validators
+        .map((v) => (v.name !== "" ? `\`${v.name}\` \`validator.${v.subType}\`` : `\`validator.${v.subType}\``))
+        .join(", ");
+      validatorItems.push(`\`${viewRef}\` (${vList})`);
+    }
+    if (validatorItems.length > 0) {
+      parts.push(`view validators: ${validatorItems.join(", ")}`);
+    }
+
+    out.push(parts.join(" · "));
+  }
+  return out;
 }
 
 /**

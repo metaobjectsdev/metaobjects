@@ -1,0 +1,305 @@
+{
+  "metadata.root": {
+    "package": "acme::shop",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Tracked",
+          "abstract": true,
+          "children": [
+            {
+              "field.long": {
+                "name": "id",
+                "children": [
+                  { "view.text": { "name": "plain" } },
+                  { "view.hotlink": { "name": "link" } }
+                ]
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": ["id"],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "createdAt",
+                "@autoSet": "onCreate"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "updatedAt",
+                "@autoSet": "onUpdate"
+              }
+            },
+            {
+              "group.views": {
+                "name": "stamps",
+                "@title": "Timestamps",
+                "@views": ["createdAt", "updatedAt"]
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": ["id"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Customer",
+          "extends": "acme::shop::Tracked",
+          "@description": "A customer who places orders.",
+          "children": [
+            {
+              "source.rdb": {
+                "name": "primary",
+                "@role": "primary",
+                "@kind": "table",
+                "@table": "customers"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "extends": "acme::shop::Tracked",
+          "@description": "A customer order.",
+          "children": [
+            {
+              "source.rdb": {
+                "name": "primary",
+                "@role": "primary",
+                "@kind": "table",
+                "@table": "orders"
+              }
+            },
+            {
+              "field.long": {
+                "name": "customerId",
+                "@required": true
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "customerRef",
+                "@fields": ["customerId"],
+                "@references": "acme::shop::Customer"
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "customer",
+                "@cardinality": "one",
+                "@objectRef": "acme::shop::Customer",
+                "@sourceRefField": "customerId"
+              }
+            },
+            {
+              "field.string": {
+                "name": "orderNumber",
+                "@required": true,
+                "@mutability": "writeOnce"
+              }
+            },
+            {
+              "field.string": {
+                "name": "email",
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "entry",
+                      "children": [
+                        {
+                          "validator.regex": {
+                            "name": "looksLikeEmail",
+                            "@pattern": "^[^@ ]+@[^@ ]+$"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "notes",
+                "@formExclude": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "secretToken",
+                "@secret": true
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": ["id", "id.link", "orderNumber", "email"]
+              }
+            },
+            {
+              "group.views": {
+                "name": "create",
+                "@views": ["id", "orderNumber", "customerId", "email.entry", "notes", "secretToken"]
+              }
+            },
+            {
+              "group.views": {
+                "name": "update",
+                "@views": ["orderNumber", "email.entry", "updatedAt"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "OrderExtended",
+          "extends": "acme::shop::Order",
+          "@description": "Order enriched with customer name from the read view.",
+          "children": [
+            {
+              "source.rdb": {
+                "name": "readView",
+                "@role": "replica",
+                "@kind": "view",
+                "@table": "v_order_extended"
+              }
+            },
+            {
+              "field.string": {
+                "name": "customerName",
+                "children": [
+                  {
+                    "origin.passthrough": {
+                      "name": "fromCustomer",
+                      "@from": "acme::shop::Customer.name",
+                      "@via": "acme::shop::Order.customer"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "update",
+                "@views": ["email.entry", "customerName"]
+              }
+            },
+            {
+              "group.views": {
+                "name": "brief",
+                "extends": "acme::shop::Order.list"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "OrderSummary",
+          "children": [
+            {
+              "source.rdb": {
+                "name": "primary",
+                "@role": "primary",
+                "@kind": "view",
+                "@table": "v_order_summary"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "extends": "acme::shop::Order.id",
+                "children": [
+                  {
+                    "origin.passthrough": {
+                      "name": "fromId",
+                      "@from": "acme::shop::Order.id"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "extends": "acme::shop::Order.pk"
+              }
+            },
+            {
+              "field.string": {
+                "name": "orderNumber",
+                "children": [
+                  {
+                    "origin.passthrough": {
+                      "name": "fromOrderNumber",
+                      "@from": "acme::shop::Order.orderNumber"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": ["id", "id.link", "orderNumber"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Tag",
+          "@description": "Control entity with no view groups.",
+          "children": [
+            {
+              "source.rdb": {
+                "name": "primary",
+                "@role": "primary",
+                "@kind": "table",
+                "@table": "tags"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": ["id"],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.string": {
+                "name": "label",
+                "@required": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

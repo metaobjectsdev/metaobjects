@@ -163,14 +163,25 @@ export interface AgentSchemaViewPageData {
   /** On the TypeScript page only: the enum rows name their generated constant. */
   hasEnumConstants?: boolean;
   enums: { field: string; members: string; storage: string; constant?: string }[];
+  /** Present only when at least one concrete in-scope object declares or inherits `group.views`. */
+  hasViewGroups?: boolean;
+  viewGroups?: string[];
 }
 
 const TYPE_OBJECT = "object";
 const TYPE_FIELD = "field";
+const TYPE_GROUP = "group";
+const TYPE_IDENTITY = "identity";
 const TYPE_ORIGIN = "origin";
 const TYPE_RELATIONSHIP = "relationship";
+const TYPE_VALIDATOR = "validator";
+const TYPE_VIEW = "view";
 const KIND_REPORT = "object.report";
 const SUBTYPE_ENUM = "enum";
+const SUBTYPE_PRIMARY = "primary";
+const SUBTYPE_PROJECTION = "projection";
+const SUBTYPE_VIEWS = "views";
+const SUBTYPE_PASSWORD = "password";
 
 /** Every member of every node, by id. */
 function membersById(view: DocsView): Map<string, DocsViewMember> {
@@ -235,6 +246,107 @@ function cardinalityPhrase(cardinality: unknown, through: string | undefined): s
   if (cardinality === "many") return through !== undefined ? "many-to-many" : "one-to-many";
   if (cardinality === "one") return "many-to-one";
   return "cardinality not declared";
+}
+
+function fieldAcceptsSaveFromView(node: DocsViewNode, field: DocsViewMember, mode: "create" | "update"): boolean {
+  if (node.subType === SUBTYPE_PROJECTION) return false;
+  if (directMembers(field, TYPE_ORIGIN).length > 0) return false;
+  const autoSet = attrValue(field.attrs, "autoSet");
+  if (autoSet === "onCreate" || autoSet === "onUpdate") return false;
+  const mut = attrValue(field.attrs, "mutability");
+  if (mut === "readOnly") return false;
+  if (mode === "update" && mut === "writeOnce") return false;
+  if (attrValue(field.attrs, "formExclude") === true) return false;
+  if (attrValue(field.attrs, "secret") === true) return false;
+  if (directMembers(field, TYPE_VIEW).some((v) => v.subType === SUBTYPE_PASSWORD)) return false;
+  if (mode === "update" && attrValue(node.attrs, "discriminator") === field.name) return false;
+
+  const primary = directMembers(node, TYPE_IDENTITY).find((i) => i.subType === SUBTYPE_PRIMARY);
+  if (primary !== undefined) {
+    const rawFields = attrValue(primary.attrs, "fields");
+    const pkFields = Array.isArray(rawFields)
+      ? rawFields.map(String)
+      : typeof rawFields === "string"
+        ? [rawFields]
+        : [];
+    if (pkFields.includes(field.name)) {
+      const generation = attrValue(primary.attrs, "generation");
+      if (generation === "increment" || generation === "uuid") return false;
+      if (mode === "update") return false;
+    }
+  }
+  return true;
+}
+
+function viewGroupLinesForNode(node: DocsViewNode): string[] {
+  const groups = directMembers(node, TYPE_GROUP).filter((g) => g.subType === SUBTYPE_VIEWS);
+  if (groups.length === 0) return [];
+  const fields = directMembers(node, TYPE_FIELD);
+  const fieldMap = new Map(fields.map((f) => [f.name, f]));
+  const out: string[] = [];
+
+  for (const g of groups) {
+    const raw = attrValue(g.attrs, "views");
+    const texts = Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string") : [];
+    const entries = texts.map((text) => {
+      const dot = text.indexOf(".");
+      if (dot === -1) {
+        const field = fieldMap.get(text);
+        const view = field === undefined ? undefined : directMembers(field, TYPE_VIEW)[0];
+        return { text, field, view };
+      }
+      const fieldName = text.slice(0, dot);
+      const viewName = text.slice(dot + 1);
+      if (fieldName.length === 0 || viewName.length === 0 || viewName.includes(".")) {
+        return { text, field: undefined, view: undefined };
+      }
+      const field = fieldMap.get(fieldName);
+      const view =
+        field === undefined ? undefined : directMembers(field, TYPE_VIEW).find((v) => v.name === viewName);
+      return { text, field, view };
+    });
+
+    const viewsPart = entries.length === 0 ? "none" : entries.map((e) => `\`${e.text}\``).join(", ");
+    const parts = [`\`${node.id}.${g.name}\``, `views: ${viewsPart}`];
+
+    if (g.name === "create" || g.name === "update") {
+      const mode = g.name;
+      const accepted: string[] = [];
+      const seen = new Set<string>();
+      for (const e of entries) {
+        if (e.field === undefined || seen.has(e.field.name)) continue;
+        if (fieldAcceptsSaveFromView(node, e.field, mode)) {
+          seen.add(e.field.name);
+          accepted.push(e.field.name);
+        }
+      }
+      parts.push(`accepts: ${accepted.length === 0 ? "none" : accepted.map((f) => `\`${f}\``).join(", ")}`);
+    }
+
+    const validatorItems: string[] = [];
+    const seenViews = new Set<string>();
+    for (const e of entries) {
+      if (e.view === undefined) continue;
+      const viewRef =
+        e.field !== undefined && e.view.name !== ""
+          ? `${e.field.name}.${e.view.name}`
+          : e.text;
+      if (seenViews.has(viewRef)) continue;
+      const validators = directMembers(e.view, TYPE_VALIDATOR);
+      if (validators.length === 0) continue;
+      seenViews.add(viewRef);
+      const vList = validators
+        .map((v) => (v.name !== "" ? `\`${v.name}\` \`validator.${v.subType}\`` : `\`validator.${v.subType}\``))
+        .join(", ");
+      validatorItems.push(`\`${viewRef}\` (${vList})`);
+    }
+    if (validatorItems.length > 0) {
+      parts.push(`view validators: ${validatorItems.join(", ")}`);
+    }
+
+    out.push(parts.join(" · "));
+  }
+  return out;
 }
 
 /**
@@ -340,6 +452,12 @@ export function agentSchemaPageDataFromView(
     }
   }
 
+  const viewGroups: string[] = [];
+  for (const n of byOrder) {
+    if (n.type !== TYPE_OBJECT || n.abstract || !scoped(n.id)) continue;
+    viewGroups.push(...viewGroupLinesForNode(n));
+  }
+
   const anyDescription = tables.some((t) => t.description !== "" || t.columns.some((c) => c.description !== ""));
   return {
     generatedMarker: AGENT_PAGE_MARKER,
@@ -357,6 +475,7 @@ export function agentSchemaPageDataFromView(
     hasEnums: enums.length > 0,
     ...(enumConstants !== undefined && { hasEnumConstants: true }),
     enums,
+    ...(viewGroups.length > 0 && { hasViewGroups: true, viewGroups }),
   };
 }
 

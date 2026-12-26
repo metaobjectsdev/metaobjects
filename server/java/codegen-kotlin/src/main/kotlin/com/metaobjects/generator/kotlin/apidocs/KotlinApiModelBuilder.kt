@@ -1,6 +1,9 @@
 package com.metaobjects.generator.kotlin.apidocs
 
+import com.metaobjects.field.CredentialFields
 import com.metaobjects.field.EnumField
+import com.metaobjects.field.FieldInput
+import com.metaobjects.field.InputMode
 import com.metaobjects.field.MetaField
 import com.metaobjects.field.ObjectField
 import com.metaobjects.generator.kotlin.KotlinGenUtil
@@ -14,10 +17,13 @@ import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.reporting.ReportReadModel
 import com.metaobjects.`object`.MetaObject
+import com.metaobjects.screens.MetaGroup
+import com.metaobjects.screens.MetaGroups
 import com.metaobjects.source.MetaSource
 import com.metaobjects.template.MetaTemplate
 import com.metaobjects.template.OutputTemplate
 import com.metaobjects.template.TemplateConstants
+import com.metaobjects.validator.MetaValidator
 
 /**
  * Builds a [KotlinApiModel] — the per-project enumeration of the generated Kotlin SDK surface —
@@ -220,7 +226,73 @@ class KotlinApiModelBuilder(
 
         // An object that yields no symbols (e.g. an abstract object) produces no unit at all.
         if (symbols.isEmpty()) return null
-        return ApiUnit(shortName, pkg, unitKind, symbols)
+        return ApiUnit(shortName, pkg, unitKind, symbols, viewGroupLines(obj))
+    }
+
+    private fun viewGroupLines(obj: MetaObject): List<String> {
+        val groups = MetaGroups.groups(obj)
+        if (groups.isEmpty()) return emptyList()
+        val out = mutableListOf<String>()
+        for (g in groups) {
+            val groupName = g.shortName
+            val entries = MetaGroups.groupViews(obj, groupName)
+            val viewsPart = if (entries.isEmpty()) "none" else entries.joinToString(", ") { "`${it.text}`" }
+            val parts = mutableListOf("`$groupName`", "views: $viewsPart")
+
+            if (groupName == MetaGroup.NAME_CREATE || groupName == MetaGroup.NAME_UPDATE) {
+                val mode = if (groupName == MetaGroup.NAME_CREATE) InputMode.CREATE else InputMode.UPDATE
+                val discriminator = if (obj.hasMetaAttr("discriminator", true)) {
+                    obj.getMetaAttr("discriminator", true).valueAsString
+                } else {
+                    null
+                }
+                val accepted = mutableListOf<String>()
+                val seen = LinkedHashSet<String>()
+                for (e in entries) {
+                    val mf = e.field as? MetaField<*> ?: continue
+                    val fn = mf.shortName
+                    if (fn in seen) continue
+                    if (mode == InputMode.UPDATE && !discriminator.isNullOrEmpty() && discriminator == fn) continue
+                    val formExcluded = if (mf.hasMetaAttr("formExclude", true)) {
+                        val attr = mf.getMetaAttr("formExclude", true)
+                        (attr.value as? Boolean == true) || attr.valueAsString.equals("true", ignoreCase = true)
+                    } else {
+                        false
+                    }
+                    val writeDenied = formExcluded || CredentialFields.isCredential(mf)
+                    if (FieldInput.takesInput(obj, mf, mode) && !writeDenied) {
+                        seen.add(fn)
+                        accepted.add("`$fn`")
+                    }
+                }
+                parts.add("accepts: ${if (accepted.isEmpty()) "none" else accepted.joinToString(", ")}")
+            }
+
+            val validatorItems = mutableListOf<String>()
+            val seenViews = LinkedHashSet<String>()
+            for (e in entries) {
+                val view = e.view ?: continue
+                val vn = view.shortName
+                val viewRef = if (e.field != null && !vn.isNullOrEmpty()) "${e.field.shortName}.$vn" else e.text
+                if (viewRef in seenViews) continue
+                val vList = MetaGroups.effectiveChildrenInOrder(view)
+                    .filter { MetaValidator.TYPE_VALIDATOR == it.type }
+                    .map { valNode ->
+                        val valName = valNode.shortName
+                        val sub = valNode.subType
+                        if (!valName.isNullOrEmpty()) "`$valName` `validator.$sub`" else "`validator.$sub`"
+                    }
+                if (vList.isEmpty()) continue
+                seenViews.add(viewRef)
+                validatorItems.add("`$viewRef` (${vList.joinToString(", ")})")
+            }
+            if (validatorItems.isNotEmpty()) {
+                parts.add("view validators: ${validatorItems.joinToString(", ")}")
+            }
+
+            out.add(parts.joinToString(" · "))
+        }
+        return out
     }
 
     /**

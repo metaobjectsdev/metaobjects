@@ -112,6 +112,12 @@ def render_unit_page(unit: ApiUnit, model_href: str | None) -> str:
                         f"| `{f.name}` | `{_md_cell(f.type)}` | {required} | "
                         f"{_md_cell(f.note or '')} |"
                     )
+    if unit.view_groups:
+        w.blank()
+        w.line("## View groups")
+        w.blank()
+        for line in unit.view_groups:
+            w.line(f"- {line}")
     return w.to_string()
 
 
@@ -185,6 +191,11 @@ def render_agent_api(model: ApiModel) -> str:
             w.line(f"`{module}`")
             for row in rows:
                 w.line(row)
+        if unit.view_groups:
+            w.blank()
+            w.line("View groups:")
+            for line in unit.view_groups:
+                w.line(f"- {line}")
     return w.to_string()
 
 
