@@ -348,8 +348,7 @@ class ObjectManagerDb(ObjectManager):
         if sort:
             order_parts = []
             for field_name, direction in sort:
-                f = entity.find_field(field_name)
-                col = column_of(f, self._column_naming) if f is not None else field_name
+                _, col = _resolve_query_field(entity, field_name, self._column_naming, "sort")
                 order_parts.append(self._d.order_term(self._d.quote(col), direction.lower() == "desc"))
             if order_parts:
                 sql += " ORDER BY " + ", ".join(order_parts)
@@ -562,6 +561,44 @@ class ObjectManagerDb(ObjectManager):
 
 
 
+class _UnknownQueryFieldError(ValueError):
+    """An unknown filter or sort name passed to :class:`ObjectManagerDb`.
+
+    Subclasses :class:`ValueError` (the runtime's existing error type for bad
+    input) and carries ``query_field_kind`` (``"filter"`` or ``"sort"``) and
+    ``query_field_name`` so generated routes' ``repository_rows`` seam can turn
+    it into a 400 refusal instead of a 500 without importing ``metaobjects.runtime``.
+    """
+
+    def __init__(self, entity_name: str, field_name: str, kind: str) -> None:
+        self.query_field_kind = kind
+        self.query_field_name = field_name
+        super().__init__(f"Unknown {kind} field '{field_name}' on '{entity_name}'")
+
+
+def _resolve_query_field(
+    entity: MetaObject,
+    name: str,
+    column_naming: str,
+    kind: str,
+) -> tuple[MetaField, str]:
+    """Resolve a filter or sort *name* to ``(field, physical_column)``.
+
+    Matches a declared or inherited field name first, else an exact physical
+    database column of one of the object's fields (so column-named callers keep
+    working and get the field's value codec). Any other name is refused before
+    any SQL is built or sent.
+    """
+    mf = entity.find_field(name)
+    if mf is not None:
+        return mf, column_of(mf, column_naming)
+    for f in entity.fields():
+        col = column_of(f, column_naming)
+        if col == name:
+            return f, col
+    raise _UnknownQueryFieldError(entity.resolution_key(), name, kind)
+
+
 def _compile_filter(
     f: Filter | None,
     entity: MetaObject,
@@ -570,30 +607,38 @@ def _compile_filter(
 ) -> tuple[str, list[Any]] | None:
     if not f:
         return None
-    # Top-level `and: [filter, filter, ...]` combinator.
-    if "and" in f and isinstance(f["and"], list):
-        parts: list[str] = []
-        params: list[Any] = []
-        for child in f["and"]:
-            compiled = _compile_filter(child, entity, column_naming, dialect)
-            if compiled is None:
-                continue
-            parts.append("(" + compiled[0] + ")")
-            params.extend(compiled[1])
-        if not parts:
-            return None
-        return " AND ".join(parts), params
 
-    parts = []
-    params = []
+    parts: list[str] = []
+    params: list[Any] = []
     for field_name, ops in f.items():
-        mf = entity.find_field(field_name)
-        col = column_of(mf, column_naming) if mf is not None else field_name
+        if field_name in ("and", "or") and isinstance(ops, list):
+            joiner = " AND " if field_name == "and" else " OR "
+            sub_parts: list[str] = []
+            for child in ops:
+                if not isinstance(child, dict):
+                    raise ValueError(
+                        f"Filter '{field_name}' on '{entity.resolution_key()}' expects filter dicts"
+                    )
+                compiled = _compile_filter(child, entity, column_naming, dialect)
+                if compiled is None:
+                    continue
+                sub_parts.append("(" + compiled[0] + ")")
+                params.extend(compiled[1])
+            if not sub_parts:
+                continue
+            combined = joiner.join(sub_parts)
+            if field_name == "or" and (len(sub_parts) > 1 or len(f) > 1):
+                parts.append(f"({combined})")
+            else:
+                parts.append(combined)
+            continue
+
+        mf, col = _resolve_query_field(entity, field_name, column_naming, "filter")
         if not isinstance(ops, dict):
             # Shortcut: {field: value} → equality. Encoded like any other bound
             # value (see _op_clause) so an int-backed enum reaches SQL as its int.
             parts.append(f"{dialect.quote(col)} = {dialect.placeholder}")
-            params.append(coerce_filter_value(mf, ops) if mf is not None else ops)
+            params.append(coerce_filter_value(mf, ops))
             continue
         for op, value in ops.items():
             sql, p = _op_clause(col, op, value, mf, dialect)
