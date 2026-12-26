@@ -61,11 +61,27 @@ final class ProjectionGeneratedApiContractConformanceTest {
     void scenario(String name, ApiScenario scenario) {
         assertDoesNotThrow(() -> {
             HARNESS.reset();
+            Map<String, String> captured = new java.util.LinkedHashMap<>();
             for (ApiRequest req : scenario.requests()) {
+                String path = req.path();
+                for (var entry : captured.entrySet()) {
+                    path = path.replace("{{" + entry.getKey() + "}}",
+                        java.net.URLEncoder.encode(entry.getValue(), java.nio.charset.StandardCharsets.UTF_8));
+                }
                 GeneratedProjectionControllerHarness.Response res =
-                    HARNESS.exchange(req.method(), req.path(), req.body());
+                    HARNESS.exchange(req.method(), path, req.body(), req.headers());
                 Object parsed = HARNESS.parseBody(res.body());
-                ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), parsed);
+                ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), parsed, res.body(), res.headers());
+                if (!req.capture().isEmpty() && parsed instanceof Map<?, ?> map) {
+                    for (var cap : req.capture().entrySet()) {
+                        Object val = map.get(cap.getKey());
+                        if (!(val instanceof String s) || s.isEmpty()) {
+                            throw new AssertionError(scenario.name() + " / " + req.id()
+                                + ": capture." + cap.getKey() + " missing or not a non-empty string in " + res.body());
+                        }
+                        captured.put(cap.getValue(), s);
+                    }
+                }
             }
         });
     }

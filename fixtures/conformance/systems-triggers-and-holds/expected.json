@@ -1,0 +1,114 @@
+{
+  "metadata.root": {
+    "children": [
+      {
+        "object.value": {
+          "name": "ChargeSettled",
+          "package": "acme::ledger",
+          "children": [
+            {
+              "field.string": {
+                "name": "entryId"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.eventing": {
+          "name": "ChargeEvents",
+          "package": "acme::ledger",
+          "children": [
+            {
+              "operation.event": {
+                "name": "chargeSettled",
+                "@outputRef": "acme::ledger::ChargeSettled"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Ledger",
+          "package": "acme::ledger",
+          "children": [
+            {
+              "role.token": {
+                "name": "parcelsClient",
+                "@heldBy": "acme::parcels::Parcels",
+                "children": [
+                  {
+                    "grant.api": {
+                      "@api": "acme::ledger::ChargeEvents"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Parcels",
+          "package": "acme::parcels",
+          "children": [
+            {
+              "resource.queue": {
+                "name": "labelJobs"
+              }
+            },
+            {
+              "resource.objectStore": {
+                "name": "drops"
+              }
+            },
+            {
+              "role.service": {
+                "name": "worker",
+                "@holds": [
+                  "acme::ledger::Ledger.parcelsClient"
+                ],
+                "children": [
+                  {
+                    "grant.queue": {
+                      "@access": "consume",
+                      "@resource": "acme::parcels::Parcels.labelJobs"
+                    }
+                  },
+                  {
+                    "grant.objectStore": {
+                      "@access": "read",
+                      "@resource": "acme::parcels::Parcels.drops"
+                    }
+                  },
+                  {
+                    "grant.api": {
+                      "@api": "acme::ledger::ChargeEvents"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "app.job": {
+                "name": "dispatch",
+                "@onEvents": [
+                  "acme::ledger::ChargeEvents.chargeSettled"
+                ],
+                "@onFiles": [
+                  "acme::parcels::Parcels.drops"
+                ],
+                "@onMessages": [
+                  "acme::parcels::Parcels.labelJobs"
+                ],
+                "@runsAs": "acme::parcels::Parcels.worker"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

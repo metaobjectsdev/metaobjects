@@ -272,6 +272,91 @@
           ]
         },
         {
+          "app": "quillhaven::ledger::Ledger.deliveryBilling",
+          "runsAs": "quillhaven::ledger::Ledger.api",
+          "variables": [
+            {
+              "name": "DB_HOST",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "host"
+            },
+            {
+              "name": "DB_NAME",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "name",
+              "value": "ledger_db"
+            },
+            {
+              "name": "DB_PASSWORD",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "password",
+              "secret": true,
+              "key": "LEDGER_API_DB_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "DB_PORT",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "port"
+            },
+            {
+              "name": "DB_USERNAME",
+              "of": "quillhaven::ledger::Ledger.db",
+              "output": "username",
+              "value": "ledger_api"
+            },
+            {
+              "name": "OUTBOX_HOST",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "host"
+            },
+            {
+              "name": "OUTBOX_NAME",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "name",
+              "value": "ledger-outbox"
+            },
+            {
+              "name": "OUTBOX_PASSWORD",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "password",
+              "secret": true,
+              "key": "LEDGER_API_OUTBOX_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "OUTBOX_PORT",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "port"
+            },
+            {
+              "name": "OUTBOX_USERNAME",
+              "of": "quillhaven::ledger::Ledger.outbox",
+              "output": "username",
+              "value": "ledger_api"
+            },
+            {
+              "name": "SHIPMENT_EVENTS_ADDRESS",
+              "of": "quillhaven::parcels::api::ShipmentEvents",
+              "output": "address"
+            },
+            {
+              "name": "SHIPMENT_EVENTS_CREDENTIAL",
+              "of": "quillhaven::parcels::api::ShipmentEvents",
+              "output": "credential",
+              "secret": true,
+              "key": "LEDGER_API_SHIPMENT_EVENTS_CREDENTIAL",
+              "keySource": "generated"
+            },
+            {
+              "name": "SHIPMENT_EVENTS_GROUP",
+              "of": "quillhaven::parcels::api::ShipmentEvents",
+              "output": "group",
+              "value": "ledger.delivery-billing"
+            }
+          ]
+        },
+        {
           "app": "quillhaven::ledger::Ledger.paymentsSync",
           "runsAs": "quillhaven::ledger::Ledger.payments",
           "variables": [
@@ -502,6 +587,7 @@
           ],
           "consumerGroups": [
             "ledger.api",
+            "ledger.delivery-billing",
             "parcels.indexer",
             "parcels.tidewell-feeds"
           ]
@@ -809,6 +895,79 @@
               "of": "quillhaven::parcels::Parcels.tracking",
               "output": "username",
               "value": "parcels_indexer"
+            }
+          ]
+        },
+        {
+          "app": "quillhaven::parcels::Parcels.labelBatch",
+          "runsAs": "quillhaven::parcels::Parcels.labelWorker",
+          "variables": [
+            {
+              "name": "DOCUMENTS_ACCESS_KEY_ID",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "accessKeyId"
+            },
+            {
+              "name": "DOCUMENTS_BUCKET",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "bucket",
+              "value": "parcels-documents"
+            },
+            {
+              "name": "DOCUMENTS_ENDPOINT",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "endpoint"
+            },
+            {
+              "name": "DOCUMENTS_SECRET_ACCESS_KEY",
+              "of": "quillhaven::parcels::Parcels.documents",
+              "output": "secretAccessKey",
+              "secret": true,
+              "key": "PARCELS_LABEL_WORKER_DOCUMENTS_SECRET_ACCESS_KEY",
+              "keySource": "generated"
+            },
+            {
+              "name": "LABEL_JOBS_HOST",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "host"
+            },
+            {
+              "name": "LABEL_JOBS_NAME",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "name",
+              "value": "parcels-label-jobs"
+            },
+            {
+              "name": "LABEL_JOBS_PASSWORD",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "password",
+              "secret": true,
+              "key": "PARCELS_LABEL_WORKER_LABEL_JOBS_PASSWORD",
+              "keySource": "generated"
+            },
+            {
+              "name": "LABEL_JOBS_PORT",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "port"
+            },
+            {
+              "name": "LABEL_JOBS_USERNAME",
+              "of": "quillhaven::parcels::Parcels.labelJobs",
+              "output": "username",
+              "value": "parcels_label_worker"
+            },
+            {
+              "name": "ROUTE_API_ADDRESS",
+              "of": "corvid::wayfinder::RouteApi",
+              "output": "address"
+            },
+            {
+              "name": "ROUTE_API_CREDENTIAL",
+              "of": "corvid::wayfinder::RouteApi",
+              "output": "credential",
+              "secret": true,
+              "key": "PARCELS_WAYFINDER_API_KEY",
+              "keySource": "adopted"
             }
           ]
         },

@@ -25,17 +25,13 @@ import type { Hono, Context } from "hono";
 import { classifyConstraintError, RedactedDatabaseError, logAndRedact } from "../constraint-errors.js";
 import type { ZodTypeAny } from "zod";
 import { validationErrorBody } from "../route-errors.js";
-import { eq, count, and } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
+import { identityOf, listBody, readListPage } from "../list-read.js";
+import { ReportExportError, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
+import { exportResponse } from "./send-export.js";
 import { parseListQueryString } from "../drizzle-fastify/list-query.js";
 import { contractErrorCode } from "../drizzle-fastify/util.js";
-import {
-  parseFilterParams,
-  parsePageBound,
-  pageLimit,
-  FilterParseError,
-  type PageSize,
-  type ParseFilterResult,
-} from "../drizzle-fastify/filter-parser.js";
+import { FilterParseError, type PageSize } from "../drizzle-fastify/filter-parser.js";
 import type {
   FilterAllowlist,
   SortAllowlist,
@@ -44,7 +40,7 @@ export type {
   FilterAllowlist,
   SortAllowlist,
 } from "../drizzle-fastify/filter-allowlist.js";
-import { isTruthyFlag, coerceIdForColumn, firstRow, extractRowCount } from "../drizzle-fastify/util.js";
+import { coerceIdForColumn, firstRow, extractRowCount } from "../drizzle-fastify/util.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
 import { timestampWire } from "../timestamp-wire.js";
 import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWire, type WireOptions } from "../wire-format.js";
@@ -113,6 +109,13 @@ export interface CrudRoutesOptions extends WireOptions {
    * name (a natural key such as `code`, or `rank`).
    */
   idColumn?: string;
+  /**
+   * Every field of a composite primary key, as the table's column properties: they end a list's
+   * sort, so a page never overlaps the next. Default `[idColumn]`.
+   */
+  keyColumns?: readonly string[];
+  /** The list's CSV writer (the `report-export` generator): `?format=` answers the rows as a file. */
+  export?: ReportExportSpec;
   /** Zod schema for create payloads (typically `<Entity>InsertSchema`). */
   insertSchema: ZodTypeAny;
   /** Zod schema for update payloads (typically `<Entity>UpdateSchema`). */
@@ -246,51 +249,19 @@ export function mountListRoute(opts: VerbOptions): void {
       if (denied !== undefined) return c.json(denied.body, denied.status);
     }
     try {
-      const listSrc = readSource(opts);
-      let q = opts.db.select().from(listSrc).$dynamic();
-      const qsParsed = parseHonoFilterParams(c);
-      const withCount = isTruthyFlag(qsParsed.withCount);
-
-      let where: ParseFilterResult["where"];
-      if (opts.filterAllowlist && opts.sortAllowlist) {
-        const parsed = parseFilterParams({
-          query: qsParsed,
-          table: listSrc,
-          allowlist: opts.filterAllowlist,
-          sortAllowlist: opts.sortAllowlist,
-          dialect: opts.dialect ?? "sqlite",
-        });
-        const combinedWhere = parsed.where && parsed.searchWhere
-          ? and(parsed.where, parsed.searchWhere)
-          : (parsed.where ?? parsed.searchWhere);
-        if (combinedWhere) { q = q.where(combinedWhere); where = combinedWhere; }
-        if (parsed.orderBy) q = q.orderBy(...parsed.orderBy);
-        const limit = pageLimit(parsed.limit, opts.pagination);
-        q = q.limit(limit);
-        if (parsed.offset !== undefined) q = q.offset(parsed.offset);
-      } else {
-        // No allowlists configured. Only limit/offset.
-        const limit = pageLimit(parsePageBound(qsParsed, "limit"), opts.pagination);
-        const offset = parsePageBound(qsParsed, "offset");
-        q = q.limit(limit);
-        if (offset !== undefined) q = q.offset(offset);
-      }
-
-      // Await the query directly rather than calling `.all()`: the drizzle-orm
-      // node-postgres builder is thenable but has no `.all()` (a libsql /
-      // better-sqlite3-only API). Awaiting works on BOTH dialects — this is what
-      // makes the Hono helpers genuinely Postgres-capable, matching the Fastify
-      // adapter, which carried this fix while Hono did not (#286).
-      const rows = (await q as unknown[]).map(toWire);
-
-      if (!withCount) return c.json(rows);
-
-      // Count query: same WHERE, no limit/offset/orderBy.
-      let cq = opts.db.select({ c: count() }).from(listSrc).$dynamic();
-      if (where) cq = cq.where(where);
-      const countRow = (await cq)[0] as { c: number } | undefined;
-      const total = countRow?.c ?? 0;
-      return c.json({ rows, total });
+      const src = readSource(opts);
+      const page = await readListPage(opts.db, src, parseHonoFilterParams(c), {
+        filterAllowlist: opts.filterAllowlist,
+        sortAllowlist: opts.sortAllowlist,
+        dialect: opts.dialect ?? "sqlite",
+        identity: identityOf(src, opts.keyColumns ?? [pkOf(opts)]),
+        pagination: opts.pagination,
+        export: opts.export,
+      });
+      const rows = page.rows.map(toWire);
+      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, opts.path);
+      // biome-ignore lint/suspicious/noExplicitAny: Hono types a JSON body it can infer
+      return c.json(listBody(page, rows) as any);
     } catch (err) {
       if (err instanceof FilterParseError) {
         // Map to the cross-port wire code, exactly as the Fastify mount does. Emitting
@@ -299,6 +270,7 @@ export function mountListRoute(opts: VerbOptions): void {
         // this package's own "byte-identical on the wire" contract.
         return c.json({ error: contractErrorCode(err.code), ...(err.details ?? {}) }, 400);
       }
+      if (err instanceof ReportExportError) return c.json(err.body, 400);
       throw err;
     }
   }));

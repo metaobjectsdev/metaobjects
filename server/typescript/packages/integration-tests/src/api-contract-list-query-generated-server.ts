@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runGen, defineConfig } from "@metaobjectsdev/codegen-ts";
-import { entityFile, routesFile } from "@metaobjectsdev/codegen-ts/generators";
+import { entityFile, reportExport, routesFile } from "@metaobjectsdev/codegen-ts/generators";
 import type pg from "pg";
 import { apiGenerators, serveApi, type ApiLane } from "./api-lane.ts";
 import { executeSql } from "./postgres-sql.ts";
@@ -45,7 +45,7 @@ export async function startGeneratedListQueryServer(
         dbImport: "./db",
         dialect: "postgres",
         apiPrefix: "/api",
-        generators: apiGenerators(lane, [entityFile()], () => [routesFile()]),
+        generators: apiGenerators(lane, [entityFile(), reportExport({ maxRows: 60 })], () => [routesFile()]),
       }),
       metadata: root,
     });

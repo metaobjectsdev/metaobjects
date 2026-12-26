@@ -68,9 +68,12 @@ class KotlinFilterAllowlistGeneratorTest {
                 "expected empty emptySet() for FIELDS; saw:\n$src")
             assertTrue("val OPS_BY_FIELD: Map<String, Set<String>> = emptyMap()" in src,
                 "expected empty emptyMap() for OPS_BY_FIELD; saw:\n$src")
-            // No bio / id / createdAt should appear as map keys (no field is filterable).
-            assertFalse("\"bio\"" in src,
-                "'bio' must not be in the allowlist; saw:\n$src")
+            // No bio / id / createdAt should appear in FIELDS or RULES (no field is filterable).
+            val filterSection = src.substringBefore("val FIELD_NAMES")
+            assertFalse("\"bio\"" in filterSection,
+                "'bio' must not be in the filter allowlist; saw:\n$src")
+            assertTrue("\"bio\"" in src.substringAfter("val FIELD_NAMES"),
+                "'bio' appears in FIELD_NAMES for bare-field refusal; saw:\n$src")
         } finally {
             outDir.toFile().deleteRecursively()
         }
@@ -90,8 +93,11 @@ class KotlinFilterAllowlistGeneratorTest {
             assertTrue("\"name\"" in src, "expected 'name' in FIELDS; saw:\n$src")
             assertTrue("\"createdAt\"" in src, "expected 'createdAt' in FIELDS; saw:\n$src")
             assertTrue("\"published\"" in src, "expected 'published' in FIELDS; saw:\n$src")
-            // bio is NOT marked @filterable — must NOT appear anywhere in this file.
-            assertFalse("\"bio\"" in src, "'bio' must not be in the allowlist; saw:\n$src")
+            // bio is NOT marked @filterable — must NOT appear in FIELDS, OPS_BY_FIELD, RULES or SORT.
+            val filterSection = src.substringBefore("val FIELD_NAMES")
+            assertFalse("\"bio\"" in filterSection, "'bio' must not be in the filter allowlist; saw:\n$src")
+            assertTrue("\"bio\"" in src.substringAfter("val FIELD_NAMES"),
+                "'bio' appears in FIELD_NAMES for bare-field refusal; saw:\n$src")
         } finally {
             outDir.toFile().deleteRecursively()
         }

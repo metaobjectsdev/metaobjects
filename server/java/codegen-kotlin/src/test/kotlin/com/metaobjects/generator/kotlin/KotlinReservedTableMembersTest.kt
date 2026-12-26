@@ -25,7 +25,7 @@ class KotlinReservedTableMembersTest {
         { "object.entity": { "name": "Plan", "children": [
             { "source.rdb": { "@table": "plans" } },
             { "field.long": { "name": "id" } },
-            { "field.string": { "name": "options" } },
+            { "field.string": { "name": "options", "@sortable": true } },
             { "field.string": { "name": "storageParameters" } },
             { "field.string": { "name": "schemaName" } },
             { "field.string": { "name": "title" } },
@@ -101,8 +101,8 @@ class KotlinReservedTableMembersTest {
     @Test
     fun `the controller's sort dispatch references the property the table declares, per mode`() {
         val v0 = emit(null, KotlinSpringControllerGenerator()).values.joinToString("\n")
-        assertTrue("\"options\" -> PlanTable.options\n" in v0, v0)
+        assertTrue("\"options\" to PlanTable.options" in v0, v0)
         val v1 = emit("1", KotlinSpringControllerGenerator()).values.joinToString("\n")
-        assertTrue("\"options\" -> PlanTable.optionsColumn\n" in v1, v1)
+        assertTrue("\"options\" to PlanTable.optionsColumn" in v1, v1)
     }
 }

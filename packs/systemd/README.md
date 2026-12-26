@@ -70,8 +70,8 @@ A resource is kept on a target when an app deployed there uses it (a `grant.*`),
 |---|---|
 | What runs on each target | the delivery pack's placement (`estateTargets`) |
 | Every variable and key name | the names contract (`namesContract`), and the settings' `variables` for the app's own |
-| The build, start command, port, health path, time limits and restart rule | the model's `build.command` or `build.image`, and `runtime.process` |
-| The schedule | `app.job @schedule` |
+| The build, start command, port, health path or command, time limits and restart rule | the model's `build.command` or `build.image`, and `runtime.process` |
+| The schedule | `app.job @schedule` (a job's `@onMessages`, `@onEvents` and `@onFiles` triggers are listed in `unexpressed.md`) |
 | The store each key is read from | the settings' secret stores, and a declared credential's own (`credentials`) |
 | A database's roles, schemas and grants | the delivery pack's provisioning script (`provisioningSql`), copied byte for byte |
 | Version, commit, commit time and repository of a release | git, read by `deploy/stamp.sh`; for an image, its `org.opencontainers.image.version` (else its tag), `.revision`, `.created` and `.source` labels |
@@ -87,7 +87,7 @@ deploy/<platform>/
     ├── host.sh                                  their half on the host, sent over ssh
     ├── README.md                                the steps, every variable with its store, the checks
     └── release/                                 goes into each release as .release/
-        ├── health                               what each service has to answer, and by when
+        ├── health                               what each service has to answer or pass (a page or a command), and by when
         ├── processes                            each process with its unit and stop time, for control.sh
         ├── pausable                             the units control.sh pause holds, where a process is marked
         ├── migrate.names                        for a build.image that migrates: the variables Docker passes on

@@ -58,7 +58,7 @@ use crate::model_rules::{ModelRule, ModelRuleContext, ModelRuleFinding, ModelVie
 use crate::node::{NodeId, Tree};
 use crate::rules_check::Severity;
 use crate::systems_cron::{Cron, read_cron};
-use crate::validate::refs::{SymbolTable, resolve_ref_value};
+use crate::validate::refs::{SymbolTable, resolve_ref_path, resolve_ref_value};
 use crate::validate::rules::available_by_matches;
 
 // ---- codes and rule ids ------------------------------------------------------------------
@@ -85,11 +85,14 @@ pub const WARN_SERVICE_RUNS_AS_OWNER: &str = "WARN_SERVICE_RUNS_AS_OWNER";
 pub const WARN_CREDENTIAL_SHARED: &str = "WARN_CREDENTIAL_SHARED";
 /// A `grant.api` omits `@operations` on an API that declares more than one operation.
 pub const WARN_GRANT_ALL_OPERATIONS: &str = "WARN_GRANT_ALL_OPERATIONS";
+/// A job declares a trigger (@onMessages, @onEvents or @onFiles) without the grant that lets its role consume or read the target.
+pub const ERR_TRIGGER_NOT_GRANTED: &str = "ERR_TRIGGER_NOT_GRANTED";
 
 pub const SYSTEMS_RULE_APIS: &str = "apis";
 pub const SYSTEMS_RULE_EXTRACTS: &str = "extracts";
 pub const SYSTEMS_RULE_SCHEDULES: &str = "schedules";
 pub const SYSTEMS_RULE_SECURITY: &str = "security";
+pub const SYSTEMS_RULE_TRIGGERS: &str = "triggers";
 
 // ---- vocabulary the rules read -----------------------------------------------------------
 
@@ -109,6 +112,9 @@ const APP_SUBTYPE_SERVICE: &str = "service";
 const APP_SUBTYPE_CLIENT: &str = "client";
 const APP_SUBTYPE_JOB: &str = "job";
 const GRANT_SUBTYPE_RDB: &str = "rdb";
+const GRANT_SUBTYPE_OBJECT_STORE: &str = "objectStore";
+const GRANT_SUBTYPE_QUEUE: &str = "queue";
+const GRANT_SUBTYPE_STREAM: &str = "stream";
 const GRANT_SUBTYPE_API: &str = "api";
 const API_SUBTYPE_EVENTING: &str = "eventing";
 const API_SUBTYPE_BATCH: &str = "batch";
@@ -123,6 +129,12 @@ const APP_ATTR_RUNS_AS: &str = "runsAs";
 const APP_ATTR_PROVIDES: &str = "provides";
 /// A job's five-field cron line, in UTC.
 const APP_ATTR_SCHEDULE: &str = "schedule";
+/// The queues of the job's own system whose messages start it.
+const APP_ATTR_ON_MESSAGES: &str = "onMessages";
+/// The events whose arrival starts the job.
+const APP_ATTR_ON_EVENTS: &str = "onEvents";
+/// The object stores of the job's own system whose new files start it.
+const APP_ATTR_ON_FILES: &str = "onFiles";
 /// The object a job reads to write its exports.
 const APP_ATTR_EXTRACTS: &str = "extracts";
 /// The eventing or batch APIs a resource carries.
@@ -134,6 +146,10 @@ const ROLE_ATTR_CREDENTIAL: &str = "credential";
 const GRANT_ATTR_RESOURCE: &str = "resource";
 const GRANT_ATTR_ACCESS: &str = "access";
 const GRANT_ACCESS_OWNER: &str = "owner";
+const GRANT_ACCESS_READ: &str = "read";
+const GRANT_ACCESS_READ_WRITE: &str = "readWrite";
+const GRANT_ACCESS_MANAGE: &str = "manage";
+const GRANT_ACCESS_CONSUME: &str = "consume";
 const GRANT_ATTR_SCHEMA: &str = "schema";
 const GRANT_ATTR_MAINTAIN: &str = "maintain";
 const GRANT_ATTR_API: &str = "api";
@@ -1042,6 +1058,163 @@ pub fn security_findings(model: &ModelView<'_>) -> Vec<ModelRuleFinding> {
     out
 }
 
+// ---- triggers ----------------------------------------------------------------------------
+
+const OBJECT_STORE_READ_ACCESSES: [&str; 3] = [
+    GRANT_ACCESS_READ,
+    GRANT_ACCESS_READ_WRITE,
+    GRANT_ACCESS_MANAGE,
+];
+
+fn resolve_on_events(r: &Reader<'_>, job: NodeId) -> Vec<(NodeId, NodeId)> {
+    let mut out = Vec::new();
+    for reference in r.ref_list(job, APP_ATTR_ON_EVENTS) {
+        let Some(path) = resolve_ref_path(
+            &r.symbols,
+            r.tree,
+            job,
+            APP_ATTR_ON_EVENTS,
+            reference,
+            &[TYPE_OPERATION],
+        ) else {
+            continue;
+        };
+        if path.len() < 2 {
+            continue;
+        }
+        let api = path[path.len() - 2];
+        let ev = path[path.len() - 1];
+        if r.type_of(api) != TYPE_API || r.type_of(ev) != TYPE_OPERATION {
+            continue;
+        }
+        if !out.contains(&(api, ev)) {
+            out.push((api, ev));
+        }
+    }
+    out
+}
+
+pub fn triggers_findings(model: &ModelView<'_>) -> Vec<ModelRuleFinding> {
+    let r = Reader::new(model);
+    let mut out = Vec::new();
+    for job in r.own_jobs() {
+        let queues = r.resolve_all(job, APP_ATTR_ON_MESSAGES, TYPE_RESOURCE);
+        let events = resolve_on_events(&r, job);
+        let stores = r.resolve_all(job, APP_ATTR_ON_FILES, TYPE_RESOURCE);
+        if queues.is_empty() && events.is_empty() && stores.is_empty() {
+            continue;
+        }
+
+        let role = r.resolve_first(job, APP_ATTR_RUNS_AS, TYPE_ROLE);
+        let grants = role.map_or_else(Vec::new, |rl| held_grants(&r, rl));
+
+        for queue in queues {
+            let allowed = grants.iter().any(|&g| {
+                r.sub_type_of(g) == GRANT_SUBTYPE_QUEUE
+                    && r.resolve_first(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) == Some(queue)
+                    && r.string_attr(g, GRANT_ATTR_ACCESS) == Some(GRANT_ACCESS_CONSUME)
+            });
+            if allowed {
+                continue;
+            }
+            let message = match role {
+                None => format!(
+                    "job \"{}\" triggers on queue \"{}\" (@{APP_ATTR_ON_MESSAGES}), and declares no @{APP_ATTR_RUNS_AS} role to consume it. Give the job a @{APP_ATTR_RUNS_AS} role holding grant.queue @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_CONSUME} on \"{}\".",
+                    r.address(job),
+                    r.address(queue),
+                    r.address(queue),
+                ),
+                Some(rl) => format!(
+                    "job \"{}\" triggers on queue \"{}\" (@{APP_ATTR_ON_MESSAGES}), and its role \"{}\" holds no grant.queue with @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_CONSUME} on it. Add grant.queue @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_CONSUME} on \"{}\" to role \"{}\".",
+                    r.address(job),
+                    r.address(queue),
+                    r.address(rl),
+                    r.address(queue),
+                    r.address(rl),
+                ),
+            };
+            out.push(error(ERR_TRIGGER_NOT_GRANTED, job, message));
+        }
+
+        for (api, ev) in events {
+            let ev_name = r.tree.node(ev).name.as_str();
+            let event_address = format!("{}.{ev_name}", r.key(api));
+            let via_api = grants.iter().any(|&g| {
+                if r.sub_type_of(g) != GRANT_SUBTYPE_API {
+                    return false;
+                }
+                if r.resolve_first(g, GRANT_ATTR_API, TYPE_API) != Some(api) {
+                    return false;
+                }
+                let ops = r.ref_list(g, GRANT_ATTR_OPERATIONS);
+                ops.is_empty() || ops.contains(&ev_name)
+            });
+            let via_carrier = grants.iter().any(|&g| {
+                let sub = r.sub_type_of(g);
+                if sub != GRANT_SUBTYPE_STREAM && sub != GRANT_SUBTYPE_QUEUE {
+                    return false;
+                }
+                if r.string_attr(g, GRANT_ATTR_ACCESS) != Some(GRANT_ACCESS_CONSUME) {
+                    return false;
+                }
+                r.resolve_first(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE)
+                    .is_some_and(|res| {
+                        r.resolve_all(res, RESOURCE_ATTR_CARRIES, TYPE_API)
+                            .contains(&api)
+                    })
+            });
+            if via_api || via_carrier {
+                continue;
+            }
+            let message = match role {
+                None => format!(
+                    "job \"{}\" triggers on event \"{event_address}\" (@{APP_ATTR_ON_EVENTS}), and declares no @{APP_ATTR_RUNS_AS} role to consume it. Give the job a @{APP_ATTR_RUNS_AS} role holding a grant.api covering \"{event_address}\" or a consuming grant.stream / grant.queue on the resource carrying \"{}\".",
+                    r.address(job),
+                    r.key(api),
+                ),
+                Some(rl) => format!(
+                    "job \"{}\" triggers on event \"{event_address}\" (@{APP_ATTR_ON_EVENTS}), and its role \"{}\" holds no grant that consumes it. Add a grant.api covering \"{event_address}\" (or a grant.stream / grant.queue with @{GRANT_ATTR_ACCESS}: {GRANT_ACCESS_CONSUME} on its carrying resource) to role \"{}\".",
+                    r.address(job),
+                    r.address(rl),
+                    r.address(rl),
+                ),
+            };
+            out.push(error(ERR_TRIGGER_NOT_GRANTED, job, message));
+        }
+
+        for store in stores {
+            let allowed = grants.iter().any(|&g| {
+                r.sub_type_of(g) == GRANT_SUBTYPE_OBJECT_STORE
+                    && r.resolve_first(g, GRANT_ATTR_RESOURCE, TYPE_RESOURCE) == Some(store)
+                    && r.string_attr(g, GRANT_ATTR_ACCESS)
+                        .is_some_and(|a| OBJECT_STORE_READ_ACCESSES.contains(&a))
+            });
+            if allowed {
+                continue;
+            }
+            let message = match role {
+                None => format!(
+                    "job \"{}\" triggers on object store \"{}\" (@{APP_ATTR_ON_FILES}), and declares no @{APP_ATTR_RUNS_AS} role to read it. Give the job a @{APP_ATTR_RUNS_AS} role holding grant.objectStore with read access on \"{}\".",
+                    r.address(job),
+                    r.address(store),
+                    r.address(store),
+                ),
+                Some(rl) => format!(
+                    "job \"{}\" triggers on object store \"{}\" (@{APP_ATTR_ON_FILES}), and its role \"{}\" holds no grant.objectStore with read access ({}) on it. Add a reading grant.objectStore on \"{}\" to role \"{}\".",
+                    r.address(job),
+                    r.address(store),
+                    r.address(rl),
+                    OBJECT_STORE_READ_ACCESSES.join(", "),
+                    r.address(store),
+                    r.address(rl),
+                ),
+            };
+            out.push(error(ERR_TRIGGER_NOT_GRANTED, job, message));
+        }
+    }
+    out
+}
+
 // ---- the rules the systems provider registers, in order ----------------------------------
 
 struct SystemsRule {
@@ -1063,7 +1236,7 @@ impl ModelRule for SystemsRule {
     }
 }
 
-/// The systems provider's rules, in registration order: `apis`, `extracts`, `schedules`, `security`.
+/// The systems provider's rules, in registration order: `apis`, `extracts`, `schedules`, `security`, `triggers`.
 pub fn systems_rules() -> Vec<Arc<dyn ModelRule>> {
     vec![
         Arc::new(SystemsRule {
@@ -1081,6 +1254,10 @@ pub fn systems_rules() -> Vec<Arc<dyn ModelRule>> {
         Arc::new(SystemsRule {
             id: SYSTEMS_RULE_SECURITY,
             check: security_findings,
+        }),
+        Arc::new(SystemsRule {
+            id: SYSTEMS_RULE_TRIGGERS,
+            check: triggers_findings,
         }),
     ]
 }

@@ -1,0 +1,98 @@
+name: export-csv
+description: >
+  GET /api/parts?format=csv answers the filtered and sorted rows as RFC 4180 CSV using the shared
+  export writer (CRLF, formula-injection guard, quoting, Content-Disposition). Entity lists wire
+  csv only (format=json and format=xml answer 400 invalid_format with expected ["csv"]), refuse
+  withCount (export_with_count) and withMore/withNext/after (export_with_paging), and enforce the
+  row cap (maxRows 60 in this corpus) without silently truncating.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/parts?format=csv&filter[id][in]=1,2,3&sort=category:asc,stock:desc"
+    expect:
+      status: 200
+      headers:
+        content-type: "text/csv; charset=utf-8"
+        content-disposition: 'attachment; filename="parts.csv"'
+      body:
+        text: "id,name,sku,category,stock,notes\r\n2,Bracket 02,SKU-002,kit,2,bin 2\r\n1,Anvil 01,SKU-001,part,1,bin 1\r\n3,Clamp 03,SKU-003,tool,3,bin 3\r\n"
+  - id: r2
+    method: PATCH
+    path: "/api/parts/1"
+    body: {"name": "=SUM(1+1)", "notes": "say \"hi\", ok"}
+    expect:
+      status: 200
+  - id: r3
+    method: GET
+    path: "/api/parts?format=csv&filter[id][eq]=1"
+    expect:
+      status: 200
+      body:
+        text: "id,name,sku,category,stock,notes\r\n1,'=SUM(1+1),SKU-001,part,1,\"say \"\"hi\"\", ok\"\r\n"
+  - id: r4
+    method: GET
+    path: "/api/parts?format=json"
+    expect:
+      status: 400
+      body:
+        equals: { error: "invalid_format", expected: ["csv"] }
+  - id: r5
+    method: GET
+    path: "/api/parts?format=xml"
+    expect:
+      status: 400
+      body:
+        equals: { error: "invalid_format", expected: ["csv"] }
+  - id: r6
+    method: GET
+    path: "/api/parts?format=csv&withCount=1"
+    expect:
+      status: 400
+      body:
+        error: "export_with_count"
+  - id: r7
+    method: GET
+    path: "/api/parts?format=csv&withMore=1"
+    expect:
+      status: 400
+      body:
+        error: "export_with_paging"
+        param: "withMore"
+  - id: r8
+    method: GET
+    path: "/api/parts?format=csv&withNext=1"
+    expect:
+      status: 400
+      body:
+        error: "export_with_paging"
+        param: "withNext"
+  - id: r9
+    method: GET
+    path: "/api/parts?format=csv&after=abc"
+    expect:
+      status: 400
+      body:
+        error: "export_with_paging"
+        param: "after"
+  - id: r10
+    method: GET
+    path: "/api/parts?format=csv&limit=61"
+    expect:
+      status: 400
+      body:
+        equals: { error: "export_too_large", maxRows: 60 }
+  - id: r11
+    method: POST
+    path: "/api/parts"
+    body: {"name": "Extra 61", "sku": "SKU-061", "category": "tool", "stock": 1, "notes": "bin 9"}
+    expect:
+      status: 201
+      body:
+        hasId: true
+  - id: r12
+    method: GET
+    path: "/api/parts?format=csv"
+    expect:
+      status: 400
+      body:
+        equals: { error: "export_too_large", maxRows: 60 }

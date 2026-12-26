@@ -134,7 +134,7 @@ public class SystemsRulesTest {
         for (RegisteredModelRule r : load(model()).getModelRules()) {
             if (SystemsTypesMetaDataProvider.LOGICAL_ID.equals(r.providerId())) ids.add(r.rule().id());
         }
-        assertEquals(List.of("apis", "extracts", "schedules", "security"), ids);
+        assertEquals(List.of("apis", "extracts", "schedules", "security", "triggers"), ids);
     }
 
     @Test

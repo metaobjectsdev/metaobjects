@@ -6,11 +6,21 @@
 // holds), so a value's wire form (currency minor units, `YYYY-MM-DD`, decimals per the project
 // `wire` setting, booleans) is already decided by the route; the writers only spell it.
 
-import type { MetaObject } from "@metaobjectsdev/metadata";
-import { isCredentialField } from "../api-surface.js";
+import {
+  LAYOUT_DATA_GRID_ATTR_COLUMNS,
+  LAYOUT_SUBTYPE_DATA_GRID,
+  TYPE_LAYOUT,
+  type MetaField,
+  type MetaObject,
+  type MetaRoot,
+} from "@metaobjectsdev/metadata";
+import { isCredentialField, tphHierarchy } from "../api-surface.js";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE } from "../constants.js";
+import { flatSurfaceFields } from "../flattened.js";
 import { relativeModuleSpecifier, type ResolvedTarget } from "../import-path.js";
 import type { ExtStyle } from "../render-context.js";
+import { isReport } from "../source-detect.js";
+import { credentialFieldNames } from "./filter-shared.js";
 import { CodeWriter } from "../writer/code-writer.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 
@@ -141,37 +151,101 @@ export function exportColumns(report: MetaObject): { name: string; guard: boolea
   return report.fields().filter((f) => !isCredentialField(f)).map((f) => ({ name: f.name, guard: GUARDED_SUBTYPES.has(f.subType) }));
 }
 
-/** The per-report module: its column list and the CSV and XML writers, in the shape a mount takes. */
+/**
+ * The ONE function deciding which columns a list CSV export writes (api-contract.md, "List export"):
+ * - a report keeps its derived-field order (`exportColumns`);
+ * - an entity or projection uses its `layout.dataGrid @columns` when present and non-empty, else
+ *   every non-credential field in declaration order (a later PR adds the object's `list` group of
+ *   views here). A credential (`@secret` or `view.password`, anywhere in a single-table hierarchy)
+ *   is never exported, even when `@columns` names it.
+ */
+export function listExportColumns(obj: MetaObject, root?: MetaRoot): { name: string; guard: boolean }[] {
+  if (isReport(obj)) return exportColumns(obj);
+  const hierarchy = root !== undefined ? tphHierarchy(obj, root) : [obj];
+  const credentials = new Set<string>(
+    root !== undefined
+      ? hierarchy.flatMap((o) => [...credentialFieldNames(o, root)])
+      : flatSurfaceFields(obj).filter(isCredentialField).map((f) => f.name),
+  );
+  // A TPH base's polymorphic list carries subtype rows too; every other object has its own fields.
+  const sourceObjects = hierarchy.length > 1 && hierarchy[0] === obj ? hierarchy : [obj];
+  const fields: MetaField[] = [];
+  const byName = new Map<string, MetaField>();
+  for (const o of sourceObjects) {
+    for (const f of flatSurfaceFields(o)) {
+      if (credentials.has(f.name) || isCredentialField(f) || byName.has(f.name)) continue;
+      byName.set(f.name, f);
+      fields.push(f);
+    }
+  }
+  const grid = obj.children().find((c) => c.type === TYPE_LAYOUT && c.subType === LAYOUT_SUBTYPE_DATA_GRID);
+  const declared = grid?.attr(LAYOUT_DATA_GRID_ATTR_COLUMNS);
+  if (Array.isArray(declared) && declared.length > 0) {
+    const picked: { name: string; guard: boolean }[] = [];
+    const seen = new Set<string>();
+    for (const col of declared) {
+      const name = String(col);
+      if (seen.has(name)) continue;
+      const f = byName.get(name);
+      if (f === undefined) continue;
+      seen.add(name);
+      picked.push({ name: f.name, guard: GUARDED_SUBTYPES.has(f.subType) });
+    }
+    if (picked.length > 0) return picked;
+  }
+  return fields.map((f) => ({ name: f.name, guard: GUARDED_SUBTYPES.has(f.subType) }));
+}
+
+/** The per-object export module: its column list and writers, in the shape a mount takes. */
 export function renderReportExportModule(
   report: MetaObject,
-  site: { selfTarget: ResolvedTarget; pkg: string | undefined; extStyle: ExtStyle },
+  site: { selfTarget: ResolvedTarget; pkg: string | undefined; extStyle: ExtStyle; root?: MetaRoot },
   opts: ReportExportEmitOpts,
 ): string {
   const shared = relativeModuleSpecifier(
     site.selfTarget.outputLayout, site.pkg, `./${EXPORT_WRITERS_BASENAME}`, site.extStyle,
   );
   const w = new TsWriter();
-  writeReportExportModule(w, report, shared, opts);
+  writeReportExportModule(w, report, shared, opts, site.root);
   return w.toString();
 }
 
 /** Write {@link renderReportExportModule}'s module into `w`; `shared` is the writers module's specifier. */
-export function writeReportExportModule(w: TsWriter, report: MetaObject, shared: string, opts: ReportExportEmitOpts): void {
+export function writeReportExportModule(
+  w: TsWriter,
+  report: MetaObject,
+  shared: string,
+  opts: ReportExportEmitOpts,
+  root?: MetaRoot,
+): void {
+  const reportObj = isReport(report);
   w.header(`// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`, `// Source metadata: ${report.name} (${report.fqn()})`);
   const writeCsv = w.use("writeCsv", shared);
-  const writeXml = w.use("writeXml", shared);
+  const writeXml = reportObj ? w.use("writeXml", shared) : undefined;
   const column = w.useType("ExportColumn", shared);
   const row = w.useType("ExportRow", shared);
   const id = exportConstName(report.name);
-  w.doc(`${report.name}'s fields in derived-field order (dimensions, then measures).`);
+  const cols = listExportColumns(report, root);
+  w.doc(
+    reportObj
+      ? `${report.name}'s fields in derived-field order (dimensions, then measures).`
+      : `${report.name}'s exported CSV columns (dataGrid @columns when declared, else all non-credential fields).`,
+  );
   w.block(`export const ${id}Columns: readonly ${column}[] = [`, () => {
-    for (const c of exportColumns(report)) w.line(`{ name: ${str(c.name)}, guard: ${c.guard} },`);
+    for (const c of cols) w.line(`{ name: ${str(c.name)}, guard: ${c.guard} },`);
   }, "];");
-  w.blank().doc("What the report's list route mounts to answer `?format=csv|json|xml`.");
+  w.blank().doc(
+    reportObj
+      ? "What the report's list route mounts to answer `?format=csv|json|xml`."
+      : "What the list route mounts to answer `?format=csv`.",
+  );
   w.block(`export const ${id} = {`, () => {
     w.line(`maxRows: ${opts.maxRows},`);
+    if (!reportObj) w.line("json: false,");
     w.line(`csv: (rows: readonly ${row}[]): string => ${writeCsv}(${id}Columns, rows),`);
-    w.line(`xml: (rows: readonly ${row}[]): string => ${writeXml}(${str(report.name)}, ${id}Columns, rows),`);
+    if (writeXml !== undefined) {
+      w.line(`xml: (rows: readonly ${row}[]): string => ${writeXml}(${str(report.name)}, ${id}Columns, rows),`);
+    }
   }, "};");
 }
 

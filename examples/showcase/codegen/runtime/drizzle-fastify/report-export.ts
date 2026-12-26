@@ -11,7 +11,7 @@
 // generator; without one a mount has no `format` branch and `?format=` is ignored like any other
 // unknown query parameter. Accept headers are never consulted.
 
-import { FilterParseError, ReportTooLargeError, parseReportPage, type ReportPage } from "./list-params.js";
+import { FilterParseError, isTruthyFlag, ReportTooLargeError, parseReportPage, type ReportPage } from "./list-params.js";
 
 /** Every format the contract names, in the order `invalid_format.expected` lists them. */
 export const EXPORT_FORMATS = ["csv", "json", "xml"] as const;
@@ -28,6 +28,8 @@ export type ExportRows = readonly Record<string, unknown>[];
 export interface ReportExportSpec {
   /** The export row cap (generator option `maxRows`, default 100000). */
   readonly maxRows: number;
+  /** Whether `?format=json` is wired. Default true (reports); false for CSV-only entity/projection lists. */
+  readonly json?: boolean;
   readonly csv?: (rows: ExportRows) => string;
   readonly xml?: (rows: ExportRows) => string;
 }
@@ -50,7 +52,7 @@ export class ReportExportError extends Error {
 
 /** The formats a spec wires, in contract order. */
 export function wiredExportFormats(spec: ReportExportSpec): ExportFormat[] {
-  return EXPORT_FORMATS.filter((f) => f === "json" || spec[f] !== undefined);
+  return EXPORT_FORMATS.filter((f) => (f === "json" ? spec.json !== false : spec[f] !== undefined));
 }
 
 /**
@@ -88,6 +90,21 @@ export function exportWithCountError(): ReportExportError {
     { error: "export_with_count", message: "withCount cannot be combined with format=csv or format=xml; only JSON carries the { rows, total } envelope." },
     "withCount cannot be combined with format=csv or format=xml.",
   );
+}
+
+/** `export_with_paging`: an export is the whole list up to its cap, not a page with a next one. */
+export function exportWithPagingError(param: string): ReportExportError {
+  return new ReportExportError(
+    { error: "export_with_paging", param, message: "An export answers the rows alone; page it with limit and offset, or read the list without format to use withMore, withNext or after." },
+    `${param} cannot be combined with format.`,
+  );
+}
+
+/** Refuse the parameters whose answer an export of `format` has no place for. */
+export function assertExportAlone(query: Record<string, unknown>, format: ExportFormat): void {
+  if (format !== "json" && isExportCountFlag(query["withCount"])) throw exportWithCountError();
+  for (const param of ["withMore", "withNext"]) if (isTruthyFlag(query[param])) throw exportWithPagingError(param);
+  if (query["after"] !== undefined) throw exportWithPagingError("after");
 }
 
 /** `export_too_large`: refused rather than truncated, before any body is written. */

@@ -100,12 +100,44 @@ public class ReportExportGeneratorTests
     public void It_writes_one_shared_writer_and_one_module_per_served_report_only()
     {
         var files = new ReportExportGenerator().Generate(Ctx(Load())).ToDictionary(f => System.IO.Path.GetFileName(f.Path), f => f.Content);
-        Assert.Equal(["LineTotalsExport.g.cs", "ReportExportWriter.g.cs"], files.Keys.OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal(["LineExport.g.cs", "LineTotalsExport.g.cs", "ReportExportWriter.g.cs"], files.Keys.OrderBy(k => k, StringComparer.Ordinal));
         var module = files["LineTotalsExport.g.cs"];
         Assert.Contains("Root = \"LineTotals\"", module);
         Assert.Matches(@"""label"",\s+""lines"",\s+""total""", module);
+        Assert.Contains("WriteCsv", files["LineExport.g.cs"]);
+        Assert.DoesNotContain("WriteXml", files["LineExport.g.cs"]);
         Assert.Contains("ExportCsvBom = false;", files["ReportExportWriter.g.cs"]);
         Assert.Contains("XmlNil = true;", files["ReportExportWriter.g.cs"]);
+    }
+
+    [Fact]
+    public void ListExportColumns_uses_dataGrid_columns_and_excludes_credentials()
+    {
+        var root = Load("""
+            { "metadata.root": { "package": "acme::shop", "children": [
+              { "object.entity": { "name": "Item", "children": [
+                { "source.rdb": { "@table": "items" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.string": { "name": "name", "@required": true } },
+                { "field.int": { "name": "stock" } },
+                { "field.string": { "name": "apiKey", "@secret": true } },
+                { "field.string": { "name": "password", "children": [ { "view.password": { "name": "pw" } } ] } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+                { "layout.dataGrid": { "name": "grid", "@columns": ["name", "apiKey", "password", "stock"] } }
+              ] } },
+              { "object.entity": { "name": "Note", "children": [
+                { "source.rdb": { "@table": "notes" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.string": { "name": "body" } },
+                { "field.string": { "name": "token", "@secret": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+              ] } }
+            ] } }
+            """);
+        var item = root.Objects().Single(o => o.Name == "Item");
+        var note = root.Objects().Single(o => o.Name == "Note");
+        Assert.Equal(["name", "stock"], ReportExportGenerator.ListExportColumns(item).Select(f => f.Name));
+        Assert.Equal(["id", "body"], ReportExportGenerator.ListExportColumns(note).Select(f => f.Name));
     }
 
     // A report whose package maps to a namespace other than the configured one gets that namespace as a

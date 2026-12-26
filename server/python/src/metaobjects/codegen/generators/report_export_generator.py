@@ -41,7 +41,7 @@ from metaobjects.codegen.constants import generated_header_lines
 from metaobjects.codegen.writer import PyWriter, call, group, str_lit
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
 from metaobjects.codegen.import_path import ModuleScope
-from metaobjects.codegen.instance_artifacts import is_served_report
+from metaobjects.codegen.instance_artifacts import is_abstract, is_served_report
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.type_map import field_is_array
@@ -49,6 +49,8 @@ from metaobjects.meta.core.field.credential import is_credential_field
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.core.object.meta_object import MetaObject
+from metaobjects.shared.base_types import TYPE_LAYOUT
+from metaobjects.source_resolution import primary_rdb_source
 
 #: The default export cap, the same in every port.
 DEFAULT_EXPORT_MAX_ROWS = 100_000
@@ -69,6 +71,56 @@ def _column_kind(field: MetaField) -> str:
     if field_is_array(field) or field.sub_type in _JSON_SUBTYPES:
         return "json"
     return "string" if field.sub_type in _STRING_SUBTYPES else "scalar"
+
+
+def list_export_columns(obj: MetaObject) -> list[MetaField]:
+    """The columns a list CSV export writes for *obj* (entity, projection, or report).
+
+    Single source of truth for Python: ``layout.dataGrid @columns`` when present and non-empty
+    (excluding reports, which always export their derived fields in declaration order), else
+    every field in declaration order. Never includes a credential (``@secret`` or ``view.password``).
+    A later PR adds the object's ``list`` view group here."""
+    fields = [f for f in obj.fields() if not is_credential_field(f)]
+    if is_served_report(obj):
+        return fields
+    by_name = {f.name: f for f in fields}
+    for child in obj.children():
+        if child.type == TYPE_LAYOUT and child.sub_type == "dataGrid":
+            declared = child.attrs().get("columns")
+            if isinstance(declared, list) and declared:
+                picked: list[MetaField] = []
+                seen: set[str] = set()
+                for col in declared:
+                    name = str(col)
+                    if name not in seen and name in by_name:
+                        seen.add(name)
+                        picked.append(by_name[name])
+                if picked:
+                    return picked
+            break
+    return fields
+
+
+def _is_tph_subtype(obj: MetaObject) -> bool:
+    cur = obj.super_data
+    while cur is not None:
+        if cur.get_meta_attr("discriminatorField"):
+            return True
+        cur = cur.super_data
+    return False
+
+
+def _serves_export(obj: MetaObject) -> bool:
+    if is_served_report(obj):
+        return True
+    if is_abstract(obj) or _is_tph_subtype(obj):
+        return False
+    src = primary_rdb_source(obj)
+    if src is None:
+        return False
+    if obj.is_write_through():
+        return True
+    return src.effective_kind() in ("table", "view", "materializedView")
 
 
 class ReportExportGenerator:
@@ -210,34 +262,41 @@ class ReportExportGenerator:
         return w.to_string()
 
     def render_report(self, report: MetaObject, scope: ModuleScope = ModuleScope()) -> str:
-        """The export module of one served report: its columns in derived-field order."""
+        """The export module of one served report, entity, or projection."""
+        is_report = is_served_report(report)
         w = PyWriter()
         w.header(*generated_header_lines(report.name, report.resolution_key()))
-        w.module_doc(f"GENERATED — CSV and XML export of the {report.name} report.")
+        w.module_doc(
+            f"GENERATED — CSV and XML export of the {report.name} report."
+            if is_report
+            else f"GENERATED — CSV export of {report.name}."
+        )
         w.use_future()
         w.use("Iterable", "collections.abc")
         w.use("Mapping", "collections.abc")
         w.use("Any", "typing")
-        for name in ("ExportColumn", "write_csv", "write_xml"):
+        imports = ("ExportColumn", "write_csv", "write_xml") if is_report else ("ExportColumn", "write_csv")
+        for name in imports:
             w.use(name, scope.root(WRITER_MODULE))
-        w.line(f"EXPORT_ROOT = {str_lit(report.name)}")
+        if is_report:
+            w.line(f"EXPORT_ROOT = {str_lit(report.name)}")
         cols = [
             call("ExportColumn", [str_lit(f.name), str_lit(_column_kind(f))])
-            for f in report.fields()
-            if not is_credential_field(f)  # #484: an export names no credential column
+            for f in list_export_columns(report)
         ]
         w.line("EXPORT_COLUMNS = ", group("[", cols, "]"))
         w.gap()
         w.open("def export_csv(rows: Iterable[Mapping[str, Any]]) -> str:")
         w.line("return write_csv(EXPORT_COLUMNS, rows)")
-        w.dedent().gap()
-        w.open("def export_xml(rows: Iterable[Mapping[str, Any]]) -> str:")
-        w.line("return write_xml(EXPORT_ROOT, EXPORT_COLUMNS, rows)")
+        if is_report:
+            w.dedent().gap()
+            w.open("def export_xml(rows: Iterable[Mapping[str, Any]]) -> str:")
+            w.line("return write_xml(EXPORT_ROOT, EXPORT_COLUMNS, rows)")
         return w.to_string()
 
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
-        reports = [e for e in ctx.entities if ctx.matches(e) and is_served_report(e)]
-        if not reports:
+        targets = [e for e in ctx.entities if ctx.matches(e) and _serves_export(e)]
+        if not targets:
             return []
         files = [
             EmittedFile(
@@ -245,19 +304,19 @@ class ReportExportGenerator:
                 content=self.render_writer(),
             )
         ]
-        for report in reports:
-            if not ctx.is_selected(report):
-                continue  # the writers module is shared; a report's own module is per-entity
+        for obj in targets:
+            if not ctx.is_selected(obj):
+                continue  # the writers module is shared; an object's own module is per-entity
             files.append(
                 EmittedFile(
                     path=claimed_module_path(
-                        ctx.claims, ctx.config, pkg_of(report), f"{_snake_case(report.name)}_export",
-                        report.resolution_key(),
+                        ctx.claims, ctx.config, pkg_of(obj), f"{_snake_case(obj.name)}_export",
+                        obj.resolution_key(),
                     ),
                     content=self.render_report(
-                        report, ModuleScope(ctx.config.output_layout, pkg_of(report))
+                        obj, ModuleScope(ctx.config.output_layout, pkg_of(obj))
                     ),
-                    source_node=report.resolution_key(),
+                    source_node=obj.resolution_key(),
                 )
             )
         return files

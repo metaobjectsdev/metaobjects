@@ -19,7 +19,7 @@ import {
   API_CONTRACT_PROJECTION_SCENARIOS_DIR,
 } from "../src/paths.ts";
 import { openApiCheck, type ContractCheck } from "../src/api-contract-openapi-check.ts";
-import { loadScenarios, assertResponse, type ApiScenario, parseBodyExact } from "../src/api-contract-scenario.ts";
+import { loadScenarios, runScenario } from "../src/api-contract-scenario.ts";
 import { OUTPUT_LAYOUTS, postgresFor } from "../src/output-layout.ts";
 import {
   startGeneratedProjectionServer,
@@ -43,7 +43,7 @@ for (const lane of API_LANES) for (const layout of OUTPUT_LAYOUTS) describe(`api
       try {
         server = await startGeneratedProjectionServer(pg.connectionUri, META_PATH, layout, lane);
         await server.applySeed(SEED);
-        await runScenario(scenario, server);
+        await runScenario(scenario, server.baseUrl, contractCheck);
       } finally {
         if (server) await server.close();
         await pg.stop();
@@ -51,24 +51,3 @@ for (const lane of API_LANES) for (const layout of OUTPUT_LAYOUTS) describe(`api
     }, { timeout: 60_000 });
   }
 });
-
-async function runScenario(
-  scenario: ApiScenario,
-  server: GeneratedProjectionServerHandle,
-): Promise<void> {
-  for (const req of scenario.requests) {
-    const init: RequestInit = { method: req.method };
-    if (req.body !== undefined) {
-      init.body = JSON.stringify(req.body);
-      init.headers = { "content-type": "application/json" };
-    }
-    const res = await fetch(server.baseUrl + req.path, init);
-    const bodyText = await res.text();
-    let body: unknown = null;
-    if (bodyText.length > 0) {
-      try { body = parseBodyExact(bodyText); } catch { body = bodyText; }
-    }
-    assertResponse(scenario.name, req, res.status, body);
-    contractCheck(req, res.status, bodyText);
-  }
-}

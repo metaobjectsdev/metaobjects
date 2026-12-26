@@ -182,24 +182,24 @@ def test_shadowed_name_seam_threads_target_subtype_for_the_whole_name() -> None:
 def test_every_mount_of_the_shadowed_name_passes_the_threaded_parameter() -> None:
     # Base mount (rule a — ungated): explicit None literal, not a dropped argument.
     out = _render()
-    assert "raw_rows = repo.find_related_helpers(None, auth_id, None, fetch_limit, actual_offset)" in out
+    assert "raw_rows = repo.find_related_helpers(None, key, None, fetch_limit, actual_offset)" in out
     # Non-shadowing subtype (inherits the base's vanilla target): gated, None literal.
     assert one_line(
-        '    if repo.find_by_id("Coupon", auth_id) is None:\n'
+        '    if repo.find_by_id("Coupon", key) is None:\n'
         "        return []\n"
         "    if requested_limit == 0:\n"
         "        return []\n"
         "    fetch_limit = requested_limit if requested_limit is not None else 1001\n"
-        '    raw_rows = repo.find_related_helpers("Coupon", auth_id, None, fetch_limit, actual_offset)'
+        '    raw_rows = repo.find_related_helpers("Coupon", key, None, fetch_limit, actual_offset)'
     ) in out
     # Shadowing subtype: its OWN target's discriminator literal.
     assert one_line(
-        '    if repo.find_by_id("Bridge", auth_id) is None:\n'
+        '    if repo.find_by_id("Bridge", key) is None:\n'
         "        return []\n"
         "    if requested_limit == 0:\n"
         "        return []\n"
         "    fetch_limit = requested_limit if requested_limit is not None else 1001\n"
-        '    raw_rows = repo.find_related_helpers("Bridge", auth_id, "Priority", fetch_limit, actual_offset)'
+        '    raw_rows = repo.find_related_helpers("Bridge", key, "Priority", fetch_limit, actual_offset)'
     ) in out
 
 

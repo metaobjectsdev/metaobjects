@@ -41,6 +41,12 @@ pub enum ServiceError {
     Validation(Vec<Violation>),
     /// 400 `limit_too_large`: a list asked for more rows than the page allows.
     LimitTooLarge { max: u64 },
+    /// 400 `export_too_large`: an export exceeded its row cap.
+    ExportTooLarge { max: u64 },
+    /// 400 `pagination.invalid_value` (`param: "after"`): malformed or mismatched keyset marker.
+    BadMarker(String),
+    /// 400 `pagination.no_identity`: `withNext` or `after` on a keyless list.
+    NoIdentity(&'static str),
     /// 409 with the code: a hook, the event hook or a body refused (a declared `@errors` code
     /// is answered this way too).
     Refused { code: String, message: Option<String> },
@@ -65,6 +71,9 @@ impl ServiceError {
             ServiceError::StateManaged => "state_managed",
             ServiceError::Validation(_) => "validation",
             ServiceError::LimitTooLarge { .. } => "limit_too_large",
+            ServiceError::ExportTooLarge { .. } => "export_too_large",
+            ServiceError::BadMarker(_) => "pagination.invalid_value",
+            ServiceError::NoIdentity(_) => "pagination.no_identity",
             ServiceError::Refused { code, .. } => code,
             ServiceError::Store(StoreError::UnknownField { .. } | StoreError::BadValue { .. }) => {
                 "validation"
@@ -83,7 +92,11 @@ impl ServiceError {
             | ServiceError::TransitionConditionFailed
             | ServiceError::StateManaged
             | ServiceError::Refused { .. } => 409,
-            ServiceError::Validation(_) | ServiceError::LimitTooLarge { .. } => 400,
+            ServiceError::Validation(_)
+            | ServiceError::LimitTooLarge { .. }
+            | ServiceError::ExportTooLarge { .. }
+            | ServiceError::BadMarker(_)
+            | ServiceError::NoIdentity(_) => 400,
             ServiceError::Store(StoreError::UnknownField { .. } | StoreError::BadValue { .. }) => {
                 400
             }
@@ -97,6 +110,9 @@ impl fmt::Display for ServiceError {
         match self {
             ServiceError::Validation(v) => write!(f, "validation: {} problem(s)", v.len()),
             ServiceError::LimitTooLarge { max } => write!(f, "limit_too_large: at most {max}"),
+            ServiceError::ExportTooLarge { max } => write!(f, "export_too_large: at most {max}"),
+            ServiceError::BadMarker(v) => write!(f, "invalid after marker: {v}"),
+            ServiceError::NoIdentity(p) => write!(f, "no identity for {p}"),
             ServiceError::Refused { code, message: Some(m) } => write!(f, "{code}: {m}"),
             ServiceError::Store(e) => write!(f, "{e}"),
             other => f.write_str(other.code()),
@@ -354,6 +370,204 @@ pub struct Page<T> {
     /// The number of rows the filter selects, when the list asked for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total: Option<u64>,
+    /// Whether another row follows this page (`withMore=1`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub more: Option<bool>,
+    /// Opaque marker for the next page (`withNext=1` or `after`): `Some(None)` on the last page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<Option<String>>,
+}
+
+/// Options for one list call.
+#[derive(Debug, Clone, Default)]
+pub struct ListOpts {
+    pub with_count: bool,
+    pub with_more: bool,
+    pub with_next: bool,
+    pub after: Option<String>,
+    /// When `Some(cap)`, fetch as an export (unbounded up to `cap`, refusing above it with `ExportTooLarge`).
+    pub export_max_rows: Option<u64>,
+}
+
+const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+fn b64url_encode(data: &[u8]) -> String {
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(B64URL[((n >> 18) & 63) as usize] as char);
+        out.push(B64URL[((n >> 12) & 63) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(B64URL[((n >> 6) & 63) as usize] as char);
+        }
+        if chunk.len() > 2 {
+            out.push(B64URL[(n & 63) as usize] as char);
+        }
+    }
+    out
+}
+
+fn b64url_val(b: u8) -> Option<u8> {
+    match b {
+        b'A'..=b'Z' => Some(b - b'A'),
+        b'a'..=b'z' => Some(b - b'a' + 26),
+        b'0'..=b'9' => Some(b - b'0' + 52),
+        b'-' => Some(62),
+        b'_' => Some(63),
+        _ => None,
+    }
+}
+
+fn b64url_decode(text: &str) -> Option<Vec<u8>> {
+    let bytes = text.as_bytes();
+    if bytes.is_empty() || bytes.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
+    for chunk in bytes.chunks(4) {
+        let mut v = [0u8; 4];
+        for (i, &b) in chunk.iter().enumerate() {
+            v[i] = b64url_val(b)?;
+        }
+        out.push((v[0] << 2) | (v[1] >> 4));
+        if chunk.len() > 2 {
+            out.push((v[1] << 4) | (v[2] >> 2));
+        }
+        if chunk.len() > 3 {
+            out.push((v[2] << 6) | v[3]);
+        }
+    }
+    Some(out)
+}
+
+/// Encode an opaque base64url marker for `row` under `effective_sort(sort, key)`.
+pub fn encode_marker<T: Serialize>(
+    row: &T,
+    sort: &[meta_store::Sort],
+    key: Option<&str>,
+) -> String {
+    let keys = meta_store::effective_sort(sort, key);
+    let obj = json(row);
+    let sig: Vec<Value> = keys
+        .iter()
+        .map(|s| {
+            Value::Array(vec![
+                Value::from(s.field.as_str()),
+                Value::from(if s.descending { "desc" } else { "asc" }),
+            ])
+        })
+        .collect();
+    let vals: Vec<Value> =
+        keys.iter().map(|s| obj.get(&s.field).cloned().unwrap_or(Value::Null)).collect();
+    let payload = serde_json::json!({ "s": sig, "v": vals });
+    b64url_encode(payload.to_string().as_bytes())
+}
+
+/// Decode `token` and validate its sort signature and non-null columns.
+pub fn decode_marker(
+    token: &str,
+    sort: &[meta_store::Sort],
+    key: Option<&str>,
+    non_null: &[&str],
+) -> Result<Vec<Value>, ServiceError> {
+    let bad = || ServiceError::BadMarker(token.to_string());
+    let keys = meta_store::effective_sort(sort, key);
+    if keys.is_empty() {
+        return Err(bad());
+    }
+    let raw = b64url_decode(token).ok_or_else(bad)?;
+    let parsed: Value = serde_json::from_slice(&raw).map_err(|_| bad())?;
+    let expected_sig: Vec<Value> = keys
+        .iter()
+        .map(|s| {
+            Value::Array(vec![
+                Value::from(s.field.as_str()),
+                Value::from(if s.descending { "desc" } else { "asc" }),
+            ])
+        })
+        .collect();
+    if parsed.get("s") != Some(&Value::Array(expected_sig)) {
+        return Err(bad());
+    }
+    let vals = parsed.get("v").and_then(Value::as_array).ok_or_else(bad)?;
+    if vals.len() != keys.len() {
+        return Err(bad());
+    }
+    for (k, v) in keys.iter().zip(vals.iter()) {
+        if v.is_null() && (key == Some(k.field.as_str()) || non_null.contains(&k.field.as_str())) {
+            return Err(bad());
+        }
+        if v.is_array() || v.is_object() {
+            return Err(bad());
+        }
+    }
+    Ok(vals.clone())
+}
+
+/// Run a list page or export against `table`: applies identity tie-break, `withMore`, `withNext`,
+/// `after` keyset decoding, `withCount` (ignoring `after`), and export cap enforcement.
+pub async fn list_page<T, C>(
+    c: &mut C,
+    table: &meta_store::Table,
+    query: &meta_store::Query,
+    opts: &ListOpts,
+    default_limit: u64,
+    max_limit: u64,
+    non_null: &[&str],
+) -> Result<Page<T>, ServiceError>
+where
+    T: serde::de::DeserializeOwned + Serialize,
+    C: Conn + ?Sized,
+{
+    let mut q = query.clone();
+    if let Some(cap) = opts.export_max_rows {
+        if let Some(l) = q.limit {
+            if l > cap {
+                return Err(ServiceError::ExportTooLarge { max: cap });
+            }
+            q.limit = Some(l);
+        } else {
+            q.limit = Some(cap.saturating_add(1));
+        }
+        let rows: Vec<T> = meta_store::list(&mut *c, table, &q).await?;
+        if query.limit.is_none() && rows.len() as u64 > cap {
+            return Err(ServiceError::ExportTooLarge { max: cap });
+        }
+        return Ok(Page { rows, total: None, more: None, next: None });
+    }
+    if (opts.with_next || opts.after.is_some()) && table.key.is_none() {
+        return Err(ServiceError::NoIdentity(if opts.after.is_some() {
+            "after"
+        } else {
+            "withNext"
+        }));
+    }
+    let limit = page_limit(q.limit, default_limit, Some(max_limit))?;
+    if let Some(ref token) = opts.after {
+        q.after = Some(decode_marker(token, &q.sort, table.key, non_null)?);
+    }
+    let needs_peek = opts.with_more || opts.with_next || opts.after.is_some();
+    q.limit = Some(if needs_peek { limit.saturating_add(1) } else { limit });
+    let mut rows: Vec<T> = meta_store::list(&mut *c, table, &q).await?;
+    let has_more = needs_peek && (rows.len() as u64 > limit);
+    if needs_peek && rows.len() as u64 > limit {
+        rows.truncate(limit as usize);
+    }
+    let next = if opts.with_next || opts.after.is_some() {
+        let marker =
+            if has_more { rows.last().map(|r| encode_marker(r, &q.sort, table.key)) } else { None };
+        Some(marker)
+    } else {
+        None
+    };
+    let total = match opts.with_count {
+        true => Some(meta_store::count(&mut *c, table, q.filter.as_ref()).await?),
+        false => None,
+    };
+    Ok(Page { rows, total, more: opts.with_more.then_some(has_more), next })
 }
 
 /// The page size of a list: the query's limit, else `default`; refused above `max`.

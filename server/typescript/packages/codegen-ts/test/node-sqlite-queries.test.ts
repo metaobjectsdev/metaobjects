@@ -414,7 +414,7 @@ describe("node:sqlite queries match the generated Drizzle queries and routes", (
 
   test("rows with equal sort values come in key order across pages", () => {
     const inserted = [100, 99, 98, 97, 96, 95];
-    expect(report.extra["ties"]).toEqual([inserted, inserted]);
+    expect(report.extra["ties"]).toEqual([inserted, [...inserted].reverse()]);
   });
 
   test("each call returns what the Drizzle query returns, or is refused where it is", () => {

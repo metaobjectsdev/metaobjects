@@ -8,7 +8,7 @@ System `quillhaven::ledger::Ledger` in environment Staging, on target `dc-rotter
 ## Run it
 
 1. Set every variable below, with `DOCKER_HOST=ssh://rtm-app-01.dc.quillhaven.example`.
-2. `bash deploy.sh`, from a git checkout: runs `provision.sh`, then starts the apps and waits until each runs, telling each which commit is deployed.
+2. `bash deploy.sh`, from a git checkout: runs `provision.sh`, then starts the apps and waits until each runs and passes its health check below, telling each which commit is deployed.
 
 Or each step by hand:
 
@@ -19,12 +19,21 @@ By hand, each app runs the image its tag names at that moment, and `RELEASE_VERS
 
 Run a job with `docker compose run --rm <job>`.
 
+## Health
+
+| Service | Healthy when | Within |
+|---|---|---|
+| `payments-sync` | `payments-sync --health` exits 0 | 60 s |
+
+`deploy.sh` checks each once, after the start.
+When one fails, the script names the service, shows the end of its log and stops. What it started stays, and nothing is rolled back.
+
 ## What runs, and from which commit
 
 - `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image and labels it with its commit, version, commit time and model.
 - `deploy.sh` reads which image each app's tag names, and runs that image by its digest: a tag moved later changes nothing until the next deployment.
   A `digest` in the app's settings (`sha256:…`) names the image itself, and then every command here runs it.
-- `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `LEDGER_SETTLEMENT_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${LEDGER_SETTLEMENT_EXPORT_IMAGE:?}") docker compose run --rm settlement-export`.
+- `deploy.sh` checks a job's image and starts no job, so a later run uses what its tag names. For the exact image: `LEDGER_DELIVERY_BILLING_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${LEDGER_DELIVERY_BILLING_IMAGE:?}") docker compose run --rm delivery-billing`.
 
 To see the record of each container, running or stopped:
 
@@ -41,11 +50,11 @@ bash control.sh pause              # hold what is marked @pausable, until resume
 bash control.sh logs [--follow]
 ```
 
-The processes are `api`, `payments-sync`, `settlement-export`: this project's services, without its databases and caches, which no word touches. It needs only bash and docker, and none of the variables below. `status` and `logs` only read. It exits 0 when the apps run and are healthy or the word worked, 1 when not, 2 for wrong use.
+The processes are `api`, `delivery-billing`, `payments-sync`, `settlement-export`: this project's services, without its databases and caches, which no word touches. It needs only bash and docker, and none of the variables below. `status` and `logs` only read. It exits 0 when the apps run and are healthy or the word worked, 1 when not, 2 for wrong use.
 
 `stop` gives each process its `@drainSeconds`, or Docker's own 10 seconds, to finish what it has in hand, says how long it took, and ends it after that. It stays stopped, also after a reboot, until "start" or the next deploy.
 
-Nothing here starts a job, so `start` and `restart` leave it alone and `stop` ends a run in hand. A timer of your own is not held back by `stop`: let it run `bash control.sh status api && docker compose run --rm settlement-export`, and it starts nothing while the app is stopped.
+Nothing here starts a job, so `start` and `restart` leave it alone and `stop` ends a run in hand. A timer of your own is not held back by `stop`: let it run `bash control.sh status api && docker compose run --rm delivery-billing`, and it starts nothing while the app is stopped.
 
 Nothing here is marked @pausable, so pause holds nothing.
 
@@ -53,21 +62,22 @@ Nothing here is marked @pausable, so pause holds nothing.
 
 | Variable | Holds | Kept in | Read by |
 |---|---|---|---|
-| `LEDGER_API_DB_PASSWORD` | key `LEDGER_API_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.api, provision.sh (ledger_api on Ledger.db) |
+| `LEDGER_API_DB_PASSWORD` | key `LEDGER_API_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.api, Ledger.deliveryBilling, provision.sh (ledger_api on Ledger.db) |
 | `LEDGER_API_IMAGE` | the image of Ledger.api, which declares no build.image | set by whoever deploys | Ledger.api |
-| `LEDGER_API_OUTBOX_PASSWORD` | key `LEDGER_API_OUTBOX_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.api |
-| `LEDGER_API_SHIPMENT_EVENTS_CREDENTIAL` | key `LEDGER_API_SHIPMENT_EVENTS_CREDENTIAL` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.api |
+| `LEDGER_API_OUTBOX_PASSWORD` | key `LEDGER_API_OUTBOX_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.api, Ledger.deliveryBilling |
+| `LEDGER_API_SHIPMENT_EVENTS_CREDENTIAL` | key `LEDGER_API_SHIPMENT_EVENTS_CREDENTIAL` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.api, Ledger.deliveryBilling |
 | `LEDGER_ARCHIVE_ACCESS_KEY_ID` | the accessKeyId of quillhaven::ledger::Ledger.archive, which this pack does not start | set by whoever deploys | Ledger.settlementExport |
 | `LEDGER_ARCHIVE_ENDPOINT` | the endpoint of quillhaven::ledger::Ledger.archive, which this pack does not start | set by whoever deploys | Ledger.settlementExport |
 | `LEDGER_DB_ADMIN_PASSWORD` | key `LEDGER_DB_ADMIN_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.db (its administrator) |
+| `LEDGER_DELIVERY_BILLING_IMAGE` | the image of Ledger.deliveryBilling, which declares no build.image | set by whoever deploys | Ledger.deliveryBilling |
 | `LEDGER_LARKSPUR_API_KEY` | key `LEDGER_LARKSPUR_API_KEY` (adopted) | store partners (openbao, address https://bao.dc.quillhaven.example, mount partners/) | Ledger.paymentsSync |
 | `LEDGER_MIGRATOR_DB_PASSWORD` | key `LEDGER_MIGRATOR_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | provision.sh (ledger_migrator on Ledger.db) |
-| `LEDGER_OUTBOX_HOST` | the host of quillhaven::ledger::Ledger.outbox, which this pack does not start | set by whoever deploys | Ledger.api, Ledger.paymentsSync |
-| `LEDGER_OUTBOX_PORT` | the port of quillhaven::ledger::Ledger.outbox, which this pack does not start | set by whoever deploys | Ledger.api, Ledger.paymentsSync |
+| `LEDGER_OUTBOX_HOST` | the host of quillhaven::ledger::Ledger.outbox, which this pack does not start | set by whoever deploys | Ledger.api, Ledger.deliveryBilling, Ledger.paymentsSync |
+| `LEDGER_OUTBOX_PORT` | the port of quillhaven::ledger::Ledger.outbox, which this pack does not start | set by whoever deploys | Ledger.api, Ledger.deliveryBilling, Ledger.paymentsSync |
 | `LEDGER_PAYMENTS_DB_PASSWORD` | key `LEDGER_PAYMENTS_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.paymentsSync, provision.sh (ledger_payments on Ledger.db) |
 | `LEDGER_PAYMENTS_OUTBOX_PASSWORD` | key `LEDGER_PAYMENTS_OUTBOX_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.paymentsSync |
 | `LEDGER_PAYMENTS_SYNC_IMAGE` | the image of Ledger.paymentsSync, which declares no build.image | set by whoever deploys | Ledger.paymentsSync |
 | `LEDGER_SETTLEMENTS_ARCHIVE_SECRET_ACCESS_KEY` | key `LEDGER_SETTLEMENTS_ARCHIVE_SECRET_ACCESS_KEY` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.settlementExport |
 | `LEDGER_SETTLEMENTS_DB_PASSWORD` | key `LEDGER_SETTLEMENTS_DB_PASSWORD` (generated) | store datacentre (openbao, address https://bao.dc.quillhaven.example, mount estate/) | Ledger.settlementExport, provision.sh (ledger_settlements on Ledger.db) |
 | `LEDGER_SETTLEMENT_EXPORT_IMAGE` | the image of Ledger.settlementExport, which declares no build.image | set by whoever deploys | Ledger.settlementExport |
-| `SHIPMENT_EVENTS_ADDRESS` | the address of quillhaven::parcels::api::ShipmentEvents, which this project does not run | set by whoever deploys | Ledger.api |
+| `SHIPMENT_EVENTS_ADDRESS` | the address of quillhaven::parcels::api::ShipmentEvents, which this project does not run | set by whoever deploys | Ledger.api, Ledger.deliveryBilling |

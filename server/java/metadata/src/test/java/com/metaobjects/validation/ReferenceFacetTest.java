@@ -326,7 +326,7 @@ public class ReferenceFacetTest {
     /** The systems vocabulary's references (ADR-0070), each written on every subtype that
      *  inherits it. They name a target subtype or a system boundary, which core's four do not. */
     private static final List<String> SYSTEMS_FACETS = List.of(
-        "app.base @runsAs", "app.client @runsAs", "app.job @extracts", "app.job @provides", "app.job @runsAs",
+        "app.base @runsAs", "app.client @runsAs", "app.job @extracts", "app.job @onEvents", "app.job @onFiles", "app.job @onMessages", "app.job @provides", "app.job @runsAs",
         "app.service @provides", "app.service @runsAs",
         "credential.base @issuerOrganization", "credential.base @issuerSystem",
         "credential.secret @issuerOrganization", "credential.secret @issuerSystem",
@@ -335,7 +335,7 @@ public class ReferenceFacetTest {
         "grant.search @resource", "grant.stream @resource",
         "resource.objectStore @carries", "resource.queue @carries", "resource.stream @carries",
         "role.base @credential", "role.base @memberOf", "role.group @credential", "role.group @memberOf",
-        "role.service @credential", "role.service @memberOf",
+        "role.service @credential", "role.service @holds", "role.service @memberOf",
         "role.token @credential", "role.token @heldBy", "role.token @memberOf",
         "role.user @credential", "role.user @memberOf",
         "source.document @resource", "source.rdb @resource", "source.search @resource",

@@ -23,19 +23,18 @@ where
         query: &meta_store::Query,
         with_count: bool,
     ) -> Result<Page<Row>, ServiceError> {
+        let opts = meta_service::ListOpts { with_count, ..Default::default() };
+        self.list_category_page(query, &opts).await
+    }
+
+    /// A page of `Category` rows with `withCount`, `withMore`, `withNext`/`after`, or CSV export.
+    pub async fn list_category_page(
+        &self,
+        query: &meta_store::Query,
+        opts: &meta_service::ListOpts,
+    ) -> Result<Page<Row>, ServiceError> {
         let mut c = self.db.read().await?;
-        let mut query = query.clone();
-        let limit = meta_service::page_limit(query.limit, meta_service::DEFAULT_LIMIT, Some(meta_service::DEFAULT_MAX_LIMIT))?;
-        query.limit = Some(limit);
-        if query.sort.is_empty() {
-            query.sort.push(meta_store::Sort { field: "id".to_string(), descending: false });
-        }
-        let rows = store::list(&mut *c, &query).await?;
-        let total = match with_count {
-            true => Some(store::count(&mut *c, query.filter.as_ref()).await?),
-            false => None,
-        };
-        Ok(Page { rows, total })
+        meta_service::list_page(&mut *c, &store::TABLE, query, opts, meta_service::DEFAULT_LIMIT, meta_service::DEFAULT_MAX_LIMIT, &["id", "createdAt", "title"]).await
     }
 
     /// The `Category` row `id` names: `not_found` when there is none.

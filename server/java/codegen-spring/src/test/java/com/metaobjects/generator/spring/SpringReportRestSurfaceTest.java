@@ -282,7 +282,7 @@ public class SpringReportRestSurfaceTest extends SharedRegistryTestBase {
         assertFalse("no item route of any verb", src.contains("/{id}"));
         assertFalse("nothing calls a report a projection", src.contains("projection"));
         assertTrue("every derived field is sortable",
-            src.contains("SORT_ALLOWLIST = Set.of(\"purchases\", \"buyers\", \"revenue\");"));
+            src.contains("List.of(\"purchases\", \"buyers\", \"revenue\")"));
     }
 
     // === the refusal carried over from Plan 2 ================================

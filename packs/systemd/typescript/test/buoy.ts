@@ -11,7 +11,7 @@ import { hostUp, ok, run, startHost, type Result } from "./host.js";
 import { YAML, lighthouse, settingsFrom } from "./lighthouse.js";
 
 // The lighthouse's places and environments, with a system of its own.
-const ESTATE = `${YAML.slice(0, YAML.indexOf("    - system.software:"))}    - system.software:
+export const ESTATE = `${YAML.slice(0, YAML.indexOf("    - system.software:"))}    - system.software:
         name: Buoy
         owner: Lighthouse
         children:
@@ -56,7 +56,7 @@ const ESTATE = `${YAML.slice(0, YAML.indexOf("    - system.software:"))}    - sy
         locations:
           - Coast.North
 `;
-const SETTINGS = JSON.stringify({
+export const SETTINGS = JSON.stringify({
   targets: { "beacon-01": { platform: "host", host: "deploy@beacon-01.lighthouse.example", scope: "system", installRoot: "/opt/apps", country: "NL" } },
   placement: [{ purpose: "production", location: "Coast.North", target: "beacon-01" }],
   platforms: { host: { emitter: "systemd" } },
@@ -83,6 +83,15 @@ signal.signal(signal.SIGTERM, stop)
 print("worker is up", flush=True)
 while True: signal.pause()
 `,
+  "check.py": `import os, pwd, sys
+assert os.getuid() == pwd.getpwnam("beacon").pw_uid
+assert sys.argv[1:] == ["$HOME", "100%"]
+assert os.environ["LAMP"] == "a b"
+assert os.environ["GREETING"] == 'say "hi" 100% $HOME'
+assert os.environ["RELEASE_APP"] == "lighthouse::Buoy.light"
+assert os.path.isfile("dist/worker.py")
+assert sys.stdin.read() == ""
+`,
   "sweep.py": `import time
 open("/srv/buoy/swept", "a").write("x")
 print("sweeping", flush=True)
@@ -94,7 +103,7 @@ export const LIGHT = "buoy-production-light";
 export const SWEEP = "buoy-production-sweep";
 
 /** The estate on a container of its own, which `up` starts and `down` removes. */
-export function buoy(name: string) {
+export function buoy(name: string, estate: string = ESTATE, settings: string = SETTINGS) {
   const container = `${process.env["MO_SYSTEMD_LIVE_PREFIX"] ?? `mo-systemd-live-${process.pid}`}-${name}`;
   const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), `pack-systemd-${name}-`));
   const repo = join(scratch, "repo");
@@ -132,7 +141,7 @@ export function buoy(name: string) {
     // /opt is the container's own layer here, not a tmpfs: an app has to be there after the reboot.
     await startHost(container, scratch, []);
     inHost("mkdir /srv/buoy && echo 200 > /srv/buoy/health && echo 2 > /srv/buoy/work && chmod 777 /srv/buoy");
-    const files = [...(await systemdTree(await lighthouse(ESTATE), await settingsFrom(SETTINGS), "ab".repeat(32))).map((f) => [f.path, f.content] as const), ...Object.entries(app).map(([n, c]) => [`app/${n}`, c] as const)];
+    const files = [...(await systemdTree(await lighthouse(estate), await settingsFrom(settings), "ab".repeat(32))).map((f) => [f.path, f.content] as const), ...Object.entries(app).map(([n, c]) => [`app/${n}`, c] as const)];
     for (const [path, content] of files) {
       mkdirSync(dirname(join(repo, path)), { recursive: true });
       writeFileSync(join(repo, path), content);

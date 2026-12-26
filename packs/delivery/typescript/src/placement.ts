@@ -25,9 +25,12 @@
 //        A witness of a provision over several regions is in a region
 //        that holds no copy.                                               ERR_WITNESS_NOT_SEPARATE
 //
-// What an app uses: every resource its @runsAs role holds a grant on (grant.api names an
-// API, not a resource), and every resource of its own system that carries an API it
-// provides, since the provider writes to whatever carries its API.
+// What an app uses here (`usesOf`): every resource of its own system it has a grant on
+// (through its own @runsAs role or a token of its own system), and every resource of its own
+// system that carries an API it provides, since the provider writes to whatever carries its API.
+// Grants of held tokens on another system's resources are NOT in usesOf (the owner creates and
+// places its own resources); residency, unused-provision/single-writer advice, the address list
+// and held-token variable names read them through appGrants().
 //
 // The residency rules (P7, P8), the active-active advisory (P10), the unused-provision and
 // single-region-mode advisories and the address list read the same placements: residency.ts.
@@ -41,6 +44,8 @@ import {
   GRANT_ATTR_RESOURCE,
   GRANT_SUBTYPE_API,
   RESOURCE_ATTR_CARRIES,
+  ROLE_ATTR_HOLDS,
+  ROLE_SUBTYPE_TOKEN,
   TYPE_API,
   TYPE_APP,
   TYPE_GRANT,
@@ -281,6 +286,35 @@ export class Estate {
   }
 }
 
+/** One grant an app holds: either on its own `@runsAs` role, or on a `role.token` that role `@holds`. */
+export interface AppGrant {
+  readonly grant: MetaData;
+  /** The role holding the grant: the app's own `@runsAs` role, or the held `role.token`. */
+  readonly owner: MetaData;
+  /** True when the grant comes through `role.service @holds` rather than the app's own role. */
+  readonly held: boolean;
+}
+
+/**
+ * Every grant an app effectively holds in delivery: its `@runsAs` role's own grants, followed
+ * by the grants of every `role.token` that role `@holds`.
+ */
+export function appGrants(app: MetaData): AppGrant[] {
+  const role = roleOf(app);
+  if (role === undefined) return [];
+  const out: AppGrant[] = [];
+  // ADR-0039: resolving, the grants the role and its held tokens effectively hold.
+  for (const grant of role.children()) {
+    if (grant.type === TYPE_GRANT) out.push({ grant, owner: role, held: false });
+  }
+  for (const token of heldTokens(role)) {
+    for (const grant of token.children()) {
+      if (grant.type === TYPE_GRANT) out.push({ grant, owner: token, held: true });
+    }
+  }
+  return out;
+}
+
 /** One resource an app uses, and whether it writes to it. */
 export interface Use {
   readonly resource: MetaData;
@@ -288,23 +322,19 @@ export interface Use {
   readonly writes: boolean;
 }
 
-/** The resources an app uses: its role's grants, and what carries an API it provides, each once, in that order. */
+/** The resources an app uses here: every resource of its own system it has a grant on (through its own role or a token of its own system), and what carries an API it provides, each once, in that order. Held-token grants on another system's resources are excluded — the owner creates and places its own resources. */
 export function usesOf(app: MetaData): Use[] {
   const used = new Map<MetaData, boolean>();
   const add = (r: MetaData, writes: boolean): void => {
     used.set(r, (used.get(r) ?? false) || writes);
   };
-  const roleRef = refList(app, APP_ATTR_RUNS_AS)[0];
-  const role = roleRef === undefined ? undefined : resolveIn(app, APP_ATTR_RUNS_AS, roleRef, [TYPE_ROLE]);
-  if (role?.type === TYPE_ROLE) {
-    // ADR-0039: resolving, the grants the role effectively holds.
-    for (const grant of role.children()) {
-      if (grant.type !== TYPE_GRANT || grant.subType === GRANT_SUBTYPE_API) continue;
-      const raw = refList(grant, GRANT_ATTR_RESOURCE)[0];
-      const r = raw === undefined ? undefined : resolveIn(grant, GRANT_ATTR_RESOURCE, raw, [TYPE_RESOURCE]);
-      const access = grant.attr(GRANT_ATTR_ACCESS);
-      if (r?.type === TYPE_RESOURCE) add(r, typeof access === "string" && WRITE_ACCESSES.includes(access));
-    }
+  for (const { grant, held } of appGrants(app)) {
+    if (grant.subType === GRANT_SUBTYPE_API) continue;
+    const r = grantResource(grant);
+    if (r === undefined) continue;
+    if (held && r.parent !== app.parent) continue;
+    const access = grant.attr(GRANT_ATTR_ACCESS);
+    add(r, typeof access === "string" && WRITE_ACCESSES.includes(access));
   }
   const provided = new Set(
     refList(app, APP_ATTR_PROVIDES)
@@ -326,6 +356,16 @@ export function roleOf(app: MetaData): MetaData | undefined {
   const raw = refList(app, APP_ATTR_RUNS_AS)[0];
   const role = raw === undefined ? undefined : resolveIn(app, APP_ATTR_RUNS_AS, raw, [TYPE_ROLE]);
   return role?.type === TYPE_ROLE ? role : undefined;
+}
+
+/** The `role.token` nodes a `role.service` presents (`@holds`), resolved, each once in order. */
+export function heldTokens(role: MetaData): MetaData[] {
+  const out: MetaData[] = [];
+  for (const raw of refList(role, ROLE_ATTR_HOLDS)) {
+    const token = resolveIn(role, ROLE_ATTR_HOLDS, raw, [TYPE_ROLE]);
+    if (token?.type === TYPE_ROLE && token.subType === ROLE_SUBTYPE_TOKEN && !out.includes(token)) out.push(token);
+  }
+  return out;
 }
 
 /** The resource a grant (other than grant.api) is on, resolved. */

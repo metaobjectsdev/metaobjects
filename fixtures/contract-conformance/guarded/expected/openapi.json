@@ -20,13 +20,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -51,12 +47,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -202,13 +228,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -233,12 +255,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -692,13 +744,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -723,12 +771,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1405,19 +1483,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: category, items, totalPriceCents.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "category",
-                "category:asc",
-                "category:desc",
-                "items",
-                "items:asc",
-                "items:desc",
-                "totalPriceCents",
-                "totalPriceCents:asc",
-                "totalPriceCents:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1439,7 +1507,18 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
@@ -1514,13 +1593,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1545,12 +1620,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2094,13 +2199,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -2125,12 +2226,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2296,12 +2427,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2755,13 +2916,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -2786,12 +2943,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -3328,8 +3515,7 @@
         "title": "AssetPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -3340,6 +3526,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3400,8 +3595,7 @@
         "title": "BookAssetPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -3412,6 +3606,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3467,8 +3670,7 @@
         "title": "CategoryTotalsPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -3479,6 +3681,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3546,8 +3757,7 @@
         "title": "ItemPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -3558,6 +3768,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3595,8 +3814,7 @@
         "title": "ItemSummaryPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -3607,6 +3825,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3657,8 +3884,7 @@
         "title": "ItemTagPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -3669,6 +3895,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3740,8 +3975,7 @@
         "title": "TagPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -3752,6 +3986,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3823,8 +4066,7 @@
         "title": "VideoAssetPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -3835,6 +4077,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

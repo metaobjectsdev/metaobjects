@@ -78,6 +78,8 @@
     "ERR_RUNSAS_OTHER_SYSTEM": "ADR-0070: an app's @runsAs names a service role of another system. An app acts only as a role of its own system. Raised by the reference facet's sameSystem check (spec/metamodel-definitions.md).",
     "ERR_CREDENTIAL_OTHER_SYSTEM": "ADR-0070: a role's or a grant.api's @credential names a credential of another system than the role's. A role presents only a credential of its own system. Raised by the reference facet's sameSystem check (spec/metamodel-definitions.md).",
     "ERR_GRANT_OPERATION_UNKNOWN": "ADR-0070: a grant.api's @operations names something that is not an operation of the API its @api names. Raised by the reference facet's `within` lookup (spec/metamodel-definitions.md).",
+    "ERR_TRIGGER_OTHER_SYSTEM": "ADR-0070 Amendment 9: an app.job's @onMessages or @onFiles names a queue or object store of another system than the job's. A job triggers directly only on queues and object stores of its own system (cross-system triggers use @onEvents on an eventing API). Raised by the reference facet's sameSystem check (spec/metamodel-definitions.md).",
+    "ERR_TOKEN_NOT_HELD_BY_SYSTEM": "ADR-0070 Amendment 9: a role.service's @holds names a role.token whose @heldBy does not name that service role's system. The owner of the token decides which system may hold it via @heldBy.",
     "ERR_RESERVED_ATTR": "An @-prefixed reserved structural keyword (e.g. @name, @isArray, @children) was used as an inline attribute.",
     "ERR_SCOPE_PATTERN_INVALID": "Phase-1 metadata-source-resolution: a scope include/exclude package pattern is malformed (empty pattern or empty :: segment).",
     "ERR_SOURCE_NO_PRIMARY": "An object declares source nodes but none has role=primary.",

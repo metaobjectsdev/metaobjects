@@ -34,6 +34,7 @@ import { checkRefs, packTypeMaps, refList, resolveIn } from "./refs.js";
 import { DELIVERY_DEFINITION } from "./delivery-definition.embedded.js";
 import { placementRule } from "./placement.js";
 import { residencyRule } from "./residency.js";
+import { namesRule } from "./names.js";
 import { settingsRule } from "./settings-rules.js";
 import { readProcesses } from "./readers.js";
 import {
@@ -43,6 +44,7 @@ import {
   DEPLOYMENT_ATTR_ENVIRONMENT,
   ERR_DELIVERY_DUPLICATE_DEPLOYMENT,
   ERR_DELIVERY_DUPLICATE_SETTING,
+  ERR_DELIVERY_HEALTH_CONFLICT,
   ERR_DELIVERY_UNRESOLVED_REF,
   ERR_DELIVERY_UNSUPPORTED_OUTPUT,
   COUNTRY_CODE_PATTERN,
@@ -52,9 +54,13 @@ import {
   LOCATION_ATTR_COUNTRIES,
   LOCATION_SUBTYPE_JURISDICTION,
   PORT_OUTPUTS,
+  RUNTIME_ATTR_HEALTH_COMMAND,
+  RUNTIME_ATTR_HEALTH_PATH,
+  RUNTIME_SUBTYPE_PROCESS,
   TYPE_DEPLOYMENT,
   TYPE_ENVIRONMENT,
   TYPE_LOCATION,
+  TYPE_RUNTIME,
   TYPE_VALUE,
   URL_OUTPUTS,
   VALUE_ATTR_OUTPUT,
@@ -69,8 +75,10 @@ export * from "./constants.js";
 export { MetaPackNode, checkRefs, packTypeMaps, refList, resolveIn } from "./refs.js";
 export { readBuild, readProcesses, type Build, type Process } from "./readers.js";
 export {
+  appGrants,
   derivedProvisions,
   grantResource,
+  heldTokens,
   nodeAddress,
   placementFindings,
   placementRule,
@@ -78,6 +86,7 @@ export {
   roleOf,
   stringAttr,
   usesOf,
+  type AppGrant,
   type DerivedProvision,
   type Provision,
 } from "./placement.js";
@@ -118,6 +127,8 @@ export {
   PASSWORD_OUTPUT,
   deliveryNames,
   namesContract,
+  namesFindings,
+  namesRule,
   roleName,
   roleSecretKey,
   variableCredential,
@@ -289,6 +300,36 @@ function checkOutput(node: MetaData, ctx: ValidationContext): void {
   }
 }
 
+// A runtime.process checks health either over HTTP (@healthPath) or by running a command
+// (@healthCommand), never both; @healthCommand must hold a non-empty command, one line per entry.
+const validateRuntimeProcess: NodeValidator = (node, ctx) => {
+  const healthPath = node.attr(RUNTIME_ATTR_HEALTH_PATH);
+  const healthCommand = node.attr(RUNTIME_ATTR_HEALTH_COMMAND);
+  if (healthPath !== undefined && healthCommand !== undefined) {
+    ctx.error(
+      ERR_DELIVERY_HEALTH_CONFLICT,
+      node,
+      `runtime.process "${node.name}" sets both @${RUNTIME_ATTR_HEALTH_PATH} and @${RUNTIME_ATTR_HEALTH_COMMAND}: a process checks health over HTTP or by a command, not both.`,
+    );
+  }
+  if (healthCommand !== undefined) {
+    const list = Array.isArray(healthCommand)
+      ? healthCommand
+      : typeof healthCommand === "string"
+        ? [healthCommand]
+        : [];
+    const blank = list.length === 0 || typeof list[0] !== "string" || list[0].trim() === "";
+    // Deploy files write the command on one line.
+    if (blank || list.some((arg) => typeof arg === "string" && /[\u0000-\u001f\u007f]/.test(arg))) {
+      ctx.error(
+        "ERR_BAD_ATTR_VALUE",
+        node,
+        `runtime.process "${node.name}" @${RUNTIME_ATTR_HEALTH_COMMAND} must be a non-empty list whose first element is the command to run, with no line break or other control character in any element.`,
+      );
+    }
+  }
+};
+
 export const provider: MetaDataTypeProvider = {
   id: DELIVERY_PROVIDER_ID,
   dependencies: ["metaobjects-core-types", SYSTEMS_CORE_PROVIDER_ID],
@@ -299,10 +340,12 @@ export const provider: MetaDataTypeProvider = {
       [TYPE_VALUE]: validateValue,
       [`${TYPE_DEPLOYMENT}.${DEPLOYMENT_SUBTYPE_BASE}`]: refuseAbstractDeployment,
       [`${TYPE_LOCATION}.${LOCATION_SUBTYPE_JURISDICTION}`]: validateJurisdiction,
+      [`${TYPE_RUNTIME}.${RUNTIME_SUBTYPE_PROCESS}`]: validateRuntimeProcess,
     });
     applyProviderDefinition(registry, DELIVERY_DEFINITION, factories, validators);
     registry.registerModelRule(placementRule);
     registry.registerModelRule(residencyRule);
+    registry.registerModelRule(namesRule);
     registry.registerModelRule(settingsRule);
   },
 };

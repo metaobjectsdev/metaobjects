@@ -2,7 +2,7 @@
 
 //! The list and body rules of `OrderCategory`'s routes.
 
-use meta_http::{BodySpec, ListSpec};
+use meta_http::{BodySpec, CsvColumn, CsvSpec, ListSpec};
 
 /// What `GET /order_categories` accepts.
 pub static LIST: ListSpec =
@@ -16,4 +16,13 @@ pub static BODY: BodySpec = BodySpec {
     update: &[],
     update_not_null: &[],
     reject_unknown: true,
+};
+
+/// CSV export columns for `GET /order_categories?format=csv`.
+pub static EXPORT: CsvSpec = CsvSpec {
+    filename: "order_categories",
+    columns: &[
+        CsvColumn { name: "orderId", guard: false },
+        CsvColumn { name: "categoryId", guard: false },
+    ],
 };

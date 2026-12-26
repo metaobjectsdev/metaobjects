@@ -209,3 +209,47 @@ test("a release lists the units a pause holds: a worker's service, a scheduled j
   const none = await tree(YAML.replaceAll(/^ +pausable: true\n/gm, ""), SETTINGS);
   expect(none.filter((f) => f.path.endsWith("/release/pausable"))).toEqual([]);
 });
+
+test("@healthCommand writes a cmd line in release/health and names it in the README", async () => {
+  const withCmd = edit(
+    YAML,
+    "                    name: worker\n",
+    "                    name: worker\n                    healthCommand:\n                      - python3\n                      - check.py\n                      - --ok\n",
+  );
+  const files = await tree(withCmd, SETTINGS);
+  const health = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/release/health"))!.content;
+  expect(health).toContain("beacon-production-api-worker.service 60 cmd 'python3' 'check.py' '--ok'");
+  const host = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/host.sh"))!.content;
+  expect(host).toMatch(/^TOOLS=\(.*\)$/m);
+  expect(host).not.toMatch(/^TOOLS=.*runuser/m);
+  const readme = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/README.md"))!.content;
+  expect(readme).toContain("`python3 check.py --ok`");
+});
+
+test("job triggers (@onMessages, @onFiles) are listed in unexpressed.md", async () => {
+  const withTriggers = edit(
+    YAML,
+    "          - app.job:\n              name: tidy\n",
+    "          - resource.queue:\n              name: inbox\n          - resource.objectStore:\n              name: drops\n          - app.job:\n              name: tidy\n              onMessages:\n                - inbox\n              onFiles:\n                - drops\n",
+  );
+  const files = await tree(withTriggers, SETTINGS);
+  const unexpressed = files.find((f) => f.path.endsWith("unexpressed.md"))!.content;
+  expect(unexpressed).toContain("app.job Beacon.tidy declares @onMessages lighthouse::Beacon.inbox, @onFiles lighthouse::Beacon.drops");
+});
+
+test("an app holding a token for another system's database creates nothing of that system and only gets adopted variables", async () => {
+  const withToken = edit(
+    edit(
+      YAML,
+      "    - system.software:\n        name: Beacon\n",
+      `    - system.software:\n        name: Archive\n        owner: Lighthouse\n        children:\n          - resource.rdb:\n              name: vault\n          - role.token:\n              name: beaconReader\n              heldBy: Beacon\n              children:\n                - grant.rdb:\n                    resource: vault\n                    access: read\n\n    - system.software:\n        name: Beacon\n`,
+    ),
+    "          - role.service:\n              name: api\n",
+    "          - role.service:\n              name: api\n              holds:\n                - Archive.beaconReader\n",
+  );
+  const files = await tree(withToken, SETTINGS);
+  expect(files.some((f) => f.path.includes("/archive/"))).toBe(false);
+  const readme = files.find((f) => f.path.endsWith("/production/beacon/beacon-01/api/README.md"))!.content;
+  expect(readme).toContain("`ARCHIVE_VAULT_PASSWORD`");
+  expect(readme).toContain("`ARCHIVE_BEACON_READER_VAULT_PASSWORD` (adopted)");
+});

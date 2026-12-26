@@ -7,6 +7,7 @@ package com.metaobjects.generator.spring;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.SpringGeneratorSupport;
 import com.metaobjects.generator.spring.SpringNaming;
+import com.metaobjects.generator.spring.TphPlan;
 
 import com.metaobjects.field.DecimalField;
 import com.metaobjects.field.EnumField;
@@ -14,8 +15,10 @@ import com.metaobjects.field.InetField;
 import com.metaobjects.field.DurationField;
 import com.metaobjects.field.MapField;
 import com.metaobjects.field.MetaField;
+import com.metaobjects.field.ObjectField;
 import com.metaobjects.field.StringField;
 import com.metaobjects.field.UriField;
+import com.metaobjects.layout.DataGridLayout;
 import com.metaobjects.generator.EmitsReportExport;
 import com.metaobjects.generator.GeneratorException;
 import com.metaobjects.generator.GeneratorIOWriter;
@@ -153,30 +156,82 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
         boolean csvBom = Boolean.parseBoolean(getArg(ARG_CSV_BOM, "false"));
         Path outRoot = Paths.get(outDir.getAbsolutePath());
 
-        List<MetaObject> served = new ArrayList<>();
+        List<MetaObject> servedReports = new ArrayList<>();
+        List<MetaObject> servedLists = new ArrayList<>();
         for (MetaObject declared : loader.getMetaObjects()) {
-            // The writer is shared by every served report, so it is built from all of them:
-            // <filters> narrow that set, the run's entity selection only the per-report files.
+            // The writer is shared by every served report and list, so it is built from all of them:
+            // <filters> narrow that set, the run's entity selection only the per-object files.
             if (!passesFilters(declared)) continue;
-            // A served report is emitted from its read model; any other report has no shape.
             MetaObject entity = RestSurfaceGate.restShapeOf(declared);
-            if (entity == null || !GeneratorUtil.isReport(entity)) continue;
-            if (GeneratorUtil.isAbstract(entity)) continue;
+            if (entity == null || GeneratorUtil.isAbstract(entity)) continue;
             if (!RestSurfaceGate.emitsRestSurface(entity)) continue;
-            served.add(entity);
+            if (GeneratorUtil.isReport(entity)) {
+                servedReports.add(entity);
+            } else if (!TphPlan.isTphSubtype(entity) && SpringGeneratorSupport.repositoryAppliesTo(entity)) {
+                servedLists.add(entity);
+            }
         }
-        if (served.isEmpty()) return;
+        List<MetaObject> allServed = new ArrayList<>(servedReports.size() + servedLists.size());
+        allServed.addAll(servedReports);
+        allServed.addAll(servedLists);
+        if (allServed.isEmpty()) return;
 
-        String writerPackage = getArg(ARG_WRITER_PACKAGE, sharedPackage(served));
+        String writerPackage = getArg(ARG_WRITER_PACKAGE, sharedPackage(allServed));
         boolean decimalsAsString = loader.getRoot().getWireFormat().decimalsAsString();
         write(null, outRoot, writerPackage, WRITER_NAME,
-            writerSource(writerPackage, xmlNulls, csvBom, decimalsAsString, usesDurationCell(served)));
-        for (MetaObject entity : served) {
+            writerSource(writerPackage, xmlNulls, csvBom, decimalsAsString, usesDurationCell(allServed)));
+        for (MetaObject entity : servedReports) {
             if (!inEntitySelection(entity)) continue;
             String[] split = SpringNaming.splitFqn(entity.getName());
             write(entity, outRoot, split[0], split[1] + "Export",
-                exportSource(entity, split[0], split[1], writerPackage, maxRows));
+                exportSource(entity, split[0], split[1], writerPackage, maxRows, true));
         }
+        for (MetaObject entity : servedLists) {
+            if (!inEntitySelection(entity)) continue;
+            String[] split = SpringNaming.splitFqn(entity.getName());
+            write(entity, outRoot, split[0], split[1] + "Export",
+                exportSource(entity, split[0], split[1], writerPackage, maxRows, false));
+        }
+    }
+
+    /**
+     * The columns exported as CSV for an entity or projection list: {@code layout.dataGrid @columns}
+     * when present and non-empty, else every field of {@code entity}. Never a credential
+     * ({@code @secret} or {@code view.password}). Kept in one function so a later change that reads
+     * an object's {@code list} view group only changes this spot.
+     */
+    public static List<MetaField> listExportColumns(MetaObject entity) {
+        List<String> credentials = SpringGeneratorSupport.credentialNames(entity);
+        List<MetaField> all = SpringGeneratorSupport.dtoComponentFields(entity);
+        java.util.Map<String, MetaField> byName = new java.util.LinkedHashMap<>();
+        for (MetaField f : all) byName.put(f.getName(), f);
+
+        for (DataGridLayout grid : entity.getChildren(DataGridLayout.class, true)) {
+            if (!grid.hasMetaAttr(DataGridLayout.ATTR_COLUMNS)) continue;
+            Object raw = grid.getMetaAttr(DataGridLayout.ATTR_COLUMNS).getValue();
+            List<String> colNames = new ArrayList<>();
+            if (raw instanceof List<?> list) {
+                for (Object item : list) if (item != null) colNames.add(item.toString());
+            } else if (raw instanceof String[] arr) {
+                for (String item : arr) if (item != null) colNames.add(item);
+            }
+            if (!colNames.isEmpty()) {
+                List<MetaField> chosen = new ArrayList<>();
+                Set<String> seen = new java.util.HashSet<>();
+                for (String name : colNames) {
+                    MetaField f = byName.get(name);
+                    if (f != null && !credentials.contains(f.getName()) && seen.add(f.getName())) {
+                        chosen.add(f);
+                    }
+                }
+                if (!chosen.isEmpty()) return chosen;
+            }
+        }
+        List<MetaField> fallback = new ArrayList<>();
+        for (MetaField f : all) {
+            if (!credentials.contains(f.getName())) fallback.add(f);
+        }
+        return fallback;
     }
 
     /** The package prefix every served report shares, or {@code export} when they share none. */
@@ -210,29 +265,45 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
     // -----------------------------------------------------------------------
 
     private static String exportSource(MetaObject entity, String pkg, String shortName,
-                                       String writerPackage, int maxRows) {
+                                       String writerPackage, int maxRows, boolean report) {
         SpringReportExportGenerator gen = new SpringReportExportGenerator();
         SpringJavaWriter w = gen.newWriter(pkg);
-        gen.writeExportClass(w, entity, pkg, shortName, writerPackage, maxRows);
+        gen.writeExportClass(w, entity, pkg, shortName, writerPackage, maxRows, report);
         return w.toString();
     }
 
-    /** The per-report {@code <R>Export} class: its columns, its cells and its CSV and XML bodies. */
+    /** Back-compat hook for report export classes (CSV + XML). */
     protected void writeExportClass(SpringJavaWriter w, MetaObject entity, String pkg, String shortName,
                                     String writerPackage, int maxRows) {
+        writeExportClass(w, entity, pkg, shortName, writerPackage, maxRows, true);
+    }
+
+    /** The per-object {@code <Name>Export} class: its columns, its cells and its CSV (and XML for reports) bodies. */
+    protected void writeExportClass(SpringJavaWriter w, MetaObject entity, String pkg, String shortName,
+                                    String writerPackage, int maxRows, boolean report) {
         String dto = SpringNaming.dtoName(shortName);
         String className = shortName + "Export";
-        // A credential column is never exported: no header, no cell.
-        List<String> credentials = SpringGeneratorSupport.credentialNames(entity);
-        List<MetaField> fields = new java.util.ArrayList<>();
-        for (MetaField f : SpringGeneratorSupport.dtoComponentFields(entity)) {
-            if (!credentials.contains(f.getName())) fields.add(f);
+        List<MetaField> fields;
+        if (report) {
+            // A credential column is never exported: no header, no cell.
+            List<String> credentials = SpringGeneratorSupport.credentialNames(entity);
+            fields = new java.util.ArrayList<>();
+            for (MetaField f : SpringGeneratorSupport.dtoComponentFields(entity)) {
+                if (!credentials.contains(f.getName())) fields.add(f);
+            }
+        } else {
+            fields = listExportColumns(entity);
         }
         if (!writerPackage.equals(pkg)) w.use(writerPackage + "." + WRITER_NAME);
         w.use("java.util.List");
         w.line("/**");
-        w.commentLine(" * GENERATED — the export of the " + shortName + " report: its columns in");
-        w.commentLine(" * derived-field order, each cell's wire form, and the CSV and XML bodies. The");
+        if (report) {
+            w.commentLine(" * GENERATED — the export of the " + shortName + " report: its columns in");
+            w.commentLine(" * derived-field order, each cell's wire form, and the CSV and XML bodies. The");
+        } else {
+            w.commentLine(" * GENERATED — the CSV export of the " + shortName + " list: its columns,");
+            w.commentLine(" * each cell's wire form, and the CSV body. The");
+        }
         w.commentLine(" * route reads {@link #MAX_ROWS}; the shared {@link " + WRITER_NAME + "} writes the bytes.");
         w.commentLine(" */");
         try (var cls = w.block("public final class " + className + " {")) {
@@ -241,10 +312,14 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
             w.line("/** The most rows one export answers; one more is 400 export_too_large. */");
             w.line("public static final int MAX_ROWS = " + maxRows + ";");
             w.blank();
-            w.line("/** The XML root element and the report's name. */");
-            w.line("public static final String ROOT = \"" + shortName + "\";");
-            w.blank();
-            w.line("/** The derived fields, in order: the CSV header row and the XML element names. */");
+            if (report) {
+                w.line("/** The XML root element and the report's name. */");
+                w.line("public static final String ROOT = \"" + shortName + "\";");
+                w.blank();
+            }
+            w.line(report
+                ? "/** The derived fields, in order: the CSV header row and the XML element names. */"
+                : "/** The exported fields, in order: the CSV header row. */");
             List<String> names = new java.util.ArrayList<>();
             for (MetaField f : fields) names.add("\"" + f.getName() + "\"");
             w.line("public static final List<String> FIELDS = List.of(" + String.join(", ", names) + ");");
@@ -255,10 +330,12 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
             try (var m = w.block("public static byte[] csv(List<" + dto + "> rows) {")) {
                 w.line("return " + WRITER_NAME + ".csv(FIELDS, rows.stream().map(" + className + "::cells).toList());");
             }
-            w.blank();
-            w.line("/** The rows as XML bytes (UTF-8, no declaration). */");
-            try (var m = w.block("public static byte[] xml(List<" + dto + "> rows) {")) {
-                w.line("return " + WRITER_NAME + ".xml(ROOT, FIELDS, rows.stream().map(" + className + "::cells).toList());");
+            if (report) {
+                w.blank();
+                w.line("/** The rows as XML bytes (UTF-8, no declaration). */");
+                try (var m = w.block("public static byte[] xml(List<" + dto + "> rows) {")) {
+                    w.line("return " + WRITER_NAME + ".xml(ROOT, FIELDS, rows.stream().map(" + className + "::cells).toList());");
+                }
             }
         }
     }
@@ -283,7 +360,7 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
 
     /** Which {@code ReportExportWriter} factory turns this field's value into a cell. */
     private static String cellFactory(MetaField f) {
-        if (f.isArrayType() || f instanceof MapField) return "json";
+        if (f.isArrayType() || f instanceof MapField || f instanceof ObjectField) return "json";
         String sub = f.getSubType();
         if (StringField.SUBTYPE_STRING.equals(sub) || EnumField.SUBTYPE_ENUM.equals(sub)
                 || UriField.SUBTYPE_URI.equals(sub) || InetField.SUBTYPE_INET.equals(sub)) {

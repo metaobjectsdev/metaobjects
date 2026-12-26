@@ -188,8 +188,8 @@ public class SpringSecretFieldsCodegenTest extends SharedRegistryTestBase {
         assertFalse("a credential is never filterable; saw:\n" + filter, filter.contains("pinHash"));
 
         String controller = Files.readString(gen.resolve("acme/secrets/AccountController.java"));
-        String sort = controller.substring(controller.indexOf("SORT_ALLOWLIST = Set.of("));
-        sort = sort.substring(0, sort.indexOf(");"));
+        String sort = controller.substring(controller.indexOf("LIST_RULES ="));
+        sort = sort.substring(0, sort.indexOf(';'));
         assertTrue("a normal sortable field stays; saw: " + sort, sort.contains("\"name\""));
         assertFalse("a credential is never sortable; saw: " + sort, sort.contains("pinHash"));
     }

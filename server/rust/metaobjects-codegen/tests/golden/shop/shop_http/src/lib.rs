@@ -18,13 +18,13 @@ use axum::routing::get;
 use meta_http::ActorSource;
 use shop_service::ShopService;
 
-/// The service and the actor source every route shares.
+/// The service, actor source, and CSV export row cap every route shares.
 struct App<S, X> {
     service: S,
     actor: X,
+    export_max_rows: u64,
 }
 
-#[rustfmt::skip]
 /// The package's routes, to mount under the API root. `actor` reads who a request
 /// runs for; `()` reads no one.
 pub fn router<D, A, H, E, X>(service: ShopService<D, A, H, E>, actor: X) -> Router
@@ -35,12 +35,25 @@ where
     E: shop_service::ShopEvents<A, D::Conn> + 'static,
     X: ActorSource<A>,
 {
-    let app = Arc::new(App { service, actor });
+    router_with_export_max_rows(service, actor, meta_http::DEFAULT_EXPORT_MAX_ROWS)
+}
+
+#[rustfmt::skip]
+/// Like [`router`], setting the maximum number of rows `?format=csv` may export.
+pub fn router_with_export_max_rows<D, A, H, E, X>(service: ShopService<D, A, H, E>, actor: X, export_max_rows: u64) -> Router
+where
+    D: meta_service::Db + 'static,
+    A: Send + Sync + 'static,
+    H: shop_service::ShopHooks<A, D::Conn> + 'static,
+    E: shop_service::ShopEvents<A, D::Conn> + 'static,
+    X: ActorSource<A>,
+{
+    let app = Arc::new(App { service, actor, export_max_rows });
 
     let a = app.clone();
     let on_list_order = move |RawQuery(raw): RawQuery| async move {
-        let l = meta_http::list(raw.as_deref(), &order::LIST)?;
-        meta_http::page(a.service.list_order(&l.query, l.with_count).await, &[])
+        let l = meta_http::list_with_export(raw.as_deref(), &order::LIST, Some(a.export_max_rows))?;
+        meta_http::page_with_export(a.service.list_order_page(&l.query, &l.opts).await, &[], l.export_csv.then_some(&order::EXPORT))
     };
 
     let a = app.clone();
@@ -82,8 +95,8 @@ where
 
     let a = app.clone();
     let on_list_order_category = move |RawQuery(raw): RawQuery| async move {
-        let l = meta_http::list(raw.as_deref(), &order_category::LIST)?;
-        meta_http::page(a.service.list_order_category(&l.query, l.with_count).await, &[])
+        let l = meta_http::list_with_export(raw.as_deref(), &order_category::LIST, Some(a.export_max_rows))?;
+        meta_http::page_with_export(a.service.list_order_category_page(&l.query, &l.opts).await, &[], l.export_csv.then_some(&order_category::EXPORT))
     };
 
     let a = app.clone();
@@ -96,8 +109,8 @@ where
 
     let a = app.clone();
     let on_list_category = move |RawQuery(raw): RawQuery| async move {
-        let l = meta_http::list(raw.as_deref(), &category::LIST)?;
-        meta_http::page(a.service.list_category(&l.query, l.with_count).await, &[])
+        let l = meta_http::list_with_export(raw.as_deref(), &category::LIST, Some(a.export_max_rows))?;
+        meta_http::page_with_export(a.service.list_category_page(&l.query, &l.opts).await, &[], l.export_csv.then_some(&category::EXPORT))
     };
 
     let a = app.clone();

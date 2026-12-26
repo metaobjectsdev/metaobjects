@@ -137,13 +137,13 @@ def test_route_body_passes_the_resolved_discriminator_value_literal() -> None:
     assert '@router.get("/{sponsor_id}/bridgeAuths")' in out
     assert one_line(
         "def list_sponsor_bridgeAuths(\n"
-        "    sponsor_id: int,\n"
+        "    sponsor_id: str,\n"
         "    repo: Annotated[SponsorRepository, Depends(get_repository)],\n"
         "    limit: str | None = Query(None),\n"
         "    offset: str | None = Query(None),\n"
         ") -> Any:"
     ) in out
-    assert 'raw_rows = repo.find_related_bridgeAuths(sponsor_id, "Bridge", fetch_limit, actual_offset)' in out
+    assert 'raw_rows = repo.find_related_bridgeAuths(key, "Bridge", fetch_limit, actual_offset)' in out
     assert "rows: list[Any] = render_wire(raw_rows, _WIRE_BRIDGE_AUTH)" in out
 
 

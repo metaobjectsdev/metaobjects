@@ -5,17 +5,13 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Validator
-import java.io.ByteArrayOutputStream
 import java.math.BigDecimal
-import java.nio.charset.StandardCharsets
-import java.sql.Timestamp
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import org.jetbrains.exposed.sql.Column
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
-import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
@@ -40,283 +36,112 @@ import org.springframework.web.bind.annotation.RequestMethod
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** GENERATED — sort allowlist for Product (cross-port API contract). */
-private val ProductSortAllowlist = setOf(
-    "id",
-    "name",
-    "price",
-    "rating",
-)
-
-/** GENERATED — declared @sortableDefaultOrder per field for Product. */
-private val ProductSortDefaultOrder: Map<String, String> = mapOf(
-)
-
-private fun parseProductSort(raw: String): Pair<String, SortOrder>? {
-    val parts = raw.split(":", limit = 2)
-    val field = parts.getOrNull(0) ?: return null
-    if (field !in ProductSortAllowlist) return null
-    val dirRaw = parts.getOrNull(1)?.lowercase()
-        ?: ProductSortDefaultOrder[field] ?: "asc"
-    val dir = when (dirRaw) {
-        "asc" -> SortOrder.ASC_NULLS_LAST
-        "desc" -> SortOrder.DESC_NULLS_FIRST
-        else -> return null
-    }
-    return field to dir
-}
-
 /** GENERATED — every field Product declares, as named on the wire: a body key outside it is refused. */
 private val ProductKnownFields: Set<String> = setOf("id", "name", "price", "rating")
 
-/** GENERATED — cross-port cap on `in`-list size (matches TS DEFAULT_MAX_IN_LIST). */
-private const val MAX_IN_LIST = 100
-
-/** GENERATED — single parsed + validated FR-009 filter predicate. */
+/** GENERATED — one leaf with its value in the column's own type. */
 private data class ProductFilterPredicate(val field: String, val op: String, val value: Any?)
 
-/** GENERATED — parse outcome: predicates, or a cross-port error envelope key + the field it rejected. */
-private data class ProductFilterResult(val predicates: List<ProductFilterPredicate>, val error: String?, val field: String? = null)
-
-/**
- * GENERATED — decode one query component, keeping a malformed escape as written:
- * {@code %XX} is a byte (runs decode as UTF-8), {@code +} is a space, and a {@code %}
- * not followed by two hex digits stays a literal {@code %} — what the TypeScript, C#
- * and Python servers do, where {@code URLDecoder} would throw.
- */
-private fun decodeQueryComponent(raw: String): String {
-    if ('%' !in raw && '+' !in raw) return raw
-    val out = StringBuilder(raw.length)
-    val bytes = ByteArrayOutputStream()
-    var i = 0
-    while (i < raw.length) {
-        val c = raw[i]
-        if (c == '%' && i + 2 < raw.length && raw[i + 1].isHexDigitAscii() && raw[i + 2].isHexDigitAscii()) {
-            bytes.write(raw.substring(i + 1, i + 3).toInt(16))
-            i += 3
-            continue
-        }
-        if (bytes.size() > 0) { out.append(bytes.toString(StandardCharsets.UTF_8)); bytes.reset() }
-        out.append(if (c == '+') ' ' else c)
-        i++
-    }
-    if (bytes.size() > 0) out.append(bytes.toString(StandardCharsets.UTF_8))
-    return out.toString()
-}
-
-private fun Char.isHexDigitAscii(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
-
-/**
- * GENERATED — parse the bracketed-qs FR-009 filter grammar from the raw query
- * string. Returns either a list of validated predicates or one of
- * the cross-port error envelope keys ({@code invalid_filter_field /
- * invalid_filter_op / invalid_filter_value / filter.in_too_large}) plus the
- * field each one is about.
- */
-private fun parseProductFilter(rawQuery: String?): ProductFilterResult {
-    val out = mutableListOf<ProductFilterPredicate>()
-    for (pair in rawQuery.orEmpty().split('&')) {
-        if (pair.isEmpty()) continue
-        val eq = pair.indexOf('=')
-        val rawKey = decodeQueryComponent(if (eq < 0) pair else pair.substring(0, eq))
-        val value = decodeQueryComponent(if (eq < 0) "" else pair.substring(eq + 1))
-        if (!rawKey.startsWith("filter[")) continue
-        val firstClose = rawKey.indexOf(']', 7)
-        if (firstClose < 0) continue
-        val field = rawKey.substring(7, firstClose)
-        val rest = firstClose + 1
-        val op: String = when {
-            rest >= rawKey.length -> "eq"
-            rawKey[rest] == '[' -> {
-                val secondClose = rawKey.indexOf(']', rest + 1)
-                if (secondClose < 0) continue
-                rawKey.substring(rest + 1, secondClose)
-            }
-            else -> continue
-        }
-        if (field !in ProductFilterAllowlist.FIELDS) return ProductFilterResult(emptyList(), "invalid_filter_field", field)
-        val ops = ProductFilterAllowlist.OPS_BY_FIELD[field]
-        if (ops == null || op !in ops) return ProductFilterResult(emptyList(), "invalid_filter_op", field)
-        val coerced = coerceProductValue(field, op, value)
-            ?: return ProductFilterResult(emptyList(), "invalid_filter_value", field)
-        val coercedValue = coerced.value
-        if (op == "in" && coercedValue is List<*> && coercedValue.size > MAX_IN_LIST) {
-            return ProductFilterResult(emptyList(), "filter.in_too_large", field)
-        }
-        out.add(ProductFilterPredicate(field, op, coercedValue))
-    }
-    return ProductFilterResult(out, null)
-}
-
-/** Box result: null = invalid; Box(value) = coerced. Distinguishes failure from a legitimate null. */
-private data class ProductCoercedValue(val value: Any?)
-
-private fun coerceProductValue(field: String, op: String, raw: String): ProductCoercedValue? {
-    if (op == "isNull") return when (raw) {
-        "true" -> ProductCoercedValue(true)
-        "false" -> ProductCoercedValue(false)
-        else -> null
-    }
-    return when (field) {
-        "id" -> coerceProductLong(op, raw)
-        "name" -> if (op == "in") ProductCoercedValue(raw.split(",").map { it.trim() }) else ProductCoercedValue(raw)
-        "price" -> coerceProductDecimal(op, raw)
-        "rating" -> coerceProductFloat(op, raw)
-        else -> null
-    }
-}
-
-private fun coerceProductLong(op: String, raw: String): ProductCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Long.parseLong(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return ProductCoercedValue(list)
-    }
-    return ProductCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceProductInt(op: String, raw: String): ProductCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Integer.parseInt(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return ProductCoercedValue(list)
-    }
-    return ProductCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceProductDouble(op: String, raw: String): ProductCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Double.parseDouble(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return ProductCoercedValue(list)
-    }
-    return ProductCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceProductFloat(op: String, raw: String): ProductCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Float.parseFloat(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return ProductCoercedValue(list)
-    }
-    return ProductCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceProductDecimal(op: String, raw: String): ProductCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { MetaDecimalWire.parseFilterOperand(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return ProductCoercedValue(list)
-    }
-    return ProductCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceProductDate(op: String, raw: String): ProductCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { LocalDate.parse(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return ProductCoercedValue(list)
-    }
-    return ProductCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceProductTime(op: String, raw: String): ProductCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { LocalTime.parse(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return ProductCoercedValue(list)
-    }
-    return ProductCoercedValue(parse(raw) ?: return null)
-}
-
-private val ProductTimestampFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
-
-private fun coerceProductTimestamp(op: String, raw: String): ProductCoercedValue? {
-    val parse: (String) -> LocalDateTime? = { s -> runCatching { LocalDateTime.parse(s, ProductTimestampFmt) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return ProductCoercedValue(list)
-    }
-    return ProductCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceProductBoolean(op: String, raw: String): ProductCoercedValue? {
-    val parse: (String) -> Boolean? = { s -> when (s) { "true" -> true; "false" -> false; else -> null } }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return ProductCoercedValue(list)
-    }
-    return ProductCoercedValue(parse(raw) ?: return null)
-}
-
-/**
- * GENERATED — fold a list of validated predicates into an Exposed
- * {@code Op<Boolean>}, AND-combining each predicate's column-op-value triple
- * against ProductTable. Returns null when [predicates] is empty so the
- * caller can elide the WHERE clause entirely.
- */
+/** GENERATED — one parsed filter leaf as an Exposed {@code Op<Boolean>} against ProductTable. */
 @Suppress("UNCHECKED_CAST")
-private fun ProductWhereOp(predicates: List<ProductFilterPredicate>): Op<Boolean>? {
-    if (predicates.isEmpty()) return null
+private fun ProductLeafOp(leaf: FilterLeaf): Op<Boolean> {
+    val value: Any = if (leaf.op == "isNull") leaf.value else when (leaf.field) {
+        "id" -> leaf.operand { (it as Number).toLong() }
+        "price" -> leaf.operand { BigDecimal(it as String) }
+        "rating" -> leaf.operand { (it as Number).toFloat() }
+        else -> leaf.value
+    }
+    val p = ProductFilterPredicate(leaf.field, leaf.op, value)
     return with(SqlExpressionBuilder) {
-        var combined: Op<Boolean>? = null
-        for (p in predicates) {
-            val op: Op<Boolean> = when (p.field) {
-                "id" -> when (p.op) {
-                    "eq" -> ProductTable.id eq (p.value as Long)
-                    "ne" -> ProductTable.id neq (p.value as Long)
-                    "gt" -> ProductTable.id greater (p.value as Long)
-                    "gte" -> ProductTable.id greaterEq (p.value as Long)
-                    "lt" -> ProductTable.id less (p.value as Long)
-                    "lte" -> ProductTable.id lessEq (p.value as Long)
-                    "in" -> ProductTable.id inList (p.value as List<Long>)
-                    "isNull" -> if (p.value as Boolean) ProductTable.id.isNull() else ProductTable.id.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for id: " + p.op)
-                }
-                "name" -> when (p.op) {
-                    "eq" -> ProductTable.name eq (p.value as String)
-                    "ne" -> ProductTable.name neq (p.value as String)
-                    "in" -> ProductTable.name inList (p.value as List<String>)
-                    "like" -> ProductTable.name like (p.value as String)
-                    "isNull" -> if (p.value as Boolean) ProductTable.name.isNull() else ProductTable.name.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for name: " + p.op)
-                }
-                "price" -> when (p.op) {
-                    "eq" -> ProductTable.price eq (p.value as BigDecimal)
-                    "ne" -> ProductTable.price neq (p.value as BigDecimal)
-                    "gt" -> ProductTable.price greater (p.value as BigDecimal)
-                    "gte" -> ProductTable.price greaterEq (p.value as BigDecimal)
-                    "lt" -> ProductTable.price less (p.value as BigDecimal)
-                    "lte" -> ProductTable.price lessEq (p.value as BigDecimal)
-                    "in" -> ProductTable.price inList (p.value as List<BigDecimal>)
-                    "isNull" -> if (p.value as Boolean) ProductTable.price.isNull() else ProductTable.price.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for price: " + p.op)
-                }
-                "rating" -> when (p.op) {
-                    "eq" -> ProductTable.rating eq (p.value as Float)
-                    "ne" -> ProductTable.rating neq (p.value as Float)
-                    "gt" -> ProductTable.rating greater (p.value as Float)
-                    "gte" -> ProductTable.rating greaterEq (p.value as Float)
-                    "lt" -> ProductTable.rating less (p.value as Float)
-                    "lte" -> ProductTable.rating lessEq (p.value as Float)
-                    "in" -> ProductTable.rating inList (p.value as List<Float>)
-                    "isNull" -> if (p.value as Boolean) ProductTable.rating.isNull() else ProductTable.rating.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for rating: " + p.op)
-                }
-                else -> continue
+        when (p.field) {
+            "id" -> when (p.op) {
+                "eq" -> ProductTable.id eq (p.value as Long)
+                "ne" -> ProductTable.id neq (p.value as Long)
+                "gt" -> ProductTable.id greater (p.value as Long)
+                "gte" -> ProductTable.id greaterEq (p.value as Long)
+                "lt" -> ProductTable.id less (p.value as Long)
+                "lte" -> ProductTable.id lessEq (p.value as Long)
+                "in" -> ProductTable.id inList (p.value as List<Long>)
+                "isNull" -> if (p.value as Boolean) ProductTable.id.isNull() else ProductTable.id.isNotNull()
+                else -> throw IllegalStateException("unsupported op for id: " + p.op)
             }
-            combined = combined?.and(op) ?: op
+            "name" -> when (p.op) {
+                "eq" -> ProductTable.name eq (p.value as String)
+                "ne" -> ProductTable.name neq (p.value as String)
+                "in" -> ProductTable.name inList (p.value as List<String>)
+                "like" -> ProductTable.name like (p.value as String)
+                "isNull" -> if (p.value as Boolean) ProductTable.name.isNull() else ProductTable.name.isNotNull()
+                else -> throw IllegalStateException("unsupported op for name: " + p.op)
+            }
+            "price" -> when (p.op) {
+                "eq" -> ProductTable.price eq (p.value as BigDecimal)
+                "ne" -> ProductTable.price neq (p.value as BigDecimal)
+                "gt" -> ProductTable.price greater (p.value as BigDecimal)
+                "gte" -> ProductTable.price greaterEq (p.value as BigDecimal)
+                "lt" -> ProductTable.price less (p.value as BigDecimal)
+                "lte" -> ProductTable.price lessEq (p.value as BigDecimal)
+                "in" -> ProductTable.price inList (p.value as List<BigDecimal>)
+                "isNull" -> if (p.value as Boolean) ProductTable.price.isNull() else ProductTable.price.isNotNull()
+                else -> throw IllegalStateException("unsupported op for price: " + p.op)
+            }
+            "rating" -> when (p.op) {
+                "eq" -> ProductTable.rating eq (p.value as Float)
+                "ne" -> ProductTable.rating neq (p.value as Float)
+                "gt" -> ProductTable.rating greater (p.value as Float)
+                "gte" -> ProductTable.rating greaterEq (p.value as Float)
+                "lt" -> ProductTable.rating less (p.value as Float)
+                "lte" -> ProductTable.rating lessEq (p.value as Float)
+                "in" -> ProductTable.rating inList (p.value as List<Float>)
+                "isNull" -> if (p.value as Boolean) ProductTable.rating.isNull() else ProductTable.rating.isNotNull()
+                else -> throw IllegalStateException("unsupported op for rating: " + p.op)
+            }
+            else -> throw IllegalStateException("Product: filter field has no column (generator drift): " + p.field)
         }
-        combined
+    }
+}
+
+/** GENERATED — the text columns `?search=` reads. */
+private val ProductSearchColumns: Map<String, Column<*>> = mapOf("name" to ProductTable.name)
+
+private val ProductSortColumns: Map<String, Column<*>> = mapOf(
+    "id" to ProductTable.id,
+    "price" to ProductTable.price,
+    "rating" to ProductTable.rating,
+)
+private val ProductIdentityFields: List<String> = listOf("id")
+private val ProductNonNullFields: Set<String> = setOf("id", "name")
+
+private fun ProductKeysetOp(field: String, op: String, value: Any): Op<Boolean> {
+    return with(SqlExpressionBuilder) {
+        when (field) {
+            "id" -> {
+                val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
+                when (op) { "eq" -> ProductTable.id eq v; "gt" -> ProductTable.id greater v; "gte" -> ProductTable.id greaterEq v; "lt" -> ProductTable.id less v; "lte" -> ProductTable.id lessEq v; else -> error(op) }
+            }
+            "price" -> {
+                val v = BigDecimal(value.toString())
+                when (op) { "eq" -> ProductTable.price eq v; "gt" -> ProductTable.price greater v; "gte" -> ProductTable.price greaterEq v; "lt" -> ProductTable.price less v; "lte" -> ProductTable.price lessEq v; else -> error(op) }
+            }
+            "rating" -> {
+                val v = (value as Number).toFloat()
+                when (op) { "eq" -> ProductTable.rating eq v; "gt" -> ProductTable.rating greater v; "gte" -> ProductTable.rating greaterEq v; "lt" -> ProductTable.rating less v; "lte" -> ProductTable.rating lessEq v; else -> error(op) }
+            }
+            else -> throw IllegalArgumentException("Product: unknown sort key: " + field)
+        }
+    }
+}
+
+private fun ProductKeyValue(row: Product, field: String): Any? {
+    val raw: Any? = when (field) {
+        "id" -> row.id
+        "price" -> row.price
+        "rating" -> row.rating
+        else -> error("Product: key field not mapped: " + field)
+    }
+    return when (raw) {
+        null, is Boolean, is Int, is Long, is Double, is Float, is String -> raw
+        is BigDecimal -> if (raw.signum() == 0) "0" else raw.stripTrailingZeros().toPlainString()
+        else -> raw.toString()
     }
 }
 
@@ -345,40 +170,36 @@ private fun rowToProduct(row: ResultRow): Product = Product(
 class ProductController(private val objectMapper: ObjectMapper, private val validator: Validator) {
     @GetMapping
     fun list(
-        @RequestParam(required = false) limit: Int?,
-        @RequestParam(required = false) offset: Int?,
-        @RequestParam(required = false) sort: String?,
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
-        // FR-009 filter operators — short-circuit 400 on invalid field/op/value.
-        val filterResult = parseProductFilter(request.queryString)
-        if (filterResult.error != null) {
-            return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
-        }
-        val parsedSort = if (sort == null) null else parseProductSort(sort)
-            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        val parsed = ListQueryParser.parse(request.queryString, ProductFilterAllowlist.RULES, ProductFilterAllowlist.SORT, ProductFilterAllowlist.FIELD_NAMES)
+        if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
+        val listQuery = parsed.query
+        if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, ProductIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, ProductNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, ProductSortColumns, ProductNonNullFields, ::ProductKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
-            val whereOp = ProductWhereOp(filterResult.predicates)
-            var q = if (whereOp != null) ProductTable.selectAll().where { whereOp } else ProductTable.selectAll()
-            if (parsedSort != null) {
-                val (field, dir) = parsedSort
-                q = q.orderBy(when (field) {
-                    "id" -> ProductTable.id
-                    "name" -> ProductTable.name
-                    "price" -> ProductTable.price
-                    "rating" -> ProductTable.rating
-                    else -> error("Product: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val total: Long = if (withCount == 1) q.count() else -1L
-            val effectiveLimit = limit ?: 50
-            val effectiveOffset = (offset ?: 0).toLong()
-            val rows = q.limit(effectiveLimit, effectiveOffset).map { rowToProduct(it) }
-            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-            else ResponseEntity.ok(rows as Any)
+            val where = listWhere(listQuery, ProductSearchColumns, ::ProductLeafOp)
+            val baseQ = if (where != null) ProductTable.selectAll().where { where } else ProductTable.selectAll()
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) ProductTable.selectAll().where { if (where != null) where and keyset else keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, ProductSortColumns))
+            val effectiveLimit = listQuery.limit?.toInt() ?: 50
+            val effectiveOffset = listQuery.offset ?: 0L
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToProduct(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { ProductKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 
@@ -479,8 +300,18 @@ class ProductController(private val objectMapper: ObjectMapper, private val vali
 
     /** A request body that cannot be read is a client error naming the field, not a 500. */
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException::class)
-    fun handleUnreadableBody(e: org.springframework.http.converter.HttpMessageNotReadableException): ResponseEntity<Any> =
-        ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
+    fun handleUnreadableBody(e: org.springframework.http.converter.HttpMessageNotReadableException): ResponseEntity<Any> {
+        // Text that is not JSON at all names no field: the cross-port `invalid_json`.
+        val causes = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }.take(8)
+        if (causes.any { it is com.fasterxml.jackson.core.JsonParseException }) return ResponseEntity.badRequest().body(mapOf("error" to "invalid_json") as Any)
+        return ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException::class)
+    fun handleInvalidId(e: org.springframework.web.method.annotation.MethodArgumentTypeMismatchException): ResponseEntity<Any> {
+        if (e.name != "id") throw e
+        return ResponseEntity.badRequest().body(mapOf("error" to "invalid_id") as Any)
+    }
 
     /**
      * A database constraint violation is a CLIENT error, not a 500: the

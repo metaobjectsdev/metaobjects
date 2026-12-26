@@ -63,7 +63,45 @@ services:
       replicas: 2
     restart: unless-stopped
 
+  # app.job Ledger.deliveryBilling, runs as role.service api.
+  # A job: `docker compose run --rm delivery-billing` starts it; nothing here starts it on its schedule.
+  delivery-billing:
+    image: "${LEDGER_DELIVERY_BILLING_IMAGE:?}"
+    labels:
+      dev.metaobjects.system: "quillhaven::ledger::Ledger"
+      dev.metaobjects.app: "quillhaven::ledger::Ledger.deliveryBilling"
+      dev.metaobjects.environment: "quillhaven::estate::Production"
+      dev.metaobjects.deployment: "quillhaven::estate::ledger-production"
+      dev.metaobjects.managed-by: "metaobjects"
+    profiles:
+      - jobs
+    environment:
+      DB_HOST: "db"
+      DB_NAME: "ledger_db"
+      DB_PASSWORD: "${LEDGER_API_DB_PASSWORD:?}"
+      DB_PORT: "5432"
+      DB_USERNAME: "ledger_api"
+      OUTBOX_HOST: "${LEDGER_OUTBOX_HOST:?}"
+      OUTBOX_NAME: "ledger-outbox"
+      OUTBOX_PASSWORD: "${LEDGER_API_OUTBOX_PASSWORD:?}"
+      OUTBOX_PORT: "${LEDGER_OUTBOX_PORT:?}"
+      OUTBOX_USERNAME: "ledger_api"
+      RELEASE_APP: "quillhaven::ledger::Ledger.deliveryBilling"
+      RELEASE_COMMIT: "${RELEASE_COMMIT:-}"
+      RELEASE_DEPLOY_COMMIT: "${RELEASE_DEPLOY_COMMIT:-}"
+      RELEASE_ENVIRONMENT: "Production"
+      RELEASE_PROJECT: "quillhaven::ledger::Ledger"
+      RELEASE_REPOSITORY: "${RELEASE_REPOSITORY:-}"
+      RELEASE_VERSION: "${RELEASE_VERSION:-}"
+      SHIPMENT_EVENTS_ADDRESS: "${SHIPMENT_EVENTS_ADDRESS:?}"
+      SHIPMENT_EVENTS_CREDENTIAL: "${LEDGER_API_SHIPMENT_EVENTS_CREDENTIAL:?}"
+      SHIPMENT_EVENTS_GROUP: "ledger.delivery-billing"
+    depends_on:
+      db:
+        condition: service_healthy
+
   # app.service Ledger.paymentsSync, runs as role.service payments.
+  # Healthy when `payments-sync --health` exits 0, within 60 seconds: Docker runs it and deploy.sh waits for it.
   payments-sync:
     image: "${LEDGER_PAYMENTS_SYNC_IMAGE:?}"
     labels:
@@ -72,6 +110,11 @@ services:
       dev.metaobjects.environment: "quillhaven::estate::Production"
       dev.metaobjects.deployment: "quillhaven::estate::ledger-production"
       dev.metaobjects.managed-by: "metaobjects"
+    healthcheck:
+      test: ["CMD", "payments-sync", "--health"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
     environment:
       DB_HOST: "db"
       DB_NAME: "ledger_db"
@@ -97,7 +140,7 @@ services:
         condition: service_healthy
     deploy:
       replicas: 3
-    restart: unless-stopped
+    restart: "unless-stopped"
 
   # app.job Ledger.settlementExport, runs as role.service settlements, schedule "0 5 * * 1".
   # A job: `docker compose run --rm settlement-export` starts it; nothing here starts it on its schedule.

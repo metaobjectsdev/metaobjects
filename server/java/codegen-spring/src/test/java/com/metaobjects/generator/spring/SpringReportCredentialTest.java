@@ -99,9 +99,9 @@ public class SpringReportCredentialTest extends SharedRegistryTestBase {
         assertTrue(export.contains("\"name\"") && export.contains("\"accounts\""));
     }
 
-    /** The SORT_ALLOWLIST declaration, up to its closing statement. */
+    /** The LIST_RULES sort declaration, up to its closing statement. */
     private static String sortList(String controller) {
-        int at = controller.indexOf("SORT_ALLOWLIST = Set.of(");
+        int at = controller.indexOf("LIST_RULES =");
         return controller.substring(at, controller.indexOf(';', at));
     }
 

@@ -124,11 +124,12 @@ final class ApiContractScenarioLoader {
             asString(r.get("id"), "?"),
             method.toUpperCase(),
             path,
-            r.get("body"),
+            r.containsKey("rawBody") ? new ApiContractScenarios.RawBody((String) r.get("rawBody")) : r.get("body"),
             n.intValue(),
             expectBody,
             stringMap(r.get("headers")),
-            expect.get("headers") instanceof Map<?, ?> eh ? (Map<String, Object>) eh : Map.of());
+            expect.get("headers") instanceof Map<?, ?> eh ? (Map<String, Object>) eh : Map.of(),
+            stringMap(r.get("capture")));
     }
 
     private static Map<String, String> stringMap(Object raw) {

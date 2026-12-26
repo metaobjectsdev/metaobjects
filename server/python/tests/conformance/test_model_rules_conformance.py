@@ -182,6 +182,7 @@ def test_the_bundled_providers_register_their_rules_in_order() -> None:
         ("metaobjects-systems-core", "extracts"),
         ("metaobjects-systems-core", "schedules"),
         ("metaobjects-systems-core", "security"),
+        ("metaobjects-systems-core", "triggers"),
     ]
     # A clean model finds nothing.
     assert check_model_rules(result.root).diagnostics == []

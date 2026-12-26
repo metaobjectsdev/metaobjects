@@ -944,7 +944,7 @@ dangling reference on a live requirement, a link above the floor, a live policy 
 nothing) fails the build. `-Dmeta.verify.requireImplementers=true` (or
 `META_REQUIRE_IMPLEMENTERS=1`) also fails it on a live functional requirement that nothing
 implements; once the ledger is clean, set it in the build or pre-push hook that runs the goal. Those checks are core and are not ejectable.
-Every `mvn metaobjects:verify` also runs the model rules a provider registers (the systems rules `apis`, `extracts` and `schedules`, ADR-0070 Amendment 5), logs their summary line and findings, and fails the build on an `error` finding; Kotlin runs the same goal. The rules, the codes and the exit behaviour are in [cli.md](../features/cli.md).
+Every `mvn metaobjects:verify` also runs the model rules a provider registers (the systems rules, see [cli.md](../features/cli.md)), logs their summary line and findings, and fails the build on an `error` finding; Kotlin runs the same goal. The rules, the codes and the exit behaviour are in [cli.md](../features/cli.md).
 
 This generator is the other half, and it is a reference helper and a recommended approach,
 not a contract: it writes one JUnit Jupiter test per tested requirement. The test does not

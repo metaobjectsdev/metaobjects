@@ -90,6 +90,7 @@ advisories are pinned) and the `"stage": "verify"` cases of `cases.json`.
 | A running service does not own a database schema (advice) | `WARN_SERVICE_RUNS_AS_OWNER` | `a-service-running-as-schema-owner`, `a-job-running-as-schema-owner` |
 | One declared credential is not shared by two roles (advice) | `WARN_CREDENTIAL_SHARED` | `a-credential-shared-by-two-roles`, `a-credential-held-by-one-role` |
 | A `grant.api` over a multi-operation API names its operations (advice) | `WARN_GRANT_ALL_OPERATIONS` | `a-grant-of-all-operations-on-a-multi-operation-api`, `a-grant-scoped-to-named-operations` |
+| A job's `@onMessages`, `@onEvents` and `@onFiles` triggers are backed by grants on its `@runsAs` role | `ERR_TRIGGER_NOT_GRANTED` | `a-job-triggered-by-a-queue-without-consume-grant`, `a-job-triggered-by-an-event-without-api-grant`, `a-job-triggered-by-an-event-excluded-from-api-grant`, `a-job-triggered-by-a-file-without-read-grant` |
 
 The provider rule runs over the repository's own sources only. Ledger imports Parcels' contract
 package and not its system, so in Ledger's repository `ShipmentEvents` has no provider in sight,

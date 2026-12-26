@@ -5,7 +5,7 @@
 # Builds the image of one app and labels it with what it was built from: the commit and version of the git
 # checkout it is run in, that commit's time, and the hash of the model.
 #
-#   bash build.sh [--push] api|payments-sync|settlement-export [the arguments of docker build]
+#   bash build.sh [--push] api|delivery-billing|payments-sync|settlement-export [the arguments of docker build]
 #
 # The arguments are docker build's own, such as the directory to build.
 # To keep the record inside the image too, its Dockerfile copies it: COPY --from=metaobjects build-info.json ./
@@ -17,7 +17,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 
 usage() {
-  echo 'usage: bash build.sh [--push] api|payments-sync|settlement-export [the arguments of docker build]' >&2
+  echo 'usage: bash build.sh [--push] api|delivery-billing|payments-sync|settlement-export [the arguments of docker build]' >&2
   exit 2
 }
 push=no
@@ -36,6 +36,11 @@ case "$service" in
     app=quillhaven::ledger::Ledger.api
     title=Ledger.api
     image=${LEDGER_API_IMAGE:?the image to build, with its tag}
+    ;;
+  delivery-billing)
+    app=quillhaven::ledger::Ledger.deliveryBilling
+    title=Ledger.deliveryBilling
+    image=${LEDGER_DELIVERY_BILLING_IMAGE:?the image to build, with its tag}
     ;;
   payments-sync)
     app=quillhaven::ledger::Ledger.paymentsSync

@@ -21,8 +21,11 @@ import java.util.Map;
  */
 public final class ReportExport {
 
-    /** The wired formats, in the order the {@code invalid_format} envelope lists them. */
+    /** The wired report formats, in the order the {@code invalid_format} envelope lists them. */
     public static final List<String> FORMATS = List.of("csv", "json", "xml");
+
+    /** The wired entity/projection list formats: CSV only. */
+    public static final List<String> ENTITY_FORMATS = List.of("csv");
 
     public static final String CSV = "csv";
     public static final String JSON = "json";
@@ -30,9 +33,14 @@ public final class ReportExport {
 
     private ReportExport() { /* no instances */ }
 
-    /** Whether {@code format} names a wired format. Case-sensitive; null and empty are not. */
+    /** Whether {@code format} names a wired report format. Case-sensitive; null and empty are not. */
     public static boolean isFormat(String format) {
         return format != null && FORMATS.contains(format);
+    }
+
+    /** Whether {@code format} names a wired entity/projection format ({@code "csv"}). */
+    public static boolean isEntityFormat(String format) {
+        return CSV.equals(format);
     }
 
     /** {@code withCount} as an export request spells a truthy flag: {@code 1} or {@code true}. */
@@ -40,12 +48,38 @@ public final class ReportExport {
         return "1".equals(flag) || "true".equalsIgnoreCase(flag);
     }
 
-    /** The {@code 400} body for a format this route does not wire. */
+    /** The {@code 400} body for a format this report route does not wire. */
     public static Map<String, Object> invalidFormat() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("error", "invalid_format");
         body.put("expected", FORMATS);
         return body;
+    }
+
+    /** The {@code 400} body for a format an entity or projection list route does not wire. */
+    public static Map<String, Object> invalidEntityFormat() {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "invalid_format");
+        body.put("expected", ENTITY_FORMATS);
+        return body;
+    }
+
+    /** The {@code 400} body for {@code withMore}, {@code withNext} or {@code after} on a CSV/XML export. */
+    public static Map<String, Object> withPaging(String param) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "export_with_paging");
+        body.put("param", param);
+        body.put("message", param + " asks for paged envelope fields that a CSV/XML export does not carry; drop " + param + ".");
+        return body;
+    }
+
+    /** Check for {@code withMore}, {@code withNext} or {@code after} on a non-JSON export; null when allowed. */
+    public static Map<String, Object> refusePaging(String format, String withMore, String withNext, String after) {
+        if (JSON.equals(format)) return null;
+        if (isTruthy(withMore)) return withPaging("withMore");
+        if (isTruthy(withNext)) return withPaging("withNext");
+        if (after != null) return withPaging("after");
+        return null;
     }
 
     /** The {@code 400} body for {@code withCount} on a CSV or XML export: only JSON carries the

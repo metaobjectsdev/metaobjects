@@ -94,13 +94,14 @@ const codes = (root: MetaRoot): string[] =>
   [apisRule, extractsRule, schedulesRule, securityRule].flatMap((r) => [...r.check(root)].map((f) => f.code));
 
 describe("systems model rules", () => {
-  it("the systems provider registers apis, extracts, schedules and security, in that order", async () => {
+  it("the systems provider registers apis, extracts, schedules, security and triggers, in that order", async () => {
     const root = await load(model());
     expect(modelRulesOf(root).filter((r) => r.providerId === SYSTEMS_CORE_PROVIDER_ID).map((r) => r.rule.id)).toEqual([
       "apis",
       "extracts",
       "schedules",
       "security",
+      "triggers",
     ]);
   });
 

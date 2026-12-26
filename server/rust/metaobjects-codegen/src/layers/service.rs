@@ -100,6 +100,8 @@ pub struct ServiceEntity {
     pub lifecycles: Vec<ServiceLifecycle>,
     pub commands: Vec<ServiceCommand>,
     pub stamps: Vec<ServiceStamp>,
+    /// Wire names of non-optional fields (marker nulls are refused for these).
+    pub non_null_fields: Vec<String>,
     /// Present when `api.guard: required`: the derived CRUD permission variant per verb.
     pub crud_permissions: Option<ServiceCrudPermissions>,
 }
@@ -401,6 +403,12 @@ pub fn service_packages_in(
             } else {
                 None
             };
+            let non_null_fields: Vec<String> = s
+                .fields
+                .iter()
+                .filter(|f| !f.optional)
+                .map(|f| f.wire.clone())
+                .collect();
             list.push(ServiceEntity {
                 stamps,
                 rules_module,
@@ -408,6 +416,7 @@ pub fn service_packages_in(
                 store: e,
                 lifecycles,
                 commands,
+                non_null_fields,
                 crud_permissions,
             });
         }

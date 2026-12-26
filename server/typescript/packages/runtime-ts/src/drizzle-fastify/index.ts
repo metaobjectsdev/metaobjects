@@ -22,12 +22,15 @@
 import type { FastifyInstance, FastifyRequest, RouteShorthandOptions } from "fastify";
 import { classifyConstraintError, RedactedDatabaseError, logAndRedact } from "../constraint-errors.js";
 import type { ZodTypeAny } from "zod";
-import { eq, count, and, asc } from "drizzle-orm";
-import { parseListQueryString } from "./list-query.js";
+import { eq, and } from "drizzle-orm";
+import { parseListQueryString, rawQueryOf } from "./list-query.js";
+import { identityOf, listBody, readListPage } from "../list-read.js";
+import { ReportExportError, type ReportExportSpec } from "./report-export.js";
+import { sendExport } from "./send-export.js";
 import type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
 export type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
-import { parseFilterParams, parsePageBound, pageLimit, FilterParseError, type PageSize } from "./filter-parser.js";
-import { isTruthyFlag, contractErrorCode, coerceIdForColumn, firstRow, extractRowCount } from "./util.js";
+import { FilterParseError, type PageSize } from "./filter-parser.js";
+import { contractErrorCode, coerceIdForColumn, firstRow, extractRowCount } from "./util.js";
 import { timestampWire } from "../timestamp-wire.js";
 import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWire, type WireOptions } from "../wire-format.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
@@ -89,6 +92,13 @@ export interface CrudRoutesOptions extends WireOptions {
    * name (a natural key such as `code`, or `rank`).
    */
   idColumn?: string;
+  /**
+   * Every field of a composite primary key, as the table's column properties: they end a list's
+   * sort, so a page never overlaps the next. Default `[idColumn]`.
+   */
+  keyColumns?: readonly string[];
+  /** The list's CSV writer (the `report-export` generator): `?format=` answers the rows as a file. */
+  export?: ReportExportSpec;
   /** Zod schema for create payloads (typically `<Entity>InsertSchema`). */
   insertSchema: ZodTypeAny;
   /** Zod schema for update payloads (typically `<Entity>UpdateSchema`). */
@@ -241,73 +251,24 @@ export function mountListRoute(opts: VerbOptions): void {
     try {
       // #214 — a write-through entity reads through its replica view.
       const src = readSource(opts);
-      let q = opts.db.select().from(src).$dynamic();
-      // Re-parse the raw URL with qs so bracketed filter notation and the
-      // top-level withCount flag are available.
-      const rawSearch = req.raw.url?.includes("?")
-        ? req.raw.url.slice(req.raw.url.indexOf("?") + 1)
-        : "";
-      const qsParsed = parseListQueryString(rawSearch);
-      const withCount = isTruthyFlag(qsParsed.withCount);
-
-      // FR-017 TPH: when subtype-scoped, AND the discriminator predicate into
-      // every list query (combined with any allowlist filters).
-      const discCond = discriminatorCond(opts);
-
-      let where: ReturnType<typeof parseFilterParams>["where"];
-      if (opts.filterAllowlist && opts.sortAllowlist) {
-        const parsed = parseFilterParams({
-          query: qsParsed,
-          table: src,
-          allowlist: opts.filterAllowlist,
-          sortAllowlist: opts.sortAllowlist,
-          dialect: opts.dialect ?? "sqlite",
-        });
-        const filterWhere = parsed.where && parsed.searchWhere
-          ? and(parsed.where, parsed.searchWhere)
-          : (parsed.where ?? parsed.searchWhere);
-        const combinedWhere = filterWhere && discCond
-          ? and(filterWhere, discCond)
-          : (filterWhere ?? discCond);
-        if (combinedWhere) { q = q.where(combinedWhere); where = combinedWhere; }
-        // Default to stable id-ascending order when the caller specifies no
-        // sort — the cross-port contract asserts deterministic ordering for
-        // pagination + filter scenarios (Postgres otherwise returns rows in an
-        // unspecified order).
-        if (parsed.orderBy) q = q.orderBy(...parsed.orderBy);
-        else if (src[pkOf(opts)] !== undefined) q = q.orderBy(asc(src[pkOf(opts)]));
-        const limit = pageLimit(parsed.limit, opts.pagination);
-        q = q.limit(limit);
-        if (parsed.offset !== undefined) q = q.offset(parsed.offset);
-      } else {
-        // Legacy path — no allowlists configured. Only limit/offset (+ the TPH
-        // discriminator predicate when subtype-scoped).
-        const limit = pageLimit(parsePageBound(qsParsed, "limit"), opts.pagination);
-        const offset = parsePageBound(qsParsed, "offset");
-        if (discCond) { q = q.where(discCond); where = discCond; }
-        if (src[pkOf(opts)] !== undefined) q = q.orderBy(asc(src[pkOf(opts)]));
-        q = q.limit(limit);
-        if (offset !== undefined) q = q.offset(offset);
-      }
-
-      // Await the query directly rather than calling `.all()`: the
-      // drizzle-orm node-postgres query builder is thenable but has no `.all()`
-      // method (that is a libsql/better-sqlite3-only API). Awaiting works on
-      // both dialects and is what makes this helper genuinely Postgres-capable.
-      const rows = (await q as unknown[]).map(toWire);
-
-      if (!withCount) return rows;
-
-      // Count query: same WHERE, no limit/offset/orderBy.
-      let cq = opts.db.select({ c: count() }).from(src).$dynamic();
-      if (where) cq = cq.where(where);
-      const countRow = (await cq)[0] as { c: number } | undefined;
-      const total = countRow?.c ?? 0;
-      return { rows, total };
+      const page = await readListPage(opts.db, src, parseListQueryString(rawQueryOf(req.raw.url)), {
+        filterAllowlist: opts.filterAllowlist,
+        sortAllowlist: opts.sortAllowlist,
+        dialect: opts.dialect ?? "sqlite",
+        identity: identityOf(src, opts.keyColumns ?? [pkOf(opts)]),
+        pagination: opts.pagination,
+        // FR-017 TPH: a subtype-scoped list answers its own rows only.
+        scope: discriminatorCond(opts),
+        export: opts.export,
+      });
+      const rows = page.rows.map(toWire);
+      if (opts.export !== undefined && page.format !== undefined) return sendExport(reply, opts.export, page.format, rows, page.total, opts.path);
+      return listBody(page, rows);
     } catch (err) {
       if (err instanceof FilterParseError) {
         return reply.code(400).send({ error: contractErrorCode(err.code), ...(err.details ?? {}) });
       }
+      if (err instanceof ReportExportError) return reply.code(err.status).send(err.body);
       throw err;
     }
   });

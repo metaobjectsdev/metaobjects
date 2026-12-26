@@ -92,12 +92,12 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>app.job</code></td>
-<td>Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td>Work that runs to completion and exits: a scheduled task, a migration, a one-off batch, or a triggered handler. It runs on a schedule (@schedule), when messages arrive (@onMessages), when events arrive (@onEvents), or when files arrive (@onFiles); a job may declare several triggers, and a schedule too. A grant never starts an app: a job with none of these and no @schedule runs only when someone runs it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/app.html#appjob">types/app.md#appjob</a></td>
 </tr>
 <tr>
 <td><code>app.service</code></td>
-<td>A long-running process that answers requests: a web server, an API, a socket server. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td>A long-running process that stays up: a web server, an API, a socket server, or a background worker with no port. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/app.html#appservice">types/app.md#appservice</a></td>
 </tr>
 <tr>

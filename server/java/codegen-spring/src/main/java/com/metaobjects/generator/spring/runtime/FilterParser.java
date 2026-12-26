@@ -32,7 +32,11 @@ import java.util.Set;
  *
  * <p>Mirror of the TypeScript reference parser in
  * {@code api-contract-server.ts}.</p>
+ *
+ * @deprecated kept only for hand-written callers until 2.0; generated routes use
+ *     {@link ListQueryParser}
  */
+@Deprecated
 public final class FilterParser {
 
     private FilterParser() { /* no instances */ }

@@ -13,6 +13,8 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - resource.rdb Ledger.db has `backupDays` 35 in the settings, and Compose writes no backup schedule or retention: back up its volume or database from the host.
 - Ledger.outbox is kept on dc-frankfurt, dc-rotterdam (provision ledger-outbox): each project runs its own copy, and nothing copies data between them.
 - resource.queue Ledger.outbox is not started: this pack starts no resource.queue on rabbitmq yet. Its apps read its outputs from variables README.md lists.
+- app.job Ledger.deliveryBilling declares @onEvents quillhaven::parcels::api::ShipmentEvents.shipmentDelivered: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm delivery-billing`.
+- app.service Ledger.paymentsSync has a process, worker, that is always restarted: Docker also starts it again after a reboot or its own restart, unless it was stopped.
 - app.job Ledger.settlementExport runs on "0 5 * * 1": nothing starts it on a schedule; a host timer runs `docker compose run --rm settlement-export`.
 
 ## deploy/docker/production/ledger/dc-rotterdam
@@ -23,6 +25,8 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - resource.rdb Ledger.db has `backupDays` 35 in the settings, and Compose writes no backup schedule or retention: back up its volume or database from the host.
 - Ledger.outbox is kept on dc-frankfurt, dc-rotterdam (provision ledger-outbox): each project runs its own copy, and nothing copies data between them.
 - resource.queue Ledger.outbox is not started: this pack starts no resource.queue on rabbitmq yet. Its apps read its outputs from variables README.md lists.
+- app.job Ledger.deliveryBilling declares @onEvents quillhaven::parcels::api::ShipmentEvents.shipmentDelivered: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm delivery-billing`.
+- app.service Ledger.paymentsSync has a process, worker, that is always restarted: Docker also starts it again after a reboot or its own restart, unless it was stopped.
 - app.job Ledger.settlementExport runs on "0 5 * * 1": nothing starts it on a schedule; a host timer runs `docker compose run --rm settlement-export`.
 
 ## deploy/docker/staging/ledger/dc-rotterdam
@@ -30,4 +34,6 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - resource.objectStore Ledger.archive is not started: this pack starts no resource.objectStore on seaweedfs yet. Its apps read its outputs from variables README.md lists.
 - resource.rdb Ledger.db has `backupDays` 7 in the settings, and Compose writes no backup schedule or retention: back up its volume or database from the host.
 - resource.queue Ledger.outbox is not started: this pack starts no resource.queue on rabbitmq yet. Its apps read its outputs from variables README.md lists.
+- app.job Ledger.deliveryBilling declares @onEvents quillhaven::parcels::api::ShipmentEvents.shipmentDelivered: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes `docker compose run --rm delivery-billing`.
+- app.service Ledger.paymentsSync has a process, worker, that is always restarted: Docker also starts it again after a reboot or its own restart, unless it was stopped.
 - app.job Ledger.settlementExport runs on "0 5 * * 1": nothing starts it on a schedule; a host timer runs `docker compose run --rm settlement-export`.

@@ -22,6 +22,7 @@ const CORE_RULES = [
   ["extracts", SYSTEMS_CORE_PROVIDER_ID],
   ["schedules", SYSTEMS_CORE_PROVIDER_ID],
   ["security", SYSTEMS_CORE_PROVIDER_ID],
+  ["triggers", SYSTEMS_CORE_PROVIDER_ID],
   ["groups", SCREENS_PROVIDER_ID],
 ];
 

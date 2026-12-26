@@ -50,3 +50,43 @@ its query string, so a port could not be held to the TypeScript behaviour.
   needs a new corpus case and an amendment to this ADR.
 - At the time of writing only TypeScript passes both corpora. C#, Java, Kotlin, Python and Rust
   are pending their 1.3.0 REST-standard work.
+
+## Amendment 1 (2026-12-25) — 1.4.0 list additions and six-port completion
+
+**Accepted** (2026-12-25), for 1.4.0. Registers no vocabulary (`metamodelVersion` unchanged) and
+adds no project setting. All six ports — TypeScript, C#, Java, Kotlin, Python and Rust — now
+pass both `fixtures/list-query-conformance/` (110 cases) and
+`fixtures/api-contract-conformance/list-query/` (27 scenarios; plus 14 in `projection/`).
+
+Four additions extend the cross-port list contract while keeping every existing request's answer
+unchanged (apart from deterministic tie-breaking by primary identity):
+
+1. **Multi-key sort (`sort=a:asc,b:desc`).** Up to 3 keys; a fourth answers
+   `400 { "error": "sort.too_many_keys", "limit": 3 }`. Each key obeys the existing allowlist,
+   default-direction and nulls-as-larger rules; a repeated field answers
+   `400 { "error": "invalid_sort", "field": "<f>", "expected": "each field at most once", "allowed": [...] }`.
+   The object's primary identity is always appended last (unless already named) in the direction
+   of the last sort key (`asc` when none) so pages never overlap or shuffle ties.
+2. **`withMore=1` and additive page envelopes.** `withMore=1` reads `limit + 1` rows and answers
+   `{ rows, more }` without running a `COUNT(*)`. `withCount`, `withMore` and `withNext` combine
+   additively in one `{ rows, total?, more?, next? }` envelope rather than refusing each other,
+   so future optional envelope keys remain pure additions with no pairwise-refusal matrix.
+3. **Keyset pagination (`withNext=1`, `after=<marker>`).** Answers `{ rows, next }` with
+   `next: null` on the last page (sending `after` alone also returns `{ rows, next }`). The
+   opaque marker carries the effective sort keys and identity values (nulls included) and generates
+   an index-friendly keyset predicate with nulls-as-larger semantics so inserts or deletes between
+   pages neither duplicate nor skip rows. `after` with `offset` answers
+   `400 { "error": "pagination.after_with_offset" }`; an empty, malformed or wrong-sort marker
+   answers `400 pagination.invalid_value` (`param: "after"`); `limit=0` with `withNext` or
+   `after` answers `400 pagination.invalid_value` (`param: "limit"`); keyless lists (reports and
+   keyless projections) answer `400 { "error": "pagination.no_identity", "param": "withNext" | "after" }`.
+   When combined with `withCount=1`, `total` ignores `after`. Marker bytes are per-language; the
+   accepted and returned contract is identical.
+4. **Entity and projection CSV export (`format=csv`).** When `report-export` is wired (and in
+   Rust's generated list routes), entity and projection lists answer `?format=csv` with the
+   filtered and sorted rows, reusing `report-export`'s RFC 4180 CSV writer, formula-injection
+   guard, `maxRows` cap and refusals (`invalid_format` with `expected: ["csv"]`,
+   `export_with_count`, `export_too_large`, and `export_with_paging` with `param` for
+   `withMore` / `withNext` / `after`). Columns come from `layout.dataGrid @columns` when present,
+   else all declared fields, never a credential (`@secret` or `view.password`), computed in one
+   function per language so a later change can insert view-group selection there.

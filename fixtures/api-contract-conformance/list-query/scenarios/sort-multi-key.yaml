@@ -1,0 +1,44 @@
+name: sort-multi-key
+description: >
+  sort accepts up to three comma-separated keys (<field> or <field>:asc|desc), never repeats a
+  field, and appends the primary identity in the direction of the last key so ties settle
+  deterministically. A fourth key answers 400 sort.too_many_keys naming limit 3; a repeated
+  field answers 400 invalid_sort.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/parts?sort=category:asc,stock:desc&limit=6"
+    expect:
+      status: 200
+      body:
+        ids: [59, 29, 38, 8, 47, 17]
+  - id: r2
+    method: GET
+    path: "/api/parts?sort=category:asc,stock:asc&limit=6"
+    expect:
+      status: 200
+      body:
+        ids: [20, 50, 11, 41, 2, 32]
+  - id: r3
+    method: GET
+    path: "/api/parts?sort=category:asc,stock:desc,name:asc&limit=6"
+    expect:
+      status: 200
+      body:
+        ids: [29, 59, 38, 8, 17, 47]
+  - id: r4
+    method: GET
+    path: "/api/parts?sort=category:asc,stock:desc,name:asc,id:asc"
+    expect:
+      status: 400
+      body:
+        error: "sort.too_many_keys"
+        limit: 3
+  - id: r5
+    method: GET
+    path: "/api/parts?sort=category:asc,category:desc"
+    expect:
+      status: 400
+      body:
+        error: "invalid_sort"
+        field: "category"

@@ -233,3 +233,60 @@ fn a_declared_route_that_shares_a_derived_paths_shape_under_another_method_serve
          POST /api/countries/XX 404 \"not_found\" null null\n"
     );
 }
+
+#[test]
+fn list_export_columns_uses_datagrid_columns_and_excludes_credentials() {
+    let model = r#"{ "metadata.root": { "package": "exp", "children": [
+      { "object.entity": { "name": "Item", "children": [
+        { "source.rdb": { "@table": "items" } },
+        { "field.long": { "name": "id" } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+        { "field.string": { "name": "name", "@required": true } },
+        { "field.int": { "name": "stock" } },
+        { "field.string": { "name": "apiKey", "@secret": true } },
+        { "field.string": { "name": "password", "children": [
+          { "view.password": { "name": "pw" } }
+        ] } },
+        { "layout.dataGrid": { "name": "grid", "@columns": ["name", "apiKey", "password", "stock"] } }
+      ] } },
+      { "object.entity": { "name": "Note", "children": [
+        { "source.rdb": { "@table": "notes" } },
+        { "field.long": { "name": "id" } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+        { "field.string": { "name": "body" } },
+        { "field.string": { "name": "token", "@secret": true } }
+      ] } }
+    ] } }"#;
+    let p = project("routes-export-cols", model);
+    gen_run(&p).unwrap_or_else(|e| panic!("gen failed: {e}"));
+    let item = p.read("generated/exp_http/src/item.rs");
+    assert!(
+        item.contains("name: \"name\""),
+        "grid column included:\n{item}"
+    );
+    assert!(
+        item.contains("name: \"stock\""),
+        "grid column included:\n{item}"
+    );
+    assert!(
+        !item.contains("name: \"id\""),
+        "non-grid column omitted when dataGrid declares columns:\n{item}"
+    );
+    assert!(
+        !item.contains("name: \"apiKey\""),
+        "@secret column never exported:\n{item}"
+    );
+    assert!(
+        !item.contains("name: \"password\""),
+        "view.password column never exported:\n{item}"
+    );
+    let note = p.read("generated/exp_http/src/note.rs");
+    assert!(
+        note.contains("name: \"id\"") && note.contains("name: \"body\""),
+        "fallback includes non-secret fields:\n{note}"
+    );
+    assert!(
+        !note.contains("name: \"token\""),
+        "@secret column never exported in fallback:\n{note}"
+    );
+}

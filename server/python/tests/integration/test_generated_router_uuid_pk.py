@@ -208,17 +208,19 @@ def test_update_and_delete_by_uuid_id(gadget) -> None:
 
 
 def test_malformed_uuid_still_validated(gadget) -> None:
-    """The typed path param keeps FastAPI's validation for garbage input."""
+    """Cross-port (ADR-0068): malformed uuid path param answers 400 invalid_id."""
     client, _repo = gadget
-    assert client.get("/api/gadgets/not-a-uuid").status_code == 422
+    resp = client.get("/api/gadgets/not-a-uuid")
+    assert resp.status_code == 400 and resp.json() == {"error": "invalid_id"}
 
 
 def test_long_pk_regression_int_id_still_works(widget) -> None:
-    """A field.long increment PK must still generate an int path param."""
+    """A field.long increment PK answers 400 invalid_id for non-int path input."""
     client, repo = widget
     repo.seed([{"id": 7, "name": "sprocket"}])
     resp = client.get("/api/widgets/7")
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"id": 7, "name": "sprocket"}
     assert client.get("/api/widgets/999").status_code == 404
-    assert client.get("/api/widgets/not-an-int").status_code == 422
+    bad = client.get("/api/widgets/not-an-int")
+    assert bad.status_code == 400 and bad.json() == {"error": "invalid_id"}

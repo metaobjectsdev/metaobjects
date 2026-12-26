@@ -69,14 +69,14 @@
     },
     {
       "typeSubType": "app.job",
-      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch, or a triggered handler. It runs on a schedule (@schedule), when messages arrive (@onMessages), when events arrive (@onEvents), or when files arrive (@onFiles); a job may declare several triggers, and a schedule too. A grant never starts an app: a job with none of these and no @schedule runs only when someone runs it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
       "hasPorts": false,
       "hasRules": false,
       "hasWhenToUse": true,
-      "whenToUse": "A cron job, a nightly import, a queue drain that is not a long-running service.",
+      "whenToUse": "A cron job, a nightly import, a queue consumer, an event handler, or a file-arrival processor that runs to completion.",
       "hasExample": false,
       "hasAttrs": true,
       "attrs": [
@@ -88,6 +88,33 @@
           "allowed": "",
           "provider": "metaobjects-systems-core",
           "description": "The entity or projection this job reads the rows of the files it writes from (`DailyManifestLine`), by name. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an object that is neither an entity nor a projection, is ERR_REF_WRONG_KIND. Absent: the job reads no declared object."
+        },
+        {
+          "name": "onEvents",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The events whose arrival starts this job: `operation.event` nodes of any system's `api.eventing`, by name (`ShipmentEvents.shipmentPlaced`, `pkg::ShipmentEvents.shipmentPlaced`). A job may have several triggers, and a @schedule too. A grant never starts an app: the job's @runsAs role must hold a grant.api covering the event or a consuming grant.stream / grant.queue on a resource carrying its API (`meta verify` checks this). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an operation that is not an event, is ERR_REF_WRONG_KIND."
+        },
+        {
+          "name": "onFiles",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The object stores of this system whose new files start this job: `resource.objectStore` nodes, by name (`documents`). A job may have several triggers, and a @schedule too. A grant never starts an app: the job's @runsAs role must also hold a reading grant.objectStore (read, readWrite or manage) on each store (`meta verify` checks this). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not an object store, is ERR_REF_WRONG_KIND; an object store of another system is ERR_TRIGGER_OTHER_SYSTEM."
+        },
+        {
+          "name": "onMessages",
+          "type": "string[]",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-systems-core",
+          "description": "The message queues of this system whose messages start this job: `resource.queue` nodes, by name (`labelJobs`). A job may have several triggers, and a @schedule too. A grant never starts an app: the job's @runsAs role must also hold a consuming grant.queue on each queue (`meta verify` checks this). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a queue, is ERR_REF_WRONG_KIND; a queue of another system is ERR_TRIGGER_OTHER_SYSTEM."
         },
         {
           "name": "provides",
@@ -114,7 +141,7 @@
           "default": "",
           "allowed": "",
           "provider": "metaobjects-systems-core",
-          "description": "When the job runs, as a five-field cron expression in UTC (`0 3 * * *`). Absent means it runs only when triggered."
+          "description": "When the job runs, as a five-field cron expression in UTC (`0 3 * * *`). Absent (with no @onMessages, @onEvents or @onFiles) means it runs only when someone runs it."
         }
       ],
       "hasChildren": true,
@@ -125,14 +152,14 @@
     },
     {
       "typeSubType": "app.service",
-      "description": "A long-running process that answers requests: a web server, an API, a socket server. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "description": "A long-running process that stays up: a web server, an API, a socket server, or a background worker with no port. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "hasOwner": true,
       "owner": "metaobjects-systems-core",
       "hasImplementedIn": false,
       "hasPorts": false,
       "hasRules": false,
       "hasWhenToUse": true,
-      "whenToUse": "Anything that listens on a port and stays up.",
+      "whenToUse": "Anything that stays up continuously, whether it listens on a port or runs background work without one.",
       "hasExample": false,
       "hasAttrs": true,
       "attrs": [

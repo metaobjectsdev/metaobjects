@@ -47,7 +47,7 @@ class KotlinSecretFieldsTest {
         val (controller, entity) = controllerAndEntity(marked = true)
         assertTrue("stripCredentials(mapper, row, \"pinHash\")" in controller, controller)
         assertFalse("tokenHash\"" in controller.substringAfter("private fun redactAccount").substringBefore("\n\n"), controller)
-        assertTrue("redactAccount(objectMapper, rowToAccount(it))" in controller, controller)
+        assertTrue("redactAccount(objectMapper, it)" in controller && "redactAccount(objectMapper, rowToAccount(row))" in controller, controller)
         assertTrue("tokenHash = row[AccountTable.tokenHash]," in controller, controller)
         assertTrue("pinHash = row[AccountTable.pinHash]," in controller, controller)
         assertFalse("JsonInclude" in entity, entity)
@@ -141,8 +141,7 @@ class KotlinSecretFieldsTest {
             assertTrue("\"name\"" in filter, filter)
             assertFalse("pinHash" in filter, filter)
 
-            val controller = Files.readString(dir.resolve("AccountController.kt"))
-            val sort = controller.substringAfter("AccountSortAllowlist = setOf(").substringBefore("\n)")
+            val sort = filter.substringAfter("val SORT:").substringBefore("val FIELD_NAMES:")
             assertTrue("\"name\"" in sort, sort)
             assertFalse("pinHash" in sort, sort)
         } finally {
@@ -183,8 +182,7 @@ class KotlinSecretFieldsTest {
                 assertTrue("\"label\"" in filter, filter)
                 assertFalse("token" in filter, filter)
 
-                val controller = Files.readString(dir.resolve("ThingController.kt"))
-                val sort = controller.substringAfter("ThingSortAllowlist = setOf(").substringBefore("\n)")
+                val sort = filter.substringAfter("val SORT:").substringBefore("val FIELD_NAMES:")
                 assertFalse("token" in sort, sort)
             } finally {
                 out.toFile().deleteRecursively()
@@ -217,13 +215,12 @@ class KotlinSecretFieldsTest {
             assertTrue("stripCredentials(mapper, row, \"apiKey\")" in controller, controller)
             assertFalse("it[AccountTable.apiKey] = dto.apiKey" in controller, controller)
             assertFalse("body.has(\"apiKey\")" in controller, controller)
-            val sort = controller.substringAfter("AccountSortAllowlist = setOf(").substringBefore("\n)")
-            assertTrue("\"name\"" in sort, sort)
-            assertFalse("apiKey" in sort, sort)
-
             val filter = Files.readString(dir.resolve("AccountFilterAllowlist.kt"))
             assertTrue("\"name\"" in filter, filter)
             assertFalse("apiKey" in filter, filter)
+            val sort = filter.substringAfter("val SORT:").substringBefore("val FIELD_NAMES:")
+            assertTrue("\"name\"" in sort, sort)
+            assertFalse("apiKey" in sort, sort)
         } finally {
             out.toFile().deleteRecursively()
         }

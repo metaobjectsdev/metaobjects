@@ -2,6 +2,8 @@
 // The driver IS the unit of transaction — transaction(fn) yields a tx-scoped sub-driver.
 // Java analog: ObjectConnection.
 
+import type { MarkerKind } from "./drizzle-fastify/list-marker.js";
+
 export type Dialect = "sqlite" | "postgres" | "mysql" | "memory";
 
 export type PrimitiveValue = string | number | boolean;
@@ -28,11 +30,18 @@ export type WhereClause =
 /** The six comparisons a `compare` clause makes. */
 export type CompareOp = "eq" | "ne" | "gt" | "gte" | "lt" | "lte";
 
-/** One side of a `compare`: a column, a bound literal, or the first non-null of several operands. */
+/** One side of a `compare`: a column, a bound literal (optionally cast to an exact marker kind), or coalesce. */
 export type Operand =
   | { column: string }
-  | { value: PrimitiveValue | null }
+  | { value: PrimitiveValue | null; exact?: MarkerKind }
   | { coalesce: Operand[] };
+
+/** One column selected as its exact engine spelling (for keyset marker construction). */
+export interface ExactColumn {
+  readonly column: string;
+  readonly alias: string;
+  readonly kind: MarkerKind;
+}
 
 export interface OrderBy {
   column: string;
@@ -54,6 +63,8 @@ export interface TableTarget {
 export interface SelectSpec extends TableTarget {
   /** PK columns are always included by the caller. */
   columns: string[];
+  /** Extra columns selected as exact text/double under `alias` for keyset markers. */
+  exact?: ExactColumn[];
   where?: WhereClause;
   orderBy?: OrderBy[];
   limit?: number;

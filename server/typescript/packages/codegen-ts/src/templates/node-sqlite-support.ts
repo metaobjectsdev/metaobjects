@@ -447,22 +447,46 @@ function writeListQuery(w: TsWriter): void {
     }
 
     function orderBy(rules: SqliteListRules, sort: unknown): string {
-      if (sort === undefined) {
-        return "";
+      const specs: string[] =
+        sort === undefined
+          ? []
+          : typeof sort === "string"
+            ? sort.split(",")
+            : Array.isArray(sort) && sort.every((s) => typeof s === "string")
+              ? sort
+              : refuse("sort", "field:asc or field:desc");
+      if (specs.length > 3) {
+        throw new RangeError("sort: at most 3 keys are allowed");
       }
-      const [field = "", order, ...rest] = typeof sort === "string" ? sort.split(":") : refuse("sort", "field:asc or field:desc");
-      const fallback = own(rules.sort, field);
-      const column = own(rules.columns, field);
-      if (fallback === undefined || column === undefined) {
-        throw new RangeError("sort: " + field + " is not a sortable field");
+      const clauses: string[] = [];
+      const seen = new Set<string>();
+      let lastDir: "asc" | "desc" = "asc";
+      for (const spec of specs) {
+        const [field = "", order, ...rest] = spec.split(":");
+        const fallback = own(rules.sort, field);
+        const column = own(rules.columns, field);
+        if (fallback === undefined || column === undefined) {
+          throw new RangeError("sort: " + field + " is not a sortable field");
+        }
+        if (seen.has(field)) {
+          throw new RangeError("sort: " + field + " is given twice");
+        }
+        const direction = (order ?? fallback).toLowerCase();
+        if (rest.length > 0 || (direction !== "asc" && direction !== "desc")) {
+          return refuse("sort", "field:asc or field:desc");
+        }
+        seen.add(field);
+        lastDir = direction;
+        clauses.push(quoted(column.name) + (direction === "asc" ? " ASC NULLS LAST" : " DESC NULLS FIRST"));
       }
-      const direction = (order ?? fallback).toLowerCase();
-      if (rest.length > 0 || (direction !== "asc" && direction !== "desc")) {
-        return refuse("sort", "field:asc or field:desc");
+      // Rows with equal sort values follow the primary key in the last key's direction, so a page boundary never repeats or skips one.
+      const tieDir = lastDir === "asc" ? " ASC" : " DESC";
+      for (const k of rules.key) {
+        if (!seen.has(k)) {
+          clauses.push(quoted((own(rules.columns, k) ?? refuse(k, "a declared field")).name) + tieDir);
+        }
       }
-      // Rows with equal sort values follow the primary key, so a page boundary never repeats or skips one.
-      const ties = rules.key.filter((k) => k !== field).map((k) => ", " + quoted((own(rules.columns, k) ?? refuse(k, "a declared field")).name) + " ASC");
-      return " ORDER BY " + quoted(column.name) + (direction === "asc" ? " ASC NULLS LAST" : " DESC NULLS FIRST") + ties.join("");
+      return clauses.length === 0 ? "" : " ORDER BY " + clauses.join(", ");
     }
 
     function pageBound(name: string, value: unknown, max: number): bigint | undefined {

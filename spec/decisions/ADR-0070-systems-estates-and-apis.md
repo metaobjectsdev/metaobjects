@@ -399,6 +399,33 @@ through the same hook. The rule has four codes:
 
 The rule is read-only. It adds no vocabulary and changes no `metamodelVersion`.
 
+### Amendment 9 (2026-12-25): job triggers, held tokens and the `triggers` rule
+
+Four optional attributes join the core systems vocabulary in `spec/metamodel/systems.json` across
+all six ports (TypeScript, C#, Java, Kotlin, Python, Rust), and the systems provider registers a
+fifth model rule, `triggers`, beside `apis`, `extracts`, `schedules` and `security`:
+
+- **What starts a job (`app.job`).** Beside `@schedule`, `app.job` gains `@onMessages` (list of
+  `resource.queue`, same system, `ERR_TRIGGER_OTHER_SYSTEM`), `@onEvents` (list of
+  `operation.event`, any system) and `@onFiles` (list of `resource.objectStore`, same system,
+  `ERR_TRIGGER_OTHER_SYSTEM`). A job may declare several and a schedule too. A grant never starts an
+  app; a job with none of these and no `@schedule` runs only when someone runs it. No second trigger
+  node type is added.
+- **The `triggers` model rule (`ERR_TRIGGER_NOT_GRANTED`).** For every trigger on an `app.job`,
+  `meta verify` checks that the job's `@runsAs` role (directly or through `@memberOf` groups) holds
+  the matching grant: `grant.queue` with `consume` for `@onMessages`, a `grant.api` covering the
+  event (or `grant.stream`/`grant.queue` with `consume` on a same-system carrier) for `@onEvents`,
+  and `grant.objectStore` with `read`, `readWrite` or `manage` for `@onFiles`.
+- **Who holds a token of another system (`role.service @holds`).** A list of `role.token` nodes the
+  service role presents. The loader refuses any token whose `@heldBy` does not name the service
+  role's system (`ERR_TOKEN_NOT_HELD_BY_SYSTEM`): the token's owning system still decides who holds
+  it, and `@heldBy` is never widened to accept a role.
+- **`app.service` description correction.** An `app.service` runs continuously and need not listen
+  on a network port (a queue worker is still a service).
+
+`metamodelVersion` remains `1.4` (unreleased). Delivery's `runtime.process @healthCommand` joins the
+delivery pack in parallel without changing core.
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names

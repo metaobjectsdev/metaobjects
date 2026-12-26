@@ -212,6 +212,6 @@ public class SpringProjectionRestSurfaceTest extends SharedRegistryTestBase {
         assertTrue("reference is filterable", src.contains("\"reference\""));
         assertTrue("the controller names it",
                 Files.readString(gen.resolve("acme/sales/InvoiceSummaryController.java"))
-                     .contains("InvoiceSummaryFilterAllowlist.FIELDS"));
+                     .contains("InvoiceSummaryFilterAllowlist.RULES"));
     }
 }

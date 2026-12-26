@@ -90,24 +90,56 @@ final class ApiContractAssertions {
         if (Boolean.TRUE.equals(want.get("envelope"))) {
             if (!(body instanceof Map<?, ?> map))
                 throw new AssertionError(scenarioName + " / " + request.id()
-                    + ": expected envelope { rows, total }, got: " + body);
+                    + ": expected envelope { rows, ... }, got: " + body);
             Object rowsObj = map.get("rows");
             if (!(rowsObj instanceof List<?> rows))
                 throw new AssertionError(scenarioName + " / " + request.id()
                     + ": envelope.rows missing or not a list; got: " + body);
-            Object totalObj = map.get("total");
-            if (!(totalObj instanceof Number totalNum))
-                throw new AssertionError(scenarioName + " / " + request.id()
-                    + ": envelope.total missing or not a number; got: " + body);
-            long total = totalNum.longValue();
             Object wantLenObj = want.get("rowsLength");
             if (wantLenObj instanceof Number wantLen && rows.size() != wantLen.intValue())
                 throw new AssertionError(scenarioName + " / " + request.id()
                     + ": expected rows.length=" + wantLen.intValue() + ", got " + rows.size());
+            if (want.get("rowsIds") instanceof List<?> wantRowsIds) {
+                List<Long> actualIds = rows.stream().map(it -> {
+                    if (it instanceof Map<?, ?> m && m.get("id") instanceof Number n) return n.longValue();
+                    return (Long) null;
+                }).toList();
+                List<Long> wantLongs = wantRowsIds.stream().map(it -> it instanceof Number n ? n.longValue() : null).toList();
+                if (!actualIds.equals(wantLongs))
+                    throw new AssertionError(scenarioName + " / " + request.id()
+                        + ": expected rowsIds " + wantLongs + ", got " + actualIds);
+            }
             Object wantTotalObj = want.get("total");
-            if (wantTotalObj instanceof Number wantTotal && total != wantTotal.longValue())
-                throw new AssertionError(scenarioName + " / " + request.id()
-                    + ": expected total=" + wantTotal.longValue() + ", got " + total);
+            if (wantTotalObj instanceof Number wantTotal) {
+                Object totalObj = map.get("total");
+                if (!(totalObj instanceof Number totalNum))
+                    throw new AssertionError(scenarioName + " / " + request.id()
+                        + ": envelope.total missing or not a number; got: " + body);
+                if (totalNum.longValue() != wantTotal.longValue())
+                    throw new AssertionError(scenarioName + " / " + request.id()
+                        + ": expected total=" + wantTotal.longValue() + ", got " + totalNum.longValue());
+            }
+            if (want.get("more") instanceof Boolean wantMore) {
+                if (!(map.get("more") instanceof Boolean actualMore) || !wantMore.equals(actualMore))
+                    throw new AssertionError(scenarioName + " / " + request.id()
+                        + ": expected more=" + wantMore + ", got: " + body);
+            }
+            if (Boolean.TRUE.equals(want.get("nextIsString"))) {
+                if (!(map.get("next") instanceof String ns) || ns.isEmpty())
+                    throw new AssertionError(scenarioName + " / " + request.id()
+                        + ": expected non-empty string next, got: " + body);
+            }
+            if (Boolean.TRUE.equals(want.get("nextIsNull"))) {
+                if (!map.containsKey("next") || map.get("next") != null)
+                    throw new AssertionError(scenarioName + " / " + request.id()
+                        + ": expected next=null, got: " + body);
+            }
+            if (want.get("absent") instanceof List<?> envAbsentKeys) {
+                List<?> present = envAbsentKeys.stream().filter(map::containsKey).toList();
+                if (!present.isEmpty())
+                    throw new AssertionError(scenarioName + " / " + request.id()
+                        + ": expected no " + present + " in envelope, got: " + body);
+            }
             return;
         }
         Object errObj = want.get("error");
@@ -126,6 +158,18 @@ final class ApiContractAssertions {
                 if (!wantField.equals(actualField))
                     throw new AssertionError(scenarioName + " / " + request.id()
                         + ": expected field=\"" + wantField + "\", got: " + body);
+            }
+            if (want.get("limit") instanceof Number wantLim) {
+                Object actualLim = body instanceof Map<?, ?> lbm ? lbm.get("limit") : null;
+                if (!(actualLim instanceof Number n) || n.longValue() != wantLim.longValue())
+                    throw new AssertionError(scenarioName + " / " + request.id()
+                        + ": expected limit=" + wantLim.longValue() + ", got: " + body);
+            }
+            if (want.get("param") instanceof String wantParam) {
+                String actualParam = body instanceof Map<?, ?> pbm && pbm.get("param") instanceof String ps ? ps : null;
+                if (!wantParam.equals(actualParam))
+                    throw new AssertionError(scenarioName + " / " + request.id()
+                        + ": expected param=\"" + wantParam + "\", got: " + body);
             }
             if (want.get("issues") instanceof List<?> wantIssues) {
                 assertIssues(scenarioName, request.id(), body, wantIssues);

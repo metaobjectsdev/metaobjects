@@ -27,6 +27,7 @@ import { MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import { checkRoleDrift, roleDriftEstate } from "@metaobjectsdev/migrate-ts";
 import { migrateCommand } from "../src/commands/migrate.js";
 import { verifyCommand } from "../src/commands/verify.js";
+import { pgPoolCloser } from "../src/lib/kysely.js";
 
 const IMAGE = "postgres:18";
 const DATA_DIR = "/var/lib/postgresql";
@@ -117,10 +118,11 @@ const url = (db: string, user = "postgres"): string => `postgres://${user}:x@127
 /** Runs each statement on its own (CREATE DATABASE refuses a multi-statement block). */
 async function exec(db: string, text: string, user = "postgres"): Promise<void> {
   const pool = new Pool({ connectionString: url(db, user) });
+  const close = pgPoolCloser(pool);
   try {
     for (const statement of text.split(";").map((t) => t.trim()).filter((t) => t !== "")) await pool.query(statement);
   } finally {
-    await pool.end();
+    await close();
   }
 }
 
@@ -163,10 +165,11 @@ async function readOnlyFindings(model: object = MODEL, database: string = DATABA
   if (estate === undefined) throw new Error("the model declares no roles on its database");
   const pool = new Pool({ connectionString: url(database), options: "-c default_transaction_read_only=on" });
   const db = new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool }) });
+  const close = pgPoolCloser(pool, () => db.destroy());
   try {
     return await checkRoleDrift(db, estate);
   } finally {
-    await db.destroy();
+    await close();
   }
 }
 
@@ -264,11 +267,12 @@ describe.skipIf(!dockerUp)("meta verify --db — roles, grants, schema owners an
 
     // The comparison changed nothing: the extra role is still there, and still holds its grant.
     const pool = new Pool({ connectionString: url(DATABASE) });
+    const close = pgPoolCloser(pool);
     try {
       const rows = await pool.query(`SELECT has_table_privilege('${A.stranger}', 'app.parcels', 'SELECT') AS ok`);
       expect(rows.rows[0]?.ok).toBe(true);
     } finally {
-      await pool.end();
+      await close();
     }
   }, 60_000);
 

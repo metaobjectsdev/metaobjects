@@ -10,19 +10,19 @@
 // The semantics are the ones `mountCrudRoutes` (../drizzle-fastify) has always answered with, so a
 // service behind the thin transport passes the same shared API tests the flat routes pass.
 
-import { and, asc, count, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { ZodTypeAny, z } from "zod";
 import { classifyConstraintError, logAndRedact, RedactedDatabaseError } from "../constraint-errors.js";
 import { validationErrorBody } from "../route-errors.js";
 import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys } from "../wire-format.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
-import { coerceIdForColumn, contractErrorCode, extractRowCount, firstRow, isTruthyFlag } from "../drizzle-fastify/util.js";
-import { parseFilterParams } from "../drizzle-fastify/filter-parser.js";
-import { FilterParseError, pageLimit, type PageSize } from "../drizzle-fastify/list-params.js";
+import { coerceIdForColumn, contractErrorCode, extractRowCount, firstRow } from "../drizzle-fastify/util.js";
+import { FilterParseError, type PageSize } from "../drizzle-fastify/list-params.js";
 import type { FilterAllowlist, SortAllowlist } from "../drizzle-fastify/filter-allowlist.js";
 import { ReportTooLargeError } from "../drizzle-fastify/list-params.js";
-import { ReportExportError } from "../drizzle-fastify/report-export.js";
+import { ReportExportError, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
 import { InvalidIdError } from "../read-only-read.js";
+import { identityOf, readListPage, type ListReadPage } from "../list-read.js";
 
 export type { SqlDialect } from "../sql-dialect.js";
 export type { PageSize } from "../drizzle-fastify/list-params.js";
@@ -332,8 +332,12 @@ export interface ListSpec {
   readonly dialect: SqlDialect;
   /** The project's page size (`api.pagination`); absent, a list with no `limit` answers 50 rows. */
   readonly pagination?: PageSize;
-  /** The key field a list with no `sort` is ordered by, so a page is stable. Default `id`. */
+  /** The key field that ends every sort, so a page is stable. Default `id`. */
   readonly keyField?: string;
+  /** Every field of a composite key, in place of `keyField`. */
+  readonly keyFields?: readonly string[];
+  /** The list's CSV writer (`report-export` wired): `?format=` answers the rows as a file. */
+  readonly export?: ReportExportSpec;
   /**
    * A condition every row of the list meets besides the query's filter: a single-table subtype's
    * discriminator (`scopeCondition`), so its list answers its own rows only, and a tenant's own rows
@@ -342,11 +346,11 @@ export interface ListSpec {
   readonly scope?: SQL;
 }
 
-/** A page of a list, and the count of every row the filter matches when the query asked for it (`withCount`). */
-export interface ListPage<T> {
-  readonly rows: T[];
-  readonly total?: number;
-}
+/**
+ * A page of a list, and what the query opted into: `total` (`withCount`), `more` (`withMore`),
+ * `next` (`withNext`, `after`), and `format` when it asked for an export.
+ */
+export type ListPage<T> = ListReadPage<T>;
 
 /**
  * The list query, as the bracketed tree a query string parses to
@@ -357,30 +361,19 @@ export type ListQueryInput = Record<string, unknown>;
 
 /**
  * Read a page of `src`: the filter, search, sort and page of `query`, checked against the
- * allowlists, ordered by the key when the query names no sort. A refused query is answered as the
+ * allowlists; the key ends every sort. A refused query is answered as the
  * REST contract answers it (`invalid_filter_field`, `invalid_sort`, `limit_too_large`, ...).
  */
 export async function listRows(db: Drizzle, src: Drizzle, query: ListQueryInput, spec: ListSpec): Promise<ListPage<Record<string, unknown>>> {
-  const parsed = parseFilterParams({
-    query,
-    table: src,
-    allowlist: spec.filterAllowlist,
+  return readListPage(db, src, query, {
+    filterAllowlist: spec.filterAllowlist,
     sortAllowlist: spec.sortAllowlist,
     dialect: spec.dialect,
+    identity: identityOf(src, spec.keyFields ?? [spec.keyField ?? "id"]),
+    pagination: spec.pagination,
+    scope: spec.scope,
+    export: spec.export,
   });
-  const where = and(...[parsed.where, parsed.searchWhere, spec.scope].filter((c): c is SQL => c !== undefined));
-  let q = db.select().from(src).$dynamic();
-  if (where) q = q.where(where);
-  if (parsed.orderBy) q = q.orderBy(...parsed.orderBy);
-  else if (src[spec.keyField ?? "id"] !== undefined) q = q.orderBy(asc(src[spec.keyField ?? "id"]));
-  q = q.limit(pageLimit(parsed.limit, spec.pagination));
-  if (parsed.offset !== undefined) q = q.offset(parsed.offset);
-  const rows = (await q) as Record<string, unknown>[];
-  if (!isTruthyFlag(query.withCount)) return { rows };
-  let cq = db.select({ c: count() }).from(src).$dynamic();
-  if (where) cq = cq.where(where);
-  const countRow = (await cq)[0] as { c: number } | undefined;
-  return { rows, total: countRow?.c ?? 0 };
 }
 
 /**

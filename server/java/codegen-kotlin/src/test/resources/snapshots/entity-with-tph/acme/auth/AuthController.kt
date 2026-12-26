@@ -5,17 +5,13 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Validator
-import java.io.ByteArrayOutputStream
 import java.math.BigDecimal
-import java.nio.charset.StandardCharsets
-import java.sql.Timestamp
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import org.jetbrains.exposed.sql.Column
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
-import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.TextColumnType
 import org.jetbrains.exposed.sql.and
@@ -42,290 +38,133 @@ import org.springframework.web.bind.annotation.RequestMethod
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** GENERATED — sort allowlist for Auth (cross-port API contract). */
-private val AuthSortAllowlist = setOf(
-    "id",
-    "type",
-    "reference",
-)
-
-/** GENERATED — declared @sortableDefaultOrder per field for Auth. */
-private val AuthSortDefaultOrder: Map<String, String> = mapOf(
-    "reference" to "desc",
-)
-
 /** GENERATED — every field Auth declares, as named on the wire: a body key outside it is refused. */
 private val AuthKnownFields: Set<String> = setOf("id", "type", "reference", "quantity", "couponAmount", "permitNumber")
 
-private fun parseAuthSort(raw: String): Pair<String, SortOrder>? {
-    val parts = raw.split(":", limit = 2)
-    val field = parts.getOrNull(0) ?: return null
-    if (field !in AuthSortAllowlist) return null
-    val dir = when (parts.getOrNull(1)?.lowercase()
-        ?: AuthSortDefaultOrder[field] ?: "asc") {
-        "asc" -> SortOrder.ASC_NULLS_LAST
-        "desc" -> SortOrder.DESC_NULLS_FIRST
-        else -> return null
-    }
-    return field to dir
-}
-
-/** GENERATED — cross-port cap on `in`-list size (matches TS DEFAULT_MAX_IN_LIST). */
-private const val MAX_IN_LIST = 100
-
-/** GENERATED — single parsed + validated FR-009 filter predicate. */
+/** GENERATED — one leaf with its value in the column's own type. */
 private data class AuthFilterPredicate(val field: String, val op: String, val value: Any?)
 
-/** GENERATED — parse outcome: predicates, or a cross-port error envelope key + the field it rejected. */
-private data class AuthFilterResult(val predicates: List<AuthFilterPredicate>, val error: String?, val field: String? = null)
-
-/**
- * GENERATED — decode one query component, keeping a malformed escape as written:
- * {@code %XX} is a byte (runs decode as UTF-8), {@code +} is a space, and a {@code %}
- * not followed by two hex digits stays a literal {@code %} — what the TypeScript, C#
- * and Python servers do, where {@code URLDecoder} would throw.
- */
-private fun decodeQueryComponent(raw: String): String {
-    if ('%' !in raw && '+' !in raw) return raw
-    val out = StringBuilder(raw.length)
-    val bytes = ByteArrayOutputStream()
-    var i = 0
-    while (i < raw.length) {
-        val c = raw[i]
-        if (c == '%' && i + 2 < raw.length && raw[i + 1].isHexDigitAscii() && raw[i + 2].isHexDigitAscii()) {
-            bytes.write(raw.substring(i + 1, i + 3).toInt(16))
-            i += 3
-            continue
-        }
-        if (bytes.size() > 0) { out.append(bytes.toString(StandardCharsets.UTF_8)); bytes.reset() }
-        out.append(if (c == '+') ' ' else c)
-        i++
-    }
-    if (bytes.size() > 0) out.append(bytes.toString(StandardCharsets.UTF_8))
-    return out.toString()
-}
-
-private fun Char.isHexDigitAscii(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
-
-/**
- * GENERATED — parse the bracketed-qs FR-009 filter grammar from the raw query
- * string. Returns either a list of validated predicates or one of
- * the cross-port error envelope keys ({@code invalid_filter_field /
- * invalid_filter_op / invalid_filter_value / filter.in_too_large}) plus the
- * field each one is about.
- */
-private fun parseAuthFilter(rawQuery: String?): AuthFilterResult {
-    val out = mutableListOf<AuthFilterPredicate>()
-    for (pair in rawQuery.orEmpty().split('&')) {
-        if (pair.isEmpty()) continue
-        val eq = pair.indexOf('=')
-        val rawKey = decodeQueryComponent(if (eq < 0) pair else pair.substring(0, eq))
-        val value = decodeQueryComponent(if (eq < 0) "" else pair.substring(eq + 1))
-        if (!rawKey.startsWith("filter[")) continue
-        val firstClose = rawKey.indexOf(']', 7)
-        if (firstClose < 0) continue
-        val field = rawKey.substring(7, firstClose)
-        val rest = firstClose + 1
-        val op: String = when {
-            rest >= rawKey.length -> "eq"
-            rawKey[rest] == '[' -> {
-                val secondClose = rawKey.indexOf(']', rest + 1)
-                if (secondClose < 0) continue
-                rawKey.substring(rest + 1, secondClose)
-            }
-            else -> continue
-        }
-        if (field !in AuthFilterAllowlist.FIELDS) return AuthFilterResult(emptyList(), "invalid_filter_field", field)
-        val ops = AuthFilterAllowlist.OPS_BY_FIELD[field]
-        if (ops == null || op !in ops) return AuthFilterResult(emptyList(), "invalid_filter_op", field)
-        val coerced = coerceAuthValue(field, op, value)
-            ?: return AuthFilterResult(emptyList(), "invalid_filter_value", field)
-        val coercedValue = coerced.value
-        if (op == "in" && coercedValue is List<*> && coercedValue.size > MAX_IN_LIST) {
-            return AuthFilterResult(emptyList(), "filter.in_too_large", field)
-        }
-        out.add(AuthFilterPredicate(field, op, coercedValue))
-    }
-    return AuthFilterResult(out, null)
-}
-
-/** Box result: null = invalid; Box(value) = coerced. Distinguishes failure from a legitimate null. */
-private data class AuthCoercedValue(val value: Any?)
-
-private fun coerceAuthValue(field: String, op: String, raw: String): AuthCoercedValue? {
-    if (op == "isNull") return when (raw) {
-        "true" -> AuthCoercedValue(true)
-        "false" -> AuthCoercedValue(false)
-        else -> null
-    }
-    return when (field) {
-        "id" -> coerceAuthLong(op, raw)
-        "type" -> if (op == "in") AuthCoercedValue(raw.split(",").map { it.trim() }) else AuthCoercedValue(raw)
-        "reference" -> if (op == "in") AuthCoercedValue(raw.split(",").map { it.trim() }) else AuthCoercedValue(raw)
-        "quantity" -> coerceAuthInt(op, raw)
-        "couponAmount" -> coerceAuthDecimal(op, raw)
-        "permitNumber" -> if (op == "in") AuthCoercedValue(raw.split(",").map { it.trim() }) else AuthCoercedValue(raw)
-        else -> null
-    }
-}
-
-private fun coerceAuthLong(op: String, raw: String): AuthCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Long.parseLong(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthCoercedValue(list)
-    }
-    return AuthCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthInt(op: String, raw: String): AuthCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Integer.parseInt(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthCoercedValue(list)
-    }
-    return AuthCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthDouble(op: String, raw: String): AuthCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { java.lang.Double.parseDouble(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthCoercedValue(list)
-    }
-    return AuthCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthDecimal(op: String, raw: String): AuthCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { MetaDecimalWire.parseFilterOperand(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthCoercedValue(list)
-    }
-    return AuthCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthDate(op: String, raw: String): AuthCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { LocalDate.parse(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthCoercedValue(list)
-    }
-    return AuthCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthTime(op: String, raw: String): AuthCoercedValue? {
-    val parse: (String) -> Any? = { s -> runCatching { LocalTime.parse(s) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthCoercedValue(list)
-    }
-    return AuthCoercedValue(parse(raw) ?: return null)
-}
-
-private val AuthTimestampFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
-
-private fun coerceAuthTimestamp(op: String, raw: String): AuthCoercedValue? {
-    val parse: (String) -> LocalDateTime? = { s -> runCatching { LocalDateTime.parse(s, AuthTimestampFmt) }.getOrNull() }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthCoercedValue(list)
-    }
-    return AuthCoercedValue(parse(raw) ?: return null)
-}
-
-private fun coerceAuthBoolean(op: String, raw: String): AuthCoercedValue? {
-    val parse: (String) -> Boolean? = { s -> when (s) { "true" -> true; "false" -> false; else -> null } }
-    if (op == "in") {
-        val parts = raw.split(",").map { it.trim() }
-        val list = parts.map { parse(it) ?: return null }
-        return AuthCoercedValue(list)
-    }
-    return AuthCoercedValue(parse(raw) ?: return null)
-}
-
-/**
- * GENERATED — fold a list of validated predicates into an Exposed
- * {@code Op<Boolean>}, AND-combining each predicate's column-op-value triple
- * against AuthTable. Returns null when [predicates] is empty so the
- * caller can elide the WHERE clause entirely.
- */
+/** GENERATED — one parsed filter leaf as an Exposed {@code Op<Boolean>} against AuthTable. */
 @Suppress("UNCHECKED_CAST")
-private fun AuthWhereOp(predicates: List<AuthFilterPredicate>): Op<Boolean>? {
-    if (predicates.isEmpty()) return null
+private fun AuthLeafOp(leaf: FilterLeaf): Op<Boolean> {
+    val value: Any = if (leaf.op == "isNull") leaf.value else when (leaf.field) {
+        "id" -> leaf.operand { (it as Number).toLong() }
+        "quantity" -> leaf.operand { (it as Number).toInt() }
+        "couponAmount" -> leaf.operand { BigDecimal(it as String) }
+        else -> leaf.value
+    }
+    val p = AuthFilterPredicate(leaf.field, leaf.op, value)
     return with(SqlExpressionBuilder) {
-        var combined: Op<Boolean>? = null
-        for (p in predicates) {
-            val op: Op<Boolean> = when (p.field) {
-                "id" -> when (p.op) {
-                    "eq" -> AuthTable.id eq (p.value as Long)
-                    "ne" -> AuthTable.id neq (p.value as Long)
-                    "gt" -> AuthTable.id greater (p.value as Long)
-                    "gte" -> AuthTable.id greaterEq (p.value as Long)
-                    "lt" -> AuthTable.id less (p.value as Long)
-                    "lte" -> AuthTable.id lessEq (p.value as Long)
-                    "in" -> AuthTable.id inList (p.value as List<Long>)
-                    "isNull" -> if (p.value as Boolean) AuthTable.id.isNull() else AuthTable.id.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for id: " + p.op)
-                }
-                "type" -> when (p.op) {
-                    "eq" -> AuthTable.type.castTo<String>(TextColumnType()) eq (p.value as String)
-                    "ne" -> AuthTable.type.castTo<String>(TextColumnType()) neq (p.value as String)
-                    "in" -> AuthTable.type.castTo<String>(TextColumnType()) inList (p.value as List<String>)
-                    "like" -> AuthTable.type.castTo<String>(TextColumnType()) like (p.value as String)
-                    "isNull" -> if (p.value as Boolean) AuthTable.type.isNull() else AuthTable.type.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for type: " + p.op)
-                }
-                "reference" -> when (p.op) {
-                    "eq" -> AuthTable.reference eq (p.value as String)
-                    "ne" -> AuthTable.reference neq (p.value as String)
-                    "in" -> AuthTable.reference inList (p.value as List<String>)
-                    "like" -> AuthTable.reference like (p.value as String)
-                    "isNull" -> if (p.value as Boolean) AuthTable.reference.isNull() else AuthTable.reference.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for reference: " + p.op)
-                }
-                "quantity" -> when (p.op) {
-                    "eq" -> AuthTable.quantity eq (p.value as Int)
-                    "ne" -> AuthTable.quantity neq (p.value as Int)
-                    "gt" -> AuthTable.quantity greater (p.value as Int)
-                    "gte" -> AuthTable.quantity greaterEq (p.value as Int)
-                    "lt" -> AuthTable.quantity less (p.value as Int)
-                    "lte" -> AuthTable.quantity lessEq (p.value as Int)
-                    "in" -> AuthTable.quantity inList (p.value as List<Int>)
-                    "isNull" -> if (p.value as Boolean) AuthTable.quantity.isNull() else AuthTable.quantity.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for quantity: " + p.op)
-                }
-                "couponAmount" -> when (p.op) {
-                    "eq" -> AuthTable.couponAmount eq (p.value as BigDecimal)
-                    "ne" -> AuthTable.couponAmount neq (p.value as BigDecimal)
-                    "gt" -> AuthTable.couponAmount greater (p.value as BigDecimal)
-                    "gte" -> AuthTable.couponAmount greaterEq (p.value as BigDecimal)
-                    "lt" -> AuthTable.couponAmount less (p.value as BigDecimal)
-                    "lte" -> AuthTable.couponAmount lessEq (p.value as BigDecimal)
-                    "in" -> AuthTable.couponAmount inList (p.value as List<BigDecimal>)
-                    "isNull" -> if (p.value as Boolean) AuthTable.couponAmount.isNull() else AuthTable.couponAmount.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for couponAmount: " + p.op)
-                }
-                "permitNumber" -> when (p.op) {
-                    "eq" -> AuthTable.permitNumber eq (p.value as String)
-                    "ne" -> AuthTable.permitNumber neq (p.value as String)
-                    "in" -> AuthTable.permitNumber inList (p.value as List<String>)
-                    "like" -> AuthTable.permitNumber like (p.value as String)
-                    "isNull" -> if (p.value as Boolean) AuthTable.permitNumber.isNull() else AuthTable.permitNumber.isNotNull()
-                    else -> throw IllegalStateException("unsupported op for permitNumber: " + p.op)
-                }
-                else -> continue
+        when (p.field) {
+            "id" -> when (p.op) {
+                "eq" -> AuthTable.id eq (p.value as Long)
+                "ne" -> AuthTable.id neq (p.value as Long)
+                "gt" -> AuthTable.id greater (p.value as Long)
+                "gte" -> AuthTable.id greaterEq (p.value as Long)
+                "lt" -> AuthTable.id less (p.value as Long)
+                "lte" -> AuthTable.id lessEq (p.value as Long)
+                "in" -> AuthTable.id inList (p.value as List<Long>)
+                "isNull" -> if (p.value as Boolean) AuthTable.id.isNull() else AuthTable.id.isNotNull()
+                else -> throw IllegalStateException("unsupported op for id: " + p.op)
             }
-            combined = combined?.and(op) ?: op
+            "type" -> when (p.op) {
+                "eq" -> AuthTable.type.castTo<String>(TextColumnType()) eq (p.value as String)
+                "ne" -> AuthTable.type.castTo<String>(TextColumnType()) neq (p.value as String)
+                "in" -> AuthTable.type.castTo<String>(TextColumnType()) inList (p.value as List<String>)
+                "like" -> AuthTable.type.castTo<String>(TextColumnType()) like (p.value as String)
+                "isNull" -> if (p.value as Boolean) AuthTable.type.isNull() else AuthTable.type.isNotNull()
+                else -> throw IllegalStateException("unsupported op for type: " + p.op)
+            }
+            "reference" -> when (p.op) {
+                "eq" -> AuthTable.reference eq (p.value as String)
+                "ne" -> AuthTable.reference neq (p.value as String)
+                "in" -> AuthTable.reference inList (p.value as List<String>)
+                "like" -> AuthTable.reference like (p.value as String)
+                "isNull" -> if (p.value as Boolean) AuthTable.reference.isNull() else AuthTable.reference.isNotNull()
+                else -> throw IllegalStateException("unsupported op for reference: " + p.op)
+            }
+            "quantity" -> when (p.op) {
+                "eq" -> AuthTable.quantity eq (p.value as Int)
+                "ne" -> AuthTable.quantity neq (p.value as Int)
+                "gt" -> AuthTable.quantity greater (p.value as Int)
+                "gte" -> AuthTable.quantity greaterEq (p.value as Int)
+                "lt" -> AuthTable.quantity less (p.value as Int)
+                "lte" -> AuthTable.quantity lessEq (p.value as Int)
+                "in" -> AuthTable.quantity inList (p.value as List<Int>)
+                "isNull" -> if (p.value as Boolean) AuthTable.quantity.isNull() else AuthTable.quantity.isNotNull()
+                else -> throw IllegalStateException("unsupported op for quantity: " + p.op)
+            }
+            "couponAmount" -> when (p.op) {
+                "eq" -> AuthTable.couponAmount eq (p.value as BigDecimal)
+                "ne" -> AuthTable.couponAmount neq (p.value as BigDecimal)
+                "gt" -> AuthTable.couponAmount greater (p.value as BigDecimal)
+                "gte" -> AuthTable.couponAmount greaterEq (p.value as BigDecimal)
+                "lt" -> AuthTable.couponAmount less (p.value as BigDecimal)
+                "lte" -> AuthTable.couponAmount lessEq (p.value as BigDecimal)
+                "in" -> AuthTable.couponAmount inList (p.value as List<BigDecimal>)
+                "isNull" -> if (p.value as Boolean) AuthTable.couponAmount.isNull() else AuthTable.couponAmount.isNotNull()
+                else -> throw IllegalStateException("unsupported op for couponAmount: " + p.op)
+            }
+            "permitNumber" -> when (p.op) {
+                "eq" -> AuthTable.permitNumber eq (p.value as String)
+                "ne" -> AuthTable.permitNumber neq (p.value as String)
+                "in" -> AuthTable.permitNumber inList (p.value as List<String>)
+                "like" -> AuthTable.permitNumber like (p.value as String)
+                "isNull" -> if (p.value as Boolean) AuthTable.permitNumber.isNull() else AuthTable.permitNumber.isNotNull()
+                else -> throw IllegalStateException("unsupported op for permitNumber: " + p.op)
+            }
+            else -> throw IllegalStateException("Auth: filter field has no column (generator drift): " + p.field)
         }
-        combined
+    }
+}
+
+/** GENERATED — the text columns `?search=` reads. */
+private val AuthSearchColumns: Map<String, Column<*>> = mapOf(
+    "type" to AuthTable.type,
+    "reference" to AuthTable.reference,
+    "permitNumber" to AuthTable.permitNumber,
+)
+
+private val AuthSortColumns: Map<String, Column<*>> = mapOf(
+    "id" to AuthTable.id,
+    "type" to AuthTable.type,
+    "reference" to AuthTable.reference,
+)
+private val AuthIdentityFields: List<String> = listOf("id")
+private val AuthNonNullFields: Set<String> = setOf("id", "reference")
+
+private fun AuthKeysetOp(field: String, op: String, value: Any): Op<Boolean> {
+    return with(SqlExpressionBuilder) {
+        when (field) {
+            "id" -> {
+                val v = when (value) { is Long -> value; is Int -> value.toLong(); else -> throw IllegalArgumentException("not long") }
+                when (op) { "eq" -> AuthTable.id eq v; "gt" -> AuthTable.id greater v; "gte" -> AuthTable.id greaterEq v; "lt" -> AuthTable.id less v; "lte" -> AuthTable.id lessEq v; else -> error(op) }
+            }
+            "type" -> {
+                val v = value as String
+                when (op) { "eq" -> AuthTable.type.castTo<String>(TextColumnType()) eq v; "gt" -> AuthTable.type.castTo<String>(TextColumnType()) greater v; "gte" -> AuthTable.type.castTo<String>(TextColumnType()) greaterEq v; "lt" -> AuthTable.type.castTo<String>(TextColumnType()) less v; "lte" -> AuthTable.type.castTo<String>(TextColumnType()) lessEq v; else -> error(op) }
+            }
+            "reference" -> {
+                val v = value as String
+                when (op) { "eq" -> AuthTable.reference eq v; "gt" -> AuthTable.reference greater v; "gte" -> AuthTable.reference greaterEq v; "lt" -> AuthTable.reference less v; "lte" -> AuthTable.reference lessEq v; else -> error(op) }
+            }
+            else -> throw IllegalArgumentException("Auth: unknown sort key: " + field)
+        }
+    }
+}
+
+private fun AuthKeyValue(row: Auth, field: String): Any? {
+    val raw: Any? = when (field) {
+        "id" -> row.id
+        "type" -> row.type
+        "reference" -> row.reference
+        else -> error("Auth: key field not mapped: " + field)
+    }
+    return when (raw) {
+        null, is Boolean, is Int, is Long, is Double, is Float, is String -> raw
+        is BigDecimal -> if (raw.signum() == 0) "0" else raw.stripTrailingZeros().toPlainString()
+        is Enum<*> -> raw.name
+        else -> raw.toString()
     }
 }
 
@@ -356,34 +195,36 @@ private fun rowToAuth(row: ResultRow): Auth = Auth(
 class AuthController(private val objectMapper: ObjectMapper, private val validator: Validator) {
     @GetMapping
     fun list(
-        @RequestParam(required = false) limit: Int?,
-        @RequestParam(required = false) offset: Int?,
-        @RequestParam(required = false) sort: String?,
         @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
-        val filterResult = parseAuthFilter(request.queryString)
-        if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
-        val parsedSort = if (sort == null) null else parseAuthSort(sort)
-            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthFilterAllowlist.SORT, AuthFilterAllowlist.FIELD_NAMES)
+        if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
+        val listQuery = parsed.query
+        if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, AuthIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, AuthNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, AuthSortColumns, AuthNonNullFields, ::AuthKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
-            val whereOp = AuthWhereOp(filterResult.predicates)
-            var q = if (whereOp != null) AuthTable.selectAll().where { whereOp } else AuthTable.selectAll()
-            if (parsedSort != null) {
-                val (field, dir) = parsedSort
-                q = q.orderBy(when (field) {
-                    "id" -> AuthTable.id
-                    "type" -> AuthTable.type
-                    "reference" -> AuthTable.reference
-                    else -> error("Auth: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val total: Long = if (withCount == 1) q.count() else -1L
-            val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
-            if (withCount == 1) ResponseEntity.ok(mapOf("rows" to rows, "total" to total) as Any)
-            else ResponseEntity.ok(rows as Any)
+            val where = listWhere(listQuery, AuthSearchColumns, ::AuthLeafOp)
+            val baseQ = if (where != null) AuthTable.selectAll().where { where } else AuthTable.selectAll()
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) AuthTable.selectAll().where { if (where != null) where and keyset else keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, AuthSortColumns))
+            val effectiveLimit = listQuery.limit?.toInt() ?: 50
+            val effectiveOffset = listQuery.offset ?: 0L
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToAuth(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { AuthKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 
@@ -397,34 +238,38 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
     // --- subtype Bridge (segment /bridge) ---
     @GetMapping("/bridge")
     fun listBridge(
-        @RequestParam(required = false) limit: Int?,
-        @RequestParam(required = false) offset: Int?,
-        @RequestParam(required = false) sort: String?,
+        @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
-        val filterResult = parseAuthFilter(request.queryString)
-        if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
-        val parsedSort = if (sort == null) null else parseAuthSort(sort)
-            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthFilterAllowlist.SORT, AuthFilterAllowlist.FIELD_NAMES)
+        if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
+        val listQuery = parsed.query
+        if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, AuthIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, AuthNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, AuthSortColumns, AuthNonNullFields, ::AuthKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
-            val whereOp = AuthWhereOp(filterResult.predicates)
-            var q = AuthTable.selectAll().where {
-                val d = AuthTable.type eq AuthType.Bridge
-                if (whereOp != null) d and whereOp else d
-            }
-            if (parsedSort != null) {
-                val (field, dir) = parsedSort
-                q = q.orderBy(when (field) {
-                    "id" -> AuthTable.id
-                    "type" -> AuthTable.type
-                    "reference" -> AuthTable.reference
-                    else -> error("Auth: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
-            ResponseEntity.ok(rows as Any)
+            val whereOp = listWhere(listQuery, AuthSearchColumns, ::AuthLeafOp)
+            val discOp = AuthTable.type eq AuthType.Bridge
+            val baseWhere = if (whereOp != null) discOp and whereOp else discOp
+            val baseQ = AuthTable.selectAll().where { baseWhere }
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) AuthTable.selectAll().where { baseWhere and keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, AuthSortColumns))
+            val effectiveLimit = listQuery.limit?.toInt() ?: 50
+            val effectiveOffset = listQuery.offset ?: 0L
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToAuth(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { AuthKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 
@@ -506,34 +351,38 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
     // --- subtype Coupon (segment /coupon) ---
     @GetMapping("/coupon")
     fun listCoupon(
-        @RequestParam(required = false) limit: Int?,
-        @RequestParam(required = false) offset: Int?,
-        @RequestParam(required = false) sort: String?,
+        @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
-        val filterResult = parseAuthFilter(request.queryString)
-        if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
-        val parsedSort = if (sort == null) null else parseAuthSort(sort)
-            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthFilterAllowlist.SORT, AuthFilterAllowlist.FIELD_NAMES)
+        if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
+        val listQuery = parsed.query
+        if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, AuthIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, AuthNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, AuthSortColumns, AuthNonNullFields, ::AuthKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
-            val whereOp = AuthWhereOp(filterResult.predicates)
-            var q = AuthTable.selectAll().where {
-                val d = AuthTable.type eq AuthType.Coupon
-                if (whereOp != null) d and whereOp else d
-            }
-            if (parsedSort != null) {
-                val (field, dir) = parsedSort
-                q = q.orderBy(when (field) {
-                    "id" -> AuthTable.id
-                    "type" -> AuthTable.type
-                    "reference" -> AuthTable.reference
-                    else -> error("Auth: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
-            ResponseEntity.ok(rows as Any)
+            val whereOp = listWhere(listQuery, AuthSearchColumns, ::AuthLeafOp)
+            val discOp = AuthTable.type eq AuthType.Coupon
+            val baseWhere = if (whereOp != null) discOp and whereOp else discOp
+            val baseQ = AuthTable.selectAll().where { baseWhere }
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) AuthTable.selectAll().where { baseWhere and keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, AuthSortColumns))
+            val effectiveLimit = listQuery.limit?.toInt() ?: 50
+            val effectiveOffset = listQuery.offset ?: 0L
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToAuth(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { AuthKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 
@@ -616,34 +465,38 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
     // --- subtype Permit (segment /permit) ---
     @GetMapping("/permit")
     fun listPermit(
-        @RequestParam(required = false) limit: Int?,
-        @RequestParam(required = false) offset: Int?,
-        @RequestParam(required = false) sort: String?,
+        @RequestParam(required = false, name = "withCount") withCount: Int?,
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
-        if (limit != null && limit < 0) return ResponseEntity.badRequest().body(mapOf("error" to "pagination.invalid_value", "param" to "limit", "value" to limit.toString(), "expected" to "a non-negative integer (0 or more)") as Any)
-        if (limit != null && limit > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
-        val filterResult = parseAuthFilter(request.queryString)
-        if (filterResult.error != null) return ResponseEntity.badRequest().body(mapOf("error" to filterResult.error, "field" to filterResult.field) as Any)
-        val parsedSort = if (sort == null) null else parseAuthSort(sort)
-            ?: return ResponseEntity.badRequest().body(mapOf("error" to "invalid_sort", "field" to sort.substringBefore(':')) as Any)
+        val parsed = ListQueryParser.parse(request.queryString, AuthFilterAllowlist.RULES, AuthFilterAllowlist.SORT, AuthFilterAllowlist.FIELD_NAMES)
+        if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)
+        val listQuery = parsed.query
+        if ((listQuery.limit ?: 0L) > 1000L) return ResponseEntity.badRequest().body(mapOf("error" to "limit_too_large", "maxLimit" to 1000L, "message" to "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit.") as Any)
+        val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, AuthIdentityFields)
+        val keyset: Op<Boolean>? = if (listQuery.after != null) {
+            val afterValues = ListMarker.decode(listQuery.after, effectiveSorts, AuthNonNullFields)
+                ?: return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any)
+            try { listKeysetWhere(effectiveSorts, afterValues, AuthSortColumns, AuthNonNullFields, ::AuthKeysetOp) }
+                catch (_: RuntimeException) { return ResponseEntity.badRequest().body(ListQueryParser.brokenMarker(listQuery.after).body() as Any) }
+        } else null
         return transaction {
-            val whereOp = AuthWhereOp(filterResult.predicates)
-            var q = AuthTable.selectAll().where {
-                val d = AuthTable.type eq AuthType.Permit
-                if (whereOp != null) d and whereOp else d
-            }
-            if (parsedSort != null) {
-                val (field, dir) = parsedSort
-                q = q.orderBy(when (field) {
-                    "id" -> AuthTable.id
-                    "type" -> AuthTable.type
-                    "reference" -> AuthTable.reference
-                    else -> error("Auth: sort field has no column (generator drift): " + field)
-                } to dir)
-            }
-            val rows = q.limit(limit ?: 50, (offset ?: 0).toLong()).map { rowToAuth(it) }
-            ResponseEntity.ok(rows as Any)
+            val whereOp = listWhere(listQuery, AuthSearchColumns, ::AuthLeafOp)
+            val discOp = AuthTable.type eq AuthType.Permit
+            val baseWhere = if (whereOp != null) discOp and whereOp else discOp
+            val baseQ = AuthTable.selectAll().where { baseWhere }
+            val total: Long? = if (withCount == 1) baseQ.count() else null
+            var q = if (keyset != null) AuthTable.selectAll().where { baseWhere and keyset } else baseQ
+            if (effectiveSorts.isNotEmpty()) q = q.orderBy(*listOrderBy(effectiveSorts, AuthSortColumns))
+            val effectiveLimit = listQuery.limit?.toInt() ?: 50
+            val effectiveOffset = listQuery.offset ?: 0L
+            val wantMore = listQuery.withMore
+            val wantNext = listQuery.withNext || listQuery.after != null
+            val fetchLimit = if (wantMore || wantNext) effectiveLimit + 1 else effectiveLimit
+            val rawRows = q.limit(fetchLimit, effectiveOffset).map { rowToAuth(it) }
+            val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit
+            val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows
+            val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { AuthKeyValue(pageRows.last(), it.field) }) else null
+            ResponseEntity.ok(ListMarker.pageBody(pageRows, total, if (wantMore) hasMore else null, wantNext, nextMarker))
         }
     }
 
@@ -723,8 +576,18 @@ class AuthController(private val objectMapper: ObjectMapper, private val validat
 
     /** A request body that cannot be read is a client error naming the field, not a 500. */
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException::class)
-    fun handleUnreadableBody(e: org.springframework.http.converter.HttpMessageNotReadableException): ResponseEntity<Any> =
-        ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
+    fun handleUnreadableBody(e: org.springframework.http.converter.HttpMessageNotReadableException): ResponseEntity<Any> {
+        // Text that is not JSON at all names no field: the cross-port `invalid_json`.
+        val causes = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }.take(8)
+        if (causes.any { it is com.fasterxml.jackson.core.JsonParseException }) return ResponseEntity.badRequest().body(mapOf("error" to "invalid_json") as Any)
+        return ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException::class)
+    fun handleInvalidId(e: org.springframework.web.method.annotation.MethodArgumentTypeMismatchException): ResponseEntity<Any> {
+        if (e.name != "id") throw e
+        return ResponseEntity.badRequest().body(mapOf("error" to "invalid_id") as Any)
+    }
 
     /**
      * A database constraint violation is a CLIENT error, not a 500: the

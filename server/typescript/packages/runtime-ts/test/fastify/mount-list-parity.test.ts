@@ -12,15 +12,19 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import Fastify, { type FastifyInstance } from "fastify";
 import { Kysely, sql } from "kysely";
 import { LibsqlDialect } from "@libsql/kysely-libsql";
+import { createClient } from "@libsql/client";
+import { drizzle as drizzleLibsql } from "drizzle-orm/libsql";
+import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { InMemoryStringSource, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import { ObjectManager } from "../../src/object-manager.js";
-import { inMemoryDriver, kyselyDriver } from "../../src/drivers/index.js";
+import { drizzleDriver, inMemoryDriver, kyselyDriver } from "../../src/drivers/index.js";
 import type { PersistenceDriver, Row } from "../../src/persistence-driver.js";
 import { mountCrudRoutes } from "../../src/fastify/index.js";
+import { encodeMarker } from "../../src/drizzle-fastify/list-marker.js";
 import type { FilterAllowlist, SortAllowlist } from "../../src/drizzle-fastify/filter-allowlist.js";
 
 const META = JSON.stringify({
@@ -87,6 +91,30 @@ const DRIVERS: DriverCase[] = [
       };
     },
   },
+  {
+    name: "drizzleDriver/libsql-sqlite",
+    build: async () => {
+      const dir = mkdtempSync(join(process.env["DEV_SCRATCH"] ?? tmpdir(), "om-list-parity-drz-"));
+      const client = createClient({ url: `file:${join(dir, "t.db")}` });
+      const parts = sqliteTable("parts", {
+        id: integer("id").primaryKey(),
+        name: text("name").notNull(),
+        category: text("category").notNull(),
+        stock: integer("stock").notNull(),
+        notes: text("notes"),
+      });
+      await client.execute(`CREATE TABLE parts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, stock INTEGER NOT NULL, notes TEXT)`);
+      const db = drizzleLibsql(client);
+      await db.insert(parts).values(ROWS as Array<{ id: number; name: string; category: string; stock: number; notes: string | null }>).execute();
+      return {
+        driver: drizzleDriver({ db, schema: { parts }, dialect: "sqlite" }),
+        teardown: async () => {
+          client.close();
+          rmSync(dir, { recursive: true, force: true });
+        },
+      };
+    },
+  },
 ];
 
 async function load(): Promise<MetaRoot> {
@@ -107,7 +135,13 @@ for (const d of DRIVERS) {
       const om = new ObjectManager({ metadata: await load(), driver: built.driver });
       const base = { path: "/parts", entity: "Part", insertSchema: z.object({}), updateSchema: z.object({}), om: async () => om, expose: ["list"] as const };
       app = Fastify();
-      mountCrudRoutes({ fastify: app, ...base, filterAllowlist: FILTERS, sortAllowlist: SORTS });
+      mountCrudRoutes({
+        fastify: app, ...base, filterAllowlist: FILTERS, sortAllowlist: SORTS,
+        export: {
+          maxRows: 100,
+          csv: (rows) => "id,name\r\n" + rows.map((r) => `${String(r["id"])},${String(r["name"])}`).join("\r\n") + "\r\n",
+        },
+      });
       await app.ready();
       bare = Fastify();
       mountCrudRoutes({ fastify: bare, ...base });
@@ -176,8 +210,79 @@ for (const d of DRIVERS) {
     test("without a filter allowlist, filter and search are ignored as before", async () => {
       expect(ids((await get("/parts?filter[id][eq]=2&search=zzz&sort=id:asc", bare)).body)).toEqual([1, 2, 3, 4, 5, 6]);
     });
+
+    test("multi-key sort, withMore, withNext/after and CSV export", async () => {
+      // Multi-key sort with identity tie-break.
+      const sorted = await get("/parts?sort=stock:desc,category:asc");
+      expect(sorted.status).toBe(200);
+      expect(ids(sorted.body)).toEqual([3, 2, 6, 5, 1, 4]);
+
+      // Fourth sort key and repeated field refused.
+      expect(await get("/parts?sort=stock:asc,category:asc,name:asc,id:asc")).toEqual({
+        status: 400,
+        body: { error: "sort.too_many_keys", limit: 3 },
+      });
+      const dup = await get("/parts?sort=stock:asc,stock:desc");
+      expect(dup.status).toBe(400);
+      expect(dup.body).toMatchObject({ error: "invalid_sort", field: "stock" });
+
+      // withMore combines with withCount.
+      const more1 = await get("/parts?limit=4&withMore=1&withCount=1");
+      expect(more1.status).toBe(200);
+      expect(more1.body).toMatchObject({ total: 6, more: true });
+      expect(ids((more1.body as { rows: unknown[] }).rows)).toEqual([1, 2, 3, 4]);
+      const more2 = await get("/parts?limit=4&offset=4&withMore=1");
+      expect(more2.status).toBe(200);
+      expect(more2.body).toMatchObject({ more: false });
+
+      // Marker paging walks all 6 rows cleanly with multi-key sort.
+      const seen: number[] = [];
+      let url = "/parts?sort=stock:desc,category:asc&limit=2&withNext=1";
+      for (let guard = 0; guard < 10; guard++) {
+        const page = await get(url);
+        expect(page.status).toBe(200);
+        const body = page.body as { rows: Array<{ id: number }>; next: string | null };
+        seen.push(...body.rows.map((r) => r.id));
+        if (body.next === null) break;
+        url = `/parts?sort=stock:desc,category:asc&limit=2&after=${encodeURIComponent(body.next)}`;
+      }
+      expect(seen).toEqual([3, 2, 6, 5, 1, 4]);
+
+      // Marker refusals: after+offset, wrong sort, null for non-nullable key (id).
+      const first = (await get("/parts?sort=id:asc&limit=2&withNext=1")).body as { next: string };
+      expect((await get(`/parts?sort=id:asc&limit=2&offset=2&after=${encodeURIComponent(first.next)}`)).status).toBe(400);
+      expect((await get(`/parts?sort=name:asc&limit=2&after=${encodeURIComponent(first.next)}`)).status).toBe(400);
+      const nullKeyMarker = encodeMarker([{ field: "id", order: "asc" }], [null]);
+      expect((await get(`/parts?sort=id:asc&limit=2&after=${encodeURIComponent(nullKeyMarker)}`)).status).toBe(400);
+
+      // CSV export on the ObjectManager mount.
+      const csvRes = await app.inject({ method: "GET", url: "/parts?sort=id:asc&limit=2&format=csv" });
+      expect(csvRes.statusCode).toBe(200);
+      expect(csvRes.headers["content-type"]).toBe("text/csv; charset=utf-8");
+      expect(csvRes.headers["content-disposition"]).toBe('attachment; filename="parts.csv"');
+      expect(csvRes.body).toBe("id,name\r\n1,Pump Housing\r\n2,pump seal\r\n");
+    });
   });
 }
+
+test("ObjectManager findPage fails loudly when a driver ignores spec.exact", async () => {
+  const inner = inMemoryDriver({ seed: { parts: ROWS.map((r) => ({ ...r })) }, pkFields: { parts: ["id"] } });
+  const blind: PersistenceDriver = {
+    ...inner,
+    selectMany: (spec) => {
+      const { exact: _drop, ...rest } = spec;
+      return inner.selectMany(rest);
+    },
+  };
+  const om = new ObjectManager({ metadata: await load(), driver: blind });
+  await expect(
+    om.findPage("Part", undefined, {
+      limit: 2,
+      orderBy: [["id", "asc"]],
+      exactFields: [{ field: "id", alias: "__mo_k0", kind: "bigint" }],
+    }),
+  ).rejects.toThrow("did not return exact marker column");
+});
 
 describe("ObjectManager Fastify list mount — default page without api.pagination", () => {
   let app: FastifyInstance;

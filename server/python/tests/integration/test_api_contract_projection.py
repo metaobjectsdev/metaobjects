@@ -104,6 +104,9 @@ def _run_request(scenario_name: str, req: dict[str, Any]) -> None:
         expect_body=expect.get("body"),
         status=response.status_code,
         body=_parse_response_body(response.text),
+        raw_text=response.text,
+        headers=dict(response.headers),
+        expect_headers=expect.get("headers"),
     )
 
 

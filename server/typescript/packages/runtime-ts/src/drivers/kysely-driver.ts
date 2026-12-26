@@ -1,8 +1,9 @@
 import type { Kysely, ExpressionBuilder, SelectQueryBuilder, Expression, SqlBool } from "kysely";
 import type {
-  PersistenceDriver, SelectSpec, CountSpec, InsertSpec, InsertManySpec,
+  PersistenceDriver, SelectSpec, CountSpec, InsertSpec, InsertManySpec, ExactColumn,
   UpdateSpec, UpdateManySpec, DeleteSpec, DeleteManySpec, WhereClause, Row, CompareOp, Operand,
 } from "../persistence-driver.js";
+import { isIntegerMarkerKind, readMarkerAsText, type MarkerKind } from "../drizzle-fastify/list-marker.js";
 import { ConstraintViolationError } from "../errors.js";
 import { likePatternToGlob } from "../drizzle-fastify/list-query.js";
 import { arraysAsJsonText, insertedKey, mysqlConstraintKind } from "./mysql-support.js";
@@ -62,7 +63,7 @@ function makeKyselyDriver(
     dialect,
 
     async selectOne(spec: SelectSpec): Promise<Row | null> {
-      let q = on(spec.schema).selectFrom(spec.table).select(spec.columns);
+      let q = applyExactSelect(on(spec.schema).selectFrom(spec.table).select(spec.columns), spec.exact, dialect);
       q = applyWhere(q, spec.where, dialect);
       q = applyOrderLimit(q, spec.orderBy, 1, undefined);
       const rows = await q.execute();
@@ -70,7 +71,7 @@ function makeKyselyDriver(
     },
 
     async selectMany(spec: SelectSpec): Promise<Row[]> {
-      let q = on(spec.schema).selectFrom(spec.table).select(spec.columns);
+      let q = applyExactSelect(on(spec.schema).selectFrom(spec.table).select(spec.columns), spec.exact, dialect);
       q = applyWhere(q, spec.where, dialect);
       q = applyOrderLimit(q, spec.orderBy, spec.limit, spec.offset);
       return (await q.execute()) as Row[];
@@ -224,8 +225,8 @@ function buildExpression(eb: AnyExprBuilder, w: WhereClause, dialect: KyselyDial
     case "and": return eb.and(w.clauses.map((c: WhereClause) => buildExpression(eb, c, dialect)));
     case "or": return eb.or(w.clauses.map((c: WhereClause) => buildExpression(eb, c, dialect)));
     case "not": return eb.not(buildExpression(eb, w.clause, dialect));
-    case "compare": return eb(kyselyOperand(eb, w.left), KYSELY_COMPARE[w.op], kyselyOperand(eb, w.right));
-    case "nullTest": return eb(kyselyOperand(eb, w.operand), w.not ? "is not" : "is", null);
+    case "compare": return eb(kyselyOperand(eb, w.left, dialect), KYSELY_COMPARE[w.op], kyselyOperand(eb, w.right, dialect));
+    case "nullTest": return eb(kyselyOperand(eb, w.operand, dialect), w.not ? "is not" : "is", null);
     default: {
       const exhaustive: never = w;
       throw new Error(`Unhandled WhereClause kind: ${JSON.stringify(exhaustive)}`);
@@ -236,10 +237,47 @@ function buildExpression(eb: AnyExprBuilder, w: WhereClause, dialect: KyselyDial
 const KYSELY_COMPARE = { eq: "=", ne: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" } as const satisfies Record<CompareOp, string>;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function kyselyOperand(eb: AnyExprBuilder, o: Operand): any {
+function castExpr(eb: AnyExprBuilder, expr: any, target: string): any {
+  // Kysely's CastDataType union omits MySQL targets like "double" and "decimal(65,0)".
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (eb.cast as any)(expr, target);
+}
+
+function applyExactSelect(q: AnyQuery, exact: readonly ExactColumn[] | undefined, dialect: KyselyDialect): AnyQuery {
+  if (!exact || exact.length === 0) return q;
+  return q.select((eb: AnyExprBuilder) =>
+    exact.map((ex) => {
+      if (dialect === "mysql" && ex.kind === "float") return castExpr(eb, eb.ref(ex.column), "double").as(ex.alias);
+      if (!readMarkerAsText(ex.kind, dialect)) return eb.ref(ex.column).as(ex.alias);
+      return castExpr(eb, eb.ref(ex.column), dialect === "mysql" ? "char" : "text").as(ex.alias);
+    }),
+  );
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function kyselyValue(eb: AnyExprBuilder, value: unknown, exact: MarkerKind | undefined, dialect: KyselyDialect): any {
+  if (exact === undefined || value === null) return eb.val(value);
+  if (exact === "boolean" && dialect !== "sqlite") {
+    const on = value === "true" || value === "1" || value === true;
+    return eb.val(dialect === "mysql" ? Number(on) : on);
+  }
+  if (isIntegerMarkerKind(exact)) {
+    if (dialect === "sqlite") return castExpr(eb, eb.val(value), "integer");
+    // Kysely has no `signed` cast type; decimal(65,0) keeps 64-bit integer precision on MySQL.
+    if (dialect === "mysql") return castExpr(eb, eb.val(value), "decimal(65,0)");
+  }
+  if (dialect === "mysql") {
+    if (exact === "decimal") return castExpr(eb, eb.val(value), "decimal(65,30)");
+    if (exact === "float") return castExpr(eb, eb.val(value), "double");
+  }
+  return eb.val(value);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function kyselyOperand(eb: AnyExprBuilder, o: Operand, dialect: KyselyDialect): any {
   if ("column" in o) return eb.ref(o.column);
-  if ("value" in o) return eb.val(o.value);
-  return eb.fn("coalesce", o.coalesce.map((x) => kyselyOperand(eb, x)));
+  if ("value" in o) return kyselyValue(eb, o.value, o.exact, dialect);
+  return eb.fn("coalesce", o.coalesce.map((x) => kyselyOperand(eb, x, dialect)));
 }
 
 function applyOrderLimit(

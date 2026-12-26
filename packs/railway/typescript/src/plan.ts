@@ -10,6 +10,9 @@
 // and every problem is reported at once.
 
 import {
+  APP_ATTR_ON_EVENTS,
+  APP_ATTR_ON_FILES,
+  APP_ATTR_ON_MESSAGES,
   APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
   APP_SUBTYPE_CLIENT,
@@ -46,6 +49,7 @@ import {
   publicPaths,
   readBuild,
   readProcesses,
+  refList,
   regionOf,
   stringAttr,
   type Build,
@@ -554,11 +558,22 @@ class Planner {
     }
     for (const p of processes) {
       if (p.pausable === true) fact(`has a process, ${p.name}, that is @pausable: Railway cannot hold a pause, since a push or a deploy starts the service again and a schedule cannot be switched off. \`control.sh pause\` changes nothing, says so and exits 2.`);
+      if (p.healthCommand !== undefined) fact(`has a process, ${p.name}, with @healthCommand (${p.healthCommand.join(" ")}): Railway checks health only over HTTP (healthcheckPath), so no command health check is written.`);
     }
     for (const p of processes.slice(1)) fact(`has a second process, ${p.name}: a Railway service runs one, and the file declares the first. Run this one as an app of its own.`);
 
     let cron: string | undefined;
     const schedule = job ? stringAttr(node, APP_ATTR_SCHEDULE) : undefined;
+    const triggers = job
+      ? [
+          ...refList(node, APP_ATTR_ON_MESSAGES).map((x) => `@onMessages ${x}`),
+          ...refList(node, APP_ATTR_ON_EVENTS).map((x) => `@onEvents ${x}`),
+          ...refList(node, APP_ATTR_ON_FILES).map((x) => `@onFiles ${x}`),
+        ]
+      : [];
+    if (triggers.length > 0) {
+      fact(`declares ${triggers.join(", ")}: Railway cannot start a job from a queue message, event or new file. Run an app.service worker that polls, or trigger it from outside.`);
+    }
     if (schedule !== undefined) {
       const read = cronSchedule(schedule);
       if ("why" in read) this.problem(ERR_RAILWAY_SCHEDULE, `${what}: Railway cannot keep @schedule "${schedule}": ${read.why}`);
@@ -566,7 +581,7 @@ class Planner {
         cron = read.cron;
         fact(`runs on "${schedule}" in UTC. Railway may start a run some minutes late, and skips one that is due while the last is still going; the job has to exit when it is done.`);
       }
-    } else if (job) fact("has no schedule: Railway runs it once at each deployment. Run it again with `railway redeploy`.");
+    } else if (job && triggers.length === 0) fact("has no schedule: Railway runs it once at each deployment. Run it again with `railway redeploy`.");
 
     const port = processes[0]?.port;
     const hosts = publicHosts(this.settings, env.node, node, locations);

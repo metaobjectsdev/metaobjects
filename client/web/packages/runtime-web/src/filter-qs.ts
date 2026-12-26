@@ -1,10 +1,56 @@
 import qs from "qs";
 
+/** One sort key (`"field"` or `"field:asc|desc"`) or up to three keys in order. */
+export type ListSortParam<S extends string = string> = S | readonly S[];
+
+/** Top-level query parameters a REST list route accepts beside its filter fields. */
+export interface ListPageParams<S extends string = string> {
+  limit?: number;
+  offset?: number;
+  sort?: ListSortParam<S>;
+  search?: string;
+  withCount?: boolean | 1;
+  withMore?: boolean | 1;
+  withNext?: boolean | 1;
+  after?: string;
+  format?: "csv" | "json" | "xml";
+}
+
+/** List response envelope when `withCount=1` is requested. */
+export interface ListCountPage<T> {
+  rows: T[];
+  total: number;
+}
+
+/** List response envelope when `withMore=1` is requested. */
+export interface ListMorePage<T> {
+  rows: T[];
+  more: boolean;
+}
+
+/** List response envelope when `withNext=1` or `after=<marker>` is requested. */
+export interface ListNextPage<T> {
+  rows: T[];
+  next: string | null;
+}
+
+/** Combined list response envelope when any subset of `withCount`, `withMore`, `withNext`/`after` is requested. */
+export interface ListPageResponse<T> {
+  rows: T[];
+  total?: number;
+  more?: boolean;
+  next?: string | null;
+}
+
+function isTruthyListFlag(v: unknown): boolean {
+  return v === true || v === 1 || v === "1" || v === "true";
+}
+
 /**
  * Build a bracketed qs URL fragment from a filter object.
  *
  * Output shape (qs's bracketed style), shown DECODED:
- *   ?filter[email][like]=%@x.com&filter[subscribed]=true&sort=createdAt:desc&limit=25&withCount=1&search=term
+ *   ?filter[email][like]=%@x.com&filter[subscribed]=true&sort=createdAt:desc,id:desc&limit=25&withCount=1&search=term
  *
  * On the wire the brackets are percent-encoded (`filter%5Bemail%5D%5Blike%5D=…`). RFC 3986
  * admits no raw `[`/`]` in a query, and Tomcat — every Spring Boot app's default server —
@@ -12,29 +58,35 @@ import qs from "qs";
  * not serve a single filtered request while this sent them raw. Every server-side parser
  * decodes before it reads the brackets, so the encoded form means the same thing everywhere.
  *
- * Top-level `limit`, `offset`, `sort`, `withCount`, and `search` are emitted
- * at the top level (not under `filter`). All other keys go inside `filter`.
- * The `or` / `and` keys (if present) move inside `filter` so they nest
- * correctly for the server's parser.
+ * Top-level `limit`, `offset`, `sort`, `withCount`, `withMore`, `withNext`, `after`, `search`
+ * and `format` are emitted at the top level (not under `filter`). All other keys go inside
+ * `filter`. The `or` / `and` keys (if present) move inside `filter` so they nest correctly
+ * for the server's parser.
  *
- * `withCount` is the opt-in flag for the `{ rows, total }` list-response
- * envelope (see runtime-ts mountListRoute). Pass `1` or `true` to enable; the wire form is always
- * `withCount=1`, the cross-port contract every server's list route reads. `false`, `0` and
- * `undefined` emit nothing.
+ * `sort` accepts either a single wire string (`"a:asc,b:desc"`) or an array of sort keys
+ * (`["a:asc", "b:desc"]`), joined with commas.
  *
- * `search` is a free-text term that the server ORs as `like('%term%')` across
- * all @filterable string fields, AND-combined with any explicit filter WHERE.
+ * `withCount`, `withMore`, and `withNext` accept `1` or `true` and are sent as `=1`; `false`,
+ * `0` and `undefined` emit nothing.
  */
 export function buildFilterQs(filter: Record<string, unknown>): string {
-  const { limit, offset, sort, withCount, search, or, and, ...fields } = filter as any;
+  const { limit, offset, sort, withCount, withMore, withNext, after, search, format, or, and, ...fields } = filter as any;
   const top: Record<string, unknown> = {};
-  if (limit     !== undefined) top.limit     = limit;
-  if (offset    !== undefined) top.offset    = offset;
-  if (sort      !== undefined) top.sort      = sort;
-  if (withCount === true || withCount === 1 || withCount === "1" || withCount === "true") top.withCount = 1;
-  if (search    !== undefined) top.search    = search;
+  if (limit !== undefined) top.limit = limit;
+  if (offset !== undefined) top.offset = offset;
+  if (Array.isArray(sort)) {
+    if (sort.length > 0) top.sort = sort.join(",");
+  } else if (sort !== undefined) {
+    top.sort = sort;
+  }
+  if (isTruthyListFlag(withCount)) top.withCount = 1;
+  if (isTruthyListFlag(withMore)) top.withMore = 1;
+  if (isTruthyListFlag(withNext)) top.withNext = 1;
+  if (after !== undefined) top.after = after;
+  if (search !== undefined) top.search = search;
+  if (format !== undefined) top.format = format;
   const filterObj: Record<string, unknown> = { ...fields };
-  if (or  !== undefined) filterObj.or  = or;
+  if (or !== undefined) filterObj.or = or;
   if (and !== undefined) filterObj.and = and;
   return qs.stringify({ ...top, filter: filterObj });
 }

@@ -354,9 +354,7 @@ public class ReportRowCodegenTests
         string allowlist = routes[
             routes.IndexOf("SortRules =", StringComparison.Ordinal)..routes.IndexOf("public static IEndpointRouteBuilder", StringComparison.Ordinal)];
         Assert.Contains("        [\"Status\"] = new SortFieldRule(property: \"Status\"),\n", allowlist.ReplaceLineEndings("\n"));
-        Assert.Contains(
-            "            \"Status\" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, \"Status\") == null).ThenByDescending(x => EF.Property<object>(x!, \"Status\")) : q.OrderBy(x => EF.Property<object>(x!, \"Status\") == null).ThenBy(x => EF.Property<object>(x!, \"Status\")),",
-            routes);
+        Assert.Contains("EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps", routes);
         // Every derived field of the cube is in the sort allowlist, in Table B order.
         var sortable = allowlist.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("[\"", StringComparison.Ordinal))
             .Select(l => l[2..l.IndexOf('"', 2)]).ToList();
@@ -372,9 +370,11 @@ public class ReportRowCodegenTests
     [Fact]
     public void An_entitys_enum_field_stays_out_of_its_sort_allowlist()
     {
-        // The enum case is report-only: an entity's routes keep their bytes.
+        // The enum case is report-only: an entity's SortRules leave the enum out.
         var routes = Emit(RunnerContext(Cube()), new RoutesGenerator())["SaleRoutes.g.cs"];
-        Assert.DoesNotContain("\"Status\"", routes);
+        int start = routes.IndexOf("SortRules =", StringComparison.Ordinal);
+        string sortRules = routes[start..routes.IndexOf("};", start, StringComparison.Ordinal)];
+        Assert.DoesNotContain("\"Status\"", sortRules);
     }
 
     [Fact]

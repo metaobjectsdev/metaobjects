@@ -147,8 +147,11 @@ describe("brownfield recipe — Drizzle", () => {
       try {
         const db = new pg.Client({ connectionString: url.toString() });
         await db.connect();
-        await db.query(readFileSync(join(root, "db/schema.sql"), "utf8"));
-        await db.end();
+        try {
+          await db.query(readFileSync(join(root, "db/schema.sql"), "utf8"));
+        } finally {
+          await db.end();
+        }
 
         expect(await run(["gen", "--cwd", root])).toBe(0);
         expect(await run(["verify", "--cwd", root, "--db", url.toString()])).toBe(0);
