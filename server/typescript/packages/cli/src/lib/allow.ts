@@ -287,11 +287,8 @@ export function blockedHintLines(e: BlockedEntry): string[] {
   if (e.renameFlag === undefined) {
     return [`blocked '${e.kind}' on ${e.description} (allow with --allow ${e.allowFlag})`];
   }
-  const other = table
-    ? `table ${e.renameTo ?? "a table"} is created`
-    : `${e.renameTo ?? "a column"} is added in the same table`;
-  const cond = e.renameCondition ?? (e.renameTo !== undefined ? `if ${e.description} became ${e.renameTo}` : "if this was a rename");
-  const leadCond = `${cond[0]!.toUpperCase()}${cond.slice(1)}`;
+  const other = table ? `table ${e.renameTo} is created` : `${e.renameTo} is added in the same table`;
+  const leadCond = `${e.renameCondition.charAt(0).toUpperCase()}${e.renameCondition.slice(1)}`;
   const note = e.renameNote !== undefined ? ` ${e.renameNote}` : "";
   return [
     `${subject} is dropped and ${other}. ${leadCond}, re-run with ${e.renameFlag}${note}`,
@@ -308,14 +305,12 @@ export function ambiguousHintLines(a: AmbiguousEntry): string[] {
     return [`${a.kind}  ${a.description}  (${a.hint})`];
   }
   const note = a.renameNote !== undefined ? ` ${a.renameNote}` : "";
-  const dropAllow = a.dropAllowFlag ?? (a.kind === "possible-table-rename" ? "drop-table" : "drop-column");
   const orOnAmbiguous = a.allowOnAmbiguousRename === false ? "" : " (or --on-ambiguous rename)";
-  const cond = a.renameCondition ?? "if this was a rename";
   return [
     `${a.kind}  ${a.description}`,
     a.renameChoices !== undefined
       ? `  ${a.renameChoices}`
-      : `  ${cond}: re-run with ${a.renameFlag}${orOnAmbiguous}${note}`,
-    `  drop and add (deletes data): --on-ambiguous drop-add --allow ${dropAllow}`,
+      : `  ${a.renameCondition}: re-run with ${a.renameFlag}${orOnAmbiguous}${note}`,
+    `  drop and add (deletes data): --on-ambiguous drop-add --allow ${a.dropAllowFlag}`,
   ];
 }

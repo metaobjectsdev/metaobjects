@@ -311,10 +311,13 @@ export class DeclaredRenameError extends Error {
    * when a metadata field or object name was passed instead of the database name).
    */
   readonly suggestedFlag?: string;
+  /** `if <old> became <new>`: set when `suggestedFlag` holds a rename the author did not declare. */
+  readonly suggestedCondition?: string;
 
-  constructor(message: string, suggestedFlag?: string) {
+  constructor(message: string, suggestedFlag?: string, suggestedCondition?: string) {
     super(message);
     if (suggestedFlag !== undefined) this.suggestedFlag = suggestedFlag;
+    if (suggestedCondition !== undefined) this.suggestedCondition = suggestedCondition;
   }
 }
 

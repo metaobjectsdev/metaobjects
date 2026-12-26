@@ -416,7 +416,7 @@ describe("declared rename diagnostics with model provenance", () => {
       expected: after.snapshot, actual: before.snapshot,
       provenance: after.provenance, columnProvenance: after.columnProvenance,
       renames: [{ kind: "column", table: "bogus", from: "email", to: "contact_email" }],
-    })).rejects.toThrow(/table "bogus" is not in the metadata or the database/);
+    })).rejects.toThrow(/table "bogus" was not found among the tables this run compares/);
     try {
       await diff({
         expected: after.snapshot, actual: before.snapshot,
@@ -498,7 +498,7 @@ describe("declared rename diagnostics with model provenance", () => {
     } catch (e) {
       const err = e as DeclaredRenameError;
       expect(err.suggestedFlag).toBeUndefined();
-      expect(err.message).toContain(`table "Custmer" is not in the metadata or the database`);
+      expect(err.message).toContain(`table "Custmer" was not found among the tables this run compares`);
       expect(err.message).not.toContain("already applied");
     }
   });
@@ -664,5 +664,60 @@ describe("declared renames — no guessed rename command", () => {
     expect(err.message).toContain("--rename-column customers.email=contact_email");
     expect(err.message).toContain("also changes its nullability");
     expect(err.message).toContain("second migration");
+  });
+
+  test("a column rename naming the old field name lists the dropped and added columns", async () => {
+    const before = await model("Customer", "customers", [{ name: "firstName" }]);
+    const after = await model("Customer", "customers", [{ name: "givenName" }]);
+    const err = await refusal({
+      expected: after.snapshot, actual: before.snapshot,
+      provenance: after.provenance, columnProvenance: after.columnProvenance,
+      renames: [{ kind: "column", table: "customers", from: "firstName", to: "givenName" }],
+    });
+    expect(err.suggestedFlag).toBeUndefined();
+    expect(err.message).toContain("Dropped columns: first_name. Added columns: given_name (field acme::crm::Customer.givenName).");
+    expect(err.message).toContain("--rename-column customers.<old>=<new>");
+  });
+
+  test("a table rename naming the old object name lists the dropped and added tables", async () => {
+    const before = await model("Customer", "customers", []);
+    const after = await model("Client", "clients", []);
+    const err = await refusal({
+      expected: after.snapshot, actual: before.snapshot,
+      provenance: after.provenance, columnProvenance: after.columnProvenance,
+      renames: [{ kind: "table", from: "Customer", to: "Client" }],
+    });
+    expect(err.message).toContain("Dropped tables: customers. Added tables: clients (object acme::crm::Client).");
+    expect(err.message).toContain("--rename-table <old>=<new>");
+  });
+
+  test("a column rename on an undeclared renamed table names --rename-table and the dropped table", async () => {
+    const before = await model("Customer", "customers", [{ name: "email" }]);
+    const after = await model("Client", "clients", [{ name: "contactEmail" }]);
+    const err = await refusal({
+      expected: after.snapshot, actual: before.snapshot,
+      provenance: after.provenance, columnProvenance: after.columnProvenance,
+      renames: [{ kind: "column", table: "clients", from: "email", to: "contactEmail" }],
+    });
+    expect(err.suggestedCondition).toBe("if customers became clients and email became contact_email");
+    expect(err.suggestedFlag).toBe("--rename-table customers=clients --rename-column clients.email=contact_email");
+
+    const unknown = await refusal({
+      expected: after.snapshot, actual: before.snapshot,
+      provenance: after.provenance, columnProvenance: after.columnProvenance,
+      renames: [{ kind: "column", table: "clients", from: "mail", to: "contactEmail" }],
+    });
+    expect(unknown.message).toContain("--rename-table customers=clients");
+    expect(unknown.message).toContain("Dropped columns: email. Added columns: contact_email");
+  });
+
+  test("a table the run does not compare is reported as not governed", async () => {
+    const after = await model("Customer", "customers", []);
+    const err = await refusal({
+      expected: snap(), actual: snap(),
+      provenance: after.provenance, columnProvenance: after.columnProvenance,
+      renames: [{ kind: "table", from: "clients", to: "customers" }],
+    });
+    expect(err.message).toContain(`this run does not govern table "public.customers"`);
   });
 });

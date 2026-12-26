@@ -157,42 +157,60 @@ export function formatGenResult(result: GenResultShape, opts: FormatOptions): st
 // migrate
 // ---------------------------------------------------------------------------
 
-export interface BlockedEntry {
+/** A rename the author can declare: the exact flag(s), or the names to choose between. */
+type RenameHint =
+  | {
+    /** Exact `--rename-column` / `--rename-table` flag(s). */
+    renameFlag: string;
+    /** Condition stated ahead of `renameFlag` (`if <old> became <new>`). */
+    renameCondition: string;
+    /** What to read with `renameFlag`: a two-step reshape, or columns still to pair. */
+    renameNote?: string;
+    renameChoices?: never;
+  }
+  | {
+    /** Set instead of `renameFlag` when the author has to choose the pair. */
+    renameChoices: string;
+    renameFlag?: never;
+    renameCondition?: never;
+    renameNote?: never;
+  };
+
+interface NoRenameHint {
+  renameFlag?: never;
+  renameCondition?: never;
+  renameNote?: never;
+  renameChoices?: never;
+}
+
+/**
+ * A blocked drop-column or drop-table that pairs with an add-column or create-table carries a
+ * rename hint, printed BEFORE `--allow`.
+ */
+export type BlockedEntry = {
   kind: string;
   description: string;
   allowFlag: string;
-  /**
-   * Set on a blocked drop-column or drop-table that pairs with an add-column or create-table:
-   * the exact `--rename-column` / `--rename-table` flag(s). Printed BEFORE `--allow`.
-   */
-  renameFlag?: string;
-  /** Condition stated ahead of `renameFlag` (`if <old> became <new>`). */
-  renameCondition?: string;
-  /** Target table or `table.column` the dropped object may have been renamed to. */
-  renameTo?: string;
-  /** What to read with `renameFlag`: a two-step reshape, or columns still to pair. */
-  renameNote?: string;
-  /** Set instead of `renameFlag` when the author has to choose the pair. */
-  renameChoices?: string;
-}
+} & (
+  | (NoRenameHint & { renameTo?: never })
+  /** `renameTo` is the target table or `table.column` the dropped object may have been renamed to. */
+  | (Extract<RenameHint, { renameFlag: string }> & { renameTo: string })
+  | (Extract<RenameHint, { renameChoices: string }> & { renameTo?: never })
+);
 
-export interface AmbiguousEntry {
+export type AmbiguousEntry = {
   kind: string;
   description: string;
   hint: string;
-  /** Exact `--rename-column` / `--rename-table` flag(s). */
-  renameFlag?: string;
-  /** Condition stated ahead of `renameFlag` (`if <old> became <new>`). */
-  renameCondition?: string;
-  /** `--allow` token needed when resolving as `--on-ambiguous drop-add`. */
-  dropAllowFlag?: string;
-  /** False when `--on-ambiguous rename` alone would not resolve paired column renames too. */
-  allowOnAmbiguousRename?: boolean;
-  /** What to read with `renameFlag`: a two-step reshape, or columns still to pair. */
-  renameNote?: string;
-  /** Set instead of `renameFlag` when the author has to choose the pair. */
-  renameChoices?: string;
-}
+} & (
+  | (NoRenameHint & { dropAllowFlag?: never; allowOnAmbiguousRename?: never })
+  | (RenameHint & {
+    /** `--allow` token needed when resolving as `--on-ambiguous drop-add`. */
+    dropAllowFlag: string;
+    /** False when `--on-ambiguous rename` alone would not resolve paired column renames too. */
+    allowOnAmbiguousRename?: boolean;
+  })
+);
 
 export interface MigrateResultShape {
   dialect: Dialect;
@@ -359,12 +377,14 @@ export function formatGenResultToon(result: GenResultShape): string {
 // migrate TOON/JSON formatters (axi)
 // ---------------------------------------------------------------------------
 
+/** One hint's printed lines as a single `help` entry. */
+const hintSentence = (lines: readonly string[]): string => lines.map((l) => l.trim()).join("; ");
+
 export function migrateResultToData(result: MigrateResultShape): {
   changes: { kind: string; count: number }[];
   written: string[];
   summary: string;
   help: string[];
-  ambiguous?: AmbiguousEntry[];
   warnings?: string[];
   notes?: string[];
   sql?: { up: string; down: string };
@@ -395,28 +415,11 @@ export function migrateResultToData(result: MigrateResultShape): {
     const renames = result.blocked.filter((b) => b.renameFlag !== undefined || b.renameChoices !== undefined);
     const others = result.blocked.filter((b) => b.renameFlag === undefined && b.renameChoices === undefined);
     help = [
-      ...renames.map((b) => {
-        const noun = b.kind === "drop-table" ? "table" : "column";
-        const deletes = `--allow ${b.allowFlag} instead DELETES the ${noun} and all its data`;
-        if (b.renameChoices !== undefined) return `${b.description} is dropped. ${b.renameChoices} ${deletes}`;
-        const cond = b.renameCondition ?? `if ${b.description} became ${b.renameTo ?? `the added ${noun}`}`;
-        const note = b.renameNote !== undefined ? ` ${b.renameNote}` : "";
-        return `${cond}, re-run with ${b.renameFlag}${note}; ${deletes}`;
-      }),
+      ...renames.map((b) => hintSentence(blockedHintLines(b))),
       ...others.map((b) => `re-run with --allow ${b.allowFlag} to apply: ${b.description}`),
-      ...result.ambiguous.map((a) => {
-        if (a.renameFlag === undefined && a.renameChoices === undefined) {
-          return `re-run with --on-ambiguous to resolve: ${a.description} (${a.hint})`;
-        }
-        const orOnAmbiguous = a.allowOnAmbiguousRename === false ? "" : " (or --on-ambiguous rename)";
-        const dropAllow = a.dropAllowFlag ?? (a.kind === "possible-table-rename" ? "drop-table" : "drop-column");
-        const note = a.renameNote !== undefined ? ` ${a.renameNote}` : "";
-        const cond = a.renameCondition ?? "if this was a rename";
-        const rename = a.renameChoices
-          ?? `${cond}, re-run with ${a.renameFlag}${orOnAmbiguous}${note}`;
-        return `${a.kind}: ${a.description} — ${rename}; `
-          + `or --on-ambiguous drop-add --allow ${dropAllow} to delete the data`;
-      }),
+      ...result.ambiguous.map((a) => a.renameFlag === undefined && a.renameChoices === undefined
+        ? `re-run with --on-ambiguous to resolve: ${a.description} (${a.hint})`
+        : hintSentence(ambiguousHintLines(a))),
     ];
   } else if (result.dryRun) {
     summary = hasChanges ? `${changeSummary}; preview only (nothing written)` : "no schema changes";
@@ -448,8 +451,7 @@ export function migrateResultToData(result: MigrateResultShape): {
   const warnings = result.warnings ?? [];
   return {
     changes, written: result.writtenPaths, summary, help,
-    // Only when present, so a run with no hazard/ambiguity keeps its existing shape.
-    ...(result.ambiguous.length > 0 ? { ambiguous: result.ambiguous } : {}),
+    // Only when present, so a run with no hazard keeps its existing shape.
     ...(warnings.length > 0 ? { warnings } : {}),
     ...((result.notes ?? []).length > 0 ? { notes: result.notes } : {}),
     ...(result.sql !== undefined ? { sql: result.sql } : {}),

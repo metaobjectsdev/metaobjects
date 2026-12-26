@@ -5,10 +5,11 @@
 import { DEFAULT_DB_SCHEMA_POSTGRES } from "@metaobjectsdev/metadata";
 import type { ColumnProvenance, SchemaProvenance } from "../expected-schema.js";
 import { DeclaredRenameError } from "../errors.js";
-import type { Change, ColumnDescriptor, DeclaredRename, TableDescriptor } from "../types.js";
+import type { Change, ColumnDescriptor, DeclaredRename, RenameChoices, TableDescriptor } from "../types.js";
 import {
   describeRenameChoices, formatRenameFlags, pairTableColumnRenames, renameConditionText, renameShapeNote, sameSchema,
   shapeDifference, suggestTableRenames, tableRenameChoices, tableRenameDecls,
+  type TableRenameSuggestion,
 } from "./rename-suggestions.js";
 
 /** Model and schema facts passed by `diff()` for exact-name rename diagnostics. */
@@ -55,6 +56,128 @@ const hasCol = (t: TableDescriptor | undefined, name: string): boolean =>
 const columnFlag = (table: string, from: string, to: string, schema: string | undefined): string =>
   formatRenameFlags([{ kind: "column", table, ...(schema !== undefined ? { schema } : {}), from, to }]);
 
+const capitalize = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+/** A table the model declares but this run leaves out of the comparison. */
+const isUngoverned = (tableId: string, ctx: RenameDiagnosticsContext): boolean =>
+  !ctx.expectedTables.has(tableId)
+  && [...(ctx.columnProvenance?.keys() ?? [])].some((column) => column.startsWith(`${tableId}.`));
+
+const tableFlagForm = (schema: string, to = "<new>"): string =>
+  formatRenameFlags([{ kind: "table", schema, from: "<old>", to }]);
+
+const appendSentence = (message: string, sentence: string | undefined): string =>
+  sentence === undefined ? message : `${message}${message.endsWith(".") ? "" : "."} ${sentence}`;
+
+/** Every dropped and added name, certain pairs included: a list to choose from, never a pairing. */
+function choicesText(
+  noun: "table" | "column",
+  dropped: readonly string[],
+  added: RenameChoices["added"],
+  action: string,
+): string | undefined {
+  if (dropped.length === 0 || added.length === 0) return undefined;
+  return describeRenameChoices(noun, { dropped: [...dropped], added: [...added] }, action);
+}
+
+const addedName = (name: string, modelName: string | undefined): RenameChoices["added"][number] =>
+  ({ name, ...(modelName !== undefined ? { modelName } : {}) });
+
+function tableList(
+  schema: string,
+  drops: readonly { tableName: string; schema: string | undefined }[],
+  creates: readonly { table: TableDescriptor }[],
+  ctx: RenameDiagnosticsContext,
+): string | undefined {
+  return choicesText(
+    "table",
+    drops.filter((x) => sameSchema(x.schema, schema)).map((x) => x.tableName),
+    creates.filter((x) => sameSchema(x.table.schema, schema))
+      .map((x) => addedName(x.table.name, ctx.provenance?.get(`${schema}.${x.table.name}`))),
+    `Re-run with ${tableFlagForm(schema)}`,
+  );
+}
+
+/** What a column rename that names an unknown table can choose from, across the whole schema. */
+function schemaList(
+  schema: string,
+  dropsByTable: ReadonlyMap<string, readonly { column: string }[]>,
+  addsByTable: ReadonlyMap<string, readonly { column: ColumnDescriptor }[]>,
+  changes: readonly Change[],
+  ctx: RenameDiagnosticsContext,
+): string | undefined {
+  const tables = tableList(
+    schema,
+    changes.flatMap((c) => (c.kind === "drop-table" ? [{ tableName: c.table, schema: c.schema }] : [])),
+    changes.flatMap((c) => (c.kind === "create-table" ? [{ table: c.table }] : [])),
+    ctx,
+  );
+  const inSchema = <T>(byTable: ReadonlyMap<string, readonly T[]>): { table: string; id: string; item: T }[] =>
+    [...byTable].flatMap(([id, items]) => {
+      const t = splitQualifiedTable(id);
+      return t.schema === schema ? items.map((item) => ({ table: t.table, id, item })) : [];
+    });
+  const columns = choicesText(
+    "column",
+    inSchema(dropsByTable).map((x) => `${x.table}.${x.item.column}`),
+    inSchema(addsByTable).map((x) => addedName(
+      `${x.table}.${x.item.column.name}`, ctx.columnProvenance?.get(`${x.id}.${x.item.column.name}`),
+    )),
+    `Re-run with ${columnFlag("<table>", "<old>", "<new>", schema)}`,
+  );
+  const lists = [tables, columns].filter((l) => l !== undefined);
+  return lists.length > 0 ? lists.join(" ") : undefined;
+}
+
+function describeFieldMatches(input: string, matches: readonly FieldMatch[], tableId: string): string {
+  return `"${input}" is not a column. It matches more than one field on table ${tableId}: `
+    + matches.map((m) => `${m.fullField} (column ${m.column})`).join(", ") + ".";
+}
+
+/**
+ * A column rename on a table that is itself renamed, without its `--rename-table`.
+ * `from` is a column of the old table and `to` one of the new table.
+ */
+function undeclaredTableRenameError(
+  prefix: string,
+  tr: TableRenameSuggestion,
+  from: string,
+  to: string,
+  oldTable: TableDescriptor,
+  newTable: TableDescriptor,
+  schema: string | undefined,
+  ctx: RenameDiagnosticsContext,
+): DeclaredRenameError {
+  const lead = prefix.endsWith(".") ? prefix : `${prefix}.`;
+  const sx = schema !== undefined ? { schema } : {};
+  const tableDecl: DeclaredRename = { kind: "table", ...sx, from: tr.from, to: tr.to };
+  if (hasCol(oldTable, from) && !hasCol(newTable, from) && hasCol(newTable, to)) {
+    const decls: DeclaredRename[] = [tableDecl, { kind: "column", table: tr.to, ...sx, from, to }];
+    const cond = renameConditionText(decls);
+    const live = oldTable.columns.find((c) => c.name === from);
+    const declared = newTable.columns.find((c) => c.name === to);
+    const shapeChange = declared !== undefined ? shapeDifference(live, declared) : undefined;
+    return rerunError(
+      `${lead} ${capitalize(cond)}, re-run with:`,
+      formatRenameFlags(decls),
+      renameShapeNote(tr.to, [{ from, to, ...(shapeChange !== undefined ? { shapeChange } : {}) }]),
+      cond,
+    );
+  }
+  const columns = choicesText(
+    "column",
+    oldTable.columns.filter((c) => !hasCol(newTable, c.name)).map((c) => c.name),
+    newTable.columns.filter((c) => !hasCol(oldTable, c.name)).map((c) => addedName(
+      c.name, ctx.columnProvenance?.get(`${schema ?? DEFAULT_DB_SCHEMA_POSTGRES}.${tr.to}.${c.name}`),
+    )),
+    `Add ${columnFlag(tr.to, "<old>", "<new>", schema)} for each renamed column`,
+  );
+  return new DeclaredRenameError(appendSentence(
+    `${lead} ${capitalize(renameConditionText([tableDecl]))}, also declare ${formatRenameFlags([tableDecl])}`,
+    columns,
+  ));
+}
+
 /** The note for a command that renames column `from` of the table `tableId` to `to`. */
 function columnShapeNote(
   tableName: string,
@@ -70,10 +193,10 @@ function columnShapeNote(
 }
 
 /** A refusal that ends in a command. A command that would be refused is not suggested as runnable. */
-function rerunError(intro: string, cmd: string, note: string | undefined): DeclaredRenameError {
+function rerunError(intro: string, cmd: string, note: string | undefined, condition?: string): DeclaredRenameError {
   const message = `${intro}\n\n    ${cmd}`;
   return note === undefined
-    ? new DeclaredRenameError(message, cmd)
+    ? new DeclaredRenameError(message, cmd, condition)
     : new DeclaredRenameError(`${message}\n\n${note}`);
 }
 
@@ -91,8 +214,11 @@ function tableAndColumnsError(
   });
   const cmd = formatRenameFlags(decls);
   const colDecls = decls.slice(1);
-  const lead = colDecls.length > 0
-    ? `${intro} If ${colDecls.map((c) => `${c.from} became ${c.to}`).join(" and ")}, re-run with:`
+  const condition = colDecls.length > 0
+    ? `if ${colDecls.map((c) => `${c.from} became ${c.to}`).join(" and ")}`
+    : undefined;
+  const lead = condition !== undefined
+    ? `${intro} ${capitalize(condition)}, re-run with:`
     : `${intro} Re-run with:`;
   const notes = [
     renameShapeNote(toTable.name, pairing.columnRenames),
@@ -102,7 +228,7 @@ function tableAndColumnsError(
       : undefined,
   ].filter((n) => n !== undefined);
   const message = `${lead}\n\n    ${cmd}`;
-  return new DeclaredRenameError(notes.length > 0 ? `${message}\n\n${notes.join(" ")}` : message, cmd);
+  return new DeclaredRenameError(notes.length > 0 ? `${message}\n\n${notes.join(" ")}` : message, cmd, condition);
 }
 
 /** Exact parsed-name lookup for a model object (`Customer` or `acme::crm::Customer`). */
@@ -156,19 +282,20 @@ function isAlreadyApplied(s: MissingState): boolean {
 }
 
 function describeMissing(noun: "table" | "column", fromLabel: string, toLabel: string, s: MissingState): string {
+  const compared = noun === "table" ? " tables this run compares" : "";
   if (isAlreadyApplied(s)) {
-    return `${noun} "${fromLabel}" is not in the database and ${noun} "${toLabel}" already exists `
+    return `${noun} "${fromLabel}" is not in the database${compared} and ${noun} "${toLabel}" already exists `
       + `in both the model and the database. If the rename was already applied, drop the flag`;
   }
   const fromPart = s.consumedFrom
     ? `an earlier rename declaration already claims ${noun} "${fromLabel}"`
     : s.fromInActual && s.fromInExpected ? `${noun} "${fromLabel}" is still declared in the metadata`
-    : !s.fromInActual ? `${noun} "${fromLabel}" is not in the database`
+    : !s.fromInActual ? `${noun} "${fromLabel}" is not in the database${compared}`
     : `${noun} "${fromLabel}" is not being dropped`;
   const toPart = s.consumedTo
     ? `an earlier rename declaration already claims ${noun} "${toLabel}"`
     : s.toInActual && s.toInExpected ? `${noun} "${toLabel}" already exists in the database`
-    : !s.toInExpected ? `${noun} "${toLabel}" is not in the metadata`
+    : !s.toInExpected ? `${noun} "${toLabel}" is not in the metadata${compared}`
     : `${noun} "${toLabel}" is not being added`;
   if (!s.fromPending && !s.toPending) return `${fromPart} and ${toPart}`;
   return !s.fromPending ? fromPart : toPart;
@@ -202,10 +329,20 @@ export function diagnoseTableRenameFailure(
   const schemaName = d.schema ?? DEFAULT_DB_SCHEMA_POSTGRES;
   const fromId = `${schemaName}.${d.from}`;
   const toId = `${schemaName}.${d.to}`;
+  const ungoverned = [fromId, toId].find((id) => isUngoverned(id, ctx));
+  if (ungoverned !== undefined) {
+    return new DeclaredRenameError(`${label} does not apply: this run does not govern table "${ungoverned}"`);
+  }
   const fromMatches = !ctx.actualTables.has(fromId) && !ctx.expectedTables.has(fromId)
     ? findObjectsByModelName(d.from, d.schema, ctx) : [];
   const toMatches = !ctx.expectedTables.has(toId) && !ctx.actualTables.has(toId)
     ? findObjectsByModelName(d.to, d.schema, ctx) : [];
+  const isUnknown = (id: string, matches: readonly ObjectMatch[]): boolean =>
+    matches.length === 0 && !ctx.actualTables.has(id) && !ctx.expectedTables.has(id);
+  const list = isUnknown(fromId, fromMatches) || isUnknown(toId, toMatches)
+    ? tableList(schemaName, availableDrops, availableCreates, ctx) : undefined;
+  const failure = (message: string, state?: MissingState): DeclaredRenameError =>
+    new DeclaredRenameError(appendSentence(message, state !== undefined && isAlreadyApplied(state) ? undefined : list));
 
   if (fromMatches.length > 0 || toMatches.length > 0) {
     const introParts = [
@@ -242,7 +379,7 @@ export function diagnoseTableRenameFailure(
       const rSchema = toMatches[0]?.schema ?? fromMatches[0]?.schema ?? schemaName;
       const rFromId = `${rSchema}.${rFrom}`;
       const rToId = `${rSchema}.${rTo}`;
-      const detail = describeMissing("table", rFrom, rTo, {
+      const state: MissingState = {
         fromInActual: ctx.actualTables.has(rFromId),
         fromInExpected: ctx.expectedTables.has(rFromId),
         toInActual: ctx.actualTables.has(rToId),
@@ -251,24 +388,24 @@ export function diagnoseTableRenameFailure(
         toPending: availableCreates.some((x) => x.table.name === rTo && sameSchema(x.table.schema, rSchema)),
         consumedFrom: consumedFromIds.has(rFromId),
         consumedTo: consumedToIds.has(rToId),
-      });
-      return new DeclaredRenameError(`--rename-table takes database table names. ${introParts.join(" ")} ${detail}`);
+      };
+      const detail = describeMissing("table", rFrom, rTo, state);
+      return failure(`--rename-table takes database table names. ${introParts.join(" ")} ${detail}`, state);
     }
-    return new DeclaredRenameError(`--rename-table takes database table names. ${introParts.join(" ")}`);
+    return failure(`--rename-table takes database table names. ${introParts.join(" ")}`);
   }
 
-  return new DeclaredRenameError(
-    `${label} does not apply: ` + describeMissing("table", d.from, d.to, {
-      fromInActual: ctx.actualTables.has(fromId),
-      fromInExpected: ctx.expectedTables.has(fromId),
-      toInActual: ctx.actualTables.has(toId),
-      toInExpected: ctx.expectedTables.has(toId),
-      fromPending,
-      toPending,
-      consumedFrom: consumedFromIds.has(fromId),
-      consumedTo: consumedToIds.has(toId),
-    }),
-  );
+  const state: MissingState = {
+    fromInActual: ctx.actualTables.has(fromId),
+    fromInExpected: ctx.expectedTables.has(fromId),
+    toInActual: ctx.actualTables.has(toId),
+    toInExpected: ctx.expectedTables.has(toId),
+    fromPending,
+    toPending,
+    consumedFrom: consumedFromIds.has(fromId),
+    consumedTo: consumedToIds.has(toId),
+  };
+  return failure(`${label} does not apply: ${describeMissing("table", d.from, d.to, state)}`, state);
 }
 
 export function diagnoseColumnRenameFailure(
@@ -287,6 +424,9 @@ export function diagnoseColumnRenameFailure(
   const schemaName = d.schema ?? DEFAULT_DB_SCHEMA_POSTGRES;
   const rawTableId = `${schemaName}.${d.table}`;
   const renamedTo = ctx.renamedTables?.get(rawTableId);
+  if (renamedTo === undefined && isUngoverned(rawTableId, ctx)) {
+    return new DeclaredRenameError(`${label} does not apply: this run does not govern table "${rawTableId}"`);
+  }
   const rawExpected = ctx.expectedTables.get(rawTableId);
   const rawActual = ctx.actualTables.get(rawTableId) ?? ctx.predecessors?.get(rawTableId);
 
@@ -341,18 +481,44 @@ export function diagnoseColumnRenameFailure(
   if (expectedTable !== undefined && targetSchema === undefined) targetSchema = expectedTable.schema;
 
   // Resolve `from` and `to` against model field names on the resolved table.
-  const fromField = expectedTable !== undefined && !hasCol(expectedTable, d.from)
-    ? findFieldsByModelName(targetTableId, d.from, ctx)[0] : undefined;
-  const toField = expectedTable !== undefined && !hasCol(expectedTable, d.to)
-    ? findFieldsByModelName(targetTableId, d.to, ctx)[0] : undefined;
+  const fieldsNamed = (name: string): FieldMatch[] =>
+    expectedTable !== undefined && !hasCol(expectedTable, name)
+      ? findFieldsByModelName(targetTableId, name, ctx) : [];
+  const fromFields = fieldsNamed(d.from);
+  const toFields = fieldsNamed(d.to);
+  const fromField = fromFields.length === 1 ? fromFields[0] : undefined;
+  const toField = toFields.length === 1 ? toFields[0] : undefined;
   const resolvedFrom = fromField?.column ?? d.from;
   const resolvedTo = toField?.column ?? d.to;
 
-  if (fromField !== undefined) {
-    intro.push(`${intro.length === 0 ? "--rename-column takes database column names. " : ""}${describeFieldMatch(d.from, fromField, targetTableId)}`);
-  }
-  if (toField !== undefined) {
-    intro.push(`${intro.length === 0 ? "--rename-column takes database column names. " : ""}${describeFieldMatch(d.to, toField, targetTableId)}`);
+  const prologue = (): string => intro.length === 0 ? "--rename-column takes database column names. " : "";
+  if (fromField !== undefined) intro.push(`${prologue()}${describeFieldMatch(d.from, fromField, targetTableId)}`);
+  if (toField !== undefined) intro.push(`${prologue()}${describeFieldMatch(d.to, toField, targetTableId)}`);
+
+  /** The table's dropped and added columns, when a name is in neither the model nor the database. */
+  const columnList = (): string | undefined => {
+    const unknown = (name: string): boolean => !hasCol(actualTable, name) && !hasCol(expectedTable, name);
+    if (!unknown(resolvedFrom) && !unknown(resolvedTo)) return undefined;
+    return choicesText(
+      "column",
+      (dropsByTable.get(targetTableId) ?? []).map((x) => x.column)
+        .filter((c) => !consumedDrops.has(`${targetTableId}.${c}`)),
+      (addsByTable.get(targetTableId) ?? []).map((x) => x.column.name)
+        .filter((c) => !consumedAdds.has(`${targetTableId}.${c}`))
+        .map((c) => addedName(c, ctx.columnProvenance?.get(`${targetTableId}.${c}`))),
+      `Re-run with ${columnFlag(targetTableName, "<old>", "<new>", targetSchema)}`,
+    );
+  };
+
+  const severalFields = [
+    ...(fromFields.length > 1 ? [describeFieldMatches(d.from, fromFields, targetTableId)] : []),
+    ...(toFields.length > 1 ? [describeFieldMatches(d.to, toFields, targetTableId)] : []),
+  ];
+  if (severalFields.length > 0) {
+    return new DeclaredRenameError(appendSentence(
+      `${intro.length > 0 ? `${intro.join(" ")} ` : prologue()}${severalFields.join(" ")}`,
+      columnList(),
+    ));
   }
 
   // Flattened value-object field name (maps to multiple columns).
@@ -360,10 +526,11 @@ export function diagnoseColumnRenameFailure(
     const flat = findFieldsByModelName(targetTableId, d.to, ctx, true);
     if (flat.length > 0) {
       const cols = flat.map((f) => `${f.column} (${f.fullField})`).join(", ");
-      return new DeclaredRenameError(
+      return new DeclaredRenameError(appendSentence(
         `--rename-column takes database column names. "${d.to}" is not a column.\n`
         + `It is a flattened value-object field on table ${targetTableId}, mapped to columns: ${cols}.`,
-      );
+        columnList(),
+      ));
     }
   }
 
@@ -380,46 +547,50 @@ export function diagnoseColumnRenameFailure(
 
   // Missing table cases (never "already applied").
   if (expectedTable === undefined && actualTable === undefined) {
-    return new DeclaredRenameError(`${label} does not apply: table "${d.table}" is not in the metadata or the database`);
+    return new DeclaredRenameError(appendSentence(
+      `${label} does not apply: table "${d.table}" was not found among the tables this run compares`,
+      schemaList(schemaName, dropsByTable, addsByTable, changes, ctx),
+    ));
   }
+  const newColumnFlag = `add ${columnFlag("<new table>", "<old>", "<new>", targetSchema)} for each renamed column`;
   if (expectedTable === undefined) {
-    const tr = suggestTableRenames(changes).find((r) => r.from === d.table && sameSchema(r.schema, schemaName));
-    if (tr !== undefined) {
-      const newId = `${schemaName}.${tr.to}`;
-      const newExp = ctx.expectedTables.get(newId);
-      const tf = !hasCol(newExp, d.to) ? findFieldsByModelName(newId, d.to, ctx)[0] : undefined;
-      const rTo = tf?.column ?? d.to;
-      if (hasCol(actualTable, d.from) && hasCol(newExp, rTo) && !hasCol(newExp, d.from)) {
-        const fs = newExp?.schema ?? d.schema;
-        const sx = fs !== undefined ? { schema: fs } : {};
-        const live = actualTable?.columns.find((c) => c.name === d.from);
-        const declared = newExp?.columns.find((c) => c.name === rTo);
-        const shapeChange = declared !== undefined ? shapeDifference(live, declared) : undefined;
-        const decls: DeclaredRename[] = [
-          { kind: "table", ...sx, from: tr.from, to: tr.to },
-          { kind: "column", table: tr.to, ...sx, from: d.from, to: rTo },
-        ];
-        const cond = renameConditionText(decls);
-        return rerunError(
-          `${label} does not apply: table "${d.table}" is not in the metadata (it is being dropped while table "${tr.to}" is created). `
-          + `${cond[0]!.toUpperCase()}${cond.slice(1)}, re-run with:`,
-          formatRenameFlags(decls),
-          renameShapeNote(tr.to, [{ from: d.from, to: rTo, ...(shapeChange !== undefined ? { shapeChange } : {}) }]),
-        );
-      }
-    }
     const dropped = `${label} does not apply: table "${d.table}" is not in the metadata (it is being dropped)`;
-    const choices = tr === undefined ? tableRenameChoices(changes, schemaName, ctx) : undefined;
-    return new DeclaredRenameError(choices === undefined ? dropped : `${dropped}. ${describeRenameChoices(
-      "table", choices, `Re-run with ${formatRenameFlags([{ kind: "table", schema: schemaName, from: "<old>", to: "<new>" }])}`,
-    )}`);
+    const tr = suggestTableRenames(changes).find((r) => r.from === d.table && sameSchema(r.schema, schemaName));
+    const newId = tr !== undefined ? `${schemaName}.${tr.to}` : undefined;
+    const newExp = newId !== undefined ? ctx.expectedTables.get(newId) : undefined;
+    if (tr !== undefined && newId !== undefined && newExp !== undefined && actualTable !== undefined) {
+      const matches = !hasCol(newExp, d.to) ? findFieldsByModelName(newId, d.to, ctx) : [];
+      return undeclaredTableRenameError(
+        matches.length > 1 ? `${dropped}. ${describeFieldMatches(d.to, matches, newId)}` : dropped,
+        tr, d.from, matches.length === 1 ? matches[0]!.column : d.to,
+        actualTable, newExp, newExp.schema ?? d.schema, ctx,
+      );
+    }
+    const choices = tableRenameChoices(changes, schemaName, ctx);
+    return new DeclaredRenameError(appendSentence(dropped, choices === undefined ? undefined : describeRenameChoices(
+      "table", choices, `Re-run with ${tableFlagForm(schemaName)} and ${newColumnFlag}`,
+    )));
   }
   if (actualTable === undefined) {
     const prefix = intro.length > 0 ? `${intro.join(" ")} ` : `${label} does not apply: `;
-    return new DeclaredRenameError(`${prefix}table "${targetTableName}" is not in the database (it is being created)`);
+    const created = `${prefix}table "${targetTableName}" is not in the database (it is being created)`;
+    const tr = suggestTableRenames(changes)
+      .find((r) => r.to === targetTableName && sameSchema(r.schema, schemaName));
+    const oldTable = tr !== undefined ? ctx.actualTables.get(`${schemaName}.${tr.from}`) : undefined;
+    if (tr !== undefined && oldTable !== undefined) {
+      return undeclaredTableRenameError(
+        created, tr, resolvedFrom, resolvedTo, oldTable, expectedTable, targetSchema, ctx,
+      );
+    }
+    const choices = tableRenameChoices(changes, schemaName, ctx);
+    return new DeclaredRenameError(appendSentence(created, choices === undefined ? undefined : describeRenameChoices(
+      "table", choices,
+      `Re-run with ${tableFlagForm(schemaName, targetTableName)} and `
+      + `add ${columnFlag(targetTableName, "<old>", "<new>", targetSchema)} for each renamed column`,
+    )));
   }
 
-  const detail = describeMissing("column", `${targetTableName}.${resolvedFrom}`, `${targetTableName}.${resolvedTo}`, {
+  const state: MissingState = {
     fromInActual: hasCol(actualTable, resolvedFrom),
     fromInExpected: hasCol(expectedTable, resolvedFrom),
     toInActual: hasCol(actualTable, resolvedTo),
@@ -428,6 +599,10 @@ export function diagnoseColumnRenameFailure(
     toPending: resolvedAdd,
     consumedFrom: consumedDrops.has(`${targetTableId}.${resolvedFrom}`),
     consumedTo: consumedAdds.has(`${targetTableId}.${resolvedTo}`),
-  });
-  return new DeclaredRenameError(intro.length > 0 ? `${intro.join(" ")} ${detail}` : `${label} does not apply: ${detail}`);
+  };
+  const detail = describeMissing("column", `${targetTableName}.${resolvedFrom}`, `${targetTableName}.${resolvedTo}`, state);
+  return new DeclaredRenameError(appendSentence(
+    intro.length > 0 ? `${intro.join(" ")} ${detail}` : `${label} does not apply: ${detail}`,
+    isAlreadyApplied(state) ? undefined : columnList(),
+  ));
 }

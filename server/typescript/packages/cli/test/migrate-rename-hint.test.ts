@@ -204,10 +204,10 @@ describe("meta migrate — table+column rename, field/object name refusal, and a
     expect(out).not.toContain("keep its data");
     expect(out.indexOf(blocked[0]!.renameFlag!)).toBeLessThan(out.indexOf("--allow drop-table"));
     const { help } = migrateResultToData(res);
-    expect(help[0]).toContain("if customers became clients and email became contact_email");
+    expect(help[0]).toContain("If customers became clients and email became contact_email");
     expect(help[0]).not.toContain("keep its data");
     expect(help[0]).toContain(blocked[0]!.renameFlag!);
-    expect(help[0]).toMatch(/--allow drop-table[^;]*(DELETES|deletes) the table/);
+    expect(help[0]).toMatch(/--allow drop-table[^;]*(DELETES|deletes) table customers/);
   });
 
   test("offline ambiguous column rename names table, columns, full model field, and working flag", async () => {
