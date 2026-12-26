@@ -10,7 +10,7 @@
 import { test, expect, describe } from "bun:test";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { buildExpectedSchemaWithProvenance } from "../../src/expected-schema.js";
-import { diff } from "../../src/diff/index.js";
+import { diff, type DiffArgs } from "../../src/diff/index.js";
 import { DeclaredRenameError } from "../../src/errors.js";
 import type { SchemaSnapshot, AmbiguousChange, TableDescriptor } from "../../src/types.js";
 
@@ -552,7 +552,7 @@ describe("declared renames — no guessed rename command", () => {
   const model = (entity: string, tableName: string, fields: { name: string; required?: boolean }[]) =>
     buildModel({ pkg: "acme::crm", entity, table: tableName, fields: [...SHARED, ...fields] });
 
-  async function refusal(args: Parameters<typeof diff>[0]): Promise<DeclaredRenameError> {
+  async function refusal(args: DiffArgs): Promise<DeclaredRenameError> {
     try {
       await diff(args);
     } catch (e) {
@@ -561,7 +561,7 @@ describe("declared renames — no guessed rename command", () => {
     throw new Error("expected diff to throw");
   }
 
-  async function ambiguous(args: Parameters<typeof diff>[0]): Promise<AmbiguousChange[]> {
+  async function ambiguous(args: DiffArgs): Promise<AmbiguousChange[]> {
     const calls: AmbiguousChange[] = [];
     await diff({ ...args, onAmbiguous: async (q) => { calls.push(q); return "drop+add"; }, allow: { dropTable: true, dropColumn: true } });
     return calls;
