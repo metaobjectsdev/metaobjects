@@ -205,9 +205,8 @@ column, `table` is the target database table name, so it is the **new** database
 name when the table is renamed in the same run. A declared rename that finds nothing to
 rename is refused (exit 1) rather than falling back to drop+add: if you passed a metadata
 field or object name, the refusal names the database column and table it maps to and
-prints the working flag. A
-column's type, nullability and default must not change in the same run. Migrate the
-rename first, then the shape.
+prints the working flag. A column's type, nullability and default must not change in the
+same run. Migrate the rename first, then the shape.
 
 A renamed column carries the constraints named after it. CHECK and FK names derive from
 the physical column (`reviews_rating_numeric_chk`, `reviews_book_id_fk`), so the new
