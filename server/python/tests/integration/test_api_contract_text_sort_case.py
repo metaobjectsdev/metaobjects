@@ -28,7 +28,7 @@ _CORPUS = fixture_dir("api-contract-conformance", "text-sort-case")
 _SEED = json.loads((_CORPUS / "seed.json").read_text())
 _SCENARIOS = [yaml.safe_load(p.read_text()) for p in sorted((_CORPUS / "scenarios").glob("*.yaml"))]
 
-_ITEM_NAMES = ("id", "name", "aisle", "rank", "note", "grade", "tier")
+_ITEM_NAMES = ("id", "name", "aisle", "rank", "note", "memo", "grade", "tier")
 _ITEM_NON_NULL = frozenset({"id", "name", "aisle", "rank", "grade", "tier"})
 _ITEM_COLS = {n: n for n in _ITEM_NAMES}
 _TIER = {"low": 1, "high": 2}
@@ -131,9 +131,10 @@ def _seed_conn(conn: Any, dialect: str) -> None:
         cur.execute('TRUNCATE TABLE "items", "labels" RESTART IDENTITY')
     item_marks = ", ".join([ph] * len(_ITEM_NAMES))
     for row in _SEED["items"]:
+        enriched = {"memo": None, **row, "tier": _TIER[row["tier"]]}
         cur.execute(
             f'INSERT INTO "items" VALUES ({item_marks})',
-            [{**row, "tier": _TIER[row["tier"]]}[n] for n in _ITEM_NAMES],
+            [enriched[n] for n in _ITEM_NAMES],
         )
     label_marks = ", ".join([ph] * len(_LABEL_NAMES))
     for row in _SEED["labels"]:
@@ -160,6 +161,7 @@ def pg_served() -> Iterator[tuple[TestClient, Any]]:
                 '"aisle" VARCHAR(40) COLLATE "en-x-icu" NOT NULL, '
                 '"rank" INTEGER NOT NULL, '
                 '"note" VARCHAR(100) COLLATE "en-x-icu" NULL, '
+                '"memo" VARCHAR(100) COLLATE "en-x-icu" NULL, '
                 '"grade" VARCHAR(10) COLLATE "en-x-icu" NOT NULL, '
                 '"tier" INTEGER NOT NULL)'
             )
@@ -209,6 +211,7 @@ def test_text_sort_case_sqlite(collation: str, scenario: dict[str, Any]) -> None
             f'"aisle" TEXT COLLATE {collation} NOT NULL, '
             f'"rank" INTEGER NOT NULL, '
             f'"note" TEXT COLLATE {collation} NULL, '
+            f'"memo" TEXT COLLATE {collation} NULL, '
             f'"grade" TEXT COLLATE {collation} NOT NULL, '
             f'"tier" INTEGER NOT NULL);'
             f'CREATE TABLE "labels" ('

@@ -88,6 +88,7 @@ export const db = drizzle(pool);
          "aisle" varchar(40) COLLATE "en-x-icu" NOT NULL,
          "rank" integer NOT NULL,
          "note" varchar(100) COLLATE "en-x-icu",
+         "memo" varchar(100) COLLATE "en-x-icu",
          "grade" varchar(10) COLLATE "en-x-icu" NOT NULL CHECK ("grade" IN ('Alpha', 'beta', 'Delta', 'gamma')),
          "tier" integer NOT NULL CHECK ("tier" IN (1, 2))
        );
@@ -211,6 +212,7 @@ for (const sqliteCollation of ["BINARY", "NOCASE"] as const) {
           "aisle" TEXT COLLATE ${sqliteCollation} NOT NULL,
           "rank" INTEGER NOT NULL,
           "note" TEXT COLLATE ${sqliteCollation},
+          "memo" TEXT COLLATE ${sqliteCollation},
           "grade" TEXT COLLATE ${sqliteCollation} NOT NULL CHECK ("grade" IN ('Alpha', 'beta', 'Delta', 'gamma')),
           "tier" INTEGER NOT NULL CHECK ("tier" IN (1, 2))
         );

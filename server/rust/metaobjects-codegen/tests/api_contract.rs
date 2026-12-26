@@ -213,6 +213,7 @@ const TEXT_SORT_CASE_SCHEMA: &str = r#"CREATE TABLE "items" (
     "aisle" TEXT NOT NULL,
     "rank" INTEGER NOT NULL,
     "note" TEXT,
+    "memo" TEXT,
     "grade" TEXT NOT NULL,
     "tier" INTEGER NOT NULL
 );
@@ -228,6 +229,7 @@ const TEXT_SORT_CASE_NOCASE_SCHEMA: &str = r#"CREATE TABLE "items" (
     "aisle" TEXT COLLATE NOCASE NOT NULL,
     "rank" INTEGER NOT NULL,
     "note" TEXT COLLATE NOCASE,
+    "memo" TEXT COLLATE NOCASE,
     "grade" TEXT COLLATE NOCASE NOT NULL,
     "tier" INTEGER NOT NULL
 );
@@ -1627,6 +1629,7 @@ CREATE TABLE "items" (
     "aisle" VARCHAR(40) COLLATE "en-x-icu" NOT NULL,
     "rank" INTEGER NOT NULL,
     "note" VARCHAR(100) COLLATE "en-x-icu",
+    "memo" VARCHAR(100) COLLATE "en-x-icu",
     "grade" TEXT COLLATE "en-x-icu" NOT NULL,
     "tier" INTEGER NOT NULL
 );

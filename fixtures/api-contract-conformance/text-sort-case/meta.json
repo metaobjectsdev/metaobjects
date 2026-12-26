@@ -12,6 +12,7 @@
             { "field.string":     { "name": "aisle", "@required": true, "@maxLength": 40, "@filterable": true, "@sortable": true } },
             { "field.int":        { "name": "rank", "@required": true, "@filterable": true, "@sortable": true } },
             { "field.string":     { "name": "note", "@maxLength": 100, "@sortable": true } },
+            { "field.string":     { "name": "memo", "@maxLength": 100 } },
             { "field.enum":       { "name": "grade", "@values": ["Alpha", "beta", "Delta", "gamma"], "@required": true, "@filterable": true, "@sortable": true } },
             { "field.enum":       { "name": "tier", "@values": ["low", "high"], "@intValueMap": { "low": 1, "high": 2 }, "@required": true, "@filterable": true, "@sortable": true } },
             { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } },

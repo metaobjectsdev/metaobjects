@@ -56,6 +56,7 @@ public sealed class ApiContractTextSortCaseConformanceTest
                   "aisle" VARCHAR(40) COLLATE "en-x-icu" NOT NULL,
                   "rank" INTEGER NOT NULL,
                   "note" VARCHAR(100) COLLATE "en-x-icu" NULL,
+                  "memo" VARCHAR(100) COLLATE "en-x-icu" NULL,
                   "grade" VARCHAR(10) COLLATE "en-x-icu" NOT NULL,
                   "tier" INTEGER NOT NULL
                 );
@@ -110,6 +111,7 @@ public sealed class ApiContractTextSortCaseConformanceTest
                       "aisle" TEXT COLLATE {collation} NOT NULL,
                       "rank" INTEGER NOT NULL,
                       "note" TEXT COLLATE {collation} NULL,
+                      "memo" TEXT COLLATE {collation} NULL,
                       "grade" TEXT COLLATE {collation} NOT NULL,
                       "tier" INTEGER NOT NULL
                     );

@@ -56,6 +56,7 @@ final class TextSortCaseGeneratedApiContractConformanceTest {
           "aisle" VARCHAR(40) COLLATE "en-x-icu" NOT NULL,
           "rank" INTEGER NOT NULL,
           "note" VARCHAR(100) COLLATE "en-x-icu" NULL,
+          "memo" VARCHAR(100) COLLATE "en-x-icu" NULL,
           "grade" TEXT COLLATE "en-x-icu" NOT NULL,
           "tier" INTEGER NOT NULL,
           CONSTRAINT "items_pkey" PRIMARY KEY ("id")
@@ -77,6 +78,7 @@ final class TextSortCaseGeneratedApiContractConformanceTest {
               "aisle" TEXT %s NOT NULL,
               "rank" INTEGER NOT NULL,
               "note" TEXT %s NULL,
+              "memo" TEXT %s NULL,
               "grade" TEXT %s NOT NULL,
               "tier" INTEGER NOT NULL
             );
@@ -84,7 +86,7 @@ final class TextSortCaseGeneratedApiContractConformanceTest {
               "id" INTEGER PRIMARY KEY NOT NULL,
               "name" TEXT %s NOT NULL
             );
-            """.formatted(collateClause, collateClause, collateClause, collateClause, collateClause);
+            """.formatted(collateClause, collateClause, collateClause, collateClause, collateClause, collateClause);
     }
 
     private static final String ITEM_REPO_SOURCE = """
@@ -108,7 +110,7 @@ final class TextSortCaseGeneratedApiContractConformanceTest {
         import java.util.Set;
 
         public final class JdbcItemRepository implements ItemRepository {
-            private static final List<String> FIELDS = List.of("id", "name", "aisle", "rank", "note", "grade", "tier");
+            private static final List<String> FIELDS = List.of("id", "name", "aisle", "rank", "note", "memo", "grade", "tier");
             private static final Map<String, Integer> TIER_TO_INT = Map.of("low", 1, "high", 2);
             private static final Map<Integer, String> INT_TO_TIER = Map.of(1, "low", 2, "high");
             private static final Map<String, java.util.function.Function<Object, Object>> STORED =

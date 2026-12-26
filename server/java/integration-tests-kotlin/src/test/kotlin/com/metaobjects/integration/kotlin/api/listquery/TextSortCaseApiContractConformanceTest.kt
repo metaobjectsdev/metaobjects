@@ -52,6 +52,7 @@ internal class TextSortCaseApiContractConformanceTest {
                   "aisle" TEXT $clause NOT NULL,
                   "rank" INTEGER NOT NULL,
                   "note" TEXT $clause NULL,
+                  "memo" TEXT $clause NULL,
                   "grade" TEXT $clause NOT NULL,
                   "tier" INTEGER NOT NULL
                 );
@@ -115,6 +116,7 @@ internal class TextSortCaseApiContractConformanceTest {
               "aisle" VARCHAR(40) COLLATE "en-x-icu" NOT NULL,
               "rank" INTEGER NOT NULL,
               "note" VARCHAR(100) COLLATE "en-x-icu" NULL,
+              "memo" VARCHAR(100) COLLATE "en-x-icu" NULL,
               "grade" TEXT COLLATE "en-x-icu" NOT NULL,
               "tier" INTEGER NOT NULL,
               CONSTRAINT "items_pkey" PRIMARY KEY ("id")

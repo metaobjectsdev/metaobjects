@@ -8,11 +8,14 @@ Generated-lane cross-port conformance for `layout.dataGrid @textSortCase`
 Two entities in `acme::produce`:
 
 - **`Item`** (`items` table): `id`, `name`, `aisle`, `rank` (`field.int`), `note` (nullable
-  `field.string`), `grade` (string-backed `field.enum` with mixed-case values `["Alpha", "beta", "Delta", "gamma"]`),
-  and `tier` (int-backed `field.enum`). Declares two `layout.dataGrid` layouts: `default`
-  (`@textSortCase: "insensitive"`) and `exact` (`@textSortCase: "sensitive"`), so its list route
-  accepts both `:insensitive` and `:sensitive` on its sortable text columns (`name`, `aisle`,
-  `note`, `grade`) and refuses them on non-text columns (`rank`, `tier`).
+  `field.string`, `@sortable: true`), `memo` (nullable `field.string`, unmarked — neither
+  `@sortable` nor `@filterable`), `grade` (string-backed `field.enum` with mixed-case values
+  `["Alpha", "beta", "Delta", "gamma"]`), and `tier` (int-backed `field.enum`). Declares two
+  `layout.dataGrid` layouts: `default` (`@textSortCase: "insensitive"`) and `exact`
+  (`@textSortCase: "sensitive"`), so its list route (generated with declared-only sort in every
+  port) accepts both `:insensitive` and `:sensitive` on its marked sortable text columns (`name`,
+  `aisle`, `note`, `grade`) and refuses them on non-text columns (`rank`, `tier`) and unmarked
+  columns (`memo`).
 - **`Label`** (`labels` table): `id`, `name`. Declares one `layout.dataGrid` (`@textSortCase:
   "insensitive"` only), so its list route accepts `:insensitive` and refuses `:sensitive` with
   `400 invalid_sort`.
