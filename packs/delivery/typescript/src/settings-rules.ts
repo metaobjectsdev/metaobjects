@@ -42,7 +42,6 @@
 // resolver's `resource` layer, over the platform's `resourceDefaults`.
 
 import {
-  APP_SUBTYPE_JOB,
   BINDING_ATTR_PROTOCOL,
   BINDING_SUBTYPE_MESSAGING,
   FIELD_ATTR_DEFAULT,
@@ -95,7 +94,6 @@ import { credentialSetting, grantOwnCredential, roleCredential } from "./credent
 import { refList, resolveIn } from "./refs.js";
 import {
   CONSISTENCY_STRONG,
-  DEPLOYMENT_ATTR_MODE,
   ENVIRONMENT_ATTR_PURPOSE,
   ERR_LOCATION_UNPLACED,
   ERR_NAMES_CLASH,
@@ -114,7 +112,6 @@ import {
   LOCATION_SUBTYPE_JURISDICTION,
   LOCATION_SUBTYPE_REGION,
   LOCATION_SUBTYPE_ZONE,
-  MODE_ACTIVE_ACTIVE,
   PROVISION_ATTR_CONSISTENCY,
   PROVISION_ATTR_REPLICATION,
   PROVISION_SUBTYPE_RESOURCE,
@@ -130,7 +127,7 @@ import {
   WARN_SETTING_UNREAD,
   WARN_TARGET_NO_ZONES,
 } from "./constants.js";
-import { Estate, grantResource, heldTokens, nodeAddress, regionOf, rolesHeldBy, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
+import { Estate, grantResource, heldTokens, nodeAddress, regionOf, rolesHeldBy, runsAtFirstLocationOnly, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
 import { variableClashes } from "./app-settings.js";
 import { contractVariables, variableSetting } from "./names.js";
 import { readBuild } from "./readers.js";
@@ -850,11 +847,9 @@ function checkSharedTargets(target: Map<MetaData, Map<MetaData, string>>, enviro
 
 
 /**
- * Every app placed on a target in an environment, with the locations placed there.
- *
- * Rule P9: in an active-active `deployment.system`, a job runs at the deployment's first location
- * only (provided the system deployment still holds that location's region under P2). Every other
- * placement runs at every placed location of its deployment whose region is in `pl.regions`.
+ * Every app placed on a target in an environment, with the locations placed there: the placed
+ * locations of its deployment whose region is in `pl.regions`, or the first of them alone for a
+ * job that {@link runsAtFirstLocationOnly} (P9).
  */
 function appsOnTargets(model: Model, placements: Placements): AppOnTarget[] {
   const apps: AppOnTarget[] = [];
@@ -863,21 +858,11 @@ function appsOnTargets(model: Model, placements: Placements): AppOnTarget[] {
     if (byLocation === undefined) continue;
     const d = pl.deployment;
     const byTarget = new Map<string, MetaData[]>();
-    if (
-      d.system !== undefined &&
-      pl.app.subType === APP_SUBTYPE_JOB &&
-      stringAttr(d.node, DEPLOYMENT_ATTR_MODE) === MODE_ACTIVE_ACTIVE
-    ) {
-      const first = d.locations[0];
-      if (first !== undefined && pl.regions.includes(regionOf(first))) {
-        const t = byLocation.get(first);
-        if (t !== undefined) byTarget.set(t, [first]);
-      }
-    } else {
-      for (const [location, t] of byLocation) {
-        if (!pl.regions.includes(regionOf(location))) continue;
-        byTarget.set(t, [...(byTarget.get(t) ?? []), location]);
-      }
+    const locations = runsAtFirstLocationOnly(pl.app, d) ? d.locations.slice(0, 1) : [...byLocation.keys()];
+    for (const location of locations) {
+      const t = byLocation.get(location);
+      if (t === undefined || !pl.regions.includes(regionOf(location))) continue;
+      byTarget.set(t, [...(byTarget.get(t) ?? []), location]);
     }
     for (const [target, locations] of byTarget) {
       apps.push({ app: pl.app, environment: pl.deployment.environment, target, deployment: pl.deployment.node, locations });

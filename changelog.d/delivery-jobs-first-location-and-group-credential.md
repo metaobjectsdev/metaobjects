@@ -3,7 +3,9 @@
   one placement rule implementing P9: an `app.job` in an `activeActive` `deployment.system` is placed
   at the deployment's first location only (when the system deployment still holds that region under
   P2), so every platform emitter places the job once and a resource used only by jobs is not derived
-  in other regions while resources shared with services stay there. `addressList` now passes the
+  in other regions while resources shared with services stay there. The model rules of `meta verify`,
+  the derived provisions and the address list follow the same rule: a job no longer raises
+  `ERR_REPLICATION_UNDECLARED` for a second region or has an address entry from it. `addressList` now passes the
   owning role to `grantCredential(grant, owner)`, matching `checkAdoptedKeys` and `namesContract`, so
   a `grant.api` inherited through `@memberOf` keeps the `@runsAs` role's `@credential`.
   Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.

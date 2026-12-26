@@ -3,7 +3,17 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders } from "@metaobjectsdev/metadata";
 import { loadSettingsFile, type Settings } from "@metaobjectsdev/sdk";
-import { ERR_PRODUCT_UNSET, estateTargets, nodeAddress, provider as deliveryProvider, settingsFindings } from "../src/index.js";
+import {
+  ERR_PRODUCT_UNSET,
+  ERR_REPLICATION_UNDECLARED,
+  addressList,
+  derivedProvisions,
+  estateTargets,
+  nodeAddress,
+  placementFindings,
+  provider as deliveryProvider,
+  settingsFindings,
+} from "../src/index.js";
 import { ESTATE_CORPUS, estateFiles, loadEstate } from "./estate.js";
 
 const { root } = await loadEstate(estateFiles());
@@ -42,6 +52,12 @@ test("P9 on Quillhaven: parcels-production-us places jobs at the first location 
     "quillhaven::parcels::Parcels.labelWorker",
     "quillhaven::parcels::Parcels.tracker",
   ];
+
+  const labelBatchFrom = addressList(root!)
+    .filter((e) => e.app === "quillhaven::parcels::Parcels.labelBatch")
+    .map((e) => (e.kind === "resolved" ? e.from : undefined));
+  expect(labelBatchFrom).toContain("quillhaven::estate::US.UsEast");
+  expect(labelBatchFrom).not.toContain("quillhaven::estate::US.UsWest");
 
   for (const [setup, east, west] of [
     ["a", "aws-us-east", "aws-us-west"],
@@ -196,6 +212,14 @@ metadata:
   expect(jobDrops).toEqual(["east"]);
   const sharedDocs = t.resources.filter((r) => nodeAddress(r.resource) === "acme::Shop.sharedDocs").map((r) => r.target).sort();
   expect(sharedDocs).toEqual(["east", "west"]);
+
+  // The model rules follow the same placement: only the shared resource spans regions.
+  const spanning = placementFindings(res.root).filter((f) => f.code === ERR_REPLICATION_UNDECLARED);
+  expect(spanning.some((f) => f.message.includes("acme::Shop.sharedDocs"))).toBe(true);
+  expect(spanning.some((f) => f.message.includes("acme::Shop.jobDrops"))).toBe(false);
+  expect(derivedProvisions(res.root).filter((d) => d.resource === "acme::Shop.jobDrops").map((d) => d.location)).toEqual([
+    "acme::US.UsEast",
+  ]);
 
   // keptOf inside settingsFindings agrees: ERR_PRODUCT_UNSET on p2 names sharedDocs, NOT jobDrops.
   const unset = settingsFindings(res.root, makeSettings(false)).filter((f) => f.code === ERR_PRODUCT_UNSET);

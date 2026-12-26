@@ -449,18 +449,6 @@
     },
     {
       "environment": "quillhaven::estate::Production",
-      "app": "quillhaven::parcels::Parcels.labelBatch",
-      "api": "corvid::wayfinder::RouteApi",
-      "kind": "resolved",
-      "from": "quillhaven::estate::US.UsWest",
-      "rule": "sameJurisdiction",
-      "reaches": [
-        "wayfinder-production-us@quillhaven::estate::US.UsEast"
-      ],
-      "credential": "quillhaven::parcels::Parcels.wayfinderApiKey"
-    },
-    {
-      "environment": "quillhaven::estate::Production",
       "app": "quillhaven::parcels::Parcels.labelWorker",
       "api": "corvid::wayfinder::RouteApi",
       "kind": "resolved",
