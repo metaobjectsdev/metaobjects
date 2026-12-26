@@ -647,6 +647,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         }
     }
 
+    @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
     @Test
     fun `provided response value object with an inline enum compiles and keeps the member strings`() {
         val loader = loadString(
