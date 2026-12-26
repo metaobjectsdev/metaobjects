@@ -1,8 +1,10 @@
 // `dotnet meta verify` — runs the three MODEL authoring lints (overlay, node names, deprecated
-// references) and prints them in the Node `meta verify` order: overlays, names, deprecations. Each
-// is advisory and muted by its own flag or environment variable; none reaches the exit code.
+// references) and the renames advisories (ADR-0076), printed in the Node `meta verify` order:
+// overlays, names, renames, deprecations. All are advisory and none reaches the exit code; each
+// lint is muted by its own flag or environment variable, the renames advisories are not.
 
 using MetaObjects.Config;
+using MetaObjects.Core.Renames;
 using MetaObjects.Loader;
 
 namespace MetaObjects.Cli;
@@ -42,19 +44,17 @@ public static class ModelLints
     /// </summary>
     public static void RunAdvisory(ResolvedMetadata meta, string baseDir, Selection selection, TextWriter stderr, bool strict = true)
     {
-        if (!selection.Overlays && !selection.Names && !selection.Deprecations) return;
-        List<LintFinding> overlays = [], names = [], deprecations = [];
+        List<LintFinding> overlays = [], names = [], renames = [], deprecations = [];
         try
         {
             if (selection.Overlays) overlays = OverlayLint.Lint(Sources(meta, baseDir));
-            if (selection.Names || selection.Deprecations)
+            var load = meta.Load(strict);
+            if (load.Errors.Count == 0)
             {
-                var load = meta.Load(strict);
-                if (load.Errors.Count == 0)
-                {
-                    if (selection.Names) names = NameLint.Lint(load.Root);
-                    if (selection.Deprecations) deprecations = DeprecationLint.Lint(load.Root);
-                }
+                if (selection.Names) names = NameLint.Lint(load.Root);
+                renames = RenamesCheck.Check(load.Root, load.Root.Rules)
+                    .Select(d => new LintFinding(d.Code, d.Path ?? "", d.Message)).ToList();
+                if (selection.Deprecations) deprecations = DeprecationLint.Lint(load.Root);
             }
         }
         catch (Exception)
@@ -63,6 +63,7 @@ public static class ModelLints
         }
         LintText.Print(stderr, $"overlays: {overlays.Count} unflagged cross-file redeclaration(s)", overlays);
         LintText.Print(stderr, $"names: {names.Count} authoring warning(s)", names);
+        LintText.Print(stderr, $"renames: {renames.Count} old name(s) to change by hand", renames);
         LintText.Print(stderr, $"deprecations: {deprecations.Count} reference(s) to a deprecated node", deprecations);
     }
 }

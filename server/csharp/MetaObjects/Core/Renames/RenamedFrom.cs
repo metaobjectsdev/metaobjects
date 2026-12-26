@@ -8,6 +8,7 @@
 // `meta migrate` decides it. The loader checks only what the model alone can answer.
 
 using System.Text;
+using System.Text.RegularExpressions;
 using MetaObjects.Meta;
 using MetaObjects.Validation;
 using static MetaObjects.Core.Renames.RenamesConstants;
@@ -331,5 +332,115 @@ public static class RenamedFrom
         if (IsTopLevel(node)) return own.Prepend(node.ResolutionKey()).Select(n => FormatOldName([n]));
         var mine = own.Prepend(node.Name).ToList();
         return AllNamePaths(node.Parent!).SelectMany(p => mine.Select(n => $"{p}.{FormatOldName([n])}"));
+    }
+
+    // -- What an old name is called now, for any error that quotes one. ------------------
+
+    /// <summary>One quoted reference in a message: <c>"Customer"</c>, <c>'acme::crm::Customer.email'</c>, <c>"..::x::Y"</c>.</summary>
+    private static readonly Regex QuotedReference = new(
+        @"(['""])((?:\.\.::|::)*)([A-Za-z0-9_$-]+(?:(?:::|\.)[A-Za-z0-9_$-]+)*)\1", RegexOptions.Compiled);
+
+    private static readonly Regex NotWordChars = new(@"[^A-Za-z0-9_$-]+", RegexOptions.Compiled);
+
+    /// <summary>A member's old name alone, with the owner's present short name.</summary>
+    private sealed record FormerMember(string Owner, string OldName, string Now);
+
+    /// <summary>The names in use and the old ones, each old one with what it is called now.</summary>
+    private sealed class FormerNames
+    {
+        /// <summary>Old full name, or old name without its package, to the present full name.</summary>
+        public Dictionary<string, string> Paths { get; } = new(StringComparer.Ordinal);
+        public List<FormerMember> Members { get; } = [];
+        public HashSet<string> InUse { get; } = new(StringComparer.Ordinal);
+    }
+
+    private static string WithoutPackage(string fullName)
+    {
+        int dot = fullName.IndexOf('.');
+        string head = dot < 0 ? fullName : fullName[..dot];
+        int at = head.LastIndexOf(PACKAGE_SEPARATOR, StringComparison.Ordinal);
+        return at < 0 ? fullName : fullName[(at + PACKAGE_SEPARATOR.Length)..];
+    }
+
+    private static FormerNames CollectFormerNames(MetaData root)
+    {
+        var former = new FormerNames();
+
+        // `names` holds every full name the node has or had, the present one first.
+        void Visit(MetaData node, IReadOnlyList<string> names)
+        {
+            string now = names[0];
+            former.InUse.Add(now);
+            former.InUse.Add(WithoutPackage(now));
+            foreach (var old in names.Skip(1))
+            {
+                former.Paths.TryAdd(old, now);
+                former.Paths.TryAdd(WithoutPackage(old), now);
+            }
+            // Resolving: a reference may name an inherited member under any object that has it.
+            var children = node.Children().Where(c => c.Name != "").ToList();
+            var present = children.Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
+            foreach (var child in children)
+            {
+                var own = OldNamesOf(child, RENAMED_FROM_KEY_NAME).Select(n => n[^1]).ToList();
+                foreach (var oldName in own)
+                {
+                    if (!present.Contains(oldName)) former.Members.Add(new FormerMember(node.Name, oldName, $"{now}.{child.Name}"));
+                }
+                var mine = own.Prepend(child.Name).ToList();
+                Visit(child, names.SelectMany(p => mine.Select(n => $"{p}.{n}")).ToList());
+            }
+        }
+        // ADR-0039: resolving — the root extends nothing, so these are the declared top-level items.
+        foreach (var node in root.Children())
+        {
+            if (node.Name == "") continue;
+            var old = OldNamesOf(node, RENAMED_FROM_KEY_NAME).Select(n => n[0]);
+            Visit(node, old.Prepend(node.ResolutionKey()).ToList());
+        }
+        return former;
+    }
+
+    /// <summary>The renamed item a quoted reference names: itself, or the nearest owner on its path.</summary>
+    private static (string Old, string Now)? RenamedTo(string reference, FormerNames former)
+    {
+        for (string path = reference; ; path = path[..path.LastIndexOf('.')])
+        {
+            // A name that exists is not an old one, whatever an item elsewhere was called.
+            if (former.InUse.Contains(path)) return null;
+            if (former.Paths.TryGetValue(path, out var now)) return (path, now);
+            if (!path.Contains('.')) return null;
+        }
+    }
+
+    /// <summary>
+    /// A function giving the sentence to put after a message that quotes a former name, or <c>""</c>
+    /// when it quotes none. One rule for every check that reports a name it cannot find, so no check
+    /// has to know about renames. A member's old name written alone counts only when the message also
+    /// names its owner. A message about <c>@renamedFrom</c> itself gets nothing.
+    /// </summary>
+    public static Func<string, string> FormerNameHints(MetaData root)
+    {
+        var former = CollectFormerNames(root);
+        if (former.Paths.Count == 0) return _ => "";
+        return message =>
+        {
+            if (message.Contains($"@{ATTR_RENAMED_FROM}", StringComparison.Ordinal)) return "";
+            var words = NotWordChars.Split(message).ToHashSet(StringComparer.Ordinal);
+            var found = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (Match match in QuotedReference.Matches(message))
+            {
+                // A relative reference has no full name of its own: look it up without its package.
+                string name = match.Groups[3].Value;
+                string reference = match.Groups[2].Value.Length == 0 ? name : WithoutPackage(name);
+                if (RenamedTo(reference, former) is { } hit) found[hit.Old] = hit.Now;
+                else if (!reference.Contains('.') && !reference.Contains(PACKAGE_SEPARATOR, StringComparison.Ordinal)
+                    && former.Members.FirstOrDefault(m => m.OldName == reference && words.Contains(m.Owner)) is { } member)
+                    found[reference] = member.Now;
+            }
+            if (found.Count == 0) return "";
+            string end = message.Length > 0 && message[^1] is '.' or '!' or '?' ? "" : ".";
+            return end + string.Concat(found.Select(f => $" '{f.Key}' is an old name: it was renamed to '{f.Value}'."));
+        };
     }
 }
