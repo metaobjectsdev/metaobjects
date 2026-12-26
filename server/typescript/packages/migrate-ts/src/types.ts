@@ -54,6 +54,39 @@ export interface TableDescriptor {
    * shadow path, where both sides are a catalog (`change-comment`).
    */
   description?: string;
+  /**
+   * The object this table is declared by, `pkg::Object` (format 5). Written to a snapshot, so
+   * that a table whose name changed while its object did not is seen as renamed. Absent on an
+   * introspected table and in a snapshot older than format 5: unknown.
+   */
+  origin?: string;
+  /** EXPECTED-ONLY, never written: what `@renamedFrom` says this table was called. */
+  oldNames?: OldNames;
+}
+
+/** One name a table, column or view may still have in a database that was not migrated yet. */
+export interface OldNameCandidate {
+  /** The `@renamedFrom` key it was written under: `name`, `table`, `column` or `view`. */
+  key: string;
+  /** The old name as written, for messages. */
+  text: string;
+  /** The model item that carries the attribute: `pkg::Object` or `pkg::Object.member`. */
+  item: string;
+  /** Under `name`: the recorded origins this old name stands for. */
+  origins?: readonly string[];
+  /** The schema it names. Absent under `name`: the item's own. */
+  schema?: string;
+  /** The table or view. Absent on a column's `name`. */
+  table?: string;
+  /** The column. Under `name` this is what the naming rule called it. */
+  column?: string;
+}
+
+/** What the model says about the old names of one table, column or view. */
+export interface OldNames {
+  candidates: readonly OldNameCandidate[];
+  /** Recorded origins that mean this same item: its present name, under each name its object had. */
+  origins: readonly string[];
 }
 
 export interface ColumnDescriptor {
@@ -90,6 +123,13 @@ export interface ColumnDescriptor {
    * shadow path, where both sides are a catalog (`change-comment`).
    */
   description?: string;
+  /**
+   * The field this column holds, `pkg::Object.field` or `pkg::Object.field.member` (format 5).
+   * Same rules as `TableDescriptor.origin`.
+   */
+  origin?: string;
+  /** EXPECTED-ONLY, never written: what `@renamedFrom` says this column was called. */
+  oldNames?: OldNames;
 }
 
 export interface ColumnDefault {
@@ -256,6 +296,8 @@ export interface ViewDescriptor {
    * plan is made against a live database: `serializeSnapshot` never writes it.
    */
   opaque?: true;
+  /** EXPECTED-ONLY, never written: what `@renamedFrom` says this view was called. */
+  oldNames?: OldNames;
 }
 
 // ---------------------------------------------------------------------------

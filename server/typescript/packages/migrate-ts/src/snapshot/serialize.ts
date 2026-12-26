@@ -26,8 +26,13 @@ import type { SchemaSnapshot } from "../types.js";
  * `attidentity`), where a v3 baseline left both out. Absence therefore means "none" only from
  * v4 on; `parseSnapshot` marks an older snapshot `identityAndCommentsUnknown`, and the shadow
  * comparison does not compare what it never recorded.
+ *
+ * v5 — a table and a column record their `origin`, the object and field they were built from,
+ * so a name that changed while its object or field did not is seen as a rename. An older file
+ * loads as it is: an absent origin is unknown, and only `@renamedFrom` can explain the change.
+ * The version moves because an older reader would write the file back without the origins.
  */
-export const SNAPSHOT_FORMAT_VERSION = 4;
+export const SNAPSHOT_FORMAT_VERSION = 5;
 
 interface SnapshotFile {
   formatVersion: number;
@@ -39,14 +44,15 @@ function sortByName<T extends { name: string }>(arr: readonly T[]): T[] {
 }
 
 /**
- * Sort arrays by name so serialization is order-independent, and leave out a view's
- * `opaque` marker, which is not part of the on-disk format.
+ * Sort arrays by name so serialization is order-independent, and leave out the expected-only
+ * facts that are not part of the on-disk format: a view's `opaque`, and what `@renamedFrom`
+ * says a table, column or view was called (`oldNames`).
  */
 function canonicalize(s: SchemaSnapshot): SchemaSnapshot {
   return {
-    tables: sortByName(s.tables).map((t) => ({
+    tables: sortByName(s.tables).map(({ oldNames: _table, ...t }) => ({
       ...t,
-      columns: sortByName(t.columns),
+      columns: sortByName(t.columns).map(({ oldNames: _column, ...c }) => c),
       indexes: sortByName(t.indexes).map((ix) => {
         if (ix.subtypeFilter === undefined) return ix;
         const written = { ...ix };
@@ -59,6 +65,7 @@ function canonicalize(s: SchemaSnapshot): SchemaSnapshot {
     views: sortByName(s.views).map((v) => {
       const written = { ...v };
       delete written.opaque;
+      delete written.oldNames;
       return written;
     }),
     ...metaWritten(s.meta),

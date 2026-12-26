@@ -95,7 +95,7 @@ describe("shadow catalog: snapshot versions and undeclared comments (env-gated)"
   test("a snapshot that never recorded identity and comments verifies clean as v3, and is a difference as v4", async () => {
     const written = readFileSync(snapFile(), "utf8");
     const file = JSON.parse(written) as SnapshotFile;
-    expect(file.formatVersion).toBe(4);
+    expect(file.formatVersion).toBe(5);
     // What a v3 `baseline --from-db` wrote for this very table: no comments, no identity.
     for (const t of file.snapshot.tables) {
       delete t.description;
