@@ -308,7 +308,7 @@ public static class OperationWalk
             if (!keyed)
                 throw new InvalidOperationException(
                     $"{what} addresses no row by key and answers one {target.Name} (@outputRef); " +
-                    "give it a key or answer a value object instead");
+                    "answer a value object instead");
             throw new InvalidOperationException(
                 $"{what} answers its target's row (@outputRef \"{target.Name}\"): the shell reads that row back after " +
                 "the body, which needs the C# service layer, not built yet. Answer a value object instead, or " +

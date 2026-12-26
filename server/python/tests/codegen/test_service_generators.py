@@ -96,7 +96,7 @@ def test_a_command_answering_its_target_row_is_refused(tmp_path: Path) -> None:
     }})
     with pytest.raises(
         OperationWalkError,
-        match=r"addresses no row by key and answers one Note \(@outputRef\); give it a key or answer a value object instead",
+        match=r"addresses no row by key and answers one Note \(@outputRef\); answer a value object instead",
     ) as exc:
         packages_of(_load(unkeyed_dir, unkeyed))
     assert "TypeScript or Rust" not in str(exc.value)

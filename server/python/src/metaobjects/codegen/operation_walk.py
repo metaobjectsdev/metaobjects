@@ -314,7 +314,7 @@ def _operation_of(op: MetaData, target: MetaObject | None, require_names: bool) 
         if not keyed:
             raise OperationWalkError(
                 f"{what} addresses no row by key and answers one {target.name} (@outputRef); "
-                "give it a key or answer a value object instead"
+                "answer a value object instead"
             )
         raise OperationWalkError(
             f'{what} answers its target\'s row (@outputRef "{target.name}"): the shell reads that row back after '
