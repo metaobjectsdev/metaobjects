@@ -317,9 +317,10 @@ The test suite verifies all four failure modes against `examples/small-app/`:
 
 ## The other five languages
 
-The TypeScript example above is run by this repository's test suite. For the other five
-languages, the settings, option names, and emitted file shapes below are checked against each
-port's config reader, provider API, and `requirement-tests` generator.
+The TypeScript example above is run by this repository's test suite. For Python, Java, Kotlin,
+and C#, the settings, option names, and emitted file shapes below are checked against each
+port's config reader, provider API, and `requirement-tests` generator. Rust has a shorter,
+library-only note.
 
 Every port shares `.metaobjects/config.json` for `verify.requirements.verified: "required"`.
 Outside TypeScript, `requirement-tests` writes machine-owned test files whose test methods are
@@ -525,8 +526,7 @@ dotnet meta verify --requirement-results junit.xml --require-verified
 
 - **Current CLI limit:** `cargo meta gen` and `cargo meta verify` load only the built-in
   vocabulary (`default_registry()`) today. They cannot load this recipe's `constant` model, so
-  the `cargo meta` commands and the `metaobjects.config.json` settings in the other sections do
-  not apply to Rust yet.
+  this recipe has no `cargo meta` commands or `metaobjects.config.json` settings for Rust yet.
 - **Project harness:** the `metaobjects` crate takes custom providers and `ref` facets
   programmatically through `Provider::new(...)`, `apply_provider_definition`, and
   `compose_registry`. Build the registry in a project-owned harness, load the model with
