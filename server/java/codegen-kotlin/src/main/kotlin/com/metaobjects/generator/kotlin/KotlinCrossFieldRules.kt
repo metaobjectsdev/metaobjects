@@ -687,27 +687,24 @@ object KotlinCrossFieldRules {
             private fun __addProvidedViolation(ctx: jakarta.validation.ConstraintValidatorContext, prefix: List<Any>, prop: String, msg: String) {
                 ctx.disableDefaultConstraintViolation()
                 val b = ctx.buildConstraintViolationWithTemplate(msg)
-                var node: jakarta.validation.ConstraintValidatorContext.ConstraintViolationBuilder.NodeBuilderCustomizableContext? = null
+                var add: (String) -> jakarta.validation.ConstraintValidatorContext.ConstraintViolationBuilder.NodeBuilderCustomizableContext = b::addPropertyNode
+                var end: (() -> jakarta.validation.ConstraintValidatorContext)? = null
                 var pendingIter: Any? = null
-                for (seg in prefix) {
+                for (seg in prefix + prop) {
                     if (seg is Int || seg is Array<*>) { pendingIter = seg; continue }
-                    val name = seg.toString()
-                    node = when {
-                        node == null -> b.addPropertyNode(name)
-                        pendingIter is Int -> { val i = pendingIter as Int; pendingIter = null; node.inIterable().atIndex(i).addPropertyNode(name) }
-                        pendingIter is Array<*> -> { val k = (pendingIter as Array<*>)[0]; pendingIter = null; node.inIterable().atKey(k).addPropertyNode(name) }
-                        else -> node.addPropertyNode(name)
+                    val node = add(seg.toString())
+                    val iter = pendingIter
+                    if (iter == null) {
+                        add = node::addPropertyNode
+                        end = node::addConstraintViolation
+                    } else {
+                        val at = if (iter is Int) node.inIterable().atIndex(iter) else node.inIterable().atKey((iter as Array<*>)[0])
+                        add = at::addPropertyNode
+                        end = at::addConstraintViolation
+                        pendingIter = null
                     }
                 }
-                val n = node
-                when {
-                    n == null && pendingIter is Int -> b.addPropertyNode(prop).inIterable().atIndex(pendingIter as Int).addConstraintViolation()
-                    n == null && pendingIter is Array<*> -> b.addPropertyNode(prop).inIterable().atKey((pendingIter as Array<*>)[0]).addConstraintViolation()
-                    n == null -> b.addPropertyNode(prop).addConstraintViolation()
-                    pendingIter is Int -> n.inIterable().atIndex(pendingIter as Int).addPropertyNode(prop).addConstraintViolation()
-                    pendingIter is Array<*> -> n.inIterable().atKey((pendingIter as Array<*>)[0]).addPropertyNode(prop).addConstraintViolation()
-                    else -> n.addPropertyNode(prop).addConstraintViolation()
-                }
+                end!!()
             }
             """
         )

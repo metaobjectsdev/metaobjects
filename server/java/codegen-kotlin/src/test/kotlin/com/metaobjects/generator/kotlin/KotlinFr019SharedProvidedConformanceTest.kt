@@ -642,6 +642,10 @@ class KotlinFr019SharedProvidedConformanceTest {
             for ((name, bad) in cases["invalid"].fields()) {
                 assertFalse(violations(bad).isEmpty(), "accepted: $name")
             }
+
+            val badReply = cases["valid"].deepCopy<com.fasterxml.jackson.databind.JsonNode>()
+            (badReply["replies"][0] as com.fasterxml.jackson.databind.node.ObjectNode).put("weight", -1)
+            assertEquals(listOf("ticket.replies[0].weight"), violations(badReply).map { it.propertyPath.toString() })
         } finally {
             out.toFile().deleteRecursively()
         }

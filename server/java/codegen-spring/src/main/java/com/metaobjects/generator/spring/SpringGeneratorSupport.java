@@ -1653,27 +1653,27 @@ public final class SpringGeneratorSupport {
             private static void __addProvidedViolation(jakarta.validation.ConstraintValidatorContext ctx, java.util.List<Object> prefix, String prop, String msg) {
                 ctx.disableDefaultConstraintViolation();
                 var __b = ctx.buildConstraintViolationWithTemplate(msg);
-                jakarta.validation.ConstraintValidatorContext.ConstraintViolationBuilder.NodeBuilderCustomizableContext __node = null;
+                java.util.function.Function<String, jakarta.validation.ConstraintValidatorContext.ConstraintViolationBuilder.NodeBuilderCustomizableContext> __add = __b::addPropertyNode;
+                java.util.function.Supplier<jakarta.validation.ConstraintValidatorContext> __end = null;
+                java.util.List<Object> __segs = new java.util.ArrayList<>(prefix);
+                __segs.add(prop);
                 Object __pendingIter = null;
-                for (Object __seg : prefix) {
+                for (Object __seg : __segs) {
                     if (__seg instanceof Integer || __seg instanceof String[]) { __pendingIter = __seg; continue; }
-                    String __name = String.valueOf(__seg);
-                    if (__node == null) __node = __b.addPropertyNode(__name);
-                    else if (__pendingIter instanceof Integer __i) { __node = __node.inIterable().atIndex(__i).addPropertyNode(__name); __pendingIter = null; }
-                    else if (__pendingIter instanceof String[] __k) { __node = __node.inIterable().atKey(__k[0]).addPropertyNode(__name); __pendingIter = null; }
-                    else __node = __node.addPropertyNode(__name);
+                    var __node = __add.apply(String.valueOf(__seg));
+                    if (__pendingIter == null) {
+                        __add = __node::addPropertyNode;
+                        __end = __node::addConstraintViolation;
+                    } else {
+                        var __at = __pendingIter instanceof Integer __i
+                            ? __node.inIterable().atIndex(__i)
+                            : __node.inIterable().atKey(((String[]) __pendingIter)[0]);
+                        __add = __at::addPropertyNode;
+                        __end = __at::addConstraintViolation;
+                        __pendingIter = null;
+                    }
                 }
-                if (__node == null) {
-                    if (__pendingIter instanceof Integer __i) __b.addPropertyNode(prop).inIterable().atIndex(__i).addConstraintViolation();
-                    else if (__pendingIter instanceof String[] __k) __b.addPropertyNode(prop).inIterable().atKey(__k[0]).addConstraintViolation();
-                    else __b.addPropertyNode(prop).addConstraintViolation();
-                } else if (__pendingIter instanceof Integer __i) {
-                    __node.inIterable().atIndex(__i).addPropertyNode(prop).addConstraintViolation();
-                } else if (__pendingIter instanceof String[] __k) {
-                    __node.inIterable().atKey(__k[0]).addPropertyNode(prop).addConstraintViolation();
-                } else {
-                    __node.addPropertyNode(prop).addConstraintViolation();
-                }
+                __end.get();
             }
             """);
     }

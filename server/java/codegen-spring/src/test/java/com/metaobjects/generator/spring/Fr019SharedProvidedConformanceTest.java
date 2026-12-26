@@ -782,6 +782,12 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
                     mapper.createObjectNode().put("id", 1).set("ticket", cases.get("invalid").get(name)), deskCls);
                 assertFalse(name, validator.validate(bad).isEmpty());
             }
+
+            JsonNode badReply = cases.get("valid").deepCopy();
+            ((com.fasterxml.jackson.databind.node.ObjectNode) badReply.get("replies").get(0)).put("weight", -1);
+            Object nested = mapper.treeToValue(mapper.createObjectNode().put("id", 1).set("ticket", badReply), deskCls);
+            assertEquals(List.of("ticket.replies[0].weight"),
+                validator.validate(nested).stream().map(v -> v.getPropertyPath().toString()).toList());
         }
     }
 
