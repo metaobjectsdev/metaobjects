@@ -460,7 +460,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (681)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (683)
 
 | Fixture prefix | Feature doc |
 |---|---|

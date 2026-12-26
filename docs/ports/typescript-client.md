@@ -429,7 +429,7 @@ parse the qs against a generated `<Entity>FilterAllowlist`.
 URL grammar:
 
 ```
-?filter[<field>][<op>]=<value>&sort=<field>:asc|desc&limit=<N>&offset=<N>
+?filter[<field>][<op>]=<value>&sort=<field>:asc|desc[:insensitive|sensitive]&limit=<N>&offset=<N>
 ```
 
 Nine operators, gated by field subtype:

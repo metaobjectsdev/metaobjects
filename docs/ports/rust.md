@@ -535,7 +535,7 @@ check nothing of the rules themselves. Each entity gets `GET` and `POST` on `/<p
 `method_not_allowed`.
 
 The list query is the REST standard every port serves: `filter[<field>][<op>]=` with the nine
-operators and `or`/`and` groups, `search=<term>` over the search fields, `sort=<field>:asc|desc`,
+operators and `or`/`and` groups, `search=<term>` over the search fields, `sort=<field>:asc|desc[:insensitive|sensitive]`,
 `limit` and `offset` (page size 50 and ceiling 1000 unless `api.pagination` says otherwise; a limit over the ceiling
 is a 400 `limit_too_large`), and `withCount=true` for the total. The allowlist is the model's: a field is filterable
 with `@filterable`, sortable with `@sortable` (or, with no `@sortable`, when it is filterable), and a
