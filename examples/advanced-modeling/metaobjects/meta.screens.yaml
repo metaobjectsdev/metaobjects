@@ -1,0 +1,44 @@
+# acme::learn — screens: abstract Tracked base with id (views `plain` and `link`),
+# timestamps and its `stamps` view group, plus Purchase's app-owned `view.badge`,
+# `list` view group, and default data grid layout.
+#
+# A surface with no view group draws the first declared view (`plain`) for `id`;
+# Purchase's `list` group below adds `id.link` as a second list column.
+metadata:
+  package: acme::learn
+  children:
+    - object.entity:
+        name: Tracked
+        abstract: true
+        children:
+          - field.uuid:
+              name: id
+              children:
+                - view.text: { name: plain }
+                - view.hotlink: { name: link }
+          - field.timestamp: { name: createdAt, autoSet: onCreate }
+          - field.timestamp: { name: updatedAt, autoSet: onUpdate }
+          - identity.primary: { name: id, fields: id, generation: uuid }
+          - group: { name: stamps, views: [createdAt, updatedAt] }
+
+    # Overlay on Purchase (declared in meta.catalog.yaml, extending Tracked):
+    # attaches the app-owned `view.badge` (registered by src/views-provider.ts) to `status`
+    # and declares the `list` view group and default data grid so list, form and record
+    # all draw `status` via `draw.badge`.
+    - object.entity:
+        name: Purchase
+        overlay: true
+        children:
+          - field.enum:
+              name: status
+              values: [pending, completed, refunded]
+              children:
+                - view.badge: {}
+          - group: { name: list, views: [id, id.link, amountCents, status, purchasedAt] }
+          - layout.dataGrid:
+              name: default
+              columns: [id, amountCents, status, purchasedAt]
+              defaultSortField: purchasedAt
+              defaultSortOrder: desc
+              pageSize: 25
+              filterable: true

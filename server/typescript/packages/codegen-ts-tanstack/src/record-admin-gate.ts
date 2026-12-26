@@ -1,6 +1,6 @@
 import type { MetaObject } from "@metaobjectsdev/metadata";
 import { getPkFields, hasGeneratedForm, isAppendOnlyObject, isTphSubtype, servesClientTier } from "@metaobjectsdev/codegen-ts/engine";
-import { hasDataGridLayout } from "./data-grid-gate.js";
+import { hasGridSurface } from "./data-grid-gate.js";
 
 /**
  * True when a record-admin screen can be derived for `entity`: it is a client of a route
@@ -21,7 +21,7 @@ export function hasRecordAdminScreen(entity: MetaObject): boolean {
   return servesClientTier(entity)
     && hasGeneratedForm(entity)
     && !isAppendOnlyObject(entity)
-    && hasDataGridLayout(entity)
+    && hasGridSurface(entity)
     && !isTphSubtype(entity)
     && pk.length === 1
     && entity.findField(pk[0]!) !== undefined;

@@ -270,6 +270,20 @@
       "eject": "full",
       "ports": ["typescript"]
     },
+    "record": {
+      "concept": "Per-entity read-only React record component reading app-wide draw bindings.",
+      "tier": "native",
+      "layer": "client",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
+    "screens-model": {
+      "concept": "Model-derived TypeScript screen types (`AppViewKey`, `ScreensDrawKey`, `ScreensModel`) typing `defineScreens({ draw })`.",
+      "tier": "native",
+      "layer": "client",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "hooks": {
       "concept": "Per-entity TanStack Query hooks (useEntity / useEntities / useCreate / useUpdate / useDelete).",
       "tier": "native",

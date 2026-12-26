@@ -23,6 +23,7 @@
 // list, a confirm dialog) wait for the UI vocabulary; adding a name is a catalog version.
 
 import type { GridConfig } from "./fetcher.js";
+import type { DrawRenderer, ScreenDraw } from "./screens/define-screens.js";
 
 /** The catalog version this module describes. A name added or a prop changed is a new version. */
 export const UI_CATALOG_VERSION = "1" as const;
@@ -213,6 +214,11 @@ export interface UiGridState {
 /** A state setter that takes a value or an updater, as a React `useState` setter does. */
 export type UiGridChange<T> = (update: T | ((previous: T) => T)) => void;
 
+/** Per-column cell renderer (bivariant in `Row`, matching `onRowClick` and `actions`). */
+export type UiCellRenderer<Row = object, N = unknown> = {
+  bivarianceHack(row: Row, value: unknown): N;
+}["bivarianceHack"];
+
 /**
  * A server-driven data grid: exactly the generated grid hook's result, plus the generated
  * column definitions and grid config. `C` is the framework's column-definition type (the
@@ -238,6 +244,10 @@ export interface UiDataGridProps<Row = object, C = unknown, N = unknown> {
   onRowClick?(row: Row): unknown;
   /** Per-row action controls appended as a trailing column. */
   actions?(row: Row): N;
+  /** Per-column cell overrides keyed by the column's entry text (`"id"`, `"id.link"`, …). */
+  cells?: Partial<Record<string, UiCellRenderer<Row, N>>> | undefined;
+  /** App-wide value drawings (`defineScreens({ draw })`), overriding default cell renderers. */
+  draw?: ScreenDraw<string, DrawRenderer<any, N>> | undefined;
 }
 
 // ---------------------------------------------------------------------------

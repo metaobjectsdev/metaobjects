@@ -73,12 +73,34 @@ export const t = createWords<WorkshopWordKey, { WorkOrder: WorkOrder }>({ words:
 | Export | Package | Purpose |
 |---|---|---|
 | `defineScreens<M>(config)` | `runtime-web` | Identity helper that type-checks the ten fields (`fetcher`, `baseUrl`, `can`, `open`, `pages`, `parts`, `draw`, `grid`, `form`, `words`). Only `fetcher` is required. There is no `menu` key (the menu is the frame's `opens` in the model) and no `places` key (`pages` binds a place to its component and optional address). |
+| `resolveDraw(draw, key, surface)` | `runtime-web` | Looks up a value drawing in `draw` by view type and surface (`grid`, `cell`, `form`, `record`). A single function applies to all surfaces; `{ cell }` also applies to `grid`. |
 | `Place<P>`, `RecordKey`, `webOpen`, `scopeOpen` | `runtime-web` | Typed place names (`today`, `WorkOrder.list`, `WorkOrder.create`), single or multi-field composite keys, and router-free navigation (`open(place, key?, values?)`, `open.href`, `open.parse`) over an `AddressAdapter` (`browserAddress` / `memoryAddress`). List filters travel in the address in the list API's bracketed `qs` form (`filter[...]=...`). |
 | `GridState`, `addressState`, `localStorageState` | `runtime-web` | One typed grid state (sort keys, filters, search, page or cursor marker, page size, hidden columns, column order, selection) and two persistence adapters. Older stored states always read with defaults, and future optional fields (saved views, pinned/resized columns) extend the shape without breaking stored snapshots. |
 | `PartState<T>`, `partStateFromResult`, `partStateFromError`, `toPartState` | `runtime-web` | The five states every part reports (`reading`, `ready`, `gone`, `refused`, `failed`), derived from a fetcher answer or query result. |
 | `createWords`, `WordsTable` | `runtime-web` | Typed lookup for `<Object>.<group>.title\|description\|empty`, `<Object>.<field>.label\|hint\|placeholder`, `<Object>.<field>.<enum>`, and `<Object>.<action>.label\|confirm\|done\|pending\|<error>` with text or record-function values, `@title`/`@description` model defaults, humanized fallbacks, and second-language tables (`locales` / `forLocale` / `withTable`). |
 | `UiCatalogProps`, `defaultComponents` | `runtime-web`, `react` | The catalog's v1 parts (`Frame`, `Record`, `RelatedList`, `Action`, `ChoicePicker`, `Notice`) are listed in [`ui-catalog.md`](ui-catalog.md#catalog-v1). `defaultComponents` draws them by default. |
-| `ScreensProvider`, `useScreens`, `createUseOpen` | `react` | Wires the shared file into a React tree and exposes a model-typed `useOpen('<place>')` hook that only accepts places that page is declared to open. |
+| `ScreensProvider`, `useScreens`, `useOptionalScreens`, `createUseOpen`, `renderRecordFieldValue` | `react` | Wires the shared file into a React tree, exposes a model-typed `useOpen('<place>')` hook, and lets generated grids (`EntityGrid`), forms (`<Entity>Form`) and records (`<Entity>Record`) read `screens.draw` (falling back to today's drawing when no shared file is mounted). |
+
+## Application-owned view types (`view.<name>`) and `draw`
+
+An application can register its own view subtypes (`view.badge`, `view.mapPin`, …) in a `MetaDataTypeProvider` wired through `providers` in `metaobjects.config.ts`:
+
+- `screensModelFile()` (in `@metaobjectsdev/codegen-ts-react`) emits `screens-model.ts` with `AppViewKey` (the union of app-owned `view.<name>` subtypes declared by fields in the model), `ScreensDrawKey = BuiltinDrawKey | AppViewKey`, and `ScreensModel` for `defineScreens<ScreensModel>({ draw })`. A `draw` key for a view the model does not declare fails to compile.
+- Pass `screens: "../screens"` to `formFile()`, `recordFile()`, and `tanstackGrid()` (or `screens: true` on `formFile()` to read `draw` from `<ScreensProvider>` / the `draw` prop without importing a module). Models that declare an app-owned view wire `draw` automatically on their generated forms, grids, and records (including `field.object` value objects and their nested/repeated members); models with no app-owned view and no `screens` option keep byte-identical output.
+- On any surface (`grid`, `form`, `record`) with no drawing for an app-owned view, scalar fields fall back to the value as text, while `field.object` value objects keep their nested sub-form on forms and render their nested fields on records; the generator warns once by view name saying what the surface does.
+- For fields with no explicit `view.*` child, `tanstackGrid()` emits `meta.view: "text"`, whereas forms and records infer `date`, `checkbox`, `number`, or `dropdown` from the field subtype. Built-in `draw` overrides for those inferred views apply to forms and records, and apply to grids when the field declares that view explicitly; app-owned `view.<name>` views are always explicit and match on all three surfaces.
+
+See [`examples/advanced-modeling/`](../../examples/advanced-modeling/) for a worked example (`Tracked` abstract base with `id` views `plain` and `link` and timestamps, extended by `Purchase` with app-owned `view.badge` drawn by one `StatusBadge` in `src/screens.tsx`).
+
+## View groups (`group.views`) on generated screens
+
+When an object declares or inherits one or more `group.views` nodes (ADR-0075), the TypeScript generators follow them; models without groups (and without validators under views) stay byte-for-byte unchanged:
+
+- **Constants.** `<Entity>` (in `<Entity>.ts` and `<Entity>.meta.ts`, and `<Projection>` in `<Projection>.ts`) exposes `$groups` with each group's ordered `order` list and entry map `entries` keyed by entry text (`"id"`, `"id.link"`), plus the typed aliases `<Entity>GroupName` and `<Entity>GroupEntryKey<G>`.
+- **Forms (`formFile`).** `create` and `update` draw their group's entries in order. The first entry of a field takes input; any later entry of the same field renders read-only. Fields that take no input (`takesInput`) render read-only in `update` and are omitted from `create`. The form enforces field validators plus the validators of views named in its group, and accepts a `fields` hook keyed by entry text.
+- **Records (`recordFile`).** `<Entity>Record` draws the `view` group in order, each entry with its own view on the `"record"` surface, and accepts a `fields` hook keyed by entry text.
+- **Lists (`tanstackGrid`, `tanstackGridHook`, `<EntityGrid>`).** One column per entry of `list`, keyed by entry text (`id: "id.link"`, `accessorKey: "id"`). A written `list` group wins over `layout.dataGrid @columns` (and emits a `list` grid even without a `layout.dataGrid`). Headers, sorting (mapped back to the underlying field on the wire), and the `cells` hook (keyed by entry text) work for every column, including two columns of one field.
+- **Projections.** A projection may declare `list` and `view` groups; the screens generators refuse a `create` or `update` group on a projection by name with a `CodegenError` explaining how to fix it.
 
 ## See also
 

@@ -1,5 +1,6 @@
 // Public API surface for @metaobjectsdev/runtime-web.
 export { formatCurrency, parseCurrency, minorUnitsFor, currencyDecimalSeparator } from "./currency.js";
+export { formatFieldValue, type FormatFieldValueOptions, type FormattedFieldValue } from "./format-value.js";
 export { buildFilterQs } from "./filter-qs.js";
 export type { EntityFetcher, GridConfig } from "./fetcher.js";
 export { joinBaseUrl } from "./join-base-url.js";
@@ -23,7 +24,7 @@ export type {
   UiFormProps, UiFormActionsProps, UiFieldProps, UiFormSectionProps, UiFieldArrayProps,
   UiControlBinding, UiOption, UiInputMode, UiTextInputProps, UiTextAreaProps, UiSelectProps, UiCheckboxProps,
   UiRadioGroupProps, UiButtonProps,
-  UiGridSort, UiGridColumnFilter, UiGridPagination, UiGridState, UiGridChange, UiDataGridProps,
+  UiGridSort, UiGridColumnFilter, UiGridPagination, UiGridState, UiGridChange, UiCellRenderer, UiDataGridProps,
   UiPageProps, UiPanelProps,
   UiMenuItem, UiBreadcrumbItem, UiFrameProps,
   UiRecordField, UiRecordSection, UiRecordProps,
@@ -79,7 +80,7 @@ export type {
   GroupWordKey, FieldWordKey, EnumWordKey, ActionWordKey,
   WordValue, WordRecordForKey, WordsTable, CreateWordsOptions, WordsLookup,
 } from "./screens/words.js";
-export { defineScreens, sessionDraft } from "./screens/define-screens.js";
+export { defineScreens, resolveDraw, sessionDraft, sharedScreensContext } from "./screens/define-screens.js";
 export type {
   ScreenComponent, PageBindingObject, PageBinding, ScreenPages,
   DrawSurface, BuiltinDrawKey, DrawContext, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,

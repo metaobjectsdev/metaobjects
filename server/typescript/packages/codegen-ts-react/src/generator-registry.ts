@@ -9,6 +9,8 @@
 
 import type { GeneratorRegistryEntry } from "@metaobjectsdev/codegen-ts";
 import { formFile } from "./form-file.js";
+import { recordFile } from "./record-file.js";
+import { screensModelFile } from "./screens-model-file.js";
 import { REFERENCE_GENERATOR_NAMES } from "./reference-templates.js";
 
 /** True iff this package ships a copyable reference template for `name`. */
@@ -25,7 +27,7 @@ export const reactGeneratorRegistry: Record<string, GeneratorRegistryEntry> = {
     tier: "native",
     factory: () => formFile(),
     factoryExport: "formFile",
-    options: "filter?, target?, componentMap?",
+    options: "filter?, target?, componentMap?, screens?",
     // `react`, not "the client framework": `@metaobjectsdev/tanstack` declares `react`
     // as a peer, so form (react) + hooks/grid (tanstack) is the intended composition,
     // NOT a conflict. Framework exclusivity is advisory and only on the `api` layer.
@@ -35,5 +37,37 @@ export const reactGeneratorRegistry: Record<string, GeneratorRegistryEntry> = {
     runtimePeers: ["react", "react-hook-form", "zod"],
     configKeys: ["extStyle", "clientDirective"],
     ejectable: ejectable("form"),
+  },
+  record: {
+    name: "record",
+    kind: "generator",
+    layer: "client",
+    description: "Per-entity read-only React record component reading app-wide draw bindings.",
+    tier: "native",
+    factory: () => recordFile(),
+    factoryExport: "recordFile",
+    options: "filter?, target?, componentMap?, screens?",
+    framework: "react",
+    requires: ["entity"],
+    runtimePackages: ["@metaobjectsdev/react", "@metaobjectsdev/runtime-web"],
+    runtimePeers: ["react"],
+    configKeys: ["extStyle", "clientDirective"],
+    ejectable: ejectable("record"),
+  },
+  "screens-model": {
+    name: "screens-model",
+    kind: "generator",
+    layer: "client",
+    description: "Model-derived screen types (AppViewKey, ScreensDrawKey, ScreensModel) typing defineScreens({ draw }).",
+    tier: "native",
+    factory: () => screensModelFile(),
+    factoryExport: "screensModelFile",
+    options: "filter?, target?",
+    framework: "react",
+    requires: [],
+    runtimePackages: ["@metaobjectsdev/react", "@metaobjectsdev/runtime-web"],
+    runtimePeers: ["react"],
+    configKeys: [],
+    ejectable: ejectable("screens-model"),
   },
 };
