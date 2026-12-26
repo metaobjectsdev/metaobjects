@@ -23,8 +23,6 @@ from dataclasses import dataclass, field as dc_field, replace
 from typing import Any, Literal
 from urllib.parse import unquote
 
-from metaobjects.codegen.runtime.report_export import is_truthy_flag
-
 MAX_NESTING = 5
 MAX_IN_LIST = 100
 MAX_SORT_KEYS = 3
@@ -583,6 +581,11 @@ def search_fields(rules: ListRules) -> tuple[str, ...]:
     )
 
 
+def _is_truthy_flag(value: Any) -> bool:
+    """``1`` or ``true`` (case-insensitive): the truthy query-param spelling."""
+    return isinstance(value, str) and value.lower() in ("1", "true")
+
+
 def parse_list_query(raw_query: str, rules: ListRules) -> ListQuery:
     """Parse a raw (still percent-encoded) query string. Refusals are raised in the contract's
     order: bare fields, ``limit``, ``offset``, the filter depth-first, ``sort``, ``search``,
@@ -602,8 +605,8 @@ def parse_list_query(raw_query: str, rules: ListRules) -> ListQuery:
         if fields:
             search = ListSearch(term, fields)
     more, following = query.get(PARAM_WITH_MORE), query.get(PARAM_WITH_NEXT)
-    with_more = isinstance(more, str) and is_truthy_flag(more)
-    with_next = isinstance(following, str) and is_truthy_flag(following)
+    with_more = _is_truthy_flag(more)
+    with_next = _is_truthy_flag(following)
     has_after = PARAM_AFTER in query
     if (with_next or has_after) and limit == 0:
         raise ListQueryRefusal(
