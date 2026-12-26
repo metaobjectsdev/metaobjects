@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use metaobjects::collection::Collection;
 use metaobjects::node::{NodeId, Tree};
+use metaobjects::registry::TypeRegistry;
 use serde_json::{Map, Value};
 
 /// One generated file: its path relative to the output directory (always `/`-separated),
@@ -62,6 +63,8 @@ pub struct GenContext<'a> {
     /// External crates supplying `@provided` value objects and `@provided` enums, from
     /// `"providedPackages"` in `metaobjects.config.json`. `None` when none are configured.
     pub provided_packages: Option<&'a crate::generator_list::ProvidedPackages>,
+    /// The vocabulary the model was loaded with: the built-in providers and the project's own.
+    pub registry: &'a TypeRegistry,
 }
 
 /// A generator failed: a shared-style error code and a message for people.

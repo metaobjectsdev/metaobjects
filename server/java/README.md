@@ -6,7 +6,7 @@ For the standard itself (metamodel, conformance corpora, ADRs) see the [reposito
 
 ## What ships
 
-Codegen, drift detection and prompt construction ship across all six language ports — TypeScript, Java, Kotlin, C#, Python and Rust; runtime metadata ships in TypeScript, Java, Kotlin and Python (roadmap for C#, not planned for Rust); the fifth (requirements and testing) ships its vocabulary in all six ports, its `verify` checks and `requirement-tests` generator in five (planned for Rust), and its authoring lint in TypeScript only. Java's contributions:
+Codegen, drift detection and prompt construction ship across all six language ports — TypeScript, Java, Kotlin, C#, Python and Rust; runtime metadata ships in TypeScript, Java, Kotlin and Python (roadmap for C#, not built yet for Rust); the fifth (requirements and testing) ships its vocabulary in all six ports, its `verify` checks and `requirement-tests` generator in five (planned for Rust), and its authoring lint in TypeScript only. Java's contributions:
 
 Only the loader and registry, runtime metadata access and the drift gates are a MetaObjects
 guarantee. The generators are reference helpers: copy one into your build with

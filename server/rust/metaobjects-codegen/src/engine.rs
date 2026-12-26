@@ -23,10 +23,11 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use metaobjects::config::VerifyRequirementsVerified;
-use metaobjects::errors::MetaError;
+use metaobjects::errors::{ERR_UNKNOWN_ATTR, ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE, MetaError};
 use metaobjects::model_rules::{
     ModelRuleContext, ModelRulesCheckResult, ModelView, check_model_rules,
 };
+use metaobjects::providers::Provider;
 use metaobjects::requirement_check::{
     RequirementCheckResult, RequirementScanOptions, check_requirements, scan_requirements,
     summarise_requirements,
@@ -49,7 +50,7 @@ use crate::generator::{
 };
 use crate::generator_list;
 use crate::hashes::{HASHES_DIR, HashManifest, content_hash};
-use crate::project::{LoadedProject, load_project};
+use crate::project::{LoadedProject, load_project_with};
 use crate::sha256::sha256_hex;
 
 pub const STAGE_LOAD: &str = "load";
@@ -93,6 +94,8 @@ pub struct RunOptions {
     pub require_verified: bool,
     /// JUnit XML test results files (`--requirement-results <file>`, repeatable).
     pub requirement_results: Vec<PathBuf>,
+    /// The project's own metamodel providers, composed after the built-in ones for every load.
+    pub providers: Vec<Provider>,
 }
 
 impl RunOptions {
@@ -108,9 +111,44 @@ impl RunOptions {
             require_implementers: false,
             require_verified: false,
             requirement_results: Vec::new(),
+            providers: Vec::new(),
         }
     }
+
+    /// Load the project these options name, with its own providers. With none, an unknown
+    /// word's error also says where a provider goes.
+    pub fn load(&self) -> Result<LoadedProject, Vec<MetaError>> {
+        load_project_with(
+            &self.start_dir,
+            self.project_dir.as_deref(),
+            self.strict,
+            &self.providers,
+        )
+        .map_err(|mut errors| {
+            if self.providers.is_empty() {
+                say_where_a_provider_goes(&mut errors);
+            }
+            errors
+        })
+    }
 }
+
+/// A word no provider registers is either a typo or the project's own vocabulary with nowhere
+/// to be registered. The last such error carries one more line saying where that is; its code
+/// and the rest of its message stay as they were.
+fn say_where_a_provider_goes(errors: &mut [MetaError]) {
+    let unknown_word = [ERR_UNKNOWN_TYPE, ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_ATTR];
+    if let Some(e) = errors
+        .iter_mut()
+        .rev()
+        .find(|e| unknown_word.contains(&e.code))
+    {
+        e.message.push_str(PROVIDER_HINT);
+    }
+}
+
+const PROVIDER_HINT: &str = "\n  If this word is your project's own, register it with a metamodel provider: \
+     `cargo meta eject --provider` writes codegen/providers.rs for it.";
 
 /// How the run ended, when it did not fail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -321,6 +359,8 @@ pub const OWNED_GENERATORS_DIR: &str = "codegen/generators";
 pub const OWNED_MANIFEST: &str = "codegen/Cargo.toml";
 /// The owned crate's generator list.
 pub const OWNED_MAIN: &str = "codegen/main.rs";
+/// The owned crate's metamodel providers, as `eject --provider` writes them.
+pub const OWNED_PROVIDERS: &str = "codegen/providers.rs";
 
 /// The crate directories [`ENGINE_SOURCE_HASH`] was taken over, as `build.rs` hashed them
 /// (`metaobjects-codegen` and `metaobjects`). A path dependency on one of them is the engine,
@@ -618,8 +658,7 @@ fn prepare<'g>(
 
     // load
     let start = Instant::now();
-    let loaded = load_project(&opts.start_dir, opts.project_dir.as_deref(), opts.strict)
-        .map_err(RunError::Load)?;
+    let loaded = opts.load().map_err(RunError::Load)?;
     timings.add_phase(STAGE_LOAD, start.elapsed());
     let project_root = loaded.collection.config_dir.clone();
     let mut warnings = loaded.collection.warnings.clone();
@@ -894,6 +933,7 @@ fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<Rendered>, RunE
         reference_nodes: &p.loaded.reference_nodes,
         generated_files: None,
         provided_packages: (!p.provided_packages.is_empty()).then_some(&p.provided_packages),
+        registry: &p.loaded.registry,
     };
     let mut emitted: Vec<Rendered> = Vec::new();
     let emit = |g: &Selected<'_>, ctx: &GenContext<'_>, out: &mut Vec<Rendered>| {
@@ -1370,7 +1410,7 @@ pub fn model_rules_of(loaded: &LoadedProject) -> ModelRulesCheckResult {
 /// The requirement gate alone, for a `verify` that runs no codegen comparison. `opts` gives
 /// the project to load and the requirement switches.
 pub fn verify_requirements(opts: &RunOptions) -> Result<RequirementCheckResult, Vec<MetaError>> {
-    let loaded = load_project(&opts.start_dir, opts.project_dir.as_deref(), opts.strict)?;
+    let loaded = opts.load()?;
     Ok(requirements_of(&loaded, opts))
 }
 

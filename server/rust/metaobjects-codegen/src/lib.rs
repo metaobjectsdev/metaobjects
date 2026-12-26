@@ -42,6 +42,11 @@ pub mod output_parser;
 pub mod output_prompt;
 pub mod plan;
 pub mod project;
+// The text `eject --provider` copies, compiled here so a copy that no longer builds fails
+// this crate's own tests first.
+#[cfg(test)]
+#[allow(dead_code)]
+mod provider_starter;
 pub mod render_helper;
 pub mod repository;
 pub mod requirement_tests;

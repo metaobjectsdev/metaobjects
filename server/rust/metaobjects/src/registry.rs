@@ -219,6 +219,9 @@ pub struct TypeRegistry {
     current_provider: Option<String>,
     attr_owners: IndexMap<String, IndexMap<String, String>>,
     common_attr_owners: IndexMap<String, String>,
+    type_owners: IndexMap<String, String>,
+    /// Every provider composed into this registry, in run order, with its description.
+    provider_descriptions: IndexMap<String, String>,
     sub_types: IndexMap<String, Vec<String>>,
     default_sub_types: IndexMap<String, String>,
     common_attrs: Vec<AttrSchema>,
@@ -256,6 +259,25 @@ impl TypeRegistry {
             .get(&format!("{type_name}.{sub_type}"))
             .and_then(|m| m.get(name))
             .map(String::as_str)
+    }
+
+    /// The provider whose turn registered `type_name.sub_type`.
+    pub fn type_owner(&self, type_name: &str, sub_type: &str) -> Option<&str> {
+        self.type_owners
+            .get(&format!("{type_name}.{sub_type}"))
+            .map(String::as_str)
+    }
+
+    /// The providers this registry was composed from, in run order: id and description.
+    pub fn providers(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.provider_descriptions
+            .iter()
+            .map(|(id, description)| (id.as_str(), description.as_str()))
+    }
+
+    pub(crate) fn note_provider(&mut self, id: &str, description: &str) {
+        self.provider_descriptions
+            .insert(id.to_string(), description.to_string());
     }
 
     pub fn common_attr_owner(&self, name: &str) -> Option<&str> {
@@ -422,6 +444,9 @@ impl TypeRegistry {
                     .map(|o| (a.name.clone(), o.to_string()))
             })
             .collect();
+        if let Some(owner) = &self.current_provider {
+            self.type_owners.insert(key.clone(), owner.clone());
+        }
         self.defs.insert(key, def);
         self.sub_types
             .entry(type_name.clone())
