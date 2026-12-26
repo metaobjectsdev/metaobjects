@@ -247,11 +247,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * Insert a row and bind it, as the database stored it, to `saved`. [columns] writes the
      * `it[<table>.<column>] = …` lines.
      *
-     * PostgreSQL answers the stored row from the INSERT itself (`RETURNING`), so the create is one
-     * statement. Exposed's `resultedValues` is not used for this: it holds the values the caller SENT
-     * (an unrounded decimal, a nanosecond timestamp), not the ones the column kept. Another store
-     * reads the row back by key, and so does a write-through entity, whose row is read from its view
-     * ([readObj]) and carries derived fields the table does not have.
+     * PostgreSQL and SQLite — and MariaDB under Exposed 1.x — answer the stored row from the INSERT
+     * itself (`RETURNING`), so the create is one statement. Exposed's `resultedValues` is not used
+     * for this: it holds the values the caller SENT (an unrounded decimal, a nanosecond timestamp),
+     * not the ones the column kept. Stores where Exposed cannot return the row (MySQL, H2, Oracle,
+     * SQL Server, and MariaDB under Exposed 0.x) read the row back by key, and so does a
+     * write-through entity, whose row is read from its view ([readObj]) and carries derived fields
+     * the table does not have.
      */
     private fun appendInsertReturningSaved(w: KotlinWriter, table: String, readObj: String, pkFieldName: String, columns: () -> Unit) {
         val readBack = "$readObj.selectAll().where { $readObj.$pkFieldName eq newId }.single()"
@@ -262,11 +264,22 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("val saved = $readBack")
             return
         }
+        val api = exposedApi()
+        val returningCheck = if (api == ExposedApi.V1) {
+            "currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect || currentDialect is MariaDBDialect"
+        } else {
+            "currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect"
+        }
+        val returningNote = if (api == ExposedApi.V1) {
+            "// PostgreSQL, SQLite and MariaDB answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2) read it back."
+        } else {
+            "// PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back."
+        }
         w.open("val values: $table.(InsertStatement<Number>) -> Unit = {")
         columns()
         w.close("}")
-        w.line("// PostgreSQL answers the stored row from the INSERT itself; another store reads it back.")
-        w.open("val saved = if (currentDialect is PostgreSQLDialect) {")
+        w.line(returningNote)
+        w.open("val saved = if ($returningCheck) {")
         w.line("$table.insertReturning(body = values).single()")
         w.reopen("} else {")
         w.line("val newId = $table.insert(values)[$table.$pkFieldName]")
@@ -280,6 +293,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.use(ExposedImports.jdbc(api, "insertReturning"))
         w.use(ExposedImports.statements(api, "InsertStatement"))
         w.use(ExposedImports.vendors(api, "PostgreSQLDialect"))
+        w.use(ExposedImports.vendors(api, "SQLiteDialect"))
+        if (api == ExposedApi.V1) w.use(ExposedImports.vendors(api, "MariaDBDialect"))
         w.use(ExposedImports.vendors(api, "currentDialect"))
     }
 

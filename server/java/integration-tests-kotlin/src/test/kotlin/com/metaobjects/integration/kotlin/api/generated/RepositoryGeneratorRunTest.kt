@@ -10,8 +10,10 @@ import com.metaobjects.generator.kotlin.KotlinRepositoryGenerator
 import com.metaobjects.metadata.ktx.loadString
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
+import org.junit.jupiter.api.io.TempDir
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.test.Test
@@ -365,6 +367,63 @@ class RepositoryGeneratorRunTest {
     @Test
     fun `increment-PK repository — insert returns id, findById, patch keeps omitted col, update, delete`() {
         runRepoScenario("repo-inc", incFixture, "ItemRepoDriver", incDriver, "jdbc:h2:mem:repo_inc;DB_CLOSE_DELAY=-1;MODE=PostgreSQL")
+    }
+
+    private val insertSqlCountDriver = """
+        package acme.repo
+        import org.jetbrains.exposed.sql.Database
+        import org.jetbrains.exposed.sql.DatabaseConfig
+        import org.jetbrains.exposed.sql.SchemaUtils
+        import org.jetbrains.exposed.sql.SqlLogger
+        import org.jetbrains.exposed.sql.Transaction
+        import org.jetbrains.exposed.sql.statements.StatementContext
+        import org.jetbrains.exposed.sql.statements.expandArgs
+        import org.jetbrains.exposed.sql.transactions.TransactionManager
+        import org.jetbrains.exposed.sql.transactions.transaction
+
+        object ItemSqlCountDriver {
+            fun run(jdbcUrl: String): String {
+                val isSqlite = jdbcUrl.startsWith("jdbc:sqlite:")
+                val statements = mutableListOf<String>()
+                val logger = object : SqlLogger {
+                    override fun log(context: StatementContext, transaction: Transaction) {
+                        statements += context.expandArgs(transaction)
+                    }
+                }
+                val db = Database.connect(
+                    url = jdbcUrl,
+                    driver = if (isSqlite) "org.sqlite.JDBC" else "org.h2.Driver",
+                    databaseConfig = DatabaseConfig { sqlLogger = logger },
+                )
+                try {
+                    transaction(db) { SchemaUtils.create(ItemTable) }
+                    val repo = ItemRepositoryBase()
+                    statements.clear()
+                    val created = repo.insert(Item(label = "a", note = "n1"))
+                    val insertStatements = statements.toList()
+                    val expectedCount = if (isSqlite) 1 else 2
+                    check(insertStatements.size == expectedCount) {
+                        "expected ${'$'}expectedCount SQL statement(s) for insert on ${'$'}jdbcUrl, got ${'$'}{insertStatements.size}: ${'$'}insertStatements"
+                    }
+                    if (isSqlite) {
+                        check("RETURNING" in insertStatements.single().uppercase()) {
+                            "expected RETURNING on SQLite: ${'$'}insertStatements"
+                        }
+                    }
+                    val fetched = repo.findById(created.id!!)
+                    check(fetched == created) { "insert result ${'$'}created != findById ${'$'}fetched" }
+                    return "OK"
+                } finally {
+                    TransactionManager.closeAndUnregister(db)
+                }
+            }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `repository insert uses one RETURNING statement on SQLite and falls back to read-back on H2`(@TempDir dir: Path) {
+        runRepoScenario("repo-sql-sqlite", incFixture, "ItemSqlCountDriver", insertSqlCountDriver, "jdbc:sqlite:${dir.resolve("repo.db")}")
+        runRepoScenario("repo-sql-h2", incFixture, "ItemSqlCountDriver", insertSqlCountDriver, "jdbc:h2:mem:repo_sql_h2_${System.nanoTime()};DB_CLOSE_DELAY=-1;MODE=PostgreSQL")
     }
 
     @Test

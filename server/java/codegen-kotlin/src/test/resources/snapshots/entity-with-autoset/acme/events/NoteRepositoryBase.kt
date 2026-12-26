@@ -11,6 +11,7 @@ import org.jetbrains.exposed.sql.statements.UpdateStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.SQLiteDialect
 import org.jetbrains.exposed.sql.vendors.currentDialect
 
 /**
@@ -38,8 +39,8 @@ open class NoteRepositoryBase {
             it[NoteTable.title] = dto.title
             it[NoteTable.body] = dto.body
         }
-        // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
-        if (currentDialect is PostgreSQLDialect) {
+        // PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back.
+        if (currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect) {
             NoteTable.insertReturning(body = values).single().let(::rowToNote)
         } else {
             val newId = NoteTable.insert(values)[NoteTable.id]

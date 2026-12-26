@@ -25,6 +25,7 @@ import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.SQLiteDialect
 import org.jetbrains.exposed.sql.vendors.currentDialect
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -360,8 +361,8 @@ class AuthLineController(private val objectMapper: ObjectMapper, private val val
             val values: AuthLineTable.(InsertStatement<Number>) -> Unit = {
                 it[AuthLineTable.label] = dto.label
             }
-            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
-            val saved = if (currentDialect is PostgreSQLDialect) {
+            // PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back.
+            val saved = if (currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect) {
                 AuthLineTable.insertReturning(body = values).single()
             } else {
                 val newId = AuthLineTable.insert(values)[AuthLineTable.id]

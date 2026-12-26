@@ -26,6 +26,7 @@ import org.jetbrains.exposed.sql.statements.InsertStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.SQLiteDialect
 import org.jetbrains.exposed.sql.vendors.currentDialect
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -424,8 +425,8 @@ class ProductController(private val objectMapper: ObjectMapper, private val vali
                 it[ProductTable.price] = dto.price
                 it[ProductTable.rating] = dto.rating
             }
-            // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
-            val saved = if (currentDialect is PostgreSQLDialect) {
+            // PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back.
+            val saved = if (currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect) {
                 ProductTable.insertReturning(body = values).single()
             } else {
                 val newId = ProductTable.insert(values)[ProductTable.id]
