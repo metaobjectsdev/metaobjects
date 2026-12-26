@@ -15,6 +15,14 @@ public class MetaField(TypeId typeId, string name) : MetaData(typeId, name), IDa
     /// <summary>The coarse value-type classification for this field's subtype.</summary>
     public DataType DataType => DataTypeValue ?? global::MetaObjects.DataType.String;
 
+    /// <summary>
+    /// Array fields do not inherit <c>@filterable</c> or <c>@sortable</c> from an extended
+    /// field: a list column has no scalar filter-operator band or ordering, so only flags
+    /// written on the list itself take effect.
+    /// </summary>
+    protected override bool InheritsAttr(string name) =>
+        (name != FIELD_ATTR_FILTERABLE && name != FIELD_ATTR_SORTABLE) || !ResolvedIsArray();
+
     /// <summary>The target object name for an object-typed field (the <c>@objectRef</c> attr).
     /// ADR-0039: resolving — a concrete field.object may inherit <c>@objectRef</c> via extends.</summary>
     public string? ObjectRef
