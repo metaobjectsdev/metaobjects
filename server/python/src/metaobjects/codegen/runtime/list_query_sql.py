@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from string import ascii_uppercase
 from typing import Any
 
 from .list_query import (
@@ -42,25 +43,36 @@ def _placeholder(dialect: str) -> str:
     return "?" if dialect == "sqlite" else "%s"
 
 
+def _fold_ascii(operand: str, dialect: str) -> str:
+    """*operand* with A to Z in lower case and every other character unchanged."""
+    if dialect == "sqlite":
+        return f"LOWER({operand})"
+    if dialect == "mysql":
+        for letter in ascii_uppercase:
+            operand = f"REPLACE({operand}, '{letter}', '{letter.lower()}')"
+        return operand
+    return f'LOWER({operand} COLLATE "C")'
+
+
 def _sort_expr(col: str, text_case: str | None, dialect: str) -> str:
     if text_case is None:
         return col
+    insensitive = text_case == "insensitive"
+    operand = _fold_ascii(col, dialect) if insensitive else col
     if dialect == "sqlite":
-        return f"LOWER({col}) COLLATE BINARY" if text_case == "insensitive" else f"{col} COLLATE BINARY"
+        return f"{operand} COLLATE BINARY"
     if dialect == "mysql":
-        return f"LOWER({col}) COLLATE utf8mb4_bin" if text_case == "insensitive" else f"{col} COLLATE utf8mb4_bin"
-    return f'LOWER({col}) COLLATE "C"' if text_case == "insensitive" else f'{col} COLLATE "C"'
+        return f"{operand} COLLATE utf8mb4_bin"
+    return operand if insensitive else f'{operand} COLLATE "C"'
 
 
 def _bound_sort_param(text_case: str | None, dialect: str) -> str:
     ph = _placeholder(dialect)
     if text_case is None:
         return ph
-    if dialect == "sqlite":
-        return f"LOWER({ph}) COLLATE BINARY" if text_case == "insensitive" else f"{ph} COLLATE BINARY"
-    if dialect == "mysql":
-        return f"LOWER({ph}) COLLATE utf8mb4_bin" if text_case == "insensitive" else f"{ph} COLLATE utf8mb4_bin"
-    return f'LOWER(CAST({ph} AS TEXT)) COLLATE "C"' if text_case == "insensitive" else f'CAST({ph} AS TEXT) COLLATE "C"'
+    if dialect == "postgres":
+        ph = f"CAST({ph} AS TEXT)"
+    return _sort_expr(ph, text_case, dialect)
 
 
 def _order_term(col: str, key: ListSort, dialect: str) -> str:

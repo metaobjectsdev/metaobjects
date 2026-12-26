@@ -122,7 +122,7 @@ internal class RequestKeyFiltersGeneratedApiContractConformanceTest {
             }
 
             val cl = result.classLoader
-            val entities = listOf("Program", "Instructor", "Vault", "Lesson")
+            val entities = listOf("Program", "Instructor", "Vault", "Lesson", "Customer", "Auth")
             controllers = entities.map { cl.loadClass("$PKG.${it}Controller") }
             tables = entities.associateWith {
                 cl.loadClass("$PKG.${it}Table").getDeclaredField("INSTANCE").get(null) as Table
@@ -141,11 +141,15 @@ internal class RequestKeyFiltersGeneratedApiContractConformanceTest {
                     tables.getValue("Instructor"),
                     tables.getValue("Vault"),
                     tables.getValue("Lesson"),
+                    tables.getValue("Customer"),
+                    tables.getValue("Auth"),
                 )
                 seedTable(tables.getValue("Program"), seed.getValue("programs"))
                 seedTable(tables.getValue("Instructor"), seed.getValue("instructors"))
                 seedTable(tables.getValue("Vault"), seed.getValue("vaults"))
                 seedTable(tables.getValue("Lesson"), seed.getValue("lessons"))
+                seedTable(tables.getValue("Customer"), seed.getValue("customers"))
+                seedTable(tables.getValue("Auth"), seed.getValue("auths"))
             }
             val instances = controllers.map { cls ->
                 cls.getDeclaredConstructor(ObjectMapper::class.java, Validator::class.java)
@@ -166,6 +170,7 @@ internal class RequestKeyFiltersGeneratedApiContractConformanceTest {
                             ?: error("table ${table.tableName} has no column for $k")) as Column<Any?>
                         stmt[col] = when (v) {
                             is Number -> v.toLong()
+                            is String -> col.columnType.valueFromDB(v)
                             else -> v
                         }
                     }

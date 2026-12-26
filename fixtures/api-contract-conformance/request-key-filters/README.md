@@ -22,6 +22,11 @@ Cross-port REST contract for filtering on the keys generated screens send withou
 `Lesson`), and `Lesson` (`id`, `programId` back-reference, `instructorId` ordinary reference,
 `secretVaultId` `@secret: true` back-reference, `name` plain unmarked, `status` `@filterable: true`).
 
+`Auth` is a single-table inheritance base with an ordinary reference `customerId`, and `CouponAuth`
+and `PermitAuth` are its subtypes. `Customer` has a to-many `couponAuths` → `CouponAuth`. Each route
+answers for its own entity: `/auths/coupon` accepts `customerId` with `eq` and `in`, while `/auths`
+and `/auths/permit` refuse it.
+
 ## Which lanes run it
 
 Generated lane only, across all six ports (TypeScript, C#, Java, Kotlin, Python, Rust).

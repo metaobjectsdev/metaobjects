@@ -236,10 +236,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * `parsed.error`) on a refusal. Raw, because Tomcat DROPS a parameter holding a malformed
      * escape, which silently unfiltered the list.
      */
-    private fun appendParse(w: KotlinWriter, shortName: String, badRequest: String, reserved: String = "") {
+    private fun appendParse(
+        w: KotlinWriter, shortName: String, badRequest: String, reserved: String = "", rules: String = "RULES",
+    ) {
         val allow = "${shortName}FilterAllowlist"
         val sortRules = if (declaredSort) "$allow.SORT" else "${shortName}SortRules"
-        w.line("val parsed = ListQueryParser.parse(request.queryString, $allow.RULES, $sortRules, $allow.FIELD_NAMES$reserved)")
+        w.line("val parsed = ListQueryParser.parse(request.queryString, $allow.$rules, $sortRules, $allow.FIELD_NAMES$reserved)")
         w.line("if (parsed.error != null) return $badRequest")
         w.line("val listQuery = parsed.query")
     }
@@ -263,17 +265,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             else KotlinWriter.call(
                 "mapOf",
                 *fields.map { f ->
-                    val order = KotlinGenUtil.sortDefaultOrder(f)
-                    val casesArg = if (entityTextCases.isNotEmpty() && KotlinGenUtil.isTextSortField(f)) {
-                        "textSortCases = setOf(${entityTextCases.joinToString(", ") { "\"$it\"" }})"
-                    } else null
-                    val expr = when {
-                        order == null && casesArg == null -> "ListSortRule()"
-                        order != null && casesArg == null -> "ListSortRule(\"$order\")"
-                        order == null -> "ListSortRule($casesArg)"
-                        else -> "ListSortRule(\"$order\", $casesArg)"
-                    }
-                    "${KotlinWriter.str(f.name)} to $expr"
+                    "${KotlinWriter.str(f.name)} to ${KotlinGenUtil.sortRuleExpr(f, entityTextCases)}"
                 }.toTypedArray(),
             ),
         )
@@ -520,7 +512,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // F22 — a view-only projection gets a READ-ONLY controller: reads served, every
             // write verb answering the cross-port 405 envelope.
             decimalWirePackages.add(PackageMapping.splitFqn(entity.name).first)
-            if (KotlinGenUtil.declaredEntityTextSortCases(entity).isNotEmpty()) {
+            if (RestSurfaceGate.declaredEntityTextSortCases(entity).isNotEmpty()) {
                 textSortCasePackages.add(PackageMapping.splitFqn(entity.name).first)
             }
             // field.duration: a filter operand / PATCH value reads through the package's MetaDurationWire.
@@ -791,7 +783,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.blank()
         appendKnownFields(w, shortName, entity.metaFields.map { it.name })
-        appendSortRules(w, shortName, sortRuleFields, KotlinGenUtil.declaredEntityTextSortCases(entity))
+        appendSortRules(w, shortName, sortRuleFields, RestSurfaceGate.declaredEntityTextSortCases(entity))
 
         // FR-009: ListQueryParser does the parse; this emits the typed column comparisons.
         // #214: the filter + sort surface reads through the READ object (the view for a
@@ -1337,7 +1329,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendKnownFields(w, shortName, base.metaFields.map { it.name } + plan.subtypes.flatMap { st -> st.entity.metaFields.map { it.name } })
         // FR-009 filter pipeline over the UNION columns (parse + per-field Exposed Op dispatch),
         // shared by the polymorphic + per-subtype list handlers — matches the Python/TS TPH lanes.
-        appendSortRules(w, shortName, sortRuleFields, KotlinGenUtil.declaredEntityTextSortCases(base))
+        appendSortRules(w, shortName, sortRuleFields, RestSurfaceGate.declaredEntityTextSortCases(base))
         emitFilterPipeline(w, shortName, table, allowlistName, filterSpecs, keysetSpecs, identityFields, nonNullFields, creds)
 
         // rowTo<Base>: union ResultRow → data class
@@ -1431,7 +1423,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             val reserved = if (export == ListExport.NONE) "" else ", reserved = setOf(\"format\")"
             w.line("@GetMapping(\"/$seg\")")
             openListHandler(w, sfx, export, stListPerm)
-            appendParse(w, shortName, "${bad}parsed.error.body() as Any)", reserved)
+            val routeRules = "RULES" + RestSurfaceGate.routeRulesSuffix(base, st.entity, st.value, loader)
+            appendParse(w, shortName, "${bad}parsed.error.body() as Any)", reserved, routeRules)
             appendLimitGuard(w, bad)
             w.line("val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, ${shortName}IdentityFields)")
             w.open("val keyset: Op<Boolean>? = if (listQuery.after != null) {")
@@ -1469,7 +1462,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             if (export == ListExport.FILE) {
                 anyFileExport = true
                 val module = if (stPkg == pkg || stPkg.isEmpty()) "${stShort}Export" else "$stPkg.${stShort}Export"
-                appendEntityExportHandler(w, shortName, table, "export$sfx", module, "$table.${plan.discriminatorField} eq $disc")
+                appendEntityExportHandler(
+                    w, shortName, table, "export$sfx", module, "$table.${plan.discriminatorField} eq $disc", routeRules,
+                )
             }
 
             // per-subtype get
@@ -2567,7 +2562,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.use("java.time.LocalTime")
         w.blank()
 
-        appendSortRules(w, shortName, sortRuleFields, KotlinGenUtil.declaredEntityTextSortCases(entity))
+        appendSortRules(w, shortName, sortRuleFields, RestSurfaceGate.declaredEntityTextSortCases(entity))
         emitFilterPipeline(w, shortName, readObj, allowlistName, scalarFields, keysetSpecs, identityFields, nonNullFields, creds)
         appendRowToMapper(w, shortName, entity, readObj)
         appendRedactor(w, shortName, creds, creds.isNotEmpty())
@@ -2789,6 +2784,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      */
     private fun appendEntityExportHandler(
         w: KotlinWriter, shortName: String, readObj: String, handler: String, module: String, scope: String?,
+        rules: String = "RULES",
     ) {
         val api = exposedApi()
         val x = module
@@ -2798,7 +2794,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("val maxRows = $x.MAX_ROWS")
         w.line("if (!$x.isFormat(format)) return jsonBadRequest($x.invalidFormat())")
         w.line("if ($x.isTruthy(withCount)) return jsonBadRequest($x.withCountRefused())")
-        appendParse(w, shortName, "jsonBadRequest(parsed.error.body())", ", reserved = setOf(\"format\")")
+        appendParse(w, shortName, "jsonBadRequest(parsed.error.body())", ", reserved = setOf(\"format\")", rules)
         w.line("if (listQuery.withMore) return jsonBadRequest($x.withPagingRefused(\"withMore\"))")
         w.line("if (listQuery.withNext) return jsonBadRequest($x.withPagingRefused(\"withNext\"))")
         w.line("if (listQuery.after != null) return jsonBadRequest($x.withPagingRefused(\"after\"))")

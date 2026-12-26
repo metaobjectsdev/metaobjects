@@ -1,13 +1,17 @@
 package com.metaobjects.generator.util;
 
 import com.metaobjects.MetaData;
+import com.metaobjects.field.EnumField;
 import com.metaobjects.field.MetaField;
+import com.metaobjects.field.StringField;
 import com.metaobjects.generator.ModelWalk;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.References;
 import com.metaobjects.identity.MetaIdentity;
 import com.metaobjects.identity.PrimaryIdentity;
 import com.metaobjects.identity.ReferenceIdentity;
+import com.metaobjects.layout.DataGridLayout;
+import com.metaobjects.layout.MetaLayout;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.relationship.MetaRelationship;
 import com.metaobjects.relationship.RelationshipReferences;
@@ -284,6 +288,16 @@ public final class RestSurfaceGate {
         return names;
     }
 
+    /**
+     * The suffix of the filter-rules constant a TPH subtype route reads: empty when the route has
+     * the base route's request keys, so it reads the base's constant.
+     */
+    public static String routeRulesSuffix(MetaObject base, MetaObject subtype, String discriminatorValue,
+                                          MetaDataLoader loader) {
+        if (requestKeyFieldNames(subtype, loader).equals(requestKeyFieldNames(base, loader))) return "";
+        return "_" + discriminatorValue;
+    }
+
     /** Restrict a field's filter operators to the request-key band ({@code eq} and {@code in} only). */
     public static Set<String> requestKeyOps(Set<String> ops) {
         Set<String> out = new LinkedHashSet<>();
@@ -326,6 +340,40 @@ public final class RestSurfaceGate {
             if (References.refTarget(ref, MetaIdentity.ATTR_REFERENCES) == source) return ref.getFields().get(0);
         }
         return candidates.get(0).getFields().get(0);
+    }
+
+    /** True iff {@code field} is a scalar text column eligible for {@code @textSortCase} sorting. */
+    public static boolean isTextSortField(MetaField<?> field) {
+        if (field.isArrayType()) return false;
+        if (field instanceof StringField) {
+            if (field.hasMetaAttr("dbColumnType", true)) {
+                String dbType = field.getMetaAttr("dbColumnType", true).getValueAsString();
+                if ("uuid".equals(dbType) || "jsonb".equals(dbType)) return false;
+            }
+            return true;
+        }
+        if ("uri".equals(field.getSubType())) return true;
+        if (field instanceof EnumField) {
+            return !field.hasMetaAttr("intValueMap", true);
+        }
+        return false;
+    }
+
+    /** Distinct {@code @textSortCase} modes declared on {@code layout.dataGrid} children of {@code entity}. */
+    public static List<String> declaredEntityTextSortCases(MetaObject entity) {
+        boolean insensitive = false;
+        boolean sensitive = false;
+        for (MetaLayout layout : entity.getChildren(MetaLayout.class)) {
+            if (!DataGridLayout.SUBTYPE_DATA_GRID.equals(layout.getSubType())) continue;
+            if (!layout.hasMetaAttr(DataGridLayout.ATTR_TEXT_SORT_CASE)) continue;
+            String mode = layout.getMetaAttr(DataGridLayout.ATTR_TEXT_SORT_CASE).getValueAsString();
+            if ("insensitive".equals(mode)) insensitive = true;
+            else if ("sensitive".equals(mode)) sensitive = true;
+        }
+        List<String> out = new ArrayList<>(2);
+        if (insensitive) out.add("insensitive");
+        if (sensitive) out.add("sensitive");
+        return out;
     }
 
     private static boolean isFoldedIntoWritableBase(MetaObject obj) {

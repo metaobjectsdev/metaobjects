@@ -611,7 +611,7 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
       },
     });
 
-    // Postgres insensitive: advises lower(name) COLLATE "C" on text field, plain fields on int field.
+    // Postgres insensitive: advises LOWER(name COLLATE "C") on text field, plain fields on int field.
     const pgRoot = await mkdtemp(join(tmpdir(), "verify-text-sort-pg-"));
     dirs.push(pgRoot);
     await mkdir(join(pgRoot, "metaobjects"), { recursive: true });
@@ -621,7 +621,7 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
     const pgInsRows = (pgInsensitive.json.antiPatterns as { rows: { rule: string; construct: string; message: string }[] }).rows
       .filter((r) => r.rule === "unindexed-query-field");
     expect(pgInsRows.find((r) => r.construct === "produce::Item.name")?.message).toContain(
-      'index.lookup: { name: itemByNameLower, expr: "lower(name) COLLATE \\"C\\"" }',
+      'index.lookup: { name: itemByNameLower, expr: "LOWER(name COLLATE \\"C\\")" }',
     );
     expect(pgInsRows.find((r) => r.construct === "produce::Item.rank")?.message).toContain(
       "index.lookup: { name: itemByRank, fields: rank }",
@@ -631,7 +631,7 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
     await writeFile(
       join(pgRoot, "metaobjects", "meta.produce.json"),
       makeGridModel("insensitive", [
-        { "index.lookup": { name: "itemByNameLower", "@expr": 'lower(name) COLLATE "C"' } },
+        { "index.lookup": { name: "itemByNameLower", "@expr": 'lower(name COLLATE "C")' } },
         { "index.lookup": { name: "itemByRank", "@fields": ["rank"] } },
       ]),
       "utf8",
@@ -708,7 +708,7 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
             { "field.string": { name: "plate", "@sortable": true } },
             { "layout.dataGrid": { name: "default", "@columns": ["plate"], "@textSortCase": "insensitive" } },
             ...(withSubtypeIndex
-              ? [{ "index.lookup": { name: "truckByPlateLower", "@expr": 'lower(plate) COLLATE "C"' } }]
+              ? [{ "index.lookup": { name: "truckByPlateLower", "@expr": 'lower(plate COLLATE "C")' } }]
               : []),
           ] } },
         ],
@@ -725,7 +725,7 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
       .filter((r) => r.rule === "unindexed-query-field");
     expect(rows.map((r) => r.construct)).toEqual(["fleet::Truck.plate"]);
     expect(rows[0]!.message).toContain(
-      'declare on Truck: index.lookup: { name: truckByPlateLower, expr: "lower(plate) COLLATE \\"C\\"" }',
+      'declare on Truck: index.lookup: { name: truckByPlateLower, expr: "LOWER(plate COLLATE \\"C\\")" }',
     );
 
     await writeFile(join(root, "metaobjects", "meta.fleet.json"), makeTphGridModel(true), "utf8");

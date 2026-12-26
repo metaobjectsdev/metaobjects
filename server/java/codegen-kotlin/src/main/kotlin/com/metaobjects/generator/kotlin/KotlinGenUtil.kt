@@ -1,6 +1,7 @@
 package com.metaobjects.generator.kotlin
 
 import com.metaobjects.generator.EmitsPhysicalNameConstants
+import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.MetaData
 import com.metaobjects.field.DateField
 import com.metaobjects.field.MetaField
@@ -1098,38 +1099,17 @@ public object KotlinGenUtil {
         return field.getMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true).valueAsString.takeIf { it == "asc" || it == "desc" }
     }
 
-    /** True iff [field] is a scalar text column eligible for `@textSortCase` sorting. */
-    fun isTextSortField(field: MetaField<*>): Boolean {
-        if (field.isArrayType) return false
-        if (field.subType == com.metaobjects.field.StringField.SUBTYPE_STRING) {
-            if (field.hasMetaAttr("dbColumnType", true)) {
-                val dbType = field.getMetaAttr("dbColumnType", true).valueAsString
-                if (dbType == "uuid" || dbType == "jsonb") return false
-            }
-            return true
-        }
-        if (field.subType == "uri") return true
-        if (field.subType == com.metaobjects.field.EnumField.SUBTYPE_ENUM) {
-            return !field.hasMetaAttr("intValueMap", true)
-        }
-        return false
-    }
-
-    /** Distinct `@textSortCase` modes declared on `layout.dataGrid` children of [entity]. */
-    fun declaredEntityTextSortCases(entity: MetaObject): List<String> {
-        var insensitive = false
-        var sensitive = false
-        for (layout in entity.getChildren(com.metaobjects.layout.MetaLayout::class.java)) {
-            if (layout.subType != com.metaobjects.layout.DataGridLayout.SUBTYPE_DATA_GRID) continue
-            if (!layout.hasMetaAttr(com.metaobjects.layout.DataGridLayout.ATTR_TEXT_SORT_CASE)) continue
-            when (layout.getMetaAttr(com.metaobjects.layout.DataGridLayout.ATTR_TEXT_SORT_CASE).valueAsString) {
-                "insensitive" -> insensitive = true
-                "sensitive" -> sensitive = true
-            }
-        }
-        return buildList {
-            if (insensitive) add("insensitive")
-            if (sensitive) add("sensitive")
+    /** The emitted `ListSortRule(...)` expression for [field]; [entityTextCases] applies to text columns only. */
+    fun sortRuleExpr(field: MetaField<*>, entityTextCases: List<String>): String {
+        val order = sortDefaultOrder(field)
+        val casesArg = if (entityTextCases.isNotEmpty() && RestSurfaceGate.isTextSortField(field)) {
+            "textSortCases = setOf(${entityTextCases.joinToString(", ") { "\"$it\"" }})"
+        } else null
+        return when {
+            order == null && casesArg == null -> "ListSortRule()"
+            casesArg == null -> "ListSortRule(\"$order\")"
+            order == null -> "ListSortRule($casesArg)"
+            else -> "ListSortRule(\"$order\", $casesArg)"
         }
     }
 

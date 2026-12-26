@@ -7,7 +7,7 @@ import {
 import type { SqlDialect } from "../sql-dialect.js";
 import type { FilterAllowlist, FilterFieldRule, SortAllowlist, TextSortCaseValue } from "./filter-allowlist.js";
 import { FilterParseError } from "./list-params.js";
-import { likePatternToGlob, parseListQuery, type FilterLeaf, type FilterNode, type FilterScalar, type ListQuery, type ListSearch, type ListSort } from "./list-query.js";
+import { likePatternToGlob, parseListQuery, textSortSql, type FilterLeaf, type FilterNode, type FilterScalar, type ListQuery, type ListSearch, type ListSort } from "./list-query.js";
 
 // Re-exported so existing importers keep one door; the definitions live in the
 // drizzle-free list-params and list-query modules, which the ObjectManager Fastify mount also uses.
@@ -182,19 +182,14 @@ function bindOperand(v: FilterScalar, rule: FilterFieldRule, leaf: FilterLeaf, d
 
 /**
  * Wrap a text sort column in a collation-independent SQL expression when `textCase` is set:
- *   - `insensitive`: lowercased in binary/code-point order (`apple, Apricot, banana, Banana`)
+ *   - `insensitive`: A to Z lowercased, in binary/code-point order (`apple, Apricot, banana, Banana`)
  *   - `sensitive`: binary/code-point order (`Apricot, Banana, apple, banana`)
  * Absent: the column unchanged (database default collation).
  */
 export function sortKeyExpr(col: SQLWrapper, textCase: TextSortCaseValue | undefined, dialect: SqlDialect | undefined): SQLWrapper {
   if (textCase === undefined) return col;
-  if (dialect === "postgres") {
-    return textCase === "insensitive" ? sql`LOWER(${col}) COLLATE "C"` : sql`${col} COLLATE "C"`;
-  }
-  if (dialect === "mysql") {
-    return textCase === "insensitive" ? sql`LOWER(${col}) COLLATE utf8mb4_bin` : sql`${col} COLLATE utf8mb4_bin`;
-  }
-  return textCase === "insensitive" ? sql`LOWER(${col}) COLLATE BINARY` : sql`${col} COLLATE BINARY`;
+  const [before, after] = textSortSql(textCase, dialect);
+  return sql`${sql.raw(before)}${col}${sql.raw(after)}`;
 }
 
 /**

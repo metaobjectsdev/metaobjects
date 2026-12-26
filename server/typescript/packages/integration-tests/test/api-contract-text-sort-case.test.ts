@@ -4,7 +4,7 @@
 //      order, including multi-key sort, keyset cursor paging (`withNext` / `after`), and refusals.
 //   2. Real SQLite (both default `BINARY` collation and `COLLATE NOCASE`) proving identical order.
 //   3. `migrate-ts` Postgres index introspection convergence for `index.lookup @expr` on
-//      `lower(name) COLLATE "C"` and `name COLLATE "C"` (zero drift after apply).
+//      `lower(name COLLATE "C")` and `name COLLATE "C"` (zero drift after apply).
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -156,7 +156,7 @@ export const db = drizzle(pool);
               { "field.long": { name: "id" } },
               { "field.string": { name: "name", "@sortable": true } },
               { "identity.primary": { name: "id", "@fields": ["id"], "@generation": "increment" } },
-              { "index.lookup": { name: "catalogItemByNameLower", "@expr": 'lower(name) COLLATE "C"' } },
+              { "index.lookup": { name: "catalogItemByNameLower", "@expr": 'lower(name COLLATE "C")' } },
               { "index.lookup": { name: "catalogItemByNameSensitive", "@expr": 'name COLLATE "C"' } },
             ],
           },

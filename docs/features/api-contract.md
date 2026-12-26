@@ -418,10 +418,10 @@ each handler they register instead; an `HTTPException` is rethrown to your
 - **Text sort case (`:insensitive` | `:sensitive`).** An optional third segment on a sort key
   controls letter-case ordering independently of the database's collation
   ([ADR-0068 Amendment 2](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md#amendment-2-2026-12-26--text-sort-case-textsortcase)):
-  - `:insensitive` folds letter case in code-point order (`LOWER(col) COLLATE "C"` on PostgreSQL,
-    `LOWER(col) COLLATE BINARY` on SQLite, `LOWER(col) COLLATE utf8mb4_bin` on MySQL) —
-    `apple, Apricot, banana, Banana`, with ties settled on the next sort key and finally on the
-    primary identity ascending.
+  - `:insensitive` ignores the case of A to Z and other letters follow by code point
+    (`LOWER(col COLLATE "C")` on PostgreSQL, `LOWER(col) COLLATE BINARY` on SQLite, a `REPLACE` of
+    each of A to Z under `utf8mb4_bin` on MySQL) — `apple, Apricot, banana, Banana`, with ties
+    settled on the next sort key and finally on the primary identity ascending.
   - `:sensitive` orders by code point (`col COLLATE "C"` / `COLLATE BINARY` / `COLLATE utf8mb4_bin`)
     — `Apricot, Banana, apple, banana`.
   - **Allowlist gating.** A route accepts a mode only when a `layout.dataGrid` on that entity

@@ -693,10 +693,7 @@ def encode_marker(
     keys = effective_sort(sort, identity)
     values = []
     for k in keys:
-        val = _marker_value(_row_value(row, k.field))
-        if k.text_case == TEXT_SORT_CASE_INSENSITIVE and isinstance(val, str):
-            val = val.lower()
-        values.append(val)
+        values.append(_marker_value(_row_value(row, k.field)))
     payload = {
         "s": _sort_sig(keys),
         "v": values,

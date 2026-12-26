@@ -27,6 +27,7 @@ import {
 } from "./filter-value-format.js";
 import { canonicalDecimal } from "../decimal-wire.js";
 import { DURATION_MICROS_MAX, DURATION_MICROS_MIN, parseDurationLiteral } from "../duration-wire.js";
+import type { SqlDialect } from "../sql-dialect.js";
 
 /** A scalar operand after its checks: a number or boolean as that type, everything else text. */
 export type FilterScalar = string | number | boolean;
@@ -53,6 +54,24 @@ export interface ListSort {
   readonly order: "asc" | "desc";
   /** Optional text case mode (`"insensitive"` or `"sensitive"`), only when sent and declared. */
   readonly textCase?: TextSortCaseValue;
+}
+
+const ASCII_UPPER = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+
+/**
+ * The SQL text before and after a text sort operand. `insensitive` folds A to Z only (PostgreSQL
+ * LOWER under the C collation, SQLite LOWER, nested REPLACE on MySQL), so every database orders
+ * alike; both modes then compare in binary order.
+ */
+export function textSortSql(textCase: TextSortCaseValue, dialect: SqlDialect | undefined): readonly [string, string] {
+  const fold = textCase === TEXT_SORT_CASE_INSENSITIVE;
+  if (dialect === "postgres") return fold ? ["LOWER(", ' COLLATE "C")'] : ["", ' COLLATE "C"'];
+  if (dialect === "mysql") {
+    if (!fold) return ["", " COLLATE utf8mb4_bin"];
+    const replacements = ASCII_UPPER.map((c) => `, '${c}', '${c.toLowerCase()}')`).join("");
+    return ["REPLACE(".repeat(ASCII_UPPER.length), `${replacements} COLLATE utf8mb4_bin`];
+  }
+  return fold ? ["LOWER(", ") COLLATE BINARY"] : ["", " COLLATE BINARY"];
 }
 
 export interface ListQuery {

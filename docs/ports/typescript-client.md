@@ -372,7 +372,7 @@ To pin letter-case ordering independently of the database's collation, set
   and use the same expression for keyset cursor paging.
 - **Indexes.** `meta verify` checks that sortable text columns under
   `@textSortCase` have a matching index — an expression index on
-  `lower(<col>) COLLATE "C"` (PostgreSQL) / `lower(<col>)` (SQLite) for
+  `lower(<col> COLLATE "C")` (PostgreSQL) / `lower(<col>)` (SQLite) for
   `insensitive`, and `<col> COLLATE "C"` (PostgreSQL) for `sensitive` — and
   names the exact `index.lookup` to declare when one is missing.
 

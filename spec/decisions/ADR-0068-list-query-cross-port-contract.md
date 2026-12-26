@@ -111,10 +111,12 @@ A sort key takes an optional third colon-separated segment carrying the text cas
    collation).
 2. **Collation-independent ordering.** Both modes produce the same order across every language and
    every database regardless of the database or column collation:
-   - `insensitive`: lowercased text in code-point / binary order (`LOWER(col) COLLATE "C"` on
-     PostgreSQL, `LOWER(col) COLLATE BINARY` on SQLite, `LOWER(col) COLLATE utf8mb4_bin` on MySQL)
-     — `apple, Apricot, banana, Banana` (ties settle on the next sort key and finally on the primary
-     identity ascending).
+   - `insensitive`: ignores the case of A to Z and other letters follow by code point. The fold
+     maps A to Z only, and the folded text compares in code-point / binary order
+     (`LOWER(col COLLATE "C")` on PostgreSQL, `LOWER(col) COLLATE BINARY` on SQLite, and, where
+     `LOWER` folds Unicode, a `REPLACE` of each of A to Z under `utf8mb4_bin` on MySQL or
+     `Latin1_General_100_BIN2` on SQL Server) — `apple, Apricot, banana, Banana` (ties settle on the
+     next sort key and finally on the primary identity ascending).
    - `sensitive`: code-point / binary order (`col COLLATE "C"` on PostgreSQL, `col COLLATE BINARY`
      on SQLite, `col COLLATE utf8mb4_bin` on MySQL) — `Apricot, Banana, apple, banana`.
 3. **Multi-key sort and keyset paging.** Each key in a multi-key sort carries its own mode

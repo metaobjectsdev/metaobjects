@@ -6,7 +6,8 @@
   segment `sort=<field>:asc|desc:insensitive|sensitive` only for scalar text columns (`field.string` excluding
   `uuid`/`jsonb`, `field.uri`, and string-backed `field.enum`) when a `layout.dataGrid` on that entity declares the
   requested mode, answering `400 invalid_sort` otherwise. Both orders are independent of database collation across
-  PostgreSQL (`COLLATE "C"`), SQLite (`COLLATE BINARY`), and MySQL (`COLLATE utf8mb4_bin`), with multi-key sorts and
+  PostgreSQL (`COLLATE "C"`), SQLite (`COLLATE BINARY`), and MySQL (`COLLATE utf8mb4_bin`). `insensitive` ignores the case
+  of A to Z, and other letters follow by code point. Multi-key sorts and
   `withNext`/`after` keyset cursors comparing on the same expression and encoding the mode into the cursor signature. TypeScript's `meta verify` `unindexed-query-field`
   advisory names the exact `index.lookup @expr` to declare, `migrate-ts` introspects Postgres non-default index
   collations with zero drift, and the generated TypeScript TanStack grid hook sends the mode for text columns only.

@@ -433,9 +433,7 @@ function buildSelectMap(
     for (const ex of exact) {
       const c = dbToCol.get(ex.column);
       if (!c) continue;
-      if (ex.textCase === "insensitive") {
-        out[ex.alias] = dialect === "postgres" ? sql`LOWER(${c})::text` : dialect === "mysql" ? sql`CAST(LOWER(${c}) AS CHAR)` : sql`LOWER(${c})`;
-      } else if (dialect === "mysql" && ex.kind === "float") out[ex.alias] = sql`CAST(${c} AS DOUBLE)`;
+      if (dialect === "mysql" && ex.kind === "float") out[ex.alias] = sql`CAST(${c} AS DOUBLE)`;
       else if (!readMarkerAsText(ex.kind, dialect)) out[ex.alias] = c;
       else out[ex.alias] = dialect === "postgres" ? sql`${c}::text` : dialect === "mysql" ? sql`CAST(${c} AS CHAR)` : sql`CAST(${c} AS TEXT)`;
     }
@@ -457,19 +455,7 @@ const DRIZZLE_COMPARE = { eq: "=", ne: "<>", gt: ">", gte: ">=", lt: "<", lte: "
 
 function drizzleValue(value: unknown, exact: MarkerKind | undefined, dialect: "sqlite" | "postgres" | "mysql", textCase?: TextSortCaseValue): SQL {
   if (textCase !== undefined && value !== null) {
-    if (dialect === "postgres") {
-      return textCase === "insensitive"
-        ? sql`LOWER(CAST(${value} AS TEXT)) COLLATE "C"`
-        : sql`CAST(${value} AS TEXT) COLLATE "C"`;
-    }
-    if (dialect === "mysql") {
-      return textCase === "insensitive"
-        ? sql`LOWER(${value}) COLLATE utf8mb4_bin`
-        : sql`${value} COLLATE utf8mb4_bin`;
-    }
-    return textCase === "insensitive"
-      ? sql`LOWER(${value}) COLLATE BINARY`
-      : sql`${value} COLLATE BINARY`;
+    return sortKeyExpr(dialect === "postgres" ? sql`CAST(${value} AS TEXT)` : sql`${value}`, textCase, dialect) as SQL;
   }
   if (exact === undefined || value === null) return sql`${value}`;
   if (exact === "boolean" && dialect !== "sqlite") {

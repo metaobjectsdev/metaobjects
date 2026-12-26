@@ -490,7 +490,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Open("{");
         // Static sort allowlist (case-insensitive) so the qs ?sort=field:dir
         // is gated against the entity's scalar fields.
-        var entityTextCases = DeclaredEntityTextSortCases(p.Entity);
+        var entityTextCases = FilterAllowlistGenerator.DeclaredEntityTextSortCases(p.Entity);
         WriteSortRules(w, "SortRules", p.SortFieldNodes, ctx.Config, entityTextCases);
         w.Line($"private static readonly string[] IdentityProps = {NamesLiteral(p.IdentityProps)};");
         w.Line($"private static readonly {Fx}System.Collections.Generic.HashSet<string> NonNullProps = new({Fx}System.StringComparer.OrdinalIgnoreCase) {{ {string.Join(", ", p.NonNullProps.Select(n => "\"" + n + "\""))} }};");
@@ -617,7 +617,7 @@ public class RoutesGenerator : PerEntityGenerator
         }
         w.Line($"IQueryable<{readCls}> q = db." + readDbSet + ".AsNoTracking();");
         w.Blank();
-        var hasTextSortCase = DeclaredEntityTextSortCases(p.Entity).Count > 0;
+        var hasTextSortCase = FilterAllowlistGenerator.DeclaredEntityTextSortCases(p.Entity).Count > 0;
         var providerArg = hasTextSortCase ? ", providerName: db.Database.ProviderName" : "";
         WriteListQuery(w, readCls, $"{cls}FilterAllowlist", fm, "SortRules",
             "IdentityProps", "NonNullProps",
@@ -833,7 +833,7 @@ public class RoutesGenerator : PerEntityGenerator
     {
         var readCls = p.ReadCls;
         var fm = FilterMapArg($"{p.Cls}FilterAllowlist", p.Entity, p.Ctx.Config);
-        var hasTextSortCase = DeclaredEntityTextSortCases(p.Entity).Count > 0;
+        var hasTextSortCase = FilterAllowlistGenerator.DeclaredEntityTextSortCases(p.Entity).Count > 0;
         var extraParams = (p.SqliteSort ? ", bool sqlite" : "") + (hasTextSortCase ? ", string? providerName = null" : "");
         var extraArgs = (p.SqliteSort ? ", sqlite: sqlite" : "") + (hasTextSortCase ? ", providerName: providerName" : "");
         w.Line($"private static IQueryable<{readCls}> ApplySort{p.Cls}(IQueryable<{readCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort{extraParams}) =>");
@@ -963,7 +963,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Open("{");
 
         // Polymorphic sort allowlist over the base scalar columns.
-        var baseTextCases = DeclaredEntityTextSortCases(baseEntity);
+        var baseTextCases = FilterAllowlistGenerator.DeclaredEntityTextSortCases(baseEntity);
         WriteSortRules(w, "SortRules", p.SortFieldNodes, ctx.Config, baseTextCases);
         w.Line($"private static readonly string[] IdentityProps = {NamesLiteral(p.IdentityProps)};");
         w.Line($"private static readonly {Fx}System.Collections.Generic.HashSet<string> NonNullProps = new({Fx}System.StringComparer.OrdinalIgnoreCase) {{ {string.Join(", ", p.NonNullProps.Select(n => "\"" + n + "\""))} }};");
@@ -977,7 +977,7 @@ public class RoutesGenerator : PerEntityGenerator
         {
             var subClsName = CSharpNaming.Pascal(st.Entity.Name);
             var subSortFields = SortableFields(st.Entity, ctx.Root, f => p.HierarchyCredentials.Contains(f.Name));
-            var subTextCases = DeclaredEntityTextSortCases(st.Entity);
+            var subTextCases = FilterAllowlistGenerator.DeclaredEntityTextSortCases(st.Entity);
             WriteSortRules(w, $"{subClsName}SortRules", subSortFields, ctx.Config, subTextCases);
             var subPkFields = st.Entity.PrimaryIdentity()?.Fields ?? [];
             var subNonNull = st.Entity.Fields()
@@ -1083,7 +1083,7 @@ public class RoutesGenerator : PerEntityGenerator
         if (ctx.ReportExportMaxRows is not null)
             WriteEntityFormatCheck(w, export is not null);
         w.Line($"IQueryable<{baseCls}> q = db.{dbSet}.AsNoTracking();");
-        var baseTextCases = DeclaredEntityTextSortCases(p.BaseEntity);
+        var baseTextCases = FilterAllowlistGenerator.DeclaredEntityTextSortCases(p.BaseEntity);
         var providerArg = baseTextCases.Count > 0 ? ", providerName: db.Database.ProviderName" : "";
         WriteListQuery(w, baseCls, $"{baseCls}FilterAllowlist", fmB, "SortRules", "IdentityProps", "NonNullProps", $"ApplySort(q, __effectiveSort{providerArg})", hasIdentity: p.IdentityProps.Count > 0, servesExport: ctx.ReportExportMaxRows is not null, providerArg: providerArg);
         if (export is not null)
@@ -1110,7 +1110,7 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteTphApplySort(CsWriter w, TphRoutesPlan p)
     {
         var fmB = FilterMapArg($"{p.BaseCls}FilterAllowlist", p.BaseEntity, p.Ctx.Config);
-        var hasTextCase = DeclaredEntityTextSortCases(p.BaseEntity).Count > 0;
+        var hasTextCase = FilterAllowlistGenerator.DeclaredEntityTextSortCases(p.BaseEntity).Count > 0;
         var extraParam = hasTextCase ? ", string? providerName = null" : "";
         var extraArg = hasTextCase ? ", providerName: providerName" : "";
         w.Line($"private static IQueryable<{p.BaseCls}> ApplySort(IQueryable<{p.BaseCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort{extraParam}) =>");
@@ -1256,7 +1256,7 @@ public class RoutesGenerator : PerEntityGenerator
             Field: f.Name,
             Prop: CSharpNaming.PropertyName(f, config),
             Order: f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) as string,
-            Cases: entityTextCases is { Count: > 0 } && IsTextSortField(f) ? entityTextCases : null
+            Cases: entityTextCases is { Count: > 0 } && FilterAllowlistGenerator.IsTextSortField(f) ? entityTextCases : null
         )).ToList();
         w.Line($"private static readonly {Fx}System.Collections.Generic.Dictionary<string, SortFieldRule> {name} = new({Fx}System.StringComparer.OrdinalIgnoreCase)");
         w.Open("{");
@@ -2115,7 +2115,7 @@ public class RoutesGenerator : PerEntityGenerator
             WriteEntityFormatCheck(w, exported);
         w.Line($"IQueryable<{subType}> q = db.{dbSet}.OfType<{subType}>().AsNoTracking();");
         var fmS = FilterMapArg(subAllowlist, st.Entity, config);
-        var subTextCases = DeclaredEntityTextSortCases(st.Entity);
+        var subTextCases = FilterAllowlistGenerator.DeclaredEntityTextSortCases(st.Entity);
         var subProviderArg = subTextCases.Count > 0 ? ", providerName: db.Database.ProviderName" : "";
         WriteListQuery(w, subType, subAllowlist, fmS, $"{subCls}SortRules", "IdentityProps", $"{subCls}NonNullProps",
             $"EfCoreFilterDispatch.ApplySort(q, __effectiveSort, {subCls}NonNullProps{fmS}{subProviderArg})", hasIdentity: true,
@@ -2367,37 +2367,5 @@ public class RoutesGenerator : PerEntityGenerator
     {
         var fkField = nav.Junction.FindField(nav.SourceField);
         return fkField is not null && CSharpNaming.ScalarFor(fkField.SubType) is not null ? KeyClrType(fkField.SubType) : "long";
-    }
-
-    private static bool IsTextSortField(MetaField field)
-    {
-        if (field.ResolvedIsArray()) return false;
-        if (field.SubType == FIELD_SUBTYPE_STRING)
-        {
-            var colType = field.Attr("dbColumnType") as string;
-            return colType is not ("uuid" or "jsonb");
-        }
-        if (field.SubType == FIELD_SUBTYPE_URI) return true;
-        if (field.SubType == FIELD_SUBTYPE_ENUM)
-        {
-            return field.Attr(FIELD_ATTR_INT_VALUE_MAP) is null;
-        }
-        return false;
-    }
-
-    private static IReadOnlyList<string> DeclaredEntityTextSortCases(MetaObject entity)
-    {
-        var seen = new HashSet<string>(System.StringComparer.Ordinal);
-        foreach (var layout in entity.Layouts())
-        {
-            if (layout.SubType != MetaObjects.Presentation.Layout.LayoutConstants.LAYOUT_SUBTYPE_DATA_GRID) continue;
-            if (layout.Attr(MetaObjects.Presentation.Layout.LayoutConstants.LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE) is ("insensitive" or "sensitive") and string s)
-                seen.Add(s);
-        }
-        if (seen.Count == 0) return Array.Empty<string>();
-        var list = new List<string>(2);
-        if (seen.Contains("insensitive")) list.Add("insensitive");
-        if (seen.Contains("sensitive")) list.Add("sensitive");
-        return list;
     }
 }

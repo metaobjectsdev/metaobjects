@@ -34,8 +34,7 @@ public static class ListMarker
                 ? new[] { key.Field, key.Order, key.TextCase }
                 : new[] { key.Field, key.Order };
             var raw = EfCoreFilterDispatch.GetPropertyValue(row, key.Field, propertyByField);
-            var norm = NormalizeForMarker(raw);
-            values[i] = key.TextCase == "insensitive" && norm is string s ? s.ToLowerInvariant() : norm;
+            values[i] = NormalizeForMarker(raw);
         }
         var payload = new Dictionary<string, object?>(2, StringComparer.Ordinal)
         {

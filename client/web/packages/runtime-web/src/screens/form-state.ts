@@ -325,7 +325,7 @@ export function saved(
       const value = current[field];
       if (Object.prototype.hasOwnProperty.call(typed, field) && isFormValueEqual(value, typed[field])) continue;
       if (isFormValueEqual(value, nextBaseline[field])) continue;
-      nextEdits[field] = value;
+      nextEdits[field] = value ?? null;
     }
   }
   return {

@@ -328,7 +328,7 @@ pub struct Sort {
     w3.text(
         r#"fn sort_col_expr(engine: Engine, col: &str, text_case: Option<&str>) -> String {
     match (text_case, engine) {
-        (Some("insensitive"), Engine::Postgres) => format!("LOWER({col}) COLLATE \"C\""),
+        (Some("insensitive"), Engine::Postgres) => format!("LOWER({col} COLLATE \"C\")"),
         (Some("sensitive"), Engine::Postgres) => format!("{col} COLLATE \"C\""),
         (Some("insensitive"), Engine::Sqlite) => format!("LOWER({col}) COLLATE BINARY"),
         (Some("sensitive"), Engine::Sqlite) => format!("{col} COLLATE BINARY"),
@@ -341,7 +341,7 @@ fn push_sort_param(sql: &mut Sql, b: Bind, c: &Column, text_case: Option<&str>) 
         (Some("insensitive"), Engine::Postgres) => {
             sql.push("LOWER(");
             sql.param(b, c);
-            sql.push(") COLLATE \"C\"");
+            sql.push(" COLLATE \"C\")");
         }
         (Some("sensitive"), Engine::Postgres) => {
             sql.param(b, c);

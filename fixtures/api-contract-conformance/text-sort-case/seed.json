@@ -9,6 +9,12 @@
     { "id": 1, "name": "banana" },
     { "id": 2, "name": "Apricot" },
     { "id": 3, "name": "Banana" },
-    { "id": 4, "name": "apple" }
+    { "id": 4, "name": "apple" },
+    { "id": 5, "name": "Zebra" },
+    { "id": 6, "name": "zebra" },
+    { "id": 7, "name": "Éclair" },
+    { "id": 8, "name": "éclair" },
+    { "id": 9, "name": "ßeta" },
+    { "id": 10, "name": "İris" }
   ]
 }

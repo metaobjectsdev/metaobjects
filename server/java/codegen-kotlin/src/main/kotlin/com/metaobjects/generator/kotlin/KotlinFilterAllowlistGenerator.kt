@@ -96,7 +96,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             if (KotlinTphPlan.isTphSubtype(entity)) continue
             if (!RestSurfaceGate.emitsRestSurface(entity) && !RestSurfaceGate.isSourcelessEntity(entity)) continue
             emitted.add(entity)
-            if (KotlinGenUtil.declaredEntityTextSortCases(entity).isNotEmpty()) {
+            if (RestSurfaceGate.declaredEntityTextSortCases(entity).isNotEmpty()) {
                 textSortCasePackages.add(PackageMapping.splitFqn(entity.name).first)
             }
         }
@@ -109,7 +109,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
     }
 
     protected open fun emit(entity: MetaObject, outRoot: Path, loader: MetaDataLoader) {
-        emit(entity, outRoot, loader, KotlinGenUtil.declaredEntityTextSortCases(entity).isNotEmpty())
+        emit(entity, outRoot, loader, RestSurfaceGate.declaredEntityTextSortCases(entity).isNotEmpty())
     }
 
     protected open fun emit(entity: MetaObject, outRoot: Path, loader: MetaDataLoader, packageHasTextSortCase: Boolean) {
@@ -122,12 +122,13 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
         // columns are admitted like any other: their wire form is one rule in every port (ADR-0019
         // Amendment 1), so the old exclusion no longer has a reason.
         //
-        // The per-subtype routes share this one allowlist, so `/<base>/<seg>` also accepts the
+        // The per-subtype routes admit the same @filterable fields, so `/<base>/<seg>` also accepts the
         // discriminator (AND'd with the route's own, a no-op or an empty list) and another
         // subtype's columns (an empty list). FR-017 gives each subtype its own allowlist that
         // rejects both; only TypeScript emits that. Answers stay truthful either way, so it is
         // left to an adopter who wants the 400 to own this generator: subclass it and name the
-        // subclass in the Maven plugin's `<generator><classname>`.
+        // subclass in the Maven plugin's `<generator><classname>`. The unmarked request keys are
+        // each route's own, so a subtype route that differs from the base gets its own RULES.
         val tphBase = KotlinTphPlan.isTphBase(entity, loader)
         // ADR-0039: resolving field lists (a field may be inherited via extends).
         val fields: List<MetaField<*>> =
@@ -138,20 +139,21 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             else -> fields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet() +
                 if (com.metaobjects.generator.util.GeneratorUtil.isReport(entity)) KotlinGenUtil.reportCredentialNames(entity) else emptyList()
         }
-        val requestKeys: Set<String> = if (tphBase) {
-            val keys = linkedSetOf<String>()
-            keys.addAll(RestSurfaceGate.requestKeyFieldNames(entity, loader))
-            KotlinTphPlan.planFor(entity, loader)?.subtypes?.forEach { st ->
-                keys.addAll(RestSurfaceGate.requestKeyFieldNames(st.entity, loader))
-            }
-            keys
-        } else {
-            RestSurfaceGate.requestKeyFieldNames(entity, loader)
+        fun routeOps(route: MetaObject): Map<String, Set<String>> {
+            val requestKeys = RestSurfaceGate.requestKeyFieldNames(route, loader)
+            return if (tphBase) computeFilterableOps(fields, credentials, requestKeys)
+            else computeFilterableOps(route, requestKeys)
         }
-        val opsByField = if (tphBase) computeFilterableOps(fields, credentials, requestKeys)
-        else computeFilterableOps(entity, requestKeys)
+        val opsByField = routeOps(entity)
+        val routeOpsBySuffix = linkedMapOf<String, Map<String, Set<String>>>()
+        if (tphBase) {
+            KotlinTphPlan.planFor(entity, loader)?.subtypes?.forEach { st ->
+                val suffix = RestSurfaceGate.routeRulesSuffix(entity, st.entity, st.value, loader)
+                if (suffix.isNotEmpty()) routeOpsBySuffix[suffix] = routeOps(st.entity)
+            }
+        }
 
-        val entityTextCases = KotlinGenUtil.declaredEntityTextSortCases(entity)
+        val entityTextCases = RestSurfaceGate.declaredEntityTextSortCases(entity)
         val outFile = outRoot.resolve(pkg.replace('.', '/')).resolve("$className.kt")
         GeneratedFileWriter.write(
             outFile,
@@ -160,6 +162,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
                 KotlinGenUtil.sortableFields(entity, credentials),
                 fields.map { it.name }.distinct().filterNot { it in credentials },
                 entityTextCases,
+                routeOpsBySuffix,
             ),
         )
         KotlinListQueryEmitter.write(pkg, outRoot, packageHasTextSortCase)
@@ -179,6 +182,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
         sortFields: List<MetaField<*>>,
         fieldNames: List<String>,
         entityTextCases: List<String> = emptyList(),
+        routeOpsBySuffix: Map<String, Map<String, Set<String>>> = emptyMap(),
     ): String {
         val w = KotlinWriter().packageName(pkg)
         w.doc(
@@ -197,27 +201,19 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
                 map(opsByField.map { (field, ops) -> listOf(KotlinWriter.str(field), " to ", set(ops)) }),
             )
             w.blank()
-            w.line(
-                "val RULES: Map<String, ListFilterRule> = ",
-                map(opsByField.map { (name, ops) ->
-                    listOf(KotlinWriter.str(name), " to ", rule(fields.first { it.name == name }, ops))
-                }),
-            )
-            w.blank()
+            for ((suffix, ops) in mapOf("" to opsByField) + routeOpsBySuffix) {
+                w.line(
+                    "val RULES$suffix: Map<String, ListFilterRule> = ",
+                    map(ops.map { (name, fieldOps) ->
+                        listOf(KotlinWriter.str(name), " to ", rule(fields.first { it.name == name }, fieldOps))
+                    }),
+                )
+                w.blank()
+            }
             w.line(
                 "val SORT: Map<String, ListSortRule> = ",
                 map(sortFields.map { f ->
-                    val order = KotlinGenUtil.sortDefaultOrder(f)
-                    val casesArg = if (entityTextCases.isNotEmpty() && KotlinGenUtil.isTextSortField(f)) {
-                        "textSortCases = setOf(${entityTextCases.joinToString(", ") { "\"$it\"" }})"
-                    } else null
-                    val expr = when {
-                        order == null && casesArg == null -> "ListSortRule()"
-                        order != null && casesArg == null -> "ListSortRule(\"$order\")"
-                        order == null -> "ListSortRule($casesArg)"
-                        else -> "ListSortRule(\"$order\", $casesArg)"
-                    }
-                    listOf(KotlinWriter.str(f.name), " to ", expr)
+                    listOf(KotlinWriter.str(f.name), " to ", KotlinGenUtil.sortRuleExpr(f, entityTextCases))
                 }),
             )
             w.blank()

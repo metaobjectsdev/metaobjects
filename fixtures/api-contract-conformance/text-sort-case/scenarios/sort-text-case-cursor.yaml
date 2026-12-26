@@ -2,7 +2,8 @@ name: sort-text-case-cursor
 description: >
   Keyset cursor paging (withNext / after) uses the same expression as ORDER BY for both
   :insensitive and :sensitive, steps cleanly across case-insensitive ties (banana vs Banana)
-  using primary identity ascending, and refuses a marker replayed under a different mode.
+  using primary identity ascending, and refuses a marker replayed under a different mode. It
+  also steps across letters outside A to Z, which must not be folded in the marker comparison.
 requests:
   - id: r1
     method: GET
@@ -90,4 +91,46 @@ requests:
       body:
         envelope: true
         rowsIds: [2, 1]
+        nextIsNull: true
+  - id: r10
+    method: GET
+    path: "/api/labels?sort=name:asc:insensitive&limit=7&withNext=1"
+    capture:
+      next: l1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [4, 2, 1, 3, 5, 6, 7]
+        nextIsString: true
+  - id: r11
+    method: GET
+    path: "/api/labels?sort=name:asc:insensitive&limit=1&after={{l1}}"
+    capture:
+      next: l2
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [9]
+        nextIsString: true
+  - id: r12
+    method: GET
+    path: "/api/labels?sort=name:asc:insensitive&limit=1&after={{l2}}"
+    capture:
+      next: l3
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [8]
+        nextIsString: true
+  - id: r13
+    method: GET
+    path: "/api/labels?sort=name:asc:insensitive&limit=2&after={{l3}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [10]
         nextIsNull: true

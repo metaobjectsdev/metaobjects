@@ -18,7 +18,8 @@ Two entities in `acme::produce`:
   columns (`memo`).
 - **`Label`** (`labels` table): `id`, `name`. Declares one `layout.dataGrid` (`@textSortCase:
   "insensitive"` only), so its list route accepts `:insensitive` and refuses `:sensitive` with
-  `400 invalid_sort`.
+  `400 invalid_sort`. Its rows add `Z`/`z` and `É`, `é`, `ß`, `İ` to the plain names:
+  `:insensitive` ignores the case of A to Z and other letters follow by code point.
 
 ## Collation independence
 

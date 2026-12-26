@@ -38,6 +38,7 @@ from .list_query_app import fixture_dir
 
 _CORPUS = fixture_dir("api-contract-conformance", "request-key-filters")
 _SEED = json.loads((_CORPUS / "seed.json").read_text())
+_SUBTYPES = frozenset({"CouponAuth", "PermitAuth"})
 _SCENARIOS = [
     (raw["name"], raw)
     for raw in (yaml.safe_load(p.read_text()) for p in sorted((_CORPUS / "scenarios").glob("*.yaml")))
@@ -55,6 +56,15 @@ CREATE TABLE "lessons" (
     "name" TEXT NOT NULL,
     "status" TEXT NOT NULL
 );
+CREATE TABLE "customers" ("id" INTEGER PRIMARY KEY, "name" TEXT NOT NULL);
+CREATE TABLE "auths" (
+    "id" INTEGER PRIMARY KEY,
+    "type" TEXT NOT NULL,
+    "customerId" INTEGER NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE VIEW "coupon_auths" AS SELECT * FROM "auths" WHERE "type" = 'Coupon';
+CREATE VIEW "permit_auths" AS SELECT * FROM "auths" WHERE "type" = 'Permit';
 """
 
 
@@ -103,6 +113,17 @@ class _SqliteRepo:
         return None
 
 
+class _SqliteTphRepo:
+    def __init__(self, by_subtype: dict[str | None, _SqliteRepo]) -> None:
+        self._by_subtype = by_subtype
+
+    def list_query(self, subtype: str | None, query: ListQuery) -> list[dict[str, Any]]:
+        return self._by_subtype[subtype].list_query(query)
+
+    def count_query(self, subtype: str | None, query: ListQuery) -> int:
+        return self._by_subtype[subtype].count_query(query)
+
+
 def _build_app() -> tuple[FastAPI, sqlite3.Connection]:
     meta_tmp = Path(tempfile.mkdtemp(prefix="rkf-meta-"))
     shutil.copy(_CORPUS / "meta.json", meta_tmp / "meta.json")
@@ -117,15 +138,18 @@ def _build_app() -> tuple[FastAPI, sqlite3.Connection]:
     pkg_dir = gen_tmp / pkg_name
     pkg_dir.mkdir()
     (pkg_dir / "__init__.py").write_text("")
+    routed = []
     for entity in entities:
         snake = snake_case(entity.name)
+        (pkg_dir / f"{entity.name}.py").write_text(render_entity_model(entity, index))
         allow_src = render_filter_allowlist(entity, index)
         router_src = render_router(entity, index)
-        model_src = render_entity_model(entity)
+        if entity.name in _SUBTYPES:
+            continue
         assert allow_src is not None and router_src is not None
         (pkg_dir / f"{snake}_filter_allowlist.py").write_text(allow_src)
-        (pkg_dir / f"{entity.name}.py").write_text(model_src)
         (pkg_dir / f"{snake}_router.py").write_text(router_src)
+        routed.append(entity)
 
     sys.path.insert(0, str(gen_tmp))
     pkg_spec = importlib.util.spec_from_file_location(
@@ -156,9 +180,28 @@ def _build_app() -> tuple[FastAPI, sqlite3.Connection]:
                 row["status"],
             ],
         )
+    for row in _SEED["customers"]:
+        conn.execute('INSERT INTO "customers" VALUES (?, ?)', [row["id"], row["name"]])
+    for row in _SEED["auths"]:
+        conn.execute(
+            'INSERT INTO "auths" VALUES (?, ?, ?, ?)',
+            [row["id"], row["type"], row["customerId"], row["name"]],
+        )
     conn.commit()
 
+    auth_fields = ("id", "type", "customerId", "name")
     repos = {
+        "Customer": _SqliteRepo(conn, "customers", ("id", "name"), frozenset({"id", "name"})),
+        "Auth": _SqliteTphRepo(
+            {
+                subtype: _SqliteRepo(conn, table, auth_fields, frozenset(auth_fields))
+                for subtype, table in (
+                    (None, "auths"),
+                    ("Coupon", "coupon_auths"),
+                    ("Permit", "permit_auths"),
+                )
+            }
+        ),
         "Program": _SqliteRepo(conn, "programs", ("id", "name"), frozenset({"id", "name"})),
         "Instructor": _SqliteRepo(conn, "instructors", ("id", "name"), frozenset({"id", "name"})),
         "Vault": _SqliteRepo(conn, "vaults", ("id", "name"), frozenset({"id", "name"})),
@@ -171,7 +214,7 @@ def _build_app() -> tuple[FastAPI, sqlite3.Connection]:
     }
 
     app = FastAPI()
-    for entity in entities:
+    for entity in routed:
         snake = snake_case(entity.name)
         mod_name = f"{pkg_name}.{snake}_router"
         spec = importlib.util.spec_from_file_location(mod_name, pkg_dir / f"{snake}_router.py")
@@ -181,7 +224,7 @@ def _build_app() -> tuple[FastAPI, sqlite3.Connection]:
         spec.loader.exec_module(mod)
         app.include_router(mod.router)
         repo = repos[entity.name]
-        def _override(r: _SqliteRepo = repo) -> Callable[[], _SqliteRepo]:
+        def _override(r: Any = repo) -> Callable[[], Any]:
             return lambda: r
         app.dependency_overrides[mod.get_repository] = _override()
     return app, conn

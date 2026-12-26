@@ -21,23 +21,15 @@
 // sort, filter, or reverse join cannot use a partial index.
 
 import {
-  FIELD_ATTR_DB_COLUMN_TYPE,
   FIELD_ATTR_DB_INDEXED,
   FIELD_ATTR_FILTERABLE,
-  FIELD_ATTR_INT_VALUE_MAP,
   FIELD_ATTR_SORTABLE,
-  FIELD_SUBTYPE_ENUM,
-  FIELD_SUBTYPE_STRING,
-  FIELD_SUBTYPE_URI,
   INDEX_SUBTYPE_LOOKUP,
-  LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE,
-  LAYOUT_SUBTYPE_DATA_GRID,
   OBJECT_ATTR_DISCRIMINATOR,
   OBJECT_ATTR_DISCRIMINATOR_VALUE,
   RELATIONSHIP_ATTR_THROUGH,
   TEXT_SORT_CASE_INSENSITIVE,
   TEXT_SORT_CASE_SENSITIVE,
-  TEXT_SORT_CASE_VALUES,
   TYPE_INDEX,
   TYPE_SUBTYPE_SEPARATOR,
   type TextSortCaseValue,
@@ -54,6 +46,8 @@ import {
   type MetaObject,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
+import { textSortSql } from "@metaobjectsdev/runtime-ts";
+import { declaredEntityTextSortCases, isTextSortField } from "@metaobjectsdev/codegen-ts/templates/filter-shared";
 import {
   buildExpectedSchemaWithProvenance,
   qualifiedDbName,
@@ -143,30 +137,6 @@ function leadingIndexedColumns(table: TableDescriptor): Set<string> {
   return cols;
 }
 
-function isTextSortField(field: MetaField): boolean {
-  if (field.resolvedIsArray()) return false;
-  if (field.subType === FIELD_SUBTYPE_STRING) {
-    const colType = field.attr(FIELD_ATTR_DB_COLUMN_TYPE);
-    return colType !== "uuid" && colType !== "jsonb";
-  }
-  if (field.subType === FIELD_SUBTYPE_URI) return true;
-  if (field.subType === FIELD_SUBTYPE_ENUM) {
-    const intMap = field.attr(FIELD_ATTR_INT_VALUE_MAP);
-    return intMap === undefined || intMap === null || typeof intMap !== "object";
-  }
-  return false;
-}
-
-function entityTextSortCases(entity: MetaObject): readonly TextSortCaseValue[] {
-  const seen = new Set<TextSortCaseValue>();
-  for (const layout of entity.layouts()) {
-    if (layout.subType !== LAYOUT_SUBTYPE_DATA_GRID) continue;
-    const v = layout.attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
-    if (v === TEXT_SORT_CASE_INSENSITIVE || v === TEXT_SORT_CASE_SENSITIVE) seen.add(v);
-  }
-  return TEXT_SORT_CASE_VALUES.filter((m) => seen.has(m));
-}
-
 /** First top-level comma-separated key item of a SQL index expression, trimmed. */
 function firstIndexKeyExpr(expr: string): string {
   let depth = 0;
@@ -212,6 +182,16 @@ function normalizeColAtom(atom: string): string {
   return inner.startsWith('"') && inner.endsWith('"') ? inner.slice(1, -1).replace(/""/g, '"') : inner;
 }
 
+/** An index key without its trailing COLLATE clause, and that clause's collation. */
+function splitCollation(key: string): [string, string | undefined] {
+  const m = /^(.*?)\s+COLLATE\s+("[^"]+"|[a-zA-Z0-9_]+)$/i.exec(key);
+  return m === null ? [key, undefined] : [stripOuterParens(m[1]!), m[2]!.replace(/^"|"$/g, "")];
+}
+
+function squashCalls(s: string): string {
+  return s.replace(/`/g, "").replace(/\breplace\s*\(/gi, "replace(").replace(/\s*,\s*/g, ",").replace(/\s*\)/g, ")");
+}
+
 /** Whether any full (non-partial) index on `table` covers `col` for the given `textSortCase` mode on `dialect`. */
 function coversTextSortCase(
   table: TableDescriptor,
@@ -224,53 +204,38 @@ function coversTextSortCase(
   if (mode === TEXT_SORT_CASE_SENSITIVE && (dialect === "sqlite" || dialect === "d1") && leadingCols.has(col)) {
     return true;
   }
+  const isC = (c: string | undefined): boolean => c === "C" || c === "POSIX";
+  const isBinary = (c: string | undefined): boolean =>
+    dialect === "postgres" ? isC(c)
+      : dialect === "mysql" ? c?.toLowerCase() === "utf8mb4_bin"
+        : c === undefined || c.toUpperCase() === "BINARY";
   for (const idx of table.indexes) {
     if (idx.where !== undefined || idx.expr === undefined) continue;
     let key = stripOuterParens(firstIndexKeyExpr(idx.expr));
     // Strip optional trailing ASC/DESC and NULLS FIRST/LAST on the leading key.
     key = key.replace(/\s+NULLS\s+(?:FIRST|LAST)$/i, "").replace(/\s+(?:ASC|DESC)$/i, "").trim();
-    let collation: string | undefined;
-    const collMatch = /^(.*?)\s+COLLATE\s+("[^"]+"|[a-zA-Z0-9_]+)$/i.exec(key);
-    if (collMatch !== null) {
-      key = stripOuterParens(collMatch[1]!);
-      collation = collMatch[2]!.replace(/^"|"$/g, "");
-    }
-    const lowerMatch = /^lower\s*\((.+)\)$/i.exec(key);
-    if (mode === TEXT_SORT_CASE_INSENSITIVE) {
-      if (lowerMatch === null) continue;
-      if (normalizeColAtom(lowerMatch[1]!) !== col) continue;
-      if (dialect === "postgres") {
-        if (collation === "C" || collation === "POSIX") return true;
-      } else if (dialect === "mysql") {
-        if (collation?.toLowerCase() === "utf8mb4_bin") return true;
-      } else {
-        if (collation === undefined || collation.toUpperCase() === "BINARY") return true;
-      }
-    } else {
-      if (lowerMatch !== null) continue;
-      if (normalizeColAtom(key) !== col) continue;
-      if (dialect === "postgres") {
-        if (collation === "C" || collation === "POSIX") return true;
-      } else if (dialect === "mysql") {
-        if (collation?.toLowerCase() === "utf8mb4_bin") return true;
-      } else {
-        if (collation === undefined || collation.toUpperCase() === "BINARY") return true;
-      }
+    const [body, collation] = splitCollation(key);
+    const lowerMatch = /^lower\s*\((.+)\)$/i.exec(body);
+    if (mode === TEXT_SORT_CASE_SENSITIVE) {
+      if (lowerMatch === null && isBinary(collation) && normalizeColAtom(body) === col) return true;
+    } else if (dialect === "mysql") {
+      const expected = splitCollation(textSortSql(mode, dialect).join(col))[0];
+      if (isBinary(collation) && squashCalls(body) === squashCalls(expected)) return true;
+    } else if (lowerMatch !== null) {
+      // PostgreSQL folds under the collation of LOWER's argument, so C has to be there.
+      const [atom, inner] = dialect === "postgres" ? splitCollation(lowerMatch[1]!) : [lowerMatch[1]!, undefined];
+      const folds = dialect === "postgres" ? isC(inner) && (collation === undefined || isC(collation)) : isBinary(collation);
+      if (folds && normalizeColAtom(atom) === col) return true;
     }
   }
   return false;
 }
 
 function textSortCaseIndexExpr(col: string, mode: TextSortCaseValue, dialect: Dialect | "mysql"): string | undefined {
-  if (mode === TEXT_SORT_CASE_INSENSITIVE) {
-    if (dialect === "postgres") return `lower(${col}) COLLATE "C"`;
-    if (dialect === "mysql") return `(lower(${col}) COLLATE utf8mb4_bin)`;
-    return `lower(${col})`;
-  }
-  if (dialect === "postgres") return `${col} COLLATE "C"`;
-  if (dialect === "mysql") return `(${col} COLLATE utf8mb4_bin)`;
-  // SQLite/D1 plain column index is already BINARY.
-  return undefined;
+  // A SQLite/D1 plain column index is already BINARY.
+  if (dialect === "sqlite" || dialect === "d1") return mode === TEXT_SORT_CASE_INSENSITIVE ? `lower(${col})` : undefined;
+  const expr = textSortSql(mode, dialect).join(col);
+  return dialect === "mysql" ? `(${expr})` : expr;
 }
 
 function pascal(s: string): string {
@@ -429,8 +394,8 @@ export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): I
       const candFiles = entityFiles(candidate);
       if (candFqn !== fqn && isLibraryOwned(candFiles)) continue;
 
-      const candTextCases = entityTextSortCases(candidate);
-      const effectiveTextCases = candTextCases.length > 0 ? candTextCases : entityTextSortCases(entity);
+      const candTextCases = declaredEntityTextSortCases(candidate);
+      const effectiveTextCases = candTextCases.length > 0 ? candTextCases : declaredEntityTextSortCases(entity);
 
       for (const field of candidate.fields()) {
         const filterable = field.attr(FIELD_ATTR_FILTERABLE) === true;

@@ -172,16 +172,11 @@ function keyColumn(src: Any, key: ListSort, identity: readonly string[], dialect
     kind,
     sqlType,
     nullable: col.notNull !== true && !identity.includes(key.field),
-    read: readColumnExpr(col, kind, dialect, key.textCase),
+    read: readColumnExpr(col, kind, dialect),
   };
 }
 
-function readColumnExpr(col: unknown, kind: MarkerKind, dialect: SqlDialect, textCase?: TextSortCaseValue): SQL {
-  if (textCase === "insensitive") {
-    return dialect === "postgres" ? sql`LOWER(${col})::text`
-      : dialect === "mysql" ? sql`CAST(LOWER(${col}) AS CHAR)`
-      : sql`LOWER(${col})`;
-  }
+function readColumnExpr(col: unknown, kind: MarkerKind, dialect: SqlDialect): SQL {
   // MySQL FLOAT read directly drops digits; widening to DOUBLE keeps the stored float exact.
   if (dialect === "mysql" && kind === "float") return sql`CAST(${col} AS DOUBLE)`;
   if (!readMarkerAsText(kind, dialect)) return sql`${col}`;
@@ -191,19 +186,7 @@ function readColumnExpr(col: unknown, kind: MarkerKind, dialect: SqlDialect, tex
 /** Bind a marker's value so the engine compares it as the column's own type, exactly. */
 function bound(key: KeyColumn, value: string | number, dialect: SqlDialect): SQL {
   if (key.textCase !== undefined) {
-    if (dialect === "postgres") {
-      return key.textCase === "insensitive"
-        ? sql`LOWER(CAST(${value} AS TEXT)) COLLATE "C"`
-        : sql`CAST(${value} AS TEXT) COLLATE "C"`;
-    }
-    if (dialect === "mysql") {
-      return key.textCase === "insensitive"
-        ? sql`LOWER(${value}) COLLATE utf8mb4_bin`
-        : sql`${value} COLLATE utf8mb4_bin`;
-    }
-    return key.textCase === "insensitive"
-      ? sql`LOWER(${value}) COLLATE BINARY`
-      : sql`${value} COLLATE BINARY`;
+    return sortKeyExpr(dialect === "postgres" ? sql`CAST(${value} AS TEXT)` : sql`${value}`, key.textCase, dialect) as SQL;
   }
   if (key.kind === "boolean" && dialect !== "sqlite") {
     const on = value === "true" || value === "1";

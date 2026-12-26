@@ -152,6 +152,16 @@ CREATE TABLE "lessons" (
     "name" TEXT NOT NULL,
     "status" TEXT NOT NULL
 );
+CREATE TABLE "customers" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "auths" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "type" TEXT NOT NULL,
+    "customerId" INTEGER NOT NULL REFERENCES "customers"("id"),
+    "name" TEXT NOT NULL
+);
 "#;
 
 const REQUEST_KEY_FILTERS_MODULE: &str = r#"
@@ -160,6 +170,8 @@ pub const TABLES: &[(&str, &meta_store::Table)] = &[
     ("instructors", &acme_keys_store::instructor::TABLE),
     ("vaults", &acme_keys_store::vault::TABLE),
     ("lessons", &acme_keys_store::lesson::TABLE),
+    ("customers", &acme_keys_store::customer::TABLE),
+    ("auths", &acme_keys_store::auth::TABLE),
 ];
 
 pub fn app(pool: sqlx::SqlitePool) -> axum::Router {

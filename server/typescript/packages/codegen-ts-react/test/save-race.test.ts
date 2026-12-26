@@ -5,7 +5,7 @@
 //   L: TimestampInput emptying and retyping the same minute preserves stored seconds/fraction
 //   P: parent prop updates during a save (same-id defaultValues ignored; latest onDone called; captured fetcher/onSubmit used)
 //   Q–U: the save is planned at the press (record switch, unmount, second press and refusal during validation)
-//   V–X: throwing validators/words release the form; full-record replace clears omitted entity fields while preserving non-field defaultValues; typed-back edits during a save survive
+//   V–X: throwing validators/words release the form, also while a refusal is reported; a create form typed back to its default during a save is clean; full-record replace clears omitted entity fields while preserving non-field defaultValues; typed-back edits during a save survive
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -725,6 +725,58 @@ describe("whole-form save ownership and concurrency", () => {
     type(view.container, "notes", "again");
     await tick(() => { void s.api.current.handleSubmit(); });
     expect(patches(s.calls).length).toBe(2);
+  });
+
+  test("V3. a words function throws while a refusal is reported: the form stays usable and keeps the edits", async () => {
+    const s = await setup((call) => {
+      if (call.method === "PATCH") throw { status: 409, body: { error: "stale_write" } };
+      return [];
+    });
+    const words = { "Order.update.stale_write": () => { throw new Error("words threw"); } };
+    const view = render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: ROW_42, words })));
+    type(view.container, "notes", "typed-42");
+    let caught: unknown;
+    await tick(() => { s.api.current.handleSubmit().catch((e: unknown) => { caught = e; }); });
+    expect(caught).toBeInstanceOf(Error);
+    expect(s.api.current.isSaving).toBe(false);
+    expect(valueOf(view.container, "notes")).toBe("typed-42");
+    expect(s.store.get(DRAFT_KEY)).toContain("typed-42");
+
+    await tick(() => { s.api.current.handleSubmit().catch(() => undefined); });
+    expect(patches(s.calls).length).toBe(2);
+  });
+
+  test("V4. a words function throws while a joined refusal is reported: the form stays usable and keeps the edits", async () => {
+    const s = await setup((call) => {
+      if (call.method === "PATCH") throw { status: 409, body: { error: "stale_write" } };
+      return [];
+    });
+    const words = { "Customer.update.stale_write": () => { throw new Error("words threw"); } };
+    render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: ORDER_ROW, joinedValues: { [JOINED_KEY]: ACME }, words })));
+    await tick(() => { s.api.current.joined[JOINED_KEY].setValue("email", "new@acme.test"); });
+    let caught: unknown;
+    await tick(() => { s.api.current.handleSubmit().catch((e: unknown) => { caught = e; }); });
+    expect(caught).toBeInstanceOf(Error);
+    expect(s.api.current.isSaving).toBe(false);
+    expect(s.api.current.joined[JOINED_KEY].values.email).toBe("new@acme.test");
+
+    await tick(() => { s.api.current.handleSubmit().catch(() => undefined); });
+    expect(patches(s.calls).length).toBe(2);
+  });
+
+  test("V5. create form: a field typed back to its default during a save leaves the reopened form clean", async () => {
+    const gate = deferred();
+    const s = await setup((call) => (call.method === "POST" ? gate.promise.then(() => ({ id: 100, ...call.body })) : []));
+    const view = render(withScreens(s.screens, React.createElement(s.Headless, { initialValues: { orderNumber: "ORD-DEF", notes: "preset" } })));
+    type(view.container, "notes", "typed");
+    await tick(() => { void s.api.current.handleSubmit(); });
+    type(view.container, "notes", "preset");
+    await tick(() => gate.resolve());
+
+    expect(valueOf(view.container, "notes")).toBe("preset");
+    expect(s.store.get(KEY_CREATE)).toBeUndefined();
+    await tick(() => { void s.api.current.handleSubmit(); });
+    expect(s.calls.filter((c) => c.method === "POST").length).toBe(1);
   });
 
   test("W1. built-in fetcher answer that omits a null entity member clears it to null on the main record", async () => {

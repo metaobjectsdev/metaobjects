@@ -208,7 +208,7 @@ export function mountListRoute(opts: SingleVerbOptions): void {
         offset?: number;
         orderBy?: ([string, "asc" | "desc"] | [string, "asc" | "desc", TextSortCaseValue])[];
         extraWhere?: WhereClause;
-        exactFields?: readonly { readonly field: string; readonly alias: string; readonly kind: typeof keyMeta[number]["kind"]; readonly textCase?: TextSortCaseValue }[];
+        exactFields?: readonly { readonly field: string; readonly alias: string; readonly kind: typeof keyMeta[number]["kind"] }[];
       } = {
         limit: probe ? limit + 1 : limit,
         ...(offset !== undefined ? { offset } : {}),
@@ -216,7 +216,7 @@ export function mountListRoute(opts: SingleVerbOptions): void {
           ? { orderBy: keys.map((k): [string, "asc" | "desc"] | [string, "asc" | "desc", TextSortCaseValue] => k.textCase !== undefined ? [k.field, k.order, k.textCase] : [k.field, k.order]) }
           : {}),
         ...(extraWhere !== undefined ? { extraWhere } : {}),
-        ...(byMarker ? { exactFields: keyMeta.map((km) => ({ field: km.field, alias: km.alias, kind: km.kind, ...(km.textCase !== undefined ? { textCase: km.textCase } : {}) })) } : {}),
+        ...(byMarker ? { exactFields: keyMeta.map((km) => ({ field: km.field, alias: km.alias, kind: km.kind })) } : {}),
       };
 
       const filter = listFilter(query);

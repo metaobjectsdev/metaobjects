@@ -42,7 +42,6 @@ export interface ExactColumn {
   readonly column: string;
   readonly alias: string;
   readonly kind: MarkerKind;
-  readonly textCase?: TextSortCaseValue;
 }
 
 export interface OrderBy {

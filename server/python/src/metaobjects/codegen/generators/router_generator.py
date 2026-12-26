@@ -52,6 +52,7 @@ from metaobjects.apidocs.naming import service_module_name, service_stem
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import GENERATED_MARKER, generated_header_lines
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
+from metaobjects.codegen.generators.filter_allowlist_generator import route_rules_suffix
 from metaobjects.codegen.generators.tph_plan import TphPlan, is_tph_subtype, tph_credential_names, tph_plan_for
 from metaobjects.codegen.instance_artifacts import has_item_route
 from metaobjects.source_resolution import primary_rdb_source
@@ -1375,11 +1376,11 @@ def _write_not_found(w: PyWriter, missing: str) -> None:
     w.dedent()
 
 
-def _write_list_query_parse(w: PyWriter) -> None:
+def _write_list_query_parse(w: PyWriter, rules: str = "_LIST_RULES") -> None:
     """The parse every list body runs: filter, search, sort and page, or the contract's 400."""
-    w.text("""
+    w.text(f"""
         try:
-            query = parse_list_query(request.url.query, _LIST_RULES)
+            query = parse_list_query(request.url.query, {rules})
         except ListQueryRefusal as exc:
             return JSONResponse(status_code=400, content=exc.body)
     """)
@@ -1484,6 +1485,7 @@ def _write_entity_export_branch(
     repo_var: str = "repo",
     scope_arg: str = "",
     export_fn: str = "export_csv",
+    rules: str = "_LIST_RULES",
 ) -> None:
     """The ``?format=csv`` branch of an entity or projection list route when ``report-export``
     is wired."""
@@ -1499,7 +1501,7 @@ def _write_entity_export_branch(
             if paging_err is not None:
                 return JSONResponse(status_code=400, content=paging_err)
             try:
-                query = parse_list_query(request.url.query, _LIST_RULES)
+                query = parse_list_query(request.url.query, {rules})
             except ListQueryRefusal as exc:
                 return JSONResponse(status_code=400, content=exc.body)
             if query.limit is not None and query.limit > EXPORT_MAX_ROWS:
@@ -2155,17 +2157,19 @@ class RouterGenerator:
         report_export: bool = False,
         json_only: bool = False,
         export_fn: str = "export_csv",
+        rules: str = "_LIST_RULES",
     ) -> None:
         """The shared list-handler body. *subtype_expr* is the Python literal threaded as
         the discriminator scope: ``None`` for the polymorphic base, or a quoted
         ``@discriminatorValue`` for a per-subtype route."""
         if report_export and plural:
             _write_entity_export_branch(
-                w, plural, repo_var=repo_var, scope_arg=subtype_expr, export_fn=export_fn
+                w, plural, repo_var=repo_var, scope_arg=subtype_expr, export_fn=export_fn,
+                rules=rules,
             )
         elif json_only:
             _write_json_only_format(w)
-        _write_list_query_parse(w)
+        _write_list_query_parse(w, rules)
         _write_list_limit(w, pagination)
         _write_list_page_fetch_and_return(
             w, repo_var, f"repository_count({repo_var}, query, _legacy_args, {subtype_expr})", subtype_expr
@@ -2327,7 +2331,18 @@ class RouterGenerator:
             _use_json_only_imports(w, scope)
         if policy_class is not None:
             _use_guard_imports(w, scope, policy_class)
-        use_import(w, import_line(scope.sibling(scope.pkg, allowlist_module), ops_const))
+        rules_suffixes = {
+            st.value: route_rules_suffix(entity, st, object_index) for st in plan.subtypes
+        }
+        own_suffixes = [suffix for suffix in rules_suffixes.values() if suffix]
+        use_import(
+            w,
+            import_line(
+                scope.sibling(scope.pkg, allowlist_module),
+                ops_const,
+                *(f"{ops_const}{suffix}" for suffix in own_suffixes),
+            ),
+        )
         # FR-036: each concrete subtype's CREATE + all-optional PATCH validation models
         # drive the field constraints run on the per-subtype POST / PATCH (sibling
         # modules). These are the wire-shaped validation models, NOT the read model.
@@ -2360,6 +2375,16 @@ class RouterGenerator:
             w, hierarchy, ops_const, self._sorted_by(entity, sort_field_nodes),
             _identity_fields(entity, writable=True), export_wired,
         )
+        if own_suffixes:
+            w.use("replace", "dataclasses")
+        for suffix in own_suffixes:
+            w.line(
+                f"_LIST_RULES{suffix} = ",
+                call("replace", [
+                    "_LIST_RULES",
+                    ["filters=", call("filter_rules", [f"{ops_const}{suffix}", "_FIELD_RULES"])],
+                ]),
+            )
         # Subtype-keyed repository Protocol (None == the polymorphic base).
         w.gap()
         w.open(f"class {repo_class}(Protocol):")
@@ -2425,6 +2450,7 @@ class RouterGenerator:
                 report_export=sub_exp,
                 json_only=export_wired and not sub_exp,
                 export_fn=f"export_csv_{seg}",
+                rules=f"_LIST_RULES{rules_suffixes[val]}",
             )
             w.dedent()
 

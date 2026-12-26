@@ -36,6 +36,16 @@ public sealed class ApiContractRequestKeyFiltersConformanceTest
             "name" TEXT NOT NULL,
             "status" TEXT NOT NULL
         );
+        CREATE TABLE "customers" (
+            "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+            "name" TEXT NOT NULL
+        );
+        CREATE TABLE "auths" (
+            "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+            "type" TEXT NOT NULL,
+            "customerId" INTEGER NOT NULL REFERENCES "customers"("id"),
+            "name" TEXT NOT NULL
+        );
         """;
 
     [Theory]
@@ -70,6 +80,16 @@ public sealed class ApiContractRequestKeyFiltersConformanceTest
         foreach (var row in seed["vaults"]!.AsArray())
             await ExecAsync(conn, "INSERT INTO \"vaults\" (\"id\", \"name\") VALUES ($id, $name)",
                 ("$id", row!["id"]!.GetValue<long>()), ("$name", row["name"]!.GetValue<string>()));
+        foreach (var row in seed["customers"]!.AsArray())
+            await ExecAsync(conn, "INSERT INTO \"customers\" (\"id\", \"name\") VALUES ($id, $name)",
+                ("$id", row!["id"]!.GetValue<long>()), ("$name", row["name"]!.GetValue<string>()));
+        foreach (var row in seed["auths"]!.AsArray())
+            await ExecAsync(conn,
+                "INSERT INTO \"auths\" (\"id\", \"type\", \"customerId\", \"name\") VALUES ($id, $type, $customerId, $name)",
+                ("$id", row!["id"]!.GetValue<long>()),
+                ("$type", row["type"]!.GetValue<string>()),
+                ("$customerId", row["customerId"]!.GetValue<long>()),
+                ("$name", row["name"]!.GetValue<string>()));
         foreach (var row in seed["lessons"]!.AsArray())
             await ExecAsync(conn,
                 "INSERT INTO \"lessons\" (\"id\", \"programId\", \"instructorId\", \"secretVaultId\", \"name\", \"status\") " +

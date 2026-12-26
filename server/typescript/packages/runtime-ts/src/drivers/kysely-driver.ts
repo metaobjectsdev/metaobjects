@@ -6,7 +6,7 @@ import type {
 import type { TextSortCaseValue } from "@metaobjectsdev/metadata";
 import { isIntegerMarkerKind, readMarkerAsText, type MarkerKind } from "../drizzle-fastify/list-marker.js";
 import { ConstraintViolationError } from "../errors.js";
-import { likePatternToGlob } from "../drizzle-fastify/list-query.js";
+import { likePatternToGlob, textSortSql } from "../drizzle-fastify/list-query.js";
 import { arraysAsJsonText, insertedKey, mysqlConstraintKind } from "./mysql-support.js";
 
 // Kysely's fluent builder is heavily generic on the database schema, but this driver
@@ -246,20 +246,17 @@ function castExpr(eb: AnyExprBuilder, expr: any, target: string): any {
 
 function kyselyTextCaseExpr(eb: AnyExprBuilder, expr: any, textCase: TextSortCaseValue | undefined, dialect: KyselyDialect): any {
   if (textCase === undefined) return expr;
-  const target = textCase === "insensitive" ? eb.fn("lower", [expr]) : expr;
-  if (dialect === "postgres") return eb.fn("convert_to", [target, eb.val("UTF8")]);
-  if (dialect === "mysql") return castExpr(eb, target, "binary");
-  return castExpr(eb, target, "blob");
+  const sqlFragments = textSortSql(textCase, dialect);
+  return {
+    expressionType: undefined,
+    toOperationNode: () => ({ kind: "RawNode", sqlFragments, parameters: [expr.toOperationNode()] }),
+  };
 }
 
 function applyExactSelect(q: AnyQuery, exact: readonly ExactColumn[] | undefined, dialect: KyselyDialect): AnyQuery {
   if (!exact || exact.length === 0) return q;
   return q.select((eb: AnyExprBuilder) =>
     exact.map((ex) => {
-      if (ex.textCase === "insensitive") {
-        const lower = eb.fn("lower", [eb.ref(ex.column)]);
-        return (dialect === "mysql" ? castExpr(eb, lower, "char") : dialect === "postgres" ? castExpr(eb, lower, "text") : lower).as(ex.alias);
-      }
       if (dialect === "mysql" && ex.kind === "float") return castExpr(eb, eb.ref(ex.column), "double").as(ex.alias);
       if (!readMarkerAsText(ex.kind, dialect)) return eb.ref(ex.column).as(ex.alias);
       return castExpr(eb, eb.ref(ex.column), dialect === "mysql" ? "char" : "text").as(ex.alias);

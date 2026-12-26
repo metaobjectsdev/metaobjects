@@ -194,8 +194,6 @@ function projectColumns(row: Row, columns: string[], exact?: readonly ExactColum
       const v = row[ex.column];
       if (v === null || v === undefined) {
         out[ex.alias] = null;
-      } else if (ex.textCase === "insensitive") {
-        out[ex.alias] = String(v).toLowerCase();
       } else {
         out[ex.alias] = readMarkerAsText(ex.kind, "memory") ? String(v) : toMarkerValue(v);
       }
@@ -334,8 +332,8 @@ function parseDecimalParts(s: string): { neg: boolean; int: string; frac: string
 }
 
 function compareTextCase(a: string, b: string, textCase: "insensitive" | "sensitive"): number {
-  const x = textCase === "insensitive" ? a.toLowerCase() : a;
-  const y = textCase === "insensitive" ? b.toLowerCase() : b;
+  const x = textCase === "insensitive" ? foldAscii(a) : a;
+  const y = textCase === "insensitive" ? foldAscii(b) : b;
   return x < y ? -1 : x > y ? 1 : 0;
 }
 

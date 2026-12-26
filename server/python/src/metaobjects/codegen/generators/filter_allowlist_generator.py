@@ -41,7 +41,11 @@ from metaobjects.codegen.writer import PyWriter, call, group, str_lit
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
-from metaobjects.codegen.generators.tph_plan import tph_credential_names, tph_plan_for
+from metaobjects.codegen.generators.tph_plan import (
+    TphSubtypePlan,
+    tph_credential_names,
+    tph_plan_for,
+)
 from metaobjects.codegen.instance_artifacts import is_sourceless_entity
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.credential import is_credential_field
@@ -264,6 +268,18 @@ def request_key_field_names(
     return names
 
 
+def route_rules_suffix(
+    base: MetaObject, subtype: TphSubtypePlan, object_index: dict[str, MetaObject] | None
+) -> str:
+    """``""`` when a TPH subtype route answers with the base's allowlist, else the suffix
+    of the constants that are its own."""
+    if request_key_field_names(subtype.entity, object_index) == request_key_field_names(
+        base, object_index
+    ):
+        return ""
+    return f"_{subtype.value}"
+
+
 def _compute_filterable_ops(entity: MetaObject) -> dict[str, tuple[str, ...]]:
     """Module-level back-compat wrapper. Delegates to a default
     :class:`FilterAllowlistGenerator`."""
@@ -305,7 +321,10 @@ class FilterAllowlistGenerator:
         return ops_for_field_ordered(field)
 
     def _compute_filterable_ops(
-        self, entity: MetaObject, object_index: dict[str, MetaObject] | None = None
+        self,
+        entity: MetaObject,
+        object_index: dict[str, MetaObject] | None = None,
+        route: MetaObject | None = None,
     ) -> dict[str, tuple[str, ...]]:
         """Build the ``{field_name: op_tuple}`` map for ``entity`` (own + inherited
         effective fields). Only fields with ``@filterable: true`` are included;
@@ -315,16 +334,14 @@ class FilterAllowlistGenerator:
         FR-017 TPH: when ``entity`` is a discriminator base (``object_index`` given),
         the union also folds in each subtype's own filterable fields, so the single
         table's per-subtype routes (and the polymorphic base) can filter on a
-        subtype-only column. Non-TPH entities are unaffected."""
+        subtype-only column. Non-TPH entities are unaffected. The unmarked request keys
+        are those of *route* (a subtype of ``entity``), by default of ``entity`` itself."""
         out: dict[str, tuple[str, ...]] = {}
         hierarchy_credentials = (
             tph_credential_names(entity, object_index) if object_index is not None else frozenset()
         )
-        request_keys = request_key_field_names(entity, object_index)
+        request_keys = request_key_field_names(route or entity, object_index)
         plan = tph_plan_for(entity, object_index) if object_index is not None else None
-        if plan is not None:
-            for st in plan.subtypes:
-                request_keys |= request_key_field_names(st.entity, object_index)
 
         def add(f: MetaField) -> None:
             if f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP) or f.name in out:
@@ -429,6 +446,15 @@ class FilterAllowlistGenerator:
         )
         w.use_future()
         self._emit_constants(w, fields_const, ops_const, ops_by_field)
+        plan = tph_plan_for(entity, object_index) if object_index is not None else None
+        for st in plan.subtypes if plan is not None else ():
+            suffix = route_rules_suffix(entity, st, object_index)
+            if suffix:
+                w.blank()
+                self._emit_constants(
+                    w, f"{fields_const}{suffix}", f"{ops_const}{suffix}",
+                    self._compute_filterable_ops(entity, object_index, st.entity),
+                )
         return w.to_string()
 
     def generate(self, ctx: GenContext) -> list[EmittedFile]:

@@ -414,8 +414,10 @@ public static class EfCoreFilterDispatch
         typeof(string).GetMethod(nameof(string.Compare), new[] { typeof(string), typeof(string) })!;
     private static readonly MethodInfo StringCompareOrdinalMethod =
         typeof(string).GetMethod(nameof(string.CompareOrdinal), new[] { typeof(string), typeof(string) })!;
-    private static readonly MethodInfo StringToLowerInvariantMethod =
-        typeof(string).GetMethod(nameof(string.ToLowerInvariant), Type.EmptyTypes)!;
+    private static readonly MethodInfo FoldAsciiMethod =
+        typeof(EfCoreFilterDispatch).GetMethod(nameof(FoldAscii), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo StringReplaceMethod =
+        typeof(string).GetMethod(nameof(string.Replace), new[] { typeof(string), typeof(string) })!;
     private static readonly MethodInfo? CollateStringMethod =
         Type.GetType("Microsoft.EntityFrameworkCore.RelationalDbFunctionsExtensions, Microsoft.EntityFrameworkCore.Relational")
             ?.GetMethods(BindingFlags.Public | BindingFlags.Static)
@@ -443,19 +445,34 @@ public static class EfCoreFilterDispatch
             if (providerName.Contains("MySql", StringComparison.OrdinalIgnoreCase)
                 || providerName.Contains("MariaDb", StringComparison.OrdinalIgnoreCase)
                 || providerName.Contains("Pomelo", StringComparison.OrdinalIgnoreCase)) return "utf8mb4_bin";
+            if (providerName.Contains("SqlServer", StringComparison.OrdinalIgnoreCase)) return "Latin1_General_100_BIN2";
         }
         return sqliteHint ? "BINARY" : null;
     }
 
     private static Expression TextCaseExpr(Expression stringExpr, string textCase, string? collation)
     {
-        if (collation is not null && CollateStringMethod is not null)
-        {
-            var folded = textCase == "insensitive" ? Expression.Call(stringExpr, StringToLowerMethod) : stringExpr;
-            return Expression.Call(CollateStringMethod, EfFunctions, folded, Expression.Constant(collation));
-        }
-        return textCase == "insensitive" ? Expression.Call(stringExpr, StringToLowerInvariantMethod) : stringExpr;
+        var insensitive = textCase == "insensitive";
+        if (collation is null || CollateStringMethod is null)
+            return insensitive ? Expression.Call(FoldAsciiMethod, stringExpr) : stringExpr;
+        Expression Collated(Expression e) => Expression.Call(CollateStringMethod, EfFunctions, e, Expression.Constant(collation));
+        if (!insensitive) return Collated(stringExpr);
+        // PostgreSQL LOWER folds by the operand's collation; SQLite LOWER folds A to Z only.
+        if (collation == "C") return Expression.Call(Collated(stringExpr), StringToLowerMethod);
+        if (collation == "BINARY") return Collated(Expression.Call(stringExpr, StringToLowerMethod));
+        var folded = Collated(stringExpr);
+        for (var c = 'A'; c <= 'Z'; c++)
+            folded = Expression.Call(folded, StringReplaceMethod,
+                Expression.Constant(c.ToString()), Expression.Constant(((char)(c + 32)).ToString()));
+        return folded;
     }
+
+    private static string FoldAscii(string value) =>
+        string.Create(value.Length, value, static (chars, source) =>
+        {
+            for (var i = 0; i < source.Length; i++)
+                chars[i] = source[i] is >= 'A' and <= 'Z' ? (char)(source[i] + 32) : source[i];
+        });
 
     private static Expression AsStringColumnExpr(Expression member, Type memberType)
     {
@@ -502,7 +519,7 @@ public static class EfCoreFilterDispatch
                 var asText = AsStringColumnExpr(member, memberType);
                 if (collation is null && !definitelyNonNull)
                 {
-                    // LINQ-to-Objects guard against dereferencing null on ToLowerInvariant().
+                    // LINQ-to-Objects guard against dereferencing null on FoldAscii().
                     var isNullTest = Expression.Equal(Expression.Convert(member, typeof(object)), NullObjectConstant);
                     sortExpr = Expression.Condition(isNullTest, Expression.Constant(null, typeof(string)), TextCaseExpr(asText, key.TextCase, null));
                 }
@@ -605,7 +622,7 @@ public static class EfCoreFilterDispatch
             else if (effectiveSort[i].TextCase is { } tc)
             {
                 var textVal = OperandText(values[i]);
-                coerced[i] = tc == "insensitive" ? textVal.ToLowerInvariant() : textVal;
+                coerced[i] = tc == "insensitive" ? FoldAscii(textVal) : textVal;
             }
             else
             {

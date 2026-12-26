@@ -60,6 +60,7 @@ export {
   parseListQuery, parseListQueryString, rawQueryOf, searchFields, likePatternToGlob,
   DEFAULT_MAX_IN_LIST, DEFAULT_MAX_NESTING,
   type FilterLeaf, type FilterNode, type FilterScalar, type ListQuery, type ListSearch, type ListSort, type ParseListQueryOpts,
+  textSortSql,
 } from "./drizzle-fastify/list-query.js";
 export { FilterParseError, parsePageBound, pageLimit, type PageSize } from "./drizzle-fastify/list-params.js";
 export type { FilterAllowlist, FilterFieldRule, FilterSubType, FilterValueFormat, SortAllowlist, SortFieldRule } from "./drizzle-fastify/filter-allowlist.js";

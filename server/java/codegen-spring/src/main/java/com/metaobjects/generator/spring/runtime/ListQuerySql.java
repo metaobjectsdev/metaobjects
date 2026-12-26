@@ -77,12 +77,27 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
             String.join(", ", order));
     }
 
+    /** {@code operand} with A to Z in lower case and every other character unchanged. */
+    private static String foldAscii(String operand, Dialect dialect) {
+        return switch (dialect) {
+            case POSTGRES -> "LOWER(" + operand + " COLLATE \"C\")";
+            case SQLITE -> "LOWER(" + operand + ")";
+            case MYSQL -> {
+                String folded = operand;
+                for (char c = 'A'; c <= 'Z'; c++) {
+                    folded = "REPLACE(" + folded + ", '" + c + "', '" + Character.toLowerCase(c) + "')";
+                }
+                yield folded;
+            }
+        };
+    }
+
     private static String sortExpr(String col, String textCase, Dialect dialect) {
         if (textCase == null) return col;
         boolean ci = ListQuery.TEXT_SORT_CASE_INSENSITIVE.equals(textCase);
-        String base = ci ? "LOWER(" + col + ")" : col;
+        String base = ci ? foldAscii(col, dialect) : col;
         return switch (dialect) {
-            case POSTGRES -> base + " COLLATE \"C\"";
+            case POSTGRES -> ci ? base : base + " COLLATE \"C\"";
             case SQLITE -> base + " COLLATE BINARY";
             case MYSQL -> base + " COLLATE utf8mb4_bin";
         };
@@ -90,12 +105,7 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
 
     private static String sortParamExpr(String textCase, Dialect dialect) {
         if (textCase == null) return "?";
-        boolean ci = ListQuery.TEXT_SORT_CASE_INSENSITIVE.equals(textCase);
-        return switch (dialect) {
-            case POSTGRES -> ci ? "LOWER(CAST(? AS TEXT)) COLLATE \"C\"" : "CAST(? AS TEXT) COLLATE \"C\"";
-            case SQLITE -> ci ? "LOWER(?) COLLATE BINARY" : "? COLLATE BINARY";
-            case MYSQL -> ci ? "LOWER(?) COLLATE utf8mb4_bin" : "? COLLATE utf8mb4_bin";
-        };
+        return sortExpr(dialect == Dialect.POSTGRES ? "CAST(? AS TEXT)" : "?", textCase, dialect);
     }
 
     private static String keysetCondition(List<ListQuery.Sort> sort, List<Object> values,

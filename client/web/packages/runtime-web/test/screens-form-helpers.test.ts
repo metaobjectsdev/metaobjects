@@ -455,6 +455,12 @@ describe("form state module (runtime-web)", () => {
     expect(isSlotDirty(after)).toBe(true);
   });
 
+  test("saved with typed keeps a field cleared during the save when the loaded record lacked it, through a stored draft", () => {
+    const slot = openSlot("42", { orderNumber: "ORD-1" });
+    const after = saved(slot, { orderNumber: "ORD-1", note: "x" }, { note: "x" }, { note: "x" });
+    expect(JSON.parse(JSON.stringify(after.edits))).toEqual({ note: null });
+  });
+
   test("saved() with replaces=true on a 204 (undefined) answer keeps baseline plus patch, and preserves non-entity keys when fields is given", () => {
     const slot = openSlot("42", { id: 42, orderNumber: "ORD-1", promoNote: "old-promo", extraClientKey: "keep-me" });
     const after204 = saved(slot, undefined, { orderNumber: "ORD-2" }, { orderNumber: "ORD-2" }, true, ["id", "orderNumber", "promoNote"]);

@@ -165,6 +165,49 @@ final class RequestKeyFiltersGeneratedApiContractConformanceTest {
                 @Override public boolean delete(Long id) { throw new UnsupportedOperationException(); }
             }
 
+            public static final class CustomerRepo implements CustomerRepository {
+                private static final Map<String, String> COLS = new LinkedHashMap<>(Map.of("id", "id", "name", "name"));
+                private static final Set<String> NON_NULL = Set.of("id", "name");
+                private final String url;
+                public CustomerRepo(String url) { this.url = url; }
+                public List<CustomerDto> list(ListQuery q) { return runList(url, "customers", COLS, NON_NULL, q, rs -> new CustomerDto(rs.getLong("id"), rs.getString("name"))); }
+                public long count(ListQuery q) { return runCount(url, "customers", COLS, NON_NULL, q); }
+                @Override public List<CustomerDto> list(int l, int o, SortClause s, List<FilterPredicate> f) { throw new UnsupportedOperationException(); }
+                @Override public long count(List<FilterPredicate> f) { throw new UnsupportedOperationException(); }
+                @Override public Optional<CustomerDto> findById(Long id) { return Optional.empty(); }
+                @Override public CustomerDto create(CustomerDto dto) { throw new UnsupportedOperationException(); }
+                @Override public Optional<CustomerDto> update(Long id, CustomerDto dto) { throw new UnsupportedOperationException(); }
+                @Override public Optional<CustomerDto> patch(Long id, CustomerPatch p) { throw new UnsupportedOperationException(); }
+                @Override public boolean delete(Long id) { throw new UnsupportedOperationException(); }
+            }
+
+            public static final class AuthRepo implements AuthRepository {
+                private static final Map<String, String> COLS = new LinkedHashMap<>();
+                static {
+                    for (String f : List.of("id", "type", "customerId", "name")) COLS.put(f, f);
+                }
+                private static final Set<String> NON_NULL = Set.of("id", "type", "customerId", "name");
+                private final String url;
+                public AuthRepo(String url) { this.url = url; }
+                private List<AuthDto> rows(String table, ListQuery q) {
+                    return runList(url, table, COLS, NON_NULL, q, rs -> new AuthDto(
+                        rs.getLong("id"), AuthDto.AuthType.valueOf(rs.getString("type")),
+                        rs.getLong("customerId"), rs.getString("name")));
+                }
+                public List<AuthDto> list(ListQuery q) { return rows("auths", q); }
+                public long count(ListQuery q) { return runCount(url, "auths", COLS, NON_NULL, q); }
+                public List<AuthDto> listByType(String d, ListQuery q) { return rows("auths_" + d, q); }
+                @Override public List<AuthDto> list(int l, int o, SortClause s, List<FilterPredicate> f) { throw new UnsupportedOperationException(); }
+                @Override public long count(List<FilterPredicate> f) { throw new UnsupportedOperationException(); }
+                @Override public List<AuthDto> listByType(String d, int l, int o, SortClause s, List<FilterPredicate> f) { throw new UnsupportedOperationException(); }
+                @Override public Optional<AuthDto> findById(Long id) { return Optional.empty(); }
+                @Override public Optional<AuthDto> findByIdAndType(Long id, String d) { return Optional.empty(); }
+                @Override public AuthDto createWithType(String d, AuthDto dto) { throw new UnsupportedOperationException(); }
+                @Override public Optional<AuthDto> updateByIdAndType(Long id, String d, AuthDto dto) { throw new UnsupportedOperationException(); }
+                @Override public Optional<AuthDto> patchByIdAndType(Long id, String d, Map<String, Object> a) { throw new UnsupportedOperationException(); }
+                @Override public boolean deleteByIdAndType(Long id, String d) { throw new UnsupportedOperationException(); }
+            }
+
             public static final class LessonRepo implements LessonRepository {
                 private static final Map<String, String> COLS = new LinkedHashMap<>();
                 static {
@@ -225,7 +268,7 @@ final class RequestKeyFiltersGeneratedApiContractConformanceTest {
         validators = Validation.buildDefaultValidatorFactory();
         Validator validator = validators.getValidator();
         List<Object> controllers = new ArrayList<>();
-        for (String entity : List.of("Program", "Instructor", "Vault", "Lesson")) {
+        for (String entity : List.of("Program", "Instructor", "Vault", "Lesson", "Customer", "Auth")) {
             Object repo = classLoader.loadClass(PKG + ".JdbcKeyRepos$" + entity + "Repo")
                 .getConstructor(String.class).newInstance(dbUrl);
             Constructor<?> ctor = classLoader.loadClass(PKG + "." + entity + "Controller").getDeclaredConstructors()[0];
@@ -246,6 +289,10 @@ final class RequestKeyFiltersGeneratedApiContractConformanceTest {
     private static void seedDatabase(Path seedFile) throws Exception {
         Map<String, Object> seed = MAPPER.readValue(Files.readString(seedFile, StandardCharsets.UTF_8), Map.class);
         try (Connection c = DriverManager.getConnection(dbUrl); Statement st = c.createStatement()) {
+            st.execute("DROP VIEW IF EXISTS \"auths_Coupon\"");
+            st.execute("DROP VIEW IF EXISTS \"auths_Permit\"");
+            st.execute("DROP TABLE IF EXISTS \"auths\"");
+            st.execute("DROP TABLE IF EXISTS \"customers\"");
             st.execute("DROP TABLE IF EXISTS \"lessons\"");
             st.execute("DROP TABLE IF EXISTS \"vaults\"");
             st.execute("DROP TABLE IF EXISTS \"instructors\"");
@@ -254,6 +301,26 @@ final class RequestKeyFiltersGeneratedApiContractConformanceTest {
             st.execute("CREATE TABLE \"instructors\" (\"id\" BIGINT PRIMARY KEY, \"name\" VARCHAR(100) NOT NULL)");
             st.execute("CREATE TABLE \"vaults\" (\"id\" BIGINT PRIMARY KEY, \"name\" VARCHAR(100) NOT NULL)");
             st.execute("CREATE TABLE \"lessons\" (\"id\" BIGINT PRIMARY KEY, \"programId\" BIGINT NOT NULL, \"instructorId\" BIGINT NULL, \"secretVaultId\" BIGINT NULL, \"name\" VARCHAR(100) NOT NULL, \"status\" VARCHAR(30) NOT NULL)");
+            st.execute("CREATE TABLE \"customers\" (\"id\" BIGINT PRIMARY KEY, \"name\" VARCHAR(100) NOT NULL)");
+            st.execute("CREATE TABLE \"auths\" (\"id\" BIGINT PRIMARY KEY, \"type\" VARCHAR(30) NOT NULL, \"customerId\" BIGINT NOT NULL, \"name\" VARCHAR(100) NOT NULL)");
+            st.execute("CREATE VIEW \"auths_Coupon\" AS SELECT * FROM \"auths\" WHERE \"type\" = 'Coupon'");
+            st.execute("CREATE VIEW \"auths_Permit\" AS SELECT * FROM \"auths\" WHERE \"type\" = 'Permit'");
+            for (Map<String, Object> r : (List<Map<String, Object>>) seed.get("customers")) {
+                try (PreparedStatement ps = c.prepareStatement("INSERT INTO \"customers\" (\"id\", \"name\") VALUES (?, ?)")) {
+                    ps.setLong(1, ((Number) r.get("id")).longValue());
+                    ps.setString(2, (String) r.get("name"));
+                    ps.executeUpdate();
+                }
+            }
+            for (Map<String, Object> r : (List<Map<String, Object>>) seed.get("auths")) {
+                try (PreparedStatement ps = c.prepareStatement("INSERT INTO \"auths\" (\"id\", \"type\", \"customerId\", \"name\") VALUES (?, ?, ?, ?)")) {
+                    ps.setLong(1, ((Number) r.get("id")).longValue());
+                    ps.setString(2, (String) r.get("type"));
+                    ps.setLong(3, ((Number) r.get("customerId")).longValue());
+                    ps.setString(4, (String) r.get("name"));
+                    ps.executeUpdate();
+                }
+            }
             for (Map<String, Object> r : (List<Map<String, Object>>) seed.get("programs")) {
                 try (PreparedStatement ps = c.prepareStatement("INSERT INTO \"programs\" (\"id\", \"name\") VALUES (?, ?)")) {
                     ps.setLong(1, ((Number) r.get("id")).longValue());

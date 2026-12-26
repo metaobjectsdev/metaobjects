@@ -828,7 +828,11 @@ function formReducer(state: FormState, action: FormAction): FormState {
       return {
         ...state,
         main: action.reopenCreateDefaults !== undefined
-          ? { ...openSlot(undefined, action.reopenCreateDefaults, state.main.token), edits: state.main.edits }
+          ? edit(
+              openSlot(undefined, action.reopenCreateDefaults, state.main.token),
+              state.main.edits,
+              Object.keys(state.main.edits),
+            )
           : state.main,
         draftApplied: false,
         save: { phase: "idle", saved: [] },
@@ -1788,8 +1792,8 @@ export function useWholeEntityForm<
         latest.initialValues as Readonly<Record<string, unknown>> | undefined,
         undefined,
       );
-      createdSinceLastEditRef.current = Object.keys(stateRef.current.main.edits).length === 0;
       next = applyAction({ type: "SAVE_DONE", reopenCreateDefaults: createDefaults });
+      createdSinceLastEditRef.current = Object.keys(next.main.edits).length === 0;
       setSyncSeq((n) => n + 1);
     } else {
       next = applyAction({ type: "SAVE_DONE" });
@@ -2035,8 +2039,8 @@ export function useWholeEntityForm<
           rhf.clearErrors();
         }
       } finally {
-        // Reached still holding the claim only when something threw: release it and unlock the form.
-        if (runRef.current === run) {
+        // Still unclaimed or held by this run when something threw: release it and unlock the form.
+        if (runRef.current === run || runRef.current === null) {
           runRef.current = null;
           if (stateRef.current.save.phase === "saving") applyAction({ type: "SAVE_DONE" });
         }
