@@ -12,7 +12,7 @@
 //     reference pickers (`identity.reference` -> target `choice` + list route), model
 //     `@default` literals, and `@autoSet: onUpdate` lock fields.
 
-import { CodegenError } from "@metaobjectsdev/codegen-ts";
+import { CodegenError } from "@metaobjectsdev/codegen-ts/engine";
 import {
   AUTO_SET_ON_UPDATE,
   CARDINALITY_MANY,
