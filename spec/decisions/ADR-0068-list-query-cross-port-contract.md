@@ -55,7 +55,7 @@ its query string, so a port could not be held to the TypeScript behaviour.
 
 **Accepted** (2026-12-25), for 1.4.0. Registers no vocabulary (`metamodelVersion` unchanged) and
 adds no project setting. All six ports — TypeScript, C#, Java, Kotlin, Python and Rust — now
-pass both `fixtures/list-query-conformance/` (110 cases) and
+pass both `fixtures/list-query-conformance/` (112 cases) and
 `fixtures/api-contract-conformance/list-query/` (27 scenarios; plus 14 in `projection/`).
 
 Four additions extend the cross-port list contract while keeping every existing request's answer
