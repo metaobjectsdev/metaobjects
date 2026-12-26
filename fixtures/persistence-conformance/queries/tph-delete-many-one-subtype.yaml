@@ -1,0 +1,38 @@
+name: tph-delete-many-one-subtype
+description: |
+  FR-017 TPH: a filtered delete on one subtype removes only that subtype's rows. A Bridge row and a
+  Coupon row in the shared table both match the filter; the delete through BridgeAuth is answered 1
+  and the Coupon row is still there. The same delete through the base entity reaches every subtype.
+seed-data: |
+  INSERT INTO "auths" ("id", "type", "reference", "quantity") VALUES (1, 'Bridge', 'SHARED', 5);
+  INSERT INTO "auths" ("id", "type", "reference") VALUES (2, 'Coupon', 'SHARED');
+  INSERT INTO "auths" ("id", "type", "reference", "quantity") VALUES (3, 'Bridge', 'OTHER', 7);
+  INSERT INTO "auths" ("id", "type", "reference", "quantity") VALUES (4, 'Bridge', 'KEPT', 9);
+queries:
+  - name: only-the-subtypes-matching-row-is-deleted
+    op: deleteMany
+    entity: BridgeAuth
+    filter: { reference: { eq: SHARED } }
+    expect: 1
+
+  - name: the-siblings-matching-row-is-still-there
+    op: list
+    entity: Auth
+    sort: [{ field: id, dir: asc }]
+    expect:
+      - { id: "2", type: "Coupon", reference: "SHARED" }
+      - { id: "3", type: "Bridge", reference: "OTHER" }
+      - { id: "4", type: "Bridge", reference: "KEPT" }
+
+  - name: the-base-entity-reaches-every-subtype
+    op: deleteMany
+    entity: Auth
+    filter: { reference: { in: [SHARED, OTHER] } }
+    expect: 2
+
+  - name: the-row-outside-the-filter-is-still-there
+    op: list
+    entity: Auth
+    sort: [{ field: id, dir: asc }]
+    expect:
+      - { id: "4", type: "Bridge", reference: "KEPT" }
