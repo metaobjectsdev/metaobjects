@@ -898,6 +898,29 @@ is ejectable on both JVM ports; it infers the port only when your project declar
 dependency on exactly one of `metaobjects-codegen-spring` and `metaobjects-codegen-kotlin`.
 Each command prints what to wire. See [Own your codegen](own-your-codegen.md).
 
+## Link requirements to your own concepts
+
+`@implementedBy` names an entity or one of its members. Most of what a project promises is
+about something else: a rule number, a tool, a job, a policy.
+
+1. **Put the fact in the model.** A number or name a requirement states is a `constant` node.
+   Generate the code constant from it. Add a type of your own only when a generator needs more
+   structure than one value.
+2. **Declare the link.** Add an attribute to `requirement.*` in your provider with a `ref`
+   naming the type it points at. The loader refuses a link to something renamed, removed or of
+   another kind, in every port.
+3. **Bind a test.** Wire the `requirement-tests` generator, or name your own tests by the
+   generated identity. Give `meta verify` the results file. A link shows the two ends exist;
+   only the test shows the behaviour works, and `meta verify` reports which it has.
+4. **Add attributes your generators read.** The drift gate holds the output to them.
+
+Do not add an attribute that tells a tool what to search for, and do not resolve a link inside
+a generator.
+
+For the full worked recipe — a project-owned `constant` provider and generator, a bound test
+with JUnit results, and the matching settings for all six languages — see
+[Link requirements to your own concepts](../recipes/link-requirements-to-your-own-concepts.md).
+
 ## What a green run does not prove
 
 Without `--requirement-results`, a green `verify` proves **referential integrity** and

@@ -15,6 +15,8 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
+import { requirementTests, runGen } from "@metaobjectsdev/codegen-ts";
+import { composeRegistry, coreProviders, MetaDataLoader, type MetaDataTypeProvider } from "@metaobjectsdev/metadata";
 import { run } from "../../src/index.js";
 
 const CLI_ROOT = resolve(import.meta.dirname, "../..");
@@ -181,5 +183,119 @@ describe("small-app example — a file store, a server and a page, with no datab
     expect(await run(["gen", "--cwd", root])).toBe(0);
     edit(root, "templates/notices/run-finished.mustache", "{{seconds}}", "{{minutes}}");
     expect(await verify(root)).toBe(1);
+  }, 120_000);
+
+  test("constant recipe: generates the rule constant, verifies passing and failing JUnit results, and refuses a broken ref link at load", async () => {
+    const root = fresh();
+    const logs: string[] = [];
+    console.log = (...a: unknown[]) => logs.push(a.map(String).join(" "));
+    console.error = (...a: unknown[]) => logs.push(a.map(String).join(" "));
+
+    // 1. Load with the project's constant provider and generate.
+    expect(await run(["gen", "--cwd", root])).toBe(0);
+    const constFile = join(root, "src/generated/constants/maxEventLineBytes.ts");
+    expect(existsSync(constFile)).toBe(true);
+    expect(readFileSync(constFile, "utf8")).toContain("export const MAX_EVENT_LINE_BYTES = 4096;");
+    const manifest = JSON.parse(
+      readFileSync(join(root, ".metaobjects/.gen-state/.hashes/runlog.json"), "utf8"),
+    ) as Record<string, { generatedBy?: string; sourceNode?: string }>;
+    expect(manifest["src/generated/constants/maxEventLineBytes.ts"]).toMatchObject({
+      generatedBy: "constants-file",
+      sourceNode: "runlog::maxEventLineBytes",
+    });
+
+    // Confirm the bound test's name equals the exact identity requirement-tests generates.
+    const { constantsProvider } = (await import(join(root, "codegen/constants-provider.ts"))) as {
+      constantsProvider: MetaDataTypeProvider;
+    };
+    const registry = composeRegistry([...coreProviders, constantsProvider]);
+    const loaded = await MetaDataLoader.fromDirectory(join(root, "metaobjects"), {
+      strict: true,
+      registry,
+    });
+    expect(loaded.errors).toEqual([]);
+    const stubDir = join(root, ".stub-check");
+    await runGen({
+      metadata: loaded.root,
+      projectRoot: root,
+      config: {
+        outDir: stubDir,
+        generators: [requirementTests({ framework: "bun", warnUncovered: false })],
+      },
+    });
+    const stubText = readFileSync(
+      join(stubDir, "requirements", "EventLog.OversizedLinesRejected.test.ts"),
+      "utf8",
+    );
+    expect(stubText).toContain('test("runlog::EventLog.OversizedLinesRejected [*]"');
+    rmSync(stubDir, { recursive: true, force: true });
+
+    // 2. Run the bound requirement test to produce passing JUnit XML, then verify strictly.
+    const passXml = join(root, "results-pass.xml");
+    const passRun = bun(root, "test", "tests/requirements.test.ts", "--reporter=junit", `--reporter-outfile=${passXml}`);
+    expect(passRun.code).toBe(0);
+
+    logs.length = 0;
+    expect(
+      await run([
+        "verify",
+        "--cwd",
+        root,
+        "--prompts",
+        "templates",
+        "--requirement-results",
+        passXml,
+        "--require-verified",
+        "--require-implementers",
+      ]),
+    ).toBe(0);
+    expect(logs.join("\n")).toContain("2 live: 1 linked, 1 verified");
+    expect(logs.join("\n")).not.toContain("WARN_REQUIREMENT_LIVE_NOT_VERIFIED");
+    expect(logs.join("\n")).not.toContain("WARN_REQUIREMENT_NOTHING_IMPLEMENTS");
+
+    // 3. Break the size check in src/store.ts so the bound test fails, then verify with the failing JUnit XML.
+    edit(
+      root,
+      "src/store.ts",
+      "if (Buffer.byteLength(line, \"utf8\") > MAX_EVENT_LINE_BYTES) {",
+      "if (false && Buffer.byteLength(line, \"utf8\") > MAX_EVENT_LINE_BYTES) {",
+    );
+    const failXml = join(root, "results-fail.xml");
+    const failRun = bun(root, "test", "tests/requirements.test.ts", "--reporter=junit", `--reporter-outfile=${failXml}`);
+    expect(failRun.code).toBe(1);
+
+    logs.length = 0;
+    expect(
+      await run([
+        "verify",
+        "--cwd",
+        root,
+        "--prompts",
+        "templates",
+        "--requirement-results",
+        failXml,
+        "--require-verified",
+      ]),
+    ).toBe(1);
+    const failOut = logs.join("\n");
+    expect(failOut).toContain("WARN_REQUIREMENT_LIVE_NOT_VERIFIED");
+    expect(failOut).toContain("EventLog.OversizedLinesRejected");
+
+    // 4. Changing the constant in metadata without regenerating fails verify --codegen.
+    edit(root, "metaobjects/meta.rules.yaml", "literal: 4096", "literal: 2048");
+    logs.length = 0;
+    expect(await run(["verify", "--cwd", root, "--codegen"])).toBe(1);
+    expect(logs.join("\n")).toContain("constants/maxEventLineBytes.ts");
+
+    // 5. Breaking the ref link fails at load time (unresolved, and wrong kind).
+    edit(root, "metaobjects/meta.rules.yaml", "dependsOnValue: [maxEventLineBytes]", "dependsOnValue: [noSuchConstant]");
+    logs.length = 0;
+    expect(await run(["verify", "--cwd", root, "--prompts", "templates"])).toBe(1);
+    expect(logs.join("\n")).toContain("ERR_REF_UNRESOLVED");
+
+    edit(root, "metaobjects/meta.rules.yaml", "dependsOnValue: [noSuchConstant]", "dependsOnValue: [Run]");
+    logs.length = 0;
+    expect(await run(["verify", "--cwd", root, "--prompts", "templates"])).toBe(1);
+    expect(logs.join("\n")).toContain("ERR_REF_WRONG_KIND");
   }, 120_000);
 });

@@ -23,6 +23,7 @@ describe. Read the existing requirement nodes before designing anything.
 - Record gaps rather than rounding them off
 - `status: planned` locks in work you have not started
 - A requirement's name and package end up in generated test names
+- Link requirements to your own concepts
 
 <!-- shared:start requirements-rules — generated from agent-context/shared/requirements-rules.md; edit that, not this block -->
 ## Requirement rules (shared)
@@ -323,6 +324,16 @@ generator names a test from the requirement's package and dotted path (`acme::sh
 becomes `req_acme_shop_Orders_Recorded…`), so two requirements whose names differ only in
 punctuation (`Orders.Recorded` beside `Orders_Recorded`) can collide. Another reason to keep
 names plain identifiers.
+
+## Link requirements to your own concepts
+
+`@implementedBy` names an entity or member; when a requirement is about a rule number, tool,
+job or policy, declare a custom `constant` (or structured type) in your provider and generate
+the code constant from it, add a `ref`-facet link attribute on `requirement.*` so the loader
+checks both ends, bind a test by the generated identity and pass its JUnit XML to
+`verify --requirement-results`, and add attributes only when a generator reads them. Never add
+a search-hint attribute or resolve a link inside a generator. Worked recipe and per-language
+settings: `docs/recipes/link-requirements-to-your-own-concepts.md`.
 
 There is **no `satisfies:` on a field or entity** — links live on the requirement node, not
 on the nodes it claims. Full reference: the repo's `spec/capability-ledger.md`.
