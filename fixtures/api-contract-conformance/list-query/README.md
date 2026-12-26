@@ -48,10 +48,5 @@ Generated lane only, like `write-through/` and `report/`. What is under test is 
 port's generated list route honours the REST standard; a hand-rolled reference server would
 answer every scenario by construction.
 
-Runners: TypeScript `server/typescript/packages/integration-tests/test/api-contract-list-query.test.ts`
-(one Postgres container for the file, reseeded before every scenario), and C#
-`server/csharp/MetaObjects.IntegrationTests/Api/ApiContractListQueryConformanceTest.cs` (the
-generated routes on Kestrel against Postgres), and Rust
-`server/rust/metaobjects-codegen/tests/api_contract.rs` (the generated axum routes against
-SQLite in memory). All three run every scenario. The other ports' runners arrive with their
-1.3.0 REST-standard work.
+All six ports run every scenario against their generated routes. The per-port runners and
+their engines are listed in [docs/CONFORMANCE.md](../../../docs/CONFORMANCE.md).

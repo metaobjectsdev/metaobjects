@@ -3,8 +3,8 @@
   the 1.3 list-query contract (`?search`, `filter[or]`/`filter[and]`, nesting cap, bare-field and
   leading-`%` refusals, filter-value format checks, and pinned bad-request/constraint envelopes),
   and all six ports (TypeScript, C#, Java, Kotlin, Python and Rust) now pass the extended
-  `fixtures/list-query-conformance/` (110 cases) and `fixtures/api-contract-conformance/list-query/`
-  (27 scenarios, plus 14 in `projection/`) against real databases:
+  `fixtures/list-query-conformance/` (112 cases) and `fixtures/api-contract-conformance/list-query/`
+  (28 scenarios, plus 14 in `projection/`) against real databases:
   - **Multi-key sort (`sort=a:asc,b:desc`):** up to 3 keys (`400 sort.too_many_keys` on a fourth;
     `400 invalid_sort` on a repeated field), with nulls sorting as larger and the object's primary
     identity appended last, ascending. A single sort
