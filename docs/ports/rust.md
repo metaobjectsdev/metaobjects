@@ -464,8 +464,8 @@ The store is held to the shared persistence corpus (`fixtures/persistence-confor
 `tests/persistence_conformance.rs` generates the corpus model, starts a throwaway Postgres
 (`docker run --rm` on a tmpfs, removed when the test ends; without docker the test says so and
 passes), and runs every scenario through the generated functions, normalized as
-`normalization.md` says. All of them run, `guarded-update` among them, except `update-many`, `tph-update-many-one-subtype` and
-`tph-delete-many-one-subtype`: the store has no filtered update or delete, so those scenarios are on the ledger in that file. `tests/repository.rs` runs the same
+`normalization.md` says. All of them run, `guarded-update` among them, except `update-many`, `tph-update-many-one-subtype`,
+`tph-delete-many-one-subtype` and `auto-set-stamps`: the store has no filtered update or delete and `@autoSet` stamping lives in the generated service, so those scenarios are on the ledger in that file. `tests/repository.rs` runs the same
 rows on SQLite in memory, and the guarded update on the rules model.
 
 ### `service`: the operations, with the rules
@@ -787,7 +787,7 @@ The API corpora run too, with no ledger in the list-query one:
 
 | Corpus | Rust today |
 |---|---|
-| `persistence-conformance` | all 56 scenarios, through the generated `repository` crates (see [`repository`](#repository-data-access-on-sqlx)) |
+| `persistence-conformance` | 58 of 62 query scenarios (4 on the ledger), through the generated `repository` crates (see [`repository`](#repository-data-access-on-sqlx)) |
 | `list-query-conformance` | all 126 cases, through the list parser `meta_http` ships, with the allowlist derived from the fixture's model as the generator derives it (`tests/list_query_conformance.rs`) |
 | `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite (and real Postgres with `en-x-icu` for `text-sort-case`) and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `secret-fields` 3, `list-query` 31, `text-sort-case` 7, `key-types` 12, `guarded` 12, `operations` 10 of 12, `rules` 16 and one in each of its three settings variants: 144 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
 
