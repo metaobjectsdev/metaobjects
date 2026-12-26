@@ -1087,10 +1087,9 @@ function buildSecondaryIndexes(
     // An expression index keys off @expr (not @fields); a plain index needs @fields.
     if (fieldNames.length === 0 && expr === undefined) continue;
     // Resolve base columns via `entity` (which owns base column DDL) and subtype-only
-    // columns via the declaring object (or concrete subtype holder) so subtype `@column`
-    // overrides are respected.
+    // columns via the concrete subtype holder so subtype `@column` overrides are respected.
     const cols = fieldNames.map((jsName) => {
-      const field = findField(entity, jsName) ?? findField(declarer, jsName) ?? findField(holder, jsName);
+      const field = findField(entity, jsName) ?? findField(holder, jsName);
       return field ? resolveColumnName(field, strategy) : applyColumnNamingStrategy(jsName, strategy);
     });
     const resolvedName = resolveIndexName(lookup);

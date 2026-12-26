@@ -245,7 +245,9 @@ contract on the repository seam you implement.
 
 An `index.lookup` declared on a subtype (or on an abstract intermediate level) is also
 created on the shared base table by `meta migrate`, checked by `meta verify --db`, and
-declared in the generated Drizzle table.
+declared in the generated Drizzle table. `identity.secondary` and `@unique` declared on a
+subtype (or on an abstract intermediate level) are not yet created in the database, and
+`meta verify` does not check them.
 
 ### What codegen emits (all five ports)
 

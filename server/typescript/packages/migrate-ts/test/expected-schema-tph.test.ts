@@ -355,6 +355,22 @@ describe("buildExpectedSchema — TPH subtype index.lookup", () => {
       });
     });
 
+    test(`${dialect}: an inherited index.lookup targets the column a concrete subtype overrides`, async () => {
+      const snap = buildExpectedSchema(await loadModel([
+        ...baseWithSubtypes().slice(0, 1),
+        { "object.entity": { name: "PaymentAuth", extends: "Auth", abstract: true, children: [
+          { "field.string": { name: "processorRef" } },
+          { "index.lookup": { name: "paymentAuthByProcessorRef", "@fields": ["processorRef"] } },
+        ] } },
+        { "object.entity": { name: "CardAuth", extends: "PaymentAuth", "@discriminatorValue": "Card", children: [
+          { "field.string": { name: "processorRef", "@column": "card_ref" } },
+        ] } },
+      ]), { dialect });
+      const auths = snap.tables.find((t) => t.name === "auths")!;
+      expect(auths.columns.map((c) => c.name)).toContain("card_ref");
+      expect(auths.indexes.find((i) => i.name === "paymentAuthByProcessorRef")!.columns).toEqual(["card_ref"]);
+    });
+
     test(`${dialect}: two subtypes whose index.lookup names collide on the shared table throw ERR_DUPLICATE_SQL_NAME naming both`, async () => {
       const root = await loadModel([
         { "object.entity": { name: "Auth", "@discriminator": "kind", children: [

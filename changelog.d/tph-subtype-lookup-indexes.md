@@ -8,4 +8,5 @@
   drift checks. `meta migrate` creates the missing index on Postgres and SQLite (including for
   databases migrated before this fix), `meta verify --db` detects it until applied, and
   `meta verify`'s missing-index advice now prints the working `index.lookup` edit on the subtype
-  and goes silent once declared.
+  and goes silent once declared. `identity.secondary` and `@unique` declared on a subtype or abstract
+  intermediate level are still not created in the database, and `meta verify` does not check them.
