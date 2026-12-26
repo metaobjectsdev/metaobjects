@@ -11,6 +11,11 @@
   is the `@discriminator` field. Single-row writes, generated queries and generated routes were always
   right. Rows already changed or deleted are not restored by upgrading.
 
+  `ObjectManager.createMany` on a subtype, on the same releases, saved its rows without the type (or
+  with a different type given in the data), so the subtype could not see them. It now writes the
+  subtype's type into every row, as `create` does. Until you upgrade, put the type in each row; rows
+  already saved without one need it set by hand.
+
   The other languages do not have this fault. In Java, one form of it exists from 7.3.0: a
   `deleteObjects` on a subtype whose expression has an `OR` (the "java, fix" entry on grouping the
   expression). Until you upgrade, call `.group()` on that expression before you pass it.

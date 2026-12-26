@@ -121,6 +121,16 @@ describe("ObjectManager TPH — create injects the discriminator", () => {
     expect(created.id).toBe(3);
   });
 
+  test("createMany on a subtype injects it into every row, over a different type in the data", async () => {
+    const created = await om.createMany("BridgeAuth", [
+      { reference: "REF-A", quantity: 1 },
+      { reference: "REF-B", quantity: 2, type: "Coupon" },
+    ]);
+    expect(created.map((r) => r.type)).toEqual(["Bridge", "Bridge"]);
+    expect(await om.count("BridgeAuth")).toBe(3);
+    expect(await om.count("CouponAuth")).toBe(1);
+  });
+
   test("a cross-subtype-only column is rejected (not a field of this subtype)", async () => {
     // Identity matters: create() has many other reachable throws (validation,
     // unsafe-name, identity resolution) — the rejection must be about THIS column.

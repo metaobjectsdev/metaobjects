@@ -406,8 +406,11 @@ export class ObjectManager {
 
     // Validate + identity-resolve every row before any insert so a late failure can't leave partial state.
     const validatedRows: Row[] = [];
+    // FR-017 TPH: as in `create`, a subtype writes its own discriminator value into every row.
+    const tph = tphSubtypeOf(entity);
     for (const data of dataArray) {
-      const restricted = this.applyViewRestriction(entity, data, opts.view);
+      const restricted0 = this.applyViewRestriction(entity, data, opts.view);
+      const restricted = tph ? { ...restricted0, [tph.field]: tph.value } : restricted0;
       const ident = resolveIdentity(entity, restricted);
       const merged: Row = { ...restricted, ...ident.values };
       const v = runValidators(entity, merged, storeFilledOpts(ident));
