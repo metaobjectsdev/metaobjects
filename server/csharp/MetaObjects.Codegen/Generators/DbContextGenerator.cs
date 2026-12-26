@@ -3003,8 +3003,7 @@ public class DbContextGenerator : IGenerator
             return $"modelBuilder.Entity<{owner}>().Property(x => x.{nav}).HasColumnName({parentColRef})"
                 + $".HasColumnType(\"jsonb\").HasConversion({MapJsonbHelperName}.ObjectConverter<{clr}>(), {MapJsonbHelperName}.ObjectComparer<{clr}>());";
         }
-        var members = JsonEnumConversions(vo, ctx);
-        members.AddRange(ProvidedJsonKeys(vo, ctx, "b", 0, []));
+        var members = OwnedJsonMembers(vo, ctx, "b", 0, []);
         if (field.ResolvedIsArray())
             return members.Count == 0
                 ? $"modelBuilder.Entity<{owner}>().OwnsMany(x => x.{nav}, b => b.ToJson({parentColRef}));"
@@ -3203,15 +3202,16 @@ public class DbContextGenerator : IGenerator
     }
 
     /// <summary>
-    /// Nested <c>OwnsOne</c>/<c>OwnsMany</c> registrations for <c>field.object</c> members inside an
-    /// owned-JSON document (at every depth, whether <c>@provided</c> or generated), plus
+    /// The member configuration of an owned-JSON document: its <see cref="JsonEnumConversions"/> and
+    /// nested <c>OwnsOne</c>/<c>OwnsMany</c> registrations for <c>field.object</c> members (both at
+    /// every depth, whether <c>@provided</c> or generated), plus
     /// <c>HasJsonPropertyName</c> bindings for <c>@provided</c> value objects whose hand-written
     /// classes carry no <c>[JsonPropertyName]</c>.
     /// </summary>
-    private List<string> ProvidedJsonKeys(MetaObject vo, GenContext ctx, string builder, int depth, HashSet<MetaObject> path)
+    private List<string> OwnedJsonMembers(MetaObject vo, GenContext ctx, string builder, int depth, HashSet<MetaObject> path)
     {
-        var lines = new List<string>();
-        if (!path.Add(vo)) return lines;
+        if (!path.Add(vo)) return [];
+        var lines = JsonEnumConversions(vo, ctx, builder);
         var provided = ValueObjectNames.IsProvided(vo);
         foreach (var nf in vo.Fields())
         {
@@ -3220,7 +3220,7 @@ public class DbContextGenerator : IGenerator
             {
                 if (path.Contains(target)) continue;
                 var nested = $"b{depth + 1}";
-                var inner = ProvidedJsonKeys(target, ctx, nested, depth + 1, path);
+                var inner = OwnedJsonMembers(target, ctx, nested, depth + 1, path);
                 if (provided) inner.Insert(0, $"{nested}.HasJsonPropertyName(\"{nf.Name}\");");
                 var owns = nf.ResolvedIsArray() ? "OwnsMany" : "OwnsOne";
                 lines.Add(inner.Count == 0

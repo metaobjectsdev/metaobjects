@@ -418,6 +418,10 @@ public class SpringOutputParserGenerator extends MultiFileDirectGeneratorBase<Me
         // constants and the engine validated the member.
         if (field instanceof EnumField ef) {
             Fr019SharedEnum.SharedEnum shared = Fr019SharedEnum.sharedEnumForField(ef);
+            if (shared == null && Fr019SharedEnum.isProvidedValueObject(owner)) {
+                return (field.isArrayType() ? "ExtractMap.asStringList" : "ExtractMap.asString")
+                    + "(d, \"" + name + "\")";
+            }
             String enumType = shared != null
                 ? Fr019SharedEnum.qualifiedTypeReference(shared, fr019Config)
                 : payloadClass + "." + SpringTypeMapper.enumTypeName(owner, ef);

@@ -747,6 +747,9 @@ public class ProvidedValueObjectConformanceTests
               ]}},
               { "object.value": { "name": "Stop", "children": [
                 { "field.string": { "name": "label", "@required": true } },
+                { "field.enum": { "name": "status", "@values": ["OPEN", "CLOSED"], "@required": true } },
+                { "field.decimal": { "name": "price", "@precision": 10, "@scale": 2, "@required": true } },
+                { "field.duration": { "name": "wait", "@required": true } },
                 { "field.object": { "name": "geo", "@objectRef": "GeoPoint", "@required": true } }
               ]}},
               { "object.value": { "name": "RouteDoc", "children": [
@@ -801,24 +804,37 @@ public class ProvidedValueObjectConformanceTests
                 """
                 { "id": 1,
                   "route": {
-                    "origin": { "label": "Hub", "geo": { "zone_code": "Z1" } },
+                    "origin": { "label": "Hub", "status": "CLOSED", "price": "12.5", "wait": "01:30:00", "geo": { "zone_code": "Z1" } },
                     "waypoints": [
-                      { "label": "DropA", "geo": { "zone_code": "Z2" } },
-                      { "label": "DropB", "geo": { "zone_code": "Z3" } }
+                      { "label": "DropA", "status": "OPEN", "price": "1", "wait": "00:00:05", "geo": { "zone_code": "Z2" } },
+                      { "label": "DropB", "status": "CLOSED", "price": "0.25", "wait": "1.00:00:00", "geo": { "zone_code": "Z3" } }
                     ]
                   }
                 }
                 """,
-                deliveryType, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+                deliveryType, new JsonSerializerOptions(JsonSerializerDefaults.Web)
+                {
+                    Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+                })!;
             writeCtx.Add(delivery);
             writeCtx.SaveChanges();
         }
 
+        using var raw = connection.CreateCommand();
+        raw.CommandText = "SELECT route FROM deliveries";
+        var stored = (string)raw.ExecuteScalar()!;
+        Assert.Contains("\"CLOSED\"", stored);
+        Assert.Contains("\"12.5\"", stored);
+        Assert.Contains("\"PT1H30M\"", stored);
+
         using var readCtx = Open();
         var row = readCtx.Find(deliveryType, 1L)!;
-        var routeJson = JsonSerializer.Serialize(deliveryType.GetProperty("Route")!.GetValue(row));
+        var routeJson = JsonSerializer.Serialize(deliveryType.GetProperty("Route")!.GetValue(row), new JsonSerializerOptions
+        {
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+        });
         Assert.Equal(
-            """{"origin":{"label":"Hub","geo":{"zone_code":"Z1"}},"waypoints":[{"label":"DropA","geo":{"zone_code":"Z2"}},{"label":"DropB","geo":{"zone_code":"Z3"}}]}""",
+            """{"origin":{"label":"Hub","status":"CLOSED","price":12.5,"wait":"01:30:00","geo":{"zone_code":"Z1"}},"waypoints":[{"label":"DropA","status":"OPEN","price":1,"wait":"00:00:05","geo":{"zone_code":"Z2"}},{"label":"DropB","status":"CLOSED","price":0.25,"wait":"1.00:00:00","geo":{"zone_code":"Z3"}}]}""",
             routeJson);
     }
 

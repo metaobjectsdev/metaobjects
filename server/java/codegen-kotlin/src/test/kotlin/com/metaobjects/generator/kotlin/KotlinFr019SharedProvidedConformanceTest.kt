@@ -646,4 +646,54 @@ class KotlinFr019SharedProvidedConformanceTest {
             out.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `provided response value object with an inline enum compiles and keeps the member strings`() {
+        val loader = loadString(
+            "providedInlineEnumFixture",
+            """
+            { "metadata.root": { "package": "acme::rules", "children": [
+              { "object.value": { "name": "Ticket", "@provided": true, "children": [
+                { "field.enum": { "name": "status", "@values": ["OPEN", "CLOSED"], "@required": true } },
+                { "field.enum": { "name": "marks", "@values": ["RED", "BLUE"], "isArray": true } }
+              ]}},
+              { "template.prompt": { "name": "TriageTicket", "@payloadRef": "Ticket", "@responseRef": "Ticket",
+                "@textRef": "triage", "@format": "text" } }
+            ]}}
+            """.trimIndent(),
+        )
+        val out = Files.createTempDirectory("kgen-provided-inline-enum-")
+        try {
+            val args = mapOf("outputDir" to out.toString(), "providedEnumPackages" to "acme::rules=com.example.ext.rules")
+            KotlinOutputParserGenerator().apply { setArgs(args) }.execute(loader)
+            val generated = Files.walk(out).use { s -> s.filter { it.isRegularFile() }.sorted().toList() }
+            val extTicket = SourceFile.kotlin(
+                "ProvidedTicket.kt",
+                """
+                package com.example.ext.rules
+                data class Ticket(val status: String?, val marks: List<String>?)
+                """.trimIndent(),
+            )
+            val result = KotlinCompilation().apply {
+                sources = generated.mapIndexed { i, p -> SourceFile.kotlin("g${i}_${p.fileName}", p.readText()) } + extTicket
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+
+            val parser = result.classLoader.loadClass("acme.rules.prompts.TriageTicketParser")
+            val extraction = parser.methods.single { it.name == "extractLenient" }.invoke(
+                parser.getField("INSTANCE").get(null),
+                loader,
+                """{"status":"CLOSED","marks":["BLUE"]}""",
+                com.metaobjects.render.extract.ExtractOptions.defaults(),
+            )
+            val mirror = extraction.javaClass.getMethod("data").invoke(extraction)
+            val ticket = mirror.javaClass.getMethod("toStrict").invoke(mirror)
+            assertEquals("CLOSED", ticket.javaClass.getMethod("getStatus").invoke(ticket))
+            assertEquals(listOf("BLUE"), ticket.javaClass.getMethod("getMarks").invoke(ticket))
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+    }
 }

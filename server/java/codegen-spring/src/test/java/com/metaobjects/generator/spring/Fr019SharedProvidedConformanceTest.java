@@ -784,4 +784,39 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             }
         }
     }
+
+    @Test
+    public void providedResponseValueObjectWithInlineEnumCompilesAndKeepsTheMemberStrings() throws Exception {
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(tmp.newFolder().toPath(), "providedInlineEnum", """
+            { "metadata.root": { "package": "acme::rules", "children": [
+              { "object.value": { "name": "Ticket", "@provided": true, "children": [
+                { "field.enum": { "name": "status", "@values": ["OPEN", "CLOSED"], "@required": true } },
+                { "field.enum": { "name": "marks", "@values": ["RED", "BLUE"], "isArray": true } }
+              ]}},
+              { "template.prompt": { "name": "TriageTicket", "@payloadRef": "Ticket", "@responseRef": "Ticket",
+                "@textRef": "triage", "@format": "text" } }
+            ]}}
+            """);
+        Path genDir = tmp.newFolder("provided-inline-enum-gen").toPath();
+        new SpringOutputParserGenerator().setArgs(Map.of(
+            "outputDir", genDir.toString(),
+            "providedEnumPackages", "acme::rules=com.example.ext.rules")).execute(loader);
+        Path external = genDir.resolve("com/example/ext/rules/Ticket.java");
+        Files.createDirectories(external.getParent());
+        Files.writeString(external, """
+            package com.example.ext.rules;
+            public record Ticket(String status, java.util.List<String> marks) {}
+            """);
+        Path classesDir = tmp.newFolder("provided-inline-enum-classes").toPath();
+        SpringTestFixtures.compileGenerated(genDir, classesDir);
+
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { classesDir.toUri().toURL() }, getClass().getClassLoader())) {
+            Object result = cl.loadClass("acme.rules.prompts.TriageTicketParser")
+                .getMethod("extractLenient", MetaDataLoader.class, String.class)
+                .invoke(null, loader, "{\"status\":\"CLOSED\",\"marks\":[\"BLUE\"]}");
+            Object ticket = result.getClass().getMethod("data").invoke(result);
+            assertEquals("CLOSED", ticket.getClass().getMethod("status").invoke(ticket));
+            assertEquals(List.of("BLUE"), ticket.getClass().getMethod("marks").invoke(ticket));
+        }
+    }
 }

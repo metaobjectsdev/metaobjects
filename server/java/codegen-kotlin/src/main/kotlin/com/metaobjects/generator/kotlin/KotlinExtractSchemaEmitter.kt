@@ -253,7 +253,9 @@ object KotlinExtractSchemaEmitter {
         // Enum BEFORE the generic scalar-array branch: the mirror keeps the member symbol as a
         // String, the strict property is the generated enum class. `valueOf` is safe because the
         // loader validated @values against the enum constants.
-        if (field is EnumField) {
+        val providedInlineEnum = Fr019SharedEnum.isProvidedValueObject(owner) &&
+            Fr019SharedEnum.resolveSharedEnumDecl(field) == null
+        if (field is EnumField && !providedInlineEnum) {
             val enumType = KotlinTypeMapper.enumTypeName(field, owner, provided)
             if (enumType != null) {
                 val enumFqn = enumType.canonicalName

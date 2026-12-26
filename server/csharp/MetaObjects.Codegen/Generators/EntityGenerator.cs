@@ -168,7 +168,8 @@ public class EntityGenerator : IGenerator
         // concrete sourceless projection, whether or not an entity reaches it, plus any
         // abstract value object an entity object-field does reach (its owned-type navigation
         // needs the class).
-        var valueObjects = ValueShapes(ReferencedValueObjects([.. mapped, .. unmappedShapes], ctx), ctx);
+        var referencedValueObjects = ReferencedValueObjects([.. mapped, .. unmappedShapes], ctx);
+        var valueObjects = ValueShapes(referencedValueObjects, ctx);
         if (ScopesValueObjectClosure && ctx.Scope is { } scope)
             valueObjects = valueObjects.Where(scope).ToList();
 
@@ -284,7 +285,8 @@ public class EntityGenerator : IGenerator
 
         // field.duration — the duration wire helper, ONCE per namespace that has a duration
         // property (the same shape sets the decimal helper is seeded from).
-        var durationNamespaces = HelperNamespaces(mapped.Concat(unmappedShapes).Concat(valueObjects).Where(HasDurationField), ctx);
+        var durationNamespaces = HelperNamespaces(mapped.Concat(unmappedShapes).Concat(valueObjects)
+            .Concat(referencedValueObjects.Where(ValueObjectNames.IsProvided)).Where(HasDurationField), ctx);
         foreach (var ns in durationNamespaces)
             files.Add(EmitDurationWireFile(ns, HelperFileName("DurationWire", ns, durationNamespaces)));
         return files;
