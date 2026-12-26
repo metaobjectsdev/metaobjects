@@ -4,16 +4,25 @@ import com.metaobjects.MetaData;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.generator.ModelWalk;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.loader.References;
 import com.metaobjects.identity.MetaIdentity;
+import com.metaobjects.identity.PrimaryIdentity;
+import com.metaobjects.identity.ReferenceIdentity;
 import com.metaobjects.object.MetaObject;
+import com.metaobjects.relationship.MetaRelationship;
+import com.metaobjects.relationship.RelationshipReferences;
 import com.metaobjects.reporting.ReportReadModel;
 import com.metaobjects.reporting.ReportShape;
 import com.metaobjects.source.MetaSource;
 import com.metaobjects.source.RdbSource;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -246,6 +255,77 @@ public final class RestSurfaceGate {
             }
         }
         return names;
+    }
+
+    /**
+     * The field names of {@code entity} that generated screens filter by without a
+     * {@code @filterable} mark (admitted with {@code eq} and {@code in} only): the single-field
+     * primary key and each reference field that a to-many relationship of another entity points
+     * back through. Entities only; projections, reports and value objects get none.
+     */
+    public static Set<String> requestKeyFieldNames(MetaObject entity, MetaDataLoader loader) {
+        Set<String> names = new LinkedHashSet<>();
+        if (entity == null || !MetaObject.SUBTYPE_ENTITY.equals(entity.getSubType())) return names;
+        PrimaryIdentity pk = entity.getPrimaryIdentity();
+        if (pk != null && pk.getFields() != null && pk.getFields().size() == 1) {
+            names.add(pk.getFields().get(0));
+        }
+        if (loader == null) return names;
+        for (MetaObject source : loader.getMetaObjects()) {
+            for (MetaRelationship rel : source.getRelationships()) {
+                if (!MetaRelationship.CARDINALITY_MANY.equals(rel.getCardinality())) continue;
+                String through = rel.getThrough();
+                if (through != null && !through.isEmpty()) continue;
+                if (References.refTarget(rel, MetaRelationship.ATTR_OBJECT_REF) != entity) continue;
+                String backRef = resolveInverseFkField(source, rel, entity);
+                if (backRef != null) names.add(backRef);
+            }
+        }
+        return names;
+    }
+
+    /** Restrict a field's filter operators to the request-key band ({@code eq} and {@code in} only). */
+    public static Set<String> requestKeyOps(Set<String> ops) {
+        Set<String> out = new LinkedHashSet<>();
+        for (String op : ops) {
+            if ("eq".equals(op) || "in".equals(op)) out.add(op);
+        }
+        return out;
+    }
+
+    private static String resolveInverseFkField(MetaObject source, MetaRelationship rel, MetaObject target) {
+        List<MetaObject> lineage = new ArrayList<>();
+        for (MetaObject cur = source; cur != null && !lineage.contains(cur); cur = cur.getSuperObject()) {
+            lineage.add(cur);
+        }
+        List<ReferenceIdentity> candidates = new ArrayList<>();
+        for (MetaIdentity id : target.getIdentities()) {
+            if (!(id instanceof ReferenceIdentity ref)) continue;
+            if (ref.getFields() == null || ref.getFields().size() != 1) continue;
+            MetaData refObj = References.refTarget(ref, MetaIdentity.ATTR_REFERENCES);
+            if (refObj instanceof MetaObject mo && lineage.contains(mo)) candidates.add(ref);
+        }
+        if (candidates.isEmpty()) return null;
+        if (candidates.size() == 1) return candidates.get(0).getFields().get(0);
+
+        String sourceRefField = rel.getSourceRefField();
+        if (sourceRefField != null && !sourceRefField.isEmpty()) {
+            for (ReferenceIdentity ref : candidates) {
+                if (sourceRefField.equals(ref.getFields().get(0))) return ref.getFields().get(0);
+            }
+        }
+
+        String wanted = rel.getShortName().toLowerCase(Locale.ROOT);
+        List<ReferenceIdentity> paired = new ArrayList<>();
+        for (ReferenceIdentity ref : candidates) {
+            if (RelationshipReferences.referencePairingKeys(ref).contains(wanted)) paired.add(ref);
+        }
+        if (paired.size() == 1) return paired.get(0).getFields().get(0);
+
+        for (ReferenceIdentity ref : candidates) {
+            if (References.refTarget(ref, MetaIdentity.ATTR_REFERENCES) == source) return ref.getFields().get(0);
+        }
+        return candidates.get(0).getFields().get(0);
     }
 
     private static boolean isFoldedIntoWritableBase(MetaObject obj) {

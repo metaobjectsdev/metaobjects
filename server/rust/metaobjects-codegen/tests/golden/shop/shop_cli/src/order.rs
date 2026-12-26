@@ -6,7 +6,7 @@ pub enum OrderCommand {
     /// List rows.
     List {
         /// Keep the rows that pass a test, written `field:op=value` (`field=value` means `eq`).
-        /// Repeat it to add tests. Fields: createdAt, status, total, taxRate, type.
+        /// Repeat it to add tests. Fields: id, createdAt, status, total, taxRate, type.
         #[arg(long, value_name = "FIELD:OP=VALUE")]
         filter: Vec<String>,
         /// Sort by a field: `field`, `field:asc` or `field:desc`. Fields: createdAt, status, total,

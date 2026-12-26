@@ -344,6 +344,28 @@ inside generated files survive regeneration through the three-way merge. There i
 deliberately no `@`-attribute for this (ADR-0037/ADR-0023): it is a property of the generated
 route, not metamodel semantics.
 
+#### Filters the generated screens send
+
+The generated screens read a referenced record with `filter[<primary key>][in]`, and filter a
+related list and its "See all" by the parent. Every port's generated filter allowlist —
+TypeScript, C#, Java, Kotlin, Python and Rust — therefore accepts, besides the `@filterable`
+fields, `eq` and `in` (and no other operator) on an `object.entity`'s:
+
+- single-field primary key (`identity.primary` with one field);
+- reference fields that a to-many relationship (`@cardinality: "many"`, without `@through`) of
+  another entity points back through.
+
+Nothing else widens. An ordinary unmarked reference field with no to-many relationship pointing
+back through it stays refused (`400 invalid_filter_field`), another operator on a request key is
+refused (`400 invalid_filter_op`), a credential (`@secret: true` or `view.password`, including a
+column a sibling single-table subtype marks as a credential) is never added, and projections and
+reports are unaffected. `?search=` and `?sort=` still read only `@filterable` and `@sortable`
+fields, permissions, row rules and tenancy apply to the request as to any other, and a
+`@filterable` field keeps all its operators.
+
+Shared scenarios: [`fixtures/api-contract-conformance/request-key-filters/`](../../fixtures/api-contract-conformance/request-key-filters/)
+(generated lane, all six ports).
+
 The **`in`-list size cap** (reject an `in` list longer than 100 → HTTP 400) is a
 safety limit, not a feature, and every port enforces it: TypeScript
 (`DEFAULT_MAX_IN_LIST` in the `runtime-ts` list parser), Python (`MAX_IN_LIST`),
@@ -385,8 +407,14 @@ each handler they register instead; an `HTTPException` is rethrown to your
   A fourth key answers `400 { "error": "sort.too_many_keys", "limit": 3 }`. Each field must appear
   in `<Entity>SortAllowlist` and may appear at most once — a repeated field answers
   `400 { "error": "invalid_sort", "field": "<field>", "expected": "each field at most once", "allowed": [...] }`.
-  C# lists sort on every scalar field unless the routes generator is set to
-  [`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on).
+  TypeScript and Rust sort only declared fields as shipped (`@sortable: true`, or
+  `@filterable: true` with no `@sortable`). C#, Java, Kotlin and Python sort every scalar field
+  that is not a credential by default, and each provides an opt-in declared-only setting
+  ([`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on) in C#,
+  `listSort=declared` in [Java](../ports/java.md#which-fields-a-list-sorts-on) and
+  [Kotlin](../ports/kotlin.md#which-fields-a-list-sorts-on), and `sort: declared` in
+  [Python](../ports/python.md#which-fields-a-list-sorts-on) — see
+  [keeping-lists-small.md](keeping-lists-small.md#limit-sorting-to-marked-fields)).
 - **Text sort case (`:insensitive` | `:sensitive`).** An optional third segment on a sort key
   controls letter-case ordering independently of the database's collation
   ([ADR-0068 Amendment 2](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md#amendment-2-2026-12-26--text-sort-case-textsortcase)):

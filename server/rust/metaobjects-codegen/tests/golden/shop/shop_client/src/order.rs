@@ -73,6 +73,7 @@ pub struct OrderQuery {
 impl OrderQuery {
     /// The fields a list request may filter on, each with the operators it takes.
     pub const FILTERS: &[(&str, &[&str])] = &[
+        ("id", &["eq", "in"]),
         ("createdAt", &["eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"]),
         ("status", &["eq", "ne", "in", "like", "isNull"]),
         ("total", &["eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull"]),
@@ -97,6 +98,18 @@ impl OrderQuery {
     /// The query as the transport sends it.
     pub fn as_query(&self) -> &meta_client::Query {
         &self.query
+    }
+
+    /// Rows whose `id` equals `value`.
+    pub fn id_eq(mut self, value: i64) -> Self {
+        self.query.filter("id", "eq", value);
+        self
+    }
+
+    /// Rows whose `id` is one of `values`.
+    pub fn id_in(mut self, values: &[i64]) -> Self {
+        self.query.filter_in("id", values);
+        self
     }
 
     /// Rows whose `createdAt` equals `value`.

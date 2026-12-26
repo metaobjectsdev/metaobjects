@@ -10,7 +10,7 @@
 //   !hasWritableRdbSource(entity)      → writeShape (in-memory / transit shape: interface + Zod schema)
 //   vanilla / write-through entity     → writeTableModule (the Drizzle table path)
 
-import { CodegenError } from "./errors.js";
+import { CodegenError } from "@metaobjectsdev/codegen-ts/engine";
 import { flattenedMembersOf } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaField } from "@metaobjectsdev/metadata";
 import { SOURCE_ROLE_REPLICA } from "@metaobjectsdev/metadata";

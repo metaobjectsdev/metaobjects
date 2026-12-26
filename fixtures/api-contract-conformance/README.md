@@ -57,9 +57,9 @@ fixtures/api-contract-conformance/
     └── filter-invalid-value.yaml   # uncoercible value → 400; the fourth envelope, previously ungated
 ```
 
-Beside the 35 core scenarios above sit twenty **sub-corpora**, each a directory with its
+Beside the 35 core scenarios above sit twenty-one **sub-corpora**, each a directory with its
 own `meta.json`, `seed.json`, `scenarios/` and `README.md` (`declared-sort/` runs over the root model
-and seed; 229 scenarios in all, 264 with the core):
+and seed; 248 scenarios in all, 283 with the core):
 
 | Directory | Scenarios | Gates | Lanes |
 |---|---|---|---|
@@ -70,7 +70,8 @@ and seed; 229 scenarios in all, 264 with the core):
 | `extended/` | 5 | an entity that extends another saved entity and adds only a read view: both objects are created, read, changed and deleted over the one table, and the field the view adds is read-only | generated only |
 | `secret-fields/` | 4 | #484: a `@formExclude` or credential (`@secret: true`, or deprecated `view.password`) field is ignored on create, PATCH and PUT, and a credential is never returned; a `readOnly` field is ignored the same way and still returned; a credential is on no filter or sort allowlist, so a filter or sort naming it is `400` (the `tph/` sub-directory checks this for a column one subtype of a single-table hierarchy marks as a credential) | generated only |
 | `enum-default/` | 3 | a create that omits a `field.enum` carrying `@default` stores the default (echo and GET by id), a supplied member is kept, and an explicit null stores NULL | generated only |
-| `declared-sort/` | 2 | a list that sorts only on the fields the metadata marks sortable: a marked field sorts, one that says `@sortable: false` and an unmarked one are each `400 invalid_sort` | generated only; TypeScript and Rust as shipped, C# with `RoutesSort.Declared` |
+| `declared-sort/` | 2 | a list that sorts only on the fields the metadata marks sortable: a marked field sorts, one that says `@sortable: false` and an unmarked one are each `400 invalid_sort` | generated only; all six ports (TypeScript and Rust as shipped; C# `RoutesSort.Declared`, Java/Kotlin `listSort=declared`, Python `sort="declared"`) |
+| `request-key-filters/` | 5 | filtering on an unmarked single-field primary key or a to-many relationship's back-reference field accepts `eq` and `in` only; other operators answer `400 invalid_filter_op`; ordinary unmarked references and credentials stay `400 invalid_filter_field` | generated only; all six ports |
 | `key-types/` | 12 | generated CRUD routes for a primary key that is not an integer sequence: a `field.uuid` key (`Device`), a natural `field.string` key (`Country`, a code) and a `field.int` key (`Level`), each client-assigned (`@generation: assigned`): list, GET by key, a missing key is `404`, create `201` with the key in the body, PATCH, DELETE `204`, then `404` | generated only |
 | `projection/` | 12 | a read-only `object.projection`: reads served, every write `405`; no declared identity means no `/{id}` route; a key not named `id` addresses the row; decimal and float filters. Its `docs-routes.json` pins the routes each port documents | generated only |
 | `report/` | 37 | a view-backed `object.report` (FR-044): list, filter, sort and paging on derived fields, `POST` is `405`, no `/{id}` route; a `@spine` report keeps a row with no facts, and a measure with `@default` filters and sorts as its default; a dimension over an array or a map is neither filterable nor sortable. Also carries `schema.postgres.sql`, the TypeScript-produced table and views the C# lane executes | generated only |
@@ -230,7 +231,7 @@ errors, Python error envelopes wrapped as `{"detail": ...}`.)
 | Java (Spring) | `@RestController` (`codegen-spring`) | `ToolProvider`-compile → embedded Tomcat (`TomcatHost`) over a real socket + in-memory repo behind the generated repo interface | in-memory |
 | Kotlin (Spring) | `@RestController` (`codegen-kotlin`) | kotlin-compile-testing → embedded Tomcat (`TomcatHost`) over a real socket + in-memory H2 behind the generated `Table` | in-memory |
 | Python (FastAPI) | `APIRouter` (`router_generator`) | `render_router` → import → `TestClient` + in-memory repo behind the generated DI dependency | in-memory |
-| Rust (axum) | the `service-routes` crate over the generated service and `repository` store (`metaobjects-codegen/tests/api_contract.rs`) | `cargo meta gen` → `cargo build` of a probe → axum on a real socket + a raw HTTP client; `core`, `declared-sort`, `write-through`, `extended`, `secret-fields`, `list-query`, `key-types`, `guarded` and `rules` only, the rest on the runner's ledger | SQLite in memory |
+| Rust (axum) | the `service-routes` crate over the generated service and `repository` store (`metaobjects-codegen/tests/api_contract.rs`) | `cargo meta gen` → `cargo build` of a probe → axum on a real socket + a raw HTTP client; `core`, `declared-sort`, `request-key-filters`, `write-through`, `extended`, `secret-fields`, `list-query`, `key-types`, `guarded` and `rules` only, the rest on the runner's ledger | SQLite in memory |
 
 **Why the JVM generated lanes run a real Tomcat.** They used to drive the controller
 through MockMvc, which hands it a request no servlet container ever built — and three

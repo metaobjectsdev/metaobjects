@@ -81,8 +81,8 @@ export interface EntityGroupMeta {
  */
 export interface EntityMeta {
   readonly $entity: string;
-  readonly $table: string;
-  readonly $path: string;
+  readonly $table?: string | undefined;
+  readonly $path?: string | undefined;
   readonly $groups?: Readonly<Record<string, EntityGroupMeta>>;
   readonly [field: string]: string | EntityFieldMeta | Readonly<Record<string, EntityGroupMeta>> | undefined;
 }
@@ -200,6 +200,8 @@ function isNumberField(field: EntityFieldMeta): boolean {
 
 export interface UseEntityFormOptions<T extends FieldValues> {
   defaultValues?: DefaultValues<T>;
+  /** Explicit form mode. When omitted, defaults to `"update"` if `defaultValues` is supplied, else `"create"`. */
+  mode?: "create" | "update" | undefined;
 }
 
 export type UseEntityFormReturn<T extends FieldValues, TEntity> = UseFormReturn<T> & {
@@ -233,7 +235,7 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
   // Build `.input` once per render. RHF's register() is stable across renders
   // (its identity doesn't change unless the form instance does), so this is
   // safe to memo on the form object.
-  const isEdit = opts.defaultValues !== undefined;
+  const isEdit = opts.mode === "update" || (opts.mode === undefined && opts.defaultValues !== undefined);
   const input = useMemo(() => {
     const acc: Record<string, BoundInputProps> = {};
     for (const [key, value] of Object.entries(entity)) {

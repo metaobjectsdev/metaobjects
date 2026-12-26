@@ -142,6 +142,12 @@ internal static class ApiContractCorpusPaths
     // declared-sort subcorpus: the root model and seed, served with RoutesSort.Declared.
     public static readonly string DeclaredSortScenariosDir = Path.Combine(Corpus, "declared-sort", "scenarios");
 
+    // request-key-filters subcorpus: unmarked single-field PK and to-many back-references accept eq/in only.
+    public static readonly string RequestKeyFiltersDir = Path.Combine(Corpus, "request-key-filters");
+    public static readonly string RequestKeyFiltersScenariosDir = Path.Combine(RequestKeyFiltersDir, "scenarios");
+    public static readonly string RequestKeyFiltersSeedFile = Path.Combine(RequestKeyFiltersDir, "seed.json");
+    public static readonly string RequestKeyFiltersMetaJson = Path.Combine(RequestKeyFiltersDir, "meta.json");
+
     // enum-default subcorpus (a defaulted enum on create), generated lane only.
     public static readonly string EnumDefaultDir = Path.Combine(Corpus, "enum-default");
     public static readonly string EnumDefaultScenariosDir = Path.Combine(EnumDefaultDir, "scenarios");

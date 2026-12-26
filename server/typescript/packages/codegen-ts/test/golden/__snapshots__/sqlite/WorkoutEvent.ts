@@ -141,7 +141,9 @@ export const WorkoutEvent = {
   },
 } as const;
 
-export const WorkoutEventFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const WorkoutEventFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const WorkoutEventSortAllowlist = {} as const satisfies SortAllowlist;
 
@@ -155,6 +157,7 @@ export type WorkoutEventFilter = {
   withNext?: boolean | 1;
   after?: string;
   format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
   or?: WorkoutEventFilter[];
   and?: WorkoutEventFilter[];
 };

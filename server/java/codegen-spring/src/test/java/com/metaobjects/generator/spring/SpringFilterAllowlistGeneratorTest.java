@@ -26,17 +26,16 @@ public class SpringFilterAllowlistGeneratorTest extends SharedRegistryTestBase {
     @Rule
     public TemporaryFolder tempFolder = new TemporaryFolder();
 
-    /** All fields present, NONE marked filterable → empty allowlist. */
+    /** Composite PK, NONE marked filterable → empty allowlist. */
     private static final String NO_FILTERABLE_FIXTURE = """
         {
           "metadata.root": { "package": "acme::blog", "children": [
-            { "object.entity": { "name": "Author", "children": [
-                { "field.long":      { "name": "id" } },
-                { "field.string":    { "name": "name", "@maxLength": 100, "@required": true } },
-                { "field.string":    { "name": "bio" } },
-                { "field.timestamp": { "name": "createdAt" } },
-                { "source.rdb":      { "@table": "authors" } },
-                { "identity.primary": { "@fields": ["id"], "@generation": "increment" } }
+            { "object.entity": { "name": "Membership", "children": [
+                { "field.long":      { "name": "userId" } },
+                { "field.long":      { "name": "groupId" } },
+                { "field.string":    { "name": "role" } },
+                { "source.rdb":      { "@table": "memberships" } },
+                { "identity.primary": { "@fields": ["userId", "groupId"] } }
             ] } }
           ] }
         }
@@ -73,7 +72,7 @@ public class SpringFilterAllowlistGeneratorTest extends SharedRegistryTestBase {
         gen.setArgs(args);
         gen.execute(loader);
 
-        Path allowlist = outDir.resolve("acme/blog/AuthorFilterAllowlist.java");
+        Path allowlist = outDir.resolve("acme/blog/MembershipFilterAllowlist.java");
         assertTrue("expected " + allowlist + " to exist (empty allowlist still emitted)",
             Files.exists(allowlist));
         String src = Files.readString(allowlist);
@@ -84,9 +83,8 @@ public class SpringFilterAllowlistGeneratorTest extends SharedRegistryTestBase {
             src.contains("public static final Set<String> FIELDS = Set.of();"));
         assertTrue("expected empty Map.of() for OPS_BY_FIELD; saw:\n" + src,
             src.contains("public static final Map<String, Set<String>> OPS_BY_FIELD = Map.of();"));
-        // No bio / id / createdAt should appear as map keys (no field is filterable).
-        assertFalse("'bio' must not be in the allowlist; saw:\n" + src,
-            src.contains("\"bio\","));
+        assertFalse("'role' must not be in the allowlist; saw:\n" + src,
+            src.contains("\"role\","));
     }
 
     @Test
@@ -187,5 +185,70 @@ public class SpringFilterAllowlistGeneratorTest extends SharedRegistryTestBase {
         assertTrue(src, src.contains("\"couponAmount\""));
         assertTrue(src, src.contains("DECIMAL_FIELDS = Set.of(\"couponAmount\")"));
         assertTrue(src, src.contains("\"quantity\""));
+    }
+
+    @Test
+    public void unmarkedPrimaryKeyAndToManyBackReferenceGetEqAndInOnly() throws Exception {
+        String model = """
+            {
+              "metadata.root": { "package": "acme::keys", "children": [
+                { "object.entity": { "name": "Program", "children": [
+                    { "source.rdb": { "@table": "programs" } },
+                    { "field.long": { "name": "id" } },
+                    { "field.string": { "name": "name" } },
+                    { "identity.primary": { "name": "pk", "@fields": "id" } },
+                    { "relationship.composition": { "name": "lessons", "@objectRef": "Lesson", "@cardinality": "many" } }
+                ] } },
+                { "object.entity": { "name": "Instructor", "children": [
+                    { "source.rdb": { "@table": "instructors" } },
+                    { "field.long": { "name": "id" } },
+                    { "identity.primary": { "name": "pk", "@fields": "id" } }
+                ] } },
+                { "object.entity": { "name": "Vault", "children": [
+                    { "source.rdb": { "@table": "vaults" } },
+                    { "field.long": { "name": "id" } },
+                    { "identity.primary": { "name": "pk", "@fields": "id" } },
+                    { "relationship.association": { "name": "lessons", "@objectRef": "Lesson", "@cardinality": "many" } }
+                ] } },
+                { "object.entity": { "name": "Lesson", "children": [
+                    { "source.rdb": { "@table": "lessons" } },
+                    { "field.long": { "name": "id" } },
+                    { "field.long": { "name": "programId" } },
+                    { "field.long": { "name": "instructorId" } },
+                    { "field.long": { "name": "secretVaultId", "@secret": true } },
+                    { "field.string": { "name": "status", "@filterable": true } },
+                    { "identity.primary": { "name": "pk", "@fields": "id" } },
+                    { "identity.reference": { "name": "fkProgram", "@fields": "programId", "@references": "Program" } },
+                    { "identity.reference": { "name": "fkInstructor", "@fields": "instructorId", "@references": "Instructor" } },
+                    { "identity.reference": { "name": "fkVault", "@fields": "secretVaultId", "@references": "Vault" } }
+                ] } },
+                { "object.projection": { "name": "ProgramView", "children": [
+                    { "source.rdb": { "@kind": "view", "@table": "v_programs" } },
+                    { "field.long": { "name": "id", "extends": "Program.id" } },
+                    { "field.string": { "name": "name", "extends": "Program.name" } },
+                    { "identity.primary": { "name": "pk", "extends": "Program.pk" } }
+                ] } }
+              ] }
+            }
+            """;
+        Path outDir = tempFolder.newFolder("fa-keys").toPath();
+        Path workspace = tempFolder.newFolder("fa-keys-fx").toPath();
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(workspace, "fa-keys", model);
+        SpringFilterAllowlistGenerator gen = new SpringFilterAllowlistGenerator();
+        gen.setArgs(Map.of("outputDir", outDir.toString()));
+        gen.execute(loader);
+
+        String lesson = Files.readString(outDir.resolve("acme/keys/LessonFilterAllowlist.java"));
+        assertTrue(lesson, lesson.contains("\"id\", Set.of(\"eq\", \"in\")"));
+        assertTrue(lesson, lesson.contains("\"programId\", Set.of(\"eq\", \"in\")"));
+        assertTrue(lesson, lesson.contains("\"status\", Set.of(\"eq\", \"ne\", \"in\", \"like\", \"isNull\")"));
+        assertFalse(lesson, lesson.contains(".filter(\"instructorId\""));
+        assertFalse(lesson, lesson.contains(".filter(\"secretVaultId\""));
+        assertFalse(lesson, lesson.contains(".sort(\"id\""));
+        assertFalse(lesson, lesson.contains(".sort(\"programId\""));
+        assertTrue(lesson, lesson.contains(".sort(\"status\")"));
+
+        String view = Files.readString(outDir.resolve("acme/keys/ProgramViewFilterAllowlist.java"));
+        assertTrue(view, view.contains("FIELDS = Set.of();"));
     }
 }

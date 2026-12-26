@@ -62,6 +62,9 @@ export const API_CONTRACT_ENUM_DEFAULT_SCENARIOS_DIR = resolve(API_CONTRACT_ENUM
 // Non-sequence primary keys (uuid, natural string, int) subcorpus (GENERATED lane only, every port).
 // The root model and seed, sorting on declared fields only.
 export const API_CONTRACT_DECLARED_SORT_SCENARIOS_DIR = resolve(API_CONTRACT_DIR, "declared-sort", "scenarios");
+// Unmarked single-field PK and to-many back-references accept eq/in only.
+export const API_CONTRACT_REQUEST_KEY_FILTERS_DIR = resolve(API_CONTRACT_DIR, "request-key-filters");
+export const API_CONTRACT_REQUEST_KEY_FILTERS_SCENARIOS_DIR = resolve(API_CONTRACT_REQUEST_KEY_FILTERS_DIR, "scenarios");
 export const API_CONTRACT_KEY_TYPES_DIR = resolve(API_CONTRACT_DIR, "key-types");
 export const API_CONTRACT_KEY_TYPES_SCENARIOS_DIR = resolve(API_CONTRACT_KEY_TYPES_DIR, "scenarios");
 export const API_CONTRACT_RULES_DIR = resolve(API_CONTRACT_DIR, "rules");

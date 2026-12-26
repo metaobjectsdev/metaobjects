@@ -9,6 +9,8 @@ constrains the operator vocabulary for each field by its subtype.
 
 from __future__ import annotations
 
-BRIDGEAUTH_FILTER_FIELDS: frozenset[str] = frozenset()
+BRIDGEAUTH_FILTER_FIELDS: frozenset[str] = frozenset({"id"})
 
-BRIDGEAUTH_FILTER_OPS_BY_FIELD: dict[str, frozenset[str]] = {}
+BRIDGEAUTH_FILTER_OPS_BY_FIELD: dict[str, frozenset[str]] = {
+    "id": frozenset({"eq", "in"}),
+}

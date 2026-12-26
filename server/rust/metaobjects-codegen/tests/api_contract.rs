@@ -132,6 +132,41 @@ CREATE VIEW "v_order_listing" AS
     FROM "orders" o LEFT OUTER JOIN "customers" c ON c."id" = o."customerId";
 "#;
 
+const REQUEST_KEY_FILTERS_SCHEMA: &str = r#"CREATE TABLE "programs" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "instructors" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "vaults" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "lessons" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "programId" INTEGER NOT NULL REFERENCES "programs"("id"),
+    "instructorId" INTEGER REFERENCES "instructors"("id"),
+    "secretVaultId" INTEGER REFERENCES "vaults"("id"),
+    "name" TEXT NOT NULL,
+    "status" TEXT NOT NULL
+);
+"#;
+
+const REQUEST_KEY_FILTERS_MODULE: &str = r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("programs", &acme_keys_store::program::TABLE),
+    ("instructors", &acme_keys_store::instructor::TABLE),
+    ("vaults", &acme_keys_store::vault::TABLE),
+    ("lessons", &acme_keys_store::lesson::TABLE),
+];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_keys_http::router(acme_keys_service::KeysService::<_, ()>::new(pool), ())
+}
+"#;
+
 const SECRET_SCHEMA: &str = r#"CREATE TABLE "accounts" (
     "id" INTEGER PRIMARY KEY NOT NULL,
     "name" TEXT NOT NULL,
@@ -446,6 +481,19 @@ fn corpora() -> Vec<Corpus> {
                 "acme_secrets_store",
                 "acme_secrets_service",
                 "acme_secrets_http",
+            ],
+        },
+        Corpus {
+            tag: "request-key-filters",
+            dir: "request-key-filters",
+            config: Some(ROOT_CONFIG),
+            scenarios: "request-key-filters/scenarios",
+            schema: REQUEST_KEY_FILTERS_SCHEMA,
+            module: REQUEST_KEY_FILTERS_MODULE,
+            crates: &[
+                "acme_keys_store",
+                "acme_keys_service",
+                "acme_keys_http",
             ],
         },
         Corpus {

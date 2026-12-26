@@ -138,7 +138,18 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             else -> fields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet() +
                 if (com.metaobjects.generator.util.GeneratorUtil.isReport(entity)) KotlinGenUtil.reportCredentialNames(entity) else emptyList()
         }
-        val opsByField = if (tphBase) computeFilterableOps(fields, credentials) else computeFilterableOps(entity)
+        val requestKeys: Set<String> = if (tphBase) {
+            val keys = linkedSetOf<String>()
+            keys.addAll(RestSurfaceGate.requestKeyFieldNames(entity, loader))
+            KotlinTphPlan.planFor(entity, loader)?.subtypes?.forEach { st ->
+                keys.addAll(RestSurfaceGate.requestKeyFieldNames(st.entity, loader))
+            }
+            keys
+        } else {
+            RestSurfaceGate.requestKeyFieldNames(entity, loader)
+        }
+        val opsByField = if (tphBase) computeFilterableOps(fields, credentials, requestKeys)
+        else computeFilterableOps(entity, requestKeys)
 
         val entityTextCases = KotlinGenUtil.declaredEntityTextSortCases(entity)
         val outFile = outRoot.resolve(pkg.replace('.', '/')).resolve("$className.kt")
@@ -265,13 +276,13 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
          * collapse to the empty op-set (defensive — the allowlist becomes an effective
          * "field is unknown" gate).
          */
-        fun computeFilterableOps(entity: MetaObject): Map<String, Set<String>> {
-            val ops = computeFilterableOps(entity.metaFields)
-            if (!com.metaobjects.generator.util.GeneratorUtil.isReport(entity)) return ops
-            // #484: a report's credential column is hidden from the response, so it must not be filterable
-            // either: a filter would let a caller recover the hidden value a prefix at a time.
-            val credentials = KotlinGenUtil.reportCredentialNames(entity).toSet()
-            return ops.filterKeys { it !in credentials }
+        fun computeFilterableOps(entity: MetaObject): Map<String, Set<String>> =
+            computeFilterableOps(entity, emptySet())
+
+        fun computeFilterableOps(entity: MetaObject, requestKeys: Set<String>): Map<String, Set<String>> {
+            val credentials = entity.metaFields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet() +
+                if (com.metaobjects.generator.util.GeneratorUtil.isReport(entity)) KotlinGenUtil.reportCredentialNames(entity) else emptyList()
+            return computeFilterableOps(entity.metaFields, credentials, requestKeys)
         }
 
         /**
@@ -280,7 +291,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
          * + per-subtype lists can filter on subtype columns, matching the Java/Python/TS lanes).
          */
         fun computeFilterableOps(fields: Iterable<MetaField<*>>): Map<String, Set<String>> =
-            computeFilterableOps(fields, fields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet())
+            computeFilterableOps(fields, fields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet(), emptySet())
 
         /**
          * [computeFilterableOps] with the credential names given: a TPH base passes the names any
@@ -288,18 +299,24 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
          * union keeps only the first declaration. Such a column is a credential whichever declaration
          * comes first.
          */
-        fun computeFilterableOps(fields: Iterable<MetaField<*>>, credentials: Set<String>): Map<String, Set<String>> {
+        fun computeFilterableOps(
+            fields: Iterable<MetaField<*>>,
+            credentials: Set<String>,
+            requestKeys: Set<String> = emptySet(),
+        ): Map<String, Set<String>> {
             val out = linkedMapOf<String, Set<String>>()
             for (field in fields) {
                 // field.object / field.map are jsonb columns with no scalar SQL column —
                 // excluded from the filter allowlist (no filter dispatch).
                 if (field is ObjectField || field is MapField) continue
-                if (!isFilterable(field)) continue
-                // A credential (view.password) is never filterable, whatever @filterable says: a filter on it
-                // is an oracle for the secret. Left off the allowlist, a request for it is refused as any
-                // unknown field is.
+                // A credential (view.password / @secret) is never filterable, whatever @filterable says:
+                // a filter on it is an oracle for the secret. Left off the allowlist, a request for it
+                // is refused as any unknown field is.
                 if (field.name in credentials) continue
-                val ops = opsForField(field)
+                val declared = isFilterable(field)
+                val requestKey = !declared && !field.isArrayType && field.name in requestKeys
+                if (!declared && !requestKey) continue
+                val ops = if (requestKey) RestSurfaceGate.requestKeyOps(opsForField(field)) else opsForField(field)
                 if (ops.isEmpty()) continue
                 out.putIfAbsent(field.name, ops) // dedup base/subtype column names
             }

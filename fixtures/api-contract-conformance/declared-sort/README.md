@@ -22,6 +22,8 @@ This sub-corpus has no model of its own. It runs over the root `meta.json` and `
 | TypeScript | as shipped |
 | Rust | as shipped |
 | C# | `new RoutesGenerator { Sort = RoutesSort.Declared }`; by default a C# list sorts on every scalar field that is not a credential |
+| Java | `<listSort>declared</listSort>` on `SpringControllerGenerator`; by default a Java list sorts on every scalar field that is not a credential |
+| Kotlin | `<listSort>declared</listSort>` on `KotlinSpringControllerGenerator`; by default a Kotlin list sorts on every scalar field that is not a credential |
+| Python | `options: { sort: declared }` on `routes` (`router_generator(sort="declared")`); by default a Python list sorts on every scalar field that is not a credential |
 
-Java, Kotlin and Python have no such setting and do not run it. Generated lane only: what is under
-test is the sort rules a port's generator emits.
+Generated lane only: what is under test is the sort rules a port's generator emits.

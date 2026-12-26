@@ -1237,14 +1237,26 @@ def _filter_rule_piece(f: MetaField) -> Piece | None:
     return call("FilterRule", args) if args else None
 
 
+def _bool_attr(raw: Any) -> bool | None:
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        low = raw.lower()
+        if low == "true":
+            return True
+        if low == "false":
+            return False
+    return None
+
+
 def _declared_sortable(f: MetaField) -> bool:
     """``@sortable: true``, or no ``@sortable`` and ``@filterable: true``; never an array or a map."""
-    if field_is_array(f) or f.sub_type == fc.FIELD_SUBTYPE_MAP:
+    if field_is_array(f) or f.sub_type in (fc.FIELD_SUBTYPE_MAP, fc.FIELD_SUBTYPE_OBJECT):
         return False
-    sortable = f.attrs().get(fc.FIELD_ATTR_SORTABLE)
-    if sortable is None:
-        return f.attrs().get(fc.FIELD_ATTR_FILTERABLE) in (True, "true")
-    return sortable in (True, "true")
+    sortable = _bool_attr(f.attrs().get(fc.FIELD_ATTR_SORTABLE))
+    if sortable is not None:
+        return sortable
+    return _bool_attr(f.attrs().get(fc.FIELD_ATTR_FILTERABLE)) is True
 
 
 def _identity_fields(entity: MetaObject, *, writable: bool) -> tuple[str, ...]:
