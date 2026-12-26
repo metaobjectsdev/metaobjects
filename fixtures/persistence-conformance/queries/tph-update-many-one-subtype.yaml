@@ -1,0 +1,50 @@
+name: tph-update-many-one-subtype
+description: |
+  FR-017 TPH: a filtered update on one subtype writes only that subtype's rows. A Bridge row and a
+  Coupon row in the shared table both match the filter; the update through BridgeAuth is answered 1
+  and the Coupon row keeps its value. The same update through the base entity reaches every subtype.
+
+  An empty filter is refused on a subtype as on any entity: the subtype is not a condition the
+  caller wrote.
+seed-data: |
+  INSERT INTO "auths" ("id", "type", "reference", "quantity") VALUES (1, 'Bridge', 'SHARED', 5);
+  INSERT INTO "auths" ("id", "type", "reference") VALUES (2, 'Coupon', 'SHARED');
+  INSERT INTO "auths" ("id", "type", "reference", "quantity") VALUES (3, 'Bridge', 'OTHER', 7);
+queries:
+  - name: only-the-subtypes-matching-row-is-written
+    op: updateMany
+    entity: BridgeAuth
+    filter: { reference: { eq: SHARED } }
+    data: { reference: MOVED }
+    expect: 1
+
+  - name: the-siblings-matching-row-is-untouched
+    op: list
+    entity: Auth
+    sort: [{ field: id, dir: asc }]
+    expect:
+      - { id: "1", type: "Bridge", reference: "MOVED" }
+      - { id: "2", type: "Coupon", reference: "SHARED" }
+      - { id: "3", type: "Bridge", reference: "OTHER" }
+
+  - name: an-empty-filter-is-refused-on-a-subtype
+    op: updateMany
+    entity: BridgeAuth
+    data: { reference: WIPED }
+    expect-error: true
+
+  - name: the-base-entity-reaches-every-subtype
+    op: updateMany
+    entity: Auth
+    filter: { reference: { in: [MOVED, SHARED] } }
+    data: { reference: ALL }
+    expect: 2
+
+  - name: every-matching-row-was-written-and-no-other
+    op: list
+    entity: Auth
+    sort: [{ field: id, dir: asc }]
+    expect:
+      - { id: "1", type: "Bridge", reference: "ALL" }
+      - { id: "2", type: "Coupon", reference: "ALL" }
+      - { id: "3", type: "Bridge", reference: "OTHER" }

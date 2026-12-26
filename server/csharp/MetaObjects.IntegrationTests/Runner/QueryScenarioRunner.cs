@@ -203,7 +203,7 @@ public static class QueryScenarioRunner
     {
         // For `op:count` the expected is logically an integer; parse the scalar so
         // the comparison is number-vs-number, not string-vs-number.
-        if (op is "count" or "updateMany")
+        if (op is "count" or "updateMany" or "deleteMany")
         {
             var raw = (expect as YamlScalarNode)?.Value;
             if (raw is null || !long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))

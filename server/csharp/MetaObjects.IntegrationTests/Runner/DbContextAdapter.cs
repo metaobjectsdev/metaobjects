@@ -25,6 +25,7 @@ public static class DbContextAdapter
     ///   * op=get   → a single row dictionary or null.
     ///   * op=count → a long.
     ///   * op=updateMany → a long, the number of rows written.
+    ///   * op=deleteMany → a long, the number of rows deleted.
     /// </summary>
     public static async Task<object?> ExecuteAsync(AppDbContext db, QuerySpec spec)
     {
@@ -50,6 +51,8 @@ public static class DbContextAdapter
             return await ExecuteDelete<T>(db, spec);
         if (spec.Op == "updateMany")
             return (long)await ExecuteUpdateMany<T>(db, spec);
+        if (spec.Op == "deleteMany")
+            return (long)await ExecuteDeleteMany<T>(db, spec);
 
         var queryable = (IQueryable<T>)db.Set<T>().AsNoTracking();
 
@@ -175,6 +178,14 @@ public static class DbContextAdapter
         }
         return await ApplyFilter((IQueryable<T>)db.Set<T>(), spec.Filter)
             .ExecuteUpdateAsync(Expression.Lambda<Func<SetPropertyCalls<T>, SetPropertyCalls<T>>>(body, calls));
+    }
+
+    // op: deleteMany — EF Core's own filtered delete (ExecuteDelete), refused without a filter.
+    private static async Task<int> ExecuteDeleteMany<T>(AppDbContext db, QuerySpec spec) where T : class
+    {
+        if (spec.Filter is null || spec.Filter.Count == 0)
+            throw new InvalidOperationException($"op:deleteMany '{spec.Name}' requires a non-empty `filter`");
+        return await ApplyFilter((IQueryable<T>)db.Set<T>(), spec.Filter).ExecuteDeleteAsync();
     }
 
     // op: delete — remove the row identified by `by` (the PK) through the EF runtime
