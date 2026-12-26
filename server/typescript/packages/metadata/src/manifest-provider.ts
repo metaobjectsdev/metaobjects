@@ -231,6 +231,7 @@ function attrChild(attr: ManifestAttr, min: 0 | 1): ChildDef {
     ...(attr.implementedIn !== undefined ? { implementedIn: attr.implementedIn } : {}),
     ...(attr.ports !== undefined ? { ports: attr.ports } : {}),
     ...(attr.ref !== undefined ? { ref: attr.ref } : {}),
+    ...(attr.names !== undefined ? { names: attr.names } : {}),
     description: attr.description,
     ...(attr.rules !== undefined ? { rules: attr.rules } : {}),
     ...(attr.example !== undefined ? { example: attr.example } : {}),

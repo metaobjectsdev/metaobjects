@@ -143,6 +143,8 @@
     "ERR_DEPENDENCY_NODE_COLLISION": "FR-023: two dependencies export the same fully-qualified node.",
     "ERR_DEPENDENCY_PACKAGE_NOT_OWNED": "FR-023: a local top-level node is declared into a package owned by a dependency.",
     "ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE": "FR-023: a dependency's metamodelVersion major differs from this toolchain's.",
-    "ERR_DEPENDENCY_UPSTREAM_DRIFT": "FR-023: `meta deps check` / `verify --deps` found the installed dependency differs from the committed snapshot."
+    "ERR_DEPENDENCY_UPSTREAM_DRIFT": "FR-023: `meta deps check` / `verify --deps` found the installed dependency differs from the committed snapshot.",
+    "ERR_RENAMED_FROM_IN_USE": "ADR-0076: a @renamedFrom entry lists an old name that is in use now. For the key `name`: an item of the same type has that name (its own present name included), or two items claim it. For a key that names an attribute: it is the item's own present value, or two items of the same type claim it. Remove the entry's old name.",
+    "ERR_RENAMED_FROM_OTHER_OWNER": "ADR-0076: a member's old name in @renamedFrom is a member of another item. The part before the member must be the present or an old name of the object that holds it; moving a member to another object is not a rename."
   }
 }
