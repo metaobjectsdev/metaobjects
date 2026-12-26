@@ -270,9 +270,10 @@ test("runlog::EventLog.OversizedLinesRejected [*]", () => {
     });
     const oversized = JSON.stringify({
       runId: "r2",
-      job: "x".repeat(MAX_EVENT_LINE_BYTES),
+      job: "nightly-backup",
       kind: "started",
       at: "2026-01-05T10:00:01Z",
+      padding: "x".repeat(MAX_EVENT_LINE_BYTES),
     });
     writeFileSync(log, `${valid}\n${oversized}\n`, "utf8");
     expect(() => readEvents(log)).toThrow(`events.jsonl:2: line exceeds ${MAX_EVENT_LINE_BYTES} bytes`);

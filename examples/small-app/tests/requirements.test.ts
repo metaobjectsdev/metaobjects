@@ -20,9 +20,10 @@ test("runlog::EventLog.OversizedLinesRejected [*]", () => {
     });
     const oversized = JSON.stringify({
       runId: "r2",
-      job: "x".repeat(MAX_EVENT_LINE_BYTES),
+      job: "nightly-backup",
       kind: "started",
       at: "2026-01-05T10:00:01Z",
+      padding: "x".repeat(MAX_EVENT_LINE_BYTES),
     });
     expect(Buffer.byteLength(valid, "utf8")).toBeLessThanOrEqual(MAX_EVENT_LINE_BYTES);
     expect(Buffer.byteLength(oversized, "utf8")).toBeGreaterThan(MAX_EVENT_LINE_BYTES);
