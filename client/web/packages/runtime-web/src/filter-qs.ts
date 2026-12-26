@@ -16,24 +16,6 @@ export interface ListPageParams<S extends string = string> {
   format?: "csv" | "json" | "xml";
 }
 
-/** List response envelope when `withCount=1` is requested. */
-export interface ListCountPage<T> {
-  rows: T[];
-  total: number;
-}
-
-/** List response envelope when `withMore=1` is requested. */
-export interface ListMorePage<T> {
-  rows: T[];
-  more: boolean;
-}
-
-/** List response envelope when `withNext=1` or `after=<marker>` is requested. */
-export interface ListNextPage<T> {
-  rows: T[];
-  next: string | null;
-}
-
 /** Combined list response envelope when any subset of `withCount`, `withMore`, `withNext`/`after` is requested. */
 export interface ListPageResponse<T> {
   rows: T[];

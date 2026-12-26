@@ -1091,9 +1091,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
     };
     items.push(impl_block(s, |w| {
         let mut list = Body::default();
-        list.line(format!(
-            "let opts = meta_service::ListOpts {{ with_count, ..Default::default() }};"
-        ));
+        list.line("let opts = meta_service::ListOpts { with_count, ..Default::default() };");
         if s.guarded {
             list.line(format!("self.list_{m}_page(actor, query, &opts).await"));
         } else {

@@ -44,7 +44,6 @@ from metaobjects.codegen.generators.tph_plan import tph_credential_names
 from metaobjects.codegen.import_path import ModuleScope
 from metaobjects.codegen.instance_artifacts import is_abstract, is_served_report
 from metaobjects.codegen.name_claims import claimed_module_path
-from metaobjects.codegen.runtime.m2m_codegen import build_object_index
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.type_map import field_is_array
 from metaobjects.meta.core.field.credential import is_credential_field
@@ -323,7 +322,7 @@ class ReportExportGenerator:
                 content=self.render_writer(),
             )
         ]
-        object_index = build_object_index(ctx.entities)
+        object_index = {e.resolution_key(): e for e in ctx.entities}
         for obj in targets:
             if not ctx.is_selected(obj):
                 continue  # the writers module is shared; an object's own module is per-entity

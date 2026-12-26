@@ -553,19 +553,19 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
     }
 
     companion object {
-        private const val ARG_MAX_ROWS = "maxRows"
-        private const val ARG_XML_NULLS = "xmlNulls"
-        private const val ARG_CSV_BOM = "csvBom"
-        private const val ARG_WRITER_PACKAGE = "writerPackage"
+        const val ARG_MAX_ROWS = "maxRows"
+        const val ARG_XML_NULLS = "xmlNulls"
+        const val ARG_CSV_BOM = "csvBom"
+        const val ARG_WRITER_PACKAGE = "writerPackage"
 
         /** The most rows one export answers when no [ARG_MAX_ROWS] is given. */
-        private const val DEFAULT_MAX_ROWS = 100_000
+        const val DEFAULT_MAX_ROWS = 100_000
 
-        private const val XML_NULLS_EMPTY = "empty"
-        private const val XML_NULLS_NIL = "nil"
+        const val XML_NULLS_EMPTY = "empty"
+        const val XML_NULLS_NIL = "nil"
 
         /** The simple name of the shared writer. */
-        private const val WRITER_NAME = "ReportExportWriter"
+        const val WRITER_NAME = "ReportExportWriter"
 
         /**
          * Columns exported for an entity or projection's `?format=csv` list:

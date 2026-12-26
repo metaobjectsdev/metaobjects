@@ -317,24 +317,23 @@ pub fn list_export_columns(tree: &Tree, obj: NodeId, fields: &[FieldPlan]) -> Ve
         .iter()
         .copied()
         .find(|&c| tree.node(c).type_name == "layout" && tree.node(c).sub_type == "dataGrid")
+        && let Some(cols) = strings(tree, grid, "columns")
     {
-        if let Some(cols) = strings(tree, grid, "columns") {
-            let mut picked = Vec::new();
-            let mut seen = BTreeSet::new();
-            for col in cols {
-                if !seen.insert(col.clone()) {
-                    continue;
-                }
-                if let Some(f) = visible.iter().find(|f| f.wire == col) {
-                    picked.push(CsvColumnPlan {
-                        name: f.wire.clone(),
-                        guard: guard_of(f),
-                    });
-                }
+        let mut picked = Vec::new();
+        let mut seen = BTreeSet::new();
+        for col in cols {
+            if !seen.insert(col.clone()) {
+                continue;
             }
-            if !picked.is_empty() {
-                return picked;
+            if let Some(f) = visible.iter().find(|f| f.wire == col) {
+                picked.push(CsvColumnPlan {
+                    name: f.wire.clone(),
+                    guard: guard_of(f),
+                });
             }
+        }
+        if !picked.is_empty() {
+            return picked;
         }
     }
     visible

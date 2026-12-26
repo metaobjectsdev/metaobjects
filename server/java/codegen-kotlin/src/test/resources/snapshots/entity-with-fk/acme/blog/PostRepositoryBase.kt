@@ -11,6 +11,7 @@ import org.jetbrains.exposed.sql.statements.UpdateStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.SQLiteDialect
 import org.jetbrains.exposed.sql.vendors.currentDialect
 
 /**
@@ -36,8 +37,8 @@ open class PostRepositoryBase {
         val values: PostTable.(InsertStatement<Number>) -> Unit = {
             it[PostTable.title] = dto.title
         }
-        // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
-        if (currentDialect is PostgreSQLDialect) {
+        // PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back.
+        if (currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect) {
             PostTable.insertReturning(body = values).single().let(::rowToPost)
         } else {
             val newId = PostTable.insert(values)[PostTable.id]
