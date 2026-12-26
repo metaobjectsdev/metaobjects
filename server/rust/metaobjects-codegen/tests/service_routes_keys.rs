@@ -112,6 +112,46 @@ fn a_declared_route_that_differs_from_a_derived_one_by_a_placeholder_name_is_ref
     );
 }
 
+#[test]
+fn an_unkeyed_command_answering_its_target_entity_is_refused() {
+    let with_input = r#",
+  { "object.value": { "name": "NoteInput", "children": [
+    { "field.string": { "name": "note" } }
+  ] } },
+  { "api.operational": { "name": "admin", "children": [
+    { "operation.command": { "name": "openNext", "@inputRef": "NoteInput", "@outputRef": "Country", "@public": true } }
+  ] } }"#;
+    let e = gen_run(&project(
+        "unkeyed-target-output",
+        &with_api("keys", with_input),
+    ))
+    .unwrap_err();
+    assert!(
+        e.contains("ERR_RUST_UNSUPPORTED")
+            && e.contains(
+                "service: command openNext addresses no row by key and answers one Country (@outputRef); give it a key or answer a value object instead"
+            ),
+        "{e}"
+    );
+
+    let no_input = r#",
+  { "api.operational": { "name": "admin", "children": [
+    { "operation.command": { "name": "openLatest", "@outputRef": "Country", "@public": true } }
+  ] } }"#;
+    let e = gen_run(&project(
+        "unkeyed-no-input-target-output",
+        &with_api("keys", no_input),
+    ))
+    .unwrap_err();
+    assert!(
+        e.contains("ERR_RUST_UNSUPPORTED")
+            && e.contains(
+                "service: command openLatest addresses no row by key and answers one Country (@outputRef); give it a key or answer a value object instead"
+            ),
+        "{e}"
+    );
+}
+
 /// A command on one country at the key's own name. The derived item route has no `POST`, so
 /// the command and that route are mounted together. `publishAll` takes a list of the same key,
 /// so it acts on many rows at an address with no key in it; `closeAll` does so over the keys of a
