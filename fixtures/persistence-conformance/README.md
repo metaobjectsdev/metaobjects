@@ -259,10 +259,10 @@ TS: `om.findMany(entityName, filter, opts)`).
 
 | field      | type                                        | notes |
 |------------|---------------------------------------------|-------|
-| `op`       | `list \| get \| count \| relate \| create \| update \| delete \| roundtrip \| guardedUpdate`| required |
+| `op`       | `list \| get \| count \| relate \| create \| update \| delete \| roundtrip \| guardedUpdate \| updateMany`| required |
 | `entity`   | string                                      | metadata name (Program, ProgramStat, …) |
 | `by`       | `{ id: scalar }`                            | required for `op: get`, `op: relate`, `op: update`, `op: delete`, `op: guardedUpdate` (the record key) |
-| `data`     | row object                                  | required for `op: create` / `op: update` (the row payload to write) |
+| `data`     | row object                                  | required for `op: create` / `op: update` / `op: updateMany` (the row payload to write) |
 | `relation` | string                                      | required for `op: relate`; the relationship name to traverse |
 | `insert`   | row (field → value)                         | required for `op: roundtrip`; the row to WRITE through the runtime |
 | `guard`    | `{ field, from, to, condition? }`           | required for `op: guardedUpdate`; the state field, the states it may be in, the state written, and an optional `@condition` node |
@@ -374,6 +374,22 @@ native-uuid-write.
 > When adding a port, implement the verb (insert-via-ORM → read-back-by-PK →
 > normalize → assert, PK excluded), then run these scenarios green; do not
 > delete them.
+
+### `op: updateMany` — the filtered update
+
+`updateMany` writes `data` to every row `filter` matches, in one statement, through the port's
+`ObjectManager` (TypeScript, Python, Java), Exposed's `update({ where })` (Kotlin) or EF Core's
+`ExecuteUpdateAsync` (C#):
+
+```
+UPDATE … SET <data> WHERE <filter>
+```
+
+`expect` is the **integer** number of rows written. A query with no filter would write the whole
+table, so it is refused (`expect-error: true`). `update-many.yaml` is the scenario: two writers try
+to move one row out of the same state, the first is answered `1` and the second `0`. It carries
+`engines: [postgres, mysql]`. The Rust generated store has no filtered update, so its runner names
+the scenario in its ledger.
 
 ### `op: guardedUpdate` — the lifecycle transition's write (ADR-0066 §6)
 

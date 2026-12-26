@@ -4,6 +4,12 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **New: volumes reach the apps that use them.** An app whose role holds a `grant.volume` reads the volume's path
+  from `<VOLUME>_PATH`. `volumeMounts` tells every deploy pack what to mount and where: `/mnt/<volume>`, or the new
+  resource setting `mountPath`. A volume needs no `product`. New error `ERR_VOLUME_SPLIT`: apps that share a volume
+  with no product are on two targets. Generated-output change: `names.json` gains the variable for each app that
+  holds the grant.
+
 - **New: `@healthCommand` on `runtime.process`, and cross-system `role.service @holds` wiring.** `@healthCommand`
   is a non-empty list of strings (`ERR_BAD_ATTR_VALUE`) mutually exclusive with `@healthPath`
   (`ERR_DELIVERY_HEALTH_CONFLICT`) for a process with no port. `namesContract` and `contractVariables` now emit

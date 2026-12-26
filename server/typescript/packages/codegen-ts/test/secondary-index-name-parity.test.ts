@@ -152,3 +152,123 @@ describe("identity.secondary — index names agree across emitters", () => {
     expect(migrate).toEqual(["byEmail(contact_mail)"]);
   });
 });
+
+describe("TPH subtype index.lookup — Drizzle schema and migrate-ts agree", () => {
+  const TPH_META = JSON.stringify({
+    "metadata.root": {
+      package: "acme::tphidx",
+      children: [
+        { "object.entity": { name: "Auth", "@discriminator": "kind", children: [
+          { "source.rdb": { "@table": "auths" } },
+          { "field.long": { name: "id" } },
+          { "field.enum": { name: "kind", "@values": ["Coupon", "Card", "CorporateCard"] } },
+          { "field.string": { name: "reference", "@required": true } },
+          { "field.string": { name: "baseTag" } },
+          { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+          { "index.lookup": { name: "authByReference", "@fields": ["reference"] } },
+        ] } },
+        { "object.entity": { name: "CouponAuth", extends: "Auth", "@discriminatorValue": "Coupon", children: [
+          // De-blinded @column override on a subtype field.
+          { "field.string": { name: "couponCode", "@column": "promo_code" } },
+          { "index.lookup": { name: "couponAuthByCode", "@fields": ["couponCode"] } },
+          // Subtype index over an inherited base string field (exercises MySQL varchar sizing too).
+          { "index.lookup": { name: "couponAuthByBaseTag", "@fields": ["baseTag"] } },
+        ] } },
+        { "object.entity": { name: "PaymentAuth", extends: "Auth", abstract: true, children: [
+          { "field.string": { name: "processorRef" } },
+          { "index.lookup": { name: "paymentAuthByProcessorRef", "@fields": ["processorRef"] } },
+        ] } },
+        { "object.entity": { name: "CardAuth", extends: "PaymentAuth", "@discriminatorValue": "Card", children: [
+          { "field.string": { name: "lastFour" } },
+        ] } },
+        { "object.entity": { name: "CorporateCardAuth", extends: "CardAuth", "@discriminatorValue": "CorporateCard", children: [
+          { "field.string": { name: "costCenter" } },
+          { "index.lookup": { name: "corporateCardAuthByCostCenter", "@fields": ["costCenter"] } },
+        ] } },
+      ],
+    },
+  });
+
+  for (const dialect of ["postgres", "sqlite"] as const) {
+    test(`${dialect}: Drizzle table and buildExpectedSchema emit the exact same lookup index names and physical columns`, async () => {
+      const repo = makeScratchDir("tph-idx-parity-");
+      try {
+        mkdirSync(join(repo, "metaobjects"), { recursive: true });
+        const fixture = join(repo, "metaobjects", "meta.tphidx.json");
+        writeFileSync(fixture, TPH_META, "utf8");
+        const { root } = await new MetaDataLoader().load([new FileSource(fixture)]);
+
+        const expected = buildExpectedSchema(root, { dialect });
+        const migrate = expected.tables
+          .flatMap((t) => t.indexes.filter((i) => !i.unique)
+            .map((i) => `${i.name}(${i.columns.join(",")})`))
+          .sort();
+
+        const outDir = join(repo, "out");
+        await runGen({
+          config: defineConfig({ outDir, dialect, extStyle: "js", generators: [entityFile()], dbImport: "@/db" }),
+          metadata: root,
+          projectRoot: repo,
+        });
+        const source = readdirSync(outDir, { recursive: true, encoding: "utf8" })
+          .filter((f) => typeof f === "string" && f.endsWith(".ts"))
+          .map((f) => readFileSync(join(outDir, f), "utf8"))
+          .join("\n");
+
+        const propertyToColumn = new Map<string, string>();
+        for (const entity of root.objects()) {
+          for (const f of entity.fields()) propertyToColumn.set(f.name, resolveColumnName(f, "snake_case"));
+        }
+        const codegen = [...source.matchAll(/\bindex\(\s*"([^"]+)"\s*\)\.on\(([^)]*)\)/g)]
+          .map((m) => {
+            const cols = m[2]!.split(",")
+              .map((c) => c.trim().replace(/^table\./, ""))
+              .filter(Boolean)
+              .map((prop) => propertyToColumn.get(prop) ?? prop);
+            return `${m[1]!}(${cols.join(",")})`;
+          })
+          .sort();
+
+        expect(codegen).toEqual(migrate);
+        expect(codegen).toEqual([
+          "authByReference(reference)",
+          "corporateCardAuthByCostCenter(cost_center)",
+          "couponAuthByBaseTag(base_tag)",
+          "couponAuthByCode(promo_code)",
+          "paymentAuthByProcessorRef(processor_ref)",
+        ]);
+      } finally {
+        removeTree(repo);
+      }
+    });
+  }
+
+  test("mysql: base and subtype string fields indexed by a subtype index.lookup get varchar(255) instead of text", async () => {
+    const repo = makeScratchDir("tph-idx-mysql-");
+    try {
+      mkdirSync(join(repo, "metaobjects"), { recursive: true });
+      const fixture = join(repo, "metaobjects", "meta.tphidx.json");
+      writeFileSync(fixture, TPH_META, "utf8");
+      const { root } = await new MetaDataLoader().load([new FileSource(fixture)]);
+
+      const outDir = join(repo, "out");
+      await runGen({
+        config: defineConfig({ outDir, dialect: "mysql", extStyle: "js", generators: [entityFile()], dbImport: "@/db" }),
+        metadata: root,
+        projectRoot: repo,
+      });
+      const authTs = readdirSync(outDir, { recursive: true, encoding: "utf8" })
+        .filter((f) => typeof f === "string" && f.endsWith(".ts"))
+        .map((f) => readFileSync(join(outDir, f), "utf8"))
+        .join("\n");
+      expect(authTs).toMatch(/baseTag:\s*varchar\("base_tag",\s*\{\s*length:\s*255\s*\}\)/);
+      expect(authTs).toMatch(/couponCode:\s*varchar\("promo_code",\s*\{\s*length:\s*255\s*\}\)/);
+      expect(authTs).toMatch(/processorRef:\s*varchar\("processor_ref",\s*\{\s*length:\s*255\s*\}\)/);
+      expect(authTs).toMatch(/costCenter:\s*varchar\("cost_center",\s*\{\s*length:\s*255\s*\}\)/);
+      // Unindexed subtype string stays text().
+      expect(authTs).toMatch(/lastFour:\s*text\("last_four"\)/);
+    } finally {
+      removeTree(repo);
+    }
+  });
+});

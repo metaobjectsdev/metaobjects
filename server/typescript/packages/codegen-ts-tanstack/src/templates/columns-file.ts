@@ -1,12 +1,17 @@
 import { arr, json, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
-import type { MetaObject, MetaField, MetaRoot } from "@metaobjectsdev/metadata";
+import type { MetaObject, MetaField, MetaRoot, TextSortCaseValue } from "@metaobjectsdev/metadata";
 import {
+  GROUP_NAME_CREATE,
   GROUP_NAME_LIST,
+  GROUP_NAME_UPDATE,
   LAYOUT_SUBTYPE_DATA_GRID,
   LAYOUT_DATA_GRID_ATTR_PAGE_SIZE,
   LAYOUT_DATA_GRID_ATTR_FILTERABLE,
   LAYOUT_DATA_GRID_ATTR_FILTER,
   LAYOUT_DATA_GRID_ATTR_COLUMNS,
+  LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE,
+  TEXT_SORT_CASE_INSENSITIVE,
+  TEXT_SORT_CASE_SENSITIVE,
   OBJECT_ATTR_DISCRIMINATOR,
   VIEW_SUBTYPE_HIDDEN,
   FILTER_COMPOSE_AND,
@@ -27,6 +32,7 @@ import {
   tphHierarchy,
   relativeModuleSpecifier,
   assertNoProjectionWriteGroup,
+  restPath,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   currencyMetaForEntry,
@@ -34,11 +40,30 @@ import {
   viewKindForEntry,
 } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import {
+  modelHasAnyGroup,
+  referenceFieldLabel,
+  referenceTargetForField,
+  type ReferenceTargetMeta,
+} from "@metaobjectsdev/codegen-ts/templates/record-groups";
+import {
   credentialFieldNames,
+  isFilterableField,
   isSortableField,
+  isTextSortField,
   resolveGridDefaultSort,
+  sortableFields,
   type GridDefaultSort,
 } from "@metaobjectsdev/codegen-ts/templates/filter-shared";
+import { filterAllowlistRules, isSearchField } from "@metaobjectsdev/codegen-ts/templates/filter-allowlist";
+import {
+  columnFilterOf,
+  columnLinkOf,
+  listSurfaceOf,
+  setListSurface,
+  type ColumnFilter,
+  type ColumnLink,
+  type HasInputForm,
+} from "./list-surface.js";
 import {
   isTphDiscriminatorBase,
   collectTphSubtypeFields,
@@ -58,9 +83,11 @@ interface ColumnSpec {
   header:      string;     // humanized label
   viewKind:    string;     // field's view subtype, falls back to "text"
   sortable?:   boolean;
-  width?:      number;
   renderer?:   string;
   currency?:   { currency: string; locale: string } | undefined;
+  reference?:  ReferenceTargetMeta | undefined;
+  link?:       ColumnLink | undefined;
+  filter?:     ColumnFilter | undefined;
 }
 
 interface GridSpec {
@@ -72,6 +99,7 @@ interface GridSpec {
   // @sortableDefaultOrder supply the direction.
   defaultSort?:       GridDefaultSort;
   filterable:         boolean;
+  textSortCase?:      TextSortCaseValue;
   filter?:            Record<string, unknown>;   // desugared, load-time-validated @filter object
   columns:            ColumnSpec[];
   /** True when columns were resolved from a written `group.views` (e.g. `list`). */
@@ -143,6 +171,7 @@ function columnsFromGroup(
   groupName: string,
   credentials: ReadonlySet<string>,
   tph?: TphGridInfo,
+  ctx?: RenderContext,
 ): ColumnSpec[] {
   const columns: ColumnSpec[] = [];
   const coveredFields = new Set<string>();
@@ -154,13 +183,19 @@ function columnsFromGroup(
     if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
     coveredFields.add(field.name);
     const currency = currencyMetaForEntry(field, entry.view) ?? undefined;
+    const refMeta = ctx !== undefined ? referenceTargetForField(entity, field, ctx) : undefined;
+    const header = refMeta !== undefined
+      ? referenceFieldLabel(field, entry.view, refMeta)
+      : labelForEntry(field, entry.view);
     const spec: ColumnSpec = {
       id:          entry.text,
       accessorKey: field.name,
-      header:      labelForEntry(field, entry.view),
+      header,
       viewKind,
       sortable:    isSortableField(field),
       ...(currency !== undefined ? { currency } : {}),
+      ...(refMeta !== undefined ? { reference: refMeta } : {}),
+      ...(ctx !== undefined ? { link: columnLinkOf(entity, entry, ctx.loadedRoot) } : {}),
     };
     if (tph && field.name === tph.discField) spec.renderer = "badge";
     columns.push(spec);
@@ -192,7 +227,7 @@ function columnsFromGroup(
  * `layout.dataGrid @columns`; without either, columns fall back to all entity fields.
  * An entity with a written `list` group and no `layout.dataGrid` gets a `list` grid.
  */
-function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): GridSpec[] {
+function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo, ctx?: RenderContext): GridSpec[] {
   // fields() and layouts() are both effective (own + inherited via extends:/super:).
   // For a TPH base, also index the subtype-only fields so they can be folded
   // into the polymorphic grid's column set.
@@ -214,7 +249,7 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): Gr
     let columns: ColumnSpec[];
     let fromGroup = false;
     if (matchingGroup !== undefined) {
-      columns = columnsFromGroup(entity, matchingGroup.name, credentials, tph);
+      columns = columnsFromGroup(entity, matchingGroup.name, credentials, tph, ctx);
       fromGroup = true;
     } else {
       // @columns is a stringArray attr on the layout (set by E-T4 migration).
@@ -278,10 +313,16 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): Gr
     const defaultSort = resolveGridDefaultSort(entity, layout, root);
 
     const filterAttr = layout.attr(LAYOUT_DATA_GRID_ATTR_FILTER);
+    const textSortCaseAttr = layout.attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
+    const textSortCase: TextSortCaseValue | undefined =
+      textSortCaseAttr === TEXT_SORT_CASE_INSENSITIVE || textSortCaseAttr === TEXT_SORT_CASE_SENSITIVE
+        ? textSortCaseAttr
+        : undefined;
     const grid: GridSpec = {
       name:       layoutName,
       pageSize:   Math.min((layout.attr(LAYOUT_DATA_GRID_ATTR_PAGE_SIZE) as number | undefined) ?? 25, maxLimit),
       filterable: layout.attr(LAYOUT_DATA_GRID_ATTR_FILTERABLE) === true,
+      ...(textSortCase !== undefined ? { textSortCase } : {}),
       columns,
       ...(fromGroup ? { fromGroup: true } : {}),
     };
@@ -309,7 +350,7 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo): Gr
       name:       GROUP_NAME_LIST,
       pageSize:   Math.min(25, maxLimit),
       filterable: false,
-      columns:    columnsFromGroup(entity, GROUP_NAME_LIST, credentials, tph),
+      columns:    columnsFromGroup(entity, GROUP_NAME_LIST, credentials, tph, ctx),
       fromGroup:  true,
     });
   }
@@ -337,12 +378,30 @@ export function gridViewSubTypes(entity: MetaObject, root: MetaRoot): string[] {
 function columnDef(col: ColumnSpec): Props {
   const meta = props().set("view", str(col.viewKind));
   if (col.sortable !== undefined) meta.set("sortable", String(col.sortable));
-  if (col.width !== undefined) meta.set("width", String(col.width));
   if (col.renderer !== undefined) meta.set("renderer", str(col.renderer));
   if (col.currency !== undefined) {
     meta.set("currency", str(col.currency.currency));
     meta.set("locale", str(col.currency.locale));
   }
+  if (col.reference !== undefined) {
+    meta.set(
+      "reference",
+      json({
+        entity: col.reference.entity,
+        path: col.reference.path,
+        pkField: col.reference.pkField,
+        choice: col.reference.choice.map((c) => ({
+          key: c.key,
+          field: c.field,
+          view: c.view,
+          ...(c.currency !== undefined ? { currency: c.currency } : {}),
+        })),
+        ...(col.reference.maxLimit !== undefined ? { maxLimit: col.reference.maxLimit } : {}),
+      }),
+    );
+  }
+  if (col.link !== undefined) meta.set("link", json(col.link));
+  if (col.filter !== undefined) meta.set("filter", json(col.filter));
   return props()
     .set("id", str(col.id))
     .set("accessorKey", str(col.accessorKey))
@@ -364,6 +423,8 @@ export interface ColumnsFileRenderOpts {
    * component that forwards `screens.draw`.
    */
   screens?: string | undefined;
+  /** Whether this run writes the form of a command's input beside the list; default no. */
+  hasInputForm?: HasInputForm | undefined;
 }
 
 /** The grid columns module for `entity`, as a file. */
@@ -382,7 +443,8 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
   // raw single-table row (<Base>Row — all columns, subtype-only nullable),
   // NOT the discriminated union (whose members lack the other subtypes' fields).
   const tph = tphGridInfo(entity, ctx.loadedRoot);
-  const grids      = extractGrids(entity, ctx.loadedRoot, tph);
+  const hasGroups = modelHasAnyGroup(ctx.loadedRoot);
+  const grids      = extractGrids(entity, ctx.loadedRoot, tph, hasGroups ? ctx : undefined);
 
   w.header(
     `// ${GENERATED_HEADER}-tanstack — ${GENERATED_EDIT_NOTE}`,
@@ -422,6 +484,9 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
         .set("order", `${str(grid.defaultSort.order)} as const`));
     }
     gridConst.set("filterable", String(grid.filterable));
+    if (grid.textSortCase !== undefined) {
+      gridConst.set("textSortCase", `${str(grid.textSortCase)} as const`);
+    }
     w.blank();
     w.line(`export const ${lcEntity}${capitalize(grid.name)}Grid = `, gridConst, ";");
     w.blank();
@@ -443,6 +508,212 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       writeDataGridComponent(w, entityName, lcEntity, grid.name, row, columnDefType, ui, appScreens, colKeyType);
     }
   }
+
+  // ADR-0075 (§7.2, build 11): when the model uses view groups, also emit the self-fetching
+  // `<Entity>List` part with typed `filter`, `group`, and `cells` hooks, plus its pure
+  // data hook `use<Entity>List`. Models without groups emit nothing new (byte-identical).
+  if (hasGroups && grids.length > 0) {
+    writeEntityListPart(w, entity, ctx, {
+      entityName,
+      lcEntity,
+      entityModule,
+      row,
+      columnDefType,
+      ui,
+      appScreens,
+      tph,
+      primaryGrid: grids[0]!,
+      filterable: listIsFilterable(entity),
+      hasInputForm: opts.hasInputForm ?? (() => false),
+    });
+  }
+}
+
+/**
+ * Whether the generated list filters: what its `layout.dataGrid @filterable` says, and without a
+ * layout, whether any field is filterable.
+ */
+function listIsFilterable(entity: MetaObject): boolean {
+  const layout = entity.layouts().find((l) => l.subType === LAYOUT_SUBTYPE_DATA_GRID);
+  return layout === undefined
+    ? entity.fields().some(isFilterableField)
+    : layout.attr(LAYOUT_DATA_GRID_ATTR_FILTERABLE) === true;
+}
+
+/** `columns`, each with the filter the server answers for its field; a field drawn twice filters once. */
+function withFilters(entity: MetaObject, columns: ColumnSpec[], ctx: RenderContext): ColumnSpec[] {
+  const rules = new Map(filterAllowlistRules(entity, undefined, ctx));
+  const fields = new Map(entity.fields().map((f) => [f.name, f] as const));
+  const seen = new Set<string>();
+  return columns.map((col) => {
+    const field = fields.get(col.accessorKey);
+    const rule = rules.get(col.accessorKey);
+    if (field === undefined || rule === undefined || !isFilterableField(field) || seen.has(field.name)) return col;
+    seen.add(field.name);
+    return { ...col, filter: columnFilterOf(field, rule, col.currency ?? currencyMetaForEntry(field, undefined) ?? undefined) };
+  });
+}
+
+/** What a list of `entity` cannot offer although the model asks for it, for the generator to say. */
+export function listWarnings(entity: MetaObject, root: MetaRoot, hasInputForm: HasInputForm = () => false): string[] {
+  if (!modelHasAnyGroup(root) || (entity.group(GROUP_NAME_LIST) === undefined && !entity.layouts().some((l) => l.subType === LAYOUT_SUBTYPE_DATA_GRID))) return [];
+  return listSurfaceOf(entity, root, listGroupNames(entity), hasInputForm).warnings;
+}
+
+function listGroupNames(entity: MetaObject): string[] {
+  const extra = entity.groups().map((g) => g.name)
+    .filter((n) => n !== GROUP_NAME_LIST && n !== GROUP_NAME_CREATE && n !== GROUP_NAME_UPDATE);
+  return [...new Set([GROUP_NAME_LIST, ...extra])];
+}
+
+/** Collect every group name on `entity` that can be drawn as a list (always `"list"` + extra non-form groups). */
+function listableGroupSpecs(
+  entity: MetaObject,
+  ctx: RenderContext,
+  tph: TphGridInfo | undefined,
+  primaryGrid: GridSpec,
+): Array<{ name: string; columns: ColumnSpec[] }> {
+  const credentials = gridCredentialNames(entity, ctx.loadedRoot);
+  const out: Array<{ name: string; columns: ColumnSpec[] }> = [];
+  for (const name of listGroupNames(entity)) {
+    out.push({
+      name,
+      columns: name === GROUP_NAME_LIST && entity.group(name) === undefined
+        ? primaryGrid.columns
+        : columnsFromGroup(entity, name, credentials, tph, ctx),
+    });
+  }
+  return out;
+}
+
+function writeEntityListPart(
+  w: TsWriter,
+  entity: MetaObject,
+  ctx: RenderContext,
+  info: {
+    entityName: string;
+    lcEntity: string;
+    entityModule: string;
+    row: string;
+    columnDefType: string;
+    ui: string | undefined;
+    appScreens: string | undefined;
+    tph: TphGridInfo | undefined;
+    primaryGrid: GridSpec;
+    filterable: boolean;
+    hasInputForm: HasInputForm;
+  },
+): void {
+  const { entityName, lcEntity, entityModule, row, columnDefType, ui, appScreens, tph, primaryGrid, filterable, hasInputForm } = info;
+  const filterType = w.useType(`${entityName}Filter`, entityModule);
+  const reactNode = w.useType("ReactNode", "react");
+  const reactElement = w.useType("ReactElement", "react");
+  const useEntityListData = w.use("useEntityListData", "@metaobjectsdev/tanstack");
+  const listDataResultType = w.useType("UseEntityListDataResult", "@metaobjectsdev/tanstack");
+  const useOptionalScreens = w.use("useOptionalScreens", "@metaobjectsdev/tanstack");
+  const cellRendererType = w.useType("UiCellRenderer", "@metaobjectsdev/runtime-web");
+  const listView = w.use("EntityListView", "@metaobjectsdev/tanstack");
+  const listHooksType = w.useType("EntityListHooks", "@metaobjectsdev/tanstack");
+  const listSpecType = w.useType("ListSpec", "@metaobjectsdev/tanstack");
+
+  const groupSpecs = listableGroupSpecs(entity, ctx, tph, primaryGrid)
+    .map((g) => (filterable ? { ...g, columns: withFilters(entity, g.columns, ctx) } : g));
+  const entityPath = restPath(entity);
+
+  w.blank();
+  w.line(`export type ${entityName}ListGroupName = ${groupSpecs.map((g) => str(g.name)).join(" | ")};`);
+  w.blank();
+  w.block(`export interface ${entityName}ListColumnKeyMap {`, () => {
+    for (const g of groupSpecs) {
+      const keys = [...new Set(g.columns.map((c) => c.id))];
+      w.line(`readonly ${JSON.stringify(g.name)}: ${keys.length === 0 ? "never" : keys.map(str).join(" | ")};`);
+    }
+  });
+  w.line(
+    `export type ${entityName}ListGroupColumnKey<G extends ${entityName}ListGroupName = "list"> = ${entityName}ListColumnKeyMap[G];`,
+  );
+
+  w.blank();
+  const groupColsObj = props();
+  for (const g of groupSpecs) {
+    groupColsObj.set(g.name, arr(g.columns.map(columnDef)));
+  }
+  w.line(
+    `export const ${lcEntity}GroupColumns: Record<${entityName}ListGroupName, ${columnDefType}<${row}>[]> = `,
+    groupColsObj,
+    ";",
+  );
+
+  // What the model declares about this object's lists; `<Entity>List` and `use<Entity>List` read it.
+  const spec = props()
+    .set("object", str(entityName))
+    .set("path", str(entityPath))
+    .set("pageSize", String(primaryGrid.pageSize))
+    // The search box asks for text in the filterable text fields, so without one there is none.
+    .set("filterable", String(filterable && entity.fields().some((f) => isFilterableField(f) && isSearchField(f))));
+  const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit;
+  if (maxLimit !== undefined) spec.set("maxLimit", String(maxLimit));
+  if (primaryGrid.filter !== undefined) spec.set("presetFilter", `${lcEntity}${capitalize(primaryGrid.name)}Filter`);
+  if (primaryGrid.defaultSort !== undefined) {
+    spec.set("defaultSort", props()
+      .set("field", str(primaryGrid.defaultSort.field))
+      .set("order", str(primaryGrid.defaultSort.order)));
+  }
+  if (primaryGrid.textSortCase !== undefined) {
+    spec.set("textSort", props()
+      .set("case", str(primaryGrid.textSortCase))
+      .set("fields", arr(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => str(f.name)))));
+  }
+  setListSurface(w, spec, listSurfaceOf(entity, ctx.loadedRoot, groupSpecs.map((g) => g.name), hasInputForm), entity, ctx);
+  w.blank();
+  w.line(`export const ${lcEntity}List: ${listSpecType} = `, spec, ";");
+
+  // Pure data hook (draws nothing).
+  w.blank();
+  w.doc(`The rows of a ${entityName} list and its state, for cards or a layout of your own. Draws nothing.`);
+  const dataOptionsType = w.useType("UseEntityListDataOptions", "@metaobjectsdev/tanstack");
+  w.block(
+    `export function use${entityName}List(opts?: Omit<${dataOptionsType}<${filterType}>, "path" | "presetFilter" | "defaultSort" | "textSort" | "screens">): ${listDataResultType}<${row}> {`,
+    () => {
+      w.line(`const screens = ${useOptionalScreens}();`);
+      w.block(`return ${useEntityListData}<${row}, ${filterType}>({`, () => {
+        w.line(`...${lcEntity}List,`);
+        w.line("...opts,");
+        w.line(`pageSize: opts?.pageSize ?? ${lcEntity}List.pageSize,`);
+        w.line(`screens: ${appScreens !== undefined ? `screens ?? ${appScreens}` : "screens"},`);
+      }, "});");
+    },
+  );
+
+  // Generated list part `<Entity>List`: the runtime's list view over this object's spec.
+  w.blank();
+  w.block(
+    `export interface ${entityName}ListProps<G extends ${entityName}ListGroupName = "list"> extends ${listHooksType}<${row}, ${filterType}> {`,
+    () => {
+      w.line("group?: G | undefined;");
+      w.line(`cells?: Partial<Record<${entityName}ListGroupColumnKey<G>, ${cellRendererType}<${row}, ${reactNode}>>> | undefined;`);
+    },
+  );
+
+  w.blank();
+  w.doc(`The ${entityName} list: rows, filters, paging, selection and the actions the model declares, each with a hook.`);
+  w.block(
+    `export function ${entityName}List<G extends ${entityName}ListGroupName = "list">({ group, cells, ...hooks }: ${entityName}ListProps<G>): ${reactElement} {`,
+    () => {
+      w.line(`const groupName: ${entityName}ListGroupName = group ?? "list";`);
+      w.block("return (", () => {
+        w.block(`<${listView}<${row}, ${filterType}>`, () => {
+          w.line("{...hooks}");
+          w.line(`spec={${lcEntity}List}`);
+          w.line("group={groupName}");
+          w.line(`baseColumns={${lcEntity}GroupColumns[groupName]}`);
+          w.line(`cells={cells as Partial<Record<string, ${cellRendererType}<${row}, ${reactNode}>>> | undefined}`);
+          if (appScreens !== undefined) w.line(`screens={${appScreens}}`);
+          if (ui !== undefined) w.line(`components={${ui}}`);
+        }, "/>");
+      }, ");");
+    },
+  );
 }
 
 /**
@@ -478,9 +749,10 @@ function writeDataGridComponent(
   const cellRendererType = colKeyType !== undefined
     ? w.useType("UiCellRenderer", "@metaobjectsdev/runtime-web")
     : undefined;
+  const columnsProp = `{ columns?: ${columnDefType}<${row}>[] | undefined }`;
   const propsParam = colKeyType !== undefined && cellRendererType !== undefined
-    ? `Omit<${propsType}<${row}, ${columnDefType}<${row}>, ${reactNode}>, "columns" | "grid" | "cells"> & { cells?: Partial<Record<${colKeyType}, ${cellRendererType}<${row}, ${reactNode}>>> | undefined }`
-    : `Omit<${propsType}<${row}, ${columnDefType}<${row}>, ${reactNode}>, "columns" | "grid">`;
+    ? `Omit<${propsType}<${row}, ${columnDefType}<${row}>, ${reactNode}>, "columns" | "grid" | "cells"> & ${columnsProp} & { cells?: Partial<Record<${colKeyType}, ${cellRendererType}<${row}, ${reactNode}>>> | undefined }`
+    : `Omit<${propsType}<${row}, ${columnDefType}<${row}>, ${reactNode}>, "columns" | "grid"> & ${columnsProp}`;
   w.blank();
   w.doc(`The ${gridName} grid of ${entityName}, rendered by ${ui !== undefined ? "the component map's `DataGrid`" : "`defaultDataGrid`"}.`);
   w.block(
@@ -490,12 +762,13 @@ function writeDataGridComponent(
         w.line(`const screens = ${useOptionalScreens}();`);
         w.line(`const draw = props.draw ?? (screens?.draw as ${drawType}) ?? (${appScreens}.draw as ${drawType});`);
       }
-      const drawAttr = appScreens === undefined ? "" : " draw={draw}";
+      const screensAttr = colKeyType === undefined || appScreens === undefined ? "" : ` screens={props.screens ?? screens ?? ${appScreens}}`;
+      const drawAttr = appScreens === undefined ? "" : ` draw={draw}${screensAttr}`;
       if (ui !== undefined) {
-        w.line(`return <${gridTag} {...props} columns={${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid}${drawAttr} />;`);
+        w.line(`return <${gridTag} {...props} columns={props.columns ?? ${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid}${drawAttr} />;`);
         return;
       }
-      w.line(`return <${gridTag} {...(props as unknown as ${propsType}<object, unknown, ${reactNode}>)} columns={${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid}${drawAttr} /> as ${reactElement};`);
+      w.line(`return <${gridTag} {...(props as unknown as ${propsType}<object, unknown, ${reactNode}>)} columns={props.columns ?? ${lcEntity}${cap}Columns} grid={${lcEntity}${cap}Grid}${drawAttr} /> as ${reactElement};`);
     },
   );
 }

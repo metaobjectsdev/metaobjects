@@ -41,13 +41,13 @@
 
 use std::collections::BTreeSet;
 
-use metaobjects_codegen::emitted::STORE_RS;
+use metaobjects_codegen::emitted::{STORE_RS, model_has_text_sort_case, store_rs};
 use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generator};
 use metaobjects_codegen::layers::store::{
     ColumnPlan, StoredEntity, TraversalPlan, stored_crates_in,
 };
 use metaobjects_codegen::names::literal;
-use metaobjects_codegen::plan::{CratePlan, Plan, STORE_CRATE, SUPPORT_CRATE};
+use metaobjects_codegen::plan::{CratePlan, Plan, STORE_CRATE, SUPPORT_CRATE, dep_spec};
 use metaobjects_codegen::writer::{
     CodeWriter, Manifest, RUSTFMT_TOML, file, fixed, item, list, padded, piece, sibling_dep,
     toml_string,
@@ -155,7 +155,15 @@ pub fn render<P: RepositoryParts + ?Sized>(
         ));
     }
     if !files.is_empty() {
-        files.extend(parts.store_crate());
+        let mut crate_files = parts.store_crate();
+        if model_has_text_sort_case(ctx.tree, ctx.root) {
+            for f in &mut crate_files {
+                if f.path == format!("{STORE_CRATE}/src/lib.rs") {
+                    f.content = fixed(BANNER, &store_rs(true));
+                }
+            }
+        }
+        files.extend(crate_files);
     }
     Ok(files)
 }
@@ -208,7 +216,7 @@ pub fn cargo_toml(name: &str, c: &CratePlan, deps: &BTreeSet<String>) -> String 
     m.blank().table("dependencies");
     m.entry(STORE_CRATE, &sibling_dep(STORE_CRATE));
     for dep in deps {
-        m.entry(dep, &sibling_dep(dep));
+        m.entry(dep, &dep_spec(&c.external_deps, dep));
     }
     m.finish()
 }

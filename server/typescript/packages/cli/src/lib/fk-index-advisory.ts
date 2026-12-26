@@ -28,8 +28,11 @@ import {
   OBJECT_ATTR_DISCRIMINATOR,
   OBJECT_ATTR_DISCRIMINATOR_VALUE,
   RELATIONSHIP_ATTR_THROUGH,
+  TEXT_SORT_CASE_INSENSITIVE,
+  TEXT_SORT_CASE_SENSITIVE,
   TYPE_INDEX,
   TYPE_SUBTYPE_SEPARATOR,
+  type TextSortCaseValue,
 } from "@metaobjectsdev/metadata/constants";
 import {
   deriveM2MFields,
@@ -39,9 +42,12 @@ import {
   resolveColumnName,
   sharedTableBase,
   type MetaData,
+  type MetaField,
   type MetaObject,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
+import { textSortSql } from "@metaobjectsdev/runtime-ts";
+import { declaredEntityTextSortCases, isTextSortField } from "@metaobjectsdev/codegen-ts/templates/filter-shared";
 import {
   buildExpectedSchemaWithProvenance,
   qualifiedDbName,
@@ -71,8 +77,8 @@ export interface UnindexedQueryFieldFinding {
   message: string;
   /** `<Entity>.<field>`, the field in the author's terms. */
   label: string;
-  /** The entity that owns the physical table (the base for a TPH subtype). */
-  tableOwnerName: string;
+  /** The entity that should declare the index (the subtype for a subtype-only field, else the table owner). */
+  declareOnName: string;
   /** The field name in the model. */
   fieldName: string;
   /** The physical table name. */
@@ -129,6 +135,107 @@ function leadingIndexedColumns(table: TableDescriptor): Set<string> {
     if (idx.expr === undefined && idx.where === undefined && idx.columns.length > 0) cols.add(idx.columns[0]!);
   }
   return cols;
+}
+
+/** First top-level comma-separated key item of a SQL index expression, trimmed. */
+function firstIndexKeyExpr(expr: string): string {
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i]!;
+    if (ch === "'" && !inDouble) inSingle = !inSingle;
+    else if (ch === '"' && !inSingle) inDouble = !inDouble;
+    else if (!inSingle && !inDouble) {
+      if (ch === "(") depth++;
+      else if (ch === ")") depth--;
+      else if (ch === "," && depth === 0) return expr.slice(0, i).trim();
+    }
+  }
+  return expr.trim();
+}
+
+function stripOuterParens(s: string): string {
+  let out = s.trim();
+  while (out.startsWith("(") && out.endsWith(")")) {
+    let depth = 0;
+    let balanced = true;
+    for (let i = 0; i < out.length - 1; i++) {
+      if (out[i] === "(") depth++;
+      else if (out[i] === ")") {
+        depth--;
+        if (depth === 0) {
+          balanced = false;
+          break;
+        }
+      }
+    }
+    if (!balanced) break;
+    out = out.slice(1, -1).trim();
+  }
+  return out;
+}
+
+function normalizeColAtom(atom: string): string {
+  const unwrapped = stripOuterParens(atom).replace(/::[a-z_][a-z0-9_ ]*$/i, "").trim();
+  const inner = stripOuterParens(unwrapped);
+  return inner.startsWith('"') && inner.endsWith('"') ? inner.slice(1, -1).replace(/""/g, '"') : inner;
+}
+
+/** An index key without its trailing COLLATE clause, and that clause's collation. */
+function splitCollation(key: string): [string, string | undefined] {
+  const m = /^(.*?)\s+COLLATE\s+("[^"]+"|[a-zA-Z0-9_]+)$/i.exec(key);
+  return m === null ? [key, undefined] : [stripOuterParens(m[1]!), m[2]!.replace(/^"|"$/g, "")];
+}
+
+function squashCalls(s: string): string {
+  return s.replace(/`/g, "").replace(/\breplace\s*\(/gi, "replace(").replace(/\s*,\s*/g, ",").replace(/\s*\)/g, ")");
+}
+
+/** Whether any full (non-partial) index on `table` covers `col` for the given `textSortCase` mode on `dialect`. */
+function coversTextSortCase(
+  table: TableDescriptor,
+  col: string,
+  mode: TextSortCaseValue,
+  dialect: Dialect | "mysql",
+  leadingCols: ReadonlySet<string>,
+): boolean {
+  // On SQLite/D1, TEXT columns already sort in BINARY order by default, so a plain leading index covers `sensitive`.
+  if (mode === TEXT_SORT_CASE_SENSITIVE && (dialect === "sqlite" || dialect === "d1") && leadingCols.has(col)) {
+    return true;
+  }
+  const isC = (c: string | undefined): boolean => c === "C" || c === "POSIX";
+  const isBinary = (c: string | undefined): boolean =>
+    dialect === "postgres" ? isC(c)
+      : dialect === "mysql" ? c?.toLowerCase() === "utf8mb4_bin"
+        : c === undefined || c.toUpperCase() === "BINARY";
+  for (const idx of table.indexes) {
+    if (idx.where !== undefined || idx.expr === undefined) continue;
+    let key = stripOuterParens(firstIndexKeyExpr(idx.expr));
+    // Strip optional trailing ASC/DESC and NULLS FIRST/LAST on the leading key.
+    key = key.replace(/\s+NULLS\s+(?:FIRST|LAST)$/i, "").replace(/\s+(?:ASC|DESC)$/i, "").trim();
+    const [body, collation] = splitCollation(key);
+    const lowerMatch = /^lower\s*\((.+)\)$/i.exec(body);
+    if (mode === TEXT_SORT_CASE_SENSITIVE) {
+      if (lowerMatch === null && isBinary(collation) && normalizeColAtom(body) === col) return true;
+    } else if (dialect === "mysql") {
+      const expected = splitCollation(textSortSql(mode, dialect).join(col))[0];
+      if (isBinary(collation) && squashCalls(body) === squashCalls(expected)) return true;
+    } else if (lowerMatch !== null) {
+      // PostgreSQL folds under the collation of LOWER's argument, so C has to be there.
+      const [atom, inner] = dialect === "postgres" ? splitCollation(lowerMatch[1]!) : [lowerMatch[1]!, undefined];
+      const folds = dialect === "postgres" ? isC(inner) && (collation === undefined || isC(collation)) : isBinary(collation);
+      if (folds && normalizeColAtom(atom) === col) return true;
+    }
+  }
+  return false;
+}
+
+function textSortCaseIndexExpr(col: string, mode: TextSortCaseValue, dialect: Dialect | "mysql"): string | undefined {
+  // A SQLite/D1 plain column index is already BINARY.
+  if (dialect === "sqlite" || dialect === "d1") return mode === TEXT_SORT_CASE_INSENSITIVE ? `lower(${col})` : undefined;
+  const expr = textSortSql(mode, dialect).join(col);
+  return dialect === "mysql" ? `(${expr})` : expr;
 }
 
 function pascal(s: string): string {
@@ -231,31 +338,48 @@ export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): I
       if (covered(table, fk.columns)) continue;
       if (fk.columns.length > 0) fkHandledLeadingCols.add(fk.columns[0]!);
       // Name the key in the author's terms: the reference and its FIELDS, not columns.
-      // A TPH subtype's reference folds into its base's table and is not on `entity`;
-      // it is then reported by column, which is still enough to act on.
-      const ref = entity.referenceIdentities().find((r) => {
+      // A TPH subtype's reference folds into its base's table, so search folded subtypes too
+      // and suggest declaring the index on the subtype when the reference lives there.
+      const matchRef = (obj: MetaObject) => obj.referenceIdentities().find((r) => {
         const cols = r.fields.map((f) => {
-          const field = entity.fields().find((x) => x.name === f);
+          const field = obj.fields().find((x) => x.name === f);
           return field !== undefined ? resolveColumnName(field, columnNamingStrategy) : f;
         });
         return cols.length === fk.columns.length && cols.every((c, i) => c === fk.columns[i]);
       });
+      let refHolder: MetaObject = entity;
+      let ref = matchRef(entity);
+      if (ref === undefined) {
+        for (const sub of foldedIntoOwner.get(fqn) ?? []) {
+          const match = matchRef(sub);
+          if (match !== undefined) {
+            ref = match;
+            refHolder = sub;
+            break;
+          }
+        }
+      }
+      if (refHolder !== entity) {
+        const holderFqn = refHolder.resolutionKey();
+        if (opts.skip?.(holderFqn) === true || isLibraryOwned(entityFiles(refHolder))) continue;
+      }
       const fields = ref !== undefined ? ref.fields : fk.columns;
-      const label = ref !== undefined ? `${entity.name}.${ref.name}` : `${entity.name} (${fk.name})`;
+      const label = ref !== undefined ? `${refHolder.name}.${ref.name}` : `${entity.name} (${fk.name})`;
       // Entity-prefixed: an index name is schema-wide in Postgres, so a bare `by<Field>`
       // suggested the SAME name to every entity sharing the FK field, and applying the advice
       // verbatim failed `meta migrate` with ERR_DUPLICATE_SQL_NAME.
-      const indexName = newIndexName(entity, fields.map(pascal).join(""), takenIndexNames, schemaDialect);
+      const indexName = newIndexName(refHolder, fields.map(pascal).join(""), takenIndexNames, schemaDialect);
       const fieldList = fields.length === 1 ? fields[0]! : `[${fields.join(", ")}]`;
+      const holderFiles = refHolder === entity ? files : entityFiles(refHolder);
       unindexedFks.push({
-        file: files[0] ?? "",
-        construct: `${fqn}.${ref?.name ?? fk.name}`,
+        file: holderFiles[0] ?? files[0] ?? "",
+        construct: `${refHolder.resolutionKey()}.${ref?.name ?? fk.name}`,
         label,
         declaration: `{ name: ${indexName}, fields: ${fieldList} }`,
         message:
           `${label}: foreign key (${fields.join(", ")}) → ${fk.refTable} has no index covering it, ` +
           `so joins from ${fk.refTable} and its ON DELETE checks scan ${table.name}. ` +
-          `Declare one on ${entity.name}: ${INDEX_LOOKUP}: { name: ${indexName}, fields: ${fieldList} }`,
+          `Declare one on ${refHolder.name}: ${INDEX_LOOKUP}: { name: ${indexName}, fields: ${fieldList} }`,
       });
     }
 
@@ -270,45 +394,83 @@ export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): I
       const candFiles = entityFiles(candidate);
       if (candFqn !== fqn && isLibraryOwned(candFiles)) continue;
 
+      const candTextCases = declaredEntityTextSortCases(candidate);
+      const effectiveTextCases = candTextCases.length > 0 ? candTextCases : declaredEntityTextSortCases(entity);
+
       for (const field of candidate.fields()) {
         const filterable = field.attr(FIELD_ATTR_FILTERABLE) === true;
-        const sortable = field.attr(FIELD_ATTR_SORTABLE) === true;
-        if (!filterable && !sortable) continue;
+        const explicitSortable = field.attr(FIELD_ATTR_SORTABLE) === true;
+        const sortable = explicitSortable || (filterable && field.attr(FIELD_ATTR_SORTABLE) !== false);
+        if (!filterable && !explicitSortable) continue;
         if (field.attr(FIELD_ATTR_DB_INDEXED) === true) continue;
         const col = resolveColumnName(field, columnNamingStrategy);
         if (!tableColNames.has(col) || seenCols.has(col)) continue;
         seenCols.add(col);
-        if (leadingCols.has(col)) continue;
-        if (fkHandledLeadingCols.has(col)) continue;
 
-        const marks = filterable && sortable ? "@filterable/@sortable" : filterable ? "@filterable" : "@sortable";
-        const label = `${candidate.name}.${field.name}`;
-        // A field declared only on a subtype that shares its base's table cannot take an
-        // index.lookup today: the loader rejects it on the base (missing field) and the schema
-        // builder does not emit subtype-owned indexes. Report it without an unapplicable edit.
         const subtypeOnly = candFqn !== fqn && !ownerFieldNames.has(field.name);
-        const declaration = subtypeOnly
-          ? ""
-          : `{ name: ${newIndexName(entity, pascal(field.name), takenIndexNames, schemaDialect)}, fields: ${field.name} }`;
-        const message = subtypeOnly
-          ? `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
-            `A small table does not need an index; no ${INDEX_LOOKUP} can be declared today for a field ` +
-            `declared only on a subtype sharing ${entity.name}'s table, so this finding is informational ` +
-            `and can be declined.`
-          : `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
-            `A small table does not need an index; on a larger one, declare on ${entity.name}: ` +
+        const declareOn = subtypeOnly ? candidate : entity;
+        const label = `${candidate.name}.${field.name}`;
+        const textCases = sortable && isTextSortField(field) ? effectiveTextCases : [];
+        // When a text field is ONLY @sortable (not @filterable) and every declared @textSortCase
+        // needs an expression index on this dialect, advise the expression index(es) instead of a
+        // plain fields index that the grid's case-mode sort cannot use.
+        const needsOnlyExprSortIndex =
+          !filterable &&
+          textCases.length > 0 &&
+          textCases.every((mode) => textSortCaseIndexExpr(col, mode, opts.dialect) !== undefined);
+
+        let emittedPlain = false;
+        if (!needsOnlyExprSortIndex && !leadingCols.has(col) && !fkHandledLeadingCols.has(col)) {
+          emittedPlain = true;
+          const marks = filterable && explicitSortable ? "@filterable/@sortable" : filterable ? "@filterable" : "@sortable";
+          // A field declared only on a subtype sharing its base's table is indexed by declaring
+          // `index.lookup` on the subtype itself (which `meta migrate` folds onto the shared table).
+          const declaration = `{ name: ${newIndexName(declareOn, pascal(field.name), takenIndexNames, schemaDialect)}, fields: ${field.name} }`;
+          const message =
+            `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
+            `A small table does not need an index; on a larger one, declare on ${declareOn.name}: ` +
             `${INDEX_LOOKUP}: ${declaration}`;
-        unindexedQueryFields.push({
-          file: candFiles[0] ?? files[0] ?? "",
-          construct: `${candFqn}.${field.name}`,
-          label,
-          tableOwnerName: entity.name,
-          fieldName: field.name,
-          tableName: table.name,
-          marks,
-          declaration,
-          message,
-        });
+          unindexedQueryFields.push({
+            file: candFiles[0] ?? files[0] ?? "",
+            construct: `${candFqn}.${field.name}`,
+            label,
+            declareOnName: declareOn.name,
+            fieldName: field.name,
+            tableName: table.name,
+            marks,
+            declaration,
+            message,
+          });
+        }
+
+        for (const mode of textCases) {
+          const expr = textSortCaseIndexExpr(col, mode, opts.dialect);
+          // SQLite/D1 `sensitive` is already covered (or advised) by the plain leading-column index above.
+          if (expr === undefined) continue;
+          if (coversTextSortCase(table, col, mode, opts.dialect, leadingCols)) continue;
+          const suffix = mode === TEXT_SORT_CASE_INSENSITIVE ? `${pascal(field.name)}Lower` : `${pascal(field.name)}Sensitive`;
+          const indexName = newIndexName(declareOn, suffix, takenIndexNames, schemaDialect);
+          const declaration = `{ name: ${indexName}, expr: ${JSON.stringify(expr)} }`;
+          const marks = `@sortable (@textSortCase: ${mode})`;
+          const message =
+            `${label} (${marks}): no index matches ${expr}, so ${mode} text sorts scan ${table.name}. ` +
+            `A small table does not need an index; on a larger one, declare on ${declareOn.name}: ` +
+            `${INDEX_LOOKUP}: ${declaration}`;
+          const construct = !emittedPlain && textCases.length === 1
+            ? `${candFqn}.${field.name}`
+            : `${candFqn}.${field.name}:${mode}`;
+          unindexedQueryFields.push({
+            file: candFiles[0] ?? files[0] ?? "",
+            construct,
+            label,
+            declareOnName: declareOn.name,
+            fieldName: field.name,
+            tableName: table.name,
+            marks,
+            declaration,
+            message,
+          });
+        }
       }
     }
   }
@@ -402,38 +564,17 @@ export function summarizeUnindexedQueryFieldsText(
 ): string[] {
   if (findings.length === 0) return [];
   const first = findings[0]!;
-  const editable = findings.find((f) => f.declaration.length > 0);
   if (findings.length === 1) {
-    if (editable === undefined) {
-      return [`${first.message} Run 'meta verify --format json' to list findings as JSON.`];
-    }
-    return [
-      `${first.label} (${first.marks}): no index starts with ${first.fieldName}, so queries on it scan ` +
-        `${first.tableName}. A small table does not need an index; on a larger one, declare on ` +
-        `${first.tableOwnerName}: ${INDEX_LOOKUP}: ${first.declaration}. ` +
-        `Run 'meta verify --format json' to list findings as JSON.`,
-    ];
+    return [`${first.message}. Run 'meta verify --format json' to list findings as JSON.`];
   }
   const cap = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : findings.length;
   const shown = findings.slice(0, cap).map((f) => f.label);
   const more = findings.length - shown.length;
   const listed = more > 0 ? `${shown.join(", ")}, …and ${more} more` : shown.join(", ");
-  if (editable === undefined) {
-    return [
-      `${findings.length} @sortable/@filterable field(s) declared only on subtype(s) sharing a base table ` +
-        `have no index starting with them (${listed}). A small table does not need an index; no ` +
-        `${INDEX_LOOKUP} can be declared for subtype-only fields today, so these findings are informational ` +
-        `and can be declined. Run 'meta verify --format json' to list all ${findings.length}.`,
-    ];
-  }
-  const informational = findings.some((f) => f.declaration.length === 0)
-    ? `No ${INDEX_LOOKUP} can be declared for subtype-only fields today. `
-    : "";
   return [
     `${findings.length} @sortable/@filterable field(s) have no index starting with them (${listed}). ` +
       `A small table does not need an index; on a larger one, declare an ${INDEX_LOOKUP} on the entity ` +
-      `— for example on ${editable.tableOwnerName}: ${INDEX_LOOKUP}: ${editable.declaration}. ` +
-      informational +
+      `— for example on ${first.declareOnName}: ${INDEX_LOOKUP}: ${first.declaration}. ` +
       `Run 'meta verify --format json' to list all ${findings.length}.`,
   ];
 }

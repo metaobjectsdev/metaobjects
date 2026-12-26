@@ -163,7 +163,7 @@ class ServiceGenerator:
         files: list[EmittedFile] = []
         for pkg_name in sorted(set(op_pkgs) | set(crud_by_pkg)):
             pkg = op_pkgs.get(pkg_name) or OperationPackage(pkg_name, ())
-            scope = ModuleScope(ctx.config.output_layout, pkg_name)
+            scope = ModuleScope(ctx.config.output_layout, pkg_name, config=ctx.config)
             module = service_module(pkg_name)
             files.append(EmittedFile(
                 path=claimed_module_path(ctx.claims, ctx.config, pkg_name, module, f"{pkg_name}::{module}"),

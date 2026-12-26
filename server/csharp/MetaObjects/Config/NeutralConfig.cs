@@ -673,6 +673,7 @@ public sealed class NeutralConfig
         string commands = RulesSettings.Default.LifecycleCommands;
         string unreachable = RulesSettings.Default.LifecycleUnreachable;
         string requirementsMissing = RulesSettings.Default.RequirementsMissing;
+        string requirementsVerified = RulesSettings.Default.RequirementsVerified;
 
         static JsonElement.ObjectEnumerator Block(JsonElement owner, string name, string path)
         {
@@ -746,8 +747,17 @@ public sealed class NeutralConfig
                 {
                     foreach (var q in Block(p.Value, "verify.requirements", path))
                     {
-                        if (q.Name != "missing") throw Unknown(path, "verify.requirements", q.Name, "\"missing\"");
-                        requirementsMissing = Choice(q.Value, "verify.requirements.missing", RulesSettings.RequirementsMissingValues, path);
+                        switch (q.Name)
+                        {
+                            case "missing":
+                                requirementsMissing = Choice(q.Value, "verify.requirements.missing", RulesSettings.RequirementsMissingValues, path);
+                                break;
+                            case "verified":
+                                requirementsVerified = Choice(q.Value, "verify.requirements.verified", RulesSettings.RequirementsVerifiedValues, path);
+                                break;
+                            default:
+                                throw Unknown(path, "verify.requirements", q.Name, "\"missing\" and/or \"verified\"");
+                        }
                     }
                     continue;
                 }
@@ -759,7 +769,7 @@ public sealed class NeutralConfig
                 }
             }
         }
-        return new RulesSettings(permissionNames, create, commands, unreachable, requirementsMissing);
+        return new RulesSettings(permissionNames, create, commands, unreachable, requirementsMissing, requirementsVerified);
     }
 
     /// The `wire` block (ADR-0019 Amendment 2): an unknown key, an unknown value, or a

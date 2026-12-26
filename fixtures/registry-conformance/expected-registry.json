@@ -4138,6 +4138,42 @@
       "children": []
     },
     {
+      "type": "grant",
+      "subType": "volume",
+      "description": "Access to a volume of the role's own system (`resource.volume`). Every app that runs as the role has the volume mounted, and reads its path from the variable `<VOLUME>_PATH`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "rules": "@resource names a resource.volume of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise). The path is not in the model: each target sets it.",
+      "whenToUse": "A role whose app reads or keeps files on a disk that survives a restart.",
+      "attrs": [
+        {
+          "name": "access",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "readWrite",
+            "read"
+          ],
+          "description": "readWrite: the app reads files, and creates, changes and deletes them. read: the volume is mounted read-only."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "volume"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          },
+          "description": "The volume this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a volume of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "children": []
+    },
+    {
       "type": "group",
       "subType": "views",
       "description": "A named, ordered list of views for one use of an object: the columns of a list, the entries of a record, the inputs of a form, or the summary of a picker.",
@@ -4417,6 +4453,17 @@
           "isArray": false,
           "required": false,
           "description": "Number of rows per page in the generated data grid."
+        },
+        {
+          "name": "textSortCase",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "insensitive",
+            "sensitive"
+          ],
+          "description": "Case handling when this grid sorts text columns: 'insensitive' folds letter case ('apple', 'Apricot', 'banana', 'Banana') and 'sensitive' orders by code point ('Apricot', 'Banana', 'apple', 'banana'), independently of the database's collation. Absent: the database's default sort order."
         }
       ],
       "children": []
@@ -5122,6 +5169,13 @@
             "kotlin"
           ],
           "description": "JVM-only (ADR-0005): the fully-qualified name of an ObjectAdapter that takes over value access for this object's instances. Every port loads and type-checks it; only Java and Kotlin act on it."
+        },
+        {
+          "name": "provided",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "ADR-0026: marks this object.value as externally provided — codegen writes no class, schema type or file for it and references the outside type (resolved via per-port codegen config bound to the declaring metadata package) wherever the model uses it. Default false. The declared fields remain in metadata so validation, storage and the API contract do not change."
         }
       ],
       "children": [
@@ -6424,6 +6478,7 @@
       "type": "resource",
       "subType": "volume",
       "description": "A disk attached to an app that survives a restart. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "rules": "An app reaches it through `grant.volume` on the role it runs as.",
       "whenToUse": "A file system path an app writes to and must keep.",
       "attrs": [
         {

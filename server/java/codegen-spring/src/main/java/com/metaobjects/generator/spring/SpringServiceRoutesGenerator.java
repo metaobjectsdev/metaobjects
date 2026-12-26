@@ -2,6 +2,7 @@ package com.metaobjects.generator.spring;
 
 import com.metaobjects.field.MetaField;
 import com.metaobjects.generator.FileEmittingGenerator;
+import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.SpringGeneratorSupport;
 import com.metaobjects.generator.spring.SpringRedaction;
@@ -50,10 +51,16 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
     /** The prefix every generated Spring route mounts under, as {@link SpringNaming#controllerPath}. */
     public static final String API_PREFIX = "/api";
 
+    /** FR-019 / ADR-0026 config for resolving {@code @provided} value-object namespaces. */
+    private Fr019SharedEnum.ProvidedEnumConfig fr019Config =
+        new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of());
+
     @Override
     protected List<EmittedFile> generate(MetaDataLoader loader) {
         TenancyRefusal.refuseDataAccess(this, loader);
         String runtime = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
+        fr019Config = Fr019SharedEnum.ProvidedEnumConfig.of(
+            getArg("providedEnumNamespace"), getArg("providedEnumPackages"));
         List<EmittedFile> files = new ArrayList<>();
         for (OperationWalk.Package pkg : OperationWalk.packagesOf(loader.getRoot())) {
             String javaPkg = SpringNaming.toJavaPackage(pkg.pkg());
@@ -149,13 +156,21 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
                     this.validator = validator;
                     """);
             }
+            java.util.Map<String, MetaObject> providedInputs = new java.util.LinkedHashMap<>();
+            for (Operation op : pkg.operations()) {
+                if (op.input() != null && Fr019SharedEnum.isProvidedValueObject(op.input())) {
+                    providedInputs.putIfAbsent(op.input().getName(), op.input());
+                }
+            }
+            java.util.Map<String, String> providedInputStems = SpringGeneratorSupport.providedVoCheckStems(providedInputs);
             for (Operation op : pkg.operations()) {
                 w.blank();
-                writeRoute(w, op);
+                writeRoute(w, op, providedInputStems);
             }
             w.blank();
             if (redacts) SpringRedaction.writeHelpers(w);
             writeHelpers(w);
+            SpringGeneratorSupport.writeProvidedVoDirectValidators(w, providedInputs, providedInputStems);
         }
         return w.toString();
     }
@@ -166,6 +181,10 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
     }
 
     protected void writeRoute(SpringJavaWriter w, Operation op) {
+        writeRoute(w, op, java.util.Map.of());
+    }
+
+    protected void writeRoute(SpringJavaWriter w, Operation op, java.util.Map<String, String> providedInputStems) {
         List<String> params = new ArrayList<>();
         List<String> pathVars = OperationWalk.pathVariables(op.path());
         String key = op.keyed() ? op.keyField().getShortName() : null;
@@ -192,7 +211,7 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
             List<String> args = new ArrayList<>();
             if (op.keyed()) args.add(pathParam(key));
             if (op.input() != null) {
-                String type = SpringNaming.operationTypeOf(op.input());
+                String type = Fr019SharedEnum.operationTypeOf(op.input(), fr019Config);
                 String known = knownConstant(op);
                 if (op.inputFromQuery()) {
                     w.line("ObjectNode given = objectMapper.createObjectNode();");
@@ -210,6 +229,12 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
                         + pathParam(key) + "));");
                 }
                 w.line(type + " input = readInput(given, " + known + ", " + type + ".class);");
+                String providedStem = providedInputStems.get(op.input().getName());
+                if (providedStem != null) {
+                    w.line("ValidationIssues __providedIssues = new ValidationIssues();");
+                    w.line("__validateProvided" + providedStem + "(input, __providedIssues, java.util.List.of());");
+                    w.line("if (!__providedIssues.isEmpty()) throw new ServiceRefusal(400, __providedIssues.body());");
+                }
                 args.add("input");
             }
             if (op.many()) {

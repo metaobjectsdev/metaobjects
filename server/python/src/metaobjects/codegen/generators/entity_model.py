@@ -9,6 +9,7 @@ layout), and two objects emitting one module into one directory fail with
 ``ERR_NAME_COLLISION``."""
 from __future__ import annotations
 
+import keyword
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -48,9 +49,10 @@ from metaobjects.meta.persistence.origin.origin_constants import (
     ORIGIN_SUBTYPE_AGGREGATE,
 )
 from metaobjects.shared.base_types import TYPE_ORIGIN, TYPE_VALIDATOR
+from metaobjects.codegen.collision_names import pascal_segment
 from metaobjects.codegen.config import GenConfig
 from metaobjects.codegen.constants import GENERATED_MARKER, generated_header_lines
-from metaobjects.codegen.type_map import field_is_array, py_type_for
+from metaobjects.codegen.type_map import effective_enum_values, field_is_array, py_type_for
 from metaobjects.codegen.writer import (
     ERR_WRITER_LEADING_WHITESPACE,
     CodeWriter,
@@ -72,6 +74,7 @@ from metaobjects.codegen.import_path import (
 )
 from metaobjects.codegen.name_claims import claim_local_name, claim_module
 from metaobjects.codegen.value_objects import (
+    is_provided_value_object,
     object_ref_class_name,
     local_name,
     object_ref_target,
@@ -79,6 +82,7 @@ from metaobjects.codegen.value_objects import (
 )
 
 from ..runtime import fr019_shared_enum as fr019
+from ..runtime import provided_vo_validator as pvv
 from ..runtime.m2m_codegen import build_object_index, resolve_m2m_descriptors
 from ..runtime.shared_predicates import (
     DURATION_WIRE_MODULE,
@@ -505,10 +509,12 @@ def _type_expr_for_field(
         # referenced VO's <Ref>Create instead (see docstring above).
         ref_name = object_ref_class_name(field)
         if ref_name is not None:
-            bound_name = f"{ref_name}Create" if wire else ref_name
             target = object_ref_target(field)
+            is_prov = target is not None and is_provided_value_object(target)
+            use_create = wire and not is_prov
+            bound_name = f"{ref_name}Create" if use_create else ref_name
             if target is not None:
-                imports.add(scope.import_object(target, "Create" if wire else ""))
+                imports.add(scope.import_object(target, "Create" if use_create else ""))
             else:
                 imports.add(import_line(scope.sibling(scope.pkg, ref_name), bound_name))
             if wire:
@@ -933,11 +939,17 @@ def _ordered_check(left: str, right: str, op: str, label: str) -> WriteStep:
 
 
 def _cross_field_rules_method(
-    entity: MetaObject, model_name: str, model_fields: set[str], imports: set[str]
+    entity: MetaObject,
+    model_name: str,
+    model_fields: set[str],
+    imports: set[str],
+    *,
+    function_name: str | None = None,
 ) -> WriteStep | None:
     """A ``model_validator(mode="after")`` enforcing the entity's cross-field validators
     over the fields the model actually carries; ``None`` when none apply. A validator whose
-    referenced field is missing from the model is skipped silently (as the DB CHECK is)."""
+    referenced field is missing from the model is skipped silently (as the DB CHECK is).
+    With *function_name*, the same rules are a module function over a ``@provided`` value."""
     by_name = {f.name: f for f in entity.fields() if f.name in model_fields}
     checks: list[WriteStep] = []
     builder = _ConditionBuilder(by_name, imports)
@@ -1010,9 +1022,12 @@ def _cross_field_rules_method(
     helpers = [h for h in _CONDITION_HELPERS if h in builder.helpers]
 
     def write(w: PyWriter) -> None:
-        w.blank()
-        w.line('@model_validator(mode="after")')
-        w.open(f"def _cross_field_rules(self) -> {model_name}:")
+        if function_name is None:
+            w.blank()
+            w.line('@model_validator(mode="after")')
+            w.open(f"def _cross_field_rules(self) -> {model_name}:")
+        else:
+            w.open(f"def {function_name}(self: Any) -> {model_name}:")
         for helper in helpers:
             helper(w)
             w.blank()
@@ -1126,7 +1141,7 @@ def _effective_fqn(entity: MetaObject) -> str:
 def module_scope(entity: MetaObject, config: GenConfig) -> ModuleScope:
     """Where *entity*'s model module lives (its metadata package under the run's output
     layout), which every import it emits is relative to."""
-    return ModuleScope(config.output_layout, pkg_of(entity))
+    return ModuleScope(config.output_layout, pkg_of(entity), config=config)
 
 
 def model_imports(entity: MetaObject, object_index: dict[str, MetaObject]) -> list[MetaObject]:
@@ -1139,14 +1154,16 @@ def model_imports(entity: MetaObject, object_index: dict[str, MetaObject]) -> li
     plan = tph_plan_for(entity, object_index)
     if plan is not None:
         found.extend(sub.entity for sub in plan.subtypes)
-    if entity.super_data is not None:
+    sup_is_provided = entity.super_data is not None and is_provided_value_object(entity.super_data)
+    if entity.super_data is not None and not sup_is_provided:
         found.append(entity.super_data)
-    # ADR-0039 SANCTIONED OWN — the model declares only its own fields; an inherited one is
-    # imported by the base's module, which the closure reaches through the base.
-    for f in entity.own_fields():
+    # ADR-0039 SANCTIONED OWN — the model declares only its own fields when it subclasses a
+    # generated base; when its super is a @provided value object it emits all effective fields.
+    fields_iter = entity.fields() if sup_is_provided else entity.own_fields()
+    for f in fields_iter:
         if f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
             target = object_ref_target(f)
-            if target is not None:
+            if target is not None and not is_provided_value_object(target):
                 found.append(target)
     for d in resolve_m2m_descriptors(entity, object_index):
         target = object_index.get(f"{d.target_package}::{d.target_entity}")
@@ -1168,6 +1185,29 @@ def model_import_closure(entity: MetaObject, objects: list[MetaObject]) -> list[
         seen[id(current)] = current
         pending.extend(model_imports(current, index))
     return list(seen.values())
+
+
+def _inline_enum_members(values: list[str]) -> dict[str, str]:
+    """Member name to wire value: UPPER_CASE, as in the shared ``enums.py``. An inline enum has
+    always generated, so values that only differ by case keep their own spelling here rather
+    than failing the run."""
+    folded = [v.upper() for v in values]
+    names = folded if len(set(folded)) == len(values) else values
+    # Python reserves `_X_` and `__X` in an enum body, and a keyword is no member name.
+    return {
+        f"VALUE{n}" if n.startswith("_") else f"{n}_" if keyword.iskeyword(n) else n: v
+        for n, v in zip(names, values)
+    }
+
+
+def _write_enum_class(w: PyWriter, name: str, members: dict[str, str]) -> None:
+    """One str-enum: UPPER_CASE member names over the wire values, so ``Name("paid")`` and
+    ``member == "paid"`` both work."""
+    w.open(f"class {name}(str, Enum):")
+    for member, value in members.items():
+        w.line(f'{member} = "{value}"')
+    w.dedent()
+    w.gap()
 
 
 class EntityModelGenerator:
@@ -1226,8 +1266,15 @@ class EntityModelGenerator:
         lines: list[Piece] = []
         # ADR-0039 SANCTIONED OWN — codegen subclass-emit: the generated model
         # `extends` its generated base, so only OWN fields are emitted here (the base
-        # class already declares inherited ones). Pinned by test_entity_model.py.
-        for f in entity.own_fields():
+        # class already declares inherited ones). When the super is a @provided value
+        # object (e.g. DiscountedMoney extends @provided Money), the generated model
+        # subclasses BaseModel directly and emits all effective fields so it works even
+        # when the hand-written parent is a plain @dataclass rather than a BaseModel.
+        sup_is_provided = entity.super_data is not None and is_provided_value_object(
+            entity.super_data
+        )
+        fields_iter = entity.fields() if sup_is_provided else entity.own_fields()
+        for f in fields_iter:
             line, used = _field_line(f, imports, cfg, scope)
             uses_field = uses_field or used
             lines.append(line)
@@ -1394,7 +1441,10 @@ class EntityModelGenerator:
         scope = module_scope(entity, config if config is not None else GenConfig(out_dir=""))
         base_class = "BaseModel"
         base_import: str | None = None
-        if entity.super_data is not None:
+        sup_is_provided = entity.super_data is not None and is_provided_value_object(
+            entity.super_data
+        )
+        if entity.super_data is not None and not sup_is_provided:
             sup = entity.super_data
             base_class = local_name(sup)
             base_import = scope.import_object(sup)
@@ -1445,11 +1495,53 @@ class EntityModelGenerator:
         if emit_patch:
             patch_lines, patch_uses_field = self._emit_patch_lines(entity, imports, config)
 
+        # Import only the pydantic names actually referenced. The main model imports
+        # BaseModel only when it has no generated super, but the flat Create/Patch models
+        # always subclass BaseModel, so their presence forces the import regardless.
+        pyd_names: list[str] = []
+        if entity.super_data is None or sup_is_provided or emit_create or emit_patch:
+            pyd_names.append("BaseModel")
+        if uses_field or create_uses_field or patch_uses_field:
+            pyd_names.append("Field")
+        if self._create_extra_steps or self._patch_extra_steps:
+            pyd_names.append("field_validator")
+        if cross_rules is not None:
+            pyd_names.append("model_validator")
+
+        # ADR-0026: collect @provided value objects referenced by Create / Patch so their
+        # declared metadata rules still run at validation time even when the hand-written
+        # class declares no Field(...) constraints. Emits nothing when none are referenced.
+        create_carried = {
+            m.group(1) for line in create_lines if (m := re.match(r"(\w+):", flat(line)))
+        }
+        patch_carried = {
+            m.group(1) for line in patch_lines if (m := re.match(r"(\w+):", flat(line)))
+        }
+        create_prov_fields = [f for f in entity.fields() if f.name in create_carried] if emit_create else []
+        patch_prov_fields = [f for f in entity.fields() if f.name in patch_carried] if emit_patch else []
+        prov_roots = [
+            vo for _f, vo in pvv.provided_fields_of([*create_prov_fields, *patch_prov_fields], wire=True)
+        ]
+
+        create_prov_step: WriteStep | None = (
+            (lambda writer: pvv.write_field_validators(writer, create_prov_fields, wire=True))
+            if pvv.provided_fields_of(create_prov_fields, wire=True)
+            else None
+        )
+        patch_prov_step: WriteStep | None = (
+            (lambda writer: pvv.write_field_validators(writer, patch_prov_fields, wire=True))
+            if pvv.provided_fields_of(patch_prov_fields, wire=True)
+            else None
+        )
         create_extras: list[WriteStep] = [
+            *([create_prov_step] if create_prov_step is not None else []),
             *self._create_extra_steps,
             *([cross_rules] if cross_rules is not None else []),
         ]
-        patch_extras: list[WriteStep] = list(self._patch_extra_steps)
+        patch_extras: list[WriteStep] = [
+            *([patch_prov_step] if patch_prov_step is not None else []),
+            *self._patch_extra_steps,
+        ]
 
         def _combine(steps: list[WriteStep]) -> WriteStep | None:
             if not steps:
@@ -1466,18 +1558,17 @@ class EntityModelGenerator:
         create_extra = _combine(create_extras)
         patch_extra = _combine(patch_extras)
 
-        # Import only the pydantic names actually referenced. The main model imports
-        # BaseModel only when it has no super, but the flat Create/Patch models always
-        # subclass BaseModel, so their presence forces the import regardless.
-        pyd_names: list[str] = []
-        if entity.super_data is None or emit_create or emit_patch:
-            pyd_names.append("BaseModel")
-        if uses_field or create_uses_field or patch_uses_field:
-            pyd_names.append("Field")
-        if self._create_extra_steps or self._patch_extra_steps:
-            pyd_names.append("field_validator")
-        if cross_rules is not None:
-            pyd_names.append("model_validator")
+        # The read model holds a @provided value to the rules a generated nested model
+        # declares on itself. An inherited member keeps the validator of its generated base.
+        read_carried = {m.group(1) for line in lines if (m := re.match(r"(\w+):", flat(line)))}
+        read_prov_fields = [f for f, _vo in pvv.provided_fields_of(
+            [f for f in entity.fields() if f.name in read_carried], wire=False
+        )]
+        read_prov_step: WriteStep | None = (
+            (lambda writer: pvv.write_field_validators(writer, read_prov_fields, wire=False, suffix="_read"))
+            if read_prov_fields
+            else None
+        )
 
         # FR-018 M:N — the nav collections' target imports are DEFERRED into a
         # `if TYPE_CHECKING:` block, never emitted at module level.
@@ -1523,7 +1614,32 @@ class EntityModelGenerator:
                 w.line(statement)
             w.dedent()
         w.gap()
-        self._write_model(w, self._emit_class_header(entity, base_class), None, body, None)
+        for enum_name, members in self._inline_enum_constants(entity).items():
+            w.use("Enum", "enum")
+            _write_enum_class(w, enum_name, members)
+        if prov_roots:
+            rules_fns: dict[str, str] = {}
+            for vo in pvv.reachable_validated_vos(prov_roots, wire=True):
+                rule_imports: set[str] = set()
+                fn = f"{pvv.validator_fn_name(vo)}_rules"
+                rules = _cross_field_rules_method(
+                    vo, "Any", {f.name for f in vo.fields()}, rule_imports, function_name=fn
+                )
+                if rules is None:
+                    continue
+                for statement in sorted(rule_imports):
+                    use_import(w, statement)
+                w.use("Any", "typing")
+                rules(w)
+                w.gap()
+                rules_fns[vo.resolution_key()] = fn
+            if pvv.write_provided_vo_validators(w, prov_roots, wire=True, rules_fns=rules_fns):
+                w.gap()
+        if read_prov_fields:
+            read_roots = [vo for _f, vo in pvv.provided_fields_of(read_prov_fields, wire=False)]
+            if pvv.write_provided_vo_validators(w, read_roots, wire=False, suffix="_read"):
+                w.gap()
+        self._write_model(w, self._emit_class_header(entity, base_class), None, body, read_prov_step)
         if emit_create:
             self._write_model(
                 w,
@@ -1607,6 +1723,36 @@ class EntityModelGenerator:
             if not (d.target_entity == entity.name and d.target_package == pkg_of(entity))
         }
 
+    def _inline_enum_constants(self, entity: MetaObject) -> dict[str, dict[str, str]]:
+        """The importable constant of each INLINE enum field: ``OrderStatusEnum`` to its
+        members (``{"PAID": "PAID"}``). The field's own annotation stays a ``Literal``; this is
+        what hand-written code imports instead of typing the value. Named as the TypeScript
+        entity file names its own (``enumUnionAliasName``): the owner plus the field, or the
+        field it extends. When another field's different members hold that name, it is the
+        owner plus the field. A shared or ``@provided`` enum has its class already. Override to
+        rename or drop them."""
+        out: dict[str, dict[str, str]] = {}
+        # RESOLVING (fields()): the constant is reached through this model's module, so an
+        # inherited enum field has one here too, as in the TypeScript entity file.
+        for f in entity.fields():
+            if f.sub_type != fc.FIELD_SUBTYPE_ENUM or fr019.shared_enum_for_field(f) is not None:
+                continue
+            values = effective_enum_values(f)
+            if not values:
+                continue
+            base = f.super_data
+            own_name = f"{local_name(entity)}{pascal_segment(f.name)}Enum"
+            name = f"{pascal_segment(base.name)}Enum" if base is not None else own_name
+            members = _inline_enum_members(values)
+            if out.get(name, members) != members:
+                name = own_name
+            if out.setdefault(name, members) != members:
+                raise ValueError(
+                    f"ERR_NAME_COLLISION: enum field '{entity.name}.{f.name}' needs the constant "
+                    f"{name}, which already holds other members; rename the field"
+                )
+        return out
+
     def _render_shared_enums_module(self, entities: list[MetaObject]) -> EmittedFile | None:
         """FR-019: the shared ``enums.py`` module — one module-level
         ``class <Name>(str, Enum)`` per materialized (package-level abstract, non-``@provided``,
@@ -1621,36 +1767,33 @@ class EntityModelGenerator:
         w.use("Enum", "enum")
         w.gap()
         for e in shared:
-            # Member names follow the Python convention (UPPER_CASE constants); the
-            # value preserves the wire form, so ``Enum("statistical")`` and
-            # ``member == "statistical"`` still work (str-enum).
+            # Two values folding to one member name ('Open' / 'open') would make the
+            # second an alias of the first at import time, silently dropping a value.
             names: dict[str, str] = {}
             for m in e.values:
-                # Two values folding to one member name ('Open' / 'open') would make the
-                # second an alias of the first at import time, silently dropping a value.
                 if m.upper() in names:
                     raise ValueError(
                         f"shared enum '{e.name}': values '{names[m.upper()]}' and '{m}' both map "
                         f"to the Python member {m.upper()}; rename one so the members are distinct"
                     )
                 names[m.upper()] = m
-            w.open(f"class {e.name}(str, Enum):")
-            for m in e.values:
-                w.line(f'{m.upper()} = "{m}"')
-            w.dedent()
-            w.gap()
+            _write_enum_class(w, e.name, names)
         return EmittedFile(path="enums.py", content=w.to_string())
 
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
         index = build_object_index(ctx.entities)
 
-        def emit(e: MetaObject, c: GenContext) -> EmittedFile:
+        def emit(e: MetaObject, c: GenContext) -> list[EmittedFile]:
+            if is_provided_value_object(e):
+                return []
             claim_module(c.claims, c.config, pkg_of(e), e.name, e.resolution_key())
             claim_local_name(c.claims, e)
-            return EmittedFile(
-                path=output_path(c.config.output_layout, pkg_of(e), f"{e.name}.py"),
-                content=self.render_entity_model(e, index, c.config),
-            )
+            return [
+                EmittedFile(
+                    path=output_path(c.config.output_layout, pkg_of(e), f"{e.name}.py"),
+                    content=self.render_entity_model(e, index, c.config),
+                )
+            ]
 
         files = per_entity(emit)(ctx)
         matched = [e for e in ctx.entities if ctx.matches(e)]

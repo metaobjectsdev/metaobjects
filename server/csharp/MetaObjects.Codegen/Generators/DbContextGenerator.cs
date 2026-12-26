@@ -453,7 +453,7 @@ public class DbContextGenerator : IGenerator
         // now — so this is exact by construction. The predicate it replaces had to hand-mirror
         // three emission sites, and had already been wrong twice: it undercounted them, and it
         // did not model jsonbObjectsOnly suppressing the flattened arm on a read model.
-        if (modelLines.Any(l => l.Contains(MapJsonbHelperName))) EmitMapJsonbHelper(w);
+        if (modelLines.Any(l => l.Contains(MapJsonbHelperName))) EmitMapJsonbHelper(w, ctx);
         w.Close("}");
         if (modelLines.Any(l => l.Contains(DurationIntervalHelperName + "."))) EmitDurationIntervalHelper(w);
         // The design-time services also scaffold a JSON column's comment (ruling R59).
@@ -2166,7 +2166,10 @@ public class DbContextGenerator : IGenerator
         if (vo is null) return CSharpNaming.Pascal(CSharpNaming.StripPkg(oref));
         var bare = ValueObjectNames.TypeName(vo, ctx.Root);
         var ns = ValueObjectNames.Namespace(vo, ctx.Config);
-        return string.IsNullOrEmpty(ns) ? bare : ctx.Config.PackageNamespacesFromMetadata ? ValueObjectNames.Global(ns, bare) : ns + "." + bare;
+        return string.IsNullOrEmpty(ns) ? bare
+            : (ctx.Config.PackageNamespacesFromMetadata || ValueObjectNames.IsProvided(vo))
+                ? ValueObjectNames.Global(ns, bare)
+                : ns + "." + bare;
     }
 
     /// <summary>
@@ -2205,8 +2208,11 @@ public class DbContextGenerator : IGenerator
     /// untranslated and never invokes the expressions on it, so the lambdas' bodies are
     /// unchanged.</para>
     /// </remarks>
-    private void EmitMapJsonbHelper(CsWriter w)
+    private void EmitMapJsonbHelper(CsWriter w, GenContext ctx)
     {
+        var providedNames = ProvidedJsonNames.Needed(ctx.Root)
+            ? $", TypeInfoResolver = new {Fx}System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver {{ Modifiers = {{ {ProvidedJsonNames.Ref(ctx.Config)}.Apply }} }}"
+            : "";
         w.Blank();
         // A value object that holds a map is stored as ONE document converted whole: EF Core 8 cannot
         // map a Dictionary<string, VO> member inside an owned-JSON type. The same Options serve it, so
@@ -2221,7 +2227,7 @@ public class DbContextGenerator : IGenerator
             {
                 private static readonly {{Fx}}System.Text.Json.JsonSerializerOptions Options = new()
                 {
-                    Converters = { new {{Fx}}System.Text.Json.Serialization.JsonStringEnumConverter() }
+                    Converters = { new {{Fx}}System.Text.Json.Serialization.JsonStringEnumConverter() }{{providedNames}}
                 };
 
                 internal static {{Fx}}Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<
@@ -2959,6 +2965,8 @@ public class DbContextGenerator : IGenerator
             ctx.Warn($"{Name}: object-typed field \"{entity.Name}.{field.Name}\" has an unresolved @objectRef \"{field.ObjectRef}\" — no owned-type config emitted.");
             return null;
         }
+        if (ValueObjectNames.IsProvided(vo))
+            _ = ValueObjectNames.ProvidedNamespace(vo, ctx.Config);
         var strategy = ctx.Config.ColumnNamingStrategy;
         var nav = PropertyName(field);
         // A6 -- the field itself belongs to `entity` (the JSON column's own physical
@@ -2995,16 +3003,16 @@ public class DbContextGenerator : IGenerator
             return $"modelBuilder.Entity<{owner}>().Property(x => x.{nav}).HasColumnName({parentColRef})"
                 + $".HasColumnType(\"jsonb\").HasConversion({MapJsonbHelperName}.ObjectConverter<{clr}>(), {MapJsonbHelperName}.ObjectComparer<{clr}>());";
         }
-        var jsonEnums = JsonEnumConversions(vo, ctx);
+        var members = OwnedJsonMembers(vo, ctx, "b", 0, []);
         if (field.ResolvedIsArray())
-            return jsonEnums.Count == 0
+            return members.Count == 0
                 ? $"modelBuilder.Entity<{owner}>().OwnsMany(x => x.{nav}, b => b.ToJson({parentColRef}));"
-                : OwnedJsonBlock("OwnsMany", owner, nav, parentColRef, jsonEnums);
+                : OwnedJsonBlock("OwnsMany", owner, nav, parentColRef, members);
 
         if (field.Storage != STORAGE_FLATTENED)
-            return jsonEnums.Count == 0
+            return members.Count == 0
                 ? $"modelBuilder.Entity<{owner}>().OwnsOne(x => x.{nav}, b => b.ToJson({parentColRef}));"
-                : OwnedJsonBlock("OwnsOne", owner, nav, parentColRef, jsonEnums);
+                : OwnedJsonBlock("OwnsOne", owner, nav, parentColRef, members);
 
         // Each nested member's column is core naming's, whole
         // (PhysicalNaming.ResolveFlattenedColumnName): the field's @flattenedColumnPrefix verbatim,
@@ -3190,6 +3198,41 @@ public class DbContextGenerator : IGenerator
                 ? $"{builder}.PrimitiveCollection(p => p.{prop}).ElementType().HasConversion<string>();"
                 : $"{builder}.Property(p => p.{prop}).HasConversion<string>();");
         }
+        return lines;
+    }
+
+    /// <summary>
+    /// The member configuration of an owned-JSON document: its <see cref="JsonEnumConversions"/> and
+    /// nested <c>OwnsOne</c>/<c>OwnsMany</c> registrations for <c>field.object</c> members (both at
+    /// every depth, whether <c>@provided</c> or generated), plus
+    /// <c>HasJsonPropertyName</c> bindings for <c>@provided</c> value objects whose hand-written
+    /// classes carry no <c>[JsonPropertyName]</c>.
+    /// </summary>
+    private List<string> OwnedJsonMembers(MetaObject vo, GenContext ctx, string builder, int depth, HashSet<MetaObject> path)
+    {
+        if (!path.Add(vo)) return [];
+        var lines = JsonEnumConversions(vo, ctx, builder);
+        var provided = ValueObjectNames.IsProvided(vo);
+        foreach (var nf in vo.Fields())
+        {
+            var prop = PropertyName(nf);
+            if (nf.SubType == FIELD_SUBTYPE_OBJECT && ValueObjectNames.ResolveFieldRef(nf, ctx.Root) is { } target)
+            {
+                if (path.Contains(target)) continue;
+                var nested = $"b{depth + 1}";
+                var inner = OwnedJsonMembers(target, ctx, nested, depth + 1, path);
+                if (provided) inner.Insert(0, $"{nested}.HasJsonPropertyName(\"{nf.Name}\");");
+                var owns = nf.ResolvedIsArray() ? "OwnsMany" : "OwnsOne";
+                lines.Add(inner.Count == 0
+                    ? $"{builder}.{owns}(p => p.{prop});"
+                    : $"{builder}.{owns}(p => p.{prop}, {nested} => {{ {string.Join(" ", inner)} }});");
+                continue;
+            }
+            if (!provided) continue;
+            var member = nf.ResolvedIsArray() ? "PrimitiveCollection" : "Property";
+            lines.Add($"{builder}.{member}(p => p.{prop}).HasJsonPropertyName(\"{nf.Name}\");");
+        }
+        path.Remove(vo);
         return lines;
     }
 

@@ -19,16 +19,15 @@ import kotlin.test.assertTrue
  */
 class KotlinFilterAllowlistGeneratorTest {
 
-    /** All fields present, NONE marked filterable → empty allowlist. */
+    /** Composite PK, NONE marked filterable → empty allowlist. */
     private val noFilterableFixture = """{
       "metadata.root": { "package": "acme::blog", "children": [
-        { "object.entity": { "name": "Author", "children": [
-            { "field.long":      { "name": "id" } },
-            { "field.string":    { "name": "name", "@maxLength": 100, "@required": true } },
-            { "field.string":    { "name": "bio" } },
-            { "field.timestamp": { "name": "createdAt" } },
-            { "source.rdb":      { "@table": "authors" } },
-            { "identity.primary": { "@fields": ["id"], "@generation": "increment" } }
+        { "object.entity": { "name": "Membership", "children": [
+            { "field.long":      { "name": "userId" } },
+            { "field.long":      { "name": "groupId" } },
+            { "field.string":    { "name": "role" } },
+            { "source.rdb":      { "@table": "memberships" } },
+            { "identity.primary": { "@fields": ["userId", "groupId"] } }
         ] } }
       ] }
     }""".trimIndent()
@@ -57,7 +56,7 @@ class KotlinFilterAllowlistGeneratorTest {
             gen.setArgs(mapOf("outputDir" to outDir.toString()))
             gen.execute(loadString("fa-empty", noFilterableFixture))
 
-            val allowlist = outDir.resolve("acme/blog/AuthorFilterAllowlist.kt")
+            val allowlist = outDir.resolve("acme/blog/MembershipFilterAllowlist.kt")
             assertTrue(Files.exists(allowlist),
                 "expected $allowlist to exist (empty allowlist still emitted)")
             val src = Files.readString(allowlist)
@@ -68,12 +67,11 @@ class KotlinFilterAllowlistGeneratorTest {
                 "expected empty emptySet() for FIELDS; saw:\n$src")
             assertTrue("val OPS_BY_FIELD: Map<String, Set<String>> = emptyMap()" in src,
                 "expected empty emptyMap() for OPS_BY_FIELD; saw:\n$src")
-            // No bio / id / createdAt should appear in FIELDS or RULES (no field is filterable).
             val filterSection = src.substringBefore("val FIELD_NAMES")
-            assertFalse("\"bio\"" in filterSection,
-                "'bio' must not be in the filter allowlist; saw:\n$src")
-            assertTrue("\"bio\"" in src.substringAfter("val FIELD_NAMES"),
-                "'bio' appears in FIELD_NAMES for bare-field refusal; saw:\n$src")
+            assertFalse("\"role\"" in filterSection,
+                "'role' must not be in the filter allowlist; saw:\n$src")
+            assertTrue("\"role\"" in src.substringAfter("val FIELD_NAMES"),
+                "'role' appears in FIELD_NAMES for bare-field refusal; saw:\n$src")
         } finally {
             outDir.toFile().deleteRecursively()
         }
@@ -197,6 +195,72 @@ class KotlinFilterAllowlistGeneratorTest {
             assertTrue("\"customerEmail\"" in Files.readString(allowlist))
             assertFalse(Files.exists(outDir.resolve("acme/shop/LineItemFilterAllowlist.kt")),
                 "a value object gets no allowlist")
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun unmarkedPrimaryKeyAndToManyBackReferenceGetEqAndInOnly() {
+        val fixture = """{
+          "metadata.root": { "package": "acme::keys", "children": [
+            { "object.entity": { "name": "Program", "children": [
+                { "source.rdb": { "@table": "programs" } },
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "name" } },
+                { "identity.primary": { "name": "pk", "@fields": "id" } },
+                { "relationship.composition": { "name": "lessons", "@objectRef": "Lesson", "@cardinality": "many" } }
+            ] } },
+            { "object.entity": { "name": "Instructor", "children": [
+                { "source.rdb": { "@table": "instructors" } },
+                { "field.long": { "name": "id" } },
+                { "identity.primary": { "name": "pk", "@fields": "id" } }
+            ] } },
+            { "object.entity": { "name": "Vault", "children": [
+                { "source.rdb": { "@table": "vaults" } },
+                { "field.long": { "name": "id" } },
+                { "identity.primary": { "name": "pk", "@fields": "id" } },
+                { "relationship.association": { "name": "lessons", "@objectRef": "Lesson", "@cardinality": "many" } }
+            ] } },
+            { "object.entity": { "name": "Lesson", "children": [
+                { "source.rdb": { "@table": "lessons" } },
+                { "field.long": { "name": "id" } },
+                { "field.long": { "name": "programId" } },
+                { "field.long": { "name": "instructorId" } },
+                { "field.long": { "name": "secretVaultId", "@secret": true } },
+                { "field.string": { "name": "status", "@filterable": true } },
+                { "identity.primary": { "name": "pk", "@fields": "id" } },
+                { "identity.reference": { "name": "fkProgram", "@fields": "programId", "@references": "Program" } },
+                { "identity.reference": { "name": "fkInstructor", "@fields": "instructorId", "@references": "Instructor" } },
+                { "identity.reference": { "name": "fkVault", "@fields": "secretVaultId", "@references": "Vault" } }
+            ] } },
+            { "object.projection": { "name": "ProgramView", "children": [
+                { "source.rdb": { "@kind": "view", "@table": "v_programs" } },
+                { "field.long": { "name": "id", "extends": "Program.id" } },
+                { "field.string": { "name": "name", "extends": "Program.name" } },
+                { "identity.primary": { "name": "pk", "extends": "Program.pk" } }
+            ] } }
+          ] }
+        }""".trimIndent()
+        val outDir = Files.createTempDirectory("fa-keys-")
+        try {
+            val gen = KotlinFilterAllowlistGenerator()
+            gen.setArgs(mapOf("outputDir" to outDir.toString()))
+            gen.execute(loadString("fa-keys", fixture))
+
+            val lesson = Files.readString(outDir.resolve("acme/keys/LessonFilterAllowlist.kt"))
+            assertTrue("\"id\" to setOf(\"eq\", \"in\")" in lesson, lesson)
+            assertTrue("\"programId\" to setOf(\"eq\", \"in\")" in lesson, lesson)
+            assertTrue("\"status\" to setOf(\"eq\", \"ne\", \"in\", \"like\", \"isNull\")" in lesson, lesson)
+            val opsSection = lesson.substringAfter("OPS_BY_FIELD").substringBefore("val RULES")
+            assertFalse("\"instructorId\"" in opsSection, lesson)
+            assertFalse("\"secretVaultId\"" in opsSection, lesson)
+            val sortSection = lesson.substringAfter("val SORT").substringBefore("val FIELD_NAMES")
+            assertTrue("\"status\"" in sortSection, lesson)
+            assertFalse("\"id\"" in sortSection, lesson)
+            assertFalse("\"programId\"" in sortSection, lesson)
+
+            val view = Files.readString(outDir.resolve("acme/keys/ProgramViewFilterAllowlist.kt"))
+            assertTrue("val FIELDS: Set<String> = emptySet()" in view, view)
         } finally {
             outDir.toFile().deleteRecursively()
         }

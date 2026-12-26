@@ -5,7 +5,7 @@
     "sourceNode": "tasks::Task"
   },
   "generated/tasks_http/src/task.rs": {
-    "hash": "447db2e60cbf5c5ae14839e289a71b5a5c0ff8273659164c89f94f3d948c63ea",
+    "hash": "c8a5e96d0de74b043bd33fad34714df192d2ad1a9d0f45f21b8cdd681888dbf2",
     "generatedBy": "service-routes",
     "sourceNode": "tasks::Task"
   },

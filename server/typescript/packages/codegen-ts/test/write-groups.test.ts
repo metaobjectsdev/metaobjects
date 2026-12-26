@@ -26,7 +26,7 @@ async function generateAndImport(
   model: Record<string, unknown>,
   entityName: string,
   includePlain = false,
-): Promise<{ mod: Record<string, any>; plainMod?: Record<string, any>; cleanup: () => void }> {
+): Promise<{ mod: Record<string, any>; plainMod: Record<string, any> | undefined; cleanup: () => void }> {
   const root = await loadModel(model, "groups-test.json");
   mkdirSync(GEN_TMP_ROOT, { recursive: true });
   const outDir = mkdtempSync(join(GEN_TMP_ROOT, "write-groups-"));

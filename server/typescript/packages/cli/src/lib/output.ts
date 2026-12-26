@@ -6,7 +6,7 @@
 import type { Dialect } from "./kysely.js";
 import { toonEncode } from "./format.js";
 import { advisoryHelpLines, skippedSection, type AdvisoryFindingRow, type AdvisorySection } from "./advisory.js";
-import { blockedHintLines } from "./allow.js";
+import { ambiguousHintLines, blockedHintLines } from "./allow.js";
 
 export interface FormatOptions {
   isTTY: boolean;
@@ -157,26 +157,60 @@ export function formatGenResult(result: GenResultShape, opts: FormatOptions): st
 // migrate
 // ---------------------------------------------------------------------------
 
-export interface BlockedEntry {
+/** A rename the author can declare: the exact flag(s), or the names to choose between. */
+type RenameHint =
+  | {
+    /** Exact `--rename-column` / `--rename-table` flag(s). */
+    renameFlag: string;
+    /** Condition stated ahead of `renameFlag` (`if <old> became <new>`). */
+    renameCondition: string;
+    /** What to read with `renameFlag`: a two-step reshape, or columns still to pair. */
+    renameNote?: string;
+    renameChoices?: never;
+  }
+  | {
+    /** Set instead of `renameFlag` when the author has to choose the pair. */
+    renameChoices: string;
+    renameFlag?: never;
+    renameCondition?: never;
+    renameNote?: never;
+  };
+
+interface NoRenameHint {
+  renameFlag?: never;
+  renameCondition?: never;
+  renameNote?: never;
+  renameChoices?: never;
+}
+
+/**
+ * A blocked drop-column or drop-table that pairs with an add-column or create-table carries a
+ * rename hint, printed BEFORE `--allow`.
+ */
+export type BlockedEntry = {
   kind: string;
   description: string;
   allowFlag: string;
-  /**
-   * Set on a blocked drop-column that pairs with an add-column in the same table: the exact
-   * `--rename-column` flag that keeps the data. Printed BEFORE `--allow`, which deletes it.
-   */
-  renameFlag?: string;
-  /** `table.column` the dropped column may have been renamed to. */
-  renameTo?: string;
-  /** The shape difference that forces the rename and the reshape into two migrations. */
-  shapeChange?: string;
-}
+} & (
+  | (NoRenameHint & { renameTo?: never })
+  /** `renameTo` is the target table or `table.column` the dropped object may have been renamed to. */
+  | (Extract<RenameHint, { renameFlag: string }> & { renameTo: string })
+  | (Extract<RenameHint, { renameChoices: string }> & { renameTo?: never })
+);
 
-export interface AmbiguousEntry {
+export type AmbiguousEntry = {
   kind: string;
   description: string;
   hint: string;
-}
+} & (
+  | (NoRenameHint & { dropAllowFlag?: never; allowOnAmbiguousRename?: never })
+  | (RenameHint & {
+    /** `--allow` token needed when resolving as `--on-ambiguous drop-add`. */
+    dropAllowFlag: string;
+    /** False when `--on-ambiguous rename` alone would not resolve paired column renames too. */
+    allowOnAmbiguousRename?: boolean;
+  })
+);
 
 export interface MigrateResultShape {
   dialect: Dialect;
@@ -234,10 +268,13 @@ export function formatMigrateResult(result: MigrateResultShape, _opts: FormatOpt
   }
 
   if (result.blocked.length > 0) {
-    const anyRename = result.blocked.some((b) => b.renameFlag !== undefined);
-    lines.push(anyRename ? "  Blocked (re-run with the flag shown):" : "  Blocked (re-run with --allow):");
+    const anyChoice = result.blocked.some((b) => b.renameChoices !== undefined);
+    const anyFlag = result.blocked.some((b) => b.renameFlag !== undefined);
+    lines.push(anyChoice
+      ? "  Blocked (choose the rename, or re-run as shown):"
+      : anyFlag ? "  Blocked (re-run with the flag shown):" : "  Blocked (re-run with --allow):");
     for (const b of result.blocked) {
-      if (b.renameFlag === undefined) {
+      if (b.renameFlag === undefined && b.renameChoices === undefined) {
         lines.push(`    ${b.kind}  ${b.description}  (--allow ${b.allowFlag})`);
       } else {
         for (const l of blockedHintLines(b)) lines.push(`    ${l}`);
@@ -247,9 +284,16 @@ export function formatMigrateResult(result: MigrateResultShape, _opts: FormatOpt
   }
 
   if (result.ambiguous.length > 0) {
-    lines.push("  Ambiguous (re-run with --on-ambiguous):");
+    const anyRename = result.ambiguous.some((a) => a.renameFlag !== undefined || a.renameChoices !== undefined);
+    lines.push(anyRename
+      ? "  Ambiguous (re-run with the rename flag or --on-ambiguous):"
+      : "  Ambiguous (re-run with --on-ambiguous):");
     for (const a of result.ambiguous) {
-      lines.push(`    ${a.kind}  ${a.description}  (${a.hint})`);
+      if (a.renameFlag === undefined && a.renameChoices === undefined) {
+        lines.push(`    ${a.kind}  ${a.description}  (${a.hint})`);
+      } else {
+        for (const l of ambiguousHintLines(a)) lines.push(`    ${l}`);
+      }
     }
     lines.push("");
   }
@@ -333,6 +377,9 @@ export function formatGenResultToon(result: GenResultShape): string {
 // migrate TOON/JSON formatters (axi)
 // ---------------------------------------------------------------------------
 
+/** One hint's printed lines as a single `help` entry. */
+const hintSentence = (lines: readonly string[]): string => lines.map((l) => l.trim()).join("; ");
+
 export function migrateResultToData(result: MigrateResultShape): {
   changes: { kind: string; count: number }[];
   written: string[];
@@ -364,16 +411,15 @@ export function migrateResultToData(result: MigrateResultShape): {
   let help: string[];
   if (isBlocked) {
     summary = `${changeSummary}; not applied`;
-    // A rename-pairable drop leads: its `--allow` would delete the data the rename keeps.
-    const renames = result.blocked.filter((b) => b.renameFlag !== undefined);
-    const others = result.blocked.filter((b) => b.renameFlag === undefined);
+    // A drop that may be a rename leads: its `--allow` would delete the data the rename keeps.
+    const renames = result.blocked.filter((b) => b.renameFlag !== undefined || b.renameChoices !== undefined);
+    const others = result.blocked.filter((b) => b.renameFlag === undefined && b.renameChoices === undefined);
     help = [
-      ...renames.map((b) =>
-        `if ${b.description} was renamed to ${b.renameTo ?? "the added column"}, re-run with ${b.renameFlag} to keep its data` +
-        `${b.shapeChange !== undefined ? ` (its ${b.shapeChange} also changes: rename first, reshape in a second migration)` : ""}` +
-        `; --allow ${b.allowFlag} instead DELETES the column and all its data`),
+      ...renames.map((b) => hintSentence(blockedHintLines(b))),
       ...others.map((b) => `re-run with --allow ${b.allowFlag} to apply: ${b.description}`),
-      ...result.ambiguous.map((a) => `re-run with --on-ambiguous to resolve: ${a.hint}`),
+      ...result.ambiguous.map((a) => a.renameFlag === undefined && a.renameChoices === undefined
+        ? `re-run with --on-ambiguous to resolve: ${a.description} (${a.hint})`
+        : hintSentence(ambiguousHintLines(a))),
     ];
   } else if (result.dryRun) {
     summary = hasChanges ? `${changeSummary}; preview only (nothing written)` : "no schema changes";

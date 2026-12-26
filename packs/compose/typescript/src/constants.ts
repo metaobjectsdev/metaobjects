@@ -1,7 +1,7 @@
 // The compose pack's names, one constant each. The pack registers no vocabulary: it reads the
 // delivery pack's estate and core's systems vocabulary, and writes Docker Compose projects.
 
-import { DELIVERY_SETTINGS_KEYS } from "@metaobjectsdev/pack-delivery";
+import { DELIVERY_SETTINGS_KEYS, SETTING_HOST_PATH } from "@metaobjectsdev/pack-delivery";
 import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE, type SettingsKeys } from "@metaobjectsdev/sdk";
 
 export const COMPOSE_PROVIDER_ID = "metaobjects-compose";
@@ -17,6 +17,9 @@ export const SETTINGS_INPUT = `${DEFAULT_METAOBJECTS_DIR}/${SETTINGS_FILE}`;
 
 /** Compose projects would clash: two services of one project sharing a name, two projects sharing a directory, or one variable holding two values. Also a name no service or script can carry. */
 export const ERR_COMPOSE_SERVICE_CLASH = "ERR_COMPOSE_SERVICE_CLASH";
+
+/** A volume cannot be mounted as the settings have it: they name a product for it, or a `hostPath` this pack cannot use, or it is kept on another target than its app. */
+export const ERR_COMPOSE_VOLUME = "ERR_COMPOSE_VOLUME";
 
 /** The products this pack starts, by kind: the settings name one (`resourceDefaults.<platform>.<kind>.product`). */
 export const PRODUCT_POSTGRES = "postgres";
@@ -67,6 +70,6 @@ export const COMPOSE_SETTINGS_KEYS: SettingsKeys = {
   emitter: COMPOSE_EMITTER,
   target: [TARGET_HOST],
   app: [...(DELIVERY_SETTINGS_KEYS.app ?? []), APP_SETTING_REPLICAS],
-  resource: [...(DELIVERY_SETTINGS_KEYS.resource ?? [])],
+  resource: [...(DELIVERY_SETTINGS_KEYS.resource ?? []), SETTING_HOST_PATH],
   stores: { [STORE_ENV_FILE]: [STORE_KEY_PATH] },
 };

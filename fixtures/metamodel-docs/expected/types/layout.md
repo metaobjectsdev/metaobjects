@@ -40,6 +40,7 @@ A metadata-driven data grid attached to an object: declares the displayed column
 | `@filter` | filter | no |  |  | metaobjects-ui | Structured preset filter object applied to the grid at the metadata level. Desugared to canonical { field: { op: value } } form at parse time. |
 | `@filterable` | boolean | no |  |  | metaobjects-ui | When true, the generated grid exposes column filtering UI. |
 | `@pageSize` | int | no |  |  | metaobjects-ui | Number of rows per page in the generated data grid. |
+| `@textSortCase` | string | no |  | `insensitive`, `sensitive` | metaobjects-ui | Case handling when this grid sorts text columns: 'insensitive' folds letter case ('apple', 'Apricot', 'banana', 'Banana') and 'sensitive' orders by code point ('Apricot', 'Banana', 'apple', 'banana'), independently of the database's collation. Absent: the database's default sort order. |
 
 **Allowed children**
 

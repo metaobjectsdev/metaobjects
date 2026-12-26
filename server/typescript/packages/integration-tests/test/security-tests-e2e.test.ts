@@ -247,11 +247,13 @@ export const db = drizzle(sqlite);
 }
 
 function runBunTest(testFile: string): { exitCode: number; output: string } {
+  // Bun prints no "(pass)" lines when CLAUDECODE is set, and callers match on them.
+  const { CLAUDECODE: _agentShell, ...env } = process.env;
   const proc = Bun.spawnSync(["bun", "test", testFile], {
     cwd: dirname(testFile),
     stdout: "pipe",
     stderr: "pipe",
-    env: process.env,
+    env,
   });
   const output = `${new TextDecoder().decode(proc.stdout)}\n${new TextDecoder().decode(proc.stderr)}`;
   return { exitCode: proc.exitCode, output };

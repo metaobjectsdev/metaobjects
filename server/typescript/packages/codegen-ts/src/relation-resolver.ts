@@ -5,7 +5,7 @@
 //
 // Reads identity.reference declarations to determine the physical reference side.
 
-import type { MetaRoot, MetaObject, MetaRelationship } from "@metaobjectsdev/metadata";
+import type { MetaData, MetaRoot, MetaObject, MetaRelationship } from "@metaobjectsdev/metadata";
 import {
   RELATIONSHIP_ATTR_CARDINALITY,
   RELATIONSHIP_ATTR_OBJECT_REF,
@@ -16,7 +16,9 @@ import {
   CARDINALITY_ONE,
   CARDINALITY_MANY,
   deriveM2MFields,
+  entityLineage,
   isMetaObject,
+  referencePairingKeys,
   resolveRelationshipReference,
   stripPackage,
 } from "@metaobjectsdev/metadata";
@@ -61,6 +63,42 @@ export interface RelationEntry {
 
 /** Map from entity name → list of relations for that entity's relations() block */
 export type RelationMap = Map<string, RelationEntry[]>;
+
+/**
+ * Find the single-field FK on `target` that points back to `source` (or an ancestor in
+ * `source`'s lineage) for a 1:N to-many relationship `rel`.
+ */
+export function resolveInverseFkField(
+  source: MetaObject,
+  rel: MetaData,
+  target: MetaObject,
+): string | undefined {
+  const lineage = entityLineage(source);
+  const candidates = target
+    .referenceIdentities()
+    .filter((ref) => ref.fields.length === 1)
+    .filter((ref) => {
+      const refObj = refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES);
+      return refObj !== undefined && lineage.includes(refObj);
+    });
+  if (candidates.length === 0) return undefined;
+  if (candidates.length === 1) return flatKeyOfPath(target, candidates[0]!.fields[0]!);
+
+  const sourceRefField = rel.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD);
+  if (typeof sourceRefField === "string" && sourceRefField.length > 0) {
+    const byAttr = candidates.find((ref) => flatKeyOfPath(target, ref.fields[0]!) === sourceRefField);
+    if (byAttr !== undefined) return flatKeyOfPath(target, byAttr.fields[0]!);
+  }
+
+  const wanted = rel.name.toLowerCase();
+  const paired = candidates.filter((ref) => referencePairingKeys(ref).has(wanted));
+  if (paired.length === 1) return flatKeyOfPath(target, paired[0]!.fields[0]!);
+
+  const exact = candidates.find(
+    (ref) => refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES) === source,
+  );
+  return flatKeyOfPath(target, (exact ?? candidates[0]!).fields[0]!);
+}
 
 /**
  * Walk all entities, collect relationship children, and also register inverse

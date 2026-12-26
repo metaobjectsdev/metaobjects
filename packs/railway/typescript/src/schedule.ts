@@ -43,6 +43,19 @@ function closest(c: Cron): number {
   return least;
 }
 
+/** A Railway volume's own backup schedules, and how many days each keeps a backup (docs.railway.com/volumes/backups). */
+export type VolumeBackup = { readonly name: "Daily" | "Weekly" | "Monthly"; readonly days: number };
+
+/** The backup schedule of Railway's that runs as often as `schedule`: once a day, a week or a month. Undefined: none does. */
+export function volumeBackup(schedule: string): VolumeBackup | undefined {
+  const c = readCron(schedule);
+  if ("why" in c || c.minute?.length !== 1 || c.hour?.length !== 1 || c.month !== undefined) return undefined;
+  if (c.day === undefined && c.weekday === undefined) return { name: "Daily", days: 6 };
+  if (c.day === undefined && c.weekday?.length === 1) return { name: "Weekly", days: 27 };
+  if (c.weekday === undefined && c.day?.length === 1) return { name: "Monthly", days: 89 };
+  return undefined;
+}
+
 /** The `cronSchedule` that runs when `schedule` says, or why Railway cannot keep it. */
 export function cronSchedule(schedule: string): { readonly cron: string } | { readonly why: string } {
   const c = readCron(schedule);

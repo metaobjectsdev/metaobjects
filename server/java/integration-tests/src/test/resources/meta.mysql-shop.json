@@ -18,6 +18,29 @@
             { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } }
           ]
         }
+      },
+      {
+        "object.entity": {
+          "name": "Payment",
+          "@discriminator": "method",
+          "children": [
+            { "source.rdb": { "@table": "payments" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "method", "@required": true } },
+            { "field.string": { "name": "state", "@required": true } },
+            { "identity.primary": { "name": "id", "@fields": "id" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "CardPayment",
+          "extends": "Payment",
+          "@discriminatorValue": "card",
+          "children": [
+            { "field.string": { "name": "last4", "@maxLength": 4 } }
+          ]
+        }
       }
     ]
   }

@@ -18,7 +18,7 @@ import json
 import math
 import re
 import uuid as _uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field, replace
 from typing import Any, Literal
 from urllib.parse import unquote
@@ -42,6 +42,9 @@ FORMAT_DURATION = "duration"
 
 ORDER_ASC = "asc"
 ORDER_DESC = "desc"
+TEXT_SORT_CASE_INSENSITIVE = "insensitive"
+TEXT_SORT_CASE_SENSITIVE = "sensitive"
+TEXT_SORT_CASE_VALUES: tuple[str, ...] = (TEXT_SORT_CASE_INSENSITIVE, TEXT_SORT_CASE_SENSITIVE)
 
 #: Canonical operator order: the order ``allowed`` lists them in.
 OPERATORS: tuple[str, ...] = ("eq", "ne", "gt", "gte", "lt", "lte", "in", "like", "isNull")
@@ -111,6 +114,7 @@ class FilterRule:
 @dataclass(frozen=True)
 class SortRule:
     default_order: str = ORDER_ASC
+    text_sort_cases: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -174,6 +178,7 @@ class ListSearch:
 class ListSort:
     field: str
     order: Literal["asc", "desc"]
+    text_case: Literal["insensitive", "sensitive"] | None = None
 
 
 @dataclass(frozen=True)
@@ -530,15 +535,21 @@ def _page_bound(query: dict[str, Any], param: str) -> int | None:
 
 
 def _sort_key(spec: str, rules: ListRules) -> ListSort:
-    name, colon, order_text = spec.partition(":")
+    parts = spec.split(":")
+    name = parts[0]
     rule = rules.sort.get(name)
-    order = (order_text if colon or rule is None else rule.default_order).lower()
-    if rule is not None:
-        if order == ORDER_ASC:
-            return ListSort(name, "asc")
-        if order == ORDER_DESC:
-            return ListSort(name, "desc")
-    raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+    if rule is None or len(parts) > 3:
+        raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+    order = (rule.default_order if len(parts) == 1 else parts[1]).lower()
+    if order not in (ORDER_ASC, ORDER_DESC):
+        raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+    text_case: Literal["insensitive", "sensitive"] | None = None
+    if len(parts) == 3:
+        case_raw = parts[2]
+        if case_raw not in TEXT_SORT_CASE_VALUES or case_raw not in rule.text_sort_cases:
+            raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+        text_case = "insensitive" if case_raw == TEXT_SORT_CASE_INSENSITIVE else "sensitive"
+    return ListSort(name, "asc" if order == ORDER_ASC else "desc", text_case)
 
 
 def _sorts(spec: str, rules: ListRules) -> tuple[ListSort, ...]:
@@ -626,6 +637,10 @@ def parse_list_query(raw_query: str, rules: ListRules) -> ListQuery:
         except ListQueryRefusal:
             values = ()
         for key, value in zip(effective_sort(sort, rules.identity), values):
+            if key.text_case is not None:
+                if value is not None and not isinstance(value, str):
+                    raise broken_marker_refusal(after)
+                continue
             if not _marker_value_fits(value, rules.values.get(key.field)):
                 raise broken_marker_refusal(after)
     stored = {name: rule.stored for name, rule in rules.values.items() if rule.stored}
@@ -667,14 +682,21 @@ def _row_value(row: Any, name: str) -> Any:
     return getattr(row, name, None)
 
 
+def _sort_sig(keys: Sequence[ListSort]) -> list[list[str]]:
+    return [[k.field, k.order, k.text_case] if k.text_case is not None else [k.field, k.order] for k in keys]
+
+
 def encode_marker(
     row: Any, sort: Sequence[ListSort], identity: Sequence[str]
 ) -> str:
     """Encode an opaque base64url marker for *row* under ``effective_sort(sort, identity)``."""
     keys = effective_sort(sort, identity)
+    values = []
+    for k in keys:
+        values.append(_marker_value(_row_value(row, k.field)))
     payload = {
-        "s": [[k.field, k.order] for k in keys],
-        "v": [_marker_value(_row_value(row, k.field)) for k in keys],
+        "s": _sort_sig(keys),
+        "v": values,
     }
     raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
@@ -699,7 +721,7 @@ def decode_marker(
         raise broken_marker_refusal(token) from None
     if not isinstance(parsed, dict):
         raise broken_marker_refusal(token)
-    expected_sig = [[k.field, k.order] for k in keys]
+    expected_sig = _sort_sig(keys)
     if parsed.get("s") != expected_sig:
         raise broken_marker_refusal(token)
     values = parsed.get("v")
@@ -795,35 +817,67 @@ def simple_leaves(query: ListQuery) -> Sequence[FilterLeaf]:
 LegacyArgs = Callable[[ListQuery], tuple[Any, list[Any]]]
 
 
+def _filter_fields(node: FilterNode | None) -> Iterator[str]:
+    if isinstance(node, FilterLeaf):
+        yield node.field
+    elif node is not None:
+        for child in node.nodes:
+            yield from _filter_fields(child)
+
+
+def _unknown_field_refusal(exc: ValueError, query: ListQuery) -> ListQueryRefusal | None:
+    """The contract's 400 refusal for an unknown filter/sort field ``ValueError`` from the
+    runtime, when the client sent that name; ``None`` for a name only the server used."""
+    kind = getattr(exc, "query_field_kind", None)
+    field = getattr(exc, "query_field_name", None)
+    if kind == "filter" and field in _filter_fields(query.filter):
+        return ListQueryRefusal(ERROR_FILTER_FIELD, field=field)
+    if kind == "sort" and any(s.field == field for s in query.sort):
+        return ListQueryRefusal(ERROR_SORT, field=field)
+    return None
+
+
 def repository_rows(
     repo: object, query: ListQuery, limit: int, offset: int, legacy: LegacyArgs, *scope: Any
 ) -> Any:
     """``repo.list_query(*scope, query)`` when the repository has it, else the old
     ``repo.list(*scope, limit, offset, sort, predicates)``."""
     method = getattr(repo, "list_query", None)
-    if method is not None:
-        return method(*scope, replace(query, limit=limit, offset=offset))
-    if query.with_next or query.after is not None:
-        raise ListQueryRefusal(
-            ERROR_MARKER_UNSUPPORTED,
-            param="after" if query.after is not None else "withNext",
-            message="This repository does not support paging from a marker: give it a list_query() method.",
-        )
-    if len(query.sort) > 1:
-        raise ListQueryRefusal(ERROR_SORT, field=query.sort[0].field)
-    sort, predicates = legacy(query)
-    return getattr(repo, "list")(*scope, limit, offset, sort, predicates)
+    try:
+        if method is not None:
+            return method(*scope, replace(query, limit=limit, offset=offset))
+        if query.with_next or query.after is not None:
+            raise ListQueryRefusal(
+                ERROR_MARKER_UNSUPPORTED,
+                param="after" if query.after is not None else "withNext",
+                message="This repository does not support paging from a marker: give it a list_query() method.",
+            )
+        if len(query.sort) > 1:
+            raise ListQueryRefusal(ERROR_SORT, field=query.sort[0].field)
+        sort, predicates = legacy(query)
+        return getattr(repo, "list")(*scope, limit, offset, sort, predicates)
+    except ValueError as exc:
+        refusal = _unknown_field_refusal(exc, query)
+        if refusal is not None:
+            raise refusal from exc
+        raise
 
 
 def repository_count(repo: object, query: ListQuery, legacy: LegacyArgs, *scope: Any) -> Any:
     """``repo.count_query(*scope, query)`` when the repository has it, else
     ``repo.count(*scope, predicates)``."""
     method = getattr(repo, "count_query", None)
-    if method is not None:
-        return method(*scope, replace(query, after=None))
-    # The sort does not change a count.
-    _, predicates = legacy(replace(query, sort=(), after=None))
-    return getattr(repo, "count")(*scope, predicates)
+    try:
+        if method is not None:
+            return method(*scope, replace(query, after=None))
+        # The sort does not change a count.
+        _, predicates = legacy(replace(query, sort=(), after=None))
+        return getattr(repo, "count")(*scope, predicates)
+    except ValueError as exc:
+        refusal = _unknown_field_refusal(exc, query)
+        if refusal is not None:
+            raise refusal from exc
+        raise
 
 
 # ---------------------------------------------------------------------------

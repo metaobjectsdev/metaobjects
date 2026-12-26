@@ -18,21 +18,23 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use metaobjects::collection::discover_collection_root;
-use metaobjects::config::load_config;
+use metaobjects::config::{VerifyRequirementsVerified, load_config};
 use metaobjects::dependencies::read_lock;
 use metaobjects::dependency_check::{
     CheckStatus, check_dependencies, format_check_line, summary_line,
 };
 use metaobjects::naming::NamingRegistry;
+use metaobjects::providers::Provider;
+use metaobjects::requirement_check::{RequirementCheckResult, format_requirement_summary};
 use metaobjects::rules_check::Severity;
 use metaobjects::sources::{CONFIG_FILE, DEFAULT_METADATA_DIR, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::{LoadTimings, ms, render_table};
 use metaobjects_codegen::eject::{self, CopyState, EjectError, EngineSource};
 use metaobjects_codegen::engine::{
     ChangeKind, OWNED_MANIFEST, Outcome, RunError, RunOptions, RunReport, VerifyReport,
+    verify_requirements,
 };
 use metaobjects_codegen::generator_list::{self, GENERATOR_LIST_FILE};
-use metaobjects_codegen::project::load_project;
 use metaobjects_codegen::{Generator, run, shipped_generators, verify};
 
 pub mod agent_docs;
@@ -50,6 +52,7 @@ USAGE:
     cargo meta verify [--codegen] [--templates] [--deps] [--full] [OPTIONS]
     cargo meta eject  <generator>... [--force] [--engine <source>]
     cargo meta eject  --undo [<generator>...] [--force]
+    cargo meta eject  --provider [--engine <source>]
     cargo meta eject  --list
     cargo meta agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]
 
@@ -69,6 +72,8 @@ COMMANDS:
                declared dependencies against the lock.
     eject      Copy a shipped generator into codegen/generators/ to own and change.
                --undo takes back copies that are still identical to the shipped generator.
+               --provider writes codegen/providers.rs instead, the place for the project's
+               own metamodel vocabulary, which `gen` and `verify` then load with.
                The owned crate builds against this release of the engine from crates.io;
                --engine <dir | git-url[#rev]> names a checkout or a git revision instead.
     agent-docs Write .metaobjects/AGENTS.md and the metaobjects-* skills for the project's
@@ -112,6 +117,19 @@ OPTIONS (verify):
                          those.
     --prompts <dir>      Where template bodies live, relative to the project root.
                          Default: prompts
+    --require-implementers
+                         Raise WARN_REQUIREMENT_NOTHING_IMPLEMENTS to an error
+                         (META_REQUIRE_IMPLEMENTERS=1 does the same).
+    --requirement-results <file>
+                         JUnit XML test results file to check against live functional
+                         requirements (repeatable; matches <testcase name> strictly
+                         against requirement id or witnessKey).
+    --require-verified   Raise WARN_REQUIREMENT_LIVE_NOT_VERIFIED to an error
+                         (META_REQUIRE_VERIFIED=1 or verify.requirements.verified:
+                         required does the same).
+                         Any requirement flag, META_REQUIRE_IMPLEMENTERS=1,
+                         META_REQUIRE_VERIFIED=1, or verify.requirements.verified:
+                         required runs the requirement gate, whichever gates are named.
     --full               Render and compare even when a local run could answer from the
                          stored key. Always on when CI is set.
 
@@ -178,6 +196,9 @@ const VERIFY_FLAGS: &[Flag] = &[
     valued("--out"),
     valued("--project"),
     valued("--prompts"),
+    switch("--require-implementers"),
+    switch("--require-verified"),
+    valued("--requirement-results"),
     switch("--strict"),
     switch("--templates"),
     switch("--timings"),
@@ -187,6 +208,7 @@ const EJECT_FLAGS: &[Flag] = &[
     switch("--force"),
     switch("--list"),
     valued("--project"),
+    switch("--provider"),
     switch("--undo"),
 ];
 
@@ -268,12 +290,9 @@ fn names(list: &str) -> Vec<String> {
 }
 
 /// The run options the `gen` and `verify` flags describe.
-fn run_options(
-    s: &Split,
-    cwd: &Path,
-    generators: &[Box<dyn Generator>],
-) -> Result<RunOptions, Usage> {
+fn run_options(s: &Split, cwd: &Path, tools: Toolset<'_>) -> Result<RunOptions, Usage> {
     let mut options = RunOptions::new(cwd);
+    options.providers = tools.providers.to_vec();
     options.project_dir = s.value("--project").map(PathBuf::from);
     if let Some(out) = s.value("--out") {
         options.out_dir = PathBuf::from(out);
@@ -281,7 +300,7 @@ fn run_options(
     options.strict = s.has("--strict");
     if let Some(list) = s.value("--generators") {
         let wanted = names(list);
-        let known: Vec<&str> = generators.iter().map(|g| g.name()).collect();
+        let known: Vec<&str> = tools.generators.iter().map(|g| g.name()).collect();
         if let Some(bad) = wanted.iter().find(|n| !known.contains(&n.as_str())) {
             return Err(Usage(format!(
                 "unknown generator {bad}; available: {}",
@@ -496,7 +515,7 @@ fn list_generators(
 fn cmd_gen(
     args: &[String],
     cwd: &Path,
-    generators: &[Box<dyn Generator>],
+    tools: Toolset<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<i32, Usage> {
@@ -506,13 +525,13 @@ fn cmd_gen(
             out,
             err,
             &project_root(&s, cwd),
-            generators,
+            tools.generators,
         ));
     }
-    let mut options = run_options(&s, cwd, generators)?;
+    let mut options = run_options(&s, cwd, tools)?;
     options.force = s.has("--force");
     options.entities = s.words.clone();
-    match run(&options, generators) {
+    match run(&options, tools.generators) {
         Ok(report) => {
             print_warnings(err, &report.warnings);
             let _ = writeln!(out, "{}", report_summary(&report));
@@ -645,10 +664,65 @@ fn model_rules_lines(r: &VerifyReport) -> Vec<String> {
     lines
 }
 
+/// Whether `.metaobjects/config.json` sets `verify.requirements.verified: "required"`.
+/// Unreadable configs return `false` here so the selected gate reports the config error once.
+fn config_requires_verified(root: &Path) -> bool {
+    let meta_root = root.join(DEFAULT_METAOBJECTS_DIR);
+    if !meta_root.join(CONFIG_FILE).is_file() {
+        return false;
+    }
+    load_config(&meta_root, &NamingRegistry::builtin()).is_ok_and(|loaded| {
+        loaded.config.rules.requirements_verified == VerifyRequirementsVerified::Required
+    })
+}
+
+/// Requirement flags, strictness env vars, or `verify.requirements.verified: required` in
+/// config run the requirement gate whichever other gates are named.
+fn asks_for_requirements(options: &RunOptions, root: &Path) -> bool {
+    !options.requirement_results.is_empty()
+        || options.require_verified
+        || options.require_implementers
+        || config_requires_verified(root)
+}
+
+fn requirement_lines(req: &RequirementCheckResult) -> Vec<String> {
+    if let Some(msg) = &req.results_error {
+        return vec![format!("{TOOL} verify — requirements: {msg}")];
+    }
+    let mut lines = Vec::new();
+    if let Some(s) = &req.summary {
+        lines.push(format_requirement_summary(
+            &format!("{TOOL} verify — requirements:"),
+            s,
+            req.metadata_files,
+            req.dependency_count,
+        ));
+        if s.undecided > 0 {
+            lines.push(format!(
+                "{TOOL} verify — requirements: {} recorded gap(s) with no @disposition. These are known problems nobody has ruled on — set 'accepted' or 'deferred' to close the question.",
+                s.undecided
+            ));
+        }
+    }
+    let errors = req.errors().count();
+    for severity in [Severity::Error, Severity::Warn] {
+        for d in req.diagnostics.iter().filter(|d| d.severity == severity) {
+            lines.push(match &d.path {
+                Some(path) => format!("  {} [{path}]: {}", d.code, d.message),
+                None => format!("  {}: {}", d.code, d.message),
+            });
+        }
+    }
+    if errors > 0 {
+        lines.push(format!("{TOOL} verify — requirements: {errors} error(s)."));
+    }
+    lines
+}
+
 fn cmd_verify(
     args: &[String],
     cwd: &Path,
-    generators: &[Box<dyn Generator>],
+    tools: Toolset<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<i32, Usage> {
@@ -663,17 +737,37 @@ fn cmd_verify(
             "`{TOOL} verify --db` does not exist: checking a schema against a live database is the reference migration helper's (`meta migrate`, `meta verify --db`), one option; a native tool is equally good (ADR-0015 Amendment 2)."
         )));
     }
-    let mut options = run_options(&s, cwd, generators)?;
+    let mut options = run_options(&s, cwd, tools)?;
     options.force = s.has("--full") || ci_forces_render(std::env::var_os("CI"));
+    options.require_implementers = s.has("--require-implementers")
+        || std::env::var("META_REQUIRE_IMPLEMENTERS").as_deref() == Ok("1");
+    options.require_verified =
+        s.has("--require-verified") || std::env::var("META_REQUIRE_VERIFIED").as_deref() == Ok("1");
+    options.requirement_results = s
+        .values("--requirement-results")
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
     // Naming a gate runs only the named ones; a bare `verify` runs them all but the
     // dependency check, which is opt-in (it reads the publishers' directories).
     let named = s.has("--codegen") || s.has("--templates") || s.has("--deps");
+    let root = project_root(&s, cwd);
+    let wants_requirements = asks_for_requirements(&options, &root);
     let mut code = 0;
     if s.has("--deps") {
-        code = verify_deps(&project_root(&s, cwd), out, err);
+        code = verify_deps(&root, out, err);
     }
     if s.has("--codegen") || !named {
-        code = code.max(verify_codegen(&s, &options, generators, out, err));
+        code = code.max(verify_codegen(
+            &s,
+            &options,
+            wants_requirements,
+            tools.generators,
+            out,
+            err,
+        ));
+    } else if wants_requirements {
+        code = code.max(verify_requirement_gate(&options, err));
     }
     if s.has("--templates") || !named {
         let prompts = s.value("--prompts").map(PathBuf::from);
@@ -767,11 +861,7 @@ fn verify_templates(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let project = match load_project(
-        &options.start_dir,
-        options.project_dir.as_deref(),
-        options.strict,
-    ) {
+    let project = match options.load() {
         Ok(p) => p,
         Err(errors) => {
             let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
@@ -784,10 +874,28 @@ fn verify_templates(
     templates::run(&project, &dir, TOOL, announce_empty, out, err)
 }
 
+/// The requirement gate on its own, when the named gates leave the codegen gate out.
+fn verify_requirement_gate(options: &RunOptions, err: &mut dyn Write) -> i32 {
+    match verify_requirements(options) {
+        Ok(result) => {
+            for line in requirement_lines(&result) {
+                let _ = writeln!(err, "{line}");
+            }
+            i32::from(result.has_errors())
+        }
+        Err(errors) => {
+            let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+            let _ = writeln!(err, "{TOOL} verify failed:\n{}", lines.join("\n"));
+            1
+        }
+    }
+}
+
 /// The generated-code gate, and (on a bare `verify`) the rules and model-rules gates.
 fn verify_codegen(
     s: &Split,
     options: &RunOptions,
+    wants_requirements: bool,
     generators: &[Box<dyn Generator>],
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -803,14 +911,18 @@ fn verify_codegen(
                 let _ = writeln!(err, "{line}");
             }
             let rules = !s.has("--codegen") && !s.has("--templates");
+            let requirements = rules || wants_requirements;
             if rules {
                 for line in rules_lines(&report) {
                     let _ = writeln!(err, "{line}");
                 }
-                for d in &report.requirements {
-                    // The advisory has no node to point at, so no `[path]`.
-                    let _ = writeln!(err, "  {}: {}", d.code, d.message);
+            }
+            if requirements {
+                for line in requirement_lines(&report.requirements) {
+                    let _ = writeln!(err, "{line}");
                 }
+            }
+            if rules {
                 if let Some(d) = &report.routes_unguarded {
                     let _ = writeln!(err, "  {}: {}", d.code, d.message);
                 }
@@ -824,6 +936,7 @@ fn verify_codegen(
             }
             if report.in_sync()
                 && !(rules && (report.rules_failed() || report.model_rules_failed()))
+                && !(requirements && report.requirements_failed())
             {
                 0
             } else {
@@ -851,7 +964,14 @@ fn cmd_eject(
     if s.has("--list") {
         return Ok(list_generators(out, err, &root, &[]));
     }
-    let result = if s.has("--undo") {
+    let result = if s.has("--provider") {
+        if !s.words.is_empty() || s.has("--undo") || s.has("--force") {
+            return Err(Usage(format!(
+                "`{TOOL} eject --provider` takes no generator name, --undo or --force: it writes the provider file, once"
+            )));
+        }
+        eject::eject_provider(&root, &engine)
+    } else if s.has("--undo") {
         eject::undo(&root, &s.words, s.has("--force"))
     } else {
         eject::eject(&root, &s.words, s.has("--force"), &engine)
@@ -988,6 +1108,13 @@ fn cmd_init(
     Ok(0)
 }
 
+/// What a run works with: the generators on offer and the project's own metamodel providers.
+#[derive(Clone, Copy)]
+struct Toolset<'a> {
+    generators: &'a [Box<dyn Generator>],
+    providers: &'a [Provider],
+}
+
 /// Who is running the command line.
 enum Host {
     /// `cargo-meta` itself, with the shipped generators.
@@ -1037,7 +1164,7 @@ fn hand_off(project: &Path, rest: &[String], cwd: &Path, err: &mut dyn Write) ->
 fn dispatch(
     args: &[String],
     cwd: &Path,
-    generators: &[Box<dyn Generator>],
+    tools: Toolset<'_>,
     host: &Host,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -1076,15 +1203,15 @@ fn dispatch(
                         return hand_off(&project, rest, cwd, err);
                     }
                     if command == "gen" {
-                        cmd_gen(tail, cwd, generators, out, err)
+                        cmd_gen(tail, cwd, tools, out, err)
                     } else {
-                        cmd_verify(tail, cwd, generators, out, err)
+                        cmd_verify(tail, cwd, tools, out, err)
                     }
                 }
             }
         }
-        ("gen", Host::Owned) => cmd_gen(tail, cwd, generators, out, err),
-        ("verify", Host::Owned) => cmd_verify(tail, cwd, generators, out, err),
+        ("gen", Host::Owned) => cmd_gen(tail, cwd, tools, out, err),
+        ("verify", Host::Owned) => cmd_verify(tail, cwd, tools, out, err),
         ("init", Host::Shipped) => cmd_init(tail, cwd, out, err),
         ("eject", Host::Shipped) => cmd_eject(tail, cwd, out, err),
         ("agent-docs", Host::Shipped) => cmd_agent_docs(tail, cwd, out, err),
@@ -1110,12 +1237,25 @@ fn dispatch(
 
 /// Run the command line with the shipped generators. Returns the process exit status.
 pub fn main_with(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    dispatch(args, cwd, &shipped_generators(), &Host::Shipped, out, err)
+    let tools = Toolset {
+        generators: &shipped_generators(),
+        providers: &[],
+    };
+    dispatch(args, cwd, tools, &Host::Shipped, out, err)
 }
 
 /// The command line of a project's `codegen/` crate: `gen` and `verify` over the generator
 /// list that crate declares. Reads the process arguments and returns the exit status.
 pub fn owned_main(generators: Vec<Box<dyn Generator>>) -> i32 {
+    owned_main_with_providers(generators, Vec::new())
+}
+
+/// [`owned_main`] for a project with its own metamodel vocabulary: every load composes
+/// `providers` after the built-in ones.
+pub fn owned_main_with_providers(
+    generators: Vec<Box<dyn Generator>>,
+    providers: Vec<Provider>,
+) -> i32 {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cwd = match std::env::current_dir() {
         Ok(dir) => dir,
@@ -1124,10 +1264,15 @@ pub fn owned_main(generators: Vec<Box<dyn Generator>>) -> i32 {
             return 1;
         }
     };
-    owned_main_with(
+    let tools = Toolset {
+        generators: &generators,
+        providers: &providers,
+    };
+    dispatch(
         &args,
         &cwd,
-        &generators,
+        tools,
+        &Host::Owned,
         &mut std::io::stdout().lock(),
         &mut std::io::stderr().lock(),
     )
@@ -1141,7 +1286,11 @@ pub fn owned_main_with(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    dispatch(args, cwd, generators, &Host::Owned, out, err)
+    let tools = Toolset {
+        generators,
+        providers: &[],
+    };
+    dispatch(args, cwd, tools, &Host::Owned, out, err)
 }
 
 #[cfg(test)]

@@ -1,0 +1,25 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_REQUIREMENT_NOTHING_IMPLEMENTS",
+      "path": "Rules.ReqToReqOnly",
+      "message": "is 'live' but neither it nor anything nested under it has a typed link. A functional requirement's check is existence — a subtree with no typed link is connected to nothing in the model."
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "functional": 4,
+    "architectural": 0,
+    "byStatus": {
+      "live": 4
+    },
+    "undecided": 0,
+    "deferredUntracked": 0,
+    "liveLinked": 2,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 0
+  }
+}

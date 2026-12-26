@@ -43,7 +43,8 @@ generated):
 - Resolve the `path` argument (always starts with `apiPrefix`, e.g.
   `/api/author?...`) to a fully-qualified URL.
 - Attach auth (cookies / bearer token / API key) per the app's policy.
-- Parse the JSON response and return it typed as `T`.
+- Parse the JSON response and return it typed as `T`. Return the text of an answer that is not
+  JSON, so a list can download its CSV through the same fetcher.
 - Surface non-2xx as a thrown `Error` (hooks rely on this for React Query's
   `error` state).
 
@@ -344,6 +345,28 @@ inside generated files survive regeneration through the three-way merge. There i
 deliberately no `@`-attribute for this (ADR-0037/ADR-0023): it is a property of the generated
 route, not metamodel semantics.
 
+#### Filters the generated screens send
+
+The generated screens read a referenced record with `filter[<primary key>][in]`, and filter a
+related list and its "See all" by the parent. Every port's generated filter allowlist —
+TypeScript, C#, Java, Kotlin, Python and Rust — therefore accepts, besides the `@filterable`
+fields, `eq` and `in` (and no other operator) on an `object.entity`'s:
+
+- single-field primary key (`identity.primary` with one field);
+- reference fields that a to-many relationship (`@cardinality: "many"`, without `@through`) of
+  another entity points back through.
+
+Nothing else widens. An ordinary unmarked reference field with no to-many relationship pointing
+back through it stays refused (`400 invalid_filter_field`), another operator on a request key is
+refused (`400 invalid_filter_op`), a credential (`@secret: true` or `view.password`, including a
+column a sibling single-table subtype marks as a credential) is never added, and projections and
+reports are unaffected. `?search=` and `?sort=` still read only `@filterable` and `@sortable`
+fields, permissions, row rules and tenancy apply to the request as to any other, and a
+`@filterable` field keeps all its operators.
+
+Shared scenarios: [`fixtures/api-contract-conformance/request-key-filters/`](../../fixtures/api-contract-conformance/request-key-filters/)
+(generated lane, all six ports).
+
 The **`in`-list size cap** (reject an `in` list longer than 100 → HTTP 400) is a
 safety limit, not a feature, and every port enforces it: TypeScript
 (`DEFAULT_MAX_IN_LIST` in the `runtime-ts` list parser), Python (`MAX_IN_LIST`),
@@ -380,13 +403,41 @@ each handler they register instead; an `HTTPException` is rethrown to your
 
 ### Sort + pagination
 
-- `sort=<field>:asc|desc[,<field>:asc|desc,...]` — up to **3** comma-separated sort keys (since
-  1.4.0; [ADR-0068 Amendment 1](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md#amendment-1-2026-12-25--140-list-additions-and-six-port-completion)).
+- `sort=<field>[:asc|desc[:insensitive|sensitive]][,...]` — up to **3** comma-separated sort keys
+  (since 1.4.0; [ADR-0068 Amendments 1–2](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md#amendment-1-2026-12-25--140-list-additions-and-six-port-completion)).
   A fourth key answers `400 { "error": "sort.too_many_keys", "limit": 3 }`. Each field must appear
   in `<Entity>SortAllowlist` and may appear at most once — a repeated field answers
   `400 { "error": "invalid_sort", "field": "<field>", "expected": "each field at most once", "allowed": [...] }`.
-  C# lists sort on every scalar field unless the routes generator is set to
-  [`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on).
+  TypeScript and Rust sort only declared fields as shipped (`@sortable: true`, or
+  `@filterable: true` with no `@sortable`). C#, Java, Kotlin and Python sort every scalar field
+  that is not a credential by default, and each provides an opt-in declared-only setting
+  ([`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on) in C#,
+  `listSort=declared` in [Java](../ports/java.md#which-fields-a-list-sorts-on) and
+  [Kotlin](../ports/kotlin.md#which-fields-a-list-sorts-on), and `sort: declared` in
+  [Python](../ports/python.md#which-fields-a-list-sorts-on) — see
+  [keeping-lists-small.md](keeping-lists-small.md#limit-sorting-to-marked-fields)).
+- **Text sort case (`:insensitive` | `:sensitive`).** An optional third segment on a sort key
+  controls letter-case ordering independently of the database's collation
+  ([ADR-0068 Amendment 2](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md#amendment-2-2026-12-26--text-sort-case-textsortcase)):
+  - `:insensitive` ignores the case of A to Z and other letters follow by code point
+    (`LOWER(col COLLATE "C")` on PostgreSQL, `LOWER(col) COLLATE BINARY` on SQLite, a `REPLACE` of
+    each of A to Z under `utf8mb4_bin` on MySQL) — `apple, Apricot, banana, Banana`, with ties
+    settled on the next sort key and finally on the primary identity ascending.
+  - `:sensitive` orders by code point (`col COLLATE "C"` / `COLLATE BINARY` / `COLLATE utf8mb4_bin`)
+    — `Apricot, Banana, apple, banana`.
+  - **Allowlist gating.** A route accepts a mode only when a `layout.dataGrid` on that entity
+    declares `@textSortCase` with that exact value AND the field is a sortable text column
+    (`field.string` without `@dbColumnType` `uuid`/`jsonb`, `field.uri`, or a string-backed
+    `field.enum`). Any undeclared mode, unknown or non-lowercase value, mode on a non-text field
+    (number, date, uuid, int-backed enum), omitted direction (`name::insensitive`), or extra
+    segment answers `400 { "error": "invalid_sort", "field": "<field>", "expected": "sort=<field>:asc|desc", "allowed": [...] }`.
+    Omitting the third segment keeps the database's default sort order unchanged.
+  - **Keyset paging (`withNext` / `after`).** The cursor comparison uses the exact same sort
+    expression as `ORDER BY`, preserves nulls-as-larger semantics, and includes each key's text
+    case mode in the marker signature so a marker cut under one mode is refused under another
+    (`400 pagination.invalid_value`).
+  - Guarded cross-port by `fixtures/list-query-conformance/` and
+    `fixtures/api-contract-conformance/text-sort-case/`.
 - **Identity tie-break.** Every keyed list (entities and keyed projections) appends its primary
   identity field(s) last — unless already named in `sort` — ascending, whatever the direction of the
   requested keys. A single sort key produces the same primary order as before and only settles ties
@@ -494,7 +545,9 @@ each handler they register instead; an `HTTPException` is rethrown to your
   see [Keeping lists and responses small](keeping-lists-small.md).
 - `withCount=1` — opt-in flag that switches the list response from
   `[<row>...]` to `{ rows: [<row>...], total: <N> }` (needed for grid
-  pagination). The grid hook always sends `withCount=1`.
+  pagination). A generated grid sends `withCount=1`
+  unless its way of paging is `more` (`withMore=1`) or `cursor` (`withNext=1`); see
+  [Lists](screens-shared-file.md#lists).
 - `withMore=1` (or `true`) — opt-in flag (since 1.4.0) that switches the list response to
   `{ rows: [<row>...], more: <boolean> }`. The server reads `limit + 1` rows and answers
   `more: true` when a further row exists, without paying for a `COUNT(*)`.

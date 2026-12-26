@@ -23,9 +23,10 @@
 # client/web — that ts-fast's named-file conformance gate leaves ungated), and a
 # SLOW lane (docker integration: ts-slow). The split surfaces the verdict fast and
 # means a cancel/OOM/flake mid-integration no longer kills the fast signal. The java
-# port is ONE job, java-slow = the full reactor with tests on (which already runs
+# port is one lane, java-slow = the full reactor with tests on (which already runs
 # every java and kotlin conformance class) + docker integration: a separate
-# conformance-only job would run those same classes a second time. `detect` emits
+# conformance-only job would run those same classes a second time. It runs as a
+# matrix, one job per shard of scripts/lib/java-shards.sh, each class in one shard. `detect` emits
 # the umbrella token (`ts` / `java`); all of that port's jobs gate on it.
 #
 # Integration-running jobs (ts-slow, python, csharp, java-slow) share a Postgres
@@ -271,6 +272,11 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+    strategy:
+      fail-fast: false
+      matrix:
+        # One job per shard, held to scripts/lib/java-shards.sh by scripts/test-java-shards.sh.
+        shard: [reactor, reactor-kotlin, integration, integration-kotlin, integration-kotlin-compile]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -292,10 +298,11 @@ jobs:
           -c "ALTER SYSTEM SET full_page_writes = off"
           -c "SELECT pg_reload_conf()"
       - env:
+          SHARD: ${{ matrix.shard }}
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
         run: |
           METAOBJECTS_CI_M2_RUN_REPO="$HOME/.m2/repository" \
-            scripts/ci-local.sh --only java-slow --strict-toolchains
+            scripts/ci-local.sh --only java-slow --java-shard "$SHARD" --strict-toolchains
 
   python:
     needs: detect

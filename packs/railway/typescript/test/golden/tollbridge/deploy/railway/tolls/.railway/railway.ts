@@ -7,11 +7,11 @@
 // runs against an environment; `railway config plan` previews it. Both need the SDK beside it:
 // `npm install --no-save --prefix .railway railway@3.17.0`. deploy.sh does both.
 //
-// A named partial: it manages only the services and databases below, and an apply deletes one it
+// A named partial: it manages only the services, databases and volumes below, and an apply deletes one it
 // declared before and no longer does. What it cannot hold is in ../../unexpressed.md.
 // It owns every variable of its services: an apply deletes one it does not name.
 // preserve() names a variable whose value Railway holds and this file never does: provision.sh sets a database login's.
-import { defineRailway, github, postgres, preserve, project, redis, service } from "railway/iac";
+import { defineRailway, github, postgres, preserve, project, redis, service, volume } from "railway/iac";
 
 export const partial = "tolls";
 
@@ -23,9 +23,14 @@ export default defineRailway((ctx) => {
       // resource.rdb Tolls.db
       "tolls-db": postgres("tolls-db", { region: "europe-west4-drams3a" }),
     };
+    const volumes = {
+      // resource.volume Tolls.receipts
+      "tolls-receipts": volume("tolls-receipts", { region: "europe-west4-drams3a" }),
+    };
     return project("tolls", {
       resources: [
         ...Object.values(databases),
+        ...Object.values(volumes),
         // app.service Tolls.gate
         service("tolls-gate", {
           source: github("tollbridge/tolls", { branch: "main", rootDirectory: "/gate" }),
@@ -50,6 +55,9 @@ export default defineRailway((ctx) => {
           replicas: {
             "europe-west4-drams3a": 1,
           },
+          volumeMounts: {
+            "/mnt/receipts": volumes["tolls-receipts"],
+          },
           env: {
             CACHE_HOST: databases["tolls-cache"].env.REDISHOST, // the host of Tolls.cache
             CACHE_PASSWORD: databases["tolls-cache"].env.REDISPASSWORD, // the password of Tolls.cache
@@ -61,6 +69,7 @@ export default defineRailway((ctx) => {
             DB_PORT: databases["tolls-db"].env.PGPORT, // the port of Tolls.db
             DB_USERNAME: "tolls_gate", // the username of Tolls.db
             PORT: "8080", // the port its process listens on
+            RECEIPTS_PATH: "/mnt/receipts", // the path of Tolls.receipts
             RELEASE_PROJECT: "tollbridge::Tolls", // the system
             RELEASE_APP: "tollbridge::Tolls.gate", // the app
             RELEASE_ENVIRONMENT: "Production", // the environment

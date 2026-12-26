@@ -10,8 +10,9 @@ use metaobjects::errors::MetaError;
 use metaobjects::loader::{LoadResult, Loader};
 use metaobjects::naming::NamingRegistry;
 use metaobjects::parser::TYPE_OBJECT;
-use metaobjects::providers::default_registry;
+use metaobjects::providers::{Provider, registry_with};
 use metaobjects::reference::reference_nodes_of;
+use metaobjects::registry::TypeRegistry;
 
 /// A loaded project: the resolved collection and the model it loaded.
 #[derive(Debug)]
@@ -22,6 +23,8 @@ pub struct LoadedProject {
     /// generate: the reference nodes (declared only in reference sources), and the objects a
     /// metadata dependency exports that `scope.include` does not name.
     pub reference_nodes: BTreeSet<String>,
+    /// The vocabulary it was loaded with, sealed.
+    pub registry: TypeRegistry,
 }
 
 /// Resolve and load the project that `start_dir` belongs to (or `explicit_dir`, when given).
@@ -33,11 +36,21 @@ pub fn load_project(
     explicit_dir: Option<&Path>,
     strict: bool,
 ) -> Result<LoadedProject, Vec<MetaError>> {
+    load_project_with(start_dir, explicit_dir, strict, &[])
+}
+
+/// [`load_project`] with the project's own metamodel providers, composed after the built-in
+/// ones.
+pub fn load_project_with(
+    start_dir: &Path,
+    explicit_dir: Option<&Path>,
+    strict: bool,
+    providers: &[Provider],
+) -> Result<LoadedProject, Vec<MetaError>> {
     let naming = NamingRegistry::builtin();
     let collection = resolve_collection(start_dir, explicit_dir, &naming).map_err(|e| vec![e])?;
     let (sources, mut read_errors) = collection.read_sources();
-    let mut registry = default_registry().map_err(|e| vec![e])?;
-    registry.seal();
+    let registry = registry_with(providers).map_err(|e| vec![e])?;
     let mut result = Loader::new(&registry)
         .naming(naming, collection.physical_naming.clone())
         .strict(strict)
@@ -68,5 +81,6 @@ pub fn load_project(
         collection,
         result,
         reference_nodes,
+        registry,
     })
 }

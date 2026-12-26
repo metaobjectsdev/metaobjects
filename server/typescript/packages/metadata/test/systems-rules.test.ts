@@ -278,6 +278,26 @@ metadata:
       expect(found[0]!.message).toContain("acme::Shop.uploads");
     });
 
+    it("a client whose role holds a volume grant fails with ERR_CLIENT_STORE_GRANT", async () => {
+      const yaml = `
+metadata:
+  package: acme
+  children:
+    - system.software:
+        name: Shop
+        children:
+          - resource.volume: { name: photos }
+          - role.service:
+              name: browser
+              children:
+                - grant.volume: { resource: photos, access: read }
+          - app.client: { name: web, runsAs: browser }
+`;
+      const found = [...securityRule.check(await load(yaml))];
+      expect(found.map((f) => [f.severity, f.code, f.node?.name])).toEqual([["error", "ERR_CLIENT_STORE_GRANT", "web"]]);
+      expect(found[0]!.message).toContain("grant.volume");
+    });
+
     it("a service running as schema owner through a @memberOf group warns with WARN_SERVICE_RUNS_AS_OWNER", async () => {
       const yaml = `
 metadata:

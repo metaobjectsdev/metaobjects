@@ -12,8 +12,9 @@ import {
   LAYOUT_DATA_GRID_ATTR_FILTERABLE,
   LAYOUT_DATA_GRID_ATTR_FILTER,
   LAYOUT_DATA_GRID_ATTR_COLUMNS,
+  LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE,
 } from "./layout-constants.js";
-import type { SortOrderValue } from "../../core/query/query-constants.js";
+import type { SortOrderValue, TextSortCaseValue } from "../../core/query/query-constants.js";
 
 export class MetaLayout extends MetaData {
   /** The number of rows per page for the dataGrid layout. */
@@ -63,5 +64,15 @@ export class MetaLayout extends MetaData {
     // ADR-0039: resolving — a layout may inherit its grid attrs via extends.
     const c = this.attr(LAYOUT_DATA_GRID_ATTR_COLUMNS);
     return Array.isArray(c) ? (c as string[]) : [];
+  }
+
+  /**
+   * Case handling for sorting text columns in this dataGrid layout (`"insensitive"` or
+   * `"sensitive"`), or `undefined` when absent (database default order).
+   */
+  get textSortCase(): TextSortCaseValue | undefined {
+    // ADR-0039: resolving — a layout may inherit its grid attrs via extends.
+    const v = this.attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
+    return v === "insensitive" || v === "sensitive" ? v : undefined;
   }
 }

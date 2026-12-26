@@ -73,7 +73,7 @@ What each component takes from the model:
 
 | From the metadata | Grid | Form |
 |---|---|---|
-| `layout.dataGrid` `@columns`, `@pageSize`, `@defaultSortField`, `@defaultSortOrder`, `@filterable` | columns, page size, first sort, whether a filter bar shows | |
+| `layout.dataGrid` `@columns`, `@pageSize`, `@defaultSortField`, `@defaultSortOrder`, `@textSortCase`, `@filterable` | columns, page size, first sort, text sort case, whether a filter bar shows | |
 | Field subtype | how a cell is drawn (a decimal at its `@scale`, a boolean as Yes or No, an enum as a label) | which control: text, number, decimal text, date, checkbox, select |
 | `@filterable` and the subtype's operator band (`opsForField`) | the fields and operators the filter bar offers | |
 | `@sortable` | whether a header sorts | |

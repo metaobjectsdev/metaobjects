@@ -1,6 +1,7 @@
 package com.metaobjects.generator.kotlin
 
 import com.metaobjects.generator.EmitsPhysicalNameConstants
+import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.MetaData
 import com.metaobjects.field.DateField
 import com.metaobjects.field.MetaField
@@ -1096,6 +1097,20 @@ public object KotlinGenUtil {
     fun sortDefaultOrder(field: MetaField<*>): String? {
         if (!field.hasMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true)) return null
         return field.getMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true).valueAsString.takeIf { it == "asc" || it == "desc" }
+    }
+
+    /** The emitted `ListSortRule(...)` expression for [field]; [entityTextCases] applies to text columns only. */
+    fun sortRuleExpr(field: MetaField<*>, entityTextCases: List<String>): String {
+        val order = sortDefaultOrder(field)
+        val casesArg = if (entityTextCases.isNotEmpty() && RestSurfaceGate.isTextSortField(field)) {
+            "textSortCases = setOf(${entityTextCases.joinToString(", ") { "\"$it\"" }})"
+        } else null
+        return when {
+            order == null && casesArg == null -> "ListSortRule()"
+            casesArg == null -> "ListSortRule(\"$order\")"
+            order == null -> "ListSortRule($casesArg)"
+            else -> "ListSortRule(\"$order\", $casesArg)"
+        }
     }
 
     private fun boolAttr(field: MetaField<*>, attr: String): Boolean? {

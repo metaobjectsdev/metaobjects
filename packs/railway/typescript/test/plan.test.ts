@@ -5,14 +5,16 @@ import { composeTree } from "../../../compose/typescript/src/index.js";
 import { quillhaven, setupSettings } from "../../../compose/typescript/test/quillhaven.js";
 import { systemdTree } from "../../../systemd/typescript/src/index.js";
 import { RailwayError, railwayFiles, railwayTree } from "../src/index.js";
-import { SETTINGS, YAML, settingsFrom, switchyard } from "./switchyard.js";
+import { SETTINGS, TOLLBRIDGE_YAML, YAML, settingsFrom, switchyard, tollbridge, tollbridgeSettings } from "./switchyard.js";
 
 type Json = string | number | boolean | { [key: string]: Json };
 /** A key path in the settings, and its new value; undefined removes it. */
 type Change = readonly [path: readonly string[], value: Json | undefined];
 
-function changed(...changes: readonly Change[]): string {
-  const settings = JSON.parse(SETTINGS) as { [key: string]: Json };
+const changed = (...changes: readonly Change[]): string => change(SETTINGS, changes);
+
+function change(json: string, changes: readonly Change[]): string {
+  const settings = JSON.parse(json) as { [key: string]: Json };
   for (const [path, value] of changes) {
     let at = settings;
     for (const key of path.slice(0, -1)) at = at[key] as { [key: string]: Json };
@@ -392,5 +394,117 @@ describe("existing resources, physical names, backups and settingsKeys", () => {
     expect(railwayTs).toContain("INBOX_USERNAME");
     expect(railwayTs).toContain("signals_tidy");
     expect(railwayTs).toContain("INBOX_PASSWORD");
+  });
+});
+
+describe("volumes", () => {
+  const GRANT = "                - grant.volume:\n                    resource: receipts\n                    access: readWrite\n";
+  const GATE = "tollbridge::Tolls.gate";
+  const RECEIPTS = "tollbridge::Tolls.receipts";
+  const KIOSK_GRANT = '                    keyPrefix: "kiosk:"\n                    access: read\n';
+
+  async function tolls(yaml: string, ...changes: readonly Change[]): Promise<{ ts: string; notes: string }> {
+    const files = new Map(railwayTree(await tollbridge(yaml), await settingsFrom(change(tollbridgeSettings(), changes)), "ab".repeat(32)).map((f) => [f.path, f.content]));
+    return { ts: files.get("deploy/railway/tolls/.railway/railway.ts")!, notes: files.get("deploy/railway/unexpressed.md")! };
+  }
+  async function refused(yaml: string, ...changes: readonly Change[]): Promise<string[]> {
+    try {
+      await tolls(yaml, ...changes);
+    } catch (e) {
+      if (e instanceof RailwayError) return e.problems.map((p) => `${p.code}: ${p.message}`);
+      throw e;
+    }
+    return [];
+  }
+  function edit(from: string, to: string): string {
+    expect(TOLLBRIDGE_YAML.split(from)).toHaveLength(2);
+    return TOLLBRIDGE_YAML.replace(from, to);
+  }
+  const shared = edit(KIOSK_GRANT, KIOSK_GRANT + GRANT);
+
+  test("two apps on one volume are refused, with the ways out", async () => {
+    const found = await refused(shared);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("ERR_RAILWAY_VOLUME: resource.volume Tolls.receipts in Production is used by app.service Tolls.gate and app.service Tolls.kiosk: Railway mounts a volume on one service.");
+    expect(found[0]).toContain("resource.objectStore");
+  });
+
+  test("and so they are when the volume exists already", async () => {
+    expect((await refused(shared, [["resources"], { [RECEIPTS]: { provision: "existing" } }])).join("\n")).toContain("ERR_RAILWAY_VOLUME");
+  });
+
+  test("two volumes on one app are refused", async () => {
+    const yaml = edit(GRANT, GRANT + GRANT.replace("receipts", "photos")).replace("              name: receipts\n", "              name: receipts\n          - resource.volume:\n              name: photos\n");
+    expect(await refused(yaml)).toEqual([expect.stringContaining("ERR_RAILWAY_VOLUME: app.service Tolls.gate in Production uses resource.volume Tolls.photos and resource.volume Tolls.receipts: a Railway service has one volume.")]);
+  });
+
+  test("several copies of an app with a volume are refused; one is not", async () => {
+    const replicas = ["environments", "Production", "apps", GATE, "replicas"];
+    expect(await refused(TOLLBRIDGE_YAML, [replicas, 2])).toEqual([expect.stringContaining(`ERR_RAILWAY_VOLUME: app.service Tolls.gate in Production uses resource.volume Tolls.receipts, and environments.Production.apps.${GATE}.replicas is 2`)]);
+    expect(await refused(TOLLBRIDGE_YAML, [replicas, 1])).toEqual([]);
+  });
+
+  test("the settings give the volume's name, size and path", async () => {
+    const { ts } = await tolls(TOLLBRIDGE_YAML, [["resources"], { [RECEIPTS]: { name: "old-disk", sizeMB: 2048, mountPath: "/var/receipts" } }]);
+    expect(ts).toContain('"old-disk": volume("old-disk", { region: "europe-west4-drams3a", sizeMB: 2048 }),');
+    expect(ts).toContain('"/var/receipts": volumes["old-disk"],');
+    expect(ts).toContain('RECEIPTS_PATH: "/var/receipts",');
+  });
+
+  test.each([
+    ["sizeMB", 0, "sizeMB is 0: give a whole number of megabytes, 1 or more"],
+    ["product", "nfs", 'product is "nfs": this pack makes resource.volume Tolls.receipts a volume of Railway\'s own'],
+  ] as const)("a volume's %s it cannot use is refused", async (key, value, message) => {
+    expect(await refused(TOLLBRIDGE_YAML, [["resources"], { [RECEIPTS]: { [key]: value } }])).toEqual([expect.stringContaining(`ERR_RAILWAY_SETTING: resources.${RECEIPTS}.${message}`)]);
+  });
+
+  test("two volumes of one Railway name are refused", async () => {
+    const yaml = shared.replace("              name: receipts\n", "              name: receipts\n          - resource.volume:\n              name: photos\n");
+    const at = yaml.lastIndexOf("resource: receipts");
+    const two = yaml.slice(0, at) + "resource: photos" + yaml.slice(at + "resource: receipts".length);
+    expect((await tolls(two)).ts).toContain('"tolls-photos": volume(');
+    expect(await refused(two, [["resources"], { [RECEIPTS]: { name: "tolls-photos" } }])).toEqual([expect.stringContaining('ERR_RAILWAY_NAME_CLASH: resource.volume tollbridge::Tolls.receipts and resource.volume tollbridge::Tolls.photos would both be volume "tolls-photos"')]);
+  });
+
+  test("an existing volume is not declared or mounted, and its app still gets the path", async () => {
+    const { ts, notes } = await tolls(TOLLBRIDGE_YAML, [["resources"], { [RECEIPTS]: { provision: "existing", mountPath: "/data" } }]);
+    expect(ts).not.toContain("volume(");
+    expect(ts).not.toContain("volumeMounts");
+    expect(ts).toContain('RECEIPTS_PATH: "/data",');
+    expect(notes).toContain("Attach it to app.service Tolls.gate's service by hand at `/data`");
+  });
+
+  test("a volume no app uses is not declared, and the file reads as it did", async () => {
+    const { ts, notes } = await tolls(edit(GRANT, ""));
+    expect(ts).not.toContain("olume");
+    expect(ts).not.toContain("RECEIPTS_PATH");
+    expect(notes).toContain("resource.volume Tolls.receipts is not declared: no app here runs as a role with a grant.volume on it");
+  });
+
+  test("read access is not enforced, and is listed", async () => {
+    const { notes } = await tolls(edit(GRANT, GRANT.replace("readWrite", "read")));
+    expect(notes).toContain("resource.volume Tolls.receipts is granted to app.service Tolls.gate with access read, and nothing enforces it");
+    expect((await tolls(TOLLBRIDGE_YAML)).notes).not.toContain("with access read");
+  });
+
+  test.each([
+    [{ backupSchedule: "0 3 * * *" }, "Turn on Daily, which Railway runs at a time of its own and keeps for 6 days"],
+    [{ backupSchedule: "0 3 * * sun", backupDays: 30 }, "Turn on Weekly, which Railway runs at a time of its own and keeps for 27 days"],
+    [{ backupSchedule: "0 3 1 * *" }, "Turn on Monthly, which Railway runs at a time of its own and keeps for 89 days"],
+    [{ backupSchedule: "0 */6 * * *" }, "Turn on the nearest of Railway's own"],
+    [{ backupDays: 7 }, "Turn on the nearest of Railway's own"],
+    [{ backupDays: 0 }, "has its backups off"],
+  ])("backups %j are a step by hand, never a line the SDK drops", async (values, step) => {
+    const { ts, notes } = await tolls(TOLLBRIDGE_YAML, [["resources"], { [RECEIPTS]: values }]);
+    expect(notes).toContain(step);
+    expect(ts).not.toContain("backupSchedules");
+  });
+
+  test("an app that is not declared yet keeps its volume in the file", async () => {
+    const yaml = edit("                - build.dockerfile:\n                    path: gate/Dockerfile\n                    context: gate\n", "                - build.image:\n                    repository: registry.tollbridge.example/gate\n");
+    const { ts } = await tolls(yaml, [["environments", "Production", "apps", GATE], {}]);
+    expect(ts).not.toContain('service("tolls-gate"');
+    expect(ts).toContain('volume("tolls-receipts"');
+    expect(ts).toContain("...Object.values(volumes),");
   });
 });

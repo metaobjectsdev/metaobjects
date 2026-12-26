@@ -28,9 +28,9 @@ public sealed class ReportViewsDbContext : AppDbContext
 
     // The tables the non-Postgres scenarios write: `Entry` (the decimal scenarios),
     // `IntEnumArray` (an int-backed enum array, a primitive collection every engine maps — as
-    // JSON text off Postgres) and `Worksheet` (the defaults the database works out). All are
-    // plain columns, so they stay in the model. The other tables carry Postgres-only columns (jsonb, inet, uuid).
-    private static readonly HashSet<Type> WritableTables = [typeof(Entry), typeof(IntEnumArray), typeof(Worksheet)];
+    // JSON text off Postgres), `Worksheet` (the defaults the database works out) and `Program`
+    // (the filtered update). All are plain columns, so they stay in the model. The other tables carry Postgres-only columns (jsonb, inet, uuid).
+    private static readonly HashSet<Type> WritableTables = [typeof(Entry), typeof(IntEnumArray), typeof(Worksheet), typeof(Program)];
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

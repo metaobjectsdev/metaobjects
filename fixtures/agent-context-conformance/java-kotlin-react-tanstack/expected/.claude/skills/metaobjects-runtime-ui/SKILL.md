@@ -107,12 +107,11 @@ filter, a `switch`, an event or message name. For an entity `Order` with an enum
 | C# | a nested `enum` on the entity; a shared one in `Enums.g.cs` | `Order.OrderStatus.PAID` |
 | Java | a nested `enum` on the generated DTO; a shared one is its own type | `OrderDto.OrderStatus.PAID` |
 | Kotlin | an `enum class` | `OrderStatus.PAID` |
-| Python | a shared enum only: a `str` `Enum` class in `enums.py`, member names upper-cased | `OrderStatus.PAID` (`.value` is the declared member) |
+| Python | a `str` `Enum` class, `<Entity><Field>Enum`, in the entity's module, member names upper-cased; a shared one in `enums.py` | `OrderStatusEnum.PAID` (`.value` is the declared member) |
 | Rust | an `enum` | `OrderStatus::Paid` |
 
-Shared means a package-level abstract `field.enum` the field `extends`. On Python an enum
-declared inline on one field is typed `Literal[...]` and has no importable member: declare it as
-a shared one and the class is generated.
+Shared means a package-level abstract `field.enum` the field `extends`. On Python the
+field of an enum declared inline is still typed `Literal[...]`, so assign it `.value`.
 
 A literal the compiler checks against the generated type (`const s: OrderStatus = "PAID"`)
 breaks the build on a rename and is safe. A literal nothing checks is not: an object spread into
@@ -134,12 +133,13 @@ write by id alone lets a retry or a late callback move a row backwards.
 
 | Port | Guarded write |
 |---|---|
-| TypeScript | `om.guardedUpdate("Order", id, { field, from: [...], to })`, or a Drizzle `update` with the state in its `where` |
+| TypeScript | `om.guardedUpdate("Order", id, { field, from: [...], to })`, `om.updateMany("Order", filter, data)`, or a Drizzle `update` with the state in its `where` |
 | C# | EF Core `Where(id and state).ExecuteUpdateAsync(...)` |
 | Kotlin | Exposed `OrderTable.update({ id and state }) { ... }` |
-| Java, Python | the `ObjectManager` updates by primary key only, so one parameterised statement: names from the names artifact, both states bound from the enum |
+| Java | `om.updateObjects(oc, order, <id and state Expression>, values)` |
+| Python | `om.update_many("Order", {"id": id, "status": from_state}, {"status": to_state})` |
 
-Your server reference has each one in full. The generated update helpers and `PATCH` routes are
+Your server reference has each one in full. The generated update helpers, a single `update` and `PATCH` routes are
 by primary key, so they are not guards. Several source states use `IN`. An insert's initial
 value is not a transition. Keep hand-written moves in one module, so the rule is not scattered
 across `where` clauses.
@@ -239,7 +239,9 @@ For a working fetcher with auth and error handling, see `references/tanstack.md`
 ## Grids are opt-in per entity
 
 Read and CRUD hooks are generated for every entity. Grid artifacts are generated only for an
-entity that declares a `layout.dataGrid` child, and `meta gen` says so in its warnings:
+entity that declares a `layout.dataGrid` child or a `list` view group, and `meta gen` says so in its
+warnings. A `list` group gives the whole list (filters, paging, selection, actions); your client's
+reference shows it. A `layout.dataGrid` gives a plain grid:
 
 ```jsonc
 { "layout.dataGrid": { "name": "default", "@columns": ["name", "email"] } }

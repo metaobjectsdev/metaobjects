@@ -133,7 +133,7 @@ public sealed class VerifyRequirementsTests : IDisposable
         Assert.True(exitCode == 1, $"exit={exitCode}\nstderr={stderr}");
         var lines = stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         Assert.Contains(
-            "dotnet meta verify — requirements: 1 entries (1 functional, 0 architectural) — 1 live; " +
+            "dotnet meta verify — requirements: 1 entries (1 functional, 0 architectural) — 1 live: 0 linked, verified: not measured; " +
             "0/1 entities claimed, counted over 1 metadata file(s).", lines);
         Assert.Contains(
             "ERR_REQUIREMENT_DANGLING_REF [Recorded]: 'Refund' does not resolve in the loaded model " +
@@ -207,7 +207,9 @@ public sealed class VerifyRequirementsTests : IDisposable
         var byStatus = summary.GetProperty("byStatus");
         var statuses = string.Join(", ", new[] { "planned", "live", "partial", "retired" }
             .Where(s => byStatus.TryGetProperty(s, out var n) && n.GetInt32() > 0)
-            .Select(s => $"{byStatus.GetProperty(s).GetInt32()} {s}"));
+            .Select(s => s == "live"
+                ? $"{byStatus.GetProperty(s).GetInt32()} live: {summary.GetProperty("liveLinked").GetInt32()} linked, verified: not measured"
+                : $"{byStatus.GetProperty(s).GetInt32()} {s}"));
 
         var (exitCode, stdout, stderr) = CliProcess.Run(_tmp, "verify", model, "--templates", "--prompts", templates);
 
@@ -448,5 +450,84 @@ public sealed class VerifyRequirementsTests : IDisposable
         var (laxExit, _, laxErr) = CliProcess.Run(_tmp, [.. args, "--lax"]);
         Assert.Equal(1, laxExit);
         Assert.Contains("ERR_REQUIREMENT_DANGLING_REF [Recorded]", laxErr);
+    }
+
+    [Fact]
+    public void Requirement_results_reads_junit_xml_warns_by_default_and_errors_under_require_verified()
+    {
+        var reqs =
+            Requirement("Passes", "live", "Order") +
+            Requirement("Fails", "live", "Order") +
+            Requirement("Unrun", "live", "Order") +
+            Requirement("Later", "planned", null);
+        var junit = Path.Combine(_tmp, "results.xml");
+        File.WriteAllText(junit, """
+            <?xml version="1.0" encoding="utf-8"?>
+            <testsuites>
+              <testsuite name="Acme.Shop.Requirements" tests="3" failures="1" skipped="1">
+                <testcase classname="Acme.Shop.AcmeShopRequirementsTests" name="req_acme_shop_Passes__object_entity" time="0.001" />
+                <testcase classname="Acme.Shop.AcmeShopRequirementsTests" name="req_acme_shop_Fails__object_entity" time="0.002">
+                  <failure message="assertion failed">Assert.True() Failure</failure>
+                </testcase>
+                <testcase classname="Acme.Shop.AcmeShopRequirementsTests" name="req_acme_shop_Later" time="0.000">
+                  <skipped message="planned - not built yet" />
+                </testcase>
+              </testsuite>
+            </testsuites>
+            """);
+
+        var (warnExit, _, warnErr) = CliProcess.Run(_tmp, Project(reqs, "--requirement-results", junit));
+        Assert.True(warnExit == 0, $"exit={warnExit}\nstderr={warnErr}");
+        Assert.Contains("3 live: 3 linked, 1 verified, 2 not verified (1 failed, 1 not in results)", warnErr);
+        Assert.Contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Fails]:", warnErr);
+        Assert.Contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Unrun]:", warnErr);
+        Assert.DoesNotContain("[Passes]", warnErr);
+        Assert.DoesNotContain("[Later]", warnErr);
+
+        var (strictExit, _, strictErr) = CliProcess.Run(
+            _tmp, Project(reqs, "--requirement-results", junit, "--require-verified"));
+        Assert.Equal(1, strictExit);
+        Assert.Contains("dotnet meta verify — requirements: 2 error(s).", strictErr);
+
+        var (envExit, _, envErr) = CliProcess.RunWithEnvironment(
+            _tmp,
+            new Dictionary<string, string> { ["META_REQUIRE_VERIFIED"] = "1" },
+            Project(reqs, "--requirement-results", junit));
+        Assert.Equal(1, envExit);
+        Assert.Contains("dotnet meta verify — requirements: 2 error(s).", envErr);
+    }
+
+    [Fact]
+    public void Missing_and_non_junit_requirement_results_files_error_naming_the_file()
+    {
+        var missing = Path.Combine(_tmp, "no-such-results.xml");
+        var (missingExit, _, missingErr) = CliProcess.Run(
+            _tmp, Project(Requirement("Recorded", "live", "Order"), "--requirement-results", missing));
+        Assert.Equal(1, missingExit);
+        Assert.Contains(missing, missingErr);
+        Assert.Contains("does not exist", missingErr);
+
+        var bad = Path.Combine(_tmp, "not-junit.xml");
+        File.WriteAllText(bad, "<report><row /></report>");
+        var (badExit, _, badErr) = CliProcess.Run(
+            _tmp, Project(Requirement("Recorded", "live", "Order"), "--requirement-results", bad));
+        Assert.Equal(1, badExit);
+        Assert.Contains(bad, badErr);
+        Assert.Contains("not valid JUnit XML", badErr);
+    }
+
+    [Fact]
+    public void Verify_requirements_verified_required_in_config_fails_without_results_file()
+    {
+        var args = Project(Requirement("Recorded", "live", "Order"));
+        Directory.CreateDirectory(Path.Combine(_tmp, ".metaobjects"));
+        File.WriteAllText(
+            Path.Combine(_tmp, ".metaobjects", "config.json"),
+            """{ "schema_version": 1, "verify": { "requirements": { "verified": "required" } } }""");
+
+        var (exitCode, _, stderr) = CliProcess.Run(_tmp, args);
+        Assert.Equal(1, exitCode);
+        Assert.Contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Recorded]:", stderr);
+        Assert.Contains("no test results file was supplied", stderr);
     }
 }

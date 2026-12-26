@@ -23,6 +23,7 @@ describe. Read the existing requirement nodes before designing anything.
 - Record gaps rather than rounding them off
 - `status: planned` locks in work you have not started
 - A requirement's name and package end up in generated test names
+- Link requirements to your own concepts
 
 ## Requirement rules (shared)
 
@@ -104,7 +105,8 @@ reviewer's check: behaviour that lands with no status change beside it is a find
 | `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | verify | a `live`/`partial` architectural requirement that may name the model names nothing | error |
 | `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS` | loader | `@status: retired` with `@implementedBy` | error (load fails) |
 | `ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED` | loader | `@supersededBy` on a status other than `retired` | error (load fails) |
-| `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | verify | a `live`/`partial` functional requirement whose subtree names no node | warn; error under `--require-implementers` (the code keeps its `WARN_` name) |
+| `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | verify | a `live`/`partial` functional requirement whose subtree has no typed link (`@implementedBy` or registry `ref`-facet link) | warn; error under `--require-implementers` (the code keeps its `WARN_` name) |
+| `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` | verify | a `live` L4/L5 functional requirement whose requirement test failed, was skipped, or was absent from `--requirement-results` JUnit XML | warn; error under `--require-verified` or `verify.requirements.verified: "required"` (the code keeps its `WARN_` name) |
 | `WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE` | verify | `@disposition` on a status other than `planned`/`partial` | warn |
 | `WARN_REQUIREMENT_DEFERRED_UNTRACKED` | verify | `@disposition: deferred` with no `@trackedBy` | warn |
 | `WARN_REQUIREMENT_OBJECT_UNCLAIMED` | verify | coverage is measured and no requirement claims a concrete `object.entity` | warn |
@@ -147,7 +149,7 @@ A project with writable entities and no `requirement.*` node of its own gets one
 
 ### Which ports
 
-The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port, and Rust's `verify` gives only the empty-ledger advisory.
+The requirement gate runs in every port; the `requirement-tests` generator ships in every port; the authoring lint runs in TypeScript. The vocabulary loads in every port.
 
 ### End of the shared rules
 
@@ -320,6 +322,16 @@ generator names a test from the requirement's package and dotted path (`acme::sh
 becomes `req_acme_shop_Orders_Recorded…`), so two requirements whose names differ only in
 punctuation (`Orders.Recorded` beside `Orders_Recorded`) can collide. Another reason to keep
 names plain identifiers.
+
+## Link requirements to your own concepts
+
+`@implementedBy` names an entity or member; when a requirement is about a rule number, tool,
+job or policy, declare a custom `constant` (or structured type) in your provider and generate
+the code constant from it, add a `ref`-facet link attribute on `requirement.*` so the loader
+checks both ends, bind a test by the generated identity and pass its JUnit XML to
+`verify --requirement-results`, and add attributes only when a generator reads them. Never add
+a search-hint attribute or resolve a link inside a generator. Worked recipe and per-language
+settings: `docs/recipes/link-requirements-to-your-own-concepts.md`.
 
 There is **no `satisfies:` on a field or entity** — links live on the requirement node, not
 on the nodes it claims. Full reference: the repo's `spec/capability-ledger.md`.

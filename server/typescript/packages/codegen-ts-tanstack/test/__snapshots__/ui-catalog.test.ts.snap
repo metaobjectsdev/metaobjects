@@ -715,8 +715,8 @@ export const subscriberDefaultColumns: ColumnDef<SubscriberRow>[] = [
 ];
 
 /** The default grid of Subscriber, rendered by the component map's \`DataGrid\`. */
-export function SubscriberDefaultDataGrid(props: Omit<UiDataGridProps<SubscriberRow, ColumnDef<SubscriberRow>, ReactNode>, "columns" | "grid">): ReactElement {
-  return <ui.DataGrid {...props} columns={subscriberDefaultColumns} grid={subscriberDefaultGrid} />;
+export function SubscriberDefaultDataGrid(props: Omit<UiDataGridProps<SubscriberRow, ColumnDef<SubscriberRow>, ReactNode>, "columns" | "grid"> & { columns?: ColumnDef<SubscriberRow>[] | undefined }): ReactElement {
+  return <ui.DataGrid {...props} columns={props.columns ?? subscriberDefaultColumns} grid={subscriberDefaultGrid} />;
 }
 "
 `;

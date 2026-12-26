@@ -36,6 +36,7 @@ from metaobjects.rules_settings import (
     RULES_PERMISSION_NAMES,
     VERIFY_LIFECYCLE_UNREACHABLE,
     VERIFY_REQUIREMENTS_MISSING,
+    VERIFY_REQUIREMENTS_VERIFIED,
     RulesSettings,
 )
 from metaobjects.wire import WIRE_DECIMALS, WIRE_DURATIONS, WIRE_NULL_MEMBERS, WireFormat
@@ -448,7 +449,10 @@ _RULES_BLOCKS: dict[str, dict[str, dict[str, tuple[str, ...]]]] = {
     },
     "verify": {
         "lifecycle": {"unreachable": VERIFY_LIFECYCLE_UNREACHABLE},
-        "requirements": {"missing": VERIFY_REQUIREMENTS_MISSING},
+        "requirements": {
+            "missing": VERIFY_REQUIREMENTS_MISSING,
+            "verified": VERIFY_REQUIREMENTS_VERIFIED,
+        },
     },
 }
 
@@ -520,6 +524,7 @@ def _read_rules(raw: dict[str, object], path: Path) -> RulesSettings:
         lifecycle_commands=found.get(("rules", "lifecycle", "commands"), defaults.lifecycle_commands),
         lifecycle_unreachable=found.get(("verify", "lifecycle", "unreachable"), defaults.lifecycle_unreachable),
         requirements_missing=found.get(("verify", "requirements", "missing"), defaults.requirements_missing),
+        requirements_verified=found.get(("verify", "requirements", "verified"), defaults.requirements_verified),
     )
 
 

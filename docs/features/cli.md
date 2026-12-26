@@ -47,7 +47,7 @@ command surface splits in two:
 | Java/Kotlin scaffold | Maven plugin | `mvn metaobjects:init` | writes the port-neutral `.metaobjects/config.json` and an empty `metaobjects/meta.app.json`, each only when missing; it never edits `pom.xml` and wires no generator. Details and the `-Dmeta.init.withDocs=true` opt-in: [docs/ports/java.md](../ports/java.md) |
 | Java/Kotlin verify | Maven plugin | `mvn metaobjects:verify -Dmeta.verify.mode=codegen\|templates\|deps` (`metaobjects:verify`) | parameter-driven ADR-0021 D2 modes (one goal covers BOTH Java + Kotlin): unset (default — `codegen` and `templates`; the template gate is skipped with a note when `templateRoot` is unset) / `codegen` (regen + fail on drift vs committed output, generator-neutral) / `templates` (`{{field}}`↔payload drift via the render `Verify` engine) / `deps` (opt-in dependency drift, the `path` transport only). `db` rejected ("schema verify is the migrate engine, ADR-0015") |
 | Python codegen | console-script | `metaobjects gen` / `verify --codegen` / `verify --templates` | `[project.scripts] metaobjects` — **not** `meta` (that's the Node schema CLI); ships the ADR-0021 D2 subverbs (`--db` rejected, exit 2). **The generator list is `metaobjects.config.yaml`** (ADR-0034 Amendment 9, [below](#declarative-config-metaobjectsconfigyaml--python-codegen)): `gen` and `verify --codegen` run each target's `generators` (and its `templateSpec`, the declarative Mustache template-codegen surface shared with C#) into its `outDir`, and with no config they exit 2 and write nothing. `--generators` only narrows the list to declared entries. `metaobjects docs` was removed in 1.1.0: it prints the line that points at [the migration section](migrations/docs-are-generators.md#python) and exits 2 |
-| Rust codegen (ADR-0065) | `cargo-meta` (`metaobjects-cli`, published to crates.io with the other Rust crates on the shared release line, [Releasing](../RELEASING.md); also installable from a checkout) | `cargo meta init [--transport]` / `gen` / `verify --codegen` / `verify --templates` / `verify --deps` / `eject` | A Cargo subcommand, invoked `cargo meta` so it never shadows the Node `meta`. Its code generators each write one crate per metadata package: the six ADR-0067 layers (`entity`, `rules-names`, `contract-types`, `repository`, `service`, and the opt-in axum transport `service-routes`, which `init --transport` lists), `client` and `commands` (the last Rust-only by decision, ADR-0065 Amendment 1), and the three prompt-tier generators. The opt-in `shared-model` publisher (FR-023) writes the shared-model artifact and its `metaobjects.pkg.json` manifest instead of a crate. The project chooses which run in `metaobjects.config.json`. `gen` skips a run whose key matches (ADR-0064), writes only changed bytes, removes a generated file nothing emits any more, and refuses to overwrite or delete a hand-edited generated file (exit 1). `verify` ships the ADR-0021 D2 subverbs it can: a bare `verify` runs the gates (`--codegen`, which renders in memory and exits 1 on drift, `--templates`, the rules gate and the model-rules gate) (`--full`, or a set `CI`, never answers from the stored key); `--templates` is the template drift gate (`template.*` bodies under `prompts/`, or `--prompts <dir>`, against their payload value objects, plus each prompt's reply), and a bare `verify` runs it too; `--deps` is the opt-in dependency drift check (`path` transport only); `--db` is rejected, exit 2. **To own a generator**, `cargo meta eject <generator>` writes a `codegen/` crate (`Cargo.toml`, `main.rs`, `generators/<name>.rs`), and `gen` / `verify` then build and run that crate; `--generators` only narrows the list. No `fmt`, no template generator and no `migrate`. `cargo meta --help` lists the options; [the Rust port page](../ports/rust.md) has the detail |
+| Rust codegen (ADR-0065) | `cargo-meta` (`metaobjects-cli`, published to crates.io with the other Rust crates on the shared release line, [Releasing](../RELEASING.md); also installable from a checkout) | `cargo meta init [--transport]` / `gen` / `verify --codegen` / `verify --templates` / `verify --deps` / `eject` | A Cargo subcommand, invoked `cargo meta` so it never shadows the Node `meta`. Its code generators each write one crate per metadata package: the six ADR-0067 layers (`entity`, `rules-names`, `contract-types`, `repository`, `service`, and the opt-in axum transport `service-routes`, which `init --transport` lists), `client` and `commands` (the last Rust-only by decision, ADR-0065 Amendment 1), `requirement-tests`, and the three prompt-tier generators. The opt-in `shared-model` publisher (FR-023) writes the shared-model artifact and its `metaobjects.pkg.json` manifest instead of a crate. The project chooses which run in `metaobjects.config.json`. `gen` skips a run whose key matches (ADR-0064), writes only changed bytes, removes a generated file nothing emits any more, and refuses to overwrite or delete a hand-edited generated file (exit 1). `verify` ships the ADR-0021 D2 subverbs it can: a bare `verify` runs the gates (`--codegen`, which renders in memory and exits 1 on drift, `--templates`, the requirement gate, the rules gate and the model-rules gate) (`--full`, or a set `CI`, never answers from the stored key); `--templates` is the template drift gate (`template.*` bodies under `prompts/`, or `--prompts <dir>`, against their payload value objects, plus each prompt's reply), and a bare `verify` runs it too; `--deps` is the opt-in dependency drift check (`path` transport only); any requirement flag, `META_REQUIRE_IMPLEMENTERS=1`, `META_REQUIRE_VERIFIED=1` or `verify.requirements.verified: required` also runs the requirement gate alongside a narrowed `--codegen`, `--templates` or `--deps` run; `--db` is rejected, exit 2. **To own a generator**, `cargo meta eject <generator>` writes a `codegen/` crate (`Cargo.toml`, `main.rs`, `generators/<name>.rs`), and `gen` / `verify` then build and run that crate; `cargo meta eject --provider` writes the same crate for a [provider of your own](extending-with-providers.md#rust); `--generators` only narrows the list. No `fmt`, no template generator and no `migrate`. `cargo meta --help` lists the options; [the Rust port page](../ports/rust.md) has the detail |
 
 ## `verify` is one verb with explicit subverbs (ADR-0021 D2)
 
@@ -157,6 +157,13 @@ Rules of the contract:
 
   The codes and message text are identical in every port, gated by
   [`fixtures/field-lint-conformance/`](../../fixtures/field-lint-conformance/README.md).
+
+  The Node `meta verify` adds two codes for a field that copies another instead of linking to it.
+  `WARN_UNLINKED_FIELD_COPY` flags a field on an object a template's `@payloadRef` or
+  `@responseRef` names, when an entity has a field of that name and type and the copy declares
+  neither `extends` nor an origin. `WARN_FIELD_LENGTHS_DIFFER` flags one string field name on
+  three or more objects with differing `@maxLength`. Everyday names (`name`, `title`, `status`)
+  are skipped by the length rule, and by the payload rule unless exactly one entity has the name.
 - **`WARN_ROUTES_UNGUARDED` (TypeScript, Rust and C#).** When a `routes`, `routes-hono`,
   `service-routes` or `service-routes-hono` generator (TypeScript), Rust's `service-routes`, or
   C#'s `routes` or `service-routes`, is wired and `.metaobjects/config.json` has no `api.guard`,
@@ -185,7 +192,9 @@ Rules of the contract:
   A model with one gets the ledger summary on every
   run, and an error (a link above the floor, a dangling reference on a `live` or `partial`
   requirement, a live policy applied to nothing) exits non-zero. Unlike the lints above,
-  this one can fail the build. One of its warnings can be raised to an error, per port:
+  this one can fail the build. Its warnings can be raised to errors, per port. The
+  `--require-verified` switch for unverified requirements is documented with
+  `--requirement-results` in [requirements.md](requirements.md#verifying-against-test-results---requirement-results):
 
   | CLI | Flag | Environment |
   |---|---|---|
@@ -193,6 +202,7 @@ Rules of the contract:
   | `dotnet meta verify` | `--require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
   | `mvn metaobjects:verify` | `-Dmeta.verify.requireImplementers=true` | `META_REQUIRE_IMPLEMENTERS=1` |
   | `metaobjects verify` | `--require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
+  | `cargo meta verify` | `--require-implementers` | `META_REQUIRE_IMPLEMENTERS=1` |
 
   The switch reports `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` (a live functional requirement
   that nothing implements) at severity `error`, under the same code, and changes no other
@@ -205,7 +215,7 @@ Rules of the contract:
   It is not a subverb and nothing mutes it. A model with no operation and no transition gets no
   line. A model with one gets a summary line, and an error-severity finding exits non-zero. The
   codes, settings and the checks are in [business-rules.md](business-rules.md#what-verify-reports).
-  Rust's bare `cargo meta verify` runs it too, beside the codegen drift and template gates; `verify --codegen` or `verify --templates` runs that gate alone.
+  Rust's bare `cargo meta verify` runs it too, beside the codegen drift, template and requirement gates; `verify --codegen` or `verify --templates` runs that gate alone (plus the requirement gate when requirement flags, env vars or `verify.requirements.verified: required` ask for it).
 - **The model-rules gate runs whole-model rules a provider registers (Node `meta`,
   `dotnet meta verify`, `mvn metaobjects:verify`, which Kotlin shares, `metaobjects verify` and
   `cargo meta verify`).** The loader never runs one, so a model that breaks one still loads; an
@@ -233,7 +243,7 @@ Rules of the contract:
   | Every field an `operation.export` of the job's batch API promises (its `@outputRef`) is on the extracted object, with the same subtype and array-ness | `ERR_EXTRACT_SHAPE_MISMATCH` |
   | A job's `@schedule` runs in every calendar period (UTC; a week starts on Monday) of each export's and import's `@frequency`, and by an export's `@availableBy` within it. A schedule that does not read as one cron line is not judged | `ERR_SCHEDULE_BREAKS_PROMISE` |
   | A job's trigger (`@onMessages`, `@onEvents`, `@onFiles`) is not backed by a grant its `@runsAs` role holds (`consume` on the queue, a grant covering the event's API, `read` or better on the store) | `ERR_TRIGGER_NOT_GRANTED` |
-  | A browser or device client (`app.client`) holds no direct grant on a backing resource (`grant.rdb`, `grant.objectStore`, `grant.keyValue`, `grant.document`, `grant.search`, `grant.queue`, `grant.stream`), directly or through a `@memberOf` group | `ERR_CLIENT_STORE_GRANT` |
+  | A browser or device client (`app.client`) holds no direct grant on a backing resource (`grant.rdb`, `grant.objectStore`, `grant.volume`, `grant.keyValue`, `grant.document`, `grant.search`, `grant.queue`, `grant.stream`), directly or through a `@memberOf` group | `ERR_CLIENT_STORE_GRANT` |
   | A running service (`app.service`) does not run as a role holding `grant.rdb @access: owner`, directly or through a `@memberOf` group (keep `owner` on a migration role); advice | `WARN_SERVICE_RUNS_AS_OWNER` |
   | One declared credential (`credential.*`) is not presented by two or more distinct roles of its system (`role @credential` or `grant.api @credential`); advice | `WARN_CREDENTIAL_SHARED` |
   | A `grant.api` on an API that declares more than one operation names the operations it needs in `@operations` rather than omitting `@operations` and granting all of them; advice | `WARN_GRANT_ALL_OPERATIONS` |
@@ -317,7 +327,7 @@ them (a local run may answer from the stored skip key; `--full`, or a set `CI`, 
 checks every `template.*` body under `prompts/` (or `--prompts <dir>`) against its payload value
 object plus each prompt's `@responseRef` reply, and runs the business-rules gate; `--codegen` and
 `--templates` run one gate alone, `--deps` runs the opt-in dependency drift check (`path`
-transport only), and the port has no requirement gate ([the Rust port
+transport only); the requirement gate runs with a narrowed `verify` when a requirement flag or setting asks for it ([the Rust port
 page](../ports/rust.md)). It does report the one advisory about an absent ledger,
 `WARN_REQUIREMENT_LEDGER_EMPTY`, with the same rule, text and off switch as the other ports.
 
@@ -778,12 +788,13 @@ before the verify:
 | Rule | What it finds | The change it names |
 |---|---|---|
 | `unindexed-foreign-key` | An enforced foreign key with no covering index on its referencing columns (skipped when `migrate.foreignKeyIndexes` is on, or on MySQL) | `"migrate": { "foreignKeyIndexes": true }` or an `index.lookup` |
-| `unindexed-query-field` | A `@sortable` or `@filterable` field on a table with no primary key, unique key (`@unique` / `identity.secondary`), or full (non-expression, non-partial) index leading with it. Skips views, objects without a table, `@db.indexed: true` fields, and fields already reported as `unindexed-foreign-key`. Text output prints one summary line naming the fields (up to `--limit`), one exact edit, and `--format json`; `--format json`, declines and baselines judge every field individually. A small table does not need an index | an `index.lookup` whose first field is that column. A field declared only on a single-table (TPH) subtype cannot take one today: the index belongs on the table-owning base, which does not declare the field, so the finding is informational and can be declined |
+| `unindexed-query-field` | A `@sortable` or `@filterable` field on a table with no primary key, unique key (`@unique` / `identity.secondary`), or full (non-expression, non-partial) index leading with it — and any sortable text field on an entity whose `layout.dataGrid` sets `@textSortCase` without a matching expression or binary-collation index (`lower(<col> COLLATE "C")` / `lower(<col>)` for `insensitive`, `<col> COLLATE "C"` on PostgreSQL for `sensitive`). Skips views, objects without a table, `@db.indexed: true` fields, and fields already reported as `unindexed-foreign-key`. Text output prints one summary line naming the fields (up to `--limit`), one exact edit, and `--format json`; `--format json`, declines and baselines judge every field individually. A small table does not need an index | an `index.lookup` whose first field is that column, or with `@expr` matching the `@textSortCase` expression (declared on the subtype itself for a field declared only on a single-table (TPH) subtype) |
 | `unindexed-symmetric-m2m` | A symmetric many-to-many junction table (`@symmetric: true`) whose reverse FK column leads no primary key, unique key or full (non-expression, non-partial) index (printed on its own line; skipped on MySQL and when `migrate.foreignKeyIndexes` is on). A small table does not need an index | an `index.lookup` whose first field is the reverse FK column |
 | `unconsumed-generator` | A generator category (every file one generator wrote) that nothing outside generated code and tests imports. Judged a whole category at a time, never file by file; documentation generators are not judged | `generatorsOff: ["<name>"]` in `metaobjects.config.ts` |
 | `stock-generator-copy` | An owned copy in `codegen/generators/` identical to the shipped generator | the package import line, and `meta eject --undo` |
 | `retyped-generated-name` | A string literal equal to a name a generated names module exports (`<Entity>.names.ts`, `rules.names.ts`), in a file that does not import it | import the constant |
 | `enum-literal` | A declared enum member typed as a string, assigned or compared to that enum's field in a file that mentions the entity, where the entity generator exports the constant. A bare local, a union type and a generated file are left alone. `meta gen` prints it too | `<Entity><Field>Enum.enum.<member>` |
+| `table-name` | A declared table or view name typed inside SQL text in a string or template literal (`"SELECT … FROM orders"`). A string that is not clearly SQL, a comment, a `.sql` file, a test, a migration and a generated file are left alone. `meta gen` prints it too | `<Entity>Names.sources.<role>.table`; with no `names` generator wired, wire it first |
 | `ship-without-verify` | A deploy, release or publish script in `package.json` that never reaches `meta verify`, through its own `pre` script or a script it calls | run `meta verify` first and stop on failure |
 | `gen-before-verify` | A `package.json` script that runs `meta gen` and then `meta verify`, so the drift is regenerated away before it is measured | verify first, and regenerate in a separate script |
 
@@ -826,10 +837,8 @@ leading columns of primary keys, unique keys and full (non-expression, non-parti
 respects `@db.indexed: true` and `migrate.foreignKeyIndexes`, and avoids reporting a field already
 covered by `unindexed-foreign-key`. `meta verify` shows only this advisory (not the loader's
 warning), so an unindexed field is never reported twice in one run. Both checks advise adding an
-`index.lookup` starting with the field (or leaving a small table unindexed), and neither fails the
-build. The exception is a field declared
-only on a TPH subtype: no `index.lookup` can be declared for it today (the base does not carry the
-field, and a subtype index is not built), so its finding cannot be fixed by an edit.
+`index.lookup` starting with the field (declared on the subtype itself for a TPH subtype-only
+field) or leaving a small table unindexed, and neither fails the build.
 
 **Only new findings: the advisory baseline.** `meta verify --write-advisory-baseline`
 records the current advisory findings, counted per rule, file and construct (each unindexed

@@ -58,8 +58,10 @@ there. `railwayFiles({ dir })` puts the tree in a subdirectory.
 | target `region` | Where its services and databases run. Absent: Railway's default |
 | target `partial` | The name the file manages its services under (Railway's [named partial](https://docs.railway.com/infrastructure-as-code)). Absent: the project's name. Two targets of one project give one name. An apply deletes what that partial declared before and no longer does, so keep the name |
 | app `service` | The Railway service's name. Absent: `<system>-<app>`. Also under `resources.<resource>`, for a database |
-| resource `name`, `provision` | Physical database/bucket/queue name in this environment (`name`), and `"create"` (default) or `"existing"` (`provision`). An existing resource is omitted from `.railway/railway.ts` and `provision.sh` (not created, backed up or removed) while its apps' variables and resolved physical name are still wired |
+| resource `name`, `provision` | Physical database/bucket/queue/volume name in this environment (`name`), and `"create"` (default) or `"existing"` (`provision`). An existing resource is omitted from `.railway/railway.ts` and `provision.sh` (not created, backed up or removed) while its apps' variables and resolved physical name are still wired |
 | resource `backupSchedule`, `backupDays` | Shared backup settings; Railway's IaC file has no place for them, so they are noted in `unexpressed.md` |
+| volume `mountPath` | Where the app sees the volume. Absent: `/mnt/<volume>`, in kebab case |
+| volume `sizeMB` | The volume's size in megabytes. Absent: Railway's default for your plan. Railway treats a smaller size than before as destructive |
 | app `consumerGroup` | Overrides the derived `<system>.<app>` consumer group name |
 | app `githubRepo`, `branch`, `checkSuites` | The GitHub repository (`owner/name`) Railway builds the app from, the branch whose pushes deploy it, and whether a deploy waits for GitHub's check suites |
 | app `source` | How Railway gets the app's code: `repo` (from `githubRepo`, built on a push) or `upload` (sent by `deploy.sh` with [`railway up`](https://docs.railway.com/cli/up) at every run). Absent: `repo` when `githubRepo` is set. An image is its own source, and an upload names no repository |
@@ -123,6 +125,7 @@ services again; an upload has just been deployed.
 | `hosts` | `domains`, each with the process's port |
 | target `region`, app `replicas` | `replicas`, per region when there is one |
 | `resource.rdb` on `railway-postgres`, `resource.keyValue` on `railway-redis` | `postgres()`, `redis()` in the project |
+| `resource.volume` that a role is granted (`grant.volume`) | `volume()` in the project, and `volumeMounts` on the one service that uses it ([volumes](#volumes)) |
 | a secret variable | `preserve()`: Railway holds the value and the file never does |
 
 **The file owns every variable of its services.** An apply deletes a variable it does not name, so a
@@ -210,13 +213,54 @@ names each role this is true of. Where the limit matters, give the role a cache 
 cache where its grants are enforced (the compose pack's Valkey; see
 [what a cache grant limits](../compose/README.md#what-a-cache-grant-limits)).
 
+## Volumes
+
+A `grant.volume` on the role an app runs as mounts the volume on that app's service, and the app reads
+the path from `<VOLUME>_PATH`:
+
+```ts
+const volumes = {
+  // resource.volume Shop.uploads
+  "shop-uploads": volume("shop-uploads", { region: "europe-west4-drams3a", sizeMB: 10240 }),
+};
+// on the service of Shop.api
+volumeMounts: {
+  "/mnt/uploads": volumes["shop-uploads"],
+},
+```
+
+Railway mounts [a volume](https://docs.railway.com/volumes/reference) on one service, gives a service one
+volume, and runs one copy of a service that has one. So the pack refuses (`ERR_RAILWAY_VOLUME`):
+
+- two apps that use one volume in an environment,
+- one app that uses two volumes,
+- more than one of an app's `replicas`, when the app uses a volume.
+
+Let one app own the files and serve them to the others, keep them in a `resource.objectStore`, or place the
+apps on a target where they share a directory (Compose, systemd).
+
+- **`access: read` is not enforced.** Railway has no read-only mount. `unexpressed.md` names each app this is true of.
+- **Each deploy has a short downtime**, also with a health check: Railway stops the old deployment first.
+- **The directory belongs to root.** For an image that runs as another account, set the variable
+  `RAILWAY_RUN_UID` to `"0"` under the app's `variables`.
+- **Backups are turned on by hand**, in the service's Backups tab: Daily, Weekly or Monthly. The pinned SDK
+  (3.17.0) accepts a volume's `backupSchedules` and sends nothing, so the file does not write it.
+  `unexpressed.md` names the one nearest to `backupSchedule`.
+- **An existing volume** (`provision: "existing"`) is not declared or mounted. Attach it by hand at the path in
+  `unexpressed.md`.
+- **A volume no app uses** is not declared.
+- **A volume on a scheduled service (`app.job @schedule`) has not been tried on Railway.** Its documentation says
+  nothing against it.
+
+**Coming from a volume you made by hand?** Run `railway config pull` in a directory of its own, and set the
+volume's `name` and `mountPath` to what it shows before you apply. Otherwise the plan makes a new, empty volume
+and detaches yours. Read the plan: Railway marks a detached, deleted or smaller volume as destructive.
+
 ## Not expressed
 
 `unexpressed.md` gives each of these with the manual step: a database's version, memory and backups; a
 resource Railway does not run (a queue, a bucket, a database on another product), whose variables are
-set by hand; a volume, because Railway mounts one on a single service at a path and the model says
-neither which app uses it nor where
-([volumes](https://docs.railway.com/volumes/reference)); an app's second process; an `app.client`; a
+set by hand; a volume's backups and its read-only access ([volumes](#volumes)); an app's second process; an `app.client`; a
 DNS record; a key in a store no script reads.
 
 ## Refusals
@@ -225,9 +269,10 @@ Every case is listed at once.
 
 | Code | When |
 |---|---|
-| `ERR_RAILWAY_SETTING` | A target with no `project`, a partial name Railway refuses, or a setting whose value Railway could not use (`githubRepo` that is not `owner/name`, `replicas` that is not a whole number, a `source` that is not `repo` or `upload`, an upload that also names a repository, `repo` with no repository, a `source` for an image) |
+| `ERR_RAILWAY_SETTING` | A target with no `project`, a partial name Railway refuses, or a setting whose value Railway could not use (`githubRepo` that is not `owner/name`, `replicas` that is not a whole number, a volume's `sizeMB` that is not one, a `product` on a volume, a `source` that is not `repo` or `upload`, an upload that also names a repository, `repo` with no repository, a `source` for an image) |
+| `ERR_RAILWAY_VOLUME` | A volume two apps use, an app with two volumes, or several copies of an app with a volume ([volumes](#volumes)) |
 | `ERR_RAILWAY_SCHEDULE` | A schedule Railway cannot keep |
-| `ERR_RAILWAY_NAME_CLASH` | Two things would be one service, one environment or one directory |
+| `ERR_RAILWAY_NAME_CLASH` | Two things would be one service, one volume, one environment or one directory |
 
 The names contract's `ERR_NAMES_CLASH`, the provisioning script's refusals and the settings rules of
 the delivery pack reach the generator unchanged. A model with no object is not generated at all by

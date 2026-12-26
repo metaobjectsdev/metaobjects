@@ -333,6 +333,7 @@ public static class CoreTypes
             {
                 OBJECT_SUBTYPE_PROJECTION => [.. ObjectSchema.ObjectAttrs, ObjectSchema.ProjectionFilterAttr, ObjectSchema.CollectionNameAttr],
                 OBJECT_SUBTYPE_ENTITY     => [.. ObjectSchema.ObjectAttrs, ObjectSchema.CollectionNameAttr],
+                OBJECT_SUBTYPE_VALUE      => [.. ObjectSchema.ObjectAttrs, ObjectSchema.ValueProvidedAttr],
                 _                         => ObjectSchema.ObjectAttrs.ToList(),
             };
 

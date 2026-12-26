@@ -67,7 +67,7 @@ building block. Every generator is a reference helper an adopter selects, ejects
   verify --codegen` (C#; bare `verify` runs it when `csharp.outDir` (or `--out`) and `codegen/Generators.cs` are present);
   `metaobjects verify` (Python; `--codegen` is part of the default); `cargo meta verify --codegen`
   (Rust). Since 1.2 a bare `verify` runs codegen drift, prompt templates, the business-rules gate,
-  and (in all ports except Rust) the requirement ledger, skipping with a note any gate it has no
+  and the requirement ledger, skipping with a note any gate it has no
   configuration for. Source: `docs/features/cli.md`, `docs/ports/rust.md`.
 - **Generated code compiles**: a codegen-compile gate compiles every port's emitted model tier
   with its real compiler in CI (`docs/CONFORMANCE.md`, "Split coverage").
@@ -172,12 +172,14 @@ before 1.3.0 counts these as generators the project writes, from the examples in
   (`docs/features/reporting.md`, "Exporting a report"). The TypeScript `cube-model` reference
   generator exports it to Cube. TanStack gets a list hook only: no grid or form for a report.
 - **Requirements** (`docs/features/requirements.md`): `requirement.functional` / `.architectural`
-  load in every port. The `verify` requirement gate runs in TypeScript, C#, Java, Kotlin and
-  Python; Rust's `verify` gives only the empty-ledger warning. The strict form is
-  `--require-implementers` (TS, Python, C#), `-Dmeta.verify.requireImplementers=true` (Java/Kotlin),
-  or `META_REQUIRE_IMPLEMENTERS=1`. A green run proves links resolve, not that a claim is true.
-  The `requirement-tests` generator (TypeScript, C#, Java, Kotlin and Python) scaffolds one test
-  per claim, which a hand-written witness fills. A project with writable entities and no
+  load in every port. The `verify` requirement gate runs in all six ports (TypeScript, C#, Java,
+  Kotlin, Python and Rust), including `--requirement-results` JUnit XML verification
+  (`WARN_REQUIREMENT_LIVE_NOT_VERIFIED`, error under `--require-verified` or
+  `"verify": { "requirements": { "verified": "required" } }`). The strict implementer form is
+  `--require-implementers` (TS, Python, C#, Rust), `-Dmeta.verify.requireImplementers=true`
+  (Java/Kotlin), or `META_REQUIRE_IMPLEMENTERS=1`. A passing test proves the test ran, not that
+  it tests the claim. The `requirement-tests` generator ships in all six ports and scaffolds one
+  test per claim, which a hand-written witness fills. A project with writable entities and no
   requirement gets one `verify` warning (`WARN_REQUIREMENT_LEDGER_EMPTY`; off with
   `"verify": { "requirements": { "missing": "off" } }`).
 - **Wire setting**: `"wire": {"decimals", "nullMembers"}` in `.metaobjects/config.json`, read by every
@@ -276,8 +278,8 @@ run it, and the project writes it):
 | CSV, JSON and XML report export | yes | yes | yes | yes | yes | — |
 | Cube data model export | yes | — | — | — | — | — |
 | Requirement titles and summaries | yes | yes | yes | yes | yes | yes |
-| The requirement gate in `verify` | yes | yes | yes | yes | yes | — |
-| One generated test per requirement claim | yes | yes | yes | yes | yes | — |
+| The requirement gate in `verify` | yes | yes | yes | yes | yes | yes |
+| One generated test per requirement claim | yes | yes | yes | yes | yes | yes |
 | The requirement authoring lint | yes | — | — | — | — | — |
 | API providers, carriers, extracts and schedules checked | yes | yes | yes | yes | yes | yes |
 | Data residency rules and the address list | yes | — | — | — | — | — |
@@ -314,7 +316,7 @@ run it, and the project writes it):
 <!-- shared:start not-generated — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
 - **Document-store and search-index sources** (`source.document`, `source.search`). No generator writes from these sources yet; a hand-written adapter is expected.
 - **Eventing and batch APIs** (`api.eventing`, `api.batch`, `operation.event`, `operation.export`, `operation.import`, `binding.messaging`, `binding.file`). They load and verify; nothing is generated from them yet.
-- **Systems, apps, resources, roles and grants** (`system.software`, `app.service`, `app.job`, `app.client`, `build.image`, `resource.rdb`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.search`, `resource.stream`, `resource.volume`, `role.user`, `role.service`, `role.token`, `role.group`, `grant.api`, `grant.rdb`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.search`, `grant.stream`, `credential.secret`, `organization.company`, `organization.unit`). The vocabulary loads and verifies; the core generates no code from it.
+- **Systems, apps, resources, roles and grants** (`system.software`, `app.service`, `app.job`, `app.client`, `build.image`, `resource.rdb`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.search`, `resource.stream`, `resource.volume`, `role.user`, `role.service`, `role.token`, `role.group`, `grant.api`, `grant.rdb`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.search`, `grant.stream`, `grant.volume`, `credential.secret`, `organization.company`, `organization.unit`). The vocabulary loads and verifies; the core generates no code from it.
 <!-- shared:end not-generated -->
 
 Also never promise: the cut `byte`/`short`/`class` field stubs; `index.fulltext`/`vector`/`spatial`

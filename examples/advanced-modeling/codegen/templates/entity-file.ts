@@ -10,7 +10,7 @@
 //   !hasWritableRdbSource(entity)      → writeShape (in-memory / transit shape: interface + Zod schema)
 //   vanilla / write-through entity     → writeTableModule (the Drizzle table path)
 
-import { CodegenError } from "./errors.js";
+import { CodegenError } from "@metaobjectsdev/codegen-ts/engine";
 import { flattenedMembersOf } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaField } from "@metaobjectsdev/metadata";
 import { SOURCE_ROLE_REPLICA } from "@metaobjectsdev/metadata";
@@ -288,6 +288,8 @@ export class EntityFileWriter extends TsWriter {
       // second was emitted in full — the same escape C#'s AppDbContext had, in a different
       // language, which is what showed it was the artifact's shape and not the binding.
       schema: sourceSchemaExpr(entityNames, viewRole) ?? projectionViewSchema(entity),
+      ctx,
+      fromPkg: entityPkg,
     };
     writeExistingViewDecl(
       this,

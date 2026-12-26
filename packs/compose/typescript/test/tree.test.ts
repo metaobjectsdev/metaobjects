@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { keyVariable } from "@metaobjectsdev/pack-delivery";
-import { ComposeError, ERR_COMPOSE_SERVICE_CLASH } from "../src/index.js";
+import { ComposeError, ERR_COMPOSE_SERVICE_CLASH, ERR_COMPOSE_VOLUME } from "../src/index.js";
 import { loadSettingsFile } from "@metaobjectsdev/sdk";
 import { GOLDEN, walk } from "./golden.js";
 import { HARBOUR, PILOT, composeTree, harbour, harbourSettings, harbourTrial, pilot } from "./harbour.js";
@@ -416,4 +416,88 @@ test("an app holding a token for another system's database creates nothing of th
   expect(compose).not.toContain("\n  ledger:\n");
   expect(compose).toContain('BILLING_LEDGER_HOST: "${BILLING_LEDGER_HOST:?}"');
   expect(compose).toContain('BILLING_LEDGER_PASSWORD: "${BILLING_TIDES_READER_LEDGER_PASSWORD:?}"');
+});
+
+// ---------------------------------------------------------------------------------------------
+// Volumes
+// ---------------------------------------------------------------------------------------------
+
+interface Mount { type: string; source: string; target: string; read_only?: boolean; bind?: { create_host_path: boolean } }
+interface Written { services: Record<string, { environment: Record<string, string>; volumes?: (Mount | string)[] }>; volumes?: Record<string, unknown> }
+const written = (files: ReturnType<typeof composeTree>, suffix = "compose.yaml"): Written => Bun.YAML.parse(file(files, suffix)) as Written;
+/** The harbour settings with keys on its volume. */
+const uploads = (keys: Record<string, unknown>) =>
+  editedSettings((t) => t.replace(/^\{/, `{\n  "resources": { "harbour::Tides.uploads": ${JSON.stringify(keys)} },`));
+const refusal = async (settings: Awaited<ReturnType<typeof harbourSettings>>, yaml?: string): Promise<ComposeError> => {
+  const root = await harbour(yaml);
+  try {
+    composeTree(root, settings);
+  } catch (e) {
+    if (e instanceof ComposeError) return e;
+    throw e;
+  }
+  throw new Error("nothing was refused");
+};
+
+test("an app that writes a volume and a job that only reads it mount the one volume, and each is told the path", async () => {
+  const files = composeTree(await harbour(), await harbourSettings());
+  const { services, volumes } = written(files);
+  const mount = { type: "volume", source: "tides-uploads", target: "/mnt/uploads" };
+  expect(services["web"]!.volumes).toEqual([mount]);
+  expect(services["sweep"]!.volumes).toEqual([{ ...mount, read_only: true }]);
+  for (const name of ["web", "sweep"]) expect(services[name]!.environment["UPLOADS_PATH"]).toBe("/mnt/uploads");
+  expect(volumes!["tides-uploads"]).toEqual({});
+  expect(file(files, "README.md")).toContain("3 copies of web write one directory; the app must not assume it is alone.");
+  expect(file(files, "README.md")).toContain("| `sweep` | `tides-uploads` | `/mnt/uploads` | read only |");
+  expect(file(files, "unexpressed.md")).not.toContain("no service mounts it");
+});
+
+test("without a grant the volume is declared as before, no service mounts it, and the files say so", async () => {
+  const yaml = YAML.replaceAll(/ {16}- grant\.volume:\n {20}resource: uploads\n {20}access: \w+\n/g, "");
+  expect(yaml).not.toContain("grant.volume");
+  const files = composeTree(await harbour(yaml), await harbourSettings());
+  const { services, volumes } = written(files);
+  expect(services["web"]!.volumes).toBeUndefined();
+  expect(Object.keys(volumes!)).toContain("tides-uploads");
+  expect(file(files, "compose.yaml")).toContain("no service mounts it, since no app here runs as a role with a grant.volume on it");
+  expect(file(files, "unexpressed.md")).toContain("no service mounts it");
+  expect(file(files, "README.md")).not.toContain("## Volumes");
+});
+
+test("mountPath moves the mount and the variable together", async () => {
+  const { services } = written(composeTree(await harbour(), await uploads({ mountPath: "/var/lib/app/files" })));
+  expect((services["web"]!.volumes![0] as Mount).target).toBe("/var/lib/app/files");
+  expect(services["web"]!.environment["UPLOADS_PATH"]).toBe("/var/lib/app/files");
+});
+
+test("an existing volume is external under its own name, and an existing directory is a bind mount that has to be there", async () => {
+  const named = written(composeTree(await harbour(), await uploads({ provision: "existing", name: "old_uploads" })));
+  expect(named.volumes!["old_uploads"]).toEqual({ external: true, name: "old_uploads" });
+  expect((named.services["web"]!.volumes![0] as Mount).source).toBe("old_uploads");
+
+  const files = composeTree(await harbour(), await uploads({ provision: "existing", hostPath: "/srv/uploads" }));
+  const bound = written(files);
+  expect(Object.keys(bound.volumes ?? {})).not.toContain("tides-uploads");
+  expect(bound.services["sweep"]!.volumes).toEqual([{ type: "bind", source: "/srv/uploads", target: "/mnt/uploads", read_only: true, bind: { create_host_path: false } }]);
+  expect(bound.services["web"]!.environment["UPLOADS_PATH"]).toBe("/mnt/uploads");
+});
+
+test("a throwaway test stack keeps even an existing volume in memory", async () => {
+  const { services, volumes } = written(composeTree(await harbourTrial(), await uploads({ provision: "existing", hostPath: "/srv/uploads" })), "compose.test.yaml");
+  const [name] = Object.keys(volumes!);
+  expect(volumes![name!]).toMatchObject({ driver_opts: { type: "tmpfs" } });
+  expect(services["web"]!.volumes).toEqual([{ type: "volume", source: name!, target: "/mnt/uploads" }]);
+});
+
+test("a volume this pack cannot make or mount is refused, with what to change (ERR_COMPOSE_VOLUME)", async () => {
+  for (const [keys, says] of [
+    [{ product: "efs" }, "remove `product`"],
+    [{ hostPath: "/srv/uploads" }, '`"provision": "existing"`'],
+    [{ provision: "existing", hostPath: "srv/uploads" }, "not an absolute path"],
+  ] as const) {
+    const err = await refusal(await uploads(keys));
+    expect(err.code).toBe(ERR_COMPOSE_VOLUME);
+    expect(err.message).toContain("resource.volume Tides.uploads");
+    expect(err.message).toContain(says);
+  }
 });

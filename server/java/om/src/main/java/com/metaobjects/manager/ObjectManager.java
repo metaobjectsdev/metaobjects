@@ -897,6 +897,22 @@ public abstract class ObjectManager
 	}
 
 	/**
+	 * Write {@code values} to every object that matches {@code exp}, in one statement, and return
+	 * how many rows were written. A guarded status change is one call: put the status you expect in
+	 * the expression, and a return of {@code 0} means another writer got there first.
+	 *
+	 * <p>Only a store that can do this atomically supports it; reading the objects and writing
+	 * them back one at a time would lose that guarantee, so the default refuses.</p>
+	 *
+	 * @param values the new values, keyed by field name
+	 */
+	public int updateObjects( ObjectConnection c, MetaObject mc, Expression exp, Map<String, Object> values )
+	throws MetaDataException
+	{
+		throw new UnsupportedOperationException( "Filtered update is not supported by " + getClass().getName() );
+	}
+
+	/**
 	 * Delete the specified object from the datastore
 	 */
 	public void deleteObjectByRef( ObjectConnection c, String ref )

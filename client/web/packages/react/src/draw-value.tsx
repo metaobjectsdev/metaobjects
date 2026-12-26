@@ -32,8 +32,11 @@ export function renderRecordFieldValue(
   }
   const formatted = formatFieldValue(viewKind, value, options);
   if (formatted.kind === "link") {
+    if (formatted.internal) {
+      return <a href={formatted.href} onClick={(e) => e.stopPropagation()}>{formatted.text}</a>;
+    }
     return (
-      <a href={formatted.href} rel="noreferrer noopener" target="_blank">
+      <a href={formatted.href} rel="noreferrer noopener" target="_blank" onClick={(e) => e.stopPropagation()}>
         {formatted.text}
       </a>
     );

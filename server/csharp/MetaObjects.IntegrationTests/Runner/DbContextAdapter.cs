@@ -12,6 +12,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using MetaObjects.IntegrationTests.Generated;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
 using YamlDotNet.RepresentationModel;
 
 namespace MetaObjects.IntegrationTests.Runner;
@@ -23,6 +24,7 @@ public static class DbContextAdapter
     ///   * op=list  → a List of rows (each row = property-name→value dictionary).
     ///   * op=get   → a single row dictionary or null.
     ///   * op=count → a long.
+    ///   * op=updateMany → a long, the number of rows written.
     /// </summary>
     public static async Task<object?> ExecuteAsync(AppDbContext db, QuerySpec spec)
     {
@@ -46,6 +48,8 @@ public static class DbContextAdapter
             return await ExecuteUpdate<T>(db, spec);
         if (spec.Op == "delete")
             return await ExecuteDelete<T>(db, spec);
+        if (spec.Op == "updateMany")
+            return (long)await ExecuteUpdateMany<T>(db, spec);
 
         var queryable = (IQueryable<T>)db.Set<T>().AsNoTracking();
 
@@ -146,6 +150,31 @@ public static class DbContextAdapter
         // SAME wire projection op:roundtrip uses — so an UPDATE re-encode of the jsonb
         // object (and every scalar subtype) is asserted identically to insert.
         return readBack is null ? null : EntityRow.Of(readBack);
+    }
+
+    // op: updateMany — EF Core's own filtered update (ExecuteUpdate): one UPDATE ... WHERE,
+    // returning the rows written. EF will happily write a whole table, so "no filter" is
+    // refused here. The setters are built as an expression because the fields come from the
+    // scenario: s => s.SetProperty(e => e.A, a).SetProperty(e => e.B, b).
+    private static async Task<int> ExecuteUpdateMany<T>(AppDbContext db, QuerySpec spec) where T : class
+    {
+        if (spec.Filter is null || spec.Filter.Count == 0)
+            throw new InvalidOperationException($"op:updateMany '{spec.Name}' requires a non-empty `filter`");
+
+        var calls = Expression.Parameter(typeof(SetPropertyCalls<T>), "s");
+        var setProperty = typeof(SetPropertyCalls<T>).GetMethods()
+            .Single(m => m.Name == "SetProperty" && !m.GetParameters()[1].ParameterType.Name.StartsWith("Func", StringComparison.Ordinal));
+        Expression body = calls;
+        foreach (var (keyNode, valueNode) in DataMapping(spec, "updateMany").Children)
+        {
+            var prop = WriteCoercion.Property(typeof(T), ((YamlScalarNode)keyNode).Value!);
+            var row = Expression.Parameter(typeof(T), "e");
+            body = Expression.Call(body, setProperty.MakeGenericMethod(prop.PropertyType),
+                Expression.Lambda(Expression.Property(row, prop), row),
+                Expression.Constant(WriteCoercion.CoerceToProperty(valueNode, prop.PropertyType, prop), prop.PropertyType));
+        }
+        return await ApplyFilter((IQueryable<T>)db.Set<T>(), spec.Filter)
+            .ExecuteUpdateAsync(Expression.Lambda<Func<SetPropertyCalls<T>, SetPropertyCalls<T>>>(body, calls));
     }
 
     // op: delete — remove the row identified by `by` (the PK) through the EF runtime

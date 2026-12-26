@@ -9,6 +9,9 @@
       "partial": 6
     },
     "undecided": 0,
-    "deferredUntracked": 0
+    "deferredUntracked": 0,
+    "liveLinked": 12,
+    "verificationMeasured": false,
+    "untouchedStubs": 0
   }
 }

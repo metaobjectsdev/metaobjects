@@ -7,7 +7,7 @@
 # A SHARED path can break any language. A local run answers it with one cheap lane, and the pull
 # request checks, which must pass before a merge, run every language. So a break caused by a
 # shared file shows up in the pull request checks instead of in the local run. The no-mistakes
-# gate runs none of these lanes (.no-mistakes.yaml): it leaves the tests to the pull request.
+# gate's test command is a local run (.no-mistakes.yaml).
 #
 # FORMAT: `<glob> | <lanes> | <why>`, one rule per line. `#` starts a comment.
 #   <glob>   a shell glob matched against the repo-relative path; `*` also crosses `/`.

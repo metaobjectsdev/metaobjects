@@ -1,0 +1,28 @@
+{
+  "valueObjects": {
+    "acme::common::Money": {
+      "package": "acme::common",
+      "name": "Money",
+      "provided": true,
+      "materialized": false
+    },
+    "acme::geo::Address": {
+      "package": "acme::geo",
+      "name": "Address",
+      "provided": true,
+      "materialized": false
+    },
+    "acme::shop::LineItem": {
+      "package": "acme::shop",
+      "name": "LineItem",
+      "provided": false,
+      "materialized": true
+    },
+    "acme::shop::DiscountedMoney": {
+      "package": "acme::shop",
+      "name": "DiscountedMoney",
+      "provided": false,
+      "materialized": true
+    }
+  }
+}

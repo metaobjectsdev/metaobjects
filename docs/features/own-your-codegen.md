@@ -977,9 +977,11 @@ provider class** in each language: a JSON file could express the declarative sur
 | **Python** | `metaobjects gen \| verify --provider module:symbol` (repeatable). The symbol resolves to a `Provider` (or a list, or a zero-arg factory returning one) and is composed **on top of** the core providers — parity with TS `config.providers`. E.g. `metaobjects gen --provider myapp.providers:view_provider`. A declarative `metaobjects.config.yaml` `providers:` list is also supported (resolved config-relative, no `PYTHONPATH=` — mirroring TS's config-file providers); see [`cli.md`](cli.md). |
 | **Java / Kotlin** | Name the class in the `metaobjects-maven-plugin` `<providers>` list (or `-Dmeta.providers`), or declare it as a Spring `MetaDataTypeProvider` bean. Nothing is discovered from the classpath: a `META-INF/services` entry does not add the provider to the loader. See [`extending-with-providers.md`](extending-with-providers.md#java). |
 | **C#** | Name the built assembly and type under `csharp.providers: [{ assembly, type }]` in `.metaobjects/config.json`; `dotnet meta gen`, `verify`, `fmt` load it. See [`extending-with-providers.md`](extending-with-providers.md#c). |
+| **Rust** | `cargo meta eject --provider` writes `codegen/providers.rs` in the crate the project owns, and `cargo meta gen` and `verify` build that crate and load every model with it. See [`extending-with-providers.md`](extending-with-providers.md#rust). |
 
 This split follows each ecosystem's norms — interpreted ports (TS / Python) name or
-import the provider module; compiled ports (JVM, C#) name the provider class in their build config —
+import the provider module; compiled ports (JVM, C#) name the provider class in their build config, and Rust compiles it into
+the owned crate —
 the same "idiomatic per port" principle as generator ownership ([Per port](#per-port)).
 
 ## Removed at 1.0, restored in 1.1
@@ -1365,8 +1367,8 @@ generators lay their output out with (`CodeWriter`, `JavaWriter`, `WriterOptions
 `SpringJavaWriter` for Spring source), the code writer the Kotlin generators lay their output
 out with (`KotlinWriter`, on the same `CodeWriter`), and the Kotlin
 `Fr019SharedEnum`. Anything that returns emitted text is handed over; a table or a model
-question is not. The Kotlin `Fr019SharedEnum` writes no output. It answers where a shared or
-`@provided` enum lives, and the type mapper and the generator utilities take its
+question is not. The Kotlin `Fr019SharedEnum` writes no output. It answers where a shared enum or
+`@provided` enum or value object lives, and the type mapper and the generator utilities take its
 `ProvidedEnumConfig` as an argument, so it is the same kind of thing as a type-mapping table.
 The Java `Fr019SharedEnum` is different: it also writes the enum files, so it is handed over.
 

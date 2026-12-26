@@ -61,7 +61,7 @@ def _run(key, test_id, counterexample):
 # Status: live
 # Claims: Order  (object.entity)
 # Digest: 2714aa3925a47959aa5e48ae39d80ed203fd4e2caa046a90aab9e04691d9881a
-def test_req_acme_shop_Orders_Recorded__object_entity():
+def req_acme_shop_Orders_Recorded__object_entity():
     _run(
         "req_acme_shop_Orders_Recorded__object_entity",
         "acme::shop::Orders.Recorded [object.entity]",
@@ -76,7 +76,7 @@ def test_req_acme_shop_Orders_Recorded__object_entity():
 # Claims: (none)
 # Digest: 4ddcd781ccc2fe462bc316711d5cedb88b803af1727a0df19fe3a69487aa6f86
 @pytest.mark.skip(reason="planned - not built yet")
-def test_req_acme_shop_Orders_Refunded():
+def req_acme_shop_Orders_Refunded():
     pass
 '''
 
@@ -139,7 +139,10 @@ def generate(root: Any, tmp_path: Path, **options: Any) -> tuple[dict[str, str],
 
 def test_the_worked_example_renders_the_reference_file(tmp_path: Path) -> None:
     files, warnings = generate(_load_corpus_case("worked-example"), tmp_path)
-    assert list(files) == ["requirements/test_acme_shop_requirements.py"]
+    assert sorted(files) == [
+        "requirements/conftest.py",
+        "requirements/test_acme_shop_requirements.py",
+    ]
     assert files["requirements/test_acme_shop_requirements.py"] == WORKED_EXAMPLE
     assert warnings != [] and "matched no filter" in warnings[0]  # the L3 parent has no test
 
@@ -151,6 +154,7 @@ def test_one_file_per_metamodel_package(tmp_path: Path) -> None:
     )
     files, _ = generate(root, tmp_path)
     assert sorted(files) == [
+        "requirements/conftest.py",
         "requirements/test_acme_one_requirements.py",
         "requirements/test_acme_two_requirements.py",
     ]
@@ -176,13 +180,13 @@ def test_a_requirement_outside_the_ledger_gets_no_test(tmp_path: Path) -> None:
     written = sorted(
         str(Path(full).relative_to(out)) for full, _ in result.files if not full.endswith("__init__.py")
     )
-    assert written == ["requirements/test_acme_one_requirements.py"]
+    assert written == ["requirements/conftest.py", "requirements/test_acme_one_requirements.py"]
     assert "acme::two::B" in seen
 
 
 def test_an_unpackaged_ledger_writes_test_root_requirements(tmp_path: Path) -> None:
     files, _ = generate(_load_corpus_case("unpackaged"), tmp_path)
-    assert list(files) == ["requirements/test_root_requirements.py"]
+    assert sorted(files) == ["requirements/conftest.py", "requirements/test_root_requirements.py"]
 
 
 def _imports(source: str) -> set[str]:
@@ -198,8 +202,11 @@ def _imports(source: str) -> set[str]:
 def test_the_output_imports_only_importlib_and_pytest(tmp_path: Path) -> None:
     files, _ = generate(_load_corpus_case("concern-fanout"), tmp_path)
     assert files
-    for source in files.values():
-        assert _imports(source) == {"importlib", "pytest"}
+    for rel, source in files.items():
+        if rel.endswith("conftest.py"):
+            assert _imports(source) == {"pytest"}
+        else:
+            assert _imports(source) == {"importlib", "pytest"}
 
 
 def test_the_output_parses_under_the_python_3_9_grammar(tmp_path: Path) -> None:
@@ -287,16 +294,16 @@ def test_the_generated_tests_run_one_passes_one_has_no_witness_one_asserts_one_i
         "def req_acme_shop_Asserts__object_entity():\n    assert 1 == 2, 'the witness itself says no'\n",
     )
     out = _pytest(tmp_path)
-    assert "PASSED gen/requirements/test_acme_shop_requirements.py::test_req_acme_shop_Passes__object_entity" in out
+    assert "PASSED gen/requirements/test_acme_shop_requirements.py::req_acme_shop_Passes__object_entity" in out
     # -rA names a skip by file and line, not by test: the reason is what identifies it.
     assert "SKIPPED [1] gen/requirements/test_acme_shop_requirements.py:" in out
     assert "planned - not built yet" in out
-    assert "FAILED gen/requirements/test_acme_shop_requirements.py::test_req_acme_shop_Missing__object_entity" in out
+    assert "FAILED gen/requirements/test_acme_shop_requirements.py::req_acme_shop_Missing__object_entity" in out
     assert (
         "unimplemented requirement: acme::shop::Missing [object.entity] - write req_witnesses."
         "req_acme_shop_Missing__object_entity() so that it fails when: S fails."
     ) in out
-    assert "FAILED gen/requirements/test_acme_shop_requirements.py::test_req_acme_shop_Asserts__object_entity" in out
+    assert "FAILED gen/requirements/test_acme_shop_requirements.py::req_acme_shop_Asserts__object_entity" in out
     assert "the witness itself says no" in out
     assert "2 failed, 1 passed, 1 skipped" in out
 
@@ -329,11 +336,11 @@ def test_a_witness_key_collision_refuses_generation_naming_both_ids(tmp_path: Pa
 
 def test_grain_member_emits_one_test_per_reference(tmp_path: Path) -> None:
     files, _ = generate(_load_corpus_case("member-grain"), tmp_path, grain="member")
-    source = next(iter(files.values()))
+    source = next(v for k, v in files.items() if not k.endswith("conftest.py"))
     expected = requirement_test_identities(_load_corpus_case("member-grain"), grain="member")
     assert len(expected) > len(requirement_test_identities(_load_corpus_case("member-grain")))
     for identity in expected:
-        assert f"def test_{identity.witness_key}():" in source
+        assert f"def {identity.witness_key}():" in source
 
 
 def test_an_unknown_grain_is_refused_with_a_clear_error_by_the_generator(tmp_path: Path) -> None:
@@ -358,8 +365,8 @@ def test_a_renderer_hook_replaces_one_test_and_receives_the_digest(tmp_path: Pat
 
     files, _ = generate(_load_corpus_case("worked-example"), tmp_path, renderer=renderer)
     source = files["requirements/test_acme_shop_requirements.py"]
-    assert "def test_custom():" in source and "def test_req_acme_shop_Orders_Recorded__object_entity" not in source
-    assert "def test_req_acme_shop_Orders_Refunded():" in source  # the hook returned None: default kept
+    assert "def test_custom():" in source and "def req_acme_shop_Orders_Recorded__object_entity" not in source
+    assert "def req_acme_shop_Orders_Refunded():" in source  # the hook returned None: default kept
     recorded = next(a for a in seen if a.identity.path == "Orders.Recorded")
     assert recorded.identity.digest == "2714aa3925a47959aa5e48ae39d80ed203fd4e2caa046a90aab9e04691d9881a"
     assert recorded.statement == "An order is recorded when it is placed."
@@ -468,7 +475,7 @@ def test_a_filter_keeps_an_l3_requirement_the_default_drops_and_it_renders_with_
     files, _ = generate(root, tmp_path, filter=lambda view: view.level == 3)
     source = files["requirements/test_acme_shop_requirements.py"]
     assert "# acme::shop::Orders [*]" in source
-    assert "def test_req_acme_shop_Orders():" in source
+    assert "def req_acme_shop_Orders():" in source
     assert "Recorded" not in source
 
 
@@ -516,7 +523,7 @@ def test_requirement_tests_filter_in_the_config_is_imported_as_module_symbol_and
     monkeypatch.chdir(tmp_path)
     assert main(["gen", "--config", str(config)]) == 0
     source = (tmp_path / "gen" / "requirements" / "test_acme_shop_requirements.py").read_text(encoding="utf-8")
-    assert "def test_req_acme_shop_Orders():" in source
+    assert "def req_acme_shop_Orders():" in source
     assert "Recorded" not in source
 
 
@@ -602,7 +609,7 @@ def test_tests_are_emitted_sorted_by_id_whatever_order_the_model_declares_them_i
     )
     files, _ = generate(root, tmp_path)
     source = files["requirements/test_acme_shop_requirements.py"]
-    order = [line[len("def test_"):-3] for line in source.splitlines() if line.startswith("def test_")]
+    order = [line[len("def "):-3] for line in source.splitlines() if line.startswith("def req_")]
     assert order == [
         "req_acme_shop_Apple__object_entity",
         "req_acme_shop_Mango__object_entity",
@@ -631,7 +638,7 @@ def test_a_carriage_return_in_a_counterexample_is_escaped_the_file_parses_and_th
 def test_the_file_names_the_witness_module_before_any_test(tmp_path: Path) -> None:
     files, _ = generate(_load_corpus_case("worked-example"), tmp_path, witness_module="app.witnesses")
     source = files["requirements/test_acme_shop_requirements.py"]
-    assert source.index('_WITNESS_MODULE = "app.witnesses"') < source.index("def test_")
+    assert source.index('_WITNESS_MODULE = "app.witnesses"') < source.index("def req_")
     assert "Witnesses are project-owned functions in the module named below." in source.splitlines()[1]
 
 
@@ -714,7 +721,7 @@ def test_member_grain_keeps_the_first_of_a_reference_authored_twice(tmp_path: Pa
         seen.append(args)
 
     files, _ = generate(root, tmp_path, grain="member", renderer=renderer)
-    source = next(iter(files.values()))
+    source = next(v for k, v in files.items() if not k.endswith("conftest.py"))
     assert seen
     for args in seen:
         refs = [ref for ref, _concern in args.targets]
@@ -777,7 +784,7 @@ def test_a_renderer_returning_the_wrong_type_fails_gen_without_a_traceback(
 
 def test_a_retired_requirement_is_skipped_with_the_retired_reason(tmp_path: Path) -> None:
     files, _ = generate(_load_corpus_case("retired-skip"), tmp_path)
-    source = next(iter(files.values()))
+    source = next(v for k, v in files.items() if not k.endswith("conftest.py"))
     assert (
         '@pytest.mark.skip(reason="retired - the capability was deliberately removed; '
         'assert it stays removed")'

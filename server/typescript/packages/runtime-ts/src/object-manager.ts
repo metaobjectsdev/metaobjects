@@ -181,7 +181,11 @@ export class ObjectManager {
       spec.exact = exactFields.map((ef) => {
         const f = entity.children().find((c) => c.type === TYPE_FIELD && c.name === ef.field);
         if (!f) throw new MetadataError(`Unknown field '${ef.field}' on entity '${entity.name}'`, { entity: entity.name });
-        return { column: resolveColumnName(f, this.columnNamingStrategy), alias: ef.alias, kind: ef.kind };
+        return {
+          column: resolveColumnName(f, this.columnNamingStrategy),
+          alias: ef.alias,
+          kind: ef.kind,
+        };
       });
     }
     const rawRows = await driver.selectMany(spec);

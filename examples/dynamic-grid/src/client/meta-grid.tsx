@@ -225,12 +225,22 @@ function Grid(props: MetaGridProps & { readonly model: EntityModel }): ReactNode
     // Last, and whole: nothing a person adds in the filter bar widens the caller's scope.
     for (const [name, value] of Object.entries(where ?? {})) filter[name] = { [FILTER_OP_EQ]: String(value) };
     const sort = sorting[0];
+    const sortField = sort === undefined ? undefined : entity.field(sort.id);
+    const isTextSort =
+      sortField !== undefined &&
+      !sortField.isArray &&
+      ((sortField.subType === "string" &&
+        sortField.attr("dbColumnType") !== "uuid" &&
+        sortField.attr("dbColumnType") !== "jsonb") ||
+        sortField.subType === "uri" ||
+        (sortField.subType === "enum" && sortField.attr("intValueMap") === undefined));
+    const sortSuffix = config.textSortCase !== undefined && isTextSort ? `:${config.textSortCase}` : "";
     return buildFilterQs({
       ...filter,
       limit: pagination.pageSize,
       offset: pagination.pageIndex * pagination.pageSize,
       withCount: 1,
-      ...(sort !== undefined ? { sort: `${sort.id}:${sort.desc ? "desc" : "asc"}` } : {}),
+      ...(sort !== undefined ? { sort: `${sort.id}:${sort.desc ? "desc" : "asc"}${sortSuffix}` } : {}),
     });
     // `where` is compared by content: a caller passes a new object on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps

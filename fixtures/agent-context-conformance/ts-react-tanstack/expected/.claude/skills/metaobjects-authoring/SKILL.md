@@ -313,7 +313,10 @@ third-party or LLM response stored verbatim, a column whose shape genuinely diff
 
 A worked line per rung, the objections that are not reasons to take the bag, per-port
 coverage, `field.map` at runtime, version caveats, and migrating a bag to a native array are
-in `references/json-columns.md`.
+in `references/json-columns.md`. If your codebase or a library already owns the value-object
+class, keep its fields in the `object.value` and mark it `@provided: true` (ADR-0026): no class
+is generated, validation and storage stay driven by the model, and your port's generator config
+maps the declaring metadata package to your outside type.
 
 ## YAML sigil-free authoring + the coercion footgun
 
@@ -476,7 +479,8 @@ configuration and every command that loads metadata (gen and its docs generators
 fmt) composes it. Where each port lists it, with a worked example (only this stack's are
 installed): TypeScript `references/typescript-providers.md`, Python
 `references/python-providers.md`, C# `references/csharp-providers.md`, Java
-`references/java-providers.md`, Kotlin `references/kotlin-providers.md`.
+`references/java-providers.md`, Kotlin `references/kotlin-providers.md`,
+Rust `references/rust-providers.md`.
 
 Every port whose tools load the metadata needs its own copy: a TypeScript-only provider
 leaves the Java, Python or C# side, and its docs build, failing with `ERR_UNKNOWN_SUBTYPE` /

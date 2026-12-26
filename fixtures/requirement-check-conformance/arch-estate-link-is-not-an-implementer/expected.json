@@ -1,0 +1,25 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS",
+      "path": "boundedRetries",
+      "message": "architectural requirement is 'live' but nothing implements it. Its check is universality — a claim set of zero means the policy is declared and unapplied."
+    }
+  ],
+  "summary": {
+    "total": 1,
+    "functional": 0,
+    "architectural": 1,
+    "byStatus": {
+      "live": 1
+    },
+    "undecided": 0,
+    "deferredUntracked": 0,
+    "liveLinked": 1,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 0
+  }
+}

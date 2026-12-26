@@ -1,5 +1,6 @@
 # The compose pack's own small estate: what Quillhaven does not have. A durable key-value store
-# whose grants name key prefixes, one of them read-only beside two that are written and one held by a group; a volume; images with a repository;
+# whose grants name key prefixes, one of them read-only beside two that are written and one held by a group; a volume one app
+# writes and another only reads; images with a repository;
 # a job with a schedule; and a database on PostgreSQL 16, whose image keeps its data elsewhere.
 metadata:
   package: harbour
@@ -66,6 +67,9 @@ metadata:
                     resource: sessions
                     keyPrefix: "flag:"
                     access: read
+                - grant.volume:
+                    resource: uploads
+                    access: readWrite
 
           - role.group:
               name: readers
@@ -83,6 +87,9 @@ metadata:
                 - grant.rdb:
                     resource: db
                     schema: app
+                    access: read
+                - grant.volume:
+                    resource: uploads
                     access: read
 
           - app.service:

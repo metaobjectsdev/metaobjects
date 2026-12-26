@@ -25,7 +25,17 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 ## Before the first deployment
 
+- Run `../media/provision.sh`, which creates the directory `/opt/apps/beacon-production-media/data`.
 - `/opt/apps/beacon-production-reindex/app.env` is optional: the model gives this app no variable that needs one.
+
+## Volumes
+
+| Variable | Directory on the host | Access |
+|---|---|---|
+| `MEDIA_PATH` | `/opt/apps/beacon-production-media/data` | read only |
+
+The app does not start while a directory is missing.
+systemd makes a read-only volume unwritable for this app. The files' own permissions still have to let its account read them.
 
 ## Start, stop and look
 

@@ -6,6 +6,7 @@
 Description=lighthouse::Beacon.api, migration (Production)
 Wants=network-online.target
 After=network-online.target
+AssertPathIsDirectory=/opt/apps/beacon-production-media/data
 
 [Service]
 Type=oneshot
@@ -19,6 +20,7 @@ Environment="DB_HOST=127.0.0.1"
 Environment="DB_NAME=beacon_db"
 Environment="DB_PORT=5432"
 Environment="DB_USERNAME=beacon_api"
+Environment="MEDIA_PATH=/opt/apps/beacon-production-media/data"
 # Optional: what only the migration reads, such as the password of the login that owns the schema.
 EnvironmentFile=-/opt/apps/beacon-production-api/migrate.env
 ExecStart=/bin/sh -c "python3 dist/migrate.py"

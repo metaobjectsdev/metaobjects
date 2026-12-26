@@ -24,7 +24,7 @@ conditions, their order and their message text. The shared corpus is
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, cast
+from typing import TYPE_CHECKING, Callable, cast
 
 from metaobjects.library import library_packages
 from metaobjects.meta.core.requirement.meta_requirement import MetaRequirement
@@ -34,10 +34,14 @@ from metaobjects.meta.core.requirement.requirement_constants import (
     REQUIREMENT_LINK_FLOOR_LEVEL,
     REQUIREMENT_MAX_LEVEL,
     REQUIREMENT_MIN_LEVEL,
+    REQUIREMENT_STATUSES,
     REQUIREMENT_STATUSES_REQUIRING_LIVE_NODES,
+    REQUIREMENT_STATUS_LIVE,
     REQUIREMENT_SUBTYPE_ARCHITECTURAL,
+    REQUIREMENT_SUBTYPE_FUNCTIONAL,
 )
 from metaobjects.meta.core.requirement.resolve_claim import (
+    resolve_claim,
     resolve_claim_target,
     resolve_member,
     split_member_ref,
@@ -45,8 +49,17 @@ from metaobjects.meta.core.requirement.resolve_claim import (
 from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_ENTITY
 from metaobjects.meta.meta_data import MetaData
 from metaobjects.naming_refs import did_you_mean_hint
+from metaobjects.requirement_results import (
+    OUTCOME_FAILED,
+    OUTCOME_PASSED,
+    OUTCOME_SKIPPED,
+    merge_test_outcome,
+)
 from metaobjects.shared.base_types import TYPE_OBJECT, TYPE_REQUIREMENT
 from metaobjects.shared.separators import PACKAGE_SEP
+
+if TYPE_CHECKING:
+    from metaobjects.codegen.requirement_walk import RequirementTestIdentity
 
 SEVERITY_ERROR = "error"
 SEVERITY_WARN = "warn"
@@ -63,6 +76,7 @@ WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE = "WARN_REQUIREMENT_DISPOSITION_NOT_
 WARN_REQUIREMENT_DEFERRED_UNTRACKED = "WARN_REQUIREMENT_DEFERRED_UNTRACKED"
 WARN_REQUIREMENT_NOTHING_IMPLEMENTS = "WARN_REQUIREMENT_NOTHING_IMPLEMENTS"
 WARN_REQUIREMENT_LEDGER_EMPTY = "WARN_REQUIREMENT_LEDGER_EMPTY"
+WARN_REQUIREMENT_LIVE_NOT_VERIFIED = "WARN_REQUIREMENT_LIVE_NOT_VERIFIED"
 
 #: Severity of the object-coverage gate. It stays ``"warn"``: on a real estate carrying a
 #: single requirement the gate reports every entity, so at ``"error"`` a project adopting
@@ -102,11 +116,32 @@ class RequirementSummary:
     undecided: int = 0
     #: deferred entries naming no ticket, so nobody will be reminded.
     deferred_untracked: int = 0
+    #: live requirements with at least one resolved typed link and no dangling @implementedBy.
+    live_linked: int = 0
+    #: True when one or more JUnit XML results files were supplied.
+    verification_measured: bool = False
+    #: Count of live L4/L5 functional requirements with an untouched stub (0 in witness ports).
+    untouched_stubs: int = 0
+    live_verified: int | None = None
+    live_not_verified: int | None = None
+    live_failed: int | None = None
+    live_skipped: int | None = None
+    live_missing: int | None = None
     #: ``None`` when coverage was not measured: a number here is a ratio the project is
     #: held to; ``None`` is the honest reading of "this project authored no requirement
     #: of its own, so it asked to be held to none".
     entities_total: int | None = None
     entities_claimed: int | None = None
+
+
+@dataclass(frozen=True)
+class RequirementVerificationState:
+    """Outcome of matching one live L4/L5 functional requirement against JUnit XML results."""
+
+    status: str  # "verified" | "failed" | "skipped" | "missing"
+    ids: tuple[str, ...] = ()
+    #: Witness keys that could not count, each with the other requirements sharing it.
+    shared_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -126,6 +161,14 @@ class RequirementScan:
     #: ``WARN_REQUIREMENT_LEDGER_EMPTY`` on a project with writable entities and no requirement
     #: of its own; ``off`` does not.
     requirements_missing: str = "warn"
+    #: Estate typed links per requirement (keyed by ``id(req)``), read from resolved ``ref`` facets.
+    estate_links: dict[int, int] = field(default_factory=dict)
+    #: Parsed JUnit XML results map (``name -> outcome``), or ``None`` when no results given.
+    test_results: dict[str, str] | None = None
+    #: ``--require-verified``, ``META_REQUIRE_VERIFIED=1``, or ``verify.requirements.verified: required``.
+    require_verified: bool = False
+    #: Per-requirement verification state, keyed by ``id(req)``.
+    verification_by_req: dict[int, RequirementVerificationState] = field(default_factory=dict)
 
 
 def effective_package(req: MetaRequirement) -> str:
@@ -212,18 +255,218 @@ def _subtypes_of(root: MetaData, ancestor: MetaData) -> list[str]:
     return out
 
 
-def _subtree_claims_anything(req: MetaRequirement) -> bool:
-    """True when this requirement, or anything nested beneath it, names an implementing
-    node. Subtree-scoped deliberately: an L1 solution that delegates everything to its
-    children implements nothing directly, and flagging that would fire on every tree."""
-    if req.implemented_by():
+def _resolving_meta_attrs(node: MetaData) -> list[MetaData]:
+    """Resolving attribute nodes along ``node``'s ``super_data`` chain (ADR-0039)."""
+    out: list[MetaData] = []
+    seen_names: set[str] = set()
+    seen_nodes: set[int] = set()
+    cur: MetaData | None = node
+    while cur is not None and id(cur) not in seen_nodes:
+        seen_nodes.add(id(cur))
+        # ADR-0039: own — walking super_data to implement resolving MetaAttr lookup.
+        for attr in cur.own_meta_attrs():
+            if attr.name in seen_names:
+                continue
+            seen_names.add(attr.name)
+            out.append(attr)
+        cur = cur.super_data
+    return out
+
+
+def _resolved_targets_of(attr: MetaData) -> list[MetaData]:
+    rt = getattr(attr, "resolved_target", None)
+    if rt is None:
+        return []
+    if isinstance(rt, list):
+        return [t for t in rt if isinstance(t, MetaData)]
+    if isinstance(rt, MetaData):
+        return [rt]
+    return []
+
+
+def _collect_estate_typed_link_counts(root: MetaData) -> dict[int, int]:
+    """Count estate typed links per requirement (keyed by ``id(req)``), read from the loader's
+    resolved ``ref``-facet attributes in both directions (excluding req-to-req links)."""
+    counts: dict[int, int] = {}
+
+    def bump(req: MetaData, delta: int) -> None:
+        if delta > 0:
+            counts[id(req)] = counts.get(id(req), 0) + delta
+
+    def walk(node: MetaData) -> None:
+        if node is not root:
+            is_req = node.type == TYPE_REQUIREMENT
+            for attr in _resolving_meta_attrs(node):
+                targets = _resolved_targets_of(attr)
+                if not targets:
+                    continue
+                if is_req:
+                    non_req = [t for t in targets if t.type != TYPE_REQUIREMENT]
+                    bump(node, len(non_req))
+                else:
+                    for t in targets:
+                        if t.type == TYPE_REQUIREMENT:
+                            bump(t, 1)
+        for child in node.children():
+            walk(child)
+
+    walk(root)
+    return counts
+
+
+def _has_any_typed_link(req: MetaRequirement, estate_links: dict[int, int]) -> bool:
+    return bool(req.implemented_by()) or estate_links.get(id(req), 0) > 0
+
+
+def _subtree_has_typed_link(req: MetaRequirement, estate_links: dict[int, int]) -> bool:
+    """True when this requirement, or anything nested beneath it, has a typed link."""
+    if _has_any_typed_link(req, estate_links):
         return True
     for child in req.children():
         if child.type != TYPE_REQUIREMENT:
             continue
-        if _subtree_claims_anything(cast(MetaRequirement, child)):
+        if _subtree_has_typed_link(cast(MetaRequirement, child), estate_links):
             return True
     return False
+
+
+def _is_cleanly_linked(root: MetaData, req: MetaRequirement, estate_links: dict[int, int]) -> bool:
+    refs = req.implemented_by()
+    if not refs and estate_links.get(id(req), 0) == 0:
+        return False
+    referrer_pkg = effective_package(req)
+    for ref in refs:
+        owner, path = split_member_ref(ref)
+        node = resolve_claim_target(root, owner, referrer_pkg)
+        if node is None:
+            return False
+        if path and resolve_member(node, path) is None:
+            return False
+    return True
+
+
+def _quoted(names: tuple[str, ...]) -> str:
+    return ", ".join(f"'{n}'" for n in names)
+
+
+def is_verifiable_live_requirement(req: MetaRequirement) -> bool:
+    """True when *req* is a ``live`` level 4 or 5 functional requirement."""
+    if req.sub_type != REQUIREMENT_SUBTYPE_FUNCTIONAL:
+        return False
+    if req.status() != REQUIREMENT_STATUS_LIVE:
+        return False
+    level = req.level()
+    return level in (REQUIREMENT_LINK_FLOOR_LEVEL, REQUIREMENT_LEVEL_MEMBER)
+
+
+_GrainIdentities = tuple[list["RequirementTestIdentity"], list["RequirementTestIdentity"]]
+
+
+def _identities_by_grain(root: MetaData, item: AddressedRequirement) -> _GrainIdentities:
+    """The requirement's complete ``(concern, member)`` test identity sets."""
+    from metaobjects.codegen.requirement_walk import (
+        RequirementView,
+        ResolvedClaim,
+        WalkedRequirement,
+        requirement_test_identity,
+        requirement_test_units,
+    )
+
+    req = item.node
+    referrer_pkg = effective_package(req)
+    targets: list[ResolvedClaim] = []
+    for ref in req.implemented_by():
+        target = resolve_claim(root, ref, referrer_pkg)
+        if target is None:
+            continue
+        targets.append(ResolvedClaim(ref=ref, node=target, concern=f"{target.type}.{target.sub_type}"))
+    seen_concerns: list[str] = []
+    for t in targets:
+        if t.concern not in seen_concerns:
+            seen_concerns.append(t.concern)
+    walked = WalkedRequirement(
+        node=req,
+        view=RequirementView(
+            sub_type=req.sub_type,
+            level=req.level(),
+            status=req.status(),
+            path=item.path,
+            package=referrer_pkg,
+            implemented_by_types=tuple(seen_concerns),
+        ),
+        targets=tuple(targets),
+    )
+    return (
+        [requirement_test_identity(walked, unit) for unit in requirement_test_units(walked, "concern")],
+        [requirement_test_identity(walked, unit) for unit in requirement_test_units(walked, "member")],
+    )
+
+
+def _evaluate_requirement_results(
+    fqn: str,
+    grains: _GrainIdentities,
+    test_results: dict[str, str],
+    key_owners: dict[str, set[str]],
+) -> RequirementVerificationState:
+    """Verified when the complete identity set of either grain passed. Matching is exact on
+    ``id``, or on ``witness_key`` when no other requirement has that key."""
+
+    def is_shared(identity: RequirementTestIdentity) -> bool:
+        return len(key_owners.get(identity.witness_key, ())) > 1
+
+    def outcome_of(identity: RequirementTestIdentity) -> str | None:
+        outcome = test_results.get(identity.id)
+        by_key = None if is_shared(identity) else test_results.get(identity.witness_key)
+        return outcome if by_key is None else merge_test_outcome(outcome, by_key)
+
+    concern, member = grains
+    if any(all(outcome_of(i) == OUTCOME_PASSED for i in grain) for grain in grains):
+        return RequirementVerificationState("verified")
+
+    report_member = any(outcome_of(i) is not None for i in member) and all(
+        outcome_of(i) is None for i in concern
+    )
+    failed_ids: list[str] = []
+    skipped_ids: list[str] = []
+    missing_ids: list[str] = []
+    shared_keys: dict[str, tuple[str, ...]] = {}
+    for identity in sorted(member if report_member else concern, key=lambda i: i.id):
+        if is_shared(identity) and identity.id not in test_results:
+            shared_keys[identity.witness_key] = tuple(sorted(key_owners[identity.witness_key] - {fqn}))
+        outcome = outcome_of(identity)
+        if outcome == OUTCOME_PASSED:
+            continue
+        if outcome == OUTCOME_FAILED:
+            failed_ids.append(identity.id)
+        elif outcome == OUTCOME_SKIPPED:
+            skipped_ids.append(identity.id)
+        else:
+            missing_ids.append(identity.id)
+    shared = tuple(shared_keys.items())
+    if failed_ids:
+        return RequirementVerificationState("failed", tuple(failed_ids), shared)
+    if skipped_ids:
+        return RequirementVerificationState("skipped", tuple(skipped_ids), shared)
+    return RequirementVerificationState("missing", tuple(missing_ids), shared)
+
+
+def _verification_states(
+    root: MetaData, addressed: list[AddressedRequirement], test_results: dict[str, str]
+) -> dict[int, RequirementVerificationState]:
+    """Verification state of every live L4/L5 functional requirement, keyed by node id."""
+    walked = [
+        (a.node, requirement_fqn(effective_package(a.node), a.path), _identities_by_grain(root, a))
+        for a in addressed
+    ]
+    key_owners: dict[str, set[str]] = {}
+    for _, fqn, (concern, member) in walked:
+        for identity in concern + member:
+            key_owners.setdefault(identity.witness_key, set()).add(fqn)
+    return {
+        id(node): _evaluate_requirement_results(fqn, grains, test_results, key_owners)
+        for node, fqn, grains in walked
+        if is_verifiable_live_requirement(node)
+    }
 
 
 def _project_authored_requirements(
@@ -284,6 +527,8 @@ def scan_requirements(
     measure_coverage: bool | None = None,
     require_implementers: bool = False,
     requirements_missing: str = "warn",
+    test_results: dict[str, str] | None = None,
+    require_verified: bool = False,
     in_ledger: Callable[[str], bool] | None = None,
     imported: Callable[[str], bool] | None = None,
 ) -> RequirementScan:
@@ -303,6 +548,10 @@ def scan_requirements(
         for a in collect_addressed_requirements(root)
         if in_ledger is None or in_ledger(requirement_fqn(effective_package(a.node), a.path))
     ]
+    estate_links = _collect_estate_typed_link_counts(root)
+    verification_by_req = (
+        {} if test_results is None else _verification_states(root, addressed, test_results)
+    )
     return RequirementScan(
         addressed=addressed,
         claimed_objects=_claimed_object_keys(root, [a.node for a in addressed]),
@@ -314,6 +563,10 @@ def scan_requirements(
         require_implementers=require_implementers,
         coverable=coverable,
         requirements_missing=requirements_missing,
+        estate_links=estate_links,
+        test_results=test_results,
+        require_verified=require_verified,
+        verification_by_req=verification_by_req,
     )
 
 
@@ -507,7 +760,7 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
         # ORGANISATIONAL node of a levelled tree (may_reference_model() is false there).
         status = req.status()
         live = status is not None and status in REQUIREMENT_STATUSES_REQUIRING_LIVE_NODES
-        if architectural and live and not refs and req.may_reference_model():
+        if architectural and live and not req.implemented_by() and req.may_reference_model():
             out.append(
                 Diagnostic(
                     SEVERITY_ERROR,
@@ -532,19 +785,52 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
                 )
             )
 
-        # -- functional existence, SUBTREE-scoped. The strict switch (ADR-0057) raises the
-        # SEVERITY only; the code keeps its `WARN_` name because it identifies the finding.
-        if not architectural and live and not _subtree_claims_anything(req):
+        # -- functional existence, SUBTREE-scoped. Counts @implementedBy and estate ref links.
+        if not architectural and live and not _subtree_has_typed_link(req, scan.estate_links):
             out.append(
                 Diagnostic(
                     SEVERITY_ERROR if scan.require_implementers else SEVERITY_WARN,
                     WARN_REQUIREMENT_NOTHING_IMPLEMENTS,
-                    f"is '{status}' but neither it nor anything nested under it names an "
-                    "implementing node. A functional requirement's check is existence — a subtree that claims "
-                    "nothing is a capability nobody built.",
+                    f"is '{status}' but neither it nor anything nested under it has a typed link. "
+                    "A functional requirement's check is existence — a subtree with no typed link is connected "
+                    "to nothing in the model.",
                     req_path,
                 )
             )
+
+        # -- test-result verification for live L4/L5 functional requirements
+        if is_verifiable_live_requirement(req):
+            if scan.test_results is not None:
+                state = scan.verification_by_req.get(id(req))
+                if state is not None and state.status != "verified":
+                    ids_text = _quoted(state.ids)
+                    if state.status == "failed":
+                        reason = f"failed ({ids_text})"
+                    elif state.status == "skipped":
+                        reason = f"was skipped ({ids_text})"
+                    else:
+                        reason = f"is not in the results ({ids_text})"
+                    shared = "".join(
+                        f" Witness key '{key}' is shared with {_quoted(others)}, so only the full id counts."
+                        for key, others in state.shared_keys
+                    )
+                    out.append(
+                        Diagnostic(
+                            SEVERITY_ERROR if scan.require_verified else SEVERITY_WARN,
+                            WARN_REQUIREMENT_LIVE_NOT_VERIFIED,
+                            f"is 'live' but its requirement test {reason}.{shared}",
+                            req_path,
+                        )
+                    )
+            elif scan.require_verified:
+                out.append(
+                    Diagnostic(
+                        SEVERITY_ERROR,
+                        WARN_REQUIREMENT_LIVE_NOT_VERIFIED,
+                        "is 'live' and verification is required, but no test results file was supplied.",
+                        req_path,
+                    )
+                )
 
         if disposition == REQUIREMENT_DISPOSITION_DEFERRED and not req.tracked_by():
             out.append(
@@ -583,7 +869,16 @@ def summarise_requirements(root: MetaData, scan: RequirementScan | None = None) 
     if not scan.addressed:
         return None  # opt-in by declaration
 
-    summary = RequirementSummary(total=len(scan.addressed))
+    measured = scan.test_results is not None
+    summary = RequirementSummary(
+        total=len(scan.addressed),
+        verification_measured=measured,
+        live_verified=0 if measured else None,
+        live_not_verified=0 if measured else None,
+        live_failed=0 if measured else None,
+        live_skipped=0 if measured else None,
+        live_missing=0 if measured else None,
+    )
 
     # `undecided` counts only the requirements a `@disposition` could actually SETTLE. A
     # parent is `partial` because a descendant is, so a disposition on it would settle
@@ -615,6 +910,20 @@ def summarise_requirements(root: MetaData, scan: RequirementScan | None = None) 
             summary.undecided += 1
         if req.disposition() == REQUIREMENT_DISPOSITION_DEFERRED and not req.tracked_by():
             summary.deferred_untracked += 1
+        if status == REQUIREMENT_STATUS_LIVE and _is_cleanly_linked(root, req, scan.estate_links):
+            summary.live_linked += 1
+        if measured and is_verifiable_live_requirement(req):
+            state = scan.verification_by_req.get(id(req))
+            if state is not None and state.status == "verified":
+                summary.live_verified = (summary.live_verified or 0) + 1
+            else:
+                summary.live_not_verified = (summary.live_not_verified or 0) + 1
+                if state is not None and state.status == "failed":
+                    summary.live_failed = (summary.live_failed or 0) + 1
+                elif state is not None and state.status == "skipped":
+                    summary.live_skipped = (summary.live_skipped or 0) + 1
+                else:
+                    summary.live_missing = (summary.live_missing or 0) + 1
 
     # Both sides of the ratio come from the SAME scan the gate read.
     if scan.measure_coverage:
@@ -628,3 +937,46 @@ def summarise_requirements(root: MetaData, scan: RequirementScan | None = None) 
         summary.entities_claimed = claimed_count
 
     return summary
+
+
+def format_requirement_summary(
+    prefix: str, summary: RequirementSummary, metadata_files: int, dependency_count: int = 0
+) -> str:
+    """Format the one-line requirements summary printed on every ``verify`` run."""
+    parts: list[str] = []
+    for k in REQUIREMENT_STATUSES:
+        count = summary.by_status.get(k, 0)
+        if count <= 0:
+            continue
+        if k != REQUIREMENT_STATUS_LIVE:
+            parts.append(f"{count} {k}")
+            continue
+        details = [f"{summary.live_linked} linked"]
+        if summary.verification_measured:
+            details.append(f"{summary.live_verified or 0} verified")
+            not_verified = summary.live_not_verified or 0
+            if not_verified > 0:
+                breakdown: list[str] = []
+                if (summary.live_failed or 0) > 0:
+                    breakdown.append(f"{summary.live_failed} failed")
+                if (summary.live_skipped or 0) > 0:
+                    breakdown.append(f"{summary.live_skipped} skipped")
+                if (summary.live_missing or 0) > 0:
+                    breakdown.append(f"{summary.live_missing} not in results")
+                details.append(f"{not_verified} not verified ({', '.join(breakdown)})")
+        else:
+            details.append("verified: not measured")
+        parts.append(f"{count} live: {', '.join(details)}")
+
+    if summary.entities_total is None:
+        coverage = "coverage: not measured (no project-authored requirements)."
+    else:
+        from_dependencies = f", {dependency_count} from dependencies." if dependency_count > 0 else "."
+        coverage = (
+            f"{summary.entities_claimed}/{summary.entities_total} entities claimed, "
+            f"counted over {metadata_files} metadata file(s)" + from_dependencies
+        )
+    return (
+        f"{prefix} {summary.total} entries ({summary.functional} functional, "
+        f"{summary.architectural} architectural) — {', '.join(parts)}; {coverage}"
+    )

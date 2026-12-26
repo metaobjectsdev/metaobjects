@@ -62,8 +62,8 @@ a roadmap item: eject the generator and retarget its emit (FR-040).
 
 | Package | Generators | What it emits |
 |---|---|---|
-| `@metaobjectsdev/codegen-ts-react` | `formFile()`, `recordFile()`, `screensModelFile()` | `<Entity>.form.tsx` (React form driven by `create`/`update` view groups when declared, view validators, and `useEntityForm`); `<Entity>.record.tsx` (read-only record driven by the `view` group); `screens-model.ts` (typed `draw` keys) |
-| `@metaobjectsdev/codegen-ts-tanstack` | `tanstackQuery()`, `tanstackGrid()`, `tanstackGridHook()`, `recordAdmin()` | `<Entity>.hooks.ts` (5 React Query hooks) for every entity; `<Entity>.columns.tsx` (TanStack Table column defs) and `<Entity>.grid.ts` (the controlled grid state hook) for entities declaring a `layout.dataGrid` or a `list` view group; `<Entity>.admin.tsx` (a list, create and edit screen) for an entity with a form, a grid and a single-field primary key |
+| `@metaobjectsdev/codegen-ts-react` | `formFile()`, `recordFile()`, `screensModelFile()` | `<Entity>.form.tsx` (React form + headless `use<Entity>Form()` hook driven by `create`/`update` view groups, sections, joined to-one sections, dependent fields, reference pickers, defaults/drafts/warnUnsaved, `If-Match`, operation `@inputRef` input forms, and view validators); `<Entity>.record.tsx` (record screen driven by the `view` group with sections, 1:N and M:N related lists, batched references by `choice`, `fields`/`sections` hooks, and pure data hooks); `screens-model.ts` (typed `draw` keys) |
+| `@metaobjectsdev/codegen-ts-tanstack` | `tanstackQuery()`, `tanstackGrid()`, `tanstackGridHook()`, `recordAdmin()` | `<Entity>.hooks.ts` (React Query CRUD + M:N hooks) for every entity; `<Entity>.columns.tsx` (TanStack Table column defs, batched reference columns, plus `<Entity>List` with typed `filter`/`group`/`cells` hooks and `use<Entity>List` on grouped models) and `<Entity>.grid.ts` (the controlled grid state hook + M:N list hook `use<Source><Relation>List`) for entities declaring a `layout.dataGrid` or a `list` view group; `<Entity>.admin.tsx` (a list, create and edit screen) for an entity with a form, a grid and a single-field primary key |
 
 The form, the grid and the screen render through the app's **component map** when you give
 them one (`componentMap`). See [UI catalog and component maps](../features/ui-catalog.md).
@@ -222,6 +222,9 @@ plus `.input` — so `handleSubmit`, `formState`, `setValue`, etc. are all
 available. Validation runs through `zodResolver` against the generated
 `AuthorInsertSchema`. On edit the form switches to `AuthorUpdateSchema`.
 
+Forms with sections, joined records, pickers and drafts are described in
+[`docs/features/screens-shared-file.md`](../features/screens-shared-file.md#view-groups-groupviews-on-generated-screens).
+
 ## Generated TanStack hooks + grids
 
 `tanstackQuery()` emits `<Entity>.hooks.ts` per entity — 2 query hooks for
@@ -337,11 +340,41 @@ on `Author`):
   field on the entity becomes a column, except a credential (`@secret: true` or deprecated `view.password`), which is never a column
   ([api-contract.md](../features/api-contract.md#credentials-and-excluded-fields)).
 - `<entity><Grid>Grid` — the config const carrying
-  `{ name, pageSize, defaultSort?, filterable }` — shape declared as
+  `{ name, pageSize, defaultSort?, filterable, textSortCase? }` — shape declared as
   `GridConfig` in `@metaobjectsdev/runtime-web`.
 
 `tanstackGridHook()` adds `<Entity>.grid.ts` with one
 `use<Entity><Grid>Grid()` per declared grid.
+
+### Text sort case (`@textSortCase`)
+
+By default a grid lets the database sort text columns with its own collation.
+To pin letter-case ordering independently of the database's collation, set
+`textSortCase` on `layout.dataGrid` to `"insensitive"` or `"sensitive"`:
+
+```yaml
+- layout.dataGrid:
+    name: default
+    columns: [name, category, stock]
+    defaultSortField: name
+    defaultSortOrder: asc
+    textSortCase: insensitive   # apple, Apricot, banana, Banana
+    # textSortCase: sensitive   # Apricot, Banana, apple, banana
+```
+
+- **Generated grid hooks** append `:insensitive` or `:sensitive` to `?sort=`
+  only when sorting a text column (`field.string`, `field.uri`, or a
+  string-backed `field.enum`); numeric, date, uuid, and int-backed enum columns
+  omit it.
+- **Server routes** in every language accept only a mode that a
+  `layout.dataGrid` on that entity declares (anything else answers
+  `400 invalid_sort`), apply it identically on PostgreSQL, SQLite, and MySQL,
+  and use the same expression for keyset cursor paging.
+- **Indexes.** `meta verify` checks that sortable text columns under
+  `@textSortCase` have a matching index — an expression index on
+  `lower(<col> COLLATE "C")` (PostgreSQL) / `lower(<col>)` (SQLite) for
+  `insensitive`, and `<col> COLLATE "C"` (PostgreSQL) for `sensitive` — and
+  names the exact `index.lookup` to declare when one is missing.
 
 ## Currency
 
@@ -396,7 +429,7 @@ parse the qs against a generated `<Entity>FilterAllowlist`.
 URL grammar:
 
 ```
-?filter[<field>][<op>]=<value>&sort=<field>:asc|desc&limit=<N>&offset=<N>
+?filter[<field>][<op>]=<value>&sort=<field>:asc|desc[:insensitive|sensitive]&limit=<N>&offset=<N>
 ```
 
 Nine operators, gated by field subtype:

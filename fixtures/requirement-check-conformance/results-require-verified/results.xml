@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="suite" tests="4" failures="1" skipped="1">
+  <testsuite name="requirements" tests="4" failures="1" skipped="1">
+    <testcase name="acme::shop::Orders.Recorded [object.entity]" time="0.001" />
+    <testcase name="acme::shop::Orders.Confirmed [object.entity]" time="0.001">
+      <failure type="AssertionError" message="unimplemented" />
+    </testcase>
+    <testcase name="req_acme_shop_Orders_Cancelled__object_entity" time="0">
+      <skipped message="skipped" />
+    </testcase>
+    <testcase name="acme::shop::Orders.PartialCap [object.entity]" time="0.001">
+      <failure type="AssertionError" message="partial fails, raises nothing" />
+    </testcase>
+  </testsuite>
+</testsuites>

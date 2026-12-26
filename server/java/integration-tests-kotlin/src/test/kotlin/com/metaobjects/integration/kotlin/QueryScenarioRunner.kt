@@ -219,6 +219,8 @@ object QueryScenarioRunner {
         if (spec.op == "update") return dispatchUpdate(spec, table, tph, projectFields, entityMeta, columnToField)
         // op:delete — DELETE a row by PK through the Exposed write path; boolean outcome.
         if (spec.op == "delete") return dispatchDelete(spec, table, tph)
+        // op:updateMany — Exposed's own filtered update; the number of rows written.
+        if (spec.op == "updateMany") return dispatchUpdateMany(spec, table)
 
         return when (spec.op) {
             "count" -> {
@@ -380,6 +382,26 @@ object QueryScenarioRunner {
 
         // 4. Drop the (server-generated) PK — it's non-deterministic, not part of the expectation.
         return row - pkCol.name
+    }
+
+    /**
+     * op:updateMany — one filtered UPDATE through Exposed, returning the row count. Exposed takes
+     * its predicate as a required argument, so "no filter" is refused here, where the predicate
+     * is built.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun dispatchUpdateMany(spec: QuerySpec, table: Table): Int {
+        val data = spec.data
+            ?: error("op:updateMany / ${spec.name}: a `data` block (the values to write) is required")
+        val q = table.selectAll()
+        applyFilter(q, table, spec.filter)
+        val where = q.where ?: error("op:updateMany / ${spec.name}: a non-empty `filter` is required")
+        return table.update({ where }) { stmt ->
+            for ((field, raw) in data) {
+                val col = columnFor(table, field) as Column<Any?>
+                stmt[col] = coerceForWrite(raw, col)
+            }
+        }
     }
 
     /**
@@ -841,7 +863,7 @@ object QueryScenarioRunner {
 
     @Suppress("UNCHECKED_CAST")
     private fun canonicalizeExpected(expect: Any?, op: String): String {
-        if (op == "count") {
+        if (op == "count" || op == "updateMany") {
             val n = (expect as? Number)?.toLong() ?: expect.toString().toLong()
             return n.toString()
         }
@@ -866,7 +888,7 @@ object QueryScenarioRunner {
 
     @Suppress("UNCHECKED_CAST")
     private fun canonicalizeActual(actual: Any?, op: String): String {
-        if (op == "count") {
+        if (op == "count" || op == "updateMany") {
             val n = (actual as? Number)?.toLong() ?: 0L
             return n.toString()
         }

@@ -348,7 +348,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
-      "ports": ["typescript", "java", "kotlin", "python", "csharp"]
+      "ports": ["typescript", "java", "kotlin", "python", "csharp", "rust"]
     },
     "security-tests": {
       "concept": "Generated HTTP security test suite proving each guarded route answers 401 with no actor, 403 without the named permission, and non-401/403 with it, plus 400 limit_too_large above maxLimit on paginated lists and a route-inventory check that fails on undeclared routes (no route inventory on Rust/axum).",
@@ -490,6 +490,7 @@
           "codegen-ts/src/enum-import.ts",
           "codegen-ts/src/enum-meta.ts",
           "codegen-ts/src/enum-shared.ts",
+          "codegen-ts/src/errors.ts",
           "codegen-ts/src/flattened.ts",
           "codegen-ts/src/foreign-key-indexes.ts",
           "codegen-ts/src/generator.ts",
@@ -681,6 +682,7 @@
         "codegenPackages": ["metaobjects.codegen", "metaobjects.codegen.**", "metaobjects.apidocs", "metaobjects.apidocs.**"],
         "engine": [
           "metaobjects.apidocs.naming",
+          "metaobjects.codegen.collision_names",
           "metaobjects.codegen.config",
           "metaobjects.codegen.constants",
           "metaobjects.codegen.format",

@@ -143,7 +143,9 @@ export const Subscriber = {
   },
 } as const;
 
-export const SubscriberFilterAllowlist = {} as const satisfies FilterAllowlist;
+export const SubscriberFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "number" as const, leadingWildcard: false, integer: true as const },
+} as const satisfies FilterAllowlist;
 
 export const SubscriberSortAllowlist = {} as const satisfies SortAllowlist;
 
@@ -157,6 +159,7 @@ export type SubscriberFilter = {
   withNext?: boolean | 1;
   after?: string;
   format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
   or?: SubscriberFilter[];
   and?: SubscriberFilter[];
 };

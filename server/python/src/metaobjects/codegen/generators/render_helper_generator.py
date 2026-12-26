@@ -262,7 +262,7 @@ class RenderHelperGenerator:
             # _emit_helper runs the build-time drift gate first and RAISES (fails
             # codegen) on a mustache↔VO drift — intentionally NOT caught.
             content = self._emit_helper(
-                tmpl, vo, payload_ref, root, ModuleScope(ctx.config.output_layout, pkg_of(tmpl))
+                tmpl, vo, payload_ref, root, ModuleScope(ctx.config.output_layout, pkg_of(tmpl), config=ctx.config)
             )
             files.append(
                 EmittedFile(

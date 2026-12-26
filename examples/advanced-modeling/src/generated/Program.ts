@@ -3,7 +3,7 @@
 // Extend in your own module (e.g. Program.extra.ts) — nothing imports it for you.
 
 import { type InferInsertModel, type InferSelectModel, sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, check, jsonb, pgTable, text, uuid, varchar } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, check, jsonb, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { FilterAllowlist, SortAllowlist } from "../../codegen/runtime/drizzle-fastify/filter-allowlist";
 import { authors } from "./Author";
@@ -20,6 +20,7 @@ export const programs = pgTable("programs", {
   authorId: uuid("author_id").notNull().references((): AnyPgColumn => authors.id),
   syllabus: jsonb("syllabus").$type<SyllabusSection[]>(),
   instructorProfile: jsonb("instructor_profile").$type<InstructorProfile>(),
+  updatedAt: timestamp("updated_at", { mode: "string", withTimezone: true }).$defaultFn(() => new Date().toISOString()),
 }, (table) => [check("programs_status_chk", sql`status IN ('draft', 'published', 'archived')`)]);
 
 export type Program = InferSelectModel<typeof programs>;
@@ -28,6 +29,26 @@ export type ProgramUpdate = Partial<ProgramInsert>;
 
 export type ProgramStatus = "draft" | "published" | "archived";
 export const ProgramStatusEnum = z.enum(["draft", "published", "archived"]);
+
+/** A field.timestamp instant in UTC (`YYYY-MM-DDTHH:MM:SS[.fff]Z`): a value already spelled so is kept
+ *  as sent, an offset is applied, a zoneless value is UTC and a date alone is midnight UTC.
+ *  SQLite/D1 compare timestamps as text, so instants are stored in UTC. Generated. */
+function utcIsoTimestamp(v: string): string {
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(v)) {
+    return v;
+  }
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[Tt ](\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:([Zz])|([+-]\d{2}):?(\d{2})?)?)?$/
+    .exec(v);
+  if (m === null) {
+    return v;
+  }
+  const t = Date.parse(
+    `${m[1]}T${m[2] ?? "00:00"}:${m[3] ?? "00"}.${(m[4] ?? "").slice(0, 3).padEnd(3, "0")}${
+      m[6] === undefined ? "Z" : `${m[6]}:${m[7] ?? "00"}`
+    }`,
+  );
+  return Number.isNaN(t) ? v : new Date(t).toISOString().replace(/\.?0+Z$/, "Z");
+}
 
 export const ProgramInsertSchema = z.object({
   title: z.string().min(1).max(200),
@@ -38,6 +59,7 @@ export const ProgramInsertSchema = z.object({
   authorId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid"),
   syllabus: z.array(SyllabusSectionInsertSchema).optional(),
   instructorProfile: InstructorProfileInsertSchema.optional(),
+  updatedAt: z.string().optional().transform(() => new Date().toISOString()),
 });
 
 /** What a create of Program accepts: ProgramInsertSchema, and an explicit null where the column may hold none. */
@@ -48,6 +70,7 @@ export const ProgramInsertWithNullsSchema = ProgramInsertSchema.extend({
   coverKey: ProgramInsertSchema.shape.coverKey.nullable(),
   syllabus: ProgramInsertSchema.shape.syllabus.nullable(),
   instructorProfile: ProgramInsertSchema.shape.instructorProfile.nullable(),
+  updatedAt: z.string().optional().nullable().transform(() => new Date().toISOString()),
 });
 
 export const ProgramUpdateSchema = z.object({
@@ -59,6 +82,7 @@ export const ProgramUpdateSchema = z.object({
   authorId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid").optional(),
   syllabus: z.array(SyllabusSectionInsertSchema).optional().nullable(),
   instructorProfile: InstructorProfileInsertSchema.optional().nullable(),
+  updatedAt: z.string().optional().transform(() => new Date().toISOString()),
 });
 
 /**
@@ -73,6 +97,39 @@ export type ProgramCreate = z.input<typeof ProgramInsertSchema>;
  * renamed/dropped field is a compile error at every `updateProgram` call site.
  */
 export type ProgramPatch = z.input<typeof ProgramUpdateSchema>;
+
+/**
+ * Insert-shape for import / restore / replication of Program: identical to
+ * ProgramInsertSchema, but the @autoSet timestamp columns are written VERBATIM
+ * (no create-time now() stamp) so the caller's original values are preserved.
+ */
+export const ProgramInsertPreservingSchema = z.object({
+  title: z.string().min(1).max(200),
+  status: z.enum(["draft", "published", "archived"]).optional(),
+  summary: z.string().max(2000).optional(),
+  priceCents: z.number().int().optional(),
+  coverKey: z.string().max(80).optional(),
+  authorId: z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, "Invalid uuid"),
+  syllabus: z.array(SyllabusSectionInsertSchema).optional(),
+  instructorProfile: InstructorProfileInsertSchema.optional(),
+  updatedAt: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)(?:[Tt ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:[Zz]|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/, "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])").transform(utcIsoTimestamp).optional(),
+});
+
+/**
+ * What `insertPreservingProgram` accepts: ProgramInsertPreservingSchema, and an explicit null where the column may hold none.
+ */
+export const ProgramInsertPreservingWithNullsSchema = ProgramInsertPreservingSchema.extend({
+  status: ProgramInsertPreservingSchema.shape.status.nullable(),
+  summary: ProgramInsertPreservingSchema.shape.summary.nullable(),
+  priceCents: ProgramInsertPreservingSchema.shape.priceCents.nullable(),
+  coverKey: ProgramInsertPreservingSchema.shape.coverKey.nullable(),
+  syllabus: ProgramInsertPreservingSchema.shape.syllabus.nullable(),
+  instructorProfile: ProgramInsertPreservingSchema.shape.instructorProfile.nullable(),
+  updatedAt: ProgramInsertPreservingSchema.shape.updatedAt.nullable().transform((value) => value ?? undefined),
+});
+
+/** Typed input of `insertPreservingProgram` — ProgramInsertPreservingSchema's pre-transform shape. */
+export type ProgramCreatePreserving = z.input<typeof ProgramInsertPreservingSchema>;
 
 /**
  * Metadata constants for Program.
@@ -100,6 +157,44 @@ export const Program = {
   $entity: "Program",
   $table: "programs",
   $path: "/programs",
+  $groups: {
+    choice: {
+      name: "choice",
+      order: ["title"],
+      entries: {
+        title: {
+          key: "title",
+          field: "title",
+          view: "text",
+          label: "Title",
+          htmlType: "text",
+          rules: { required: "Title is required", maxLength: { value: 200, message: "Must be 200 characters or fewer" } },
+        },
+      },
+    },
+    listing: {
+      name: "listing",
+      title: "Program Listing",
+      order: ["title", "summary"],
+      entries: {
+        title: {
+          key: "title",
+          field: "title",
+          view: "text",
+          label: "Title",
+          htmlType: "text",
+          rules: { required: "Title is required", maxLength: { value: 200, message: "Must be 200 characters or fewer" } },
+        },
+        summary: {
+          key: "summary",
+          field: "summary",
+          view: "textarea",
+          label: "Summary",
+          rules: { maxLength: { value: 2000, message: "Must be 2000 characters or fewer" } },
+        },
+      },
+    },
+  },
   id: {
     name: "id",
     label: "Id",
@@ -157,9 +252,20 @@ export const Program = {
     view: "text",
     htmlType: "text",
   },
+  updatedAt: {
+    name: "updatedAt",
+    label: "Updated At",
+    view: "date",
+    htmlType: "datetime-local",
+  },
 } as const;
 
-export const ProgramFilterAllowlist = {} as const satisfies FilterAllowlist;
+export type ProgramGroupName = keyof typeof Program.$groups;
+export type ProgramGroupEntryKey<G extends ProgramGroupName = ProgramGroupName> = (typeof Program.$groups)[G]["order"][number];
+
+export const ProgramFilterAllowlist = {
+  id: { ops: ["eq", "in"] as const, subType: "string" as const, leadingWildcard: false, format: "uuid" as const },
+} as const satisfies FilterAllowlist;
 
 export const ProgramSortAllowlist = {} as const satisfies SortAllowlist;
 
@@ -173,6 +279,7 @@ export type ProgramFilter = {
   withNext?: boolean | 1;
   after?: string;
   format?: "csv" | "json" | "xml";
+  id?: string | { eq?: string; in?: string[] };
   or?: ProgramFilter[];
   and?: ProgramFilter[];
 };

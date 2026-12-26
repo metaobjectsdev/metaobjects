@@ -13,4 +13,6 @@ export interface GridConfig {
   pageSize: number;
   defaultSort?: { field: string; order: "asc" | "desc" };
   filterable: boolean;
+  /** Optional text-column sort case mode declared by `@textSortCase` on `layout.dataGrid`. */
+  textSortCase?: "insensitive" | "sensitive";
 }

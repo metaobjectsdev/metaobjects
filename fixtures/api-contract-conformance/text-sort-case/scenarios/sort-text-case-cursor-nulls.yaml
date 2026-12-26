@@ -1,0 +1,88 @@
+name: sort-text-case-cursor-nulls
+description: >
+  Keyset cursor paging with a nullable text column under :insensitive and :sensitive keeps nulls
+  as larger than any non-null value (ASC NULLS LAST, DESC NULLS FIRST) and resolves case ties
+  (Alpha vs alpha) on the primary key.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/items?sort=note:asc:insensitive&limit=1&withNext=1"
+    capture:
+      next: a1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [3]
+        nextIsString: true
+  - id: r2
+    method: GET
+    path: "/api/items?sort=note:asc:insensitive&limit=2&after={{a1}}"
+    capture:
+      next: a2
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [4, 1]
+        nextIsString: true
+  - id: r3
+    method: GET
+    path: "/api/items?sort=note:asc:insensitive&limit=2&after={{a2}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [2]
+        nextIsNull: true
+  - id: r4
+    method: GET
+    path: "/api/items?sort=note:desc:insensitive&limit=2&withNext=1"
+    capture:
+      next: d1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [2, 1]
+        nextIsString: true
+  - id: r5
+    method: GET
+    path: "/api/items?sort=note:desc:insensitive&limit=1&after={{d1}}"
+    capture:
+      next: d2
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [3]
+        nextIsString: true
+  - id: r6
+    method: GET
+    path: "/api/items?sort=note:desc:insensitive&limit=2&after={{d2}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [4]
+        nextIsNull: true
+  - id: r7
+    method: GET
+    path: "/api/items?sort=note:asc:sensitive&limit=2&withNext=1"
+    capture:
+      next: s1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [3, 4]
+        nextIsString: true
+  - id: r8
+    method: GET
+    path: "/api/items?sort=note:asc:sensitive&limit=2&after={{s1}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [1, 2]
+        nextIsNull: true

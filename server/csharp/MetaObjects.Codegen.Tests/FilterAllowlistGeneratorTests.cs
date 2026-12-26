@@ -30,31 +30,96 @@ public class FilterAllowlistGeneratorTests
     }
 
     [Fact]
-    public void Empty_allowlist_when_no_filterable_fields()
+    public void Empty_allowlist_when_no_filterable_fields_and_composite_key()
     {
-        // No field marks @filterable — Fields {} + OpsByField {} so the
-        // generated routes can unconditionally call FilterParser.Parse.
+        // Composite PK and no @filterable fields — Fields {} + OpsByField {} so the
+        // generated routes can unconditionally call ListQueryParser.Parse.
         const string model = """
         { "metadata.root": { "package": "acme", "children": [
-          { "object.entity": { "name": "Author", "children": [
-            { "source.rdb": { "@table": "authors" } },
-            { "field.long":   { "name": "id" } },
-            { "field.string": { "name": "name" } },
-            { "identity.primary": { "@fields": "id" } }
+          { "object.entity": { "name": "Membership", "children": [
+            { "source.rdb": { "@table": "memberships" } },
+            { "field.long":   { "name": "userId" } },
+            { "field.long":   { "name": "groupId" } },
+            { "field.string": { "name": "role" } },
+            { "identity.primary": { "@fields": ["userId", "groupId"] } }
           ]}}
         ]}}
         """;
         var file = Assert.Single(new FilterAllowlistGenerator().Generate(Ctx(Load(model))));
-        Assert.Equal("AuthorFilterAllowlist.g.cs", file.Path);
+        Assert.Equal("MembershipFilterAllowlist.g.cs", file.Path);
         var src = file.Content;
         // Field set is the empty initializer block.
         Assert.Contains("public static readonly HashSet<string> Fields = new(System.StringComparer.Ordinal)", src);
         Assert.Contains("public static readonly Dictionary<string, HashSet<string>> OpsByField", src);
-        // No filter or sort entry; the two fields appear only in FieldNames (a bare ?name= is
+        // No filter or sort entry; the fields appear only in FieldNames (a bare ?role= is
         // refused as a field that is not filterable).
-        Assert.DoesNotContain("[\"name\"]", src);
-        Assert.DoesNotContain("[\"id\"]", src);
-        Assert.Contains("FieldNames = new HashSet<string>(System.StringComparer.Ordinal)\n    {\n        \"id\",\n        \"name\",\n    };", src.ReplaceLineEndings("\n"));
+        Assert.DoesNotContain("[\"role\"]", src);
+        Assert.DoesNotContain("[\"userId\"]", src);
+        Assert.DoesNotContain("[\"groupId\"]", src);
+        Assert.Contains("FieldNames = new HashSet<string>(System.StringComparer.Ordinal)\n    {\n        \"userId\",\n        \"groupId\",\n        \"role\",\n    };", src.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void Unmarked_single_pk_and_to_many_back_reference_get_eq_and_in_only()
+    {
+        const string model = """
+        { "metadata.root": { "package": "acme", "children": [
+          { "object.entity": { "name": "Program", "children": [
+            { "source.rdb": { "@table": "programs" } },
+            { "field.long":   { "name": "id" } },
+            { "field.string": { "name": "title" } },
+            { "identity.primary": { "name": "pk", "@fields": "id" } },
+            { "relationship.composition": { "name": "lessons", "@objectRef": "Lesson", "@cardinality": "many" } }
+          ]}},
+          { "object.entity": { "name": "Instructor", "children": [
+            { "source.rdb": { "@table": "instructors" } },
+            { "field.long":   { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": "id" } }
+          ]}},
+          { "object.entity": { "name": "Vault", "children": [
+            { "source.rdb": { "@table": "vaults" } },
+            { "field.long":   { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": "id" } },
+            { "relationship.association": { "name": "lessons", "@objectRef": "Lesson", "@cardinality": "many" } }
+          ]}},
+          { "object.entity": { "name": "Lesson", "children": [
+            { "source.rdb": { "@table": "lessons" } },
+            { "field.long":   { "name": "id" } },
+            { "field.long":   { "name": "programId" } },
+            { "field.long":   { "name": "instructorId" } },
+            { "field.long":   { "name": "secretVaultId", "@secret": true } },
+            { "field.string": { "name": "status", "@filterable": true } },
+            { "identity.primary": { "name": "pk", "@fields": "id" } },
+            { "identity.reference": { "name": "fkProgram", "@fields": "programId", "@references": "Program" } },
+            { "identity.reference": { "name": "fkInstructor", "@fields": "instructorId", "@references": "Instructor" } },
+            { "identity.reference": { "name": "fkVault", "@fields": "secretVaultId", "@references": "Vault" } }
+          ]}},
+          { "object.projection": { "name": "ProgramView", "children": [
+            { "source.rdb": { "@kind": "view", "@table": "v_programs" } },
+            { "field.long":   { "name": "id", "extends": "Program.id" } },
+            { "field.string": { "name": "title", "extends": "Program.title" } },
+            { "identity.primary": { "name": "pk", "extends": "Program.pk" } }
+          ]}}
+        ]}}
+        """;
+        var files = new FilterAllowlistGenerator().Generate(Ctx(Load(model))).ToList();
+        var lesson = Assert.Single(files, f => f.Path == "LessonFilterAllowlist.g.cs").Content;
+        Assert.Contains("[\"id\"] = new(System.StringComparer.Ordinal) { \"eq\", \"in\" }", lesson);
+        Assert.Contains("[\"programId\"] = new(System.StringComparer.Ordinal) { \"eq\", \"in\" }", lesson);
+        Assert.Contains("[\"status\"] = new(System.StringComparer.Ordinal) { \"eq\", \"ne\", \"in\", \"like\", \"isNull\" }", lesson);
+        Assert.DoesNotContain("[\"instructorId\"]", lesson);
+        Assert.DoesNotContain("[\"secretVaultId\"]", lesson);
+        // Unmarked request keys must not become sortable.
+        var sortStart = lesson.IndexOf("public static readonly IReadOnlyDictionary<string, SortFieldRule> Sort", StringComparison.Ordinal);
+        var sortEnd = lesson.IndexOf("};", sortStart, StringComparison.Ordinal);
+        var sortBlock = lesson[sortStart..sortEnd];
+        Assert.Contains("[\"status\"]", sortBlock);
+        Assert.DoesNotContain("[\"id\"]", sortBlock);
+        Assert.DoesNotContain("[\"programId\"]", sortBlock);
+
+        // Projections do not get implicit PK filters.
+        var view = Assert.Single(files, f => f.Path == "ProgramViewFilterAllowlist.g.cs").Content;
+        Assert.DoesNotContain("[\"id\"]", view);
     }
 
     [Fact]

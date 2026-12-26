@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="shard-2" tests="2" failures="1" skipped="0">
+  <testcase name="req_acme_shop_Orders_Recorded__object_entity" time="0.002"><failure message="boom" /></testcase>
+  <testcase name="req_acme_shop_Orders_Confirmed__object_entity" time="0.001" />
+</testsuite>

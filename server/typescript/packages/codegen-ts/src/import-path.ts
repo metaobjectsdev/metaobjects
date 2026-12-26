@@ -6,6 +6,7 @@
 import { relative as posixRelative } from "node:path/posix";
 import { PACKAGE_SEPARATOR, type MetaData } from "@metaobjectsdev/metadata";
 import { CodegenError } from "./errors.js";
+import { isProvidedValueObject, providedValueObjectImportSpecifier } from "./enum-import.js";
 import { importName, importType, type TsImport } from "./writer/ts-fragment.js";
 import { withExt, withExtIfRelative, type ExtStyle, type RenderContext } from "./render-context.js";
 
@@ -126,7 +127,9 @@ export function valueObjectFieldImport(
   const vo = ctx.resolveValueObject(field);
   const local = ctx.resolveValueObjectName(field);
   const exported = vo?.name ?? local;
-  const spec = valueObjectModuleSpecifier(vo, local, fromPkg, ctx.outputLayout, ctx.extStyle);
+  const spec = isProvidedValueObject(vo)
+    ? providedValueObjectImportSpecifier(ctx, vo!, fromPkg)
+    : valueObjectModuleSpecifier(vo, local, fromPkg, ctx.outputLayout, ctx.extStyle);
   return (typeOnly ? importType : importName)(`${exported}${suffix}`, spec, `${local}${suffix}`);
 }
 

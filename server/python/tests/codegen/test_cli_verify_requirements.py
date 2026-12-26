@@ -111,7 +111,7 @@ def _writable_meta_dir(tmp_path: Path, config: dict[str, Any] | None = None) -> 
     d.mkdir()
     (d / "meta.app.json").write_text(json.dumps(doc))
     if config is not None:
-        (tmp_path / ".metaobjects").mkdir()
+        (tmp_path / ".metaobjects").mkdir(exist_ok=True)
         (tmp_path / ".metaobjects" / "config.json").write_text(json.dumps({"schema_version": 1, **config}))
     return str(d)
 
@@ -143,7 +143,7 @@ def test_a_dangling_live_reference_exits_1_and_prints_the_code_the_path_and_the_
     capsys.readouterr()
     assert _verify(tmp_path, meta_dir) == 1
     err = capsys.readouterr().err
-    assert "metaobjects verify — requirements: 1 entries (1 functional, 0 architectural) — 1 live; " in err
+    assert "metaobjects verify — requirements: 1 entries (1 functional, 0 architectural) — 1 live: 0 linked, verified: not measured; " in err
     assert "0/1 entities claimed, counted over 1 metadata file(s)." in err
     assert "  ERR_REQUIREMENT_DANGLING_REF [Recorded]: 'Ordr' does not resolve in the loaded model" in err
     assert "metaobjects verify — requirements: 1 error(s)." in err
@@ -155,6 +155,7 @@ def test_warnings_alone_exit_0(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert _verify(tmp_path, meta_dir) == 0
     err = capsys.readouterr().err
     assert "  WARN_REQUIREMENT_NOTHING_IMPLEMENTS [Recorded]: is 'live' but neither it" in err
+    assert "has a typed link" in err
     assert "  WARN_REQUIREMENT_OBJECT_UNCLAIMED: no requirement claims 'app::Order'." in err
     assert "error(s)." not in err
 
@@ -395,7 +396,7 @@ def test_with_no_generators_selected_the_gate_is_still_reached(
     capsys.readouterr()
     assert _verify_with_nothing_selected(tmp_path, meta_dir) == 1
     captured = capsys.readouterr()
-    assert "metaobjects verify — requirements: 1 entries (1 functional, 0 architectural) — 1 live; " in captured.err
+    assert "metaobjects verify — requirements: 1 entries (1 functional, 0 architectural) — 1 live: 0 linked, verified: not measured; " in captured.err
     assert "  ERR_REQUIREMENT_DANGLING_REF [Recorded]: 'Ordr' does not resolve" in captured.err
     assert "metaobjects verify — requirements: 1 error(s)." in captured.err
     assert _NO_GENERATORS_LINE in captured.out
@@ -518,17 +519,22 @@ def test_the_summary_line_of_a_library_only_project_says_coverage_is_not_measure
     """The corpus pins the counts of this case; this pins the sentence they are printed in."""
     shutil.copytree(_LIBRARY_ONLY_CASE / "input", tmp_path / "metaobjects")
     options = json.loads((_LIBRARY_ONLY_CASE / "options.json").read_text())
-    (tmp_path / ".metaobjects").mkdir()
+    (tmp_path / ".metaobjects").mkdir(exist_ok=True)
     (tmp_path / ".metaobjects" / "config.json").write_text(
         json.dumps({"schema_version": 1, "sources": [], "libraries": options["libraries"]})
     )
     summary = json.loads((_LIBRARY_ONLY_CASE / "expected.json").read_text())["summary"]
     assert "entitiesTotal" not in summary  # the case this test is about
-    statuses = ", ".join(
-        f"{summary['byStatus'][s]} {s}"
-        for s in ("planned", "live", "partial", "retired")
-        if summary["byStatus"].get(s)
-    )
+    parts = []
+    for s in ("planned", "live", "partial", "retired"):
+        n = summary["byStatus"].get(s, 0)
+        if not n:
+            continue
+        if s == "live":
+            parts.append(f"{n} live: {summary['liveLinked']} linked, verified: not measured")
+        else:
+            parts.append(f"{n} {s}")
+    statuses = ", ".join(parts)
 
     capsys.readouterr()
     assert _verify_with_nothing_selected(tmp_path, str(tmp_path / "metaobjects")) == 0
@@ -539,3 +545,132 @@ def test_the_summary_line_of_a_library_only_project_says_coverage_is_not_measure
         "coverage: not measured (no project-authored requirements)."
     ) in lines
     assert not any("entities claimed" in line for line in lines)
+
+
+# ---------------------------------------------------------------------------
+# Test-results verification (--requirement-results / --require-verified / real pytest JUnit XML).
+# ---------------------------------------------------------------------------
+
+
+def test_real_pytest_junit_xml_is_read_by_verify_requirement_results(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Generate requirement tests, run REAL pytest --junitxml over them, and feed the resulting
+    JUnit XML into ``metaobjects verify --requirement-results``."""
+    import subprocess
+
+    meta_dir = tmp_path / "metaobjects"
+    meta_dir.mkdir()
+    doc = {
+        "metadata.root": {
+            "package": "acme::shop",
+            "children": [
+                {"object.entity": {"name": "Order", "children": [{"field.long": {"name": "id"}}, _PK]}},
+                _requirement("Passes", "live", implementedBy=["Order"]),
+                _requirement("Fails", "live", implementedBy=["Order"]),
+                _requirement("Later", "planned"),
+            ],
+        }
+    }
+    (meta_dir / "meta.shop.json").write_text(json.dumps(doc))
+    config = tmp_path / "metaobjects.config.yaml"
+    config.write_text(
+        "requirementTests:\n  witnessModule: req_witnesses\n  warnUncovered: false\n"
+        "targets:\n  main:\n    outDir: gen\n    generators: [requirement-tests]\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "req_witnesses.py").write_text(
+        "def req_acme_shop_Passes__object_entity():\n    return None\n\n"
+        "def req_acme_shop_Fails__object_entity():\n    assert False, 'broken'\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["gen", "--config", str(config)]) == 0
+
+    junit_xml = tmp_path / "junit.xml"
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            f"--junitxml={junit_xml}",
+            "gen",
+        ],
+        cwd=tmp_path,
+        env={"PYTHONPATH": str(tmp_path), "PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 1
+    assert junit_xml.is_file()
+
+    capsys.readouterr()
+    code_warn = main(["verify", "--codegen", "--config", str(config), "--requirement-results", str(junit_xml)])
+    err_warn = capsys.readouterr().err
+    assert code_warn == 0
+    assert "2 live: 2 linked, 1 verified, 1 not verified (1 failed)" in err_warn
+    assert "WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Fails]:" in err_warn
+    assert "failed ('acme::shop::Fails [object.entity]')" in err_warn
+    assert "WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Passes]" not in err_warn
+    assert "WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Later]" not in err_warn
+
+    capsys.readouterr()
+    code_req = main(
+        [
+            "verify",
+            "--codegen",
+            "--config",
+            str(config),
+            "--requirement-results",
+            str(junit_xml),
+            "--require-verified",
+        ]
+    )
+    err_req = capsys.readouterr().err
+    assert code_req == 1
+    assert "WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Fails]:" in err_req
+    assert "metaobjects verify — requirements: 1 error(s)." in err_req
+
+
+def test_missing_and_non_junit_requirement_results_files_error_naming_the_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta_dir = _meta_dir(tmp_path, [_requirement("Recorded", "live", implementedBy=["Order"])])
+    missing = tmp_path / "does-not-exist.xml"
+    capsys.readouterr()
+    assert _verify(tmp_path, meta_dir, "--requirement-results", str(missing)) == 1
+    err = capsys.readouterr().err
+    assert str(missing) in err
+
+    not_junit = tmp_path / "other.xml"
+    not_junit.write_text("<report><item/></report>", encoding="utf-8")
+    capsys.readouterr()
+    assert _verify(tmp_path, meta_dir, "--requirement-results", str(not_junit)) == 1
+    err2 = capsys.readouterr().err
+    assert str(not_junit) in err2
+    assert "not valid JUnit XML" in err2
+
+
+def test_require_verified_env_and_config_fail_without_results_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    meta_dir = _meta_dir(tmp_path, [_requirement("Recorded", "live", implementedBy=["Order"])])
+    monkeypatch.setenv("META_REQUIRE_VERIFIED", "1")
+    capsys.readouterr()
+    assert _verify(tmp_path, meta_dir) == 1
+    err = capsys.readouterr().err
+    assert "WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Recorded]" in err
+    assert "no test results" in err
+    monkeypatch.delenv("META_REQUIRE_VERIFIED")
+
+    (tmp_path / ".metaobjects").mkdir(exist_ok=True)
+    (tmp_path / ".metaobjects" / "config.json").write_text(
+        json.dumps({"schema_version": 1, "verify": {"requirements": {"verified": "required"}}})
+    )
+    capsys.readouterr()
+    assert _verify(tmp_path, meta_dir) == 1
+    err2 = capsys.readouterr().err
+    assert "WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Recorded]" in err2

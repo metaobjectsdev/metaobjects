@@ -26,6 +26,7 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 ## Before the first deployment
 
 - Create the account `beacon`, which the unit runs as.
+- Run `../media/provision.sh`, which creates the directory `/opt/apps/beacon-production-media/data`.
 - Write `/opt/apps/beacon-production-tidy/app.env`, mode 600, owned by root: one `NAME=value` a line for each variable below. Whoever operates the host writes it; nothing here does.
 
 ## Variables
@@ -33,6 +34,14 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 | Variable | Holds | Kept in |
 |---|---|---|
 | `DB_PASSWORD` | key `BEACON_API_DB_PASSWORD` (generated) | store vault (openbao, address https://bao.lighthouse.example, mount beacon/) |
+
+## Volumes
+
+| Variable | Directory on the host | Access |
+|---|---|---|
+| `MEDIA_PATH` | `/opt/apps/beacon-production-media/data` | read and write |
+
+The app does not start while a directory is missing.
 
 ## Schedule
 

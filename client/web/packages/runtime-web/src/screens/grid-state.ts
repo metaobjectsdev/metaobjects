@@ -168,11 +168,29 @@ export function normalizeGridState(raw: unknown): GridState | undefined {
 }
 
 /**
+ * Column filters as the list request writes them. A column's filter may hold alternatives of its
+ * own (`{ placedAt: { or: [{ lt: "…" }, { gte: "…" }] } }`: not in that minute); the request has
+ * `or` only over whole filters, so they become `{ or: [{ placedAt: { lt } }, { placedAt: { gte } }] }`.
+ */
+export function gridFiltersToListFilter(filters: GridFilterMap): Record<string, unknown> {
+  const plain: Record<string, unknown> = {};
+  const alternatives: { readonly or: readonly Record<string, unknown>[] }[] = [];
+  for (const [field, value] of Object.entries(filters)) {
+    const or = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as { or?: unknown }).or : undefined;
+    if (Array.isArray(or)) alternatives.push({ or: or.map((part: unknown) => ({ [field]: part })) });
+    else plain[field] = value;
+  }
+  if (alternatives.length === 0) return plain;
+  if (alternatives.length === 1 && plain.or === undefined) return { ...plain, ...alternatives[0] };
+  return { and: [...(Object.keys(plain).length > 0 ? [plain] : []), ...alternatives] };
+}
+
+/**
  * Convert a {@link GridState} into the list API request's own query object
  * (`filter[...]`, `sort=a:asc,b:desc`, `search`, `limit`, `offset` or `after`).
  */
 export function gridStateToListQuery(state: GridState): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...state.filters };
+  const out: Record<string, unknown> = gridFiltersToListFilter(state.filters);
   if (state.sort.length > 0) {
     out.sort = state.sort.map((s) => `${s.field}:${s.order}`).join(",");
   }
@@ -249,7 +267,7 @@ function parsePositiveInt(raw: unknown): number | undefined {
 export function parseGridStateQuery(search: string): GridState | undefined {
   const clean = search.startsWith("?") ? search.slice(1) : search;
   if (!clean) return undefined;
-  const parsed = qs.parse(clean, { depth: 10 }) as Record<string, unknown>;
+  const parsed = qs.parse(clean, { depth: 10, arrayLimit: 100 }) as Record<string, unknown>;
   const hasAny = Object.keys(parsed).some((k) => GRID_QUERY_KEYS.has(k));
   if (!hasAny) return undefined;
 
@@ -303,45 +321,67 @@ export interface AddressStateOptions {
   readonly mode?: "replace" | "push" | undefined;
 }
 
+/** The name of a query segment as it reads once decoded: `Order.list.filter[status]`. */
+function segmentName(segment: string): string {
+  const eq = segment.indexOf("=");
+  const raw = (eq === -1 ? segment : segment.slice(0, eq)).replace(/\+/g, " ");
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 /**
  * Grid state adapter backed by the URL query string.
  *
- * Filters, sort, search, limit, and cursor travel in the list API request's own query form.
- * Unrelated query parameters on the current address are preserved.
+ * Each parameter carries the list's key before its name (`Order.list.sort=placedAt:desc`), so two
+ * lists on one page keep their own filters, order and page. After the key, the parameters are the
+ * list request's own. Everything else in the address is left as it is.
  */
 export function addressState(options: AddressStateOptions = {}): GridStateAdapter {
   const address = options.address ?? browserAddress();
   const mode = options.mode ?? "replace";
 
-  const split = (addr: string): { pathname: string; search: string } => {
+  const split = (addr: string): { pathname: string; segments: string[] } => {
     const q = addr.indexOf("?");
-    return q === -1 ? { pathname: addr || "/", search: "" } : { pathname: addr.slice(0, q) || "/", search: addr.slice(q + 1) };
+    return {
+      pathname: (q === -1 ? addr : addr.slice(0, q)) || "/",
+      segments: q === -1 ? [] : addr.slice(q + 1).split("&").filter(Boolean),
+    };
+  };
+  /** The list's own name for a segment, or `undefined` for a segment that is not this list's. */
+  const ownName = (gridKey: string, segment: string): string | undefined => {
+    const name = segmentName(segment);
+    if (!name.startsWith(`${gridKey}.`)) return undefined;
+    const own = name.slice(gridKey.length + 1);
+    return GRID_QUERY_KEYS.has(own.split("[")[0]!) ? own : undefined;
   };
 
-  const writeQuery = (gridQs: string): void => {
-    const { pathname, search } = split(address.current());
-    const existing = search ? (qs.parse(search, { depth: 10 }) as Record<string, unknown>) : {};
-    const preserved: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(existing)) {
-      if (!GRID_QUERY_KEYS.has(k)) preserved[k] = v;
-    }
-    const preservedQs = Object.keys(preserved).length > 0 ? qs.stringify(preserved) : "";
-    const combined = [preservedQs, gridQs].filter(Boolean).join("&");
-    const next = combined ? `${pathname}?${combined}` : pathname;
+  const writeQuery = (gridKey: string, gridQs: string): void => {
+    const { pathname, segments } = split(address.current());
+    const others = segments.filter((s) => ownName(gridKey, s) === undefined);
+    const own = gridQs.split("&").filter(Boolean).map((s) => `${encodeURIComponent(gridKey)}.${s}`);
+    const query = [...others, ...own].join("&");
+    const next = query ? `${pathname}?${query}` : pathname;
     if (mode === "push") address.push(next);
     else address.replace(next);
   };
 
   return {
-    read(_gridKey: string): GridState | undefined {
-      const { search } = split(address.current());
-      return parseGridStateQuery(search);
+    read(gridKey: string): GridState | undefined {
+      const own = split(address.current()).segments.flatMap((segment) => {
+        const name = ownName(gridKey, segment);
+        const eq = segment.indexOf("=");
+        return name === undefined ? [] : [`${encodeURIComponent(name)}${eq === -1 ? "" : segment.slice(eq)}`];
+      });
+      return parseGridStateQuery(own.join("&"));
     },
-    write(_gridKey: string, state: GridState): void {
-      writeQuery(serializeGridStateQuery(state));
+    write(gridKey: string, state: GridState): void {
+      writeQuery(gridKey, serializeGridStateQuery(state));
     },
-    clear(_gridKey: string): void {
-      writeQuery("");
+    clear(gridKey: string): void {
+      writeQuery(gridKey, "");
     },
   };
 }

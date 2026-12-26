@@ -3,11 +3,11 @@
 The Rust port is a full language of 1.3.0 ([ADR-0065](../../spec/decisions/ADR-0065-rust-is-the-sixth-port.md)).
 It reads a project, validates it, serializes it and generates code from it, and it is held to the
 same shared conformance corpora as the other five ports. Its command, `cargo meta`, runs the whole
-codegen loop on a JSON or YAML model: `init`, `gen`, `verify --codegen`, `verify --templates` and `eject`. Seventeen
+codegen loop on a JSON or YAML model: `init`, `gen`, `verify --codegen`, `verify --templates` and `eject`. Eighteen
 generators ship — from the model crate through the store, the rules, the service and its axum routes
-to a typed client, its commands, prompt helpers, the opt-in `shared-model` publisher and four opt-in
+to a typed client, its commands, prompt helpers, `requirement-tests`, the opt-in `shared-model` publisher and four opt-in
 docs generators — and a project chooses which of them run in
-`metaobjects.config.json`. A generated service passes 77 scenarios of the shared API-contract corpus
+`metaobjects.config.json`. A generated service passes 130 scenarios of the shared API-contract corpus
 over HTTP (see [Conformance](#conformance)); [`examples/rust-service/`](../../examples/rust-service/README.md)
 is a whole app built that way. The four crates are **published on crates.io**: `metaobjects`,
 `metaobjects-render`, `metaobjects-codegen` and `metaobjects-cli` (since 1.3.0; 1.3.5 is the latest). Install the
@@ -28,7 +28,7 @@ The loader is the `metaobjects` crate, and the workspace at `server/rust/` adds 
 | Loading | Reads canonical JSON and sigil-free authoring YAML ([ADR-0006](../../spec/decisions/ADR-0006-ai-first-yaml-authoring.md)): packages, children, subtypes, attributes, `extends` and references, with a line and column on every error from a YAML file. |
 | Project resolution | Reads `.metaobjects/config.json` and resolves sources the way every port does: the four source kinds, directory discovery (symlinks followed, `_pending` skipped), and the `iam`, `ai` and `audit` library sources, which are embedded in the crate so a library resolves with no file on disk. See [Metadata sources](../features/metadata-sources.md). |
 | Naming | The naming strategies, the pluralizers and the collection-name collision check ([ADR-0058](../../spec/decisions/ADR-0058-one-physical-naming-setting.md)). |
-| Registry | The type registry and the built-in providers. It is strict and sealed after bootstrap, with the same `ERR_*` codes as the other ports. |
+| Registry | The type registry and the built-in providers. It is strict and sealed after bootstrap, with the same `ERR_*` codes as the other ports. A project adds its own vocabulary with [a provider](#a-provider-of-your-own). |
 | Validation | All 41 validation passes the TypeScript loader runs, in the same order, the business-rules pass among them (operations, permission names and lifecycles, [ADR-0066](../../spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md)). The ordered list is `PASSES` in `server/rust/metaobjects/src/validate/mod.rs`. |
 | Serializer | The canonical serializer. A tree it loads serializes to the same bytes the other ports write. |
 | Prompt rendering | `metaobjects_render::render` renders a `template.*` body over a JSON payload as every port does: partials expanded ahead of time, each `{{value}}` escaped for the template's format (`text`, `markdown`, `html`, `xml`, `csv`, `spreadsheet`, `json`), derived `has<Field>` and `-last` accessors, and a fail-closed `maxChars` budget. The Mustache engine is the crate's own, following the reference renderer's name lookup, truthiness and whitespace rules. |
@@ -38,7 +38,7 @@ The loader is the `metaobjects` crate, and the workspace at `server/rust/` adds 
 | Report shapes | `metaobjects::report_shape::report_shape` derives an `object.report`'s fields (FR-044 Table B, with Table C's `required`): each dimension and measure, its subtype, and the `@of` field it takes its type from. It byte-matches `fixtures/persistence-conformance/report-shapes.json`, as every port does. |
 | Docs view | `metaobjects::docs_view::build` builds the port-neutral docs view (`docs/features/docs-view.md`) from the loaded model, with the requirement ledger, the generated files and the routes when it is given them. It byte-matches `fixtures/explorer-conformance/`, as every port does. |
 | Metadata routes | `metaobjects::meta_endpoint` holds the bodies of `GET /_meta` (`meta_json`) and `GET /_meta/docs` (`docs`, with its ETag and the `If-None-Match` check), framework-free, for the host to mount ([Metadata API](../features/metadata-api.md#rust--axum)). |
-| Code generation (`cargo meta`) | The run engine, seventeen generators (`entity`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, the opt-in `security-tests` suite — proving 401/403/granted and `limit_too_large` over `tower::ServiceExt::oneshot`, omitting route inventory because axum exposes no route table — the opt-in `shared-model` publisher, and four opt-in docs generators: `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set, `requirements` and `agent-docs`, the requirement and agent pages read off the docs view, and `docs-site`, the model explorer), the codegen and template drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
+| Code generation (`cargo meta`) | The run engine, eighteen generators (`entity`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, the opt-in `security-tests` suite — proving 401/403/granted and `limit_too_large` over `tower::ServiceExt::oneshot`, omitting route inventory because axum exposes no route table — `requirement-tests`, the opt-in `shared-model` publisher, and four opt-in docs generators: `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set, `requirements` and `agent-docs`, the requirement and agent pages read off the docs view, and `docs-site`, the model explorer), the codegen, template, rules, model-rules and requirement drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
 
 ## The command: `cargo meta`
 
@@ -66,8 +66,8 @@ and the same `git` + `rev` on a `metaobjects` dependency). The candidate log
 |---|---|
 | `cargo meta init [--project <dir>] [--transport]` | Scaffolds `.metaobjects/config.json` (with `"api": { "guard": "required", ... }`), `.metaobjects/.gitignore` (which keeps `.gen-state/.hashes/` committed), a first `metaobjects/meta.app.yaml` and `metaobjects.config.json`, the list of generators to run (see [Choosing generators](#choosing-generators)). `--transport` adds the opt-in `service-routes` generator to that list. It writes only what is missing, and never adds an empty metadata file to a project that already has metadata. |
 | `cargo meta gen [ENTITY...]` | Generates the crates. It skips the whole run when the model, the project config and the generators are unchanged ([ADR-0064](../../spec/decisions/ADR-0064-skip-codegen-when-nothing-changed.md)), writes only files whose bytes changed, removes a generated file nothing emits any more, and refuses to overwrite or delete a generated file that was edited by hand. It prints what it created, updated and removed, and the crates to re-check. |
-| `cargo meta verify [--codegen] [--templates] [--deps] [--full]` | The codegen drift gate: renders in memory, compares with disk, writes nothing, and exits 1 on drift, naming each file. Locally it may answer from the stored skip key; `--full`, or a set `CI` variable, always renders. `--codegen` runs that gate alone. `--templates` is the template drift gate: each `template.*` body (under `prompts/`, or `--prompts <dir>`) against its payload value object, and each prompt's `@responseRef` reply; a bare `verify` runs it too, and a Jinja body is refused (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`). A bare `verify` also runs the business-rules gate ([ADR-0066](../../spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md)) on the loaded model, and prints nothing about it when the model declares no operation and no transition; an error-severity finding (a `rules.permissions.names` of `require`, or `verify.lifecycle.unreachable` of `error`) exits 1. A bare `verify` also runs the model-rules gate: each whole-model rule a provider registers (`TypeRegistry::register_model_rule`), among them the systems rules `apis`, `extracts` and `schedules` ([ADR-0070](../../spec/decisions/ADR-0070-systems-estates-and-apis.md) Amendment 5); it prints `cargo meta verify — model rules: N rule(s) from M provider(s).` and its findings, and an `error` finding exits 1. A bare `verify` also advises `WARN_ROUTES_UNGUARDED` when `service-routes` is wired and `api.guard` is absent in `.metaobjects/config.json` (explicit `"open"` is silent). `--deps` is the dependency check (FR-023), opt-in and never part of a bare `verify`: each declared dependency's publisher artifact (its `metaobjects.pkg.json` and the artifact beside it) is hashed and compared with `.metaobjects/deps.lock.json`, and a `drifted` or `unresolved` one exits 1 with `ERR_DEPENDENCY_UPSTREAM_DRIFT` (an unreadable config or lock, or a `--project` that is not a project, exits 2); it resolves the `path` transport only, and reports any other dependency `unresolved`, naming the Node `meta deps check`. `--db` exits 2 with the reason and where that check lives. |
-| `cargo meta eject <generator>...` | Copies a shipped generator into the project to own. An existing copy is refused; `--force` replaces it with the reference, and leaves a copy that already matches untouched. `--undo` takes back copies still identical to the shipped source; `--list` shows what can be ejected and how each owned copy compares. See [Owning a generator](#owning-a-generator). |
+| `cargo meta verify [--codegen] [--templates] [--deps] [--full]` | The codegen drift gate: renders in memory, compares with disk, writes nothing, and exits 1 on drift, naming each file. Locally it may answer from the stored skip key; `--full`, or a set `CI` variable, always renders. `--codegen` runs that gate alone. `--templates` is the template drift gate: each `template.*` body (under `prompts/`, or `--prompts <dir>`) against its payload value object, and each prompt's `@responseRef` reply; a bare `verify` runs it too, and a Jinja body is refused (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`). A bare `verify` also runs the requirement gate ([ADR-0057](../../spec/decisions/ADR-0057-requirement-checks-and-tests-in-every-port.md), including Amendment 2's `--requirement-results <file>`, `--require-verified`, `META_REQUIRE_VERIFIED=1`, `verify.requirements.verified: required`, `--require-implementers` and `META_REQUIRE_IMPLEMENTERS=1`); any of those flags, environment variables or config strictness settings also runs the requirement gate when `verify` is narrowed to `--codegen`, `--templates` or `--deps`. A bare `verify` also runs the business-rules gate ([ADR-0066](../../spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md)) on the loaded model, and prints nothing about it when the model declares no operation and no transition; an error-severity finding (a `rules.permissions.names` of `require`, or `verify.lifecycle.unreachable` of `error`) exits 1. A bare `verify` also runs the model-rules gate: each whole-model rule a provider registers (`TypeRegistry::register_model_rule`), among them the systems rules `apis`, `extracts` and `schedules` ([ADR-0070](../../spec/decisions/ADR-0070-systems-estates-and-apis.md) Amendment 5); it prints `cargo meta verify — model rules: N rule(s) from M provider(s).` and its findings, and an `error` finding exits 1. A bare `verify` also advises `WARN_ROUTES_UNGUARDED` when `service-routes` is wired and `api.guard` is absent in `.metaobjects/config.json` (explicit `"open"` is silent). `--deps` is the dependency check (FR-023), opt-in and never part of a bare `verify`: each declared dependency's publisher artifact (its `metaobjects.pkg.json` and the artifact beside it) is hashed and compared with `.metaobjects/deps.lock.json`, and a `drifted` or `unresolved` one exits 1 with `ERR_DEPENDENCY_UPSTREAM_DRIFT` (an unreadable config or lock, or a `--project` that is not a project, exits 2); it resolves the `path` transport only, and reports any other dependency `unresolved`, naming the Node `meta deps check`. `--db` exits 2 with the reason and where that check lives. |
+| `cargo meta eject <generator>...` | Copies a shipped generator into the project to own. An existing copy is refused; `--force` replaces it with the reference, and leaves a copy that already matches untouched. `--undo` takes back copies still identical to the shipped source; `--list` shows what can be ejected and how each owned copy compares. `--provider` writes `codegen/providers.rs` instead, for the project's own metamodel vocabulary. See [Owning a generator](#owning-a-generator) and [A provider of your own](#a-provider-of-your-own). |
 | `cargo meta agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]` | Writes the static agent files, `.metaobjects/AGENTS.md`, the `metaobjects-*` skills under `.claude/skills/`, the per-change conformance check (`.metaobjects/conformance-check.sh`, `.metaobjects/conformance-review.md`) and the `.metaobjects/.agent-context.json` manifest, byte for byte what every other port's `agent-docs` writes (`fixtures/agent-context-conformance/`), with no Node: the files are embedded in the crate. With no `--server` and no `--client` it reuses the stack the last run recorded, else `rust`. A re-run writes nothing for an unchanged file and puts fresh text beside a hand-edited one as `<file>.new`; it also adds the `@.metaobjects/AGENTS.md` import to the root `AGENTS.md` / `CLAUDE.md` unless `--no-wire-root`. An unknown stack exits 2. |
 
 `gen` and `verify` share `--project <dir>`, `--out <dir>` (default `generated`), `--generators <a,b>`,
@@ -84,10 +84,17 @@ generators, `metamodel-docs`, `requirements`, `agent-docs` and `docs-site`, whic
 one, and no eject is needed:
 
 ```json
-{ "generators": ["entity", "client", "commands", "render-helper", "output-parser", "output-prompt"] }
+{
+  "generators": ["entity", "client", "commands", "render-helper", "output-parser", "output-prompt"],
+  "providedPackages": {
+    "acme::common": { "crate": "acme-money", "path": "../crates/acme-money" },
+    "acme::geo": { "crate": "acme_geo", "module": "addr", "workspace": true }
+  }
+}
 ```
 
-The file takes that one key: a layer is only a generator, so there are no layer settings. An entry is a
+The file takes `"generators"` and optional `"providedPackages"` (omitting `"providedPackages"`
+leaves generated crates and skip keys unchanged). A layer is only a generator, so there are no layer settings. An entry is a
 name, or `{"name": "<generator>", "options": {...}}` for a generator that takes options; the
 generator's `configure` reads them and refuses a key it does not know (`ERR_UNKNOWN_GENERATOR_OPTION`,
 naming the options it takes). Of the shipped generators only `shared-model`, `metamodel-docs`, `agent-docs` and `docs-site` take options
@@ -192,6 +199,39 @@ and the default writes `null`, which is what `serde` does on its own
 
 Navigation across relationships is not generated: a relationship is not a field, and the foreign-key
 fields it is built on are.
+
+#### `@provided` enums and value objects (`providedPackages`)
+
+A package-level abstract `field.enum` or concrete `object.value` marked `@provided: true` is your
+own Rust type: MetaObjects writes no `struct` or `enum` for it, adds your crate as a Cargo
+dependency on every generated crate that reaches it, and references it at its external Rust path
+across entities, arrays, maps, nested value objects, prompt helpers, parsers, contracts, clients,
+commands, and repositories.
+
+Bind each declaring metadata package in `metaobjects.config.json` under `"providedPackages"`. Each
+entry names `"crate"` (the Cargo package name; hyphens become underscores in Rust paths), optional
+`"module"` (`::`-separated module path inside the crate), and **exactly one** dependency source:
+`"path": "..."` (relative to the project root, rebased from each generated crate),
+`"workspace": true`, or `"version": "..."`. If a `@provided` enum or value object's declaring
+package is missing from `"providedPackages"`, generation stops and names both the type and its
+package.
+
+**What your Rust type must provide.** Export a `pub struct` (for `object.value`) or `pub enum`
+(for `field.enum`) at the configured crate/module path under the declared PascalCase name, with:
+
+- public fields matching the model's `snake_case` field names and mapped Rust types (for a value
+  object; an inline enum field is a `String`, which validation holds to the declared `@values`);
+- serialized names that match the model's field names: generated code reads and writes the
+  struct's JSON as it is, so a camelCase model needs `#[serde(rename_all = "camelCase")]` or a
+  `#[serde(rename = "...")]` on each field whose name differs;
+- `#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]`;
+- no `validate()` method and no `meta_support` dependency — model validation still runs via
+  generated crate-private validator helpers invoked by every enclosing `validate()`.
+- For a `@provided` enum: also derive `Copy` if referenced in a cross-field validator rule, and
+  provide `pub fn as_str(&self) -> &'static str` if used on a filterable field.
+
+See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
+for the cross-language guide.
 
 ### `client`: a typed client for the REST API the model implies
 
@@ -424,8 +464,8 @@ The store is held to the shared persistence corpus (`fixtures/persistence-confor
 `tests/persistence_conformance.rs` generates the corpus model, starts a throwaway Postgres
 (`docker run --rm` on a tmpfs, removed when the test ends; without docker the test says so and
 passes), and runs every scenario through the generated functions, normalized as
-`normalization.md` says. All 56 run, `guarded-update` among them; a scenario this port could not run would go on the
-ledger in that file, which is empty and only shrinks. `tests/repository.rs` runs the same
+`normalization.md` says. All of them run, `guarded-update` among them, except `update-many`: the store has no filtered
+update, so that scenario is on the ledger in that file. `tests/repository.rs` runs the same
 rows on SQLite in memory, and the guarded update on the rules model.
 
 ### `service`: the operations, with the rules
@@ -495,7 +535,7 @@ check nothing of the rules themselves. Each entity gets `GET` and `POST` on `/<p
 `method_not_allowed`.
 
 The list query is the REST standard every port serves: `filter[<field>][<op>]=` with the nine
-operators and `or`/`and` groups, `search=<term>` over the search fields, `sort=<field>:asc|desc`,
+operators and `or`/`and` groups, `search=<term>` over the search fields, `sort=<field>:asc|desc[:insensitive|sensitive]`,
 `limit` and `offset` (page size 50 and ceiling 1000 unless `api.pagination` says otherwise; a limit over the ceiling
 is a 400 `limit_too_large`), and `withCount=true` for the total. The allowlist is the model's: a field is filterable
 with `@filterable`, sortable with `@sortable` (or, with no `@sortable`, when it is filterable), and a
@@ -523,10 +563,11 @@ no schema page. The schema page says to change the schema with `meta migrate` wh
 `.metaobjects/config.json` sets `migrate.dialect`. Nobody reads a human `requirements.md` any more:
 the explorer shows the ledger. `agent/ui.md` stays a TypeScript page.
 
-What is absent here: there is no requirement gate in `cargo meta verify`, and these generators do
-not yet apply the requirement ledger (`dependencies::requirement_ledger`), the RS-V2 work. So the
-pages list every requirement the view carries, an imported package's included, where other ports
-list only those the ledger counts. The always-on agent file comes from
+What is still narrower here: `cargo meta verify` runs the requirement gate and applies the ledger
+(`metaobjects::requirement_check::scan_requirements`), and `requirement-tests` scaffolds tests for
+ledger entries, while the `requirements` and `agent-docs` page generators still list every
+requirement the docs view carries, an imported package's included, where other ports filter the
+pages to the ledger. The always-on agent file comes from
 `cargo meta agent-docs` (no Node), which names these pages once a `gen` has written them.
 
 ### `shared-model`: publishing a shared model
@@ -587,7 +628,7 @@ List it with its options:
 | `title` | the project directory's name | The header and the home page title |
 | `stamp` | none | Footer text, such as a version; none keeps the site a function of the model alone |
 | `prompts` | none | A directory, relative to the project, of prompt `.mustache` sources outside the metadata directories and `templates/` (those two are always searched) |
-| `verifyFile` | none | A `verify --format json` payload whose requirement rows the explorer shows. `cargo meta verify` has no requirement gate, so write it with another port's `verify` |
+| `verifyFile` | none | A `verify --format json` payload whose requirement rows the explorer shows. `cargo meta verify` has no `verifyFile` input of its own; write the payload with the port whose `verify` you run |
 | `routesFile` | none | The routes the application mounts, `[{ node, method, path }]` with `node` a resolution key |
 
 Each node's page lists the files generated for it, read from the provenance the generators record
@@ -616,6 +657,7 @@ codegen/
   Cargo.toml             depends on the engine; written once, then yours
   main.rs                the generator list; written once, then yours
   generators/<name>.rs   one owned copy per ejected generator
+  providers.rs           your own metamodel vocabulary, written by `eject --provider`
 ```
 
 While that crate exists, `cargo meta gen` and `cargo meta verify` build and run it, so there is still
@@ -652,6 +694,33 @@ surface is versioned with the crate under the [compatibility policy](../compatib
 rest of the crate is internal and may change in any release (ADR-0065 Amendment 5). An owned copy is
 pinned to the exact engine its `Cargo.toml` names.
 
+### A provider of your own
+
+A type or attribute the core does not ship is declared by a provider
+([Extending with providers](../features/extending-with-providers.md#rust)), and in Rust it goes
+in that same owned crate. A project that owns no generator gets the crate from:
+
+```bash
+cargo meta eject --provider    # codegen/{Cargo.toml,main.rs,providers.rs}
+```
+
+`providers.rs` holds `pub fn providers() -> Vec<Provider>`, empty of words until you add them,
+and `main.rs` passes it on beside the generator list:
+
+```rust
+std::process::exit(metaobjects_cli::owned_main_with_providers(generators, providers));
+```
+
+Every load of `gen` and `verify` then composes the built-in providers plus these, so the words
+load, a wrong link from one is refused, and the generated metamodel pages list them. The
+generators stay the shipped ones, so the generated crates do not change. A crate whose `main.rs`
+calls `owned_main(generators)` has no providers and works as before. `eject --provider` never
+edits a file you already have: beside an existing `main.rs` it prints the two lines to change.
+A copy of `metamodel-docs` or `shared-model` ejected before this existed reads the built-in
+vocabulary only; eject it again to see yours.
+
+### The engine the owned crate names
+
 The owned crate's `Cargo.toml` names no machine. By default the three engine crates are the crates.io
 release the tool is, pinned exactly (`metaobjects = "=<version>"`), since an owned copy is that release's
 source. To build against your own changes, eject with
@@ -675,7 +744,7 @@ outright.
 | `source-resolution-conformance` | all 30 cases |
 | `provider-composition-conformance` | all 18 cases (11 error-shape, 4 compose-load, 3 attr-ownership): the provider error codes and `ERR_REGISTRY_SEALED` through `providers::compose_registry`, a consumer provider's `extend` of a core subtype surviving a strict load, and the owner `TypeRegistry::attr_owner` and `common_attr_owner` report for each attribute (ADR-0062), from the corpus's canonical named providers (`metaobjects/tests/provider_composition_conformance.rs`) |
 | `reference-source-conformance` | all 6 cases: a `reference: true` source loads so references resolve against it, a node declared only in reference files is a reference node no generator emits, and a `template.*` declared only there is refused (`ERR_REFERENCE_SOURCE_TEMPLATE`) |
-| `dependency-conformance` | the resolution arm, all 40 cases: a declared dependency loads from its committed snapshot (`.metaobjects/deps/<name>/`), verified against `.metaobjects/deps.lock.json` (a stale, missing or mismatched snapshot is `ERR_DEPENDENCY_SNAPSHOT_STALE`), its objects are left out of generation unless `scope.include` names their package (except reached dependency value objects and their shared enums, which are generated with the app and refused if `scope.exclude` rules one out; pinned by the 3 codegen cases in `imported_nodes.rs`), and a new node declared into its package is refused (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). The rules case is asserted through `rules_check::check_rules`: a dependency's own operations and derived commands are not reported. The 7 ledger cases are asserted through `dependencies::requirement_ledger`, since the port has no requirement gate yet. The check arm, all 11 cases, through `dependency_check::check_dependencies`, the engine behind `verify --deps` |
+| `dependency-conformance` | the resolution arm, all 40 cases: a declared dependency loads from its committed snapshot (`.metaobjects/deps/<name>/`), verified against `.metaobjects/deps.lock.json` (a stale, missing or mismatched snapshot is `ERR_DEPENDENCY_SNAPSHOT_STALE`), its objects are left out of generation unless `scope.include` names their package (except reached dependency value objects and their shared enums, which are generated with the app and refused if `scope.exclude` rules one out; pinned by the 3 codegen cases in `imported_nodes.rs`), and a new node declared into its package is refused (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). The rules case is asserted through `rules_check::check_rules`: a dependency's own operations and derived commands are not reported. The 7 ledger cases are asserted through `metaobjects::requirement_check::scan_requirements`, the same scan the requirement gate applies. The check arm, all 11 cases, through `dependency_check::check_dependencies`, the engine behind `verify --deps` |
 | `scope-conformance` | all 10 cases, through `metaobjects::scope`, the matcher `migrate.scope` is read with |
 | `shared-model-conformance` | all 15 cases (9 publish, 6 refusal), through `metaobjects::shared_model`, the engine the `shared-model` generator calls (`metaobjects/tests/shared_model_conformance.rs`) |
 | `naming-conformance` | all of it |
@@ -719,8 +788,8 @@ The API corpora run too, with no ledger in the list-query one:
 | Corpus | Rust today |
 |---|---|
 | `persistence-conformance` | all 56 scenarios, through the generated `repository` crates (see [`repository`](#repository-data-access-on-sqlx)) |
-| `list-query-conformance` | all 95 cases, through the list parser `meta_http` ships, with the allowlist derived from the fixture's model as the generator derives it (`tests/list_query_conformance.rs`) |
-| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `write-through` 2, `extended` 5, `secret-fields` 3, `list-query` 21, `key-types` 12, `guarded` 12, `rules` 14 and one in each of its three settings variants: 109 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
+| `list-query-conformance` | all 125 cases, through the list parser `meta_http` ships, with the allowlist derived from the fixture's model as the generator derives it (`tests/list_query_conformance.rs`) |
+| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite (and real Postgres with `en-x-icu` for `text-sort-case`) and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `secret-fields` 3, `list-query` 29, `text-sort-case` 7, `key-types` 12, `guarded` 12, `rules` 14 and one in each of its three settings variants: 130 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
 
 ### Load benchmark
 
@@ -739,8 +808,8 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   per-entity reference page generator (`docs`, `api-docs`) and no static export of the explorer. Projections and reports get no route,
   client or commands yet, and a template over a sourceless `object.projection` payload gets no
   render function.
-- **The rest of the API-contract corpus.** The transport passes `core`, `declared-sort`, `write-through`, `extended`,
-  `secret-fields`, `list-query`, `key-types`, `guarded` and `rules` with its settings variants.
+- **The rest of the API-contract corpus.** The transport passes `core`, `declared-sort`, `request-key-filters`, `write-through`, `extended`,
+  `secret-fields`, `list-query`, `text-sort-case`, `key-types`, `guarded` and `rules` with its settings variants.
   These sub-corpora are not built yet and are on the runner's ledger
   (`metaobjects-codegen/tests/api_contract.rs`): `tph` and `secret-fields/tph` (single-table
   inheritance), `m2m` (many-to-many traversal), `jsonb` (object fields stored as JSON),
@@ -749,7 +818,7 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   and `operations` (declared operations over hand-written bodies,
   which the transport serves under `rules`; the probe does not carry that corpus's bodies yet).
 - **Other gates.** `verify --codegen`, `verify --templates`, `verify --deps`, the business-rules gate
-  and the model-rules gate are the ones it has. There is no requirement gate and no `fmt`.
+  and the model-rules gate and the requirement gate are the ones it has. There is no `fmt`.
 - **A three-way merge.** A hand-edited generated file is refused by name, as in every port but
   TypeScript; change the model or own the generator instead.
 - **A metadata-driven runtime.** No `ObjectManager` and no web adapter over it: data access is the
@@ -811,6 +880,9 @@ Use the crate from a checkout, as a path dependency:
 [dependencies]
 metaobjects = { path = "<repo-root>/server/rust/metaobjects" }
 ```
+
+With vocabulary of your own, `providers::registry_with(&[...])` takes the place of
+`default_registry()`.
 
 ```rust
 use metaobjects::collection::resolve_collection;

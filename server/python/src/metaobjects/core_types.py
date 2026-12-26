@@ -65,6 +65,7 @@ from .meta.core.object.object_constants import (
     OBJECT_ATTR_COLLECTION_NAME,
     OBJECT_ATTR_OBJECT,
     OBJECT_ATTR_OBJECT_ADAPTER,
+    OBJECT_ATTR_PROVIDED,
     OBJECT_PROJECTION_ATTR_FILTER,
     OBJECT_REPORT_ATTR_DIMENSIONS,
     OBJECT_REPORT_ATTR_FILTER,
@@ -75,6 +76,7 @@ from .meta.core.object.object_constants import (
     OBJECT_SUBTYPE_ENTITY,
     OBJECT_SUBTYPE_PROJECTION,
     OBJECT_SUBTYPE_REPORT,
+    OBJECT_SUBTYPE_VALUE,
     OBJECT_SUBTYPES,
 )
 from .meta.core.relationship.meta_relationship import MetaRelationship
@@ -351,7 +353,14 @@ for _def in core_provider._defs:  # noqa: SLF001 (provider build-time enrichment
                 required=False,
             )
         )
-        break
+    elif _def.type == TYPE_OBJECT and _def.sub_type == OBJECT_SUBTYPE_VALUE:
+        _def.attrs.append(
+            AttrSchema(
+                name=OBJECT_ATTR_PROVIDED,
+                value_type=ATTR_SUBTYPE_BOOLEAN,
+                required=False,
+            )
+        )
 
 # field.* (one factory, data_type by subtype)
 # Note: FIELD_SUBTYPE_ENUM is excluded from FIELD_SUBTYPES; it is registered

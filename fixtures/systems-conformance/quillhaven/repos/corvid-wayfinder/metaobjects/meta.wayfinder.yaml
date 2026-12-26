@@ -79,6 +79,10 @@ metadata:
                     resource: db
                     access: readWrite
 
+                - grant.volume:
+                    resource: roadGraph
+                    access: readWrite
+
           - app.service:
               name: planner
               runsAs: planner

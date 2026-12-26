@@ -35,10 +35,12 @@ from metaobjects.codegen.operation_walk import (
 )
 from metaobjects.codegen.sent_secrets import output_hidden_names, refuse_sent_secrets, sent_objects
 from metaobjects.codegen.type_map import py_type_for
-from metaobjects.codegen.value_objects import local_name
+from metaobjects.codegen.value_objects import is_provided_value_object, local_name
 from metaobjects.codegen.writer import CodeWriter, PyWriter, group
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.wire import WireFormat, wire_of
+
+from ..runtime import provided_vo_validator as pvv
 
 #: Where the emitted routes import their helper runtime from. ``False``, the packaged
 #: generator, imports the copy installed with ``metaobjects``. ``metaobjects eject
@@ -141,7 +143,7 @@ class ServiceRoutesGenerator:
         prefix = ctx.config.api_prefix if ctx.config.api_prefix is not None else DEFAULT_API_PREFIX
         files: list[EmittedFile] = []
         for pkg in packages_of(ctx.loaded_root):
-            scope = ModuleScope(ctx.config.output_layout, pkg.pkg)
+            scope = ModuleScope(ctx.config.output_layout, pkg.pkg, config=ctx.config)
             module = routes_module(pkg.pkg)
             files.append(EmittedFile(
                 path=claimed_module_path(ctx.claims, ctx.config, pkg.pkg, module, f"{pkg.pkg}::{module}"),
@@ -262,6 +264,43 @@ class ServiceRoutesGenerator:
             return
         for name in ("pydantic_issues", "unknown_body_keys", "unreadable_body_issues", "validation_envelope"):
             w.use(name, errors)
+        provided_inputs = [
+            op.input
+            for op in pkg.operations
+            if op.input is not None and is_provided_value_object(op.input)
+        ]
+        if provided_inputs:
+            w.use("AfterValidator", "pydantic")
+            w.use("TypeAdapter", "pydantic")
+            w.use("ValidationError", "pydantic")
+            w.use("Callable", "collections.abc")
+            w.use("TypeVar", "typing")
+            w.gap()
+            w.line('_M = TypeVar("_M")')
+            if any(pvv.has_declared_rules(vo, wire=True) for vo in provided_inputs):
+                w.gap()
+                pvv.write_provided_vo_validators(w, provided_inputs, wire=True)
+            w.gap()
+            w.text(f'''
+                def _read_input(
+                    given: dict[str, Any] | None,
+                    known: frozenset[str],
+                    model: type[_M],
+                    validator: Callable[[Any], Any] | None = None,
+                ) -> _M:
+                    """GENERATED — refuse an undeclared key, then validate the input, every issue listed."""
+                    if given is None:
+                        raise {refusal}(400, validation_envelope(unreadable_body_issues()))
+                    unknown = unknown_body_keys(given, known)
+                    if unknown:
+                        raise {refusal}(400, {{"error": "unknown_fields", "fields": unknown}})
+                    try:
+                        target: Any = Annotated[model, AfterValidator(validator)] if validator is not None else model
+                        return TypeAdapter(target).validate_python(given)
+                    except ValidationError as exc:
+                        raise {refusal}(400, validation_envelope(pydantic_issues(exc.errors()))) from None
+            ''')
+            return
         w.use("BaseModel", "pydantic")
         w.use("ValidationError", "pydantic")
         w.use("TypeVar", "typing")
@@ -334,7 +373,10 @@ class ServiceRoutesGenerator:
                 w.open("if given is not None:")
                 w.line(f'given = {{**given, "{op.input_key_field}": {path_param(op.key_field or "")}}}')
                 w.dedent()
-            w.line(f"data = _read_input(given, {known}, {model})")
+            if is_provided_value_object(op.input) and pvv.has_declared_rules(op.input, wire=True):
+                w.line(f"data = _read_input(given, {known}, {model}, {pvv.validator_fn_name(op.input)})")
+            else:
+                w.line(f"data = _read_input(given, {known}, {model})")
             args.append("data")
         if op.many:
             if op.input is not None and op.input_from_query:

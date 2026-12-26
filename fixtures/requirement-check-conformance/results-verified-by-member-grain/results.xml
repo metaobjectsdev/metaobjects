@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="requirements">
+  <testcase name="acme::shop::Orders.Recorded [Order]" classname="requirements"/>
+  <testcase name="req_acme_shop_Orders_Recorded__Customer" classname="requirements"/>
+</testsuite>

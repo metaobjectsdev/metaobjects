@@ -95,6 +95,23 @@ not_green_ports() {
   union_ports $out
 }
 
+# stdin: one run's "<job><TAB><conclusion>" lines. Prints one line per job, with a matrix job's
+# entries ("java-slow (reactor)", ...) folded into the job's own name ("java-slow"). The job is
+# a success only when every entry is; else it takes the first conclusion that is not.
+fold_matrix_jobs() {
+  local -A verdict=()
+  local -a order=()
+  local job conc
+  while IFS=$'\t' read -r job conc; do
+    [ -n "$job" ] || continue
+    job="${job%% (*}"
+    if [ -z "${verdict[$job]+x}" ]; then order+=("$job"); verdict[$job]="$conc"
+    elif [ "${verdict[$job]}" = "success" ]; then verdict[$job]="$conc"
+    fi
+  done
+  for job in ${order[@]+"${order[@]}"}; do printf '%s\t%s\n' "$job" "${verdict[$job]}"; done
+}
+
 # Test seam: `MO_PORTS_TEST=1 source` exposes the pure functions and makes no network
 # or git call. Everything above this line is pure; everything below talks to the world.
 [ "${MO_PORTS_TEST:-0}" = "1" ] && return 0
@@ -125,7 +142,7 @@ fetch_verdicts() {
     # of it could, and its own lanes are exactly the ones with no verdict yet.
     [ "$id" = "${GITHUB_RUN_ID:-}" ] && continue
     "${get[@]}" "$api/repos/$repo/actions/runs/$id/jobs?per_page=50" \
-      | jq -r '.jobs[] | "\(.name)\t\(.conclusion // "none")"' || return 1
+      | jq -r '.jobs[] | "\(.name)\t\(.conclusion // "none")"' | fold_matrix_jobs || return 1
   done
 }
 

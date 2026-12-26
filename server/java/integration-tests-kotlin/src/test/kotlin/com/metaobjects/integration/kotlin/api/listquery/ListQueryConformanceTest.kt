@@ -54,9 +54,9 @@ internal class ListQueryConformanceTest {
         call(query, "getSearch")?.let { put("search", mapOf("term" to call(it, "getTerm"), "fields" to call(it, "getFields"))) }
         val sorts = call(query, "getSorts") as? List<*> ?: emptyList<Any>()
         if (sorts.isNotEmpty()) {
-            put("sort", mapOf("field" to call(sorts[0], "getField"), "order" to call(sorts[0], "getOrder")))
+            put("sort", sortShape(sorts[0]!!))
             if (sorts.size > 1) {
-                put("thenBy", sorts.drop(1).map { mapOf("field" to call(it, "getField"), "order" to call(it, "getOrder")) })
+                put("thenBy", sorts.drop(1).map { sortShape(it!!) })
             }
         }
         call(query, "getLimit")?.let { put("limit", it) }
@@ -64,6 +64,12 @@ internal class ListQueryConformanceTest {
         if (call(query, "getWithMore") == true) put("withMore", true)
         if (call(query, "getWithNext") == true) put("withNext", true)
         call(query, "getAfter")?.let { put("after", it) }
+    }
+
+    private fun sortShape(s: Any): Map<String, Any?> = buildMap {
+        put("field", call(s, "getField"))
+        put("order", call(s, "getOrder"))
+        call(s, "getTextCase")?.let { put("textCase", it) }
     }
 
     private fun node(n: Any): Any = when (n.javaClass.simpleName) {

@@ -4,6 +4,12 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Volumes are mounted.** Every service and job whose role has a `grant.volume` mounts the volume and reads its
+  path from `<VOLUME>_PATH`; `access: read` mounts it read only. `mountPath` changes the path. An existing volume is
+  mounted as an external Docker volume, or from `hostPath`. Volume names do not change, so existing data stays
+  attached. New refusal: `ERR_COMPOSE_VOLUME`, also for a volume whose settings name a `product`: remove it.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **New: `runtime.process @healthCommand` and job-trigger notes.** A process with `@healthCommand` gets a Docker
   `healthcheck` (`test: ["CMD", ...]`), and `deploy.sh` and `control.sh` wait for Docker's health status to reach
   `healthy`. Job triggers (`@onMessages`, `@onEvents`, `@onFiles`) are listed in `unexpressed.md`.

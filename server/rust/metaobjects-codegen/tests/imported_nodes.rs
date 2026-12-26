@@ -69,6 +69,8 @@ fn entities(project: &Scratch) -> String {
         collection: &loaded.collection,
         reference_nodes: &loaded.reference_nodes,
         generated_files: None,
+        provided_packages: None,
+        registry: &loaded.registry,
     };
     let files = EntityGenerator.generate(&ctx).expect("generates");
     files.iter().map(|f| f.content.as_str()).collect()

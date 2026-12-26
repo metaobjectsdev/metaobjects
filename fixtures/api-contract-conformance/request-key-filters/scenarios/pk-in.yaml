@@ -1,0 +1,21 @@
+name: pk-in
+description: >
+  A single-field primary key without @filterable accepts `in` and `eq` so record
+  pickers and reference batches can load referenced records by id.
+requests:
+  - id: r1
+    method: GET
+    path: /api/programs?filter[id][in]=1,2
+    expect:
+      status: 200
+      body:
+        ids: [1, 2]
+        names: ["Strength", "Mobility"]
+  - id: r2
+    method: GET
+    path: /api/programs?filter[id][eq]=2
+    expect:
+      status: 200
+      body:
+        ids: [2]
+        names: ["Mobility"]

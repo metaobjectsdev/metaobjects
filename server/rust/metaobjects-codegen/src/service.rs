@@ -37,14 +37,14 @@
 
 use std::collections::BTreeSet;
 
-use metaobjects_codegen::emitted::SERVICE_RS;
+use metaobjects_codegen::emitted::{SERVICE_RS, model_has_text_sort_case, service_rs};
 use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generator};
 use metaobjects_codegen::layers::service::{
     SERVICE_CRATE, ServiceEntity, ServiceLifecycle, ServiceMove, ServiceOperation, ServicePackage,
     ServiceStamp, service_packages,
 };
 use metaobjects_codegen::names::{literal, pascal, snake, type_ident};
-use metaobjects_codegen::plan::{Presence, STORE_CRATE, SUPPORT_CRATE};
+use metaobjects_codegen::plan::{Presence, STORE_CRATE, SUPPORT_CRATE, dep_spec};
 use metaobjects_codegen::writer::{
     CodeWriter, Manifest, RUST_INDENT, RUSTFMT_TOML, file, fixed, item, list, padded, piece,
     sibling_dep, toml_string,
@@ -143,7 +143,15 @@ pub fn render<P: ServiceParts + ?Sized>(
         }
     }
     if !files.is_empty() {
-        files.extend(parts.service_crate());
+        let mut crate_files = parts.service_crate();
+        if model_has_text_sort_case(ctx.tree, ctx.root) {
+            for f in &mut crate_files {
+                if f.path == format!("{SERVICE_CRATE}/src/lib.rs") {
+                    f.content = fixed(BANNER, &service_rs(true));
+                }
+            }
+        }
+        files.extend(crate_files);
     }
     Ok(files)
 }
@@ -200,7 +208,7 @@ pub fn cargo_toml(s: &ServicePackage) -> String {
     m.entry(SUPPORT_CRATE, &sibling_dep(SUPPORT_CRATE));
     for dep in &s.deps {
         if dep != SUPPORT_CRATE {
-            m.entry(dep, &sibling_dep(dep));
+            m.entry(dep, &dep_spec(&s.external_deps, dep));
         }
     }
     m.entry("serde_json", &toml_string("1"));
@@ -1388,6 +1396,7 @@ pub fn operations_file(s: &ServicePackage) -> String {
     };
     header(&mut head, service, &uses, &[]);
     items.push(head.finish().expect("a header opens no block"));
+    items.extend(s.input_validators.iter().cloned());
     for o in &s.operations {
         let moves: Vec<&ServiceMove> = o.moves.iter().collect();
         items.extend(condition_items(&o.names.name, &moves));
@@ -1450,7 +1459,11 @@ fn operation(w: &mut CodeWriter, s: &ServicePackage, o: &ServiceOperation) {
             .line(format!("input.{ident} = {value};"));
     }
     if o.has_input {
-        body.line("meta_service::validated(input.validate())?;");
+        let violations = match &o.input_validator {
+            Some(validate) => format!("{validate}(&input)"),
+            None => "input.validate()".to_string(),
+        };
+        body.line(format!("meta_service::validated({violations})?;"));
     }
     body.append(permission_check(
         s,

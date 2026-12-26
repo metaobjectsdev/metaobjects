@@ -34,7 +34,9 @@ public final class ListMarker {
         List<List<String>> sig = new ArrayList<>(effectiveSort.size());
         List<Object> vals = new ArrayList<>(effectiveSort.size());
         for (ListQuery.Sort key : effectiveSort) {
-            sig.add(List.of(key.field(), key.order()));
+            sig.add(key.textCase() != null
+                ? List.of(key.field(), key.order(), key.textCase())
+                : List.of(key.field(), key.order()));
             vals.add(normalize(readField(row, key.field())));
         }
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -81,11 +83,18 @@ public final class ListMarker {
         if (sNode.size() != effectiveSort.size() || vNode.size() != effectiveSort.size()) return null;
         for (int i = 0; i < effectiveSort.size(); i++) {
             JsonNode pair = sNode.get(i);
-            if (!pair.isArray() || pair.size() != 2 || !pair.get(0).isTextual() || !pair.get(1).isTextual()) {
+            ListQuery.Sort expected = effectiveSort.get(i);
+            int expectedSize = expected.textCase() != null ? 3 : 2;
+            if (!pair.isArray() || pair.size() != expectedSize
+                || !pair.get(0).isTextual() || !pair.get(1).isTextual()) {
                 return null;
             }
-            if (!effectiveSort.get(i).field().equals(pair.get(0).asText())
-                || !effectiveSort.get(i).order().equals(pair.get(1).asText())) {
+            if (!expected.field().equals(pair.get(0).asText())
+                || !expected.order().equals(pair.get(1).asText())) {
+                return null;
+            }
+            if (expected.textCase() != null
+                && (!pair.get(2).isTextual() || !expected.textCase().equals(pair.get(2).asText()))) {
                 return null;
             }
         }

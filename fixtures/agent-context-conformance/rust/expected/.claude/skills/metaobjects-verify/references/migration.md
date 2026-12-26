@@ -138,12 +138,19 @@ meta migrate --dialect postgres --slug rename-origin --rename-column shipment.or
 meta migrate --dialect postgres --slug rename-stop   --rename-table stop=port_call
 ```
 
-- `--rename-column [schema.]table.old=new` and `--rename-table [schema.]old=new` are
-  repeatable. For a column, `table` is the table's name in the metadata, so it is the
-  **new** name when the table is renamed in the same run. A declared rename needs no
-  `--allow drop-column`, and one that finds nothing to rename is refused rather than
-  falling back to drop and add. Change a column's type, nullability or default in a
-  later run, not in the rename's.
+- `--rename-column [schema.]table.old_column=new_column` and
+  `--rename-table [schema.]old_table=new_table` take database table and column names (not
+  metadata object or field names) and are repeatable. For a column, `table` is the target
+  database table name, so pass `--rename-table` before `--rename-column` and write
+  `--rename-column` with the **new** database table name when both change in the same run.
+  A declared rename needs no `--allow drop-column`, and one that does not apply is refused
+  rather than falling back to drop and add: it prints the single replacement flag when a
+  new-side model name (or an old table name paired with `--rename-table`) uniquely matches
+  a pending rename, lists the dropped and added names of that table (or the run's dropped
+  and added tables, when `--rename-table` is missing) without guessing pairs otherwise,
+  refuses a duplicate flag, or asks for a two-step migration when the column's type,
+  nullability, default or identity also changed. Change a column's shape in a later run,
+  not in the rename's.
 - `--allow <csv>` permits a destructive change by kind. A refusal names the token it
   needs. The tokens: `drop-column`, `drop-table`, `type-change`, `drop-index`, `drop-fk`,
   `drop-check`, `drop-view`, `drop-view-cascade`, `drop-column-read-by-view`,

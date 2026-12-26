@@ -71,15 +71,16 @@ export interface PlanOfflineResult {
  * accept, persists `nextSnapshot` via writeSnapshot.
  */
 export async function planOffline(args: PlanOfflineArgs): Promise<PlanOfflineResult> {
+  const built = buildExpectedSchemaWithProvenance(args.metadata, {
+    dialect: args.dialect,
+    ...(args.views !== undefined ? { views: args.views } : {}),
+    conventions: args.conventions,
+    skipRedundantChecks: args.skipRedundantChecks,
+    foreignKeyIndexes: args.foreignKeyIndexes,
+    foreignKeyTargets: args.foreignKeyTargets,
+  });
   const scoped = scopeExpectedSchema(
-    buildExpectedSchemaWithProvenance(args.metadata, {
-      dialect: args.dialect,
-      ...(args.views !== undefined ? { views: args.views } : {}),
-      conventions: args.conventions,
-      skipRedundantChecks: args.skipRedundantChecks,
-      foreignKeyIndexes: args.foreignKeyIndexes,
-      foreignKeyTargets: args.foreignKeyTargets,
-    }),
+    built,
     args.inScope,
     args.imported !== undefined ? { imported: args.imported } : undefined,
   );
@@ -96,6 +97,8 @@ export async function planOffline(args: PlanOfflineArgs): Promise<PlanOfflineRes
     // because the scope excludes it, and neither must a declared-@unmanaged one a
     // `baseline --from-db` captured (#208 §7).
     ...scopedDiffInputs(scoped, collectUnmanagedNames(args.metadata)),
+    provenance: built.provenance,
+    ...(built.columnProvenance !== undefined ? { columnProvenance: built.columnProvenance } : {}),
     actual: args.snapshot,
     dialect: args.dialect,
     // #258 — migration generation refuses a primary-key MOVE (there is no primary-key

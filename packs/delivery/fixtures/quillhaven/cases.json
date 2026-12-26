@@ -24,7 +24,7 @@
     },
     {
       "name": "an-app-level-deployment-over-two-regions-without-a-mode",
-      "about": "P1 holds for deployment.app too. The solver job is given a second region and no mode.",
+      "about": "P1 holds for deployment.app too. The solver job is given a second region and no mode. It uses a database and a volume, and neither has a provision over both regions.",
       "stage": "verify",
       "changes": [
         {
@@ -44,6 +44,10 @@
       "expectFindings": [
         {
           "code": "ERR_DEPLOYMENT_MODE_UNDECLARED",
+          "path": "quillhaven::estate::wayfinder-solver-production-us"
+        },
+        {
+          "code": "ERR_REPLICATION_UNDECLARED",
           "path": "quillhaven::estate::wayfinder-solver-production-us"
         },
         {
@@ -200,7 +204,7 @@
     },
     {
       "name": "a-job-made-active-active-on-its-own",
-      "about": "P9. Wayfinder's solver job is given two regions and activeActive: it would run twice.",
+      "about": "P9. Wayfinder's solver job is given two regions and activeActive: it would run twice. It uses a database and a volume, and neither has a provision over both regions.",
       "stage": "verify",
       "changes": [
         {
@@ -227,6 +231,10 @@
       ],
       "expectError": "ERR_JOB_ACTIVE_ACTIVE",
       "expectFindings": [
+        {
+          "code": "ERR_REPLICATION_UNDECLARED",
+          "path": "quillhaven::estate::wayfinder-solver-production-us"
+        },
         {
           "code": "ERR_REPLICATION_UNDECLARED",
           "path": "quillhaven::estate::wayfinder-solver-production-us"

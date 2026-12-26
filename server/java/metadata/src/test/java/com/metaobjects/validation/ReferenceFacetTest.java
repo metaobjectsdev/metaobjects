@@ -21,7 +21,9 @@ import com.metaobjects.MetaDataTypeId;
 import com.metaobjects.registry.MetaDataTypeProvider;
 import com.metaobjects.registry.RegistryManifest;
 import com.metaobjects.registry.TypeDefinition;
+import com.metaobjects.registry.TypeDefinitionBuilder;
 import com.metaobjects.registry.spec.SpecMetamodelReader;
+import com.metaobjects.requirement.FunctionalRequirement;
 import org.junit.Test;
 
 import java.nio.file.Files;
@@ -142,6 +144,10 @@ public class ReferenceFacetTest {
         LoaderOptions options = LoaderOptions.create(false, false, true).setProviders(List.of(PROVIDER));
         MetaDataLoader loader = new MetaDataLoader(options, MetaDataLoader.SUBTYPE_MANUAL, "referenceFacet");
         loader.setTypeRegistry(registry());
+        return load(loader, text, format);
+    }
+
+    private static Result load(MetaDataLoader loader, String text, MetaDataSource.MetaDataFormat format) {
         loader.init();
         List<MetaDataException> errors = new ArrayList<>();
         try {
@@ -332,7 +338,7 @@ public class ReferenceFacetTest {
         "credential.secret @issuerOrganization", "credential.secret @issuerSystem",
         "grant.api @api", "grant.api @credential", "grant.api @operations", "grant.document @resource", "grant.keyValue @resource",
         "grant.objectStore @resource", "grant.queue @resource", "grant.rdb @resource",
-        "grant.search @resource", "grant.stream @resource",
+        "grant.search @resource", "grant.stream @resource", "grant.volume @resource",
         "resource.objectStore @carries", "resource.queue @carries", "resource.stream @carries",
         "role.base @credential", "role.base @memberOf", "role.group @credential", "role.group @memberOf",
         "role.service @credential", "role.service @holds", "role.service @memberOf",
@@ -748,6 +754,75 @@ public class ReferenceFacetTest {
         MetaData d1 = at(r.root(), "d1");
         assertEquals("role", boundTo(d1, "via").getType());
         assertEquals("acme::Parcels.api", value(d1, "via"));
+    }
+
+    // ------------------------------------------------------------------
+    // A provider that declares its reference in code
+    // ------------------------------------------------------------------
+
+    /** A project's own provider, using only the public registry API. */
+    private static final MetaDataTypeProvider CONSTANTS = new MetaDataTypeProvider() {
+        @Override public String getProviderId() { return "project-constants"; }
+        @Override public String[] getDependencies() { return new String[]{"core-types", "requirement-types"}; }
+        @Override public void registerTypes(MetaDataRegistry registry) {
+            registry.registerType(SystemTestNode.class, def -> {
+                def.type("constant").subType("number").description("A named number.");
+                def.optionalAttributeWithConstraints("amount").ofType("string").asSingle();
+            });
+            registry.extendStructuralChild("metadata", "root", "constant", "*");
+            registry.extendType(FunctionalRequirement.class, def -> {
+                def.optionalAttributeWithConstraints("usesConstant").ofType("string")
+                    .references("constant").asSingle();
+                def.optionalAttributeWithConstraints("usesAny").ofType("string")
+                    .references("constant", "object").asArray();
+            });
+        }
+    };
+
+    private static Result loadLinked(String link) {
+        LoaderOptions options = LoaderOptions.create(false, false, true).setProviders(List.of(CONSTANTS));
+        MetaDataLoader loader = new MetaDataLoader(options, MetaDataLoader.SUBTYPE_MANUAL, "fluentReference");
+        loader.setTypeRegistry(RegistryManifest.composeLoaderRegistry(List.of(CONSTANTS), List.of()));
+        return load(loader, """
+            metadata.root:
+              package: acme
+              children:
+                - constant.number: { name: MaxLength, amount: "200" }
+                - object.value: { name: Note, children: [ { field.string: { name: text } } ] }
+                - requirement.functional:
+                    name: NotesAreShort
+                    level: 1
+                    status: planned
+                    statement: A note is short.
+                    counterexample: A note of 201 letters is saved.
+            """ + "        " + link + "\n", MetaDataSource.MetaDataFormat.YAML);
+    }
+
+    @Test
+    public void aReferenceDeclaredInCodeBindsItsTarget() {
+        Result r = loadLinked("usesConstant: MaxLength");
+        clean(r);
+        assertSame(at(r.root(), "MaxLength"), boundTo(at(r.root(), "NotesAreShort"), "usesConstant"));
+        clean(loadLinked("usesAny: [MaxLength, Note]"));
+    }
+
+    @Test
+    public void aReferenceDeclaredInCodeRefusesAMissingAndAWrongKindTarget() {
+        assertEquals(List.of("ERR_REF_UNRESOLVED"), codes(loadLinked("usesConstant: MaxLenght")));
+        assertEquals(List.of("ERR_REF_WRONG_KIND"), codes(loadLinked("usesConstant: Note")));
+        assertEquals(List.of("ERR_REF_UNRESOLVED"), codes(loadLinked("usesAny: [MaxLength, Gone]")));
+    }
+
+    @Test
+    public void aFacetThatCouldNeverBeSatisfiedIsRefusedWhereItIsDeclared() {
+        assertThrows(IllegalArgumentException.class, ReferenceFacet::to);
+        assertThrows(IllegalArgumentException.class, () -> ReferenceFacet.to("*"));
+        assertThrows(IllegalArgumentException.class, () -> ReferenceFacet.to("role", "role"));
+        assertThrows(IllegalArgumentException.class,
+            () -> new ReferenceFacet(List.of("role"), null, false, true, null, null));
+        TypeDefinitionBuilder def = new TypeDefinitionBuilder(SystemTestNode.class).type("app").subType("web");
+        assertThrows(IllegalStateException.class,
+            () -> def.optionalAttributeWithConstraints("count").ofType("int").references("role"));
     }
 
     // ------------------------------------------------------------------

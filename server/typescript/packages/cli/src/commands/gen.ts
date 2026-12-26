@@ -11,10 +11,11 @@ import { log } from "../lib/log.js";
 import { warnIfAgentContextMissesRequirements, warnIfAgentContextStale } from "../lib/agent-context-staleness.js";
 import { requirementTestsAdvice } from "../lib/requirement-tests-advice.js";
 import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
-import { scanSourceForAntiPatterns } from "../lib/anti-patterns.js";
-import { enumLiteralFields, type EnumLiteralField } from "../lib/enum-literal-advisory.js";
+import { scanSourceForAntiPatterns, type AntiPatternScanOptions } from "../lib/anti-patterns.js";
+import { enumLiteralFields } from "../lib/enum-literal-advisory.js";
+import { declaredTables } from "../lib/table-name-advisory.js";
 import {
-  antiPatternRows, ranSection, RULE_ENUM_LITERAL, skippedSection, warnAdvisory,
+  antiPatternRows, ranSection, RULE_ENUM_LITERAL, RULE_TABLE_NAME, skippedSection, warnAdvisory,
   type AdvisoryFindingRow, type AdvisorySection,
 } from "../lib/advisory.js";
 import { loadMemory, loadMemoryWithFindings, resolveCollection } from "@metaobjectsdev/sdk";
@@ -483,7 +484,10 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
   // Warnings ONLY — nothing here reaches the exit code (bias to under-flagging).
   const antiPatterns = runAntiPatternScan(
     projectRoot, cliConfig.dryRun, flags.noAntipatterns, forgeConfig.verify?.antiPatternIgnore,
-    () => enumLiteralFields(metadata, declaredNames, genCollection.imported));
+    () => ({
+      enums: enumLiteralFields(metadata, declaredNames, genCollection.imported),
+      tables: declaredTables(metadata, declaredNames, genCollection.imported),
+    }));
 
   const migrateDefaults = await resolveMigrateDefaults(projectRoot);
   const migrateAdvice = await genMigrateAdvice({
@@ -531,10 +535,12 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
   // where a reader expects it. Capped for a terminal; the structured payload above
   // already carried every finding, so a structured run prints only a pointer here.
   const literals = antiPatterns.rows.filter((r) => r.rule === RULE_ENUM_LITERAL);
-  const handRolled = antiPatterns.rows.filter((r) => r.rule !== RULE_ENUM_LITERAL);
+  const tableNames = antiPatterns.rows.filter((r) => r.rule === RULE_TABLE_NAME);
+  const handRolled = antiPatterns.rows.filter((r) => r.rule !== RULE_ENUM_LITERAL && r.rule !== RULE_TABLE_NAME);
   for (const [rows, what] of [
     [handRolled, "place(s) hand-roll what MetaObjects can model (advisory — declaring the construct lets codegen own it)"],
     [literals, "enum member(s) typed as a string beside the generated constant (advisory)"],
+    [tableNames, "declared table name(s) typed inside SQL (advisory)"],
   ] as const) {
     if (rows.length === 0) continue;
     log.warn(`\nmeta gen — ${rows.length} ${what}:`);
@@ -615,7 +621,7 @@ function runAntiPatternScan(
   dryRun: boolean,
   noAntipatterns: boolean,
   ignoreList: readonly unknown[] | undefined,
-  enums: () => EnumLiteralField[],
+  modelRules: () => Pick<AntiPatternScanOptions, "enums" | "tables">,
 ): AdvisorySection<AdvisoryFindingRow> {
   // A --dry-run writes nothing, so it teaches nothing; the scan is skipped, as it
   // always has been. The payload now says that instead of looking clean.
@@ -625,7 +631,7 @@ function runAntiPatternScan(
   try {
     // Plain string entries prune the scan; reasoned entries decline the rows they match.
     const parsed = parseAdvisoryIgnore(ignoreList);
-    const rows = antiPatternRows(scanSourceForAntiPatterns(projectRoot, { ignore: parsed.globs, enums: enums() }));
+    const rows = antiPatternRows(scanSourceForAntiPatterns(projectRoot, { ignore: parsed.globs, ...modelRules() }));
     return ranSection(applyDeclines(rows, parsed).kept);
   } catch (err) {
     // Never let an advisory scan break gen — but never claim it found nothing either.

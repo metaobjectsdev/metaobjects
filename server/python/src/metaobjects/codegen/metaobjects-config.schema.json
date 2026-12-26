@@ -27,6 +27,19 @@
       "enum": ["flat", "package"],
       "description": "Where per-object generated modules land: 'flat' (default) puts every module in the output directory; 'package' places each in a subpackage directory keyed by its metadata package (acme::alpha -> acme/alpha/), so two same-named objects in different packages never clash. 'metaobjects init' writes 'package' for a new project."
     },
+    "providedEnumNamespace": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+      "description": "Single fallback Python import module for @provided enums and @provided value objects when their declaring metadata package has no entry in `providedEnumPackages`."
+    },
+    "providedEnumPackages": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+      },
+      "description": "Maps a declaring metadata package (e.g. \"acme::common\") to the Python import module supplying its @provided enums and @provided value objects."
+    },
     "templates": {
       "type": "string",
       "minLength": 1,

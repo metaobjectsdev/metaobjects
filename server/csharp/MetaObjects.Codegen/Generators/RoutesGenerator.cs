@@ -491,7 +491,8 @@ public class RoutesGenerator : PerEntityGenerator
         w.Open("{");
         // Static sort allowlist (case-insensitive) so the qs ?sort=field:dir
         // is gated against the entity's scalar fields.
-        WriteSortRules(w, "SortRules", p.SortFieldNodes, ctx.Config);
+        var entityTextCases = InstanceArtifacts.DeclaredEntityTextSortCases(p.Entity);
+        WriteSortRules(w, "SortRules", p.SortFieldNodes, ctx.Config, entityTextCases);
         w.Line($"private static readonly string[] IdentityProps = {NamesLiteral(p.IdentityProps)};");
         w.Line($"private static readonly {Fx}System.Collections.Generic.HashSet<string> NonNullProps = new({Fx}System.StringComparer.OrdinalIgnoreCase) {{ {string.Join(", ", p.NonNullProps.Select(n => "\"" + n + "\""))} }};");
         w.Blank();
@@ -507,6 +508,8 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"public static IEndpointRouteBuilder Map{p.Cls}Routes(this IEndpointRouteBuilder app, string prefix = \"/api\")");
         }
         w.Open("{");
+        if (ProvidedJsonNames.Needed(ctx.Root))
+            w.Line(ProvidedJsonNames.InstallStatement(ctx.Config));
         if (ctx.Root.Api.IsGuarded)
         {
             var policies = new List<string> { PolicyTypeFor(entity, entity, ctx.Config) };
@@ -551,6 +554,11 @@ public class RoutesGenerator : PerEntityGenerator
         if (p.Writable && p.AutoSetFields.Count > 0)
             WriteInsertPreserving(w, p.WriteCls, p.DbSet, p.ContextType);
         WriteOmitResultClass(w, p.Credentials.Count > 0 || (p.HasItem && M2mTargetHasCredentials([entity], ctx.Root, ctx.Config)));
+        if (p.Writable)
+            ProvidedValueObjectValidation.WriteHelpers(
+                w,
+                p.VoFields.Select(v => v.Target).Concat(p.MapVoFields.Select(m => m.Target)).OfType<MetaObject>(),
+                ctx.Root, ctx.Config, ValueObjectNames.CompanionNamespace(entity, ctx.Config), Fx);
         w.Close("}");
 
         return new EmittedFile(OutputPaths.Of(entity, ctx, $"{p.Cls}Routes.g.cs"), w.ToString()) { SourceNode = entity.ResolutionKey() };
@@ -610,10 +618,13 @@ public class RoutesGenerator : PerEntityGenerator
         }
         w.Line($"IQueryable<{readCls}> q = db." + readDbSet + ".AsNoTracking();");
         w.Blank();
+        var hasTextSortCase = InstanceArtifacts.DeclaredEntityTextSortCases(p.Entity).Count > 0;
+        var providerArg = hasTextSortCase ? ", providerName: db.Database.ProviderName" : "";
         WriteListQuery(w, readCls, $"{cls}FilterAllowlist", fm, "SortRules",
             "IdentityProps", "NonNullProps",
-            $"ApplySort{cls}(q, __effectiveSort{sqliteArg})",
-            hasIdentity: p.IdentityProps.Count > 0, servesExport: p.ExportMaxRows is not null);
+            $"ApplySort{cls}(q, __effectiveSort{sqliteArg}{providerArg})",
+            hasIdentity: p.IdentityProps.Count > 0, servesExport: p.ExportMaxRows is not null,
+            providerArg: providerArg);
         w.Blank();
         if (p.IsReport)
         {
@@ -860,9 +871,12 @@ public class RoutesGenerator : PerEntityGenerator
     {
         var readCls = p.ReadCls;
         var fm = FilterMapArg($"{p.Cls}FilterAllowlist", p.Entity, p.Ctx.Config);
-        w.Line($"private static IQueryable<{readCls}> ApplySort{p.Cls}(IQueryable<{readCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort{(p.SqliteSort ? ", bool sqlite" : "")}) =>");
+        var hasTextSortCase = InstanceArtifacts.DeclaredEntityTextSortCases(p.Entity).Count > 0;
+        var extraParams = (p.SqliteSort ? ", bool sqlite" : "") + (hasTextSortCase ? ", string? providerName = null" : "");
+        var extraArgs = (p.SqliteSort ? ", sqlite: sqlite" : "") + (hasTextSortCase ? ", providerName: providerName" : "");
+        w.Line($"private static IQueryable<{readCls}> ApplySort{p.Cls}(IQueryable<{readCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort{extraParams}) =>");
         using (w.Hanging())
-            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{fm}{(p.SqliteSort ? ", sqlite: sqlite" : "")});");
+            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{fm}{extraArgs});");
     }
 
     // F22 — the write verbs on a read-only projection, each answering the cross-port
@@ -987,7 +1001,8 @@ public class RoutesGenerator : PerEntityGenerator
         w.Open("{");
 
         // Polymorphic sort allowlist over the base scalar columns.
-        WriteSortRules(w, "SortRules", p.SortFieldNodes, ctx.Config);
+        var baseTextCases = InstanceArtifacts.DeclaredEntityTextSortCases(baseEntity);
+        WriteSortRules(w, "SortRules", p.SortFieldNodes, ctx.Config, baseTextCases);
         w.Line($"private static readonly string[] IdentityProps = {NamesLiteral(p.IdentityProps)};");
         w.Line($"private static readonly {Fx}System.Collections.Generic.HashSet<string> NonNullProps = new({Fx}System.StringComparer.OrdinalIgnoreCase) {{ {string.Join(", ", p.NonNullProps.Select(n => "\"" + n + "\""))} }};");
         w.Blank();
@@ -1000,7 +1015,8 @@ public class RoutesGenerator : PerEntityGenerator
         {
             var subClsName = CSharpNaming.Pascal(st.Entity.Name);
             var subSortFields = SortableFields(st.Entity, ctx.Root, f => p.HierarchyCredentials.Contains(f.Name));
-            WriteSortRules(w, $"{subClsName}SortRules", subSortFields, ctx.Config);
+            var subTextCases = InstanceArtifacts.DeclaredEntityTextSortCases(st.Entity);
+            WriteSortRules(w, $"{subClsName}SortRules", subSortFields, ctx.Config, subTextCases);
             var subPkFields = st.Entity.PrimaryIdentity()?.Fields ?? [];
             var subNonNull = st.Entity.Fields()
                 .Where(f => f.IsRequired || subPkFields.Contains(f.Name))
@@ -1022,6 +1038,8 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"public static IEndpointRouteBuilder Map{baseCls}Routes(this IEndpointRouteBuilder app, string prefix = \"/api\")");
         }
         w.Open("{");
+        if (ProvidedJsonNames.Needed(ctx.Root))
+            w.Line(ProvidedJsonNames.InstallStatement(ctx.Config));
         if (ctx.Root.Api.IsGuarded)
         {
             var policies = new List<string> { PolicyTypeFor(baseEntity, baseEntity, ctx.Config) };
@@ -1080,6 +1098,11 @@ public class RoutesGenerator : PerEntityGenerator
                 if (AutoSetFields(st.Entity, ctx.Config).Count > 0)
                     WriteInsertPreserving(w, ValueObjectNames.TypeRef(st.Entity, ctx.Root, ctx.Config, ValueObjectNames.Namespace(baseEntity, ctx.Config)), p.DbSet, p.ContextType);
         WriteOmitResultClass(w, p.BaseCredentials.Count > 0 || (p.HasItem && M2mTargetHasCredentials(p.Hierarchy, ctx.Root, ctx.Config)));
+        if (p.HasItem)
+            ProvidedValueObjectValidation.WriteHelpers(
+                w,
+                tph.Subtypes.SelectMany(st => MapValueObjectFields(st.Entity, ctx.Root, ctx.Config)).Select(m => m.Target).OfType<MetaObject>(),
+                ctx.Root, ctx.Config, ValueObjectNames.CompanionNamespace(baseEntity, ctx.Config), Fx);
         w.Close("}");
 
         return new EmittedFile(OutputPaths.Of(baseEntity, ctx, $"{baseCls}Routes.g.cs"), w.ToString()) { SourceNode = baseEntity.ResolutionKey() };
@@ -1098,7 +1121,9 @@ public class RoutesGenerator : PerEntityGenerator
         if (ctx.ReportExportMaxRows is not null)
             WriteEntityFormatCheck(w, export is not null);
         w.Line($"IQueryable<{baseCls}> q = db.{dbSet}.AsNoTracking();");
-        WriteListQuery(w, baseCls, $"{baseCls}FilterAllowlist", fmB, "SortRules", "IdentityProps", "NonNullProps", "ApplySort(q, __effectiveSort)", hasIdentity: p.IdentityProps.Count > 0, servesExport: ctx.ReportExportMaxRows is not null);
+        var baseTextCases = InstanceArtifacts.DeclaredEntityTextSortCases(p.BaseEntity);
+        var providerArg = baseTextCases.Count > 0 ? ", providerName: db.Database.ProviderName" : "";
+        WriteListQuery(w, baseCls, $"{baseCls}FilterAllowlist", fmB, "SortRules", "IdentityProps", "NonNullProps", $"ApplySort(q, __effectiveSort{providerArg})", hasIdentity: p.IdentityProps.Count > 0, servesExport: ctx.ReportExportMaxRows is not null, providerArg: providerArg);
         if (export is not null)
             WriteEntityCsvExportBranch(w, $"{baseCls}Export", p.BaseRoute, export.Value);
         WriteListPageAndAnswer(w, ctx.Root.Api.Pagination, $"db.{dbSet}.AsNoTracking()", $"{baseCls}FilterAllowlist", fmB, p.BaseCredentials);
@@ -1123,9 +1148,12 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteTphApplySort(CsWriter w, TphRoutesPlan p)
     {
         var fmB = FilterMapArg($"{p.BaseCls}FilterAllowlist", p.BaseEntity, p.Ctx.Config);
-        w.Line($"private static IQueryable<{p.BaseCls}> ApplySort(IQueryable<{p.BaseCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort) =>");
+        var hasTextCase = InstanceArtifacts.DeclaredEntityTextSortCases(p.BaseEntity).Count > 0;
+        var extraParam = hasTextCase ? ", string? providerName = null" : "";
+        var extraArg = hasTextCase ? ", providerName: providerName" : "";
+        w.Line($"private static IQueryable<{p.BaseCls}> ApplySort(IQueryable<{p.BaseCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort{extraParam}) =>");
         using (w.Hanging())
-            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{fmB});");
+            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{fmB}{extraArg});");
     }
 
     // FR-036 #4 — the wire keys of the @required fields whose keys must be PRESENT (and
@@ -1315,15 +1343,24 @@ public class RoutesGenerator : PerEntityGenerator
     // matches one ignoring case); when a resolver renamed a property beyond case the field name is a key too,
     // so `?sort=` takes the same key as `?filter[...]` (which keys on the field name) and the property name a
     // client may have read from a response.
-    protected virtual void WriteSortRules(CsWriter w, string name, IReadOnlyList<MetaField> fields, GenConfig config)
+    protected virtual void WriteSortRules(CsWriter w, string name, IReadOnlyList<MetaField> fields, GenConfig config, IReadOnlyList<string>? entityTextCases = null)
     {
-        var pairs = fields.Select(f => (Field: f.Name, Prop: CSharpNaming.PropertyName(f, config), Order: f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) as string)).ToList();
+        var pairs = fields.Select(f => (
+            Field: f.Name,
+            Prop: CSharpNaming.PropertyName(f, config),
+            Order: f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) as string,
+            Cases: entityTextCases is { Count: > 0 } && InstanceArtifacts.IsTextSortField(f) ? entityTextCases : null
+        )).ToList();
         w.Line($"private static readonly {Fx}System.Collections.Generic.Dictionary<string, SortFieldRule> {name} = new({Fx}System.StringComparer.OrdinalIgnoreCase)");
         w.Open("{");
         // Property names first, so a field name that spells another field's property never shadows it.
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        static string Rule((string Field, string Prop, string? Order) p) =>
-            p.Order is "asc" or "desc" ? $"new SortFieldRule(\"{p.Order}\", \"{p.Prop}\")" : $"new SortFieldRule(property: \"{p.Prop}\")";
+        static string Rule((string Field, string Prop, string? Order, IReadOnlyList<string>? Cases) p)
+        {
+            var ctor = p.Order is "asc" or "desc" ? $"new SortFieldRule(\"{p.Order}\", \"{p.Prop}\")" : $"new SortFieldRule(property: \"{p.Prop}\")";
+            if (p.Cases is null || p.Cases.Count == 0) return ctor;
+            return $"{ctor} {{ TextSortCases = new[] {{ {string.Join(", ", p.Cases.Select(m => $"\"{m}\""))} }} }}";
+        }
         foreach (var p in pairs) if (keys.Add(p.Prop)) w.Line($"[\"{p.Prop}\"] = {Rule(p)},");
         foreach (var p in pairs) if (keys.Add(p.Field)) w.Line($"[\"{p.Field}\"] = {Rule(p)},");
         w.Close("};");
@@ -1430,7 +1467,12 @@ public class RoutesGenerator : PerEntityGenerator
     // splicing into the post-save null-clear SQL; IsArray / Required drive the merge semantics
     // (present-null: a nullable single/array clears, a @required column 400s).
     protected record VoField(
-        IReadOnlyList<string> WireKeys, string WireName, string Nav, string DeserType, string JsonColumnRef, bool IsArray, bool Required);
+        IReadOnlyList<string> WireKeys, string WireName, string Nav, string DeserType, string JsonColumnRef, bool IsArray, bool Required)
+    {
+        /// <summary>The resolved value-object target (for model-driven validation of <c>@provided</c> value objects).</summary>
+        public MetaObject? Target { get; init; }
+        internal MetaRoot? Root { get; init; }
+    }
 
     // #362 — the `field.map @objectRef` columns, deliberately NOT folded into VoField.
     // A VoField drives the owned-nav machinery (EF OwnsMany/.ToJson, deserialization as an
@@ -1438,12 +1480,19 @@ public class RoutesGenerator : PerEntityGenerator
     // with a jsonb converter and none of that applies. What it DOES share is the nested
     // value-object graph, which the create and PATCH paths must validate — before this the
     // map reached neither, so its values were written unchecked on every write path.
-    protected record MapVoField(IReadOnlyList<string> WireKeys, string WireName, string Nav, string DeserType);
+    protected record MapVoField(IReadOnlyList<string> WireKeys, string WireName, string Nav, string DeserType)
+    {
+        /// <summary>The resolved value-object target (for model-driven validation of <c>@provided</c> value objects).</summary>
+        public MetaObject? Target { get; init; }
+        internal MetaRoot? Root { get; init; }
+    }
 
     // A value object named from the routes file: bare in the earlier layout, global::-qualified
-    // when package namespaces are on.
+    // when package namespaces are on or the value object is @provided.
     protected static string VoTypeRef(MetaData target, MetaRoot root, GenConfig config) =>
-        config.PackageNamespacesFromMetadata ? ValueObjectNames.GlobalRef(target, config) : ValueObjectNames.TypeName(target, root);
+        config.PackageNamespacesFromMetadata || ValueObjectNames.IsProvided(target)
+            ? ValueObjectNames.GlobalRef(target, config)
+            : ValueObjectNames.TypeName(target, root);
 
     protected static List<MapVoField> MapValueObjectFields(MetaObject entity, MetaRoot root, GenConfig config)
     {
@@ -1458,7 +1507,11 @@ public class RoutesGenerator : PerEntityGenerator
             list.Add(new MapVoField(
                 WireKeys: WireKeys(f, config), WireName: f.Name,
                 Nav: CSharpNaming.PropertyName(f, config),
-                DeserType: $"{Fx}System.Collections.Generic.Dictionary<string, {VoTypeRef(target, root, config)}>"));
+                DeserType: $"{Fx}System.Collections.Generic.Dictionary<string, {VoTypeRef(target, root, config)}>")
+            {
+                Target = target,
+                Root = root,
+            });
         }
         return list;
     }
@@ -1481,7 +1534,11 @@ public class RoutesGenerator : PerEntityGenerator
                 DeserType: isArray ? $"{Fx}System.Collections.Generic.List<{voType}>" : voType,
                 JsonColumnRef: CSharpNaming.ColumnRef(entity, f, strategy, includeNames, config),
                 IsArray: isArray,
-                Required: f.IsRequired));
+                Required: f.IsRequired)
+            {
+                Target = target,
+                Root = root,
+            });
         }
         return list;
     }
@@ -1550,7 +1607,7 @@ public class RoutesGenerator : PerEntityGenerator
     // `__effectiveSort` in scope for paging, CSV export and the additive envelope.
     protected virtual void WriteListQuery(
         CsWriter w, string entityType, string allowlist, string fm, string sortRules,
-        string identityPropsExpr, string nonNullPropsExpr, string sortExpr, bool hasIdentity, bool servesExport)
+        string identityPropsExpr, string nonNullPropsExpr, string sortExpr, bool hasIdentity, bool servesExport, string providerArg = "")
     {
         w.Line("// ?filter[...] (or/and groups), ?search, ?sort (up to 3 keys), ?after and page bounds, against the allowlist.");
         var exportArg = servesExport ? ", servesExport: true" : "";
@@ -1572,7 +1629,7 @@ public class RoutesGenerator : PerEntityGenerator
             w.Open("{");
             w.Line($"if (!ListMarker.TryDecode(listQuery.After, __effectiveSort, {nonNullPropsExpr}, out var __afterValues, out var __markerErr))");
             using (w.Hanging()) w.Line("return Results.BadRequest(__markerErr!.Body());");
-            w.Line($"if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, {nonNullPropsExpr}, listQuery.After, out q, out var __keysetErr{fm}, model: db.Model))");
+            w.Line($"if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, {nonNullPropsExpr}, listQuery.After, out q, out var __keysetErr{fm}, model: db.Model{providerArg}))");
             using (w.Hanging()) w.Line("return Results.BadRequest(__keysetErr!.Body());");
             w.Close("}");
         }
@@ -1876,13 +1933,23 @@ public class RoutesGenerator : PerEntityGenerator
         CsWriter w, IReadOnlyList<VoField> voFields, IReadOnlyList<MapVoField> mapVoFields)
     {
         foreach (var vf in voFields)
-            w.Line($"ValueObjectValidator.Collect(input.{vf.Nav}, __issues, jsonOpts, \"{vf.WireName}\");");
+        {
+            if (vf.Target is not null && vf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(vf.Target, vf.Root))
+                ProvidedValueObjectValidation.WriteFieldValidation(w, vf.Target, $"input.{vf.Nav}", vf.WireName, vf.IsArray, isMap: false, "__issues", "jsonOpts", vf.Root);
+            else
+                w.Line($"ValueObjectValidator.Collect(input.{vf.Nav}, __issues, jsonOpts, \"{vf.WireName}\");");
+        }
         // #362 — a field.map @objectRef's values are value objects and get the same graph
         // validation. ValueObjectValidator unwraps an IDictionary to its Values; before that
         // arm existed a Dictionary hit the IEnumerable arm, yielded KeyValuePair structs, and
         // validated vacuously — so this line and that arm are one fix, not two.
         foreach (var mf in mapVoFields)
-            w.Line($"ValueObjectValidator.Collect(input.{mf.Nav}, __issues, jsonOpts, \"{mf.WireName}\");");
+        {
+            if (mf.Target is not null && mf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(mf.Target, mf.Root))
+                ProvidedValueObjectValidation.WriteFieldValidation(w, mf.Target, $"input.{mf.Nav}", mf.WireName, isArray: false, isMap: true, "__issues", "jsonOpts", mf.Root);
+            else
+                w.Line($"ValueObjectValidator.Collect(input.{mf.Nav}, __issues, jsonOpts, \"{mf.WireName}\");");
+        }
     }
 
     // The configured System.Text.Json options local (`jsonOpts`) — the app's
@@ -2022,7 +2089,16 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"{vf.DeserType} {v};");
             w.Line($"try {{ {v} = {Fx}System.Text.Json.JsonSerializer.Deserialize<{vf.DeserType}>(prop.Value.GetRawText(), jsonOpts); }}");
             w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{vf.WireName}\"); continue; }}");
-            w.Line($"if (!ValueObjectValidator.Collect({v}, __issues, jsonOpts, \"{vf.WireName}\")) continue;");
+            if (vf.Target is not null && vf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(vf.Target, vf.Root))
+            {
+                w.Line($"var __voBefore{i} = __issues.Count;");
+                ProvidedValueObjectValidation.WriteFieldValidation(w, vf.Target, v, vf.WireName, vf.IsArray, isMap: false, "__issues", "jsonOpts", vf.Root);
+                w.Line($"if (__issues.Count != __voBefore{i}) continue;");
+            }
+            else
+            {
+                w.Line($"if (!ValueObjectValidator.Collect({v}, __issues, jsonOpts, \"{vf.WireName}\")) continue;");
+            }
             w.Line($"existing.{vf.Nav} = {v}{(vf.Required ? "!" : "")};");
             w.Line("continue;");
             w.Close("}");
@@ -2043,7 +2119,16 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"{mf.DeserType}? {mv};");
             w.Line($"try {{ {mv} = {Fx}System.Text.Json.JsonSerializer.Deserialize<{mf.DeserType}>(prop.Value.GetRawText(), jsonOpts); }}");
             w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{mf.WireName}\"); continue; }}");
-            w.Line($"if (!ValueObjectValidator.Collect({mv}, __issues, jsonOpts, \"{mf.WireName}\")) continue;");
+            if (mf.Target is not null && mf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(mf.Target, mf.Root))
+            {
+                w.Line($"var __mapBefore{i} = __issues.Count;");
+                ProvidedValueObjectValidation.WriteFieldValidation(w, mf.Target, mv, mf.WireName, isArray: false, isMap: true, "__issues", "jsonOpts", mf.Root);
+                w.Line($"if (__issues.Count != __mapBefore{i}) continue;");
+            }
+            else
+            {
+                w.Line($"if (!ValueObjectValidator.Collect({mv}, __issues, jsonOpts, \"{mf.WireName}\")) continue;");
+            }
             w.Line($"existing.{mf.Nav} = {mv};");
             w.Line("continue;");
             w.Close("}");
@@ -2259,9 +2344,11 @@ public class RoutesGenerator : PerEntityGenerator
             WriteEntityFormatCheck(w, exported);
         w.Line($"IQueryable<{subType}> q = db.{dbSet}.OfType<{subType}>().AsNoTracking();");
         var fmS = FilterMapArg(subAllowlist, st.Entity, config);
+        var subTextCases = InstanceArtifacts.DeclaredEntityTextSortCases(st.Entity);
+        var subProviderArg = subTextCases.Count > 0 ? ", providerName: db.Database.ProviderName" : "";
         WriteListQuery(w, subType, subAllowlist, fmS, $"{subCls}SortRules", "IdentityProps", $"{subCls}NonNullProps",
-            $"EfCoreFilterDispatch.ApplySort(q, __effectiveSort, {subCls}NonNullProps{fmS})", hasIdentity: true,
-            servesExport: exportMaxRows is not null);
+            $"EfCoreFilterDispatch.ApplySort(q, __effectiveSort, {subCls}NonNullProps{fmS}{subProviderArg})", hasIdentity: true,
+            servesExport: exportMaxRows is not null, providerArg: subProviderArg);
         if (exported && exportMaxRows is { } cap)
             WriteEntityCsvExportBranch(w, subExport, seg, cap);
         WriteListPageAndAnswer(w, root.Api.Pagination, $"db.{dbSet}.OfType<{subType}>().AsNoTracking()", subAllowlist, fmS, credentials);

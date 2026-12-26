@@ -208,6 +208,67 @@ absence: an opt-in that nobody is told about is not chosen, it is missed.
 
 Registers no vocabulary: `metamodelVersion` and `expected-registry.json` are untouched.
 
+## Amendment 2 (2026-12-26): reading JUnit test results, estate link counts, and Rust parity
+
+**Ruling.** `verify` now reads JUnit XML test results in every port and flags every `live`
+functional requirement at level 4 or 5 that has no passing test, as a warning by default and as
+an error under `--require-verified`. Every match is a strict typed join on the generated test's
+identity (`id` or `witnessKey`); free-text matching (the retired `@verifiedBy` pattern) remains
+banned. Clause 19's statement that TypeScript's test names omit the package, and the earlier
+note that Rust has no requirement gate or `requirement-tests` generator, are superseded.
+
+1. **Uniform generated test identity.** Every port's `requirement-tests` generator names each
+   test by the full `id` (`<package>::<path> [<unit>]`, or `<path> [<unit>]` when packageless)
+   or emits a test method/function whose exact name is `witnessKey`, both pinned by
+   `fixtures/requirement-test-identity-conformance/`. Specifically:
+   - TypeScript's default stub uses the full `id` as the test name.
+   - Python's generated test functions are named `<witnessKey>` directly (without a `test_`
+     prefix) and a generated `requirements/conftest.py` registers `pytest_pycollect_makeitem`
+     so `pytest --junitxml` discovers and emits `<testcase name="<witnessKey>">` with no extra
+     packages or user config.
+   - Java and Kotlin JUnit Jupiter methods, C# xUnit `[Fact]` methods, and Rust top-level
+     `#[test] fn` integration tests all carry `witnessKey` as the method/function name.
+2. **Strict JUnit XML ingestion (`--requirement-results <file>`, repeatable).** Every port's `verify`
+   accepts one or more JUnit XML files (`--requirement-results` in TypeScript, Python, C# and
+   Rust; `-Dmeta.verify.requirementResults` in Maven). A `<testcase>` matches a generated test
+   identity **only** when its `name` attribute equals `identity.id` or `identity.witnessKey`
+   exactly — no substring, suffix, regex or classname fallback. Missing, unreadable, malformed
+   or non-JUnit files (root element other than `<testsuite>` or `<testsuites>`) fail the run
+   with an error naming the file. DTD declarations are prohibited when parsing XML.
+3. **`WARN_REQUIREMENT_LIVE_NOT_VERIFIED` and `--require-verified`.** When results files are
+   given, every `live` functional requirement at level 4 or 5 whose test(s) failed, were
+   skipped, or did not appear in the results raises `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` stating
+   which (`failed`, `was skipped`, or `is not in the results`) and naming the test id(s).
+   A requirement is verified when one of its two identity sets passed completely: its
+   concern-grain tests or its member-grain tests. Failing takes precedence over skipped over
+   missing. A `witnessKey` that two or more requirements share proves none of them; only the
+   full `id` counts, and the warning names the requirements that share the key. Passing `--require-verified`, setting `META_REQUIRE_VERIFIED=1`, or configuring
+   `"verify": { "requirements": { "verified": "required" } }` in `.metaobjects/config.json`
+   (values: `warn` default, or `required`) elevates `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` to an
+   error and fails with an error when no `--requirement-results` file is supplied. `planned`,
+   `partial` and `retired` requirements raise nothing under this check.
+4. **Estate links from the registry's `ref` facet and updated summary line.** A requirement is
+   counted as linked when it resolves `@implementedBy` cleanly OR participates in any resolved
+   typed reference declared via a registry `ref` facet between a `requirement.*` node and a
+   non-requirement node (either direction, excluding requirement-to-requirement references).
+   `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` now checks these estate links as well and states
+   `"has a typed link"`. The summary line replaces the bare `N live` count with:
+   - when results were supplied:
+     `N live: L linked, V verified, U not verified (F failed, K skipped, M not in results)`
+     (with non-zero breakdown clauses only, plus `S untouched stub(s)` in TypeScript, and omitting `U not verified (...)` when `U == 0`);
+   - when no results were supplied:
+     `N live: L linked, verified: not measured` (adding `(S untouched stub(s))` in TypeScript
+     when unmodified generated stubs exist in `.metaobjects/.gen-state/.hashes/`).
+5. **Rust brought level.** Rust now runs the full requirement gate in `cargo meta verify`,
+   ships an ejectable `requirement-tests` generator emitting a runnable `meta_requirement_tests`
+   crate with top-level `#[test] fn <witnessKey>()` tests over a `RequirementWitnesses` trait,
+   and passes every case in both `fixtures/requirement-check-conformance/` (66 cases) and
+   `fixtures/requirement-test-identity-conformance/` (27 cases).
+6. **Honesty boundary preserved.** Passing test results prove only that each requirement's test
+   ran and exited green — never that the assertion tests the claim or that a status is true.
+
+Registers no vocabulary: `metamodelVersion` and `expected-registry.json` are untouched.
+
 ## Alternatives considered
 
 - **Keep the checks TypeScript-only and have other ports run the Node CLI for them.** Rejected:

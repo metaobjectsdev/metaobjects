@@ -1,0 +1,16 @@
+{
+  "metadata.root": {
+    "package": "acme::common",
+    "children": [
+      {
+        "object.value": {
+          "name": "Money",
+          "@provided": "not-a-bool",
+          "children": [
+            { "field.long": { "name": "amount" } }
+          ]
+        }
+      }
+    ]
+  }
+}

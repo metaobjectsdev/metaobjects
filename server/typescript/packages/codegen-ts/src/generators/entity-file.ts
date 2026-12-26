@@ -4,6 +4,7 @@ import { EntityFileWriter, type EntityFileWriterClass } from "../templates/entit
 import { renderSharedEnumsFile, SHARED_ENUMS_BASENAME } from "../templates/enums-file.js";
 import { DEFAULT_OUTPUT_LAYOUT, entityOutputPath } from "../import-path.js";
 import { isAbstract } from "../instance-artifacts.js";
+import { isProvidedValueObject } from "../enum-import.js";
 import { effectivePackage } from "../docs-paths.js";
 import { claimModuleNames } from "../naming/name-claims.js";
 
@@ -43,6 +44,11 @@ export const entityFile = function entityFile(opts?: EntityFileOpts): Generator 
     // (cross-port knob; default on) the entity-file generator emits nothing for
     // them. Instance/write generators skip abstract unconditionally elsewhere.
     if (isAbstract(entity) && !ctx.renderContext.emitAbstractShapes) {
+      return [];
+    }
+    // FR-019 / ADR-0026: a @provided value object is supplied by external code;
+    // emit no file or type declaration for it.
+    if (isProvidedValueObject(entity)) {
       return [];
     }
     // The module's file name and its type name are claimed in its directory; two

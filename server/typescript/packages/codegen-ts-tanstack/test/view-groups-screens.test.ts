@@ -3,7 +3,7 @@
 // hooks keyed by entry text, inheritance on extended objects, and projection refusals).
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -1076,5 +1076,309 @@ export const badForm = (p: Parameters<typeof OrderForm>[0]) => (
 `,
     );
     expect(compile(outDir, ["check-keys.tsx"])).toEqual([]);
+  });
+});
+
+// A list with everything the model can declare for it: commands on a row, on the list and on
+// a selection, links to other objects' records, and a filter per filterable field.
+const DESK_MODEL: Json[] = [
+  {
+    "object.entity": {
+      name: "Customer",
+      children: [
+        { "source.rdb": { "@table": "customers" } },
+        { "field.long": { name: "id" } },
+        { "field.string": { name: "name", "@required": true } },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "group.views": { name: "view", "@views": ["name"] } },
+      ],
+    },
+  },
+  {
+    "object.entity": {
+      name: "Order",
+      children: [
+        { "source.rdb": { "@table": "orders" } },
+        { "field.long": { name: "id", children: [{ "view.hotlink": { name: "link", "@title": "Open" } }] } },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "field.string": { name: "orderNumber", "@required": true, "@filterable": true } },
+        {
+          "field.long": {
+            name: "customerId",
+            "@required": true,
+            children: [{ "view.hotlink": { name: "customer", "@title": "Customer" } }],
+          },
+        },
+        { "identity.reference": { name: "fkCustomer", "@fields": ["customerId"], "@references": "Customer" } },
+        { "field.enum": { name: "status", "@values": ["open", "shipped", "cancelled"], "@filterable": true } },
+        { "field.currency": { name: "totalCents", "@currency": "USD", "@filterable": true } },
+        { "field.date": { name: "dueOn", "@filterable": true } },
+        { "field.boolean": { name: "gift", "@filterable": true } },
+        { "field.string": { name: "secretNote" } },
+        { "group.views": { name: "list", "@views": ["id.link", "orderNumber", "customerId.customer", "status", "totalCents", "dueOn", "gift", "secretNote"] } },
+        { "group.views": { name: "desk", "@views": ["orderNumber", "cancelOrder", "importOrders"] } },
+        { "group.views": { name: "view", "@views": ["orderNumber"] } },
+        { "group.views": { name: "create", "@views": ["orderNumber", "customerId"] } },
+        { "group.views": { name: "update", "@views": ["orderNumber"] } },
+      ],
+    },
+  },
+  { "object.value": { name: "ShipInput", children: [{ "field.long": { name: "orderId", extends: "Order.id" } }] } },
+  {
+    "object.value": {
+      name: "CancelInput",
+      children: [
+        { "field.long": { name: "orderId", extends: "Order.id" } },
+        { "field.string": { name: "reason", "@required": true } },
+      ],
+    },
+  },
+  { "object.value": { name: "ArchiveInput", children: [{ "field.long": { name: "ids", isArray: true, "@required": true } }] } },
+  {
+    "api.operational": {
+      name: "OrderApi",
+      children: [
+        { "operation.command": { name: "shipOrder", "@inputRef": "ShipInput", "@outputRef": "Order", "@opens": "Order.view" } },
+        { "operation.command": { name: "cancelOrder", "@inputRef": "CancelInput", "@confirm": true, "@title": "Cancel it" } },
+        { "operation.command": { name: "archiveOrders", "@objectRef": "Order", "@inputRef": "ArchiveInput" } },
+        { "operation.command": { name: "recountOrders", "@objectRef": "Order" } },
+      ],
+    },
+  },
+  { "place.page": { name: "importOrders", "@title": "Import orders" } },
+];
+
+describe("the generated list", () => {
+  async function generate(model: Json[], forms: boolean) {
+    const outDir = scratchDir("whole-list-");
+    const result = await runGen({
+      config: defineConfig({
+        outDir,
+        extStyle: "none",
+        dbImport: "../db",
+        dialect: "postgres",
+        outputLayout: "flat",
+        generators: [entityFile(), ...(forms ? [formFile()] : []), tanstackGrid()],
+      }),
+      metadata: await loadModel(model),
+    });
+    return { outDir, warnings: result.warnings as string[] };
+  }
+
+  test("offers what the API declares, where it acts: a row, the list or a selection", async () => {
+    const { outDir, warnings } = await generate(DESK_MODEL, true);
+    expect(warnings.filter((w) => w.includes("no list offers"))).toEqual([]);
+    const { orderList } = makeModuleEvaluator(outDir)("Order.columns") as any;
+    expect(orderList).toMatchObject({
+      object: "Order",
+      path: "/orders",
+      keyFields: ["id"],
+      filterable: true,
+      create: { place: "Order.create" },
+      view: { place: "Order.view" },
+      groupActions: { desk: ["cancelOrder", "importOrders"] },
+    });
+    const byName = Object.fromEntries(orderList.actions.map((a: any) => [a.name, a]));
+    expect(Object.keys(byName)).toEqual([
+      "update", "shipOrder", "cancelOrder", "archiveOrders", "recountOrders", "delete", "importOrders",
+    ]);
+    expect(byName.shipOrder).toMatchObject({
+      on: "row", method: "POST", keyField: "orderId",
+      opens: { place: "Order.view", from: "result", key: ["id"] },
+    });
+    expect(byName.shipOrder.path).toContain(":key");
+    expect(byName.shipOrder.form).toBeUndefined();
+    expect(byName.cancelOrder).toMatchObject({ on: "row", confirm: true, title: "Cancel it" });
+    expect(typeof byName.cancelOrder.form).toBe("function");
+    expect(byName.archiveOrders).toMatchObject({ on: "selection", keysField: "ids" });
+    expect(byName.archiveOrders.form).toBeUndefined();
+    expect(byName.recountOrders.on).toBe("list");
+    expect(byName.delete).toMatchObject({ on: "row", method: "DELETE", path: "/orders/:key", confirm: true });
+    expect(byName.importOrders).toMatchObject({ on: "list", place: "importOrders", title: "Import orders" });
+  });
+
+  test("gives each filterable field its filter and each link its place and key", async () => {
+    const { outDir } = await generate(DESK_MODEL, true);
+    const { orderGroupColumns } = makeModuleEvaluator(outDir)("Order.columns") as any;
+    const meta = Object.fromEntries(orderGroupColumns.list.map((c: any) => [c.id, c.meta]));
+    expect(meta["orderNumber"].filter).toEqual({ field: "orderNumber", kind: "text", ops: ["eq", "ne", "in", "like", "isNull"] });
+    expect(meta["status"].filter).toMatchObject({ kind: "choice", options: ["open", "shipped", "cancelled"].map((v) => ({ value: v, label: v })) });
+    expect(meta["totalCents"].filter).toMatchObject({ kind: "currency", currency: "USD" });
+    expect(meta["dueOn"].filter.kind).toBe("date");
+    expect(meta["gift"].filter).toMatchObject({ kind: "boolean", ops: ["eq", "isNull"] });
+    expect(meta["secretNote"].filter).toBeUndefined();
+    expect(meta["id.link"].link).toEqual({ place: "Order.view", key: "id" });
+    expect(meta["customerId.customer"].link).toEqual({ place: "Customer.view", key: "customerId" });
+  });
+
+  test("sorts marked fields only, and carries the declared text sort case for the text ones", async () => {
+    const model = structuredClone(DESK_MODEL) as any[];
+    const children = model[1]["object.entity"].children;
+    children.find((c: any) => c["field.string"]?.name === "secretNote")["field.string"]["@sortable"] = false;
+    children.push({ "field.string": { name: "apiToken", "@sortable": true, "@secret": true } });
+    const plain = await generate(model, true);
+    const { orderList: without, orderGroupColumns } = makeModuleEvaluator(plain.outDir)("Order.columns") as any;
+    expect(without.textSort).toBeUndefined();
+    const sortable = orderGroupColumns.list.filter((c: any) => c.meta.sortable).map((c: any) => c.id);
+    expect(sortable).toEqual(["orderNumber", "status", "totalCents", "dueOn", "gift"]);
+
+    children.push({ "layout.dataGrid": { name: "list", "@filterable": true, "@defaultSortField": "orderNumber", "@textSortCase": "sensitive" } });
+    const cased = await generate(model, true);
+    const load = makeModuleEvaluator(cased.outDir);
+    const { orderList, OrderList } = load("Order.columns") as any;
+    expect(orderList.textSort).toEqual({ case: "sensitive", fields: ["orderNumber", "status"] });
+    expect(compile(cased.outDir, ["Order.columns.tsx"])).toEqual([]);
+
+    const asked: string[] = [];
+    const fetcher = async (path: string) => { asked.push(decodeURIComponent(path)); return { rows: [], total: 0 }; };
+    const screens = runtimeWeb.defineScreens({ fetcher });
+    render(
+      React.createElement(QueryClientProvider, { client: new QueryClient() },
+        React.createElement(reactRuntime.ScreensProvider, { screens }, React.createElement(OrderList))),
+    );
+    await waitFor(() => expect(asked[0]).toContain("sort=orderNumber:asc:sensitive"));
+  });
+
+  test("compiles under strict TypeScript, with and without the input forms", async () => {
+    for (const forms of [true, false]) {
+      const { outDir } = await generate(DESK_MODEL, forms);
+      expect(compile(outDir, ["Order.columns.tsx", "Customer.columns.tsx"].filter((f) => existsSync(join(outDir, f))))).toEqual([]);
+    }
+  });
+
+  test("a command that needs a form this run does not write is left out, and said by name", async () => {
+    const { outDir, warnings } = await generate(DESK_MODEL, false);
+    const { orderList } = makeModuleEvaluator(outDir)("Order.columns") as any;
+    expect(orderList.actions.map((a: any) => a.name)).not.toContain("cancelOrder");
+    expect(warnings.filter((w) => w.includes("cancelOrder") && w.includes("formFile()"))).toHaveLength(1);
+  });
+
+  test("a link whose record the row cannot name is refused by name", async () => {
+    const model = structuredClone(DESK_MODEL) as any[];
+    const order = model[1]["object.entity"];
+    order.children.find((c: any) => c["field.string"]?.name === "secretNote")["field.string"].children = [
+      { "view.hotlink": { name: "customer", "@opens": "Customer.view" } },
+    ];
+    const views = order.children.find((c: any) => c["group.views"]?.name === "list")["group.views"];
+    views["@views"] = ["orderNumber", "secretNote.customer"];
+    order.children.push(
+      { "field.long": { name: "payerId" } },
+      { "identity.reference": { name: "fkPayer", "@fields": ["payerId"], "@references": "Customer" } },
+    );
+    await expect(generate(model, true)).rejects.toThrow(/secretNote\.customer.*Customer\.view/s);
+  });
+
+  test("draws, runs a row command and sends the keys of a selection", async () => {
+    const { outDir } = await generate(DESK_MODEL, true);
+    const { OrderList } = makeModuleEvaluator(outDir)("Order.columns") as any;
+    const sent: { path: string; method: string; body?: unknown }[] = [];
+    const opened: unknown[] = [];
+    const rows = [1, 2].map((id) => ({
+      id, orderNumber: `A-${id}`, customerId: 9, status: "open", totalCents: 100, dueOn: "2026-01-02", gift: false, secretNote: null,
+    }));
+    const fetcher = async (path: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === undefined || init.method === "GET") return { rows, total: 2 };
+      sent.push({ path, method: init.method, ...(init.body !== undefined ? { body: JSON.parse(init.body) } : {}) });
+      return path.includes("ship") ? rows[1] : undefined;
+    };
+    const open = Object.assign((place: string, key?: unknown) => { opened.push([place, key]); }, {
+      href: (place: string, key?: unknown) => `/${place}/${String(key ?? "")}`,
+    });
+    const screens = runtimeWeb.defineScreens({ fetcher, baseUrl: "/api", open, grid: { rowActions: "all" } });
+    const { container, getByRole, getAllByRole } = render(
+      React.createElement(QueryClientProvider, { client: new QueryClient() },
+        React.createElement(reactRuntime.ScreensProvider, { screens },
+          React.createElement(OrderList))),
+    );
+    await waitFor(() => expect(container.querySelectorAll("tbody tr").length).toBe(2));
+    expect(getAllByRole("link", { name: "9" })[0].getAttribute("href")).toBe("/Customer.view/9");
+
+    fireEvent.click(getAllByRole("button", { name: /Ship order/i })[1]);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.path).toMatch(/^\/api\/.*2/);
+    await waitFor(() => expect(opened).toEqual([["Order.view", 2]]));
+
+    for (const box of getAllByRole("checkbox").slice(-2)) fireEvent.click(box);
+    fireEvent.click(getByRole("button", { name: /Archive orders/i }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.body).toEqual({ ids: [1, 2] });
+
+    // The generated form asks only for what the list does not already know.
+    fireEvent.click(getAllByRole("button", { name: "Cancel it" })[0]);
+    const reason = await waitFor(() => container.querySelector('form [name="reason"]') as { value: string });
+    expect(reason).not.toBeNull();
+    expect(container.querySelector('form [name="orderId"]')).toBeNull();
+    fireEvent.change(reason, { target: { value: "changed mind" } });
+    fireEvent.submit(container.querySelector("form")!);
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]!.path).toMatch(/1/);
+    expect(sent[2]!.body).toEqual({ reason: "changed mind" });
+  });
+});
+
+// The released grid hook, which an app without view groups draws its list with.
+describe("the generated grid hook", () => {
+  const FLAT_MODEL: Json[] = [
+    {
+      "object.entity": {
+        name: "Ticket",
+        children: [
+          { "source.rdb": { "@table": "tickets" } },
+          { "field.long": { name: "id", "@sortable": true } },
+          { "field.string": { name: "subject", "@filterable": true } },
+          { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+          { "layout.dataGrid": { name: "default", "@columns": ["id", "subject"], "@pageSize": 10, "@filterable": true } },
+        ],
+      },
+    },
+  ];
+
+  async function mountHook(model: Json[] = FLAT_MODEL) {
+    const outDir = scratchDir("grid-hook-");
+    await runGen({
+      config: defineConfig({
+        outDir, extStyle: "none", dbImport: "../db", dialect: "postgres", outputLayout: "flat",
+        generators: [entityFile(), tanstackGrid(), tanstackGridHook()],
+      }),
+      metadata: await loadModel(model),
+    });
+    const load = makeModuleEvaluator(outDir);
+    const { useTicketDefaultGrid } = load("Ticket.grid") as any;
+    const paths: string[] = [];
+    const fetcher = async (path: string) => { paths.push(decodeURIComponent(path)); return { rows: [{ id: 1, subject: "a" }], total: 40 }; };
+    const seen: { grid?: any } = {};
+    function Probe() { seen.grid = useTicketDefaultGrid(); return null; }
+    render(
+      React.createElement(QueryClientProvider, { client: new QueryClient() },
+        React.createElement(tanstackRuntime.EntityFetcherProvider, { fetcher }, React.createElement(Probe))),
+    );
+    await waitFor(() => expect(paths).toHaveLength(1));
+    const act = fromReact("@testing-library/react").act as (fn: () => void) => void;
+    return { paths, seen, act };
+  }
+
+  test("another order goes back to the first page", async () => {
+    const { paths, seen, act } = await mountHook();
+    act(() => seen.grid.onPaginationChange({ pageIndex: 2, pageSize: 10 }));
+    await waitFor(() => expect(paths.at(-1)).toContain("offset=20"));
+    act(() => seen.grid.onSortingChange([{ id: "id", desc: true }]));
+    await waitFor(() => expect(paths.at(-1)).toContain("sort=id:desc"));
+    expect(paths.at(-1)).toContain("offset=0");
+    expect(paths.some((p) => p.includes("sort=id:desc") && p.includes("offset=20"))).toBe(false);
+  });
+
+  test("the declared text sort case goes with each text key and no other", async () => {
+    const model = structuredClone(FLAT_MODEL) as any[];
+    model[0]["object.entity"].children.at(-1)["layout.dataGrid"]["@textSortCase"] = "insensitive";
+    const { paths, seen, act } = await mountHook(model);
+    act(() => seen.grid.onSortingChange([{ id: "subject", desc: true }, { id: "id", desc: false }]));
+    await waitFor(() => expect(paths.at(-1)).toMatch(/sort=subject:desc:insensitive,id:asc(&|$)/));
+  });
+
+  test("typing in the search box asks the server once", async () => {
+    const { paths, seen, act } = await mountHook();
+    for (const text of ["p", "pr", "pri", "prin", "print"]) act(() => seen.grid.onSearchChange(text));
+    await waitFor(() => expect(paths.at(-1)).toContain("search=print"));
+    expect(paths.filter((p) => p.includes("search="))).toHaveLength(1);
   });
 });

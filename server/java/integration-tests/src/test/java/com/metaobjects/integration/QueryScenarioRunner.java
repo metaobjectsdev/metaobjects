@@ -210,9 +210,14 @@ public final class QueryScenarioRunner {
         }
     }
 
+    /** Ops that assert an integer: rows counted, or rows written by a filtered update. */
+    private static boolean isRowCountOp(String op) {
+        return "count".equals(op) || "updateMany".equals(op);
+    }
+
     @SuppressWarnings("unchecked")
     private static String canonicalizeExpected(Object expect, String op) {
-        if ("count".equals(op)) {
+        if (isRowCountOp(op)) {
             long n = expect instanceof Number num ? num.longValue()
                 : Long.parseLong(String.valueOf(expect));
             return Long.toString(n);
@@ -239,7 +244,7 @@ public final class QueryScenarioRunner {
 
     @SuppressWarnings("unchecked")
     private static String canonicalizeActual(Object actual, String op) {
-        if ("count".equals(op)) return Long.toString(actual instanceof Number n ? n.longValue() : 0L);
+        if (isRowCountOp(op)) return Long.toString(actual instanceof Number n ? n.longValue() : 0L);
         if ("delete".equals(op)) return Boolean.toString(asBoolean(actual));
         if ("relate".equals(op)) {
             if (actual == null) return "[]";

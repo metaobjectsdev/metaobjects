@@ -17,6 +17,7 @@ import org.slf4j.LoggerFactory;
  *   <li>{@code @pageSize}         — int rows-per-page</li>
  *   <li>{@code @filterable}       — boolean; turns on the column filter UI</li>
  *   <li>{@code @filter}           — desugared filter clause (uses attr.filter)</li>
+ *   <li>{@code @textSortCase}     — "insensitive" / "sensitive" text sort mode</li>
  * </ul>
  *
  * @since 7.0.0
@@ -33,6 +34,7 @@ public class DataGridLayout extends MetaLayout {
     public static final String ATTR_PAGE_SIZE = "pageSize";
     public static final String ATTR_FILTERABLE = "filterable";
     public static final String ATTR_FILTER = "filter";
+    public static final String ATTR_TEXT_SORT_CASE = "textSortCase";
 
     public DataGridLayout(String name) {
         super(TYPE_LAYOUT, SUBTYPE_DATA_GRID, name);

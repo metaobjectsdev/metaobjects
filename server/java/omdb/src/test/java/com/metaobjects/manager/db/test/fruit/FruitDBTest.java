@@ -23,6 +23,8 @@
  */
 package com.metaobjects.manager.db.test.fruit;
 
+import com.metaobjects.MetaDataException;
+import com.metaobjects.manager.PersistenceException;
 import com.metaobjects.manager.QueryOptions;
 import com.metaobjects.manager.db.test.AbstractOMDBTest;
 import com.metaobjects.manager.db.driver.DerbyDriver;
@@ -41,6 +43,7 @@ import org.junit.BeforeClass;
 
 import java.util.Collection;
 import java.util.Date;
+import java.util.Map;
 
 import static org.junit.Assert.*;
 
@@ -206,6 +209,41 @@ public class FruitDBTest extends AbstractOMDBTest {
             omdb.setDatabaseDriver( originalDriver );
             // Clean up our marker rows so other tests sharing the in-memory DB are unaffected.
             omdb.deleteObjects( oc, mo, new Expression( "apples", marker, Expression.EQUAL ) );
+        }
+    }
+
+    /** A guarded change: the expression names the state expected, so only the first writer gets a row. */
+    @Test
+    public void testFilteredUpdate() throws Exception {
+        MetaObject mo = getLoaderRegistry().findMetaObjectByName( "container::Basket" );
+        final int marker = 77;
+        for ( int n = 1; n <= 2; n++ ) {
+            ValueObject vo = (ValueObject) mo.newInstance();
+            vo.setInt( "apples", marker );
+            vo.setInt( "oranges", n );
+            omdb.createObject( oc, vo );
+        }
+        Expression mine = new Expression( "apples", marker );
+        Expression guard = mine.and( new Expression( "oranges", 1 ) );
+        try {
+            // The value is converted to the field's own type, as a single update converts it.
+            assertEquals( 1, omdb.updateObjects( oc, mo, guard, Map.of( "oranges", "50" ) ) );
+            assertEquals( 0, omdb.updateObjects( oc, mo, guard, Map.of( "oranges", 60 ) ) );
+            assertEquals( 1, omdb.getObjectsCount( oc, mo, mine.and( new Expression( "oranges", 50 ) ) ) );
+            assertEquals( 2, omdb.updateObjects( oc, mo, mine, Map.of( "oranges", 70 ) ) );
+
+            assertThrows( IllegalArgumentException.class,
+                    () -> omdb.updateObjects( oc, mo, null, Map.of( "oranges", 0 ) ) );
+            assertThrows( IllegalArgumentException.class,
+                    () -> omdb.updateObjects( oc, mo, mine, Map.of() ) );
+            assertThrows( MetaDataException.class,
+                    () -> omdb.updateObjects( oc, mo, mine, Map.of( "pears", 1 ) ) );
+            MetaObject view = getLoaderRegistry().findMetaObjectByName( "produce::FullBasketView" );
+            assertThrows( PersistenceException.class,
+                    () -> omdb.updateObjects( oc, view, mine, Map.of( "oranges", 0 ) ) );
+            assertEquals( 2, omdb.getObjectsCount( oc, mo, mine.and( new Expression( "oranges", 70 ) ) ) );
+        } finally {
+            omdb.deleteObjects( oc, mo, mine );
         }
     }
 }

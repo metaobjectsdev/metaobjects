@@ -66,6 +66,9 @@ export const API_CONTRACT_ENUM_DEFAULT_SCENARIOS_DIR = resolve(API_CONTRACT_ENUM
 // Non-sequence primary keys (uuid, natural string, int) subcorpus (GENERATED lane only, every port).
 // The root model and seed, sorting on declared fields only.
 export const API_CONTRACT_DECLARED_SORT_SCENARIOS_DIR = resolve(API_CONTRACT_DIR, "declared-sort", "scenarios");
+// Unmarked single-field PK and to-many back-references accept eq/in only.
+export const API_CONTRACT_REQUEST_KEY_FILTERS_DIR = resolve(API_CONTRACT_DIR, "request-key-filters");
+export const API_CONTRACT_REQUEST_KEY_FILTERS_SCENARIOS_DIR = resolve(API_CONTRACT_REQUEST_KEY_FILTERS_DIR, "scenarios");
 export const API_CONTRACT_KEY_TYPES_DIR = resolve(API_CONTRACT_DIR, "key-types");
 export const API_CONTRACT_KEY_TYPES_SCENARIOS_DIR = resolve(API_CONTRACT_KEY_TYPES_DIR, "scenarios");
 export const API_CONTRACT_RULES_DIR = resolve(API_CONTRACT_DIR, "rules");
@@ -93,6 +96,8 @@ export const API_CONTRACT_API_SETTINGS_DIR = resolve(API_CONTRACT_DIR, "api-sett
 export const API_CONTRACT_API_SETTINGS_SCENARIOS_DIR = resolve(API_CONTRACT_API_SETTINGS_DIR, "scenarios");
 export const API_CONTRACT_LIST_QUERY_DIR = resolve(API_CONTRACT_DIR, "list-query");
 export const API_CONTRACT_LIST_QUERY_SCENARIOS_DIR = resolve(API_CONTRACT_LIST_QUERY_DIR, "scenarios");
+export const API_CONTRACT_TEXT_SORT_CASE_DIR = resolve(API_CONTRACT_DIR, "text-sort-case");
+export const API_CONTRACT_TEXT_SORT_CASE_SCENARIOS_DIR = resolve(API_CONTRACT_TEXT_SORT_CASE_DIR, "scenarios");
 /** The shared parse cases of the REST standard's list handling (plan R0). */
 export const LIST_QUERY_CONFORMANCE_DIR = resolve(repoRoot, "fixtures", "list-query-conformance");
 

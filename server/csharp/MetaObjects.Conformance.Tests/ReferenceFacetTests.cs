@@ -306,6 +306,7 @@ public sealed class ReferenceFacetTests
         "grant.rdb @resource resource/rdb False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
         "grant.keyValue @resource resource/keyValue False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
         "grant.objectStore @resource resource/objectStore False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
+        "grant.volume @resource resource/volume False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
         "grant.document @resource resource/document False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
         "grant.search @resource resource/search False  sameSystem ERR_GRANT_CROSSES_SYSTEM",
         "grant.queue @resource resource/queue False  sameSystem ERR_GRANT_CROSSES_SYSTEM",

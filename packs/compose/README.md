@@ -65,8 +65,16 @@ deploy/stamp.sh, deploy/stamp.model              say which release it is, for ev
   password's SHA-256 is written into the file at each start, from the secret, so the plain password
   is on no disk and no command line. `@volatile` saves nothing; otherwise the data and the ACL
   file are on a named volume with append-only persistence.
-- **`resource.volume`**: a named volume (using the resource's `name` setting when set). No service mounts it: the model does not say which app
-  uses a volume.
+- **`resource.volume`**: a named volume (using the resource's `name` setting when set). Every service and job
+  whose role has a `grant.volume` on it mounts it, read only for `access: read`, and reads its path from
+  `<VOLUME>_PATH`. That is `/mnt/<volume in kebab case>`, or the volume's `mountPath` setting. A volume no app
+  here is granted is still declared, so its data is not orphaned. Two things to know:
+  - An image that runs as a user other than root must create the mount path, owned by that user. Docker gives a
+    new volume the owner that path has in the image, and root when the image has no such directory.
+  - With `replicas` above 1, every copy writes the same directory. The project's `README.md` says so.
+- **An existing volume** (`provision: "existing"`) is mounted and never created or removed: an `external` Docker
+  volume under its `name`, or, with `hostPath`, that directory of Docker's machine. A directory that is not
+  there stops the start; Docker does not make an empty one.
 - **Existing resources and physical names**: a resource with `provision: "existing"` (in `resources`, `environments.<Env>.resources` or `provisions`) is neither started, provisioned, backed up nor removed; its apps still receive its resolved physical `name` (`DB_NAME`, `DOCUMENTS_BUCKET`, …) and required host/port/password variables. A `name` override on a created Postgres database renames its provisioning SQL and `DB_NAME`. `backupSchedule` and `backupDays` are noted in `unexpressed.md`.
 - **Settings keys**: `composeFiles()` declares the settings keys this pack reads (`COMPOSE_SETTINGS_KEYS`) so `meta verify` reports any unread key.
 - **`app.service` and `app.job`**: the image is `build.image`'s repository with the settings'
@@ -280,9 +288,9 @@ the same services, variables, secrets and `provision.sh` as `compose.yaml`, with
 The project's `README.md` gives the commands, with a project name per run. Restarting a database or
 cache empties it, so run `provision.sh` again after one. A volume is memory too: containers that
 have it at the same time share it, and it is empty again once the last of them stops, a restart
-included. No service mounts it here either, so add the mount in a file of your own, and give that file
-to `docker compose down -v` as well: Compose leaves a volume alone that no service in its files mounts.
-In the standing `compose.yaml` a volume keeps its data until you remove it.
+included. Each app mounts it as in `compose.yaml`; an existing volume is replaced by an empty one in memory,
+so a test run cannot touch its files. Compose leaves a volume alone that no service in its files mounts, also
+on `docker compose down -v`. In the standing `compose.yaml` a volume keeps its data until you remove it.
 
 ## Not expressed
 
@@ -307,6 +315,7 @@ proxy, ingress, or host in front of the published port (see
 | Code | When |
 |---|---|
 | `ERR_COMPOSE_SERVICE_CLASH` | Two services of one project would share a name (a resource and an app of one system spelled alike), two projects would share one directory, or one variable would hold two different values. Also a name that a project, service or script cannot carry, because it holds anything but letters, digits, `.`, `_` and `-`. Every case is listed |
+| `ERR_COMPOSE_VOLUME` | A volume cannot be mounted as the settings have it: they name a `product` for it (this pack makes plain Docker volumes only), or a `hostPath` that is not absolute or not marked `provision: "existing"`, or the volume is kept on another target than the app that uses it. Every case is listed |
 
 The names contract's `ERR_NAMES_CLASH` and the provisioning script's refusals reach the generator
 unchanged. A model with no object is not generated at all by `meta gen` (plan row ES1).
@@ -323,7 +332,7 @@ one missing; ShellCheck on every `deploy.sh`, `build.sh` and `provision.sh`; `de
 `docker`, also with a snapshot server that answers and one that is down; its health checks run with stand-ins for
 `docker`, `curl` and `ssh`. `MO_COMPOSE_LIVE=1` also runs the harbour project
 on Docker (the database on tmpfs, removed afterwards): `provision.sh` twice, then each login and
-cache user with its password, a cache restart, a volume whose data outlives the app's container, and `deploy.sh`: an app with no health check and a
+cache user with its password, a cache restart, a volume that one app writes and another can only read, whose data outlives the app's container, and `deploy.sh`: an app with no health check and a
 container that finishes by itself both count as deployed, and one that fails to start fails the script.
 It runs the pilot project's `deploy.sh` too, on an image with no `curl` or `wget`: both processes start and pass
 their checks, each comes back after a crash, the worker is stopped and finishes work that takes longer than
@@ -340,7 +349,7 @@ its tmpfs, ports and durability settings, and then whether the stack behaves as 
   to it), so one added later is tried too, and a role the server has and the model does not fails;
 - the export job (`fixtures/jobs/`, hand-written) refreshes that view and reads it, and a role with no
   grant there can do neither;
-- a volume is shared memory and is gone with the stack;
+- a volume is shared memory, which one app writes and another can only read, and is gone with the stack;
 - `provision.sh` run again, on a database the migrations have filled, changes no role, membership, grant,
   default privilege, owner, setting or cache user.
 

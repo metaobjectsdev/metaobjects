@@ -26,7 +26,7 @@ import { dialectModule } from "@metaobjectsdev/codegen-ts/engine";
 import {
   namesRef, physicalNameExpr, sourceSchemaExpr, indexNameExpr, columnExpr,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { resolveTableSchema, resolveIndexName, storedEnumValue, VALIDATOR_ATTR_CONSTRAINT_NAME } from "@metaobjectsdev/metadata";
+import { resolveTableSchema, resolveIndexName, storedEnumValue, tableLookupIndexesOf, VALIDATOR_ATTR_CONSTRAINT_NAME } from "@metaobjectsdev/metadata";
 import { fitPgIdentifier } from "@metaobjectsdev/codegen-ts/engine";
 import { intValueMapOf } from "@metaobjectsdev/codegen-ts/engine";
 import { writeEnumIntCustomType } from "./enum-int-codec.js";
@@ -305,7 +305,7 @@ export function writeDrizzleSchema(
     const fkInfo = fkMap.get(child.name);
     // Compute the column spec once per field and reuse it for both the column
     // line and the CHECK collection.
-    const spec = mapColumnType(child, ctx.dialect, ctx.columnNamingStrategy, ctx.timestampMode);
+    const spec = mapColumnType(child, ctx.dialect, ctx.columnNamingStrategy, ctx.timestampMode, ctx.loadedRoot);
     keyByColumn.set(spec.dbName, child.name);
     if (spec.enumIntCustomType !== undefined) {
       enumIntTypes.set(spec.enumIntCustomType.fnConstName, spec.enumIntCustomType);
@@ -325,7 +325,7 @@ export function writeDrizzleSchema(
   for (const child of collectTphSubtypeFields(obj, ctx.loadedRoot)) {
     // #213 — a TPH subtype's derived field is read-only too; never a table column.
     if (child.isDerived()) continue;
-    const spec = mapColumnType(child, ctx.dialect, ctx.columnNamingStrategy, ctx.timestampMode);
+    const spec = mapColumnType(child, ctx.dialect, ctx.columnNamingStrategy, ctx.timestampMode, ctx.loadedRoot);
     keyByColumn.set(spec.dbName, child.name);
     if (spec.enumIntCustomType !== undefined) {
       enumIntTypes.set(spec.enumIntCustomType.fnConstName, spec.enumIntCustomType);
@@ -375,6 +375,7 @@ export function writeDrizzleSchema(
     node: { name: string; type: string; subType: string; attr: (n: string) => unknown },
     fieldNames: string[],
     unique: boolean,
+    namesForNode: typeof names = names,
   ): Frag | undefined => {
     const str = (n: string): string | undefined => {
       const raw = node.attr(n);
@@ -429,7 +430,7 @@ export function writeDrizzleSchema(
     const declaredIndexName = resolveIndexName(node);
     const storedName = storedIndexName(declaredIndexName, dialect);
     const indexName = storedName === declaredIndexName
-      ? indexNameExpr(names, node)
+      ? indexNameExpr(namesForNode, node)
       : frag(JSON.stringify(storedName));
     const head: Frag =
       using !== undefined && using !== "btree"
@@ -461,9 +462,14 @@ export function writeDrizzleSchema(
     if (entry !== undefined) callbackEntries.push(entry);
   }
 
-  // index.lookup — always non-unique. Use MetaIndex.fields() per ADR-0039.
-  for (const lookup of obj.lookupIndexes()) {
-    const entry = indexEntry(lookup, lookup.fields(), /* unique */ false);
+  // index.lookup — always non-unique. Shared `tableLookupIndexesOf` folds every concrete TPH
+  // subtype's lookup indexes (at any depth) onto the base table, matching `migrate-ts`.
+  for (const { lookup, declarer, holder } of tableLookupIndexesOf(obj, ctx.loadedRoot)) {
+    const ownerNames =
+      names === undefined || names.resolved.indexes[lookup.name] !== undefined
+        ? names
+        : (namesRef(declarer, ctx, pkg) ?? (holder !== declarer ? namesRef(holder, ctx, pkg) : undefined));
+    const entry = indexEntry(lookup, lookup.fields(), /* unique */ false, ownerNames);
     if (entry !== undefined) callbackEntries.push(entry);
   }
 

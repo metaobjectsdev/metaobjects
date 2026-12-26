@@ -286,6 +286,11 @@
       "page": "types/grant.md#grantstream"
     },
     {
+      "typeSubType": "grant.volume",
+      "description": "Access to a volume of the role's own system (`resource.volume`). Every app that runs as the role has the volume mounted, and reads its path from the variable `<VOLUME>_PATH`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "page": "types/grant.md#grantvolume"
+    },
+    {
       "typeSubType": "group.views",
       "description": "A named, ordered list of views for one use of an object: the columns of a list, the entries of a record, the inputs of a form, or the summary of a picker.",
       "page": "types/group.md#groupviews"

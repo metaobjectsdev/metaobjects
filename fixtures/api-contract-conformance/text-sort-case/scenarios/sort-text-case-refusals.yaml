@@ -1,0 +1,37 @@
+name: sort-text-case-refusals
+description: >
+  A mode not declared by any grid on the entity (sensitive on Label), an unknown mode, or a mode
+  on a non-text column (int rank, int-backed enum tier) answers 400 invalid_sort.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/labels?sort=name:asc:sensitive"
+    expect:
+      status: 400
+      body:
+        error: "invalid_sort"
+        field: "name"
+  - id: r2
+    method: GET
+    path: "/api/items?sort=name:asc:bogus"
+    expect:
+      status: 400
+      body:
+        error: "invalid_sort"
+        field: "name"
+  - id: r3
+    method: GET
+    path: "/api/items?sort=rank:asc:insensitive"
+    expect:
+      status: 400
+      body:
+        error: "invalid_sort"
+        field: "rank"
+  - id: r4
+    method: GET
+    path: "/api/items?sort=tier:asc:insensitive"
+    expect:
+      status: 400
+      body:
+        error: "invalid_sort"
+        field: "tier"

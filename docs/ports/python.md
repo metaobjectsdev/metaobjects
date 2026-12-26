@@ -477,6 +477,37 @@ Two objects that would write one module into one directory are refused with
 object is never renamed to avoid the clash. The remedy is the package layout, which gives
 each its own directory, or renaming one of them.
 
+### `@provided` enums and value objects (`providedEnumPackages` / `providedEnumNamespace`)
+
+A package-level abstract `field.enum` or concrete `object.value` marked `@provided: true` is your
+own Python type: MetaObjects writes no module or class for it, and every generated reference
+(entity models, arrays, maps, nested value objects, projections, prompt payloads, extractors, and
+service contracts) imports your class from the module configured for its declaring metadata
+package. Configure the mapping at the top level of `metaobjects.config.yaml` (or on `GenConfig`
+via `provided_enum_packages` / `provided_enum_namespace`):
+
+```yaml
+# metaobjects.config.yaml
+metadata: metaobjects
+providedEnumPackages:
+  "acme::common": my_app.domain.money
+  "acme::geo": my_app.domain.address
+# Fallback module when a declaring package is not listed above:
+# providedEnumNamespace: my_app.domain
+```
+
+`providedEnumPackages` is checked first and `providedEnumNamespace` is the fallback. If neither
+resolves a `@provided` type's declaring package, generation stops and names both the type and its
+package.
+
+**What your Python class must provide.** Export either a standard-library `@dataclass` or a plain
+Pydantic `BaseModel` under the declared short name with typed attributes matching the model's
+field names (keyword construction and attribute access; no `Field(...)` constraints and no
+MetaObjects imports needed). Model validation still runs: generated models enforce every declared
+constraint on the `@provided` value object's fields via Pydantic `@field_validator` /
+`AfterValidator` helpers. See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
+for the cross-language guide.
+
 ### REST collection segments and reverse finders
 
 A route is mounted at `<apiPrefix>/<segment>`. With nothing configured the segment is the
@@ -510,6 +541,27 @@ What each setting answers, and the default with no block (50 rows, ceiling 1000)
 [api-contract](../features/api-contract.md) ([page size](../features/api-contract.md#sort--pagination), [unknown fields](../features/api-contract.md#unknown-request-fields-apiunknownfields)).
 Python-specific: the unknown-key check is `unknown_body_keys` in
 `metaobjects.codegen.runtime.constraint_errors`, run before validation.
+
+### Which fields a list sorts on
+
+By default a generated list accepts `?sort=` on every scalar field that is not a credential, marked
+or not. To limit sorting to the fields the metadata marks sortable (`@sortable: true`, or
+`@filterable: true` with no `@sortable`), set `sort: declared` on the `routes` generator in
+`metaobjects.config.yaml` (or pass `sort="declared"` to `router_generator(...)`):
+
+```yaml
+generators:
+  - entity
+  - filter-allowlist
+  - name: routes
+    options:
+      sort: declared
+```
+
+Any other field then answers `400 {"error": "invalid_sort"}`. This narrows entities, projections
+and single-table hierarchies; a view-backed `object.report` continues to sort on every derived
+field that has filter operators. See
+[keeping-lists-small.md](../features/keeping-lists-small.md#limit-sorting-to-marked-fields).
 
 **Guarded derived CRUD routes (`api.guard: required`).** Under `api.guard: required` (ADR-0066
 Amendment 1, what `metaobjects init` writes for a new project):
@@ -1081,9 +1133,16 @@ would be un-Pythonic).
 
 ```python
 # generated/NpcReply.py — emitted by the entity generator
+from enum import Enum
 from typing import Literal
 
 from pydantic import BaseModel
+
+
+class NpcReplyRoleEnum(str, Enum):
+    MERCHANT = "merchant"
+    GUARD = "guard"
+    ELDER = "elder"
 
 
 class NpcReply(BaseModel):

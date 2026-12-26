@@ -83,6 +83,8 @@ public class ServiceRoutesGenerator : IGenerator
                             "this global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app, " +
                             "global::System.Func<global::Microsoft.AspNetCore.Http.HttpContext, TActor?> actorOf, string prefix = \"/api\")"))
             {
+                if (ProvidedJsonNames.Needed(ctx.Root))
+                    w.Line(ProvidedJsonNames.InstallStatement(ctx.Config));
                 foreach (var op in package.Operations)
                 {
                     WriteRoute(w, package, op, ctx, ns, reject);
@@ -90,6 +92,10 @@ public class ServiceRoutesGenerator : IGenerator
                 }
                 w.Line("return app;");
             }
+            ProvidedValueObjectValidation.WriteHelpers(
+                w,
+                package.Operations.Select(o => o.Input).OfType<MetaObject>(),
+                ctx.Root, ctx.Config, ns, "global::");
         }
         return new EmittedFile(OutputPaths.Of(package.Api, ctx, $"{cls}.g.cs"), w.ToString())
         {
@@ -146,6 +152,12 @@ public class ServiceRoutesGenerator : IGenerator
                 // A @many query's other parameters are its list query, never refused as unknown.
                 var known = reject && !op.Many ? $"{op.MemberName}Known" : "null";
                 w.Line($"if ({Runtime("ServiceInput")}.Bind<{inputType}>(http, given, {known}, {op.MemberName}Required, out var input) is {{ }} invalid) return invalid;");
+                if (ProvidedValueObjectValidation.NeedsProvidedValidation(op.Input, ctx.Root))
+                {
+                    w.Line("var __providedIssues = new ValidationIssues();");
+                    w.Line($"{ProvidedValueObjectValidation.MethodName(op.Input, ctx.Root)}(input, __providedIssues, {Runtime("ServiceInput")}.JsonOptions(http));");
+                    w.Line("if (__providedIssues.Any) return __providedIssues.ToResult();");
+                }
                 args.Add("input");
             }
             if (op.Many)

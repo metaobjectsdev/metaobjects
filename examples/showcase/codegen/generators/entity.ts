@@ -50,6 +50,7 @@ import {
   type GeneratorFactory,
   type RenderContext,
   isAbstract,
+  isProvidedValueObject,
   ownedRuntimeImport,
   DEFAULT_OUTPUT_LAYOUT,
   entityOutputPath,
@@ -81,6 +82,9 @@ export const entityFile = function entityFile(opts?: EntityFileOpts): Generator 
       throw new Error("entity-file: renderContext is required (provided by runGen)");
     }
     if (isAbstract(entity) && !ctx.renderContext.emitAbstractShapes) {
+      return [];
+    }
+    if (isProvidedValueObject(entity)) {
       return [];
     }
     // Claim the module's type name in its directory: two objects

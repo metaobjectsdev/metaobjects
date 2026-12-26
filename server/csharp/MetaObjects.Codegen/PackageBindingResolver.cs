@@ -37,7 +37,7 @@ public static class PackageBindingResolver
     {
         if (config.HasNamespace) return config;
         var namespaces = root.Objects()
-            .Where(root.InScope)
+            .Where(o => root.InScope(o) && !ValueObjectNames.IsProvided(o))
             .Select(EffectivePackage)
             .Where(p => !string.IsNullOrEmpty(p))
             .Distinct(StringComparer.Ordinal)
@@ -57,7 +57,7 @@ public static class PackageBindingResolver
     /// <paramref name="types"/> bare: one per distinct namespace they resolve to other than the home
     /// itself, sorted ordinally.</summary>
     public static IEnumerable<string> HomeUsings(GenConfig config, IEnumerable<MetaData> types) =>
-        types.Select(t => Resolve(config, EffectivePackage(t), t.Name, fallbackContext: t.Name))
+        types.Select(t => ValueObjectNames.Namespace(t, config))
             .Where(ns => ns != config.Namespace)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(ns => ns, StringComparer.Ordinal)
@@ -101,28 +101,30 @@ public static class PackageBindingResolver
         // With package namespaces on, every cross-namespace reference is global::-qualified, so no
         // using is needed.
         if (config.PackageNamespacesFromMetadata) return [];
-        var ownNs = Resolve(config, EffectivePackage(entity), entity.Name);
+        var ownNs = ValueObjectNames.Namespace(entity, config);
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
         void Consider(MetaObjects.Meta.MetaObject? target)
         {
             if (target is null) return;
-            var ns = Resolve(config, EffectivePackage(target), target.Name);
+            var ns = ValueObjectNames.Namespace(target, config);
             if (string.IsNullOrEmpty(ns) || ns == ownNs) return;
             seen.Add(ns);
         }
 
-        // field.object refs (owned-type navigations on entity AND value-objects).
+        // field.object and field.map @objectRef refs (owned-type navigations and VO maps on entities AND value-objects).
         foreach (var f in entity.Fields())
         {
-            if (f.SubType != MetaObjects.Core.Field.FieldConstants.FIELD_SUBTYPE_OBJECT) continue;
+            if (f.SubType != MetaObjects.Core.Field.FieldConstants.FIELD_SUBTYPE_OBJECT
+                && f.SubType != MetaObjects.Core.Field.FieldConstants.FIELD_SUBTYPE_MAP) continue;
             // FQN-exact in the field's package (ADR-0042) — a short-name scan picks whichever
             // same-named value object loaded first, and so the wrong namespace.
             Consider(ValueObjectNames.ResolveFieldRef(f, root));
         }
 
         // TPH base — a subtype's `class Sub : Base` requires Base's namespace.
-        if (entity.SuperData is MetaObjects.Meta.MetaObject super)
+        // Value objects emit flat POCOs with inherited fields inlined (no `: Base` clause).
+        if (!entity.IsValue() && entity.SuperData is MetaObjects.Meta.MetaObject super)
             Consider(super);
 
         return seen.OrderBy(n => n, StringComparer.Ordinal).ToList();

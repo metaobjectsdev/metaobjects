@@ -288,6 +288,8 @@ export class EntityFileWriter extends TsWriter {
       // second was emitted in full — the same escape C#'s AppDbContext had, in a different
       // language, which is what showed it was the artifact's shape and not the binding.
       schema: sourceSchemaExpr(entityNames, viewRole) ?? projectionViewSchema(entity),
+      ctx,
+      fromPkg: entityPkg,
     };
     writeExistingViewDecl(
       this,

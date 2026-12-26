@@ -111,6 +111,12 @@ public final class GeneratedAuthorControllerHarness implements AutoCloseable {
      */
     public GeneratedAuthorControllerHarness(Path corpusRoot, Path genDir, List<Map<String, Object>> seedRows)
             throws Exception {
+        this(corpusRoot, genDir, seedRows, null);
+    }
+
+    public GeneratedAuthorControllerHarness(
+            Path corpusRoot, Path genDir, List<Map<String, Object>> seedRows, String listSort)
+            throws Exception {
         this.seedRows = seedRows;
         // ADR-0036 Wave 2: createdAt deserializes into java.time.Instant. The corpus
         // scenario/seed bodies are offset-less wall-clock (yyyy-MM-ddTHH:mm:ss), which
@@ -155,10 +161,11 @@ public final class GeneratedAuthorControllerHarness implements AutoCloseable {
 
         // 2. Run the four generators — emit the GENERATED controller + DTO + repo interface +
         //    filter allowlist into srcDir, UNMODIFIED.
-        runGenerator(new SpringControllerGenerator(), loader, srcDir);
-        runGenerator(new SpringDtoGenerator(), loader, srcDir);
-        runGenerator(new SpringRepositoryGenerator(), loader, srcDir);
-        runGenerator(new SpringFilterAllowlistGenerator(), loader, srcDir);
+        Map<String, String> ctrlExtra = listSort == null ? Map.of() : Map.of(SpringControllerGenerator.ARG_LIST_SORT, listSort);
+        runGenerator(new SpringControllerGenerator(), loader, srcDir, ctrlExtra);
+        runGenerator(new SpringDtoGenerator(), loader, srcDir, Map.of());
+        runGenerator(new SpringRepositoryGenerator(), loader, srcDir, Map.of());
+        runGenerator(new SpringFilterAllowlistGenerator(), loader, srcDir, Map.of());
 
         // 3. Emit the ONLY hand-written piece — the in-memory repo impl — alongside.
         Path repoImpl = srcDir.resolve(ENTITY_PKG.replace('.', '/'))
@@ -242,8 +249,8 @@ public final class GeneratedAuthorControllerHarness implements AutoCloseable {
     }
 
     /** Run one MultiFileDirectGenerator into {@code outDir} via its {@code outputDir} arg. */
-    private static void runGenerator(Object generator, MetaDataLoader loader, Path outDir) {
-        Map<String, String> args = new HashMap<>();
+    private static void runGenerator(Object generator, MetaDataLoader loader, Path outDir, Map<String, String> extra) {
+        Map<String, String> args = new HashMap<>(extra);
         args.put("outputDir", outDir.toString());
         // All four generators extend MultiFileDirectGeneratorBase; setArgs + execute are shared.
         ((com.metaobjects.generator.direct.MultiFileDirectGeneratorBase<?>) generator).setArgs(args);
