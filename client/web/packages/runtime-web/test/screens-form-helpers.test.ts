@@ -1,16 +1,29 @@
 import { describe, expect, test } from "bun:test";
 import {
+  applyDraft,
   buildIfMatchHeaders,
   diffChangedFields,
+  edit,
   evaluateDependentFields,
   extractListRows,
   extractServerFormError,
   formatChoiceLabel,
   formatChoiceOption,
+  hasFormDraft,
+  isFormDirty,
   lookupWordOverride,
   mergeFormDefaults,
+  openSlot,
+  parseStoredDraft,
+  patchOf,
+  rebase,
+  saved,
+  slotValues,
   stripHiddenDependentValues,
+  toStoredDraft,
   type DependentFieldRule,
+  type FormState,
+  type SlotDraft,
 } from "../src/index.js";
 
 describe("screens form helpers (runtime-web)", () => {
@@ -161,5 +174,226 @@ describe("screens form helpers (runtime-web)", () => {
     expect(customRefusal.fieldIssues).toEqual([
       { field: "email", message: "That email is already registered.", code: "email_taken" },
     ]);
+  });
+});
+
+describe("form state module (runtime-web)", () => {
+  test("openSlot produces ready with seed, loading with id and no seed, and none when id is empty or seed is null", () => {
+    const createSlot = openSlot(undefined, { status: "pending" });
+    expect(createSlot.status).toBe("ready");
+    expect(createSlot.id).toBeUndefined();
+    expect(createSlot.baseline).toEqual({ status: "pending" });
+    expect(createSlot.edits).toEqual({});
+
+    const loadingSlot = openSlot("42");
+    expect(loadingSlot.status).toBe("loading");
+    expect(loadingSlot.id).toBe("42");
+    expect(loadingSlot.baseline).toBeNull();
+
+    const emptySlot = openSlot(undefined);
+    expect(emptySlot.status).toBe("none");
+    expect(emptySlot.baseline).toBeNull();
+
+    const blankIdSlot = openSlot("");
+    expect(blankIdSlot.status).toBe("none");
+    expect(blankIdSlot.id).toBeUndefined();
+
+    const missingJoinedSlot = openSlot("7", null);
+    expect(missingJoinedSlot.status).toBe("none");
+    expect(missingJoinedSlot.id).toBe("7");
+    expect(missingJoinedSlot.baseline).toBeNull();
+  });
+
+  test("edit keeps only changed editable fields and drops a field typed back to baseline (and its overwrite)", () => {
+    let slot = openSlot("42", { orderNumber: "ORD-1", notes: "v1", updatedAt: "v1" });
+    slot = edit(slot, { orderNumber: "ORD-1", notes: "typed", updatedAt: "tampered" }, ["orderNumber", "notes"]);
+    expect(slot.edits).toEqual({ notes: "typed" });
+    expect(slotValues(slot)).toEqual({ orderNumber: "ORD-1", notes: "typed", updatedAt: "v1" });
+
+    // Simulate an overwrite on notes, then type notes back to baseline -> drops edit and overwrite.
+    slot = rebase(slot, { orderNumber: "ORD-1", notes: "colleague", updatedAt: "v2" });
+    expect(slot.overwrites).toEqual(["notes"]);
+
+    slot = edit(slot, { orderNumber: "ORD-1", notes: "colleague" }, ["orderNumber", "notes"]);
+    expect(slot.edits).toEqual({});
+    expect(slot.overwrites).toEqual([]);
+  });
+
+  test("rebase keeps an edit, drops an edit equal to the fresh value, lists a both-changed field in overwrites, and updates baseline", () => {
+    const base = { orderNumber: "ORD-1", notes: "v1", status: "pending", updatedAt: "u1" };
+    let slot = openSlot("42", base);
+    slot = edit(
+      slot,
+      { orderNumber: "ORD-MINE", notes: "my note", status: "shipped" },
+      ["orderNumber", "notes", "status"],
+    );
+    // Mark conflict / refusal / field errors to verify rebase clears them.
+    slot = { ...slot, errors: { notes: "err" }, refusal: "stale", isConflict: true };
+
+    const fresh = {
+      orderNumber: "ORD-1",        // untouched by server -> keep edit, no overwrite
+      notes: "colleague note",     // changed by server to different value -> keep edit, add to overwrites
+      status: "shipped",           // changed by server to same value as edit -> drop edit, no overwrite
+      updatedAt: "u2",             // newer lock
+    };
+    const rebased = rebase(slot, fresh);
+    expect(rebased.status).toBe("ready");
+    expect(rebased.baseline).toEqual(fresh);
+    expect(rebased.edits).toEqual({ orderNumber: "ORD-MINE", notes: "my note" });
+    expect(rebased.overwrites).toEqual(["notes"]);
+    expect(rebased.errors).toEqual({});
+    expect(rebased.refusal).toBeUndefined();
+    expect(rebased.isConflict).toBe(false);
+    expect(slotValues(rebased)).toEqual({
+      orderNumber: "ORD-MINE",
+      notes: "my note",
+      status: "shipped",
+      updatedAt: "u2",
+    });
+  });
+
+  test("applyDraft refuses another id, computes overwrites from base, keeps draft.overwrites, and computes none on create", () => {
+    const draftFor42: SlotDraft = {
+      id: "42",
+      edits: { notes: "my note", orderNumber: "ORD-MINE", status: "shipped" },
+      base: { notes: "v1", orderNumber: "ORD-1", status: "pending" },
+      overwrites: ["orderNumber"],
+    };
+
+    // Wrong id -> dropped completely.
+    const slot99 = openSlot("99", { notes: "v1", orderNumber: "ORD-99", status: "pending" });
+    const ignored = applyDraft(slot99, draftFor42);
+    expect(ignored.edits).toEqual({});
+    expect(ignored.overwrites).toEqual([]);
+
+    // Matching id -> computes overwrites against current baseline and keeps prior overwrites while edit remains.
+    const slot42 = openSlot("42", { notes: "colleague", orderNumber: "ORD-1", status: "shipped" });
+    const applied = applyDraft(slot42, draftFor42);
+    expect(applied.edits).toEqual({ notes: "my note", orderNumber: "ORD-MINE" });
+    expect(new Set(applied.overwrites)).toEqual(new Set(["orderNumber", "notes"]));
+
+    // Create mode (id undefined) -> no overwrite is ever computed.
+    const createSlot = openSlot(undefined, { notes: "default-note", status: "pending" });
+    const createDraft: SlotDraft = {
+      id: undefined,
+      edits: { notes: "draft-note" },
+      base: { notes: "older-default" },
+      overwrites: ["notes"],
+    };
+    const appliedCreate = applyDraft(createSlot, createDraft);
+    expect(appliedCreate.edits).toEqual({ notes: "draft-note" });
+    expect(appliedCreate.overwrites).toEqual([]);
+  });
+
+  test("saved updates baseline from answer (or patch fallback) and empties edits, overwrites, and errors", () => {
+    let slot = openSlot("42", { orderNumber: "ORD-1", notes: "v1", updatedAt: "u1" });
+    slot = edit(slot, { orderNumber: "ORD-1", notes: "edited" }, ["orderNumber", "notes"]);
+    slot = { ...slot, overwrites: ["notes"], errors: { notes: "bad" }, refusal: "fail", isConflict: true };
+
+    const fromAnswer = saved(slot, { orderNumber: "ORD-1", notes: "edited", updatedAt: "u2" }, { notes: "edited" });
+    expect(fromAnswer.baseline).toEqual({ orderNumber: "ORD-1", notes: "edited", updatedAt: "u2" });
+    expect(fromAnswer.edits).toEqual({});
+    expect(fromAnswer.overwrites).toEqual([]);
+    expect(fromAnswer.errors).toEqual({});
+    expect(fromAnswer.refusal).toBeUndefined();
+    expect(fromAnswer.isConflict).toBe(false);
+
+    // Non-object answer falls back to merging patch onto baseline.
+    const fromPatch = saved(slot, undefined, { notes: "edited" });
+    expect(fromPatch.baseline).toEqual({ orderNumber: "ORD-1", notes: "edited", updatedAt: "u1" });
+    expect(fromPatch.edits).toEqual({});
+  });
+
+  test("toStoredDraft carries pendingDraft of a non-ready slot and returns undefined when nothing is edited", () => {
+    const pendingJoined: SlotDraft = {
+      id: "7",
+      edits: { email: "typed@acme.test" },
+      base: { email: "old@acme.test" },
+      overwrites: [],
+    };
+    const cleanMain = openSlot("42", { notes: "v1", orderNumber: "ORD-1" });
+    const cleanState: FormState = {
+      identity: "Order:update:42",
+      main: cleanMain,
+      joined: {},
+      draftApplied: false,
+      save: { phase: "idle", saved: [] },
+    };
+    expect(toStoredDraft(cleanState)).toBeUndefined();
+    expect(isFormDirty(cleanState)).toBe(false);
+    expect(hasFormDraft(cleanState)).toBe(false);
+
+    // Joined slot is still loading (or failed) with pendingDraft -> carried unchanged even when main has no edits.
+    const loadingJoined = { ...openSlot("7"), pendingDraft: pendingJoined };
+    const stateWithPending: FormState = {
+      identity: "Order:update:42",
+      main: edit(cleanMain, { notes: "main edit", orderNumber: "ORD-1" }, ["notes", "orderNumber"]),
+      joined: { "customer.contact": loadingJoined },
+      draftApplied: true,
+      save: { phase: "idle", saved: [] },
+    };
+    expect(isFormDirty(stateWithPending)).toBe(true);
+    expect(hasFormDraft(stateWithPending)).toBe(true);
+    expect(toStoredDraft(stateWithPending)).toEqual({
+      v: 1,
+      main: {
+        id: "42",
+        edits: { notes: "main edit" },
+        base: { notes: "v1" },
+        overwrites: [],
+      },
+      joined: {
+        "customer.contact": pendingJoined,
+      },
+    });
+
+    // Even when main edit is typed back, pending joined draft still survives.
+    const revertedMain: FormState = {
+      ...stateWithPending,
+      main: cleanMain,
+      joined: { "customer.contact": { ...loadingJoined, status: "failed", refusal: "network error" } },
+    };
+    expect(toStoredDraft(revertedMain)).toEqual({
+      v: 1,
+      joined: {
+        "customer.contact": pendingJoined,
+      },
+    });
+  });
+
+  test("parseStoredDraft rejects any stored object without v: 1", () => {
+    expect(parseStoredDraft(undefined)).toBeUndefined();
+    expect(parseStoredDraft(null)).toBeUndefined();
+    expect(parseStoredDraft({ notes: "legacy draft" })).toBeUndefined();
+    expect(parseStoredDraft({ v: 2, main: { id: "42", edits: { notes: "x" }, base: {}, overwrites: [] } })).toBeUndefined();
+    expect(parseStoredDraft({ v: 1 })).toBeUndefined();
+
+    const valid = {
+      v: 1 as const,
+      main: { id: "42", edits: { notes: "x" }, base: { notes: "v1" }, overwrites: ["notes"] },
+    };
+    expect(parseStoredDraft(valid)).toEqual(valid);
+  });
+
+  test("patchOf strips hidden dependent values, normalizes blanks, and diffs against baseline on edit", () => {
+    const rules: DependentFieldRule[] = [
+      { kind: "presentIff", field: "refundReason", when: "status", equals: "refunded" },
+    ];
+    const editSlot = openSlot("42", { status: "refunded", refundReason: "damaged", notes: "v1" });
+    const editPatch = patchOf(
+      editSlot,
+      { status: "shipped", refundReason: "stale", notes: "" },
+      { editableFields: ["status", "refundReason", "notes"], blankFields: ["notes"], dependentRules: rules, isEdit: true },
+    );
+    expect(editPatch).toEqual({ status: "shipped", refundReason: null, notes: null });
+
+    // Create mode omits hidden and blank fields while preserving defaults.
+    const createSlot = openSlot(undefined, { status: "pending" });
+    const createPatch = patchOf(
+      createSlot,
+      { status: "pending", refundReason: "leftover", notes: "" },
+      { editableFields: ["status", "refundReason", "notes"], blankFields: ["notes"], dependentRules: rules, isEdit: false },
+    );
+    expect(createPatch).toEqual({ status: "pending" });
   });
 });

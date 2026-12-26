@@ -111,6 +111,30 @@ export type {
   ExtractServerFormErrorOptions,
 } from "./screens/form-helpers.js";
 export {
+  normalizeFormBlanks,
+  openSlot,
+  slotValues,
+  edit,
+  rebase,
+  applyDraft,
+  saved,
+  toStoredDraft,
+  parseStoredDraft,
+  patchOf,
+  isSlotDirty,
+  isFormDirty,
+  hasFormDraft,
+} from "./screens/form-state.js";
+export type {
+  RecordSlotStatus,
+  SlotDraft,
+  StoredDraft,
+  RecordSlot,
+  FormSaveState,
+  FormState,
+  PatchConfig,
+} from "./screens/form-state.js";
+export {
   MAX_REFERENCE_BATCH_SIZE,
   chunkReferenceIds,
   buildReferenceBatchUrl,
