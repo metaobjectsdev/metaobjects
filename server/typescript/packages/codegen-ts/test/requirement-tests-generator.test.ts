@@ -201,7 +201,7 @@ describe("requirementTests — grain", () => {
   test("under member grain each stub is named for, and lists, its one reference", async () => {
     const files = await emit({ grain: "member" });
     const slug = files.find((f) => f.path.endsWith(".Council_slug.test.ts"))?.content ?? "";
-    expect(slug).toContain('test("links.slugField [Council.slug]"');
+    expect(slug).toContain('test("acme::probe::links.slugField [Council.slug]"');
     expect(slug).toContain(" *   - Council.slug  (field.string)");
     expect(slug).not.toContain("Council.slug.display");
   });

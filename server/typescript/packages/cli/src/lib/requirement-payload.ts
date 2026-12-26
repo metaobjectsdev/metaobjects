@@ -27,6 +27,14 @@ export interface RequirementCounts {
   architectural: number;
   byStatus: { status: string; count: number }[];
   undecided: number;
+  liveLinked: number;
+  verificationMeasured: boolean;
+  untouchedStubs: number;
+  liveVerified?: number;
+  liveNotVerified?: number;
+  liveFailed?: number;
+  liveSkipped?: number;
+  liveMissing?: number;
   /** Absent when coverage was not measured — FR-043 §5.4. */
   entitiesClaimed?: number;
   entitiesTotal?: number;
@@ -45,6 +53,18 @@ export function requirementCountsOf(s: RequirementSummary, metadataFiles: number
       .filter((k) => (s.byStatus[k] ?? 0) > 0)
       .map((k) => ({ status: k, count: s.byStatus[k] ?? 0 })),
     undecided: s.undecided,
+    liveLinked: s.liveLinked,
+    verificationMeasured: s.verificationMeasured,
+    untouchedStubs: s.untouchedStubs,
+    ...(s.verificationMeasured
+      ? {
+          liveVerified: s.liveVerified ?? 0,
+          liveNotVerified: s.liveNotVerified ?? 0,
+          liveFailed: s.liveFailed ?? 0,
+          liveSkipped: s.liveSkipped ?? 0,
+          liveMissing: s.liveMissing ?? 0,
+        }
+      : {}),
     // Absent when coverage was not measured (FR-043 §5.4), never zeroed: a reader cannot tell
     // `0/0 claimed` from "not measured", and the two mean opposite things.
     ...(s.entitiesTotal === undefined

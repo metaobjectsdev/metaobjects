@@ -32,6 +32,14 @@ export type VerifyLifecycleUnreachable = (typeof VERIFY_LIFECYCLE_UNREACHABLE)[n
 export const VERIFY_REQUIREMENTS_MISSING = ["warn", "off"] as const;
 export type VerifyRequirementsMissing = (typeof VERIFY_REQUIREMENTS_MISSING)[number];
 
+/** `verify.requirements.verified`: whether a live level 4 or 5 functional requirement whose
+ *  generated requirement test has not passed (`WARN_REQUIREMENT_LIVE_NOT_VERIFIED`) fails the
+ *  build. `warn` (default) reports a warning when results are given and "not measured" when no
+ *  results file is given; `required` makes any unproven live requirement — or a missing results
+ *  file — an error, matching `--require-verified`. */
+export const VERIFY_REQUIREMENTS_VERIFIED = ["warn", "required"] as const;
+export type VerifyRequirementsVerified = (typeof VERIFY_REQUIREMENTS_VERIFIED)[number];
+
 /** The resolved settings, every absent key at its default. */
 export interface RulesSettings {
   readonly permissionNames: RulesPermissionNames;
@@ -39,6 +47,7 @@ export interface RulesSettings {
   readonly lifecycleCommands: RulesLifecycleCommands;
   readonly lifecycleUnreachable: VerifyLifecycleUnreachable;
   readonly requirementsMissing: VerifyRequirementsMissing;
+  readonly requirementsVerified: VerifyRequirementsVerified;
 }
 
 export const DEFAULT_RULES_SETTINGS: RulesSettings = {
@@ -47,6 +56,7 @@ export const DEFAULT_RULES_SETTINGS: RulesSettings = {
   lifecycleCommands: "unclaimed",
   lifecycleUnreachable: "warn",
   requirementsMissing: "warn",
+  requirementsVerified: "warn",
 };
 
 /** The `rules` and `verify` config blocks as written; every key optional. */
@@ -60,7 +70,10 @@ export interface RulesConfigBlocks {
   } | undefined;
   readonly verify?: {
     readonly lifecycle?: { readonly unreachable?: VerifyLifecycleUnreachable | undefined } | undefined;
-    readonly requirements?: { readonly missing?: VerifyRequirementsMissing | undefined } | undefined;
+    readonly requirements?: {
+      readonly missing?: VerifyRequirementsMissing | undefined;
+      readonly verified?: VerifyRequirementsVerified | undefined;
+    } | undefined;
   } | undefined;
 }
 
@@ -82,5 +95,6 @@ export function rulesSettingsOf(cfg: RulesConfigBlocks): RulesSettings {
     lifecycleCommands: cfg.rules?.lifecycle?.commands ?? DEFAULT_RULES_SETTINGS.lifecycleCommands,
     lifecycleUnreachable: cfg.verify?.lifecycle?.unreachable ?? DEFAULT_RULES_SETTINGS.lifecycleUnreachable,
     requirementsMissing: cfg.verify?.requirements?.missing ?? DEFAULT_RULES_SETTINGS.requirementsMissing,
+    requirementsVerified: cfg.verify?.requirements?.verified ?? DEFAULT_RULES_SETTINGS.requirementsVerified,
   };
 }

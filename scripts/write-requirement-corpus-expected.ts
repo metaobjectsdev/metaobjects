@@ -30,10 +30,20 @@ import { fileURLToPath } from "node:url";
 // RELATIVE, as in `generate-requirement-harness.ts`: `scripts/` sits outside the bun
 // workspace, so a bare `@metaobjectsdev/*` specifier does not resolve from here.
 import {
+  ATTR_SUBTYPE_INT,
+  ATTR_SUBTYPE_STRING,
+  MetaData,
   MetaDataLoader,
   OBJECT_SUBTYPE_ENTITY,
+  REQUIREMENT_SUBTYPE_FUNCTIONAL,
+  TYPE_METADATA,
   TYPE_OBJECT,
-  type MetaData,
+  TYPE_REQUIREMENT,
+  TypeId,
+  composeRegistry,
+  coreProviders,
+  type MetaDataTypeProvider,
+  type TypeRegistry,
 } from "../server/typescript/packages/metadata/src/index.js";
 import {
   REQUIREMENT_LEVEL_MEMBER,
@@ -48,6 +58,7 @@ import {
   type Diagnostic,
   type RequirementSummary,
 } from "../server/typescript/packages/cli/src/lib/requirement-check.js";
+import { readJUnitResults } from "../server/typescript/packages/cli/src/lib/requirement-results.js";
 import { checkRules, type RulesSummary } from "../server/typescript/packages/cli/src/lib/rules-check.js";
 import { ConfigSchema } from "../server/typescript/packages/sdk/src/config.js";
 import { rulesSettingsOf } from "../server/typescript/packages/metadata/src/rules-settings.js";
@@ -69,8 +80,83 @@ interface Corpus {
   readonly dir: string;
   /** Every key a case's `options.json` may carry. Anything else is refused. */
   readonly optionKeys: readonly string[];
-  expected(root: MetaData, options: Readonly<Record<string, unknown>>): unknown;
+  expected(root: MetaData, options: Readonly<Record<string, unknown>>, caseDir: string): unknown;
 }
+
+class TestEstateNode extends MetaData {}
+
+/** Canonical named test provider for `requirement-check-conformance` (`estate-links`). */
+const ESTATE_LINKS_PROVIDER: MetaDataTypeProvider = {
+  id: "estate-links",
+  registerTypes(registry: TypeRegistry) {
+    registry.register({
+      typeId: new TypeId("constant", "int"),
+      description: "Test-only integer constant node.",
+      factory: (typeId, name) => new TestEstateNode(typeId, name),
+      childRules: [],
+      attributes: [
+        { name: "literal", valueType: ATTR_SUBTYPE_INT, required: true, description: "Integer value." },
+      ],
+    });
+    registry.register({
+      typeId: new TypeId("tool", "command"),
+      description: "Test-only tool node that links onto requirements.",
+      factory: (typeId, name) => new TestEstateNode(typeId, name),
+      childRules: [],
+      attributes: [
+        {
+          name: "claims",
+          valueType: ATTR_SUBTYPE_STRING,
+          isArray: true,
+          required: false,
+          ref: { targetType: TYPE_REQUIREMENT },
+          description: "Requirements this tool links to.",
+        },
+      ],
+    });
+    registry.extend(TYPE_METADATA, "root", {
+      childRules: [
+        { childType: "constant", childSubType: "*", childName: "*" },
+        { childType: "tool", childSubType: "*", childName: "*" },
+      ],
+    });
+    registry.extend(TYPE_REQUIREMENT, REQUIREMENT_SUBTYPE_FUNCTIONAL, {
+      attributes: [
+        {
+          name: "dependsOnValue",
+          valueType: ATTR_SUBTYPE_STRING,
+          isArray: true,
+          required: false,
+          ref: { targetType: "constant" },
+          description: "Constants this requirement depends on.",
+        },
+        {
+          name: "relatesTo",
+          valueType: ATTR_SUBTYPE_STRING,
+          required: false,
+          ref: { targetType: TYPE_REQUIREMENT },
+          description: "Requirement-to-requirement link (must not count as an estate link).",
+        },
+      ],
+    });
+    registry.extend(TYPE_REQUIREMENT, REQUIREMENT_SUBTYPE_ARCHITECTURAL, {
+      attributes: [
+        {
+          name: "dependsOnValue",
+          valueType: ATTR_SUBTYPE_STRING,
+          isArray: true,
+          required: false,
+          ref: { targetType: "constant" },
+          description: "Constants this architectural requirement depends on.",
+        },
+      ],
+    });
+  },
+};
+
+const NAMED_PROVIDERS: ReadonlyMap<string, MetaDataTypeProvider> = new Map([
+  ["estate-links", ESTATE_LINKS_PROVIDER],
+]);
 
 // ---------------------------------------------------------------------------
 // check — fixtures/requirement-check-conformance
@@ -102,17 +188,36 @@ function summaryRecord(s: RequirementSummary): Record<string, unknown> {
     byStatus,
     undecided: s.undecided,
     deferredUntracked: s.deferredUntracked,
+    liveLinked: s.liveLinked,
+    verificationMeasured: s.verificationMeasured,
+    untouchedStubs: s.untouchedStubs,
+    ...(s.verificationMeasured
+      ? {
+          liveVerified: s.liveVerified ?? 0,
+          liveNotVerified: s.liveNotVerified ?? 0,
+          liveFailed: s.liveFailed ?? 0,
+          liveSkipped: s.liveSkipped ?? 0,
+          liveMissing: s.liveMissing ?? 0,
+        }
+      : {}),
     ...(s.entitiesClaimed === undefined ? {} : { entitiesClaimed: s.entitiesClaimed }),
     ...(s.entitiesTotal === undefined ? {} : { entitiesTotal: s.entitiesTotal }),
   };
 }
 
-function checkExpected(root: MetaData, options: Readonly<Record<string, unknown>>): unknown {
+function checkExpected(root: MetaData, options: Readonly<Record<string, unknown>>, caseDir: string): unknown {
   // `verify` is the config block as a project writes it, through the real config schema.
   const settings = rulesSettingsOf(ConfigSchema.pick({ verify: true }).parse({ verify: options["verify"] }));
+  const resultFiles = options["results"];
+  if (resultFiles !== undefined && !(Array.isArray(resultFiles) && resultFiles.every((r): r is string => typeof r === "string"))) {
+    throw new Error("'results' in options.json must be an array of strings");
+  }
+  const testResults = resultFiles === undefined ? undefined : readJUnitResults(resultFiles, caseDir);
   const scan = scanRequirements(root, {
     requireImplementers: options["requireImplementers"] === true,
     requirementsMissing: settings.requirementsMissing,
+    requireVerified: options["requireVerified"] === true || settings.requirementsVerified === "required",
+    ...(testResults !== undefined ? { testResults } : {}),
   });
   const summary = summariseRequirements(root, scan);
   return {
@@ -222,7 +327,7 @@ function rulesExpected(root: MetaData, options: Readonly<Record<string, unknown>
 const CORPORA: Readonly<Record<string, Corpus>> = {
   check: {
     dir: "fixtures/requirement-check-conformance",
-    optionKeys: ["libraries", "requireImplementers", "verify"],
+    optionKeys: ["libraries", "providers", "results", "requireImplementers", "requireVerified", "verify"],
     expected: checkExpected,
   },
   identity: {
@@ -259,6 +364,19 @@ function librariesOf(options: Readonly<Record<string, unknown>>): string[] {
   return libraries;
 }
 
+function providersOf(options: Readonly<Record<string, unknown>>): MetaDataTypeProvider[] {
+  const names = options["providers"];
+  if (names === undefined) return [];
+  if (!Array.isArray(names) || !names.every((n): n is string => typeof n === "string")) {
+    throw new Error("'providers' in options.json must be an array of strings");
+  }
+  return names.map((n) => {
+    const p = NAMED_PROVIDERS.get(n);
+    if (p === undefined) throw new Error(`unknown provider '${n}' in options.json`);
+    return p;
+  });
+}
+
 async function main(): Promise<number> {
   const name = process.argv[2];
   const corpus = name === undefined ? undefined : CORPORA[name];
@@ -282,12 +400,14 @@ async function main(): Promise<number> {
     try {
       const options = readOptions(caseDir, corpus);
       const libraries = librariesOf(options);
+      const providers = providersOf(options);
       const { root, errors } = await MetaDataLoader.fromDirectory(join(caseDir, "input"), {
         strict: true,
         ...(libraries.length > 0 ? { libraries } : {}),
+        ...(providers.length > 0 ? { registry: composeRegistry([...coreProviders, ...providers]) } : {}),
       });
       if (errors.length > 0) throw new Error(`does not load strict:\n${errors.map((e) => `    ${String(e)}`).join("\n")}`);
-      content = JSON.stringify(corpus.expected(root, options), null, 2) + "\n";
+      content = JSON.stringify(corpus.expected(root, options, caseDir), null, 2) + "\n";
     } catch (err) {
       console.error(`  REFUSED  ${caseName}: ${err instanceof Error ? err.message : String(err)}`);
       refused++;

@@ -1,0 +1,8 @@
+{
+  "results": ["results.xml"],
+  "verify": {
+    "requirements": {
+      "verified": "required"
+    }
+  }
+}

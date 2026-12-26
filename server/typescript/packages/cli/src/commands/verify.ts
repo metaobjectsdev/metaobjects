@@ -81,8 +81,20 @@ import { buildAgentSchemaInput } from "../lib/agent-schema.js";
 import { sourceRootsOf } from "./gen.js";
 import { schemaAdvisoryLines } from "../lib/schema-advisories.js";
 import {
-  checkRequirements, summariseRequirements, scanRequirements, type Diagnostic,
+  checkRequirements,
+  formatRequirementSummary,
+  identitiesForRequirement,
+  isVerifiableLiveRequirement,
+  summariseRequirements,
+  scanRequirements,
+  type Diagnostic,
 } from "../lib/requirement-check.js";
+import {
+  detectUntouchedRequirementStubs,
+  readJUnitResults,
+  RequirementResultsError,
+  type TestOutcome,
+} from "../lib/requirement-results.js";
 import { lintRequirements } from "../lib/requirement-lint.js";
 import { checkRules, type RulesSummary } from "../lib/rules-check.js";
 import { checkModelRules, type ModelRulesSummary } from "../lib/model-rules-check.js";
@@ -561,6 +573,7 @@ export async function verifyCommand(
   let schemaDrift: SchemaDriftSection | undefined;
   // Set when the uuid-values scan could not reach or read the database: a failure, not a finding.
   let uuidValuesRunError: string | undefined;
+  let requirementRunError: string | undefined;
   const schemaExit = await runSchemaVerify();
   const codegenExit = runCodegen ? await runCodegenVerify() : 0;
   const depsExit = runDeps ? await runDepsVerify() : 0;
@@ -673,6 +686,7 @@ export async function verifyCommand(
         errors: [
           ...(schemaRunError !== undefined ? [{ gate: "schema", error: schemaRunError }] : []),
           ...(uuidValuesRunError !== undefined ? [{ gate: "uuid-values", error: uuidValuesRunError }] : []),
+          ...(requirementRunError !== undefined ? [{ gate: "requirements", error: requirementRunError }] : []),
         ],
       }),
       fmt,
@@ -885,28 +899,51 @@ export async function verifyCommand(
 
   // -- requirements (#290) ---------------------------------------------------
   function runRequirementVerify(): number {
-    // No test-corpus scan runs here any more. `@verifiedBy` asked the author to
-    // name a test and checked only that the NAME occurred somewhere in the test
-    // sources — an audit of one real 19-name ledger found 4 names that did not
-    // verify their claim (a comment, a DI key, a test of a different claim, a
-    // test of the output where the claim was about the source text) while verify
-    // reported zero errors throughout. Existence was never proof, and no lexical
-    // rule reaches the semantic cases. FR-038 retires the attribute rather than
-    // narrowing it; the replacement generates the test FROM the requirement, so
-    // the link is structural instead of a string the author picks.
-    // ONE scan for all three passes. The gate and the summary each used to walk the
-    // model AND resolve every @implementedBy claim for themselves — the resolution
-    // being the expensive half — and the lint added a third walk on top.
-    // The strict switch (ADR-0057) is decided here, once, and travels on the scan: the
-    // flag or META_REQUIRE_IMPLEMENTERS=1 — a flag-or-variable pair, as
-    // --no-requirement-lint has below, so a CI job can turn it on without editing a
-    // command line it shares with local runs.
+    let testResults: Map<string, TestOutcome> | undefined;
+    if (flags.requirementResults.length > 0) {
+      try {
+        testResults = readJUnitResults(flags.requirementResults, cwd);
+      } catch (err) {
+        const msg = err instanceof RequirementResultsError ? err.message : describeError(err);
+        requirementRunError = msg;
+        log.error(`meta verify — requirements: ${msg}`);
+        return 1;
+      }
+    }
+
+    const requireVerified =
+      flags.requireVerified ||
+      process.env.META_REQUIRE_VERIFIED === "1" ||
+      collection.rulesSettings.requirementsVerified === "required";
+
+    // Detect untouched generated requirement-test stubs from the hash manifest
+    // (`.metaobjects/.gen-state/.hashes/`). Never fails on a missing manifest.
+    const initialScan = scanRequirements(root, {
+      coverable: collection.inCoverage,
+      inLedger: collection.inLedger,
+      imported: collection.imported,
+      requireImplementers: flags.requireImplementers || process.env.META_REQUIRE_IMPLEMENTERS === "1",
+      requirementsMissing: collection.rulesSettings.requirementsMissing,
+    });
+    const liveIdentities = initialScan.addressed
+      .filter((e) => isVerifiableLiveRequirement(e.node))
+      .flatMap((e) => identitiesForRequirement(root, e));
+    const untouchedStubs = detectUntouchedRequirementStubs(projectRoot, liveIdentities);
+    if (genConfigDir !== projectRoot) {
+      for (const q of detectUntouchedRequirementStubs(genConfigDir, liveIdentities)) {
+        untouchedStubs.add(q);
+      }
+    }
+
     const scan = scanRequirements(root, {
       coverable: collection.inCoverage,
       inLedger: collection.inLedger,
       imported: collection.imported,
       requireImplementers: flags.requireImplementers || process.env.META_REQUIRE_IMPLEMENTERS === "1",
       requirementsMissing: collection.rulesSettings.requirementsMissing,
+      requireVerified,
+      untouchedStubs,
+      ...(testResults !== undefined ? { testResults } : {}),
     });
     const diags = [...checkRequirements(root, scan)];
 
@@ -918,34 +955,13 @@ export async function verifyCommand(
     // pages (it predates their installing unconditionally). Never reaches the exit code.
     if (s !== undefined && s.total > 0) warnIfAgentContextMissesRequirements(projectRoot, true);
     if (s !== undefined) {
-      const order = [...REQUIREMENT_STATUSES];
-      const parts = order
-        .filter((k) => (s.byStatus[k] ?? 0) > 0)
-        .map((k) => `${s.byStatus[k]} ${k}`);
-      // The file count is the DENOMINATOR'S PROVENANCE, and it is here because
-      // `entitiesTotal` is only ever computed over what actually loaded. A spine that
-      // covers half an estate reports the covered half as fully claimed — an adopter
-      // found `76/76` while two of their four metadata trees were not in `sources` at
-      // all, which is why nothing had ever flagged the templates living in them. No
-      // check can see a tree it was never pointed at, so the honest fix is to publish
-      // what the count was taken over and let a wrong number be noticeable.
       say(
-        `meta verify — requirements: ${s.total} entries (${s.functional} functional, ` +
-        `${s.architectural} architectural) — ${parts.join(", ")}; ` +
-        // FR-043 §5.4 — a project whose every requirement came from a shipped library
-        // is not measured, and says so rather than printing a ratio. Silence would be
-        // worse than either: a missing clause reads as a clean coverage result.
-        (s.entitiesTotal === undefined
-          ? `coverage: not measured (no project-authored requirements).`
-          : `${s.entitiesClaimed}/${s.entitiesTotal} entities claimed, ` +
-            `counted over ${collection.files.length} metadata file(s)` +
-            // FR-023 — only when there ARE dependencies. A project that declares none
-            // must print the sentence it printed before dependencies existed, to the
-            // byte: "0 from dependencies" is noise on every existing project, and this
-            // line is a SURFACE the no-dependency guarantee covers like any other.
-            (collection.dependencies.length > 0
-              ? `, ${collection.dependencies.length} from dependencies.`
-              : `.`)),
+        formatRequirementSummary(
+          "meta verify — requirements:",
+          s,
+          collection.files.length,
+          collection.dependencies.length,
+        ),
       );
       if (s.undecided > 0) {
         say(
