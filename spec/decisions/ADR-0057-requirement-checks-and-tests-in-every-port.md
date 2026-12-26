@@ -239,9 +239,10 @@ note that Rust has no requirement gate or `requirement-tests` generator, are sup
    given, every `live` functional requirement at level 4 or 5 whose test(s) failed, were
    skipped, or did not appear in the results raises `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` stating
    which (`failed`, `was skipped`, or `is not in the results`) and naming the test id(s).
-   A requirement with multiple tests (for example, multiple concerns or `grain: member`) is
-   verified only when every one of its tests passed; failing takes precedence over skipped over
-   missing. Passing `--require-verified`, setting `META_REQUIRE_VERIFIED=1`, or configuring
+   A requirement is verified when one of its two identity sets passed completely: its
+   concern-grain tests or its member-grain tests. Failing takes precedence over skipped over
+   missing. A `witnessKey` that two or more requirements share proves none of them; only the
+   full `id` counts, and the warning names the requirements that share the key. Passing `--require-verified`, setting `META_REQUIRE_VERIFIED=1`, or configuring
    `"verify": { "requirements": { "verified": "required" } }` in `.metaobjects/config.json`
    (values: `warn` default, or `required`) elevates `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` to an
    error and fails with an error when no `--requirement-results` file is supplied. `planned`,
@@ -254,15 +255,14 @@ note that Rust has no requirement gate or `requirement-tests` generator, are sup
    `"has a typed link"`. The summary line replaces the bare `N live` count with:
    - when results were supplied:
      `N live: L linked, V verified, U not verified (F failed, K skipped, M not in results)`
-     (with non-zero breakdown clauses only, plus `S untouched stubs` where the port tracks
-     generated stub hashes, and omitting `U not verified (...)` when `U == 0`);
+     (with non-zero breakdown clauses only, plus `S untouched stub(s)` in TypeScript, and omitting `U not verified (...)` when `U == 0`);
    - when no results were supplied:
      `N live: L linked, verified: not measured` (adding `(S untouched stub(s))` in TypeScript
      when unmodified generated stubs exist in `.metaobjects/.gen-state/.hashes/`).
 5. **Rust brought level.** Rust now runs the full requirement gate in `cargo meta verify`,
    ships an ejectable `requirement-tests` generator emitting a runnable `meta_requirement_tests`
    crate with top-level `#[test] fn <witnessKey>()` tests over a `RequirementWitnesses` trait,
-   and passes every case in both `fixtures/requirement-check-conformance/` (62 cases) and
+   and passes every case in both `fixtures/requirement-check-conformance/` (66 cases) and
    `fixtures/requirement-test-identity-conformance/` (27 cases).
 6. **Honesty boundary preserved.** Passing test results prove only that each requirement's test
    ran and exited green — never that the assertion tests the claim or that a status is true.

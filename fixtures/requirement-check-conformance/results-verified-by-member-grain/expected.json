@@ -1,0 +1,23 @@
+{
+  "diagnostics": [],
+  "summary": {
+    "total": 2,
+    "functional": 2,
+    "architectural": 0,
+    "byStatus": {
+      "live": 2
+    },
+    "undecided": 0,
+    "deferredUntracked": 0,
+    "liveLinked": 1,
+    "verificationMeasured": true,
+    "untouchedStubs": 0,
+    "liveVerified": 1,
+    "liveNotVerified": 0,
+    "liveFailed": 0,
+    "liveSkipped": 0,
+    "liveMissing": 0,
+    "entitiesClaimed": 2,
+    "entitiesTotal": 2
+  }
+}

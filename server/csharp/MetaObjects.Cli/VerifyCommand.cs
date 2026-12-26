@@ -490,11 +490,6 @@ public static class VerifyCommand
                 if (notVerified > 0)
                 {
                     var breakdown = new List<string>();
-                    if (summary.UntouchedStubs > 0)
-                    {
-                        var noun = summary.UntouchedStubs == 1 ? "stub" : "stubs";
-                        breakdown.Add(string.Create(CultureInfo.InvariantCulture, $"{summary.UntouchedStubs} untouched {noun}"));
-                    }
                     if ((summary.LiveFailed ?? 0) > 0)
                         breakdown.Add(string.Create(CultureInfo.InvariantCulture, $"{summary.LiveFailed} failed"));
                     if ((summary.LiveSkipped ?? 0) > 0)
@@ -503,11 +498,6 @@ public static class VerifyCommand
                         breakdown.Add(string.Create(CultureInfo.InvariantCulture, $"{summary.LiveMissing} not in results"));
                     details.Add(string.Create(CultureInfo.InvariantCulture, $"{notVerified} not verified ({string.Join(", ", breakdown)})"));
                 }
-            }
-            else if (summary.UntouchedStubs > 0)
-            {
-                var noun = summary.UntouchedStubs == 1 ? "stub" : "stubs";
-                details.Add(string.Create(CultureInfo.InvariantCulture, $"verified: not measured ({summary.UntouchedStubs} untouched {noun})"));
             }
             else
             {

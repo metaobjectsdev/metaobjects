@@ -64,7 +64,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/field-lint-conformance/`](../fixtures/field-lint-conformance/) (the `verify` field authoring lint) | 15 | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | — |
 | [`fixtures/model-lint-conformance/`](../fixtures/model-lint-conformance/) (the `verify` overlay, node-name and deprecated-reference authoring lints) | 17 | ✓ (reference) | planned | planned (through Java) | ✓ | planned | — |
 | [`fixtures/hidden-field-writable-conformance/`](../fixtures/hidden-field-writable-conformance/) (the `verify` `WARN_HIDDEN_FIELD_WRITABLE` advisory for `view.hidden` fields accepted on write) | 5 cases | ✓ (reference; `cli/test/verify-hidden-field-writable.test.ts`) | — (`view.hidden` is TypeScript-only) | — | — | — | — |
-| [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 62 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ (`requirement_ledger_conformance.rs`) |
+| [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 66 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ (`requirement_ledger_conformance.rs`) |
 | [`fixtures/requirement-test-identity-conformance/`](../fixtures/requirement-test-identity-conformance/) (the identity, skip state and digest of each generated requirement test, and the filter seam, ADR-0057) | 27 cases | ✓ (reference) | ✓ | identity function inherits via Java; emitted names asserted by its own generator test | ✓ | ✓ | ✓ (`requirement_test_identity_conformance.rs`) |
 | [`fixtures/security-tests-conformance/`](../fixtures/security-tests-conformance/) (the generated HTTP security test plan: routes, derived/declared permissions, 401/403/granted cases, `limit_too_large` ceiling and route inventory, ADR-0066 Amendment 1) | 5 cases | ✓ (reference; `security-tests-conformance.test.ts`) | ✓ (`SecurityTestsConformanceTest`) | inherits via Java (`SecurityTestsWalk`); emitted Kotlin suite proved in `KotlinSecurityTestsGeneratorTest` | ✓ (`SecurityTestsConformanceTests.cs`) | ✓ (`test_security_tests_conformance.py`) | ✓ (`security_tests_conformance.rs`; no `route_inventory` on axum) |
 | [`fixtures/rules-check-conformance/`](../fixtures/rules-check-conformance/) (the `verify` business-rules gate, ADR-0066) | 17 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
@@ -877,9 +877,9 @@ own those two functions),
 `server/python/tests/unit/test_fr016_source_name_and_kind_aliases.py` (same split), and
 `server/rust/metaobjects/tests/naming_conformance.rs`.
 
-### `fixtures/requirement-check-conformance/` (62 cases)
+### `fixtures/requirement-check-conformance/` (66 cases)
 
-All 62 cases → [features/requirements.md](features/requirements.md) ("The gate in every
+All 66 cases → [features/requirements.md](features/requirements.md) ("The gate in every
 port"). Each case is a directory: `input/` metadata, an optional `options.json`
 (`libraries`, `providers`, `requireImplementers`, `requireVerified`, `results`, `verify`) and an
 `expected.json` holding the gate's diagnostics

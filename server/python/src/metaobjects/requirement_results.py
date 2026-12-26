@@ -41,14 +41,27 @@ def _local_tag(tag: str) -> str:
     return tag
 
 
-def parse_junit_xml(xml_text: str, file: str) -> dict[str, str]:
+class _NoDtdTreeBuilder(ET.TreeBuilder):
+    """Refuses a document type declaration. Text that only looks like one, in CDATA or a
+    comment, is not a declaration and parses."""
+
+    def __init__(self, file: str) -> None:
+        super().__init__()
+        self._file = file
+
+    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
+        raise RequirementResultsError(
+            self._file, "is not valid JUnit XML: DTD or declaration is not permitted in JUnit XML"
+        )
+
+
+def parse_junit_xml(xml: bytes, file: str) -> dict[str, str]:
     """Parse one JUnit XML document into ``{testcase_name: outcome}``."""
-    stripped = xml_text.lstrip("\ufeff")
-    if "<!DOCTYPE" in stripped or "<!ENTITY" in stripped:
-        raise RequirementResultsError(file, "is not valid JUnit XML: DTD or declaration is not permitted in JUnit XML")
     try:
-        root = ET.fromstring(stripped)
-    except ET.ParseError as exc:
+        parser = ET.XMLParser(target=_NoDtdTreeBuilder(file))
+        parser.feed(xml)
+        root = parser.close()
+    except (ET.ParseError, LookupError, ValueError) as exc:
         raise RequirementResultsError(file, f"is not valid JUnit XML: {exc}") from exc
 
     root_tag = _local_tag(root.tag)
@@ -91,12 +104,12 @@ def read_junit_results(files: list[str] | tuple[str, ...], cwd: Path | None = No
         if cwd is not None and not path.is_absolute():
             path = cwd / path
         try:
-            text = path.read_text(encoding="utf-8")
+            xml = path.read_bytes()
         except FileNotFoundError as exc:
             raise RequirementResultsError(file, "does not exist") from exc
         except OSError as exc:
             raise RequirementResultsError(file, f"could not be read ({exc})") from exc
-        parsed = parse_junit_xml(text, file)
+        parsed = parse_junit_xml(xml, file)
         for name, outcome in parsed.items():
             merged[name] = merge_test_outcome(merged.get(name), outcome)
     return merged

@@ -1349,6 +1349,13 @@ pub fn model_rules_of(loaded: &LoadedProject) -> ModelRulesCheckResult {
     check_model_rules(&view, &result.model_rules, &ModelRuleContext::default())
 }
 
+/// The requirement gate alone, for a `verify` that runs no codegen comparison. `opts` gives
+/// the project to load and the requirement switches.
+pub fn verify_requirements(opts: &RunOptions) -> Result<RequirementCheckResult, Vec<MetaError>> {
+    let loaded = load_project(&opts.start_dir, opts.project_dir.as_deref(), opts.strict)?;
+    Ok(requirements_of(&loaded, opts))
+}
+
 /// The requirement gate (ADR-0057 + Amendment 2) over a loaded project.
 fn requirements_of(loaded: &LoadedProject, opts: &RunOptions) -> RequirementCheckResult {
     let result = &loaded.result;

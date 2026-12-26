@@ -7,8 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde_json::Value;
 
-use crate::config::{RulesSettings, VerifyRequirementsMissing};
-use crate::dependencies::Ledger;
+use crate::config::VerifyRequirementsMissing;
 use crate::library::library_packages;
 use crate::naming::source_is_writable;
 use crate::node::{NodeId, PACKAGE_SEP, Tree};
@@ -18,13 +17,14 @@ use crate::requirement_walk::{
     REQUIREMENT_ATTR_LEVEL, REQUIREMENT_DISPOSITION_DEFERRED, REQUIREMENT_LEVEL_MEMBER,
     REQUIREMENT_LINK_FLOOR_LEVEL, REQUIREMENT_MAX_LEVEL, REQUIREMENT_MIN_LEVEL,
     REQUIREMENT_STATUS_LIVE, REQUIREMENT_STATUS_PLANNED, REQUIREMENT_STATUSES,
-    REQUIREMENT_SUBTYPE_ARCHITECTURAL, RequirementAddress, RequirementTestGrain, TYPE_REQUIREMENT,
-    cmp_utf16, collect_addressed_requirements, req_disposition, req_has_outstanding_work,
-    req_implemented_by, req_level, req_may_reference_model, req_requires_live_nodes, req_status,
-    req_superseded_by, req_tracked_by, requirement_test_identity, requirement_test_units,
-    resolve_claim, resolve_claim_target, resolve_member, split_member_ref, walk_one_requirement,
+    REQUIREMENT_SUBTYPE_ARCHITECTURAL, RequirementAddress, RequirementTestGrain,
+    RequirementTestIdentity, TYPE_REQUIREMENT, cmp_utf16, collect_addressed_requirements,
+    req_disposition, req_has_outstanding_work, req_implemented_by, req_level,
+    req_may_reference_model, req_requires_live_nodes, req_status, req_superseded_by,
+    req_tracked_by, requirement_test_identity, requirement_test_units, resolve_claim,
+    resolve_claim_target, resolve_member, split_member_ref, walk_one_requirement,
 };
-use crate::rules_check::{Diagnostic, Severity};
+use crate::rules_check::Severity;
 use crate::validate::refs::did_you_mean_hint;
 
 pub const ERR_REQUIREMENT_LINK_ABOVE_FLOOR: &str = "ERR_REQUIREMENT_LINK_ABOVE_FLOOR";
@@ -64,6 +64,13 @@ pub enum VerificationStatus {
 pub struct VerificationState {
     pub status: VerificationStatus,
     pub ids: Vec<String>,
+    /// Each witness key that could not count, with the other requirements that share it.
+    pub shared_keys: Vec<(String, Vec<String>)>,
+}
+
+struct GrainIdentities {
+    concern: Vec<RequirementTestIdentity>,
+    member: Vec<RequirementTestIdentity>,
 }
 
 pub struct RequirementScanOptions<'a> {
@@ -172,32 +179,6 @@ pub fn writable_project_entities(
         .count()
 }
 
-/// Kept for compatibility with callers that only need the absent-ledger advisory.
-pub fn ledger_empty_diagnostic(
-    tree: &Tree,
-    root: NodeId,
-    settings: &RulesSettings,
-    ledger: &Ledger,
-    in_scope: impl Fn(&str) -> bool,
-) -> Option<Diagnostic> {
-    if settings.requirements_missing == VerifyRequirementsMissing::Off || ledger.measure_coverage {
-        return None;
-    }
-    let n = writable_project_entities(tree, root, in_scope);
-    if n == 0 {
-        return None;
-    }
-    let noun = if n == 1 { "entity" } else { "entities" };
-    Some(Diagnostic {
-        severity: Severity::Warn,
-        code: WARN_REQUIREMENT_LEDGER_EMPTY,
-        path: String::new(),
-        message: format!(
-            "{n} writable {noun} and no requirement of the project's own, so nothing records what the software is for. Declare a requirement.functional for each feature, or set \"verify\": {{ \"requirements\": {{ \"missing\": \"off\" }} }} in .metaobjects/config.json."
-        ),
-    })
-}
-
 pub fn is_verifiable_live_requirement(tree: &Tree, node: NodeId) -> bool {
     tree.node(node).sub_type != REQUIREMENT_SUBTYPE_ARCHITECTURAL
         && req_status(tree, node) == Some(REQUIREMENT_STATUS_LIVE)
@@ -294,53 +275,126 @@ fn project_authored_requirements(
     })
 }
 
-fn evaluate_requirement_results(
+fn identities_by_grain(tree: &Tree, root: NodeId, item: &RequirementAddress) -> GrainIdentities {
+    let walked = walk_one_requirement(tree, root, item);
+    let of = |grain| -> Vec<RequirementTestIdentity> {
+        requirement_test_units(&walked, grain)
+            .keys()
+            .map(|unit| requirement_test_identity(tree, &walked, unit))
+            .collect()
+    };
+    GrainIdentities {
+        concern: of(RequirementTestGrain::Concern),
+        member: of(RequirementTestGrain::Member),
+    }
+}
+
+/// Verification state of every live L4/L5 functional requirement in `addressed`.
+fn verification_states(
     tree: &Tree,
     root: NodeId,
-    item: &RequirementAddress,
+    addressed: &[RequirementAddress],
     test_results: &BTreeMap<String, TestOutcome>,
+) -> HashMap<NodeId, VerificationState> {
+    let walked: Vec<_> = addressed
+        .iter()
+        .map(|item| (item, item.fqn(), identities_by_grain(tree, root, item)))
+        .collect();
+    let mut key_owners: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+    for (_, fqn, grains) in &walked {
+        for identity in grains.concern.iter().chain(&grains.member) {
+            key_owners
+                .entry(&identity.witness_key)
+                .or_default()
+                .insert(fqn);
+        }
+    }
+    walked
+        .iter()
+        .filter(|(item, _, _)| is_verifiable_live_requirement(tree, item.node))
+        .map(|(item, fqn, grains)| {
+            let state = evaluate_requirement_results(fqn, grains, test_results, &key_owners);
+            (item.node, state)
+        })
+        .collect()
+}
+
+fn evaluate_requirement_results(
+    fqn: &str,
+    grains: &GrainIdentities,
+    test_results: &BTreeMap<String, TestOutcome>,
+    key_owners: &HashMap<&str, BTreeSet<&str>>,
 ) -> VerificationState {
-    let walked = walk_one_requirement(tree, root, item);
+    let is_shared = |identity: &RequirementTestIdentity| {
+        key_owners
+            .get(identity.witness_key.as_str())
+            .is_some_and(|owners| owners.len() > 1)
+    };
+    let outcome_of = |identity: &RequirementTestIdentity| {
+        let by_id = test_results.get(&identity.id).copied();
+        match test_results.get(&identity.witness_key) {
+            Some(&by_key) if !is_shared(identity) => Some(merge_test_outcome(by_id, by_key)),
+            _ => by_id,
+        }
+    };
+    let passes = |set: &[RequirementTestIdentity]| {
+        set.iter()
+            .all(|identity| outcome_of(identity) == Some(TestOutcome::Passed))
+    };
+    if passes(&grains.concern) || passes(&grains.member) {
+        return VerificationState {
+            status: VerificationStatus::Verified,
+            ids: Vec::new(),
+            shared_keys: Vec::new(),
+        };
+    }
+
+    let report_member = grains.member.iter().any(|i| outcome_of(i).is_some())
+        && grains.concern.iter().all(|i| outcome_of(i).is_none());
+    let mut reported: Vec<&RequirementTestIdentity> = if report_member {
+        grains.member.iter().collect()
+    } else {
+        grains.concern.iter().collect()
+    };
+    reported.sort_by(|a, b| cmp_utf16(&a.id, &b.id));
+
     let mut failed_ids = Vec::new();
     let mut skipped_ids = Vec::new();
     let mut missing_ids = Vec::new();
-    for unit in requirement_test_units(&walked, RequirementTestGrain::Concern).keys() {
-        let id = requirement_test_identity(tree, &walked, unit);
-        let mut outcome = test_results.get(&id.id).copied();
-        if let Some(by_key) = test_results.get(&id.witness_key).copied() {
-            outcome = Some(merge_test_outcome(outcome, by_key));
+    let mut shared_keys: Vec<(String, Vec<String>)> = Vec::new();
+    for identity in reported {
+        if is_shared(identity)
+            && !test_results.contains_key(&identity.id)
+            && shared_keys
+                .iter()
+                .all(|(key, _)| *key != identity.witness_key)
+        {
+            let mut others: Vec<String> = key_owners[identity.witness_key.as_str()]
+                .iter()
+                .filter(|&&owner| owner != fqn)
+                .map(|owner| owner.to_string())
+                .collect();
+            others.sort_by(|a, b| cmp_utf16(a, b));
+            shared_keys.push((identity.witness_key.clone(), others));
         }
-        match outcome {
+        match outcome_of(identity) {
             Some(TestOutcome::Passed) => {}
-            Some(TestOutcome::Failed) => failed_ids.push(id.id),
-            Some(TestOutcome::Skipped) => skipped_ids.push(id.id),
-            None => missing_ids.push(id.id),
+            Some(TestOutcome::Failed) => failed_ids.push(identity.id.clone()),
+            Some(TestOutcome::Skipped) => skipped_ids.push(identity.id.clone()),
+            None => missing_ids.push(identity.id.clone()),
         }
     }
-    if !failed_ids.is_empty() {
-        failed_ids.sort_by(|a, b| cmp_utf16(a, b));
-        return VerificationState {
-            status: VerificationStatus::Failed,
-            ids: failed_ids,
-        };
-    }
-    if !skipped_ids.is_empty() {
-        skipped_ids.sort_by(|a, b| cmp_utf16(a, b));
-        return VerificationState {
-            status: VerificationStatus::Skipped,
-            ids: skipped_ids,
-        };
-    }
-    if !missing_ids.is_empty() {
-        missing_ids.sort_by(|a, b| cmp_utf16(a, b));
-        return VerificationState {
-            status: VerificationStatus::Missing,
-            ids: missing_ids,
-        };
-    }
+    let (status, ids) = if !failed_ids.is_empty() {
+        (VerificationStatus::Failed, failed_ids)
+    } else if !skipped_ids.is_empty() {
+        (VerificationStatus::Skipped, skipped_ids)
+    } else {
+        (VerificationStatus::Missing, missing_ids)
+    };
     VerificationState {
-        status: VerificationStatus::Verified,
-        ids: Vec::new(),
+        status,
+        ids,
+        shared_keys,
     }
 }
 
@@ -358,17 +412,10 @@ pub fn scan_requirements(
         .measure_coverage
         .unwrap_or_else(|| project_authored_requirements(&addressed, opts.imported));
     let estate_links = collect_estate_typed_link_counts(tree, root);
-    let mut verification_by_req = HashMap::new();
-    if let Some(results) = opts.test_results {
-        for item in &addressed {
-            if is_verifiable_live_requirement(tree, item.node) {
-                verification_by_req.insert(
-                    item.node,
-                    evaluate_requirement_results(tree, root, item, results),
-                );
-            }
-        }
-    }
+    let verification_by_req = opts
+        .test_results
+        .map(|results| verification_states(tree, root, &addressed, results))
+        .unwrap_or_default();
     RequirementScan {
         addressed,
         claimed_objects,
@@ -679,6 +726,18 @@ pub fn check_requirements(
                         }
                         _ => format!("is not in the results ({})", ids_text.join(", ")),
                     };
+                    let shared: String = state
+                        .shared_keys
+                        .iter()
+                        .map(|(key, others)| {
+                            let names: Vec<String> =
+                                others.iter().map(|o| format!("'{o}'")).collect();
+                            format!(
+                                " Witness key '{key}' is shared with {}, so only the full id counts.",
+                                names.join(", ")
+                            )
+                        })
+                        .collect();
                     out.push(RequirementDiagnostic {
                         severity: if scan.require_verified {
                             Severity::Error
@@ -687,7 +746,7 @@ pub fn check_requirements(
                         },
                         code: WARN_REQUIREMENT_LIVE_NOT_VERIFIED,
                         path: Some(req_path.clone()),
-                        message: format!("is 'live' but its requirement test {reason}."),
+                        message: format!("is 'live' but its requirement test {reason}.{shared}"),
                     });
                 }
             } else if scan.require_verified {
@@ -865,14 +924,6 @@ pub fn format_requirement_summary(
             let not_verified = s.live_not_verified.unwrap_or(0);
             if not_verified > 0 {
                 let mut breakdown = Vec::new();
-                if s.untouched_stubs > 0 {
-                    let noun = if s.untouched_stubs == 1 {
-                        "stub"
-                    } else {
-                        "stubs"
-                    };
-                    breakdown.push(format!("{} untouched {noun}", s.untouched_stubs));
-                }
                 if s.live_failed.unwrap_or(0) > 0 {
                     breakdown.push(format!("{} failed", s.live_failed.unwrap_or(0)));
                 }
@@ -887,16 +938,6 @@ pub fn format_requirement_summary(
                     breakdown.join(", ")
                 ));
             }
-        } else if s.untouched_stubs > 0 {
-            let noun = if s.untouched_stubs == 1 {
-                "stub"
-            } else {
-                "stubs"
-            };
-            details.push(format!(
-                "verified: not measured ({} untouched {noun})",
-                s.untouched_stubs
-            ));
         } else {
             details.push("verified: not measured".to_string());
         }

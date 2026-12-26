@@ -1074,6 +1074,7 @@ fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_tes
     let cargo_out = std::process::Command::new("cargo")
         .args(["test", "--manifest-path"])
         .arg(&gen_crate)
+        .env("CARGO_TARGET_DIR", p.0.join("target"))
         .args(["--", "--list"])
         .output()
         .expect("run cargo test --list");
@@ -1154,6 +1155,24 @@ fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_tes
         "{err2}"
     );
 
+    // Naming another gate does not drop the requirement gate the flags ask for.
+    for gate in ["--codegen", "--templates", "--deps"] {
+        let r = p.run(&[
+            "meta",
+            "verify",
+            gate,
+            "--requirement-results",
+            "results.xml",
+            "--require-verified",
+        ]);
+        let err = text(&r.stderr);
+        assert_eq!(r.status.code(), Some(1), "{gate}: {err}");
+        assert!(
+            err.contains("cargo meta verify — requirements: 2 error(s)."),
+            "{gate}: {err}"
+        );
+    }
+
     // Missing and non-JUnit files error naming the file.
     let r_miss = p.run(&["meta", "verify", "--requirement-results", "no-such.xml"]);
     let err_miss = text(&r_miss.stderr);
@@ -1188,6 +1207,88 @@ fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_tes
         err_cfg.contains("no test results file was supplied"),
         "{err_cfg}"
     );
+}
+
+#[test]
+fn a_project_owned_witness_proves_a_requirement_from_real_junit_output() {
+    let p = Project::new("req-witness");
+    p.write(
+        "metaobjects/meta.shop.yaml",
+        r#"metadata:
+  package: acme::shop
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.uuid: { name: id }
+          - identity.primary: { name: pk, fields: [id] }
+    - requirement.functional:
+        name: Passes
+        level: 4
+        status: live
+        statement: A passing requirement.
+        counterexample: A passing requirement fails.
+        implementedBy: [Order]
+"#,
+    );
+    p.write(
+        "metaobjects.config.json",
+        r#"{ "generators": [ { "name": "requirement-tests", "options": { "witness": {
+  "type": "shop_witnesses::Witnesses", "path": "../../witnesses", "crate": "shop-witnesses"
+} } } ] }"#,
+    );
+    p.write(
+        "witnesses/Cargo.toml",
+        r#"[package]
+name = "shop-witnesses"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+meta_requirement_tests = { path = "../generated/meta_requirement_tests" }
+"#,
+    );
+    p.write(
+        "witnesses/src/lib.rs",
+        r#"#[derive(Default)]
+pub struct Witnesses;
+
+impl meta_requirement_tests::RequirementWitnesses for Witnesses {
+    #[allow(non_snake_case)]
+    fn req_acme_shop_Passes__object_entity(&self) {}
+}
+"#,
+    );
+    ok(&p.run(&["meta", "gen"]));
+
+    let tests = std::process::Command::new("cargo")
+        .args(["test", "--manifest-path"])
+        .arg(p.0.join("generated/meta_requirement_tests/Cargo.toml"))
+        .args(["--test", "acme_shop_requirements"])
+        .args(["--", "-Z", "unstable-options", "--format", "junit"])
+        .env("RUSTC_BOOTSTRAP", "1")
+        .env("CARGO_TARGET_DIR", p.0.join("target"))
+        .output()
+        .expect("run cargo test");
+    assert!(
+        tests.status.success(),
+        "cargo test failed:\n{}\n{}",
+        text(&tests.stdout),
+        text(&tests.stderr)
+    );
+    p.write("results.xml", &text(&tests.stdout));
+
+    let r = p.run(&[
+        "meta",
+        "verify",
+        "--requirement-results",
+        "results.xml",
+        "--require-verified",
+    ]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "{err}");
+    assert!(err.contains("1 live: 1 linked, 1 verified"), "{err}");
 }
 
 #[test]

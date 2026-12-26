@@ -24,13 +24,14 @@ use metaobjects::dependency_check::{
     CheckStatus, check_dependencies, format_check_line, summary_line,
 };
 use metaobjects::naming::NamingRegistry;
-use metaobjects::requirement_check::format_requirement_summary;
+use metaobjects::requirement_check::{RequirementCheckResult, format_requirement_summary};
 use metaobjects::rules_check::Severity;
 use metaobjects::sources::{CONFIG_FILE, DEFAULT_METADATA_DIR, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::{LoadTimings, ms, render_table};
 use metaobjects_codegen::eject::{self, CopyState, EjectError, EngineSource};
 use metaobjects_codegen::engine::{
     ChangeKind, OWNED_MANIFEST, Outcome, RunError, RunOptions, RunReport, VerifyReport,
+    verify_requirements,
 };
 use metaobjects_codegen::generator_list::{self, GENERATOR_LIST_FILE};
 use metaobjects_codegen::project::load_project;
@@ -123,6 +124,8 @@ OPTIONS (verify):
     --require-verified   Raise WARN_REQUIREMENT_LIVE_NOT_VERIFIED to an error
                          (META_REQUIRE_VERIFIED=1 or verify.requirements.verified:
                          required does the same).
+                         Any of the three requirement flags runs the requirement gate,
+                         whichever gates are named.
     --full               Render and compare even when a local run could answer from the
                          stored key. Always on when CI is set.
 
@@ -659,8 +662,12 @@ fn model_rules_lines(r: &VerifyReport) -> Vec<String> {
     lines
 }
 
-fn requirement_lines(r: &VerifyReport) -> Vec<String> {
-    let req = &r.requirements;
+/// A requirement flag runs the requirement gate whichever other gates are named.
+fn asks_for_requirements(s: &Split) -> bool {
+    s.has("--requirement-results") || s.has("--require-verified") || s.has("--require-implementers")
+}
+
+fn requirement_lines(req: &RequirementCheckResult) -> Vec<String> {
     if let Some(msg) = &req.results_error {
         return vec![format!("{TOOL} verify — requirements: {msg}")];
     }
@@ -732,6 +739,8 @@ fn cmd_verify(
     }
     if s.has("--codegen") || !named {
         code = code.max(verify_codegen(&s, &options, generators, out, err));
+    } else if asks_for_requirements(&s) {
+        code = code.max(verify_requirement_gate(&options, err));
     }
     if s.has("--templates") || !named {
         let prompts = s.value("--prompts").map(PathBuf::from);
@@ -842,6 +851,23 @@ fn verify_templates(
     templates::run(&project, &dir, TOOL, announce_empty, out, err)
 }
 
+/// The requirement gate on its own, when the named gates leave the codegen gate out.
+fn verify_requirement_gate(options: &RunOptions, err: &mut dyn Write) -> i32 {
+    match verify_requirements(options) {
+        Ok(result) => {
+            for line in requirement_lines(&result) {
+                let _ = writeln!(err, "{line}");
+            }
+            i32::from(result.has_errors())
+        }
+        Err(errors) => {
+            let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+            let _ = writeln!(err, "{TOOL} verify failed:\n{}", lines.join("\n"));
+            1
+        }
+    }
+}
+
 /// The generated-code gate, and (on a bare `verify`) the rules and model-rules gates.
 fn verify_codegen(
     s: &Split,
@@ -861,13 +887,18 @@ fn verify_codegen(
                 let _ = writeln!(err, "{line}");
             }
             let rules = !s.has("--codegen") && !s.has("--templates");
+            let requirements = rules || asks_for_requirements(s);
             if rules {
                 for line in rules_lines(&report) {
                     let _ = writeln!(err, "{line}");
                 }
-                for line in requirement_lines(&report) {
+            }
+            if requirements {
+                for line in requirement_lines(&report.requirements) {
                     let _ = writeln!(err, "{line}");
                 }
+            }
+            if rules {
                 if let Some(d) = &report.routes_unguarded {
                     let _ = writeln!(err, "  {}: {}", d.code, d.message);
                 }
@@ -880,10 +911,8 @@ fn verify_codegen(
                 print_timings(out, &report.timings);
             }
             if report.in_sync()
-                && !(rules
-                    && (report.rules_failed()
-                        || report.requirements_failed()
-                        || report.model_rules_failed()))
+                && !(rules && (report.rules_failed() || report.model_rules_failed()))
+                && !(requirements && report.requirements_failed())
             {
                 0
             } else {

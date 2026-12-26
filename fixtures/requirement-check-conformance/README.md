@@ -91,6 +91,17 @@ it is wrong, unless the reference is shown to be wrong first.
   and a library's ledger both count as no requirement (`ledger-empty-file`,
   `ledger-empty-library-only`). Entities with no source report nothing (`no-requirements`).
 
+- **Either grain's complete set verifies.** A `live` L4/L5 functional requirement is verified
+  when every `concern`-grain identity passed, or every `member`-grain identity passed. A partly
+  passing set does not verify. The warning lists the `member`-grain ids when the results name at
+  least one of them and no `concern`-grain id, and the `concern`-grain ids otherwise; `failed`
+  wins over `skipped`, which wins over missing, and ids are sorted.
+- **A shared `witnessKey` proves nothing.** A key that two or more requirements have, under
+  either grain, is ignored: only the full `id` counts. The warning then adds one sentence for
+  each such key, naming the other requirements (`results-shared-witness-key`).
+- **An estate link is not an implementer.** It satisfies
+  `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` only. `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` reads
+  `@implementedBy`.
 - **A rejected claim still counts toward coverage.** The claim set is built from every
   requirement that is not `planned`, whatever its level and whatever the gate says about
   the reference's grain. `link-above-floor`, `l4-names-member`, `l5-names-object` and
@@ -187,6 +198,10 @@ it is wrong, unless the reference is shown to be wrong first.
 | `results-exact-match-only` | Passing JUnit testcases named by bare path, package-less `<path> [<unit>]`, `test_<witnessKey>`, or substring match nothing: `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` ("not in the results"). |
 | `results-multiple-files-and-failure-wins` | Two JUnit XML files merged: `failed` beats `passed` on one requirement, and `passed` beats `skipped` on the other. |
 | `estate-ref-links-outgoing-and-incoming` | Custom `estate-links` provider: outgoing `ref` (`@dependsOnValue` -> `constant`) and incoming `ref` (`tool.command @claims` -> `requirement`) each count as typed links; requirement-to-requirement `ref` (`@relatesTo`) does not. |
+| `results-verified-by-member-grain` | A requirement naming two entities passes on its complete member-grain identity set (one by `id`, one by `witnessKey`) with no concern-grain testcase: no diagnostic. |
+| `results-partial-member-grain` | Three requirements whose member-grain sets are only partly passing (one failed, one skipped, one missing): each warns and names the member-grain `id` that did not pass. |
+| `results-shared-witness-key` | `Orders.Recorded` and `Orders_Recorded` have one `witnessKey`: the key proves neither. The one with a passing `id` is verified, and the other warns and names the requirement that shares the key. |
+| `arch-estate-link-is-not-an-implementer` | A `live` architectural requirement with an estate `ref` link and no `@implementedBy`: `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS`. |
 
 ## Who asserts it
 

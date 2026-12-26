@@ -13,7 +13,6 @@ import { isAbsolute, join, resolve } from "node:path";
 import {
   contentHash,
   readManifestState,
-  type RequirementTestIdentity,
 } from "@metaobjectsdev/codegen-ts";
 
 export type TestOutcome = "passed" | "failed" | "skipped";
@@ -285,73 +284,41 @@ export function readJUnitResults(
 }
 
 /**
- * Identify live L4/L5 functional requirements whose generated TypeScript test stub still
- * matches the hash recorded in `.metaobjects/.gen-state/.hashes/` (nobody edited it yet).
+ * The requirements (`<package>::<path>`, or `<path>` unpackaged) named by a test in a generated
+ * requirement-test stub that still matches the hash recorded in
+ * `.metaobjects/.gen-state/.hashes/` (nobody edited it yet).
  *
- * Returns a set of requirement qualified paths (`<package>::<path>` or `<path>`). When no
- * manifest exists, returns an empty set — never fails.
+ * The requirement is read from the test name, so it holds under any output path and grain.
+ * When no manifest exists, returns an empty set — never fails.
  */
-export function detectUntouchedRequirementStubs(
-  projectRoot: string,
-  identities: readonly RequirementTestIdentity[],
-): Set<string> {
+export function detectUntouchedRequirementStubs(projectRoot: string): Set<string> {
   const untouched = new Set<string>();
-  if (identities.length === 0) return untouched;
-
-  const genStateDir = join(projectRoot, ".metaobjects", ".gen-state");
-  const state = readManifestState(genStateDir);
-  const entries = Object.entries(state.entries);
-  if (entries.length === 0) return untouched;
-
-  // Build expected default stub path suffixes per requirement test identity:
-  // `requirements/<path>.<unit>.test.ts` (or `requirements/<path>.test.ts` for unit `*`,
-  // or mangled unit under member grain).
-  const reqBySuffix = new Map<string, string>();
-  for (const id of identities) {
-    const qual = id.package === "" ? id.path : `${id.package}::${id.path}`;
-    const suffix = id.unit === "*"
-      ? `requirements/${id.path}.test.ts`
-      : `requirements/${id.path}.${id.unit}.test.ts`;
-    reqBySuffix.set(suffix, qual);
-  }
-
-  for (const [relPath, raw] of entries) {
+  const state = readManifestState(join(projectRoot, ".metaobjects", ".gen-state"));
+  for (const [relPath, raw] of Object.entries(state.entries)) {
     let hash: string | undefined;
-    let sourceNode: string | undefined;
     let generatedBy: string | undefined;
     if (typeof raw === "string") {
       hash = raw;
     } else if (typeof raw === "object" && raw !== null) {
       const rec = raw as Record<string, unknown>;
       if (typeof rec.hash === "string") hash = rec.hash;
-      if (typeof rec.sourceNode === "string") sourceNode = rec.sourceNode;
       if (typeof rec.generatedBy === "string") generatedBy = rec.generatedBy;
     }
     if (hash === undefined) continue;
     const norm = relPath.replace(/\\/g, "/");
-    const isReqStub = generatedBy === "requirement-tests" || norm.includes("requirements/");
-    if (!isReqStub) continue;
-
-    // Match by sourceNode if recorded, else by stub filename suffix.
-    let matchedQual: string | undefined = sourceNode;
-    if (matchedQual === undefined) {
-      for (const [suffix, qual] of reqBySuffix) {
-        if (norm === suffix || norm.endsWith(`/${suffix}`)) {
-          matchedQual = qual;
-          break;
-        }
-      }
-    }
-    if (matchedQual === undefined) continue;
+    if (generatedBy !== "requirement-tests" && !norm.includes("requirements/")) continue;
 
     const absPath = isAbsolute(relPath) ? relPath : join(projectRoot, relPath);
+    let disk: string;
     try {
-      const disk = readFileSync(absPath, "utf8");
-      if (contentHash(disk) === hash) {
-        untouched.add(matchedQual);
-      }
+      disk = readFileSync(absPath, "utf8");
     } catch {
       // Missing on disk — not an untouched stub.
+      continue;
+    }
+    if (contentHash(disk) !== hash) continue;
+    for (const testName of disk.matchAll(/["'`]([^"'`\n]+) \[[^\]\n]*\]["'`]/g)) {
+      untouched.add(testName[1]!);
     }
   }
   return untouched;

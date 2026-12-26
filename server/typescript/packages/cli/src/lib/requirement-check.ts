@@ -315,18 +315,20 @@ function isCleanlyLinked(
 }
 
 /** True when `req` is a `live` level 4 or 5 functional requirement subject to test verification. */
-export function isVerifiableLiveRequirement(req: MetaRequirement): boolean {
+function isVerifiableLiveRequirement(req: MetaRequirement): boolean {
   if (req.subType !== REQUIREMENT_SUBTYPE_FUNCTIONAL) return false;
   if (req.status() !== REQUIREMENT_STATUS_LIVE) return false;
   const level = req.level();
   return level === REQUIREMENT_LINK_FLOOR_LEVEL || level === REQUIREMENT_LEVEL_MEMBER;
 }
 
-/** Compute the default concern-grain test identities for one addressed requirement. */
-export function identitiesForRequirement(
-  root: MetaData,
-  entry: AddressedRequirement,
-): RequirementTestIdentity[] {
+/** One requirement's complete test identity set under each grain the generators emit. */
+interface GrainIdentities {
+  readonly concern: readonly RequirementTestIdentity[];
+  readonly member: readonly RequirementTestIdentity[];
+}
+
+function identitiesByGrain(root: MetaData, entry: AddressedRequirement): GrainIdentities {
   const req = entry.node;
   const referrerPkg = effectiveRequirementPackage(req);
   const targets: ResolvedClaim[] = [];
@@ -347,40 +349,96 @@ export function identitiesForRequirement(
     },
     targets,
   };
-  return [...requirementTestUnits(walked, "concern").keys()].map((unit) =>
-    requirementTestIdentity(walked, unit),
-  );
+  const of = (grain: "concern" | "member"): RequirementTestIdentity[] =>
+    [...requirementTestUnits(walked, grain).keys()].map((unit) => requirementTestIdentity(walked, unit));
+  return { concern: of("concern"), member: of("member") };
 }
 
 export type RequirementVerificationState =
   | { readonly status: "verified" }
-  | { readonly status: "failed" | "skipped" | "missing"; readonly ids: readonly string[] };
+  | {
+      readonly status: "failed" | "skipped" | "missing";
+      readonly ids: readonly string[];
+      /** Witness keys that could not count, each with the other requirements sharing it. */
+      readonly sharedKeys: ReadonlyMap<string, readonly string[]>;
+    };
 
 /**
- * Evaluate one requirement's expected test identities against a JUnit XML result map.
- * Matching is exact equality on `identity.id` or `identity.witnessKey` — no other match.
+ * Evaluate one requirement against a JUnit XML result map. It is verified when the complete
+ * identity set of either grain passed. Matching is exact equality on `identity.id`, or on
+ * `identity.witnessKey` when no other requirement has that key.
  */
 function evaluateRequirementResults(
-  identities: readonly RequirementTestIdentity[],
+  fqn: string,
+  grains: GrainIdentities,
   testResults: ReadonlyMap<string, TestOutcome>,
+  keyOwners: ReadonlyMap<string, ReadonlySet<string>>,
 ): RequirementVerificationState {
+  const isShared = (identity: RequirementTestIdentity): boolean =>
+    (keyOwners.get(identity.witnessKey)?.size ?? 0) > 1;
+  const outcomeOf = (identity: RequirementTestIdentity): TestOutcome | undefined => {
+    const byId = testResults.get(identity.id);
+    const byKey = isShared(identity) ? undefined : testResults.get(identity.witnessKey);
+    return byKey === undefined ? byId : mergeTestOutcome(byId, byKey);
+  };
+  const passes = (set: readonly RequirementTestIdentity[]): boolean =>
+    set.every((identity) => outcomeOf(identity) === "passed");
+  if (passes(grains.concern) || passes(grains.member)) return { status: "verified" };
+
+  const reportMember =
+    grains.member.some((identity) => outcomeOf(identity) !== undefined) &&
+    grains.concern.every((identity) => outcomeOf(identity) === undefined);
+  const reported = [...(reportMember ? grains.member : grains.concern)].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+
   const failedIds: string[] = [];
   const skippedIds: string[] = [];
   const missingIds: string[] = [];
-  for (const identity of identities) {
-    const byId = testResults.get(identity.id);
-    const byKey = testResults.get(identity.witnessKey);
-    let outcome: TestOutcome | undefined = byId;
-    if (byKey !== undefined) outcome = mergeTestOutcome(outcome, byKey);
+  const sharedKeys = new Map<string, readonly string[]>();
+  for (const identity of reported) {
+    if (isShared(identity) && !testResults.has(identity.id)) {
+      sharedKeys.set(
+        identity.witnessKey,
+        [...(keyOwners.get(identity.witnessKey) ?? [])].filter((owner) => owner !== fqn).sort(),
+      );
+    }
+    const outcome = outcomeOf(identity);
     if (outcome === "passed") continue;
     if (outcome === "failed") failedIds.push(identity.id);
     else if (outcome === "skipped") skippedIds.push(identity.id);
     else missingIds.push(identity.id);
   }
-  if (failedIds.length > 0) return { status: "failed", ids: failedIds.sort() };
-  if (skippedIds.length > 0) return { status: "skipped", ids: skippedIds.sort() };
-  if (missingIds.length > 0) return { status: "missing", ids: missingIds.sort() };
-  return { status: "verified" };
+  if (failedIds.length > 0) return { status: "failed", ids: failedIds, sharedKeys };
+  if (skippedIds.length > 0) return { status: "skipped", ids: skippedIds, sharedKeys };
+  return { status: "missing", ids: missingIds, sharedKeys };
+}
+
+/** Verification state of every live L4/L5 functional requirement in `addressed`. */
+function verificationStates(
+  root: MetaData,
+  addressed: readonly AddressedRequirement[],
+  testResults: ReadonlyMap<string, TestOutcome>,
+): Map<MetaRequirement, RequirementVerificationState> {
+  const walked = addressed.map((entry) => ({
+    node: entry.node,
+    fqn: requirementFqn(effectiveRequirementPackage(entry.node), entry.path),
+    grains: identitiesByGrain(root, entry),
+  }));
+  const keyOwners = new Map<string, Set<string>>();
+  for (const { fqn, grains } of walked) {
+    for (const identity of [...grains.concern, ...grains.member]) {
+      const owners = keyOwners.get(identity.witnessKey);
+      if (owners === undefined) keyOwners.set(identity.witnessKey, new Set([fqn]));
+      else owners.add(fqn);
+    }
+  }
+  const states = new Map<MetaRequirement, RequirementVerificationState>();
+  for (const { node, fqn, grains } of walked) {
+    if (!isVerifiableLiveRequirement(node)) continue;
+    states.set(node, evaluateRequirementResults(fqn, grains, testResults, keyOwners));
+  }
+  return states;
 }
 
 /** A requirement paired with its ADDRESS — the dotted child-name path from the
@@ -592,16 +650,10 @@ export function scanRequirements(
     (r) => inLedger === undefined || inLedger(requirementFqn(effectiveRequirementPackage(r.node), r.path)),
   );
   const estateLinks = collectEstateTypedLinkCounts(root);
-  const verificationByReq = new Map<MetaRequirement, RequirementVerificationState>();
-  if (opts?.testResults !== undefined) {
-    for (const entry of addressed) {
-      if (!isVerifiableLiveRequirement(entry.node)) continue;
-      verificationByReq.set(
-        entry.node,
-        evaluateRequirementResults(identitiesForRequirement(root, entry), opts.testResults),
-      );
-    }
-  }
+  const verificationByReq =
+    opts?.testResults === undefined
+      ? new Map<MetaRequirement, RequirementVerificationState>()
+      : verificationStates(root, addressed, opts.testResults);
   return {
     addressed,
     claimedObjects: claimedObjectKeys(root, addressed.map((r) => r.node)),
@@ -891,7 +943,7 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
     // because it already encodes "is this tier allowed to name the model at
     // all": true for a flat policy (the original form), false for L1-L3 of a
     // levelled one, true again at the link floor.
-    if (architectural && live && !hasAnyTypedLink(req, scan.estateLinks) && req.mayReferenceModel()) {
+    if (architectural && live && req.implementedBy().length === 0 && req.mayReferenceModel()) {
       report({
         severity: "error", code: ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS, path: reqPath,
         message: `architectural requirement is '${String(status)}' but nothing implements it. ` +
@@ -943,11 +995,15 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
             : state.status === "skipped"
               ? `was skipped (${idsText})`
               : `is not in the results (${idsText})`;
+          const shared = [...state.sharedKeys]
+            .map(([key, others]) =>
+              ` Witness key '${key}' is shared with ${others.map((o) => `'${o}'`).join(", ")}, so only the full id counts.`)
+            .join("");
           report({
             severity: scan.requireVerified ? "error" : "warn",
             code: WARN_REQUIREMENT_LIVE_NOT_VERIFIED,
             path: reqPath,
-            message: `is 'live' but its requirement test ${reason}.`,
+            message: `is 'live' but its requirement test ${reason}.${shared}`,
           });
         }
       } else if (scan.requireVerified) {

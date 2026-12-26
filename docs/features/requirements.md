@@ -374,7 +374,7 @@ the summary at `info`, warnings as warnings and errors as errors.
 | `ERR_REQUIREMENT_L4_NOT_OBJECT` | error | A functional L4 names a member. |
 | `ERR_REQUIREMENT_L5_NOT_MEMBER` | error | A functional L5 names an object. |
 | `ERR_REQUIREMENT_DANGLING_REF` | error | An `@implementedBy` reference does not resolve on `live` or `partial`, or `@supersededBy` does not name a requirement in the ledger. |
-| `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | error | A `live` or `partial` architectural requirement that may name the model (a flat policy, or one at L4 or L5) names nothing. |
+| `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | error | A `live` or `partial` architectural requirement that may name the model (a flat policy, or one at L4 or L5) has an empty `@implementedBy`. A registry `ref`-facet link does not count here. |
 | `WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE` | warn | `@disposition` on a status other than `planned` or `partial`. |
 | `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | warn | A `live` or `partial` functional requirement where neither it nor anything nested under it has a typed link (`@implementedBy` or any registry `ref`-facet link between a requirement and a non-requirement node). An error under [the strict switch](#requiring-implementers). |
 | `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` | warn | A `live` functional requirement at L4 or L5 whose requirement test failed, was skipped, or was absent from the `--requirement-results` JUnit XML. An error under [`--require-verified`](#verifying-against-test-results---requirement-results). |
@@ -523,15 +523,23 @@ You can also require verification in `.metaobjects/config.json` (in every port):
 `verified` takes `"warn"` (the default) or `"required"`; any other value is refused at config
 load.
 
+In Rust, any of the three requirement flags runs the requirement gate, including when
+`--codegen`, `--templates` or `--deps` names another gate.
+
 **Strict identity join only.** A JUnit `<testcase>` matches a requirement test **only** when
 its `name` attribute equals the generated test's full `id` (`<package>::<path> [<unit>]`) or
 its `witnessKey` (`req_...`) verbatim. No substring match, no regex, no classname heuristic.
 A file that does not exist, cannot be read, is malformed XML, or whose root element is not
 `<testsuite>` or `<testsuites>` fails the run with an error naming the file.
 
+A witness key is the id with punctuation folded to `_`, so two requirements can share one.
+A shared witness key proves none of them: only the full `id` counts, and the warning names
+the requirements that share the key.
+
 **Outcomes.**
-- A `live` L4/L5 functional requirement is **verified** only when every test identity it yields
-  has a passing `<testcase>` in the supplied results.
+- A `live` L4/L5 functional requirement is **verified** when one of its two sets of test
+  identities passed completely: the set `grain: concern` generates, or the set
+  `grain: member` generates. A partly passing set does not verify it.
 - Otherwise `verify` emits `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` stating whether its test
   `failed`, `was skipped`, or `is not in the results` (and naming the test id(s)).
   Passing `--require-verified` (or setting `META_REQUIRE_VERIFIED=1` or
@@ -549,12 +557,17 @@ JUnit XML flag, or add the documented package yourself where the runner lacks on
 |---|---|---|
 | TypeScript (Bun) | `bun test --reporter=junit --reporter-outfile=junit.xml` | None (built in) |
 | TypeScript (Vitest) | `vitest run --reporter=junit --outputFile=junit.xml` | None (built in) |
-| TypeScript (Jest) | `jest --reporters=jest-junit` | `jest-junit` (adopter adds if using Jest) |
+| TypeScript (Jest) | `JEST_JUNIT_TITLE_TEMPLATE="{title}" jest --reporters=default --reporters=jest-junit` | `jest-junit` (adopter adds if using Jest) |
 | Python (pytest) | `pytest --junitxml=junit.xml` | None (built in; generated `requirements/conftest.py` lets pytest collect `req_*` tests automatically) |
 | Java (Maven Surefire) | `mvn test` (reads `target/surefire-reports/TEST-*.xml`) | None (built in) |
 | Kotlin (Maven Surefire) | `mvn test` (reads `target/surefire-reports/TEST-*.xml`) | None (built in) |
 | C# (xUnit / `dotnet test`) | `dotnet test --logger "junit;LogFilePath=junit.xml"` | `JunitXml.TestLogger` NuGet package in the test project (`dotnet test` only writes TRX out of the box) |
 | Rust (`cargo test`) | `cargo nextest run --profile ci` (with `[profile.ci.junit]` in `.config/nextest.toml`) or `cargo test -- -Z unstable-options --format json \| cargo2junit > junit.xml` | `cargo-nextest` or `cargo2junit` (stable `cargo test` has no built-in JUnit XML writer) |
+
+**Jest needs the title template.** `jest-junit` writes `{classname} {title}` as each
+`<testcase name>` by default, which is not the test's own name, so no requirement matches.
+Set `JEST_JUNIT_TITLE_TEMPLATE="{title}"`, or `"titleTemplate": "{title}"` in the reporter's
+options.
 
 ## Recording gaps: `partial` is a feature, not a failure
 
@@ -654,7 +667,7 @@ method or function by its exact `witnessKey` so JUnit XML reports match verbatim
 | Java | JUnit Jupiter | `Requirements_<pkgKey>_Witnesses.java` and `Requirements_<pkgKey>_Test.java`, in `testPackage`. | The class `witnessClass` names, implementing each generated interface. |
 | Kotlin | JUnit Jupiter | `Requirements_<pkgKey>_Witnesses.kt` and `Requirements_<pkgKey>_Test.kt`, in `testPackage`. | As Java. |
 | C# | xUnit | `Requirements_<pkgKey>_Witnesses.g.cs` and `Requirements_<pkgKey>_Tests.g.cs`. | The class `WitnessClass` names, implementing each generated interface. |
-| Rust | `cargo test` | `meta_requirement_tests/` crate (`Cargo.toml`, `src/lib.rs` with `RequirementWitnesses` trait + `DefaultWitnesses`, and `tests/<pkgKey>_requirements.rs` with top-level `#[test] fn <witnessKey>()`). | Trait implementations of `RequirementWitnesses` (via an ejected copy or custom witness type). |
+| Rust | `cargo test` | `meta_requirement_tests/` crate (`Cargo.toml`, `src/lib.rs` with `RequirementWitnesses` trait + `DefaultWitnesses`, and `tests/<pkgKey>_requirements.rs` with top-level `#[test] fn <witnessKey>()`). | A type implementing `RequirementWitnesses`, named by the `witness` option. |
 
 The TypeScript stubs land under the generator's output directory (`outDir`, or the directory
 of the `target` it names), not in the project's test folder. **The test runner's include
@@ -675,7 +688,7 @@ hook or ejects the generator. Generated tests import their test framework (and, 
 ### Witnesses
 
 TypeScript keeps the model it had: you fill in the stub, and regeneration preserves what
-you wrote. In the other four ports the generated file is machine-owned and rewritten whole
+you wrote. In the other five ports the generated file is machine-owned and rewritten whole
 on every run, so your code goes somewhere else: in a **witness**, a function or method you
 own that the generated test calls. A `live` or `partial` requirement with no witness is a
 failing test that names what to write:
@@ -741,12 +754,49 @@ public class RequirementWitnesses : Requirements_acme_shop_Witnesses
 }
 ```
 
-In the three compiled ports a requirement that becomes `live` adds an interface member with
+**Rust.** The generator writes a `RequirementWitnesses` trait with one method per test that
+is not skipped, each with a default body that panics. With no `witness` option the tests call
+the generated `DefaultWitnesses`, so each of them fails. To supply witnesses, write a crate
+of yours that depends on `meta_requirement_tests`, implement the trait on a type that
+implements `Default`, and name that type in `metaobjects.config.json`:
+
+```json
+{ "generators": [ { "name": "requirement-tests", "options": { "witness": {
+  "type": "shop_witnesses::Witnesses",
+  "path": "../../witnesses",
+  "crate": "shop-witnesses"
+} } } ] }
+```
+
+| Key | Meaning |
+|---|---|
+| `type` | The path of your witness type. Its first segment is the dependency name the generated crate declares. |
+| `path` | The directory of your witness crate, relative to the generated `meta_requirement_tests/` directory. |
+| `crate` | The Cargo package name of your witness crate, when it differs from the first segment of `type`. Optional. |
+
+The generator adds your crate to `[dev-dependencies]` of the generated `Cargo.toml`, and each
+generated test calls the method on `shop_witnesses::Witnesses::default()`.
+
+```rust
+#[derive(Default)]
+pub struct Witnesses;
+
+impl meta_requirement_tests::RequirementWitnesses for Witnesses {
+    #[allow(non_snake_case)]
+    fn req_acme_shop_Orders_Recorded__object_entity(&self) {
+        let order = place_order();
+        assert!(find_order_row(order.id).is_some());
+    }
+}
+```
+
+In the four compiled ports a requirement that becomes `live` adds an interface member with
 a failing default, which is a red test and not a compile break. A requirement that is
 retired or deleted removes its member, and whether a witness left behind then stops
 compiling depends on how it was written:
 
 - **Kotlin:** always. `override` is mandatory.
+- **Rust:** always. A trait implementation cannot hold a method the trait does not declare.
 - **Java:** only when the method carries `@Override`. Without it a stale method is an
   ordinary method and compiles.
 - **C#:** only when the member is implemented explicitly, as above. A `public void req_…()`
@@ -768,22 +818,24 @@ test.
 
 ### Choosing which requirements get a test
 
-Every port offers the same seams. Only the spelling differs.
+The ports offer the same seams, and only the spelling differs. Rust has no filter or renderer
+option: eject the generator to change either.
 
-| Seam | TypeScript | Python | Java, Kotlin | C# |
-|---|---|---|---|---|
-| Grain: `concern` (default) or `member` | `grain` | `grain` | `<grain>` | `Grain` |
-| Filter: a predicate that **replaces** the default | `filter` | `filter`, a `module:symbol` | `<filter>`, a class implementing `RequirementTestFilter` | `Filter`, an `IRequirementTestFilter` |
-| The uncovered warning, on by default | `warnUncovered: false` | `warnUncovered: false` | `<warnUncovered>false</warnUncovered>` | `WarnUncovered = false` |
-| Renderer: replaces the text of one test | `renderers`, `resolveRenderer` | `renderer`, a `module:symbol` | `<renderer>`, a class implementing `RequirementTestRenderer` | `Renderer`, an `IRequirementTestRenderer` |
-| Where the witnesses are | not applicable | `witnessModule` | `<testPackage>`, `<witnessClass>` | `TestNamespace`, `WitnessClass` |
+| Seam | TypeScript | Python | Java, Kotlin | C# | Rust |
+|---|---|---|---|---|---|
+| Grain: `concern` (default) or `member` | `grain` | `grain` | `<grain>` | `Grain` | `grain` |
+| Filter: a predicate that **replaces** the default | `filter` | `filter`, a `module:symbol` | `<filter>`, a class implementing `RequirementTestFilter` | `Filter`, an `IRequirementTestFilter` | eject |
+| The uncovered warning, on by default | `warnUncovered: false` | `warnUncovered: false` | `<warnUncovered>false</warnUncovered>` | `WarnUncovered = false` | `warnUncovered: false` |
+| Renderer: replaces the text of one test | `renderers`, `resolveRenderer` | `renderer`, a `module:symbol` | `<renderer>`, a class implementing `RequirementTestRenderer` | `Renderer`, an `IRequirementTestRenderer` | eject |
+| Where the witnesses are | not applicable | `witnessModule` | `<testPackage>`, `<witnessClass>` | `TestNamespace`, `WitnessClass` | `witness` |
 
 Where they are set: in TypeScript, the options of `requirementTests({ … })` in
 `metaobjects.config.ts`. In Python, the `requirementTests` block of
 `metaobjects.config.yaml` (with no block, the generator runs with its defaults). In Java and
 Kotlin, the `<args>` of the `<generator>` entry. In C#, init properties on its entry in
 `codegen/Generators.cs`, the generator list `dotnet meta gen` runs; its `OutDir` puts the
-xUnit tests in the test project in that same run. The per-port pages have a worked configuration each:
+xUnit tests in the test project in that same run. In Rust, the `options` of the
+`requirement-tests` entry in `metaobjects.config.json`. The per-port pages have a worked configuration each:
 [TypeScript](../ports/typescript.md#requirement-tests),
 [Python](../ports/python.md#requirement-tests),
 [Java](../ports/java.md#requirement-tests--junitrequirementtestsgenerator),

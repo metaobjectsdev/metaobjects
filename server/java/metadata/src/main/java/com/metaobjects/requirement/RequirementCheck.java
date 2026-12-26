@@ -18,7 +18,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,7 +53,11 @@ public final class RequirementCheck {
 
     public enum VerificationStatus { VERIFIED, FAILED, SKIPPED, MISSING }
 
-    public record VerificationState(VerificationStatus status, List<String> ids) {}
+    public record VerificationState(VerificationStatus status, List<String> ids,
+                                    Map<String, List<String>> sharedKeys) {}
+
+    private record GrainIdentities(List<RequirementTestIdentities.Identity> concern,
+                                   List<RequirementTestIdentities.Identity> member) {}
 
     /**
      * @param measureCoverage force coverage on or off; {@code null} derives it from who authored
@@ -175,15 +178,9 @@ public final class RequirementCheck {
             ? options.measureCoverage()
             : projectAuthoredRequirements(addressed, root.getDependencySet());
         Map<MetaRequirement, Integer> estateLinks = collectEstateTypedLinkCounts(root);
-        Map<MetaRequirement, VerificationState> verificationByReq = new IdentityHashMap<>();
-        if (options.testResults() != null) {
-            for (Addressed a : addressed) {
-                if (isVerifiableLiveRequirement(a.node())) {
-                    verificationByReq.put(a.node(),
-                        evaluateRequirementResults(root, symbols, a, options.testResults()));
-                }
-            }
-        }
+        Map<MetaRequirement, VerificationState> verificationByReq = options.testResults() != null
+            ? verificationStates(root, options.testResults())
+            : new IdentityHashMap<>();
         return new Scan(addressed, claimedObjectKeys(root, symbols, addressed), measure,
             options.requireImplementers(), symbols,
             options.requirementsMissing() != null ? options.requirementsMissing() : RulesSettings.RequirementsMissing.WARN,
@@ -247,51 +244,104 @@ public final class RequirementCheck {
         }
     }
 
-    private static VerificationState evaluateRequirementResults(
-            MetaRoot root, SymbolTable symbols, Addressed item,
-            Map<String, RequirementResults.Outcome> testResults) {
-        MetaRequirement req = item.node();
-        String referrerPkg = effectivePackage(req);
-        List<RequirementTestIdentities.Target> targets = new ArrayList<>();
-        for (String ref : req.getImplementedBy()) {
-            MetaData target = RequirementClaims.resolveClaim(root, symbols, ref, referrerPkg);
-            if (target != null) {
-                targets.add(new RequirementTestIdentities.Target(ref, target, RequirementTestIdentities.concernOf(target)));
+    private static GrainIdentities identitiesByGrain(RequirementTestIdentities.Walked walked) {
+        return new GrainIdentities(
+            identitiesOf(walked, RequirementTestIdentities.Grain.CONCERN),
+            identitiesOf(walked, RequirementTestIdentities.Grain.MEMBER));
+    }
+
+    private static List<RequirementTestIdentities.Identity> identitiesOf(
+            RequirementTestIdentities.Walked walked, RequirementTestIdentities.Grain grain) {
+        return RequirementTestIdentities.units(walked, grain).keySet().stream()
+            .map(unit -> RequirementTestIdentities.identity(walked, unit))
+            .toList();
+    }
+
+    /** Verification state of every live L4/L5 functional requirement in the ledger. */
+    private static Map<MetaRequirement, VerificationState> verificationStates(
+            MetaRoot root, Map<String, RequirementResults.Outcome> testResults) {
+        List<RequirementTestIdentities.Walked> walked = RequirementTestIdentities.walk(root);
+        Map<MetaRequirement, GrainIdentities> grainsByReq = new IdentityHashMap<>();
+        Map<String, Set<String>> keyOwners = new HashMap<>();
+        for (RequirementTestIdentities.Walked w : walked) {
+            String fqn = RequirementTestIdentities.addressOf(w.view().pkg(), w.view().path());
+            GrainIdentities grains = identitiesByGrain(w);
+            grainsByReq.put(w.node(), grains);
+            for (List<RequirementTestIdentities.Identity> set : List.of(grains.concern(), grains.member())) {
+                for (RequirementTestIdentities.Identity identity : set) {
+                    keyOwners.computeIfAbsent(identity.witnessKey(), k -> new HashSet<>()).add(fqn);
+                }
             }
         }
-        LinkedHashSet<String> concerns = new LinkedHashSet<>();
-        for (RequirementTestIdentities.Target t : targets) concerns.add(t.concern());
-        RequirementTestIdentities.Walked walked = new RequirementTestIdentities.Walked(
-            req,
-            new RequirementTestIdentities.View(req.getSubType(), req.getLevel(), req.getStatus(),
-                item.path(), referrerPkg, List.copyOf(concerns)),
-            targets);
+        Map<MetaRequirement, VerificationState> states = new IdentityHashMap<>();
+        for (RequirementTestIdentities.Walked w : walked) {
+            if (!isVerifiableLiveRequirement(w.node())) continue;
+            String fqn = RequirementTestIdentities.addressOf(w.view().pkg(), w.view().path());
+            states.put(w.node(),
+                evaluateRequirementResults(fqn, grainsByReq.get(w.node()), testResults, keyOwners));
+        }
+        return states;
+    }
+
+    private static VerificationState evaluateRequirementResults(
+            String fqn, GrainIdentities grains,
+            Map<String, RequirementResults.Outcome> testResults, Map<String, Set<String>> keyOwners) {
+        if (allPassed(grains.concern(), testResults, keyOwners)
+                || allPassed(grains.member(), testResults, keyOwners)) {
+            return new VerificationState(VerificationStatus.VERIFIED, List.of(), Map.of());
+        }
+        boolean reportMember =
+            grains.member().stream().anyMatch(i -> outcomeOf(i, testResults, keyOwners) != null)
+                && grains.concern().stream().allMatch(i -> outcomeOf(i, testResults, keyOwners) == null);
+        List<RequirementTestIdentities.Identity> reported =
+            new ArrayList<>(reportMember ? grains.member() : grains.concern());
+        reported.sort((a, b) -> a.id().compareTo(b.id()));
+
         List<String> failedIds = new ArrayList<>();
         List<String> skippedIds = new ArrayList<>();
         List<String> missingIds = new ArrayList<>();
-        for (String unit : RequirementTestIdentities.units(walked, RequirementTestIdentities.Grain.CONCERN).keySet()) {
-            RequirementTestIdentities.Identity id = RequirementTestIdentities.identity(walked, unit);
-            RequirementResults.Outcome outcome = testResults.get(id.id());
-            RequirementResults.Outcome byKey = testResults.get(id.witnessKey());
-            if (byKey != null) outcome = RequirementResults.merge(outcome, byKey);
+        Map<String, List<String>> sharedKeys = new LinkedHashMap<>();
+        for (RequirementTestIdentities.Identity identity : reported) {
+            if (isShared(identity, keyOwners) && !testResults.containsKey(identity.id())) {
+                sharedKeys.put(identity.witnessKey(), keyOwners.get(identity.witnessKey()).stream()
+                    .filter(owner -> !owner.equals(fqn))
+                    .sorted()
+                    .toList());
+            }
+            RequirementResults.Outcome outcome = outcomeOf(identity, testResults, keyOwners);
             if (outcome == RequirementResults.Outcome.PASSED) continue;
-            if (outcome == RequirementResults.Outcome.FAILED) failedIds.add(id.id());
-            else if (outcome == RequirementResults.Outcome.SKIPPED) skippedIds.add(id.id());
-            else missingIds.add(id.id());
+            if (outcome == RequirementResults.Outcome.FAILED) failedIds.add(identity.id());
+            else if (outcome == RequirementResults.Outcome.SKIPPED) skippedIds.add(identity.id());
+            else missingIds.add(identity.id());
         }
         if (!failedIds.isEmpty()) {
-            failedIds.sort(String::compareTo);
-            return new VerificationState(VerificationStatus.FAILED, List.copyOf(failedIds));
+            return new VerificationState(VerificationStatus.FAILED, List.copyOf(failedIds), sharedKeys);
         }
         if (!skippedIds.isEmpty()) {
-            skippedIds.sort(String::compareTo);
-            return new VerificationState(VerificationStatus.SKIPPED, List.copyOf(skippedIds));
+            return new VerificationState(VerificationStatus.SKIPPED, List.copyOf(skippedIds), sharedKeys);
         }
-        if (!missingIds.isEmpty()) {
-            missingIds.sort(String::compareTo);
-            return new VerificationState(VerificationStatus.MISSING, List.copyOf(missingIds));
-        }
-        return new VerificationState(VerificationStatus.VERIFIED, List.of());
+        return new VerificationState(VerificationStatus.MISSING, List.copyOf(missingIds), sharedKeys);
+    }
+
+    private static boolean isShared(RequirementTestIdentities.Identity identity,
+                                    Map<String, Set<String>> keyOwners) {
+        return keyOwners.get(identity.witnessKey()).size() > 1;
+    }
+
+    private static RequirementResults.Outcome outcomeOf(
+            RequirementTestIdentities.Identity identity,
+            Map<String, RequirementResults.Outcome> testResults, Map<String, Set<String>> keyOwners) {
+        RequirementResults.Outcome byId = testResults.get(identity.id());
+        RequirementResults.Outcome byKey =
+            isShared(identity, keyOwners) ? null : testResults.get(identity.witnessKey());
+        return byKey == null ? byId : RequirementResults.merge(byId, byKey);
+    }
+
+    private static boolean allPassed(List<RequirementTestIdentities.Identity> identities,
+                                     Map<String, RequirementResults.Outcome> testResults,
+                                     Map<String, Set<String>> keyOwners) {
+        return identities.stream()
+            .allMatch(i -> outcomeOf(i, testResults, keyOwners) == RequirementResults.Outcome.PASSED);
     }
 
     /**
@@ -565,9 +615,14 @@ public final class RequirementCheck {
                             case SKIPPED -> "was skipped (" + idsText + ")";
                             default -> "is not in the results (" + idsText + ")";
                         };
+                        StringBuilder shared = new StringBuilder();
+                        state.sharedKeys().forEach((key, others) -> shared
+                            .append(" Witness key '").append(key).append("' is shared with ")
+                            .append(String.join(", ", others.stream().map(o -> "'" + o + "'").toList()))
+                            .append(", so only the full id counts."));
                         out.add(new Diagnostic(scan.requireVerified() ? Severity.ERROR : Severity.WARN,
                             WARN_REQUIREMENT_LIVE_NOT_VERIFIED, reqPath,
-                            "is 'live' but its requirement test " + reason + "."));
+                            "is 'live' but its requirement test " + reason + "." + shared));
                     }
                 } else if (scan.requireVerified()) {
                     out.add(new Diagnostic(Severity.ERROR,
@@ -774,17 +829,11 @@ public final class RequirementCheck {
                 details.add(verified + " verified");
                 if (notVerified > 0) {
                     List<String> breakdown = new ArrayList<>();
-                    if (s.untouchedStubs() > 0) {
-                        breakdown.add(s.untouchedStubs() + " untouched " + (s.untouchedStubs() == 1 ? "stub" : "stubs"));
-                    }
                     if (s.liveFailed() != null && s.liveFailed() > 0) breakdown.add(s.liveFailed() + " failed");
                     if (s.liveSkipped() != null && s.liveSkipped() > 0) breakdown.add(s.liveSkipped() + " skipped");
                     if (s.liveMissing() != null && s.liveMissing() > 0) breakdown.add(s.liveMissing() + " not in results");
                     details.add(notVerified + " not verified (" + String.join(", ", breakdown) + ")");
                 }
-            } else if (s.untouchedStubs() > 0) {
-                details.add("verified: not measured (" + s.untouchedStubs() + " untouched "
-                    + (s.untouchedStubs() == 1 ? "stub" : "stubs") + ")");
             } else {
                 details.add("verified: not measured");
             }

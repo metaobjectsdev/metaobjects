@@ -51,7 +51,8 @@ public enum RequirementVerificationStatus
 
 public sealed record RequirementVerificationState(
     RequirementVerificationStatus Status,
-    IReadOnlyList<string> Ids);
+    IReadOnlyList<string> Ids,
+    IReadOnlyList<KeyValuePair<string, IReadOnlyList<string>>> SharedKeys);
 
 /// <summary>
 /// What one run computes once and both the gate and the summary read, so the printed summary
@@ -188,15 +189,9 @@ public static class RequirementCheck
     {
         var addressed = CollectLedger(root);
         var estateLinks = CollectEstateTypedLinkCounts(root);
-        var verificationByReq = new Dictionary<MetaRequirement, RequirementVerificationState>(ReferenceEqualityComparer.Instance);
-        if (testResults is not null)
-        {
-            foreach (var item in addressed)
-            {
-                if (IsVerifiableLiveRequirement(item.Node))
-                    verificationByReq[item.Node] = EvaluateRequirementResults(root, item, testResults);
-            }
-        }
+        var verificationByReq = testResults is not null
+            ? VerificationStates(root, testResults)
+            : new Dictionary<MetaRequirement, RequirementVerificationState>(ReferenceEqualityComparer.Instance);
         return new RequirementScan(
             addressed,
             ClaimedObjectKeys(root, addressed.Select(a => a.Node)),
@@ -275,57 +270,101 @@ public static class RequirementCheck
         }
     }
 
-    private static RequirementVerificationState EvaluateRequirementResults(
-        MetaData root, AddressedRequirement item, IReadOnlyDictionary<string, TestOutcome> testResults)
+    private sealed record GrainIdentities(
+        IReadOnlyList<RequirementTestIdentity> Concern,
+        IReadOnlyList<RequirementTestIdentity> Member);
+
+    private static GrainIdentities IdentitiesByGrain(WalkedRequirement walked) =>
+        new(IdentitiesOf(walked, RequirementTestGrain.Concern), IdentitiesOf(walked, RequirementTestGrain.Member));
+
+    private static IReadOnlyList<RequirementTestIdentity> IdentitiesOf(
+        WalkedRequirement walked, RequirementTestGrain grain) =>
+        RequirementTestIdentities.Units(walked, grain)
+            .Select(unit => RequirementTestIdentities.IdentityOf(walked, unit.Unit))
+            .ToList();
+
+    /// <summary>Verification state of every live L4/L5 functional requirement in the ledger.</summary>
+    private static Dictionary<MetaRequirement, RequirementVerificationState> VerificationStates(
+        MetaData root, IReadOnlyDictionary<string, TestOutcome> testResults)
     {
-        var req = item.Node;
-        var referrerPkg = EffectivePackage(req);
-        var targets = new List<ResolvedClaim>();
-        foreach (var reference in req.ImplementedBy)
+        var walked = RequirementTestIdentities.Walk(root)
+            .Select(w => (
+                w.Node,
+                Fqn: RequirementTestIdentities.AddressOf(w.View.Package, w.View.Path),
+                Grains: IdentitiesByGrain(w)))
+            .ToList();
+        var keyOwners = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var (_, fqn, grains) in walked)
         {
-            var target = RequirementClaims.ResolveClaim(root, reference, referrerPkg);
-            if (target is not null)
-                targets.Add(new ResolvedClaim(reference, target, RequirementTestIdentities.ConcernOf(target)));
+            foreach (var identity in grains.Concern.Concat(grains.Member))
+            {
+                if (!keyOwners.TryGetValue(identity.WitnessKey, out var owners))
+                    keyOwners[identity.WitnessKey] = owners = new HashSet<string>(StringComparer.Ordinal);
+                owners.Add(fqn);
+            }
         }
-        var concerns = new List<string>();
-        foreach (var t in targets)
+        var states = new Dictionary<MetaRequirement, RequirementVerificationState>(ReferenceEqualityComparer.Instance);
+        foreach (var (node, fqn, grains) in walked)
         {
-            if (!concerns.Contains(t.Concern, StringComparer.Ordinal)) concerns.Add(t.Concern);
+            if (IsVerifiableLiveRequirement(node))
+                states[node] = EvaluateRequirementResults(fqn, grains, testResults, keyOwners);
         }
-        var walked = new WalkedRequirement(
-            req,
-            new RequirementView(req.SubType, req.Level, req.Status, item.Path, referrerPkg, concerns),
-            targets);
+        return states;
+    }
+
+    private static RequirementVerificationState EvaluateRequirementResults(
+        string fqn,
+        GrainIdentities grains,
+        IReadOnlyDictionary<string, TestOutcome> testResults,
+        IReadOnlyDictionary<string, HashSet<string>> keyOwners)
+    {
+        bool IsShared(RequirementTestIdentity identity) => keyOwners[identity.WitnessKey].Count > 1;
+
+        TestOutcome? OutcomeOf(RequirementTestIdentity identity)
+        {
+            TestOutcome? byId = testResults.TryGetValue(identity.Id, out var o1) ? o1 : null;
+            if (IsShared(identity) || !testResults.TryGetValue(identity.WitnessKey, out var byKey)) return byId;
+            return RequirementResults.Merge(byId, byKey);
+        }
+
+        bool AllPassed(IReadOnlyList<RequirementTestIdentity> set) =>
+            set.All(identity => OutcomeOf(identity) == TestOutcome.Passed);
+
+        if (AllPassed(grains.Concern) || AllPassed(grains.Member))
+        {
+            return new RequirementVerificationState(RequirementVerificationStatus.Verified, [], []);
+        }
+
+        var reportMember = grains.Member.Any(identity => OutcomeOf(identity) is not null)
+            && grains.Concern.All(identity => OutcomeOf(identity) is null);
+        var reported = (reportMember ? grains.Member : grains.Concern)
+            .OrderBy(identity => identity.Id, StringComparer.Ordinal);
+
         var failedIds = new List<string>();
         var skippedIds = new List<string>();
         var missingIds = new List<string>();
-        foreach (var unit in RequirementTestIdentities.Units(walked, RequirementTestGrain.Concern))
+        var sharedKeys = new List<KeyValuePair<string, IReadOnlyList<string>>>();
+        foreach (var identity in reported)
         {
-            var id = RequirementTestIdentities.IdentityOf(walked, unit.Unit);
-            TestOutcome? outcome = testResults.TryGetValue(id.Id, out var o1) ? o1 : null;
-            if (testResults.TryGetValue(id.WitnessKey, out var o2))
-                outcome = RequirementResults.Merge(outcome, o2);
+            if (IsShared(identity) && !testResults.ContainsKey(identity.Id)
+                && sharedKeys.All(shared => shared.Key != identity.WitnessKey))
+            {
+                sharedKeys.Add(new(identity.WitnessKey, keyOwners[identity.WitnessKey]
+                    .Where(owner => owner != fqn)
+                    .Order(StringComparer.Ordinal)
+                    .ToList()));
+            }
+            var outcome = OutcomeOf(identity);
             if (outcome == TestOutcome.Passed) continue;
-            if (outcome == TestOutcome.Failed) failedIds.Add(id.Id);
-            else if (outcome == TestOutcome.Skipped) skippedIds.Add(id.Id);
-            else missingIds.Add(id.Id);
+            if (outcome == TestOutcome.Failed) failedIds.Add(identity.Id);
+            else if (outcome == TestOutcome.Skipped) skippedIds.Add(identity.Id);
+            else missingIds.Add(identity.Id);
         }
         if (failedIds.Count > 0)
-        {
-            failedIds.Sort(StringComparer.Ordinal);
-            return new RequirementVerificationState(RequirementVerificationStatus.Failed, failedIds);
-        }
+            return new RequirementVerificationState(RequirementVerificationStatus.Failed, failedIds, sharedKeys);
         if (skippedIds.Count > 0)
-        {
-            skippedIds.Sort(StringComparer.Ordinal);
-            return new RequirementVerificationState(RequirementVerificationStatus.Skipped, skippedIds);
-        }
-        if (missingIds.Count > 0)
-        {
-            missingIds.Sort(StringComparer.Ordinal);
-            return new RequirementVerificationState(RequirementVerificationStatus.Missing, missingIds);
-        }
-        return new RequirementVerificationState(RequirementVerificationStatus.Verified, Array.Empty<string>());
+            return new RequirementVerificationState(RequirementVerificationStatus.Skipped, skippedIds, sharedKeys);
+        return new RequirementVerificationState(RequirementVerificationStatus.Missing, missingIds, sharedKeys);
     }
 
     /// <summary>
@@ -706,10 +745,14 @@ public static class RequirementCheck
                             RequirementVerificationStatus.Skipped => $"was skipped ({idsText})",
                             _ => $"is not in the results ({idsText})",
                         };
+                        var shared = string.Concat(state.SharedKeys.Select(pair =>
+                            $" Witness key '{pair.Key}' is shared with "
+                            + string.Join(", ", pair.Value.Select(o => $"'{o}'"))
+                            + ", so only the full id counts."));
                         output.Add(new RequirementDiagnostic(
                             scan.RequireVerified ? SeverityError : SeverityWarn,
                             WARN_REQUIREMENT_LIVE_NOT_VERIFIED, reqPath,
-                            $"is 'live' but its requirement test {reason}."));
+                            $"is 'live' but its requirement test {reason}.{shared}"));
                     }
                 }
                 else if (scan.RequireVerified)

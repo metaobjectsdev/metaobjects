@@ -15,6 +15,7 @@ import com.metaobjects.loader.DirectorySource;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.MetaDataSource;
+import com.metaobjects.registry.AttrRefs;
 import com.metaobjects.registry.MetaDataRegistry;
 import com.metaobjects.registry.MetaDataTypeProvider;
 import com.metaobjects.requirement.FunctionalRequirement;
@@ -92,17 +93,17 @@ public class RequirementCheckConformanceTest {
                     .optionalChild("attr", "*", "*");
                 def.optionalAttributeWithConstraints("claims")
                     .ofType(StringAttribute.SUBTYPE_STRING).asArray();
-                def.attrRef("claims", new ReferenceFacet(List.of(MetaRequirement.TYPE_REQUIREMENT), null, false, false, null, null));
+                AttrRefs.give(def, "claims", new ReferenceFacet(List.of(MetaRequirement.TYPE_REQUIREMENT), null, false, false, null, null));
             });
             registry.extendStructuralChild("metadata", "root", "constant", "*");
             registry.extendStructuralChild("metadata", "root", "tool", "*");
             registry.extendType(FunctionalRequirement.class, def -> {
                 def.optionalAttributeWithConstraints("dependsOnValue")
                     .ofType(StringAttribute.SUBTYPE_STRING).asArray();
-                def.attrRef("dependsOnValue", new ReferenceFacet(List.of("constant"), null, false, false, null, null));
+                AttrRefs.give(def, "dependsOnValue", new ReferenceFacet(List.of("constant"), null, false, false, null, null));
                 def.optionalAttributeWithConstraints("relatesTo")
                     .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
-                def.attrRef("relatesTo", new ReferenceFacet(List.of(MetaRequirement.TYPE_REQUIREMENT), null, false, false, null, null));
+                AttrRefs.give(def, "relatesTo", new ReferenceFacet(List.of(MetaRequirement.TYPE_REQUIREMENT), null, false, false, null, null));
             });
         }
         @Override public String getDescription() { return "Test-only estate links provider for requirement-check conformance."; }

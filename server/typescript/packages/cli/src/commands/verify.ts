@@ -83,8 +83,6 @@ import { schemaAdvisoryLines } from "../lib/schema-advisories.js";
 import {
   checkRequirements,
   formatRequirementSummary,
-  identitiesForRequirement,
-  isVerifiableLiveRequirement,
   summariseRequirements,
   scanRequirements,
   type Diagnostic,
@@ -918,21 +916,9 @@ export async function verifyCommand(
 
     // Detect untouched generated requirement-test stubs from the hash manifest
     // (`.metaobjects/.gen-state/.hashes/`). Never fails on a missing manifest.
-    const initialScan = scanRequirements(root, {
-      coverable: collection.inCoverage,
-      inLedger: collection.inLedger,
-      imported: collection.imported,
-      requireImplementers: flags.requireImplementers || process.env.META_REQUIRE_IMPLEMENTERS === "1",
-      requirementsMissing: collection.rulesSettings.requirementsMissing,
-    });
-    const liveIdentities = initialScan.addressed
-      .filter((e) => isVerifiableLiveRequirement(e.node))
-      .flatMap((e) => identitiesForRequirement(root, e));
-    const untouchedStubs = detectUntouchedRequirementStubs(projectRoot, liveIdentities);
+    const untouchedStubs = detectUntouchedRequirementStubs(projectRoot);
     if (genConfigDir !== projectRoot) {
-      for (const q of detectUntouchedRequirementStubs(genConfigDir, liveIdentities)) {
-        untouchedStubs.add(q);
-      }
+      for (const q of detectUntouchedRequirementStubs(genConfigDir)) untouchedStubs.add(q);
     }
 
     const scan = scanRequirements(root, {

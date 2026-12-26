@@ -24,7 +24,7 @@ conditions, their order and their message text. The shared corpus is
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, cast
+from typing import TYPE_CHECKING, Callable, cast
 
 from metaobjects.library import library_packages
 from metaobjects.meta.core.requirement.meta_requirement import MetaRequirement
@@ -57,6 +57,9 @@ from metaobjects.requirement_results import (
 )
 from metaobjects.shared.base_types import TYPE_OBJECT, TYPE_REQUIREMENT
 from metaobjects.shared.separators import PACKAGE_SEP
+
+if TYPE_CHECKING:
+    from metaobjects.codegen.requirement_walk import RequirementTestIdentity
 
 SEVERITY_ERROR = "error"
 SEVERITY_WARN = "warn"
@@ -137,6 +140,8 @@ class RequirementVerificationState:
 
     status: str  # "verified" | "failed" | "skipped" | "missing"
     ids: tuple[str, ...] = ()
+    #: Witness keys that could not count, each with the other requirements sharing it.
+    shared_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -340,6 +345,10 @@ def _is_cleanly_linked(root: MetaData, req: MetaRequirement, estate_links: dict[
     return True
 
 
+def _quoted(names: tuple[str, ...]) -> str:
+    return ", ".join(f"'{n}'" for n in names)
+
+
 def is_verifiable_live_requirement(req: MetaRequirement) -> bool:
     """True when *req* is a ``live`` level 4 or 5 functional requirement."""
     if req.sub_type != REQUIREMENT_SUBTYPE_FUNCTIONAL:
@@ -350,9 +359,11 @@ def is_verifiable_live_requirement(req: MetaRequirement) -> bool:
     return level in (REQUIREMENT_LINK_FLOOR_LEVEL, REQUIREMENT_LEVEL_MEMBER)
 
 
-def _evaluate_requirement_results(
-    root: MetaData, item: AddressedRequirement, test_results: dict[str, str]
-) -> RequirementVerificationState:
+_GrainIdentities = tuple[list["RequirementTestIdentity"], list["RequirementTestIdentity"]]
+
+
+def _identities_by_grain(root: MetaData, item: AddressedRequirement) -> _GrainIdentities:
+    """The requirement's complete ``(concern, member)`` test identity sets."""
     from metaobjects.codegen.requirement_walk import (
         RequirementView,
         ResolvedClaim,
@@ -385,15 +396,44 @@ def _evaluate_requirement_results(
         ),
         targets=tuple(targets),
     )
+    return (
+        [requirement_test_identity(walked, unit) for unit in requirement_test_units(walked, "concern")],
+        [requirement_test_identity(walked, unit) for unit in requirement_test_units(walked, "member")],
+    )
+
+
+def _evaluate_requirement_results(
+    fqn: str,
+    grains: _GrainIdentities,
+    test_results: dict[str, str],
+    key_owners: dict[str, set[str]],
+) -> RequirementVerificationState:
+    """Verified when the complete identity set of either grain passed. Matching is exact on
+    ``id``, or on ``witness_key`` when no other requirement has that key."""
+
+    def is_shared(identity: RequirementTestIdentity) -> bool:
+        return len(key_owners.get(identity.witness_key, ())) > 1
+
+    def outcome_of(identity: RequirementTestIdentity) -> str | None:
+        outcome = test_results.get(identity.id)
+        by_key = None if is_shared(identity) else test_results.get(identity.witness_key)
+        return outcome if by_key is None else merge_test_outcome(outcome, by_key)
+
+    concern, member = grains
+    if any(all(outcome_of(i) == OUTCOME_PASSED for i in grain) for grain in grains):
+        return RequirementVerificationState("verified")
+
+    report_member = any(outcome_of(i) is not None for i in member) and all(
+        outcome_of(i) is None for i in concern
+    )
     failed_ids: list[str] = []
     skipped_ids: list[str] = []
     missing_ids: list[str] = []
-    for unit in requirement_test_units(walked, "concern"):
-        identity = requirement_test_identity(walked, unit)
-        outcome: str | None = test_results.get(identity.id)
-        by_key = test_results.get(identity.witness_key)
-        if by_key is not None:
-            outcome = merge_test_outcome(outcome, by_key)
+    shared_keys: dict[str, tuple[str, ...]] = {}
+    for identity in sorted(member if report_member else concern, key=lambda i: i.id):
+        if is_shared(identity) and identity.id not in test_results:
+            shared_keys[identity.witness_key] = tuple(sorted(key_owners[identity.witness_key] - {fqn}))
+        outcome = outcome_of(identity)
         if outcome == OUTCOME_PASSED:
             continue
         if outcome == OUTCOME_FAILED:
@@ -402,13 +442,31 @@ def _evaluate_requirement_results(
             skipped_ids.append(identity.id)
         else:
             missing_ids.append(identity.id)
+    shared = tuple(shared_keys.items())
     if failed_ids:
-        return RequirementVerificationState("failed", tuple(sorted(failed_ids)))
+        return RequirementVerificationState("failed", tuple(failed_ids), shared)
     if skipped_ids:
-        return RequirementVerificationState("skipped", tuple(sorted(skipped_ids)))
-    if missing_ids:
-        return RequirementVerificationState("missing", tuple(sorted(missing_ids)))
-    return RequirementVerificationState("verified")
+        return RequirementVerificationState("skipped", tuple(skipped_ids), shared)
+    return RequirementVerificationState("missing", tuple(missing_ids), shared)
+
+
+def _verification_states(
+    root: MetaData, addressed: list[AddressedRequirement], test_results: dict[str, str]
+) -> dict[int, RequirementVerificationState]:
+    """Verification state of every live L4/L5 functional requirement, keyed by node id."""
+    walked = [
+        (a.node, requirement_fqn(effective_package(a.node), a.path), _identities_by_grain(root, a))
+        for a in addressed
+    ]
+    key_owners: dict[str, set[str]] = {}
+    for _, fqn, (concern, member) in walked:
+        for identity in concern + member:
+            key_owners.setdefault(identity.witness_key, set()).add(fqn)
+    return {
+        id(node): _evaluate_requirement_results(fqn, grains, test_results, key_owners)
+        for node, fqn, grains in walked
+        if is_verifiable_live_requirement(node)
+    }
 
 
 def _project_authored_requirements(
@@ -491,11 +549,9 @@ def scan_requirements(
         if in_ledger is None or in_ledger(requirement_fqn(effective_package(a.node), a.path))
     ]
     estate_links = _collect_estate_typed_link_counts(root)
-    verification_by_req: dict[int, RequirementVerificationState] = {}
-    if test_results is not None:
-        for item in addressed:
-            if is_verifiable_live_requirement(item.node):
-                verification_by_req[id(item.node)] = _evaluate_requirement_results(root, item, test_results)
+    verification_by_req = (
+        {} if test_results is None else _verification_states(root, addressed, test_results)
+    )
     return RequirementScan(
         addressed=addressed,
         claimed_objects=_claimed_object_keys(root, [a.node for a in addressed]),
@@ -704,7 +760,7 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
         # ORGANISATIONAL node of a levelled tree (may_reference_model() is false there).
         status = req.status()
         live = status is not None and status in REQUIREMENT_STATUSES_REQUIRING_LIVE_NODES
-        if architectural and live and not _has_any_typed_link(req, scan.estate_links) and req.may_reference_model():
+        if architectural and live and not req.implemented_by() and req.may_reference_model():
             out.append(
                 Diagnostic(
                     SEVERITY_ERROR,
@@ -747,18 +803,22 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
             if scan.test_results is not None:
                 state = scan.verification_by_req.get(id(req))
                 if state is not None and state.status != "verified":
-                    ids_text = ", ".join(f"'{i}'" for i in state.ids)
+                    ids_text = _quoted(state.ids)
                     if state.status == "failed":
                         reason = f"failed ({ids_text})"
                     elif state.status == "skipped":
                         reason = f"was skipped ({ids_text})"
                     else:
                         reason = f"is not in the results ({ids_text})"
+                    shared = "".join(
+                        f" Witness key '{key}' is shared with {_quoted(others)}, so only the full id counts."
+                        for key, others in state.shared_keys
+                    )
                     out.append(
                         Diagnostic(
                             SEVERITY_ERROR if scan.require_verified else SEVERITY_WARN,
                             WARN_REQUIREMENT_LIVE_NOT_VERIFIED,
-                            f"is 'live' but its requirement test {reason}.",
+                            f"is 'live' but its requirement test {reason}.{shared}",
                             req_path,
                         )
                     )
@@ -897,9 +957,6 @@ def format_requirement_summary(
             not_verified = summary.live_not_verified or 0
             if not_verified > 0:
                 breakdown: list[str] = []
-                if summary.untouched_stubs > 0:
-                    noun = "stub" if summary.untouched_stubs == 1 else "stubs"
-                    breakdown.append(f"{summary.untouched_stubs} untouched {noun}")
                 if (summary.live_failed or 0) > 0:
                     breakdown.append(f"{summary.live_failed} failed")
                 if (summary.live_skipped or 0) > 0:
@@ -907,9 +964,6 @@ def format_requirement_summary(
                 if (summary.live_missing or 0) > 0:
                     breakdown.append(f"{summary.live_missing} not in results")
                 details.append(f"{not_verified} not verified ({', '.join(breakdown)})")
-        elif summary.untouched_stubs > 0:
-            noun = "stub" if summary.untouched_stubs == 1 else "stubs"
-            details.append(f"verified: not measured ({summary.untouched_stubs} untouched {noun})")
         else:
             details.append("verified: not measured")
         parts.append(f"{count} live: {', '.join(details)}")

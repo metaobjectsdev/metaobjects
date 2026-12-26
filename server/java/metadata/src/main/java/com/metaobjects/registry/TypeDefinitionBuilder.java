@@ -430,13 +430,12 @@ public class TypeDefinitionBuilder {
      * ({@code spec/metamodel-definitions.md}). Package-private: the registry uses it to lower a
      * provider definition's {@code ref} onto an attr it registers.
      */
-    public TypeDefinitionBuilder attrRef(String attrName, com.metaobjects.validation.ReferenceFacet ref) {
+    void attrRef(String attrName, com.metaobjects.validation.ReferenceFacet ref) {
         ChildRequirement req = childRequirements.get(attrName);
         if (req == null || !"attr".equals(req.getExpectedType())) {
             throw new IllegalStateException("no attr requirement '" + attrName + "' to give a reference facet");
         }
         childRequirements.put(attrName, req.withRef(ref));
-        return this;
     }
 
     /**
