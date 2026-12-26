@@ -12,4 +12,7 @@
   collations with zero drift, and the generated TypeScript TanStack grid hook sends the mode for text columns only.
   Shared parse cases extend `fixtures/list-query-conformance/` (125 cases) and shared HTTP contract scenarios live in
   `fixtures/api-contract-conformance/text-sort-case/`. Projects that do not declare `@textSortCase` receive
-  byte-for-byte unchanged generated output.
+  byte-for-byte unchanged generated output. Whole generated React forms also now release their save lock when a
+  validator or `words` callback throws, replace the saved baseline from built-in fetcher full-record answers (clearing
+  omitted entity fields to `null` while keeping extra `defaultValues` keys and merging custom `onSubmit` answers), and
+  preserve fields typed back to their previous baseline while a save is in flight.

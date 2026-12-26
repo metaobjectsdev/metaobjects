@@ -455,10 +455,27 @@ describe("form state module (runtime-web)", () => {
     expect(isSlotDirty(after)).toBe(true);
   });
 
+  test("saved() with replaces=true on a 204 (undefined) answer keeps baseline plus patch, and preserves non-entity keys when fields is given", () => {
+    const slot = openSlot("42", { id: 42, orderNumber: "ORD-1", promoNote: "old-promo", extraClientKey: "keep-me" });
+    const after204 = saved(slot, undefined, { orderNumber: "ORD-2" }, { orderNumber: "ORD-2" }, true, ["id", "orderNumber", "promoNote"]);
+    expect(after204.baseline).toEqual({ id: 42, orderNumber: "ORD-2", promoNote: "old-promo", extraClientKey: "keep-me" });
+
+    const afterOmit = saved(
+      slot,
+      { id: 42, orderNumber: "ORD-2" },
+      { orderNumber: "ORD-2" },
+      { orderNumber: "ORD-2" },
+      true,
+      ["id", "orderNumber", "promoNote"],
+    );
+    expect(afterOmit.baseline).toEqual({ id: 42, orderNumber: "ORD-2", promoNote: null, extraClientKey: "keep-me" });
+  });
+
   test("runSave executes planned requests in order, reports saved/done, and stops on first failure", async () => {
     const events: string[] = [];
     const req1: SaveRequest = {
       slot: "main",
+      replaces: true,
       id: "42",
       typed: { notes: "a" },
       patch: { notes: "a" },
@@ -467,6 +484,7 @@ describe("form state module (runtime-web)", () => {
     };
     const req2: SaveRequest = {
       slot: "customer.contact",
+      replaces: true,
       id: "7",
       typed: { email: "new@acme.test" },
       patch: { email: "new@acme.test" },

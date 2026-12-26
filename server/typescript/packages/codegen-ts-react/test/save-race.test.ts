@@ -5,6 +5,7 @@
 //   L: TimestampInput emptying and retyping the same minute preserves stored seconds/fraction
 //   P: parent prop updates during a save (same-id defaultValues ignored; latest onDone called; captured fetcher/onSubmit used)
 //   Q–U: the save is planned at the press (record switch, unmount, second press and refusal during validation)
+//   V–X: throwing validators/words release the form; full-record replace clears omitted entity fields while preserving non-field defaultValues; typed-back edits during a save survive
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -38,8 +39,31 @@ for (const name of ["HTMLElement", "Element", "Node", "FileList", "File", "Blob"
   if (g[name] === undefined && win !== undefined) g[name] = win[name];
 }
 
+const throwInValidator = { main: false };
+const wrappedSchemas = new WeakMap<object, unknown>();
+function wrapSchema(schema: any): any {
+  if (schema === undefined) return undefined;
+  let wrapped = wrappedSchemas.get(schema);
+  if (wrapped === undefined) {
+    wrapped = {
+      safeParse: (v: unknown) => {
+        if (throwInValidator.main) throw new Error("validator threw");
+        return schema.safeParse(v);
+      },
+    };
+    wrappedSchemas.set(schema, wrapped);
+  }
+  return wrapped;
+}
+const testableReactRuntime = {
+  ...reactRuntime,
+  useWholeEntityForm: (entity: any, createSchema: any, updateSchema: any, cfg: any, props: any, scr: any) =>
+    reactRuntime.useWholeEntityForm(entity, wrapSchema(createSchema), wrapSchema(updateSchema), cfg, props, scr),
+};
+
 const dirs: string[] = [];
 afterEach(() => {
+  throwInValidator.main = false;
   cleanup();
   while (dirs.length > 0) {
     rmSync(dirs.pop()!, { recursive: true, force: true });
@@ -86,7 +110,7 @@ function makeEvaluator(outDir: string) {
       if (spec === "../db") return { db: undefined };
       if (spec.startsWith(".")) return load(basename(spec).replace(/\.[jt]sx?$/, ""));
       if (spec === "@metaobjectsdev/runtime-web") return runtimeWeb;
-      if (spec === "@metaobjectsdev/react") return reactRuntime;
+      if (spec === "@metaobjectsdev/react") return testableReactRuntime;
       if (spec === "zod") return fromCodegen("zod");
       if (spec.startsWith("drizzle-orm")) return fromCodegen(spec);
       return fromReact(spec);
@@ -659,5 +683,111 @@ describe("whole-form save ownership and concurrency", () => {
     type(view.container, "promoNote", "spring");
     await tick(() => submit(view.container));
     expect(patches(s.calls).map((c) => c.body)).toEqual([{ status: "pending", promoNote: "spring" }]);
+  });
+
+  test("V1. main validator throws: releases the form so reload and the next Save work", async () => {
+    const s = await setup((call) => {
+      if (call.method === "PATCH") return { ...ROW_42, ...call.body, updatedAt: "ord-v2" };
+      if (call.path === "/api/orders/42") return { ...ROW_42, updatedAt: "ord-reloaded" };
+      return [];
+    });
+    const view = render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: ROW_42 })));
+    type(view.container, "notes", "typed-42");
+    throwInValidator.main = true;
+    let caught: unknown;
+    await tick(() => { s.api.current.handleSubmit().catch((e: unknown) => { caught = e; }); });
+    throwInValidator.main = false;
+    expect(caught).toBeInstanceOf(Error);
+    expect(s.api.current.isSubmitting).toBe(false);
+    expect(s.api.current.isSaving).toBe(false);
+
+    // Reload works in between, then the next Save sends its request with the reloaded lock.
+    await tick(() => { void s.api.current.reload(); });
+    expect(s.api.current.record.updatedAt).toBe("ord-reloaded");
+
+    await tick(() => { void s.api.current.handleSubmit(); });
+    expect(patches(s.calls).map((c) => [c.headers["If-Match"], c.body])).toEqual([["ord-reloaded", { notes: "typed-42" }]]);
+    expect(s.api.current.isSubmitting).toBe(false);
+  });
+
+  test("V2. a words function throws on the saved record: isSaving clears and the next Save sends", async () => {
+    const s = await setup((call) => (call.method === "PATCH" ? { ...ROW_42, ...call.body, updatedAt: "ord-v2" } : []));
+    let bad = true;
+    const words = { "Order.view.title": () => { if (bad) throw new Error("words threw"); return "Order"; } };
+    const view = render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: ROW_42, words })));
+    type(view.container, "notes", "typed-42");
+    let caught: unknown;
+    await tick(() => { s.api.current.handleSubmit().catch((e: unknown) => { caught = e; }); });
+    bad = false;
+    expect(caught).toBeInstanceOf(Error);
+    expect(s.api.current.isSaving).toBe(false);
+
+    type(view.container, "notes", "again");
+    await tick(() => { void s.api.current.handleSubmit(); });
+    expect(patches(s.calls).length).toBe(2);
+  });
+
+  test("W1. built-in fetcher answer that omits a null entity member clears it to null on the main record", async () => {
+    const start = { ...ROW_42, promoNote: "old-promo" };
+    const s = await setup((call) => (call.method === "PATCH" ? { id: 42, orderNumber: "ORD-042", status: "shipped", ...call.body, updatedAt: "ord-v2" } : []));
+    const view = render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: start })));
+    type(view.container, "notes", "typed-42");
+    await tick(() => { void s.api.current.handleSubmit(); });
+    expect(s.api.current.record.promoNote).toBe(null);
+    expect(s.api.current.record.customerId).toBe(null);
+  });
+
+  test("W1b. built-in fetcher answer preserves non-entity keys in defaultValues while clearing omitted entity fields", async () => {
+    const start = { ...ROW_42, promoNote: "old-promo", clientTag: "keep-me" };
+    const s = await setup((call) => (call.method === "PATCH" ? { id: 42, orderNumber: "ORD-042", status: "shipped", ...call.body, updatedAt: "ord-v2" } : []));
+    const view = render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: start })));
+    type(view.container, "notes", "typed-42");
+    await tick(() => { void s.api.current.handleSubmit(); });
+    expect(s.api.current.record.promoNote).toBe(null);
+    expect(s.api.current.record.clientTag).toBe("keep-me");
+  });
+
+  test("W2. built-in fetcher answer that omits a null member clears it to null on the joined record", async () => {
+    const s = await setup((call) => (call.method === "PATCH" ? { id: 7, name: "Acme Corp", updatedAt: "cust-v2" } : []));
+    render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: ORDER_ROW, joinedValues: { [JOINED_KEY]: ACME } })));
+    await tick(() => { s.api.current.joined[JOINED_KEY].setValue("name", "Acme 2"); });
+    await tick(() => { void s.api.current.handleSubmit(); });
+    expect(s.api.current.joined[JOINED_KEY].record.name).toBe("Acme Corp");
+    expect(s.api.current.joined[JOINED_KEY].record.email).toBe(null);
+  });
+
+  test("W3. custom onSubmit answering { updatedAt } merges and keeps the other members", async () => {
+    const s = await setup((call) => (call.method === "PATCH" ? { ...ROW_42, ...call.body, updatedAt: "ord-v2" } : []));
+    const view = render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: ROW_42, onSubmit: async () => ({ updatedAt: "ord-v2" }) })));
+    type(view.container, "notes", "typed-42");
+    await tick(() => { void s.api.current.handleSubmit(); });
+    expect(s.api.current.record).toEqual({ ...ROW_42, notes: "typed-42", updatedAt: "ord-v2" });
+  });
+
+  test("X1. headless: a field typed back to its old value during a held save stays, is dirty, and sends with the new lock", async () => {
+    const gate = deferred();
+    const s = await setup((call) => (call.method === "PATCH" ? gate.promise.then(() => ({ ...ROW_42, ...call.body, updatedAt: "ord-v2" })) : []));
+    const view = render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: ROW_42 })));
+    type(view.container, "notes", "typed-42");
+    await tick(() => { void s.api.current.handleSubmit(); });
+    type(view.container, "notes", "v1");
+    await tick(() => gate.resolve());
+    expect(valueOf(view.container, "notes")).toBe("v1");
+    expect(s.api.current.isDirty).toBe(true);
+    await tick(() => { void s.api.current.handleSubmit(); });
+    const last = patches(s.calls).at(-1)!;
+    expect([last.headers["If-Match"], last.body]).toEqual(["ord-v2", { notes: "v1" }]);
+  });
+
+  test("X2. headless: a joined field typed back to its old value during a held save stays and is dirty", async () => {
+    const gate = deferred();
+    const s = await setup((call) => (call.method === "PATCH" ? gate.promise.then(() => ({ ...ACME, ...call.body, updatedAt: "cust-v2" })) : []));
+    render(withScreens(s.screens, React.createElement(s.Headless, { defaultValues: ORDER_ROW, joinedValues: { [JOINED_KEY]: ACME } })));
+    await tick(() => { s.api.current.joined[JOINED_KEY].setValue("email", "new@acme.test"); });
+    await tick(() => { void s.api.current.handleSubmit(); });
+    await tick(() => { s.api.current.joined[JOINED_KEY].setValue("email", "a@acme.test"); });
+    await tick(() => gate.resolve());
+    expect(s.api.current.joined[JOINED_KEY].values.email).toBe("a@acme.test");
+    expect(s.api.current.joined[JOINED_KEY].dirty).toBe(true);
   });
 });

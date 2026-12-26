@@ -289,25 +289,40 @@ export function applyDraft(
 }
 
 /**
- * Mark a slot saved: the new baseline is `{ ...baseline, ...patch }` with `answer` merged
- * over it when `answer` is a plain object. Clears `overwrites` and errors, and drops the edits
- * that were saved. When `typed` is supplied, edits made after Save was pressed (whose values
- * differ from `typed` and from the new baseline) are preserved.
+ * Mark a slot saved: the new baseline is `{ ...baseline, ...patch }` with `answer` applied
+ * when `answer` is a plain object. When `replaces` is true (a built-in fetcher answer carrying
+ * the full record), omitted members (`wire.nullMembers: omit`) become `null` (restricted to
+ * `fields` when supplied, so extra non-field keys on `defaultValues` keep their values). Clears
+ * `overwrites` and errors, and drops the edits that were saved. When `typed` is supplied, edits
+ * made after Save was pressed — including typing a field back to its old baseline — are preserved
+ * unless they match `typed` or the new baseline.
  */
 export function saved(
   slot: RecordSlot,
   answer: unknown,
   patch: Readonly<Record<string, unknown>> = {},
   typed?: Readonly<Record<string, unknown>>,
+  replaces = false,
+  fields?: readonly string[],
 ): RecordSlot {
-  const nextBaseline: Record<string, unknown> = {
-    ...(slot.baseline ?? {}),
-    ...patch,
-    ...(typeof answer === "object" && answer !== null && !Array.isArray(answer) ? answer : {}),
-  };
+  const isRecord = typeof answer === "object" && answer !== null && !Array.isArray(answer);
+  const merged: Record<string, unknown> = { ...(slot.baseline ?? {}), ...patch };
+  const nextBaseline: Record<string, unknown> = merged;
+  if (isRecord) {
+    // A whole record replaces the old copy: an entity field it leaves out is null (`wire.nullMembers: omit`).
+    if (replaces) {
+      const fieldSet = fields !== undefined ? new Set(fields) : undefined;
+      for (const field of Object.keys(merged)) {
+        if (fieldSet === undefined || fieldSet.has(field)) merged[field] = null;
+      }
+    }
+    Object.assign(merged, answer);
+  }
   const nextEdits: Record<string, unknown> = {};
   if (typed !== undefined) {
-    for (const [field, value] of Object.entries(slot.edits)) {
+    const current = slotValues(slot);
+    for (const field of new Set([...Object.keys(slot.edits), ...Object.keys(typed)])) {
+      const value = current[field];
       if (Object.prototype.hasOwnProperty.call(typed, field) && isFormValueEqual(value, typed[field])) continue;
       if (isFormValueEqual(value, nextBaseline[field])) continue;
       nextEdits[field] = value;
