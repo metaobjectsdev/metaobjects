@@ -58,4 +58,8 @@ pub use loader::{LoadResult, Loader};
 pub use node::{Attr, Node, NodeId, Tree};
 pub use places::{ScreenArrow, ScreenMap, ScreenPlace, screen_map};
 pub use providers::{Provider, compose_registry, core_providers, default_registry};
-pub use registry::TypeRegistry;
+pub use registry::{NameFacet, TypeRegistry};
+pub use validate::renamed_from::{
+    OldName, RenamedFromEntry, format_old_name, name_keys, old_names_of, parse_old_names,
+    present_full_name, present_name_path, renamed_from_entries,
+};

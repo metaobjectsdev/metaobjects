@@ -22,7 +22,7 @@ use metaobjects::json::{safe_whole_i64, to_js_pretty};
 use metaobjects::loader::Loader;
 use metaobjects::node::{NodeId, Tree};
 use metaobjects::providers::{Provider, builtin_provider, compose_registry};
-use metaobjects::registry::{AttrSchema, ChildRule, TypeDefinition, TypeRegistry};
+use metaobjects::registry::{AttrSchema, ChildRule, NameFacet, TypeDefinition, TypeRegistry};
 use metaobjects::serializer::{canonical_serialize_effective, to_canonical_value};
 use metaobjects::source::ErrorSource;
 
@@ -39,6 +39,7 @@ const DEFAULT_PROVIDERS: &[&str] = &[
     "metaobjects-requirements",
     "metaobjects-systems-core",
     "metaobjects-screens",
+    "metaobjects-renames",
 ];
 
 fn corpus() -> PathBuf {
@@ -112,6 +113,17 @@ fn register_app_own_groups(r: &mut TypeRegistry) -> Result<(), MetaError> {
     Ok(())
 }
 
+/// A project's own `source.topic`, whose `@topic` holds a name.
+fn register_marked_name(r: &mut TypeRegistry) -> Result<(), MetaError> {
+    let mut def = TypeDefinition::new("source", "topic", "");
+    let mut topic = required("topic", "string");
+    topic.names = Some(NameFacet {
+        form: "topic".to_string(),
+    });
+    def.attributes = vec![topic];
+    r.register(def)
+}
+
 fn provider(id: &str) -> Provider {
     if let Some(p) = builtin_provider(id) {
         return p;
@@ -121,6 +133,7 @@ fn provider(id: &str) -> Provider {
         "example-template-briefing" => Provider::new(id, core, "", register_briefing),
         "example-custom-vocabulary" => Provider::new(id, core, "", register_custom_vocabulary),
         "example-app-own-groups" => Provider::new(id, core, "", register_app_own_groups),
+        "example-marked-name" => Provider::new(id, core, "", register_marked_name),
         "cycle-a" => Provider::new(id, &["cycle-b"], "", noop),
         "cycle-b" => Provider::new(id, &["cycle-a"], "", noop),
         "depends-on-missing" => Provider::new(id, &["does-not-exist"], "", noop),
