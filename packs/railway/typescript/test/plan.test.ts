@@ -154,17 +154,104 @@ describe("an app reads the same names on every platform", () => {
     expect(onRailway.filter((n) => !n.startsWith("RELEASE_")).sort()).toEqual(wanted);
 
     const compose = composeTree(root, setupC, "ab".repeat(32)).filter((f) => f.path.includes("/production/wayfinder/dc-rotterdam/")).map((f) => f.content).join("\n");
+    const composeStaging = composeTree(root, setupC, "ab".repeat(32)).filter((f) => f.path.includes("/staging/wayfinder/lab-rotterdam/")).map((f) => f.content).join("\n");
     const data = structuredClone(setupC.data);
     for (const [name, target] of Object.entries(data.targets ?? {})) Object.assign(target, { host: `${name}.example`, scope: "system", installRoot: "/opt/apps" });
     data.platforms!["docker"]!["emitter"] = "systemd";
-    const onHosts = systemdTree(root, { ...setupC, data }, "ab".repeat(32))
+    data.environments!["Staging"]!.apps = {
+      "corvid::wayfinder::Wayfinder.planner": { tag: "4.2.0" },
+      "corvid::wayfinder::Wayfinder.nightlySolve": { tag: "4.2.0" },
+    };
+    const systemdFiles = systemdTree(root, { ...setupC, data }, "ab".repeat(32));
+    const onHosts = systemdFiles
       .filter((f) => f.path.includes("/production/wayfinder/dc-rotterdam/planner/") || f.path.includes("/production/wayfinder/dc-rotterdam/units/"))
+      .map((f) => f.content)
+      .join("\n");
+    const onHostsStaging = systemdFiles
+      .filter((f) => f.path.includes("/staging/wayfinder/lab-rotterdam/planner/") || f.path.includes("/staging/wayfinder/lab-rotterdam/units/"))
       .map((f) => f.content)
       .join("\n");
     for (const name of wanted) {
       expect(compose).toMatch(new RegExp(`\\b${name}\\b`));
       expect(onHosts).toMatch(new RegExp(`\\b${name}\\b`));
     }
+    // Wayfinder's Routing settings group reaches Railway, Compose and systemd with per-environment values.
+    expect(wanted).toEqual(expect.arrayContaining(["ROUTING_MAPS_API_KEY", "ROUTING_MAX_STOPS", "ROUTING_TENANT_ID"]));
+    expect(b).toContain('ROUTING_TENANT_ID: "quillhaven-prod"');
+    expect(b).toContain('ROUTING_MAX_STOPS: "500"');
+    expect(b).toContain("ROUTING_MAPS_API_KEY: preserve()");
+    // Giving Staging an image tag on Railway delivers Staging's settings values there too.
+    const setupBWithStagingTag = await setupSettings("b");
+    const bData = structuredClone(setupBWithStagingTag.data);
+    bData.environments!["Staging"]!.apps = {
+      "corvid::wayfinder::Wayfinder.planner": { tag: "4.2.0" },
+      "corvid::wayfinder::Wayfinder.nightlySolve": { tag: "4.2.0" },
+    };
+    const bStaging = railwayTree(root, { ...setupBWithStagingTag, data: bData }, "ab".repeat(32))
+      .find((f) => f.path === "deploy/railway/wayfinder-eu/.railway/railway.ts")!.content;
+    expect(bStaging).toContain('ROUTING_TENANT_ID: "quillhaven-staging"');
+    expect(bStaging).toContain('ROUTING_MAX_STOPS: "200"');
+    expect(compose).toContain('ROUTING_TENANT_ID: "quillhaven-prod"');
+    expect(compose).toContain('ROUTING_MAX_STOPS: "500"');
+    expect(composeStaging).toContain('ROUTING_TENANT_ID: "quillhaven-staging"');
+    expect(composeStaging).toContain('ROUTING_MAX_STOPS: "200"');
+    expect(onHosts).toContain("ROUTING_TENANT_ID=quillhaven-prod");
+    expect(onHosts).toContain("ROUTING_MAX_STOPS=500");
+    expect(onHostsStaging).toContain("ROUTING_TENANT_ID=quillhaven-staging");
+    expect(onHostsStaging).toContain("ROUTING_MAX_STOPS=200");
+  });
+});
+
+describe("app @settings and @phase: build on Railway", () => {
+  test("a @phase: build setting on a pre-built image is noted in unexpressed.md", async () => {
+    const { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders } = await import("@metaobjectsdev/metadata");
+    const { configProvider } = await import("@metaobjectsdev/pack-config");
+    const { provider: deliveryProvider } = await import("@metaobjectsdev/pack-delivery");
+    const { provider: railwayProvider } = await import("../src/index.js");
+
+    const yaml = `
+metadata:
+  package: acme
+  children:
+    - organization.company: { name: Acme }
+    - location.jurisdiction: { name: US, countries: [US], children: [ { location.region: { name: East } } ] }
+    - environment.stage: { name: Production, owner: Acme, purpose: production }
+    - object.settings:
+        name: AppCfg
+        children:
+          - field.string: { name: tenantId, required: true }
+          - field.string: { name: commitSha, phase: build, default: dev }
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - app.service:
+              name: api
+              settings: [AppCfg]
+              children:
+                - build.image: { name: b, repository: registry.example/shop/api }
+    - deployment.system: { name: shop-prod, system: Shop, environment: Production, locations: [US.East] }
+`;
+    const registry = composeRegistry([...coreProviders, configProvider, deliveryProvider, railwayProvider]);
+    const res = await new MetaDataLoader({ registry, strict: true }).load([new InMemoryStringSource(yaml, { id: "meta.yaml", format: "yaml" })]);
+    expect(res.errors).toEqual([]);
+    const settings = await settingsFrom(
+      JSON.stringify({
+        platforms: { railway: { emitter: "railway-ts" } },
+        targets: { prod: { platform: "railway", project: "shop", country: "US" } },
+        placement: [{ location: "US.East", target: "prod" }],
+        secrets: { stores: { rw: { product: "railway-sealed-variables" } }, generated: { railway: "rw" }, adopted: "rw" },
+        environments: {
+          Production: {
+            apps: { "acme::Shop.api": { tag: "1.0.0" } },
+            settings: { "acme::AppCfg.tenantId": "prod-1" },
+          },
+        },
+      }),
+    );
+    const files = new Map(railwayTree(res.root, settings, "ab".repeat(32)).map((f) => [f.path, f.content] as const));
+    expect(files.get("deploy/railway/shop/.railway/railway.ts")).toContain('APP_CFG_TENANT_ID: "prod-1"');
+    expect(files.get("deploy/railway/unexpressed.md")).toContain("`APP_CFG_COMMIT_SHA` (@phase: build): it runs a pre-built image");
   });
 });
 
@@ -265,5 +352,45 @@ describe("existing resources, physical names, backups and settingsKeys", () => {
     expect(railwayTs).toContain("TIMES_ARCHIVE_NAME");
     expect(railwayTs).toContain("times_archive");
     expect(railwayTs).toContain("TIMES_ARCHIVE_PASSWORD");
+  });
+
+  test("a job that is the only user of its queue through a role group (@memberOf) gets its variables and product check on Railway", async () => {
+    const { ERR_PRODUCT_UNSET, settingsFindings } = await import("@metaobjectsdev/pack-delivery");
+    const grouped = YAML.replace(
+      "          - app.job:\n              name: tidy\n              runsAs: yard\n",
+      `          - resource.queue:
+              name: inbox
+          - role.group:
+              name: consumers
+              children:
+                - grant.queue:
+                    resource: inbox
+                    access: consume
+          - role.service:
+              name: tidy
+              memberOf:
+                - consumers
+          - app.job:
+              name: tidy
+              runsAs: tidy
+              onMessages:
+                - inbox
+`,
+    );
+    expect(grouped).not.toBe(YAML);
+    const root = await switchyard(grouped);
+
+    const noQueueProduct = await settingsFrom(changed([["resourceDefaults", "railway", "queue"], undefined]));
+    expect(settingsFindings(root, noQueueProduct).some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("switchyard::Signals.inbox"))).toBe(true);
+
+    const withQueueProduct = await settingsFrom();
+    expect(settingsFindings(root, withQueueProduct).some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("switchyard::Signals.inbox"))).toBe(false);
+    const files = railwayTree(root, withQueueProduct, "0".repeat(64));
+    const railwayTs = files.find((f) => f.path.endsWith("/railway.ts"))!.content;
+    expect(railwayTs).toContain("INBOX_NAME");
+    expect(railwayTs).toContain("signals-inbox");
+    expect(railwayTs).toContain("INBOX_USERNAME");
+    expect(railwayTs).toContain("signals_tidy");
+    expect(railwayTs).toContain("INBOX_PASSWORD");
   });
 });

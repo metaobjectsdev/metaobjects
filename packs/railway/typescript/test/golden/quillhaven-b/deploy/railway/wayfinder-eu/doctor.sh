@@ -51,8 +51,8 @@ plan_clean() {
 case "$ENVIRONMENT" in
   production)
     link production || { echo 'doctor: cannot link environment production of Railway project wayfinder-eu' >&2; exit 2; }
-    on_railway wayfinder-nightly-solve production DB_PASSWORD
-    on_railway wayfinder-planner production DB_PASSWORD
+    on_railway wayfinder-nightly-solve production DB_PASSWORD ROUTING_MAPS_API_KEY
+    on_railway wayfinder-planner production DB_PASSWORD ROUTING_MAPS_API_KEY
     plan_clean production
     ;;
   staging)

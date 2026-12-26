@@ -465,4 +465,49 @@ describe("what a settings file may not say", () => {
     expect(await load({ ...minimal, resources: { "x::S.db": { backupDays: 1.5 } } })).toBe("ERR_SETTINGS_INVALID");
     expect(await load({ ...minimal, resources: { "x::S.db": { backupSchedule: "" } } })).toBe("ERR_SETTINGS_INVALID");
   });
+
+  test("environments.<Env>.settings accepts plain values and { key } references, merges across extends, and rejects nested values", async () => {
+    const baseDoc = {
+      ...minimal,
+      environments: {
+        Production: {
+          settings: {
+            "acme::Routing.tenantId": "prod-tenant",
+            "acme::Routing.maxStops": 500,
+            "acme::Routing.debug": false,
+            "acme::Routing.mapsApiKey": { key: "PROD_MAPS_KEY" },
+          },
+        },
+        Staging: {
+          settings: {
+            "acme::Routing.tenantId": "staging-tenant",
+          },
+        },
+      },
+    };
+    const dir = await dirWith({
+      "base.json": baseDoc,
+      "override.json": {
+        extends: "./base.json",
+        environments: {
+          Production: {
+            settings: {
+              "acme::Routing.maxStops": 750,
+            },
+          },
+        },
+      },
+    });
+    const s = await loadSettingsFile(join(dir, "override.json"));
+    expect(s.data.environments?.Production?.settings).toEqual({
+      "acme::Routing.tenantId": "prod-tenant",
+      "acme::Routing.maxStops": 750,
+      "acme::Routing.debug": false,
+      "acme::Routing.mapsApiKey": { key: "PROD_MAPS_KEY" },
+    });
+    expect(s.originOf(["environments", "Production", "settings", "acme::Routing.maxStops"])).toBe(join(dir, "override.json"));
+    expect(s.originOf(["environments", "Production", "settings", "acme::Routing.tenantId"])).toBe(join(dir, "base.json"));
+    expect(await load({ ...minimal, environments: { Production: { settings: { "acme::G.x": { key: "K", extra: "bad" } } } } })).toBe("ERR_SETTINGS_INVALID");
+    expect(await load({ ...minimal, environments: { Production: { settings: { "acme::G.x": ["a"] } } } })).toBe("ERR_SETTINGS_INVALID");
+  });
 });

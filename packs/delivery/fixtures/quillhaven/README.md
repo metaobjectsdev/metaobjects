@@ -6,7 +6,7 @@ systems, apps, resources, roles, grants and APIs, is the shared corpus
 `fixtures/systems-conformance/quillhaven/`; this half uses the delivery pack's vocabulary, so it
 lives with the pack and runs in TypeScript only (ADR-0069).
 
-The files under `estate/` are the design's four files plus `meta.processes.yaml`:
+The files under `estate/` are the design's four files plus `meta.processes.yaml` and `meta.settings.yaml`:
 
 | File | What it says |
 |---|---|
@@ -15,13 +15,14 @@ The files under `estate/` are the design's four files plus `meta.processes.yaml`
 | `meta.production.yaml` | What runs where in Production: 6 system deployments, 1 app deployment, 14 provisions |
 | `meta.lower-environments.yaml` | Staging, Preview and Development: 8 system deployments, single region each, no provision |
 | `meta.processes.yaml` | Worker `runtime.process @healthCommand` on `Ledger.paymentsSync` |
+| `meta.settings.yaml` | `corvid::wayfinder::Routing` settings group (`tenantId`, `maxStops`, secret `mapsApiKey`) attached to both Wayfinder apps via `@settings` |
 
 ## How a runner loads it
 
 The estate repository imports every system package, not only the contracts. A runner loads, as
 one model and strict, each `*.yaml` under `fixtures/systems-conformance/quillhaven/repos/<repo>/metaobjects/`
-(repositories, then files, in name order) followed by the four estate files, with the core
-providers and `metaobjects-delivery`. Each package is loaded once, from the
+(repositories, then files, in name order) followed by the estate files, with the core
+providers, `metaobjects-config` and `metaobjects-delivery`. Each package is loaded once, from the
 repository that owns it. The load has no error.
 
 The TypeScript runner is `packs/delivery/typescript/test/quillhaven.test.ts`.

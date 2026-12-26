@@ -111,7 +111,7 @@ function ownerOf(db: StackDatabase): StackRole<RdbGrant> {
 }
 
 /** What the role may do, its own grants and those of every group it is in. */
-function effectiveGrants(db: StackDatabase, role: StackRole<RdbGrant>): RdbGrant[] {
+function effectiveGrants<G>(db: { readonly roles: readonly StackRole<G>[] }, role: StackRole<G>): G[] {
   return [...role.grants, ...role.memberOf.flatMap((g) => effectiveGrants(db, db.roles.find((r) => r.name === g)!))];
 }
 
@@ -226,16 +226,14 @@ function keyValue(s: Stack, cache: StackCache, user: string, password: string, c
   return replies;
 }
 
-/** Every user reads and writes the keys its grants name, and is refused the rest. */
+/** Every user reads and writes the keys its effective grants (including `@memberOf` groups) name, and is refused the rest. */
 export function cacheGrants(s: Stack, cache: StackCache): void {
   const admin = (...commands: string[]): string[] => keyValue(s, cache, "default", s.vars[cache.adminVariable]!, commands);
-  const groups = cache.roles.filter((r) => r.group === true);
-  const users = cache.roles.filter((r) => r.group !== true && r.grants.length > 0);
+  const users = cache.roles
+    .filter((r) => r.group !== true)
+    .map((r) => ({ ...r, grants: effectiveGrants(cache, r) }))
+    .filter((r) => r.grants.length > 0);
 
-  // Valkey has no groups, so a group's grant reaches nobody. That is what the files promise, so it
-  // has to be listed as unexpressed, and neither the group nor a member may have a user from it.
-  const unexpressed = readFileSync(s.unexpressed, "utf8");
-  for (const g of groups.filter((r) => r.grants.length > 0)) expect(unexpressed).toContain(`role.group ${g.role} holds a grant.keyValue on ${cache.resource}:`);
   const acl = s.run("docker", ["compose", "exec", "-T", "-e", "REDISCLI_AUTH", cache.service, "valkey-cli", "--no-auth-warning", "ACL", "USERS"], { env: { REDISCLI_AUTH: s.vars[cache.adminVariable]! } });
   expect(acl.trim().split("\n").sort()).toEqual(["default", ...users.map((u) => u.name)].sort());
 

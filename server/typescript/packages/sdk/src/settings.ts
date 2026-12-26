@@ -241,6 +241,8 @@ function settingsSchema(complete: boolean) {
       paths: z.record(Name, z.array(Name)).optional(),
       /** The address of each API on this environment's address list, or the environment it borrows it from. */
       addresses: z.record(Name, address).optional(),
+      /** Values for fields of `object.settings` groups in this environment, keyed `pkg::Group.field`. Plain values for non-secret settings, or `{ "key": "<store key>" }` for secrets. */
+      settings: z.record(Name, variable).optional(),
       /** An app's own environment variables, beside the ones its grants give it: keyed by app, then by variable name. */
       variables: z.record(Name, variables).optional(),
       /** Where this environment's adopted keys are kept, when it is not `secrets.adopted`. */
