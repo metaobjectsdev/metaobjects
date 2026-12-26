@@ -45,7 +45,13 @@ import {
 } from "../api-surface.js";
 import { pkInfoOf } from "../pk-resolver.js";
 import type { RelationEntry } from "../relation-resolver.js";
-import { isTphDiscriminatorBase, tphPlan } from "./tph-discriminator.js";
+import {
+  formatPolymorphicColumnMap,
+  formatSubtypeColumnMap,
+  isTphDiscriminatorBase,
+  tphColumnPlan,
+  tphPlan,
+} from "./tph-discriminator.js";
 import { createBodySchema } from "./zod-validators.js";
 import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers, intersectExpose, TPH_POLYMORPHIC_VERBS } from "../routes-expose.js";
 import { effectivePackage } from "../docs-paths.js";
@@ -569,6 +575,8 @@ function writeTphRoutesFile(
     : undefined;
 
   const baseExportRef = listExportOption(ctx, base, () => w.use(`${baseName}Export`, siblingSpecifier(ctx.selfTarget, basePkg, `${baseName}.export`, ctx.extStyle)));
+  const colPlan = tphColumnPlan(base, ctx.loadedRoot, ctx.columnNamingStrategy);
+  const baseColMap = formatPolymorphicColumnMap(colPlan);
 
   w.doc(
     `Mount polymorphic + per-subtype REST endpoints for the ${baseName} TPH hierarchy.`,
@@ -596,6 +604,7 @@ function writeTphRoutesFile(
       `sortAllowlist: ${fromBase(`${baseName}SortAllowlist`)},`,
       dialect,
       ...(baseExportRef !== undefined ? [`export: ${baseExportRef},`] : []),
+      ...(baseColMap !== undefined ? [`columnMap: ${baseColMap},`] : []),
       ...decimalColumnsMembers(hierarchy, ctx.loadedRoot),
       ...paginationMembers(base, ctx.loadedRoot),
       ...exposeMembers(baseVerbs),
@@ -610,6 +619,7 @@ function writeTphRoutesFile(
       const fromSub = (name: string): string => w.use(name, subFileSpec);
       const insertBody = createBodySchema(sub, fromSub, ctx.entityCreateBody);
       const subExportRef = listExportOption(ctx, sub, () => w.use(`${sub.name}Export`, crossEntitySpecifier(ctx.outputLayout, basePkg, effectivePackage(sub), `${sub.name}.export`, ctx.extStyle)));
+      const subColMap = formatSubtypeColumnMap(colPlan, sub);
       // FR-036 Program B: the per-subtype UPDATE must carry the FR-035 present-key
       // tristate (a non-@required subtype column accepts an explicit null → clears;
       // a @required column's explicit null is rejected). The subtype's own
@@ -633,6 +643,7 @@ function writeTphRoutesFile(
         `sortAllowlist: ${fromSub(`${sub.name}SortAllowlist`)},`,
         dialect,
         ...(subExportRef !== undefined ? [`export: ${subExportRef},`] : []),
+        ...(subColMap !== undefined ? [`columnMap: ${subColMap},`] : []),
         ...decimalColumnsMembers(sub, ctx.loadedRoot, hierarchy),
         ...writeDeniedColumnsMembers(sub, hierarchy),
         ...knownFieldsMembers(sub, ctx.loadedRoot, hierarchy),

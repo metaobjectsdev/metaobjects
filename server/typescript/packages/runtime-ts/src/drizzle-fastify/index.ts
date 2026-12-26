@@ -38,6 +38,8 @@ import { withContractErrorHandler } from "./route-error-handler.js";
 import { validationErrorBody } from "../route-errors.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
 export type { RoutePolicy } from "../route-guard-policy.js";
+import { fromTableRow, toTableRow, type ColumnMap } from "../column-map.js";
+export type { ColumnMap, SubtypeColumnMap, PolymorphicColumnMap } from "../column-map.js";
 export { isTruthyFlag, contractErrorCode, parseId, coerceIdForColumn } from "./util.js";
 export { pageLimit, ERROR_CODE_LIMIT_TOO_LARGE, type PageSize } from "./list-params.js";
 export {
@@ -148,6 +150,11 @@ export interface CrudRoutesOptions extends WireOptions {
    */
   discriminator?: { column: string; value: string };
   /**
+   * Logical-field -> Drizzle-table-property mapping for TPH hierarchies where sibling subtypes
+   * map the same logical field to different physical columns.
+   */
+  columnMap?: ColumnMap;
+  /**
    * The list page size (`api.pagination` in `.metaobjects/config.json`): a list with no `limit`
    * returns `defaultLimit` rows, and a `limit` above `maxLimit` answers
    * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, a list with no `limit` returns 50 rows (`DEFAULT_PAGE_LIMIT`) and a `limit` above 1000 (`DEFAULT_MAX_PAGE_LIMIT`) is refused with `400 limit_too_large`.
@@ -191,7 +198,9 @@ function readSource(opts: VerbOptions): AnyTable {
  * non-timestamp of the same name.
  */
 function readWire(opts: VerbOptions): (row: unknown) => unknown {
-  return withWire(timestampWire(readSource(opts)), opts);
+  const ts = timestampWire(readSource(opts));
+  const base = opts.columnMap === undefined ? ts : (row: unknown) => fromTableRow(ts(row), opts.columnMap);
+  return withWire(base, opts);
 }
 
 /**
@@ -200,7 +209,9 @@ function readWire(opts: VerbOptions): (row: unknown) => unknown {
  * against the union of both sources.
  */
 function echoWire(opts: VerbOptions): (row: unknown) => unknown {
-  return withWire(timestampWire(opts.table, opts.readView), opts);
+  const ts = timestampWire(opts.table, opts.readView);
+  const base = opts.columnMap === undefined ? ts : (row: unknown) => fromTableRow(ts(row), opts.columnMap);
+  return withWire(base, opts);
 }
 
 /** #214 — after a write to the base table, re-read the row THROUGH the replica
@@ -260,6 +271,7 @@ export function mountListRoute(opts: VerbOptions): void {
         // FR-017 TPH: a subtype-scoped list answers its own rows only.
         scope: discriminatorCond(opts),
         export: opts.export,
+        ...(opts.columnMap === undefined ? {} : { columnMap: opts.columnMap }),
       });
       const rows = page.rows.map(toWire);
       if (opts.export !== undefined && page.format !== undefined) return sendExport(reply, opts.export, page.format, rows, page.total, opts.path, page.more);
@@ -314,9 +326,12 @@ export function mountCreateRoute(opts: VerbOptions): void {
     }
     // FR-017 TPH: the body omits the discriminator (the URL names the subtype);
     // inject it server-side so the row lands tagged with the right subtype.
-    const values = opts.discriminator
-      ? { ...(parsed.data as Record<string, unknown>), [opts.discriminator.column]: opts.discriminator.value }
-      : parsed.data;
+    const values = toTableRow(
+      (opts.discriminator
+        ? { ...(parsed.data as Record<string, unknown>), [opts.discriminator.column]: opts.discriminator.value }
+        : parsed.data) as Record<string, unknown>,
+      opts.columnMap,
+    );
     // A constraint the DB enforces (a foreign key from identity.reference, a unique
     // index) must not surface as a 500 echoing the SQL and its bound parameters.
     let row: unknown;
@@ -396,13 +411,14 @@ export function mountUpdateRoute(opts: VerbOptions): void {
     }
     const idCond = eq(opts.table[pkOf(opts)], idValue);
     const cond = discCond ? and(idCond, discCond) : idCond;
+    const tableData = toTableRow(data, opts.columnMap);
     let row: unknown;
     try {
       if (supportsReturning(opts.dialect)) {
-        row = ((await opts.db.update(opts.table).set(data).where(cond).returning()) as unknown[])[0];
+        row = ((await opts.db.update(opts.table).set(tableData).where(cond).returning()) as unknown[])[0];
       } else {
         // MySQL has no RETURNING: update, then read the row back (absent → 404).
-        await opts.db.update(opts.table).set(data).where(cond);
+        await opts.db.update(opts.table).set(tableData).where(cond);
         row = await firstRow(opts.db, opts.table, cond);
       }
     } catch (e) {

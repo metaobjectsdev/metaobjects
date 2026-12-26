@@ -23,12 +23,14 @@ import { ReportTooLargeError } from "../drizzle-fastify/list-params.js";
 import { ReportExportError, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
 import { InvalidIdError } from "../read-only-read.js";
 import { identityOf, readListPage, type ListReadPage } from "../list-read.js";
+import { fromTableRow, toTableRow, type ColumnMap } from "../column-map.js";
 
 export type { SqlDialect } from "../sql-dialect.js";
 export type { PageSize } from "../drizzle-fastify/list-params.js";
 export type { FilterAllowlist, SortAllowlist } from "../drizzle-fastify/filter-allowlist.js";
+export type { ColumnMap, SubtypeColumnMap, PolymorphicColumnMap } from "../column-map.js";
 // The wire mappers a generated service index builds its `<entity>ToWire` from: no framework in them.
-export { timestampWire } from "../timestamp-wire.js";
+export { timestampWire, timestampWireMapped } from "../timestamp-wire.js";
 export { withWire } from "../wire-format.js";
 // The business-rules mechanics: permission point, state check, guarded update, hook contexts.
 export * from "./rules.js";
@@ -282,16 +284,28 @@ function locksRows(dialect: SqlDialect): boolean {
 }
 
 /** Read one row by `cond`, locked for the rest of the transaction where the dialect has a row lock. */
-export async function loadForWrite(tx: Drizzle, table: Drizzle, cond: SQL, dialect: SqlDialect): Promise<Record<string, unknown> | undefined> {
+export async function loadForWrite(
+  tx: Drizzle,
+  table: Drizzle,
+  cond: SQL,
+  dialect: SqlDialect,
+  columnMap?: ColumnMap,
+): Promise<Record<string, unknown> | undefined> {
   let q = tx.select().from(table).where(cond).limit(1).$dynamic();
   if (locksRows(dialect)) q = q.for("update");
   const rows = (await q) as Record<string, unknown>[];
-  return rows[0];
+  return rows[0] === undefined ? undefined : fromTableRow(rows[0], columnMap);
 }
 
 /** Read one row by `cond`, or undefined. */
-export async function readOne(db: Drizzle, src: Drizzle, cond: SQL): Promise<Record<string, unknown> | undefined> {
-  return (await firstRow(db, src, cond)) as Record<string, unknown> | undefined;
+export async function readOne(
+  db: Drizzle,
+  src: Drizzle,
+  cond: SQL,
+  columnMap?: ColumnMap,
+): Promise<Record<string, unknown> | undefined> {
+  const row = (await firstRow(db, src, cond)) as Record<string, unknown> | undefined;
+  return row === undefined ? undefined : fromTableRow(row, columnMap);
 }
 
 /**
@@ -304,13 +318,16 @@ export async function insertRow(
   values: Record<string, unknown>,
   dialect: SqlDialect,
   keyField = "id",
+  columnMap?: ColumnMap,
 ): Promise<Record<string, unknown>> {
+  const tableValues = toTableRow(values, columnMap);
   if (supportsReturning(dialect)) {
-    return ((await tx.insert(table).values(values).returning()) as Record<string, unknown>[])[0]!;
+    const row = ((await tx.insert(table).values(tableValues).returning()) as Record<string, unknown>[])[0]!;
+    return fromTableRow(row, columnMap);
   }
-  const [inserted] = (await tx.insert(table).values(values).$returningId()) as Array<Record<string, unknown> | undefined>;
+  const [inserted] = (await tx.insert(table).values(tableValues).$returningId()) as Array<Record<string, unknown> | undefined>;
   const key = values[keyField] ?? inserted?.[keyField];
-  return (await readOne(tx, table, eq(table[keyField], key))) as Record<string, unknown>;
+  return (await readOne(tx, table, eq(table[keyField], key), columnMap)) as Record<string, unknown>;
 }
 
 /** Update the row `cond` names with `data` and read it back. */
@@ -320,12 +337,15 @@ export async function updateRow(
   data: Record<string, unknown>,
   cond: SQL,
   dialect: SqlDialect,
+  columnMap?: ColumnMap,
 ): Promise<Record<string, unknown> | undefined> {
+  const tableData = toTableRow(data, columnMap);
   if (supportsReturning(dialect)) {
-    return ((await tx.update(table).set(data).where(cond).returning()) as Record<string, unknown>[])[0];
+    const row = ((await tx.update(table).set(tableData).where(cond).returning()) as Record<string, unknown>[])[0];
+    return row === undefined ? undefined : fromTableRow(row, columnMap);
   }
-  await tx.update(table).set(data).where(cond);
-  return readOne(tx, table, cond);
+  await tx.update(table).set(tableData).where(cond);
+  return readOne(tx, table, cond, columnMap);
 }
 
 /** Delete the rows `cond` names, and say how many went. */
@@ -350,6 +370,8 @@ export interface ListSpec {
    * (`tenantScope`). It stands beside the query's filter, so a caller's `or` never widens it.
    */
   readonly scope?: SQL;
+  /** Logical-field -> Drizzle-table-property mapping for colliding TPH subtype columns. */
+  readonly columnMap?: ColumnMap;
 }
 
 /**
@@ -371,7 +393,7 @@ export type ListQueryInput = Record<string, unknown>;
  * REST contract answers it (`invalid_filter_field`, `invalid_sort`, `limit_too_large`, ...).
  */
 export async function listRows(db: Drizzle, src: Drizzle, query: ListQueryInput, spec: ListSpec): Promise<ListPage<Record<string, unknown>>> {
-  return readListPage(db, src, query, {
+  const page = await readListPage(db, src, query, {
     filterAllowlist: spec.filterAllowlist,
     sortAllowlist: spec.sortAllowlist,
     dialect: spec.dialect,
@@ -379,7 +401,11 @@ export async function listRows(db: Drizzle, src: Drizzle, query: ListQueryInput,
     pagination: spec.pagination,
     scope: spec.scope,
     export: spec.export,
+    ...(spec.columnMap === undefined ? {} : { columnMap: spec.columnMap }),
   });
+  return spec.columnMap === undefined
+    ? page
+    : { ...page, rows: page.rows.map((r) => fromTableRow(r, spec.columnMap)) };
 }
 
 /**

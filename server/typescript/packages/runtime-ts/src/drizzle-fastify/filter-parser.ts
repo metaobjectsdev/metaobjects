@@ -18,6 +18,7 @@ export {
 } from "./list-query.js";
 import { FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DURATION } from "@metaobjectsdev/metadata";
 import { durationToStoredMicros, formatPostgresInterval, parseDurationLiteral } from "../duration-wire.js";
+import { tableKeyFor, type ColumnMap } from "../column-map.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic dispatch over user's Drizzle table
 type AnyTable = any;
@@ -32,6 +33,8 @@ export interface ParseFilterOpts {
   maxInListSize?: number;
   /** False: a bare parameter naming a column is ignored, on a list with no filter to point at. */
   bareFields?: boolean;
+  /** Logical-field -> Drizzle-table-property mapping for colliding TPH subtype columns. */
+  columnMap?: ColumnMap | undefined;
 }
 
 export interface ParseFilterResult extends Pick<ListQuery, "withMore" | "withNext" | "after"> {
@@ -70,13 +73,14 @@ function columnEnumValues(col: unknown): readonly string[] | undefined {
  */
 export function parseFilterParams(opts: ParseFilterOpts): ParseFilterResult {
   const table = opts.table;
+  const col = (name: string) => table[tableKeyFor(name, opts.columnMap)];
   const parsed = parseListQuery({
     query: opts.query,
     allowlist: opts.allowlist,
     sortAllowlist: opts.sortAllowlist,
-    ...(opts.bareFields === false ? {} : { isField: (name: string) => isEntityColumn(table, name) }),
-    hasColumn: (name) => table[name] !== undefined,
-    enumValuesOf: (name) => columnEnumValues(table[name]),
+    ...(opts.bareFields === false ? {} : { isField: (name: string) => isEntityColumn(table, tableKeyFor(name, opts.columnMap)) }),
+    hasColumn: (name) => col(name) !== undefined,
+    enumValuesOf: (name) => columnEnumValues(col(name)),
     ...(opts.maxNesting !== undefined ? { maxNesting: opts.maxNesting } : {}),
     ...(opts.maxInListSize !== undefined ? { maxInListSize: opts.maxInListSize } : {}),
   });
@@ -87,17 +91,17 @@ export function parseFilterParams(opts: ParseFilterOpts): ParseFilterResult {
   if (parsed.after !== undefined) result.after = parsed.after;
   if (parsed.limit !== undefined) result.limit = parsed.limit;
   if (parsed.offset !== undefined) result.offset = parsed.offset;
-  if (parsed.filter !== undefined) result.where = compileFilterNode(parsed.filter, table, opts.allowlist, opts.dialect);
-  if (sort.length > 0) result.orderBy = sort.flatMap((k) => nullsAsLargest(sortKeyExpr(table[k.field], k.textCase, opts.dialect), k.order, opts.dialect));
-  if (parsed.search !== undefined) result.searchWhere = compileSearch(parsed.search, table, opts.dialect);
+  if (parsed.filter !== undefined) result.where = compileFilterNode(parsed.filter, table, opts.allowlist, opts.dialect, opts.columnMap);
+  if (sort.length > 0) result.orderBy = sort.flatMap((k) => nullsAsLargest(sortKeyExpr(col(k.field), k.textCase, opts.dialect), k.order, opts.dialect));
+  if (parsed.search !== undefined) result.searchWhere = compileSearch(parsed.search, table, opts.dialect, opts.columnMap);
   return result;
 }
 
 /** Compile a parsed filter tree to a Drizzle condition over `table`. */
-export function compileFilterNode(node: FilterNode, table: AnyTable, allowlist: FilterAllowlist, dialect: SqlDialect): SQL {
-  if ("and" in node) return and(...node.and.map((n) => compileFilterNode(n, table, allowlist, dialect))) as SQL;
-  if ("or" in node) return or(...node.or.map((n) => compileFilterNode(n, table, allowlist, dialect))) as SQL;
-  return compileLeaf(node, table[node.field], allowlist[node.field] as FilterFieldRule, dialect);
+export function compileFilterNode(node: FilterNode, table: AnyTable, allowlist: FilterAllowlist, dialect: SqlDialect, columnMap?: ColumnMap): SQL {
+  if ("and" in node) return and(...node.and.map((n) => compileFilterNode(n, table, allowlist, dialect, columnMap))) as SQL;
+  if ("or" in node) return or(...node.or.map((n) => compileFilterNode(n, table, allowlist, dialect, columnMap))) as SQL;
+  return compileLeaf(node, table[tableKeyFor(node.field, columnMap)], allowlist[node.field] as FilterFieldRule, dialect);
 }
 
 /**
@@ -107,10 +111,10 @@ export function compileFilterNode(node: FilterNode, table: AnyTable, allowlist: 
  * collation (case-insensitive by default, case-sensitive on a `_bin` column), so it folds
  * both sides explicitly.
  */
-function compileSearch(search: ListSearch, table: AnyTable, dialect: SqlDialect): SQL {
+function compileSearch(search: ListSearch, table: AnyTable, dialect: SqlDialect, columnMap?: ColumnMap): SQL {
   const term = `%${search.term}%`;
   const parts = search.fields.map((field) => {
-    const col = table[field];
+    const col = table[tableKeyFor(field, columnMap)];
     return dialect === "postgres" ? ilike(col, term)
       : dialect === "mysql" ? sql`LOWER(${col}) LIKE LOWER(${term})`
       : like(col, term);
