@@ -411,10 +411,12 @@ describe("build 11 — whole TypeScript record screens", () => {
     const briefHeaders = [...sections[3]!.querySelectorAll("thead th")].map((n: any) => n.textContent);
     expect(briefHeaders).toEqual(["Title"]);
 
-    // M:N related list (`tags`) renders Tag's `list` group (`Label`, `Slug`) and New opens junction create with parent.
+    // M:N related list (`tags`) renders Tag's `list` group (`Label`, `Slug`), omits "See all"
+    // (cannot filter the target list by this record through a junction), and New opens junction create.
     const tagHeaders = [...sections[4]!.querySelectorAll("thead th")].map((n: any) => n.textContent);
     expect(tagHeaders).toEqual(["Label", "Slug"]);
     expect(sections[4]!.textContent).toContain("Type Systems");
+    expect(sections[4]!.querySelector("a.metaobjects-related-list-see-all")).toBeNull();
     const tagNewBtn = sections[4]!.querySelector("button.metaobjects-related-list-create") as any;
     fireEvent.click(tagNewBtn);
     expect(opened[opened.length - 1]).toEqual({ place: "ProgramTag.create", key: undefined, values: { programId: 1 } });
@@ -424,12 +426,63 @@ describe("build 11 — whole TypeScript record screens", () => {
     expect(sections[5]!.querySelector("button.metaobjects-related-list-create")).toBeNull();
     expect(sections[5]!.querySelector("a.metaobjects-related-list-see-all")).toBeNull();
 
-    // Request verification: limit=20 on related lists, batched filter[id][in] on authors, never per-row.
+    // Request verification: limit=20 on 1:N related lists, M:N traversal on tags, batched filter[id][in] on authors.
     const decodedReqs = requests.map(decodeURIComponent);
     expect(decodedReqs.some((r) => r.startsWith("/api/lessons?") && r.includes("filter[programId]=1") && r.includes("limit=20"))).toBe(true);
-    expect(decodedReqs.some((r) => r.startsWith("/api/programs/1/tags?") && r.includes("limit=20"))).toBe(true);
+    expect(decodedReqs.some((r) => r === "/api/programs/1/tags")).toBe(true);
     const authorReqs = decodedReqs.filter((r) => r.startsWith("/api/authors?"));
     expect(authorReqs.every((r) => r.includes("filter[id][in]="))).toBe(true);
+  });
+
+  test("many-to-many related list with more than 20 rows omits 'See all', renders 20 rows, and shows '20 of N' beside the title", async () => {
+    const outDir = scratchDir("rec-m2m-over20-");
+    await generateLearn(outDir);
+    const load = makeModuleEvaluator(outDir);
+    const { ProgramRecord } = load("Program.record") as { ProgramRecord: any };
+    const { ScreensProvider } = reactRuntime;
+    const { defineScreens, memoryAddress, webOpen } = runtimeWeb;
+
+    const manyTags = Array.from({ length: 25 }, (_, i) => ({
+      id: 300 + i,
+      slug: `tag-${i + 1}`,
+      label: `Tag ${i + 1}`,
+    }));
+
+    const fetcher = async <T,>(path: string): Promise<T> => {
+      const decoded = decodeURIComponent(path);
+      if (decoded.startsWith("/api/programs/1/tags")) return manyTags as T;
+      if (decoded.startsWith("/api/authors?")) return [{ id: 10, name: "Ada Lovelace" }] as T;
+      if (decoded.startsWith("/api/lessons?")) return { rows: [], total: 0 } as T;
+      if (decoded.startsWith("/api/secret_notes?")) return { rows: [], total: 0 } as T;
+      throw new Error(`Unexpected: ${path}`);
+    };
+
+    const screens = defineScreens({
+      fetcher,
+      baseUrl: "/api",
+      open: webOpen({ address: memoryAddress("/programs/1") }) as any,
+    });
+
+    const { container } = render(
+      React.createElement(
+        ScreensProvider,
+        { screens },
+        React.createElement(ProgramRecord, {
+          record: { id: 1, title: "Tagged Course", status: "published", priceCents: 1000, authorId: 10 },
+        }),
+      ),
+    );
+
+    await waitFor(() => {
+      const tagSection = container.querySelector('section[data-section="tags"]');
+      expect(tagSection?.querySelectorAll("tbody tr").length).toBe(20);
+      expect(tagSection?.querySelector("h3")?.textContent).toContain("20 of 25");
+    });
+
+    const tagSection = container.querySelector('section[data-section="tags"]')!;
+    expect(tagSection.querySelector("a.metaobjects-related-list-see-all")).toBeNull();
+    expect(tagSection.textContent).toContain("Tag 20");
+    expect(tagSection.textContent).not.toContain("Tag 21");
   });
 
   test("list batches 115 unique reference ids into 2 filter[id][in] requests (100 + 15) and falls back to id on 403", async () => {

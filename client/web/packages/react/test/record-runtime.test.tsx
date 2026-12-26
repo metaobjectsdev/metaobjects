@@ -118,6 +118,39 @@ describe("record-runtime hooks and parts", () => {
     expect(container.querySelector("button")).toBeNull();
   });
 
+  test("many-to-many RecordRelatedListSection omits See all and shows '20 of N' when >20 rows", async () => {
+    const manyRows = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, label: `Tag ${i + 1}` }));
+    const fetcher: EntityFetcher = async <T,>() => manyRows as T;
+    const screens = defineScreens({
+      fetcher,
+      baseUrl: "/api",
+      open: webOpen({ address: memoryAddress("/programs/1") }),
+    });
+
+    const { container } = render(
+      <ScreensProvider screens={screens}>
+        <RecordRelatedListSection
+          parentEntity="Program"
+          relationName="tags"
+          targetEntity="Tag"
+          targetGroup="list"
+          targetPkField="id"
+          title="Tags"
+          fetchSpec={{ kind: "manyToMany", sourcePath: "/programs", relationName: "tags", parentId: 1 }}
+          columns={[{ key: "label", field: "label", label: "Label", view: "text" }]}
+          createEntity="ProgramTag"
+          createParentField="programId"
+        />
+      </ScreensProvider>,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelectorAll("tbody tr").length).toBe(20);
+      expect(container.querySelector("h3")?.textContent).toContain("20 of 25");
+    });
+    expect(container.querySelector("a.metaobjects-related-list-see-all")).toBeNull();
+  });
+
   test("RecordToOneGroupSection fetches target record and isolates 403 refusal", async () => {
     const fetcher: EntityFetcher = async <T,>(path: string): Promise<T> => {
       if (path === "/api/customers/10") return { id: 10, name: "Acme", email: "hi@acme.test" } as T;

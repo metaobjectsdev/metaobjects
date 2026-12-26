@@ -213,8 +213,8 @@ export interface UseRelatedListDataResult<Row> {
 
 function buildRelatedListUrl(spec: RelatedListFetchSpec): string | undefined {
   if (spec.parentId === undefined) return undefined;
-  const limit = spec.limit ?? DEFAULT_RELATED_LIST_LIMIT;
   if (spec.kind === "oneToMany") {
+    const limit = spec.limit ?? DEFAULT_RELATED_LIST_LIMIT;
     const qs = buildFilterQs({
       ...(spec.filter ?? {}),
       [spec.fkField]: spec.parentId,
@@ -224,10 +224,13 @@ function buildRelatedListUrl(spec: RelatedListFetchSpec): string | undefined {
     });
     return `${spec.targetPath}?${qs}`;
   }
-  const qs = buildFilterQs({
-    limit,
-    ...(spec.offset !== undefined ? { offset: spec.offset } : {}),
-  });
+  const hasExplicitPage = spec.limit !== undefined || spec.offset !== undefined;
+  const qs = hasExplicitPage
+    ? buildFilterQs({
+        ...(spec.limit !== undefined ? { limit: spec.limit } : {}),
+        ...(spec.offset !== undefined ? { offset: spec.offset } : {}),
+      })
+    : "";
   return `${spec.sourcePath}/${encodeRecordKey(spec.parentId)}/${spec.relationName}${qs ? `?${qs}` : ""}`;
 }
 
@@ -265,17 +268,30 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
     if (!enabled || fetcher === undefined || url === undefined) return;
     let cancelled = false;
     setResult({ state: { status: "reading" }, total: undefined });
-    fetcher<unknown>(url).then(
-      (payload) => {
-        if (cancelled) return;
-        const { rows, total } = unpackListPayload<Row>(payload);
-        setResult({ state: { status: "ready", data: rows }, total });
-      },
-      (err) => {
-        if (cancelled) return;
-        setResult({ state: partStateFromError(err), total: undefined });
-      },
-    );
+    const onSuccess = (payload: unknown): void => {
+      if (cancelled) return;
+      const { rows, total } = unpackListPayload<Row>(payload);
+      setResult({ state: { status: "ready", data: rows }, total });
+    };
+    const onError = (err: unknown): void => {
+      if (cancelled) return;
+      const errState = partStateFromError(err);
+      if (
+        spec.kind === "manyToMany" &&
+        spec.limit === undefined &&
+        spec.offset === undefined &&
+        errState.status === "refused" &&
+        errState.code === "limit_too_large"
+      ) {
+        const cappedQs = buildFilterQs({ limit: DEFAULT_RELATED_LIST_LIMIT });
+        fetcher<unknown>(`${url}?${cappedQs}`).then(onSuccess, (retryErr) => {
+          if (!cancelled) setResult({ state: partStateFromError(retryErr), total: undefined });
+        });
+        return;
+      }
+      setResult({ state: errState, total: undefined });
+    };
+    fetcher<unknown>(url).then(onSuccess, onError);
     return () => {
       cancelled = true;
     };
@@ -606,18 +622,24 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
     screens: effectiveScreens,
   });
 
+  const displayLimit = props.fetchSpec.limit ?? DEFAULT_RELATED_LIST_LIMIT;
+  const visibleRows = useMemo(
+    () => (rows.length > displayLimit ? rows.slice(0, displayLimit) : rows),
+    [rows, displayLimit],
+  );
+
   const refRequests = useMemo<ReferenceBatchRequest[]>(() => {
-    if (rows.length === 0) return [];
+    if (visibleRows.length === 0) return [];
     const reqs: ReferenceBatchRequest[] = [];
     for (const col of props.columns) {
       if (col.reference === undefined) continue;
       reqs.push({
         target: col.reference,
-        ids: rows.map((r) => r[col.field]),
+        ids: visibleRows.map((r) => r[col.field]),
       });
     }
     return reqs;
-  }, [props.columns, rows]);
+  }, [props.columns, visibleRows]);
 
   const refLookup = useReferenceBatchLookup(refRequests, { screens: effectiveScreens });
 
@@ -631,13 +653,19 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
 
   const parentId = props.fetchSpec.parentId;
   const effectiveOpen: OpenFn<string> = (open as OpenFn<string> | undefined) ?? fallbackWebOpen;
+  // "See all" is drawn only when the target list can be filtered by this record (one-to-many).
+  // Many-to-many leaves it out so the link never opens unrelated rows of the target.
+  const canSeeAll = props.backRefField !== undefined && parentId !== undefined;
   const seeAllPlace = `${props.targetEntity}.list`;
-  const seeAllValues =
-    props.backRefField !== undefined && parentId !== undefined
-      ? { filter: { [props.backRefField]: parentId } }
+  const seeAllValues = canSeeAll ? { filter: { [props.backRefField!]: parentId } } : undefined;
+  const seeAllHref =
+    canSeeAll && state.status !== "refused"
+      ? effectiveOpen.href(seeAllPlace, undefined, seeAllValues)
       : undefined;
-  const seeAllHref = effectiveOpen.href(seeAllPlace, undefined, seeAllValues);
-  const onSeeAll = open !== undefined ? () => open(seeAllPlace, undefined, seeAllValues) : undefined;
+  const onSeeAll =
+    canSeeAll && state.status !== "refused" && open !== undefined
+      ? () => open(seeAllPlace, undefined, seeAllValues)
+      : undefined;
 
   const canCreate =
     state.status !== "refused" &&
@@ -682,8 +710,12 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
     return renderRecordFieldValue(draw, col.view, raw, { field: col.key, record: row }, col.currency);
   };
 
-  const isEmpty = state.status === "ready" && rows.length === 0;
-  const count = state.status === "ready" ? (total ?? rows.length) : undefined;
+  const isEmpty = state.status === "ready" && visibleRows.length === 0;
+  const totalCount = state.status === "ready" ? (total ?? rows.length) : undefined;
+  const countLabel =
+    !canSeeAll && totalCount !== undefined && totalCount > visibleRows.length
+      ? `${visibleRows.length} of ${totalCount}`
+      : undefined;
   const onRowClick =
     open !== undefined
       ? (row: Readonly<Record<string, unknown>>) => {
@@ -705,7 +737,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
         words={words}
       />
     );
-  } else if (rows.length > 0) {
+  } else if (visibleRows.length > 0) {
     if (DataGridPart !== undefined) {
       const gridCols = props.columns.map((col) => ({
         id: col.key,
@@ -725,16 +757,16 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
       }
       const gridState = {
         sorting: [] as UiGridSort[],
-        pagination: { pageIndex: 0, pageSize: props.fetchSpec.limit ?? DEFAULT_RELATED_LIST_LIMIT } as UiGridPagination,
+        pagination: { pageIndex: 0, pageSize: displayLimit } as UiGridPagination,
         columnFilters: [] as UiGridColumnFilter[],
       };
       body = (
         <div className="metaobjects-related-list-scroll" style={{ overflowX: "auto" }}>
           <DataGridPart
             columns={gridCols}
-            grid={{ name: props.targetGroup, pageSize: props.fetchSpec.limit ?? DEFAULT_RELATED_LIST_LIMIT, filterable: false }}
-            data={rows as Readonly<Record<string, unknown>>[]}
-            rowCount={rows.length}
+            grid={{ name: props.targetGroup, pageSize: displayLimit, filterable: false }}
+            data={visibleRows as Readonly<Record<string, unknown>>[]}
+            rowCount={visibleRows.length}
             state={gridState}
             onSortingChange={noopGridChange}
             onPaginationChange={noopGridChange}
@@ -759,7 +791,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, idx) => {
+              {visibleRows.map((row, idx) => {
                 const pk = row[props.targetPkField];
                 const rowKey = typeof pk === "string" || typeof pk === "number" ? String(pk) : String(idx);
                 return (
@@ -784,9 +816,10 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
   return (
     <RelatedListPart
       title={title}
-      count={count}
-      seeAllHref={state.status === "refused" ? undefined : seeAllHref}
-      onSeeAll={state.status === "refused" ? undefined : onSeeAll}
+      count={totalCount}
+      countLabel={countLabel}
+      seeAllHref={seeAllHref}
+      onSeeAll={onSeeAll}
       seeAllLabel={seeAllLabel}
       onCreate={onCreate}
       createLabel={createLabel}
