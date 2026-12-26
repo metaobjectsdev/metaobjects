@@ -52,4 +52,4 @@ export const screensRoutes = function screensRoutes(opts?: ScreensRoutesOpts): G
     generator.target = opts.target;
   }
   return generator;
-} as GeneratorFactory<ScreensRoutesOpts | void>;
+} as GeneratorFactory<ScreensRoutesOpts | undefined>;
