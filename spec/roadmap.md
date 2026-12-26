@@ -101,7 +101,7 @@ lives. FRs shipped before issues were kept have no issue.
 | — | API inventory with exposure and auth across HTTP, messaging and batch | [#772](https://github.com/metaobjectsdev/metaobjects/issues/772) | — (design pending) |
 | — | Ontology export of the model (OWL/RDF, SHACL, JSON-LD) | [#773](https://github.com/metaobjectsdev/metaobjects/issues/773) | — (design pending) |
 | — | Keys auto-issued and rotated from metadata | [#774](https://github.com/metaobjectsdev/metaobjects/issues/774) | — (design pending) |
-| — | Volume mounts in the deploy model | [#775](https://github.com/metaobjectsdev/metaobjects/issues/775) | — (design pending) |
+| — | Volume mounts in the deploy model | [#775](https://github.com/metaobjectsdev/metaobjects/issues/775) | [ADR-0070 Amendment 10](decisions/ADR-0070-systems-estates-and-apis.md) (`grant.volume`, 1.4.0) |
 | — | Rate-limiter resource for deploy packs | [#776](https://github.com/metaobjectsdev/metaobjects/issues/776) (relates to [#762](https://github.com/metaobjectsdev/metaobjects/issues/762)) | — (design pending) |
 | — | Logging: log formats, deployment log destinations and generated logger setup | [#777](https://github.com/metaobjectsdev/metaobjects/issues/777) | — (design pending) |
 | — | Data retention and erasure: row lifetimes and generated person-erasure across tables | [#779](https://github.com/metaobjectsdev/metaobjects/issues/779) | — (design pending) |
