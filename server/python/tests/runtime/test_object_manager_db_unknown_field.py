@@ -9,16 +9,17 @@ renamed field reached SQL as a quoted column. Now:
   through that field's codec.
 * Any other name raises ``ValueError`` before any driver call, naming the object's full name,
   the name given, and whether it was a filter or a sort — with no spelling guesses.
-* Nested ``and`` and ``or`` filters are checked recursively.
+* Nested ``and`` filters are checked recursively.
+* On a TPH discriminator base, the fields and columns of its concrete subtypes match too.
 * Through a generated FastAPI router, unknown names keep the API contract's 400 refusals and
-  never turn into a 500 even when a name passes the route allowlist and reaches ObjectManagerDb.
+  never turn into a 500 even when a client-sent name passes the route allowlist and reaches
+  ObjectManagerDb. A name only the server used stays a 500.
 """
 from __future__ import annotations
 
 import datetime as _dt
 import importlib.util
 import json
-import sqlite3
 import sys
 import uuid
 from pathlib import Path
@@ -33,11 +34,11 @@ from metaobjects.codegen.generators.entity_model import render_entity_model
 from metaobjects.codegen.generators.filter_allowlist_generator import render_filter_allowlist
 from metaobjects.codegen.generators.router_generator import render_router
 from metaobjects.codegen.runtime.filter_parser import FilterPredicate
-from metaobjects.codegen.runtime.list_query import FilterLeaf, ListQuery
+from metaobjects.codegen.runtime.list_query import FilterLeaf, FilterNode, ListQuery
 from metaobjects.codegen.runtime.m2m_codegen import build_object_index
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.naming import NamingRules
-from metaobjects.runtime import ObjectManagerDb, SqliteDriver
+from metaobjects.runtime import ObjectManagerDb
 from metaobjects.runtime.drivers import SelectResult
 from metaobjects.shared.base_types import TYPE_OBJECT
 
@@ -190,8 +191,7 @@ def _om(model: dict[str, Any] = _MODEL, *, columns: str = "snake_case") -> tuple
         {"bogus": {"isNull": True}},
         {"bogus": {"in": ["a", "b"]}},
         {"and": [{"title": "ok"}, {"bogus": "x"}]},
-        {"or": [{"title": "ok"}, {"bogus": {"eq": "x"}}]},
-        {"and": [{"title": "ok"}, {"or": [{"id": 1}, {"bogus": {"gt": 5}}]}]},
+        {"and": [{"title": "ok"}, {"and": [{"id": 1}, {"bogus": {"gt": 5}}]}]},
         {"and": [{"title": "ok"}], "bogus": "x"},
     ],
 )
@@ -211,7 +211,6 @@ def test_find_many_refuses_unknown_filter_before_sql(flt: dict[str, Any]) -> Non
     [
         {"bogus": "x"},
         {"and": [{"title": "ok"}, {"bogus": "x"}]},
-        {"or": [{"title": "ok"}, {"bogus": {"eq": "x"}}]},
     ],
 )
 def test_count_refuses_unknown_filter_before_sql(flt: dict[str, Any]) -> None:
@@ -309,38 +308,51 @@ def test_tph_subtype_refuses_sibling_subtype_field() -> None:
     assert drv.calls == []
 
 
-# --- Valid `or` combinator works ------------------------------------------------------------
-
-
-def test_valid_or_filter_compiles_with_both_branches() -> None:
+def test_or_is_refused_like_any_other_unknown_filter_name() -> None:
     om, drv = _om()
-    om.find_many("Order", {"or": [{"title": "a"}, {"status": "PUBLISHED"}]})
-    assert len(drv.calls) == 1
-    _, sql, params = drv.calls[0]
-    assert '("title" = %s) OR ("order_status" = %s)' in sql
-    assert params == ("a", 1)
+    with pytest.raises(ValueError) as exc:
+        om.find_many("Order", {"or": [{"title": "a"}]})
+    msg = str(exc.value)
+    assert "acme::sales::Order" in msg
+    assert "'or'" in msg
+    assert "filter" in msg.lower()
+    assert drv.calls == []
 
 
-def test_valid_or_filter_runs_against_sqlite() -> None:
-    result = load_string(json.dumps(_MODEL))
-    assert result.errors == []
-    result.root.naming = NamingRules(columns="snake_case")
-    conn = sqlite3.connect(":memory:")
-    conn.execute(
-        'CREATE TABLE "orders" ("id" INTEGER PRIMARY KEY, "created_at" TEXT, "title" TEXT, "order_status" INTEGER)'
-    )
-    conn.execute(
-        'INSERT INTO "orders" VALUES (1, "2026-01-01T00:00:00Z", "alpha", 0), '
-        '(2, "2026-01-02T00:00:00Z", "beta", 1), (3, "2026-01-03T00:00:00Z", "gamma", 0)'
-    )
-    om = ObjectManagerDb(result.root, SqliteDriver(conn))
-    rows = om.find_many(
-        "Order",
-        {"or": [{"title": "alpha"}, {"order_status": "PUBLISHED"}]},
-        sort=[("id", "asc")],
-    )
-    assert [r["id"] for r in rows] == [1, 2]
-    assert om.count("Order", {"or": [{"title": "alpha"}, {"order_status": "PUBLISHED"}]}) == 2
+# --- A TPH discriminator base also resolves its subtypes' fields ----------------------------
+
+
+@pytest.mark.parametrize("name", ["couponCode", "coupon_code"])
+def test_tph_base_filters_and_sorts_on_a_subtype_only_field(name: str) -> None:
+    om, drv = _om()
+    om.find_many("Auth", {name: "SAVE10"}, sort=[(name, "asc")])
+    om.count("Auth", {"and": [{name: {"eq": "SAVE10"}}]})
+    (_, list_sql, list_params), (_, count_sql, count_params) = drv.calls
+    assert '"coupon_code" = %s' in list_sql
+    assert 'ORDER BY "coupon_code" ASC' in list_sql
+    assert '"coupon_code" = %s' in count_sql
+    assert list_params == count_params == ("SAVE10",)
+
+
+def test_tph_base_refuses_a_name_its_subtypes_map_to_different_columns() -> None:
+    model = json.loads(json.dumps(_MODEL))
+    for child in model["metadata.root"]["children"]:
+        node = child.get("object.entity", {})
+        if node.get("name") in ("BridgeAuth", "CouponAuth"):
+            column = f"{node['@discriminatorValue'].lower()}_ref"
+            node["children"].append({"field.string": {"name": "externalRef", "@column": column}})
+    om, drv = _om(model)
+    for call in (
+        lambda: om.find_many("Auth", {"externalRef": "x"}),
+        lambda: om.find_many("Auth", sort=[("externalRef", "asc")]),
+        lambda: om.count("Auth", {"externalRef": "x"}),
+    ):
+        with pytest.raises(ValueError) as exc:
+            call()
+        msg = str(exc.value)
+        for part in ("acme::sales::Auth", "externalRef", "bridge_ref", "coupon_ref"):
+            assert part in msg
+    assert drv.calls == []
 
 
 # --- Exact physical column names still work and encode like their field ---------------------
@@ -393,6 +405,14 @@ def test_create_and_update_refuse_unknown_fields_before_sql() -> None:
 # --- Generated Python routes stay 400 (never 500) -------------------------------------------
 
 
+def _runtime_filter(node: FilterNode | None) -> dict[str, Any] | None:
+    if node is None:
+        return None
+    if isinstance(node, FilterLeaf):
+        return {node.field: {node.op: node.value}}
+    return {"and": [_runtime_filter(child) for child in node.nodes]}
+
+
 def _build_generated_app(
     om: ObjectManagerDb,
     entity_name: str,
@@ -400,6 +420,7 @@ def _build_generated_app(
     monkeypatch: pytest.MonkeyPatch,
     *,
     use_list_query: bool = False,
+    server_filter: dict[str, Any] | None = None,
 ) -> TestClient:
     root = om._root
     objects = [c for c in root.children() if c.type == TYPE_OBJECT and isinstance(c, MetaObject)]
@@ -441,21 +462,13 @@ def _build_generated_app(
             class _TphListQueryRepo:
                 def list_query(self, subtype: str | None, query: ListQuery) -> list[Any]:
                     ent = subtype_entity[subtype] if subtype is not None else "Auth"
-                    flt = (
-                        {query.filter.field: {query.filter.op: query.filter.value}}
-                        if isinstance(query.filter, FilterLeaf)
-                        else None
-                    )
+                    flt = _runtime_filter(query.filter)
                     order = [(s.field, s.order) for s in query.sort] or None
                     return om.find_many(ent, flt, sort=order, limit=query.limit, offset=query.offset)
 
                 def count_query(self, subtype: str | None, query: ListQuery) -> int:
                     ent = subtype_entity[subtype] if subtype is not None else "Auth"
-                    flt = (
-                        {query.filter.field: {query.filter.op: query.filter.value}}
-                        if isinstance(query.filter, FilterLeaf)
-                        else None
-                    )
+                    flt = _runtime_filter(query.filter)
                     return om.count(ent, flt)
 
             repo: Any = _TphListQueryRepo()
@@ -476,13 +489,17 @@ def _build_generated_app(
     else:
         class _Repo:
             def list(self, limit: int, offset: int, sort: Any, filters: list[FilterPredicate]) -> list[Any]:
-                flt = {"and": [{p.field: {p.op: p.value}} for p in filters]} if filters else None
                 order = [(sort.field, sort.direction)] if sort is not None else None
-                return om.find_many(entity_name, flt, sort=order, limit=limit, offset=offset)
+                return om.find_many(entity_name, _scoped(filters), sort=order, limit=limit, offset=offset)
 
             def count(self, filters: list[FilterPredicate]) -> int:
-                flt = {"and": [{p.field: {p.op: p.value}} for p in filters]} if filters else None
-                return om.count(entity_name, flt)
+                return om.count(entity_name, _scoped(filters))
+
+        def _scoped(filters: list[FilterPredicate]) -> dict[str, Any] | None:
+            clauses: list[dict[str, Any]] = [{p.field: {p.op: p.value}} for p in filters]
+            if server_filter is not None:
+                clauses.append(server_filter)
+            return {"and": clauses} if clauses else None
 
         repo = _Repo()
 
@@ -520,7 +537,9 @@ def test_unknown_name_reaching_runtime_through_generated_route_is_400_not_500(
     om, drv = _om()
     client = _build_generated_app(om, "Auth", tmp_path, monkeypatch, use_list_query=use_list_query)
 
-    r_filter = client.get("/api/auths/bridge?filter[couponCode][eq]=SAVE10&withCount=1")
+    r_filter = client.get(
+        "/api/auths/bridge?filter[reference][eq]=r&filter[couponCode][eq]=SAVE10&withCount=1"
+    )
     assert r_filter.status_code == 400
     assert r_filter.json()["error"] == "invalid_filter_field"
     assert r_filter.json()["field"] == "couponCode"
@@ -529,4 +548,34 @@ def test_unknown_name_reaching_runtime_through_generated_route_is_400_not_500(
     assert r_sort.status_code == 400
     assert r_sort.json()["error"] == "invalid_sort"
     assert r_sort.json()["field"] == "couponCode"
+    assert drv.calls == []
+
+
+@pytest.mark.parametrize("use_list_query", [False, True])
+def test_generated_tph_base_route_filters_and_sorts_on_a_subtype_only_field(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, use_list_query: bool
+) -> None:
+    om, drv = _om()
+    client = _build_generated_app(om, "Auth", tmp_path, monkeypatch, use_list_query=use_list_query)
+
+    response = client.get("/api/auths?filter[couponCode][eq]=SAVE10&sort=couponCode:asc")
+    assert response.status_code == 200
+    (_, sql, params), = drv.calls
+    assert '"coupon_code" = %s' in sql
+    assert 'ORDER BY "coupon_code" ASC' in sql
+    assert params == ("SAVE10",)
+
+
+def test_server_scope_on_a_missing_field_is_a_server_error_not_a_400(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    om, drv = _om()
+    client = _build_generated_app(
+        om, "Order", tmp_path, monkeypatch, server_filter={"tenantId": 7}
+    )
+    url = "/api/orders?filter[title][eq]=a&sort=title:asc&withCount=1"
+
+    assert client.get(url).status_code == 500
+    with pytest.raises(ValueError, match="'tenantId' on 'acme::sales::Order'"):
+        TestClient(client.app).get(url)
     assert drv.calls == []

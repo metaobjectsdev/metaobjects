@@ -18,7 +18,7 @@ import json
 import math
 import re
 import uuid as _uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field as dc_field, replace
 from typing import Any, Literal
 from urllib.parse import unquote
@@ -795,14 +795,22 @@ def simple_leaves(query: ListQuery) -> Sequence[FilterLeaf]:
 LegacyArgs = Callable[[ListQuery], tuple[Any, list[Any]]]
 
 
-def _unknown_field_refusal(exc: ValueError) -> ListQueryRefusal | None:
-    """Translate an unknown filter/sort field ``ValueError`` from the runtime into the
-    contract's 400 refusal, so a generated route never turns it into a 500."""
+def _filter_fields(node: FilterNode | None) -> Iterator[str]:
+    if isinstance(node, FilterLeaf):
+        yield node.field
+    elif node is not None:
+        for child in node.nodes:
+            yield from _filter_fields(child)
+
+
+def _unknown_field_refusal(exc: ValueError, query: ListQuery) -> ListQueryRefusal | None:
+    """The contract's 400 refusal for an unknown filter/sort field ``ValueError`` from the
+    runtime, when the client sent that name; ``None`` for a name only the server used."""
     kind = getattr(exc, "query_field_kind", None)
     field = getattr(exc, "query_field_name", None)
-    if isinstance(field, str) and kind == "filter":
+    if kind == "filter" and field in _filter_fields(query.filter):
         return ListQueryRefusal(ERROR_FILTER_FIELD, field=field)
-    if isinstance(field, str) and kind == "sort":
+    if kind == "sort" and any(s.field == field for s in query.sort):
         return ListQueryRefusal(ERROR_SORT, field=field)
     return None
 
@@ -826,10 +834,8 @@ def repository_rows(
             raise ListQueryRefusal(ERROR_SORT, field=query.sort[0].field)
         sort, predicates = legacy(query)
         return getattr(repo, "list")(*scope, limit, offset, sort, predicates)
-    except ListQueryRefusal:
-        raise
     except ValueError as exc:
-        refusal = _unknown_field_refusal(exc)
+        refusal = _unknown_field_refusal(exc, query)
         if refusal is not None:
             raise refusal from exc
         raise
@@ -845,10 +851,8 @@ def repository_count(repo: object, query: ListQuery, legacy: LegacyArgs, *scope:
         # The sort does not change a count.
         _, predicates = legacy(replace(query, sort=(), after=None))
         return getattr(repo, "count")(*scope, predicates)
-    except ListQueryRefusal:
-        raise
     except ValueError as exc:
-        refusal = _unknown_field_refusal(exc)
+        refusal = _unknown_field_refusal(exc, query)
         if refusal is not None:
             raise refusal from exc
         raise

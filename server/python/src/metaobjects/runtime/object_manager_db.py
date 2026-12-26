@@ -13,10 +13,11 @@ Per ADR-0019 the query path returns native, in-process Python types; see
 """
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from contextlib import AbstractContextManager
 from typing import Any
 
+from ..codegen.generators.tph_plan import tph_plan_for
 from ..meta.meta_root import MetaRoot
 from ..meta.core.object.meta_object import MetaObject
 from ..meta.core.field.meta_field import MetaField
@@ -341,14 +342,19 @@ class ObjectManagerDb(ObjectManager):
         # a different subtype is invisible); the base entity (no @discriminatorValue)
         # reads polymorphically across the single table.
         filter = self._scope_filter(filter, tph_subtype_of(entity))
-        where = _compile_filter(filter, entity, self._column_naming, self._d) if filter else None
+        subtypes = self._tph_subtypes(entity)
+        where = (
+            _compile_filter(filter, entity, self._column_naming, self._d, subtypes) if filter else None
+        )
         if where is not None:
             sql += " WHERE " + where[0]
             params.extend(where[1])
         if sort:
             order_parts = []
             for field_name, direction in sort:
-                _, col = _resolve_query_field(entity, field_name, self._column_naming, "sort")
+                _, col = _resolve_query_field(
+                    entity, field_name, self._column_naming, "sort", subtypes
+                )
                 order_parts.append(self._d.order_term(self._d.quote(col), direction.lower() == "desc"))
             if order_parts:
                 sql += " ORDER BY " + ", ".join(order_parts)
@@ -384,7 +390,10 @@ class ObjectManagerDb(ObjectManager):
         sql = f"SELECT COUNT(*) FROM {self._read_relation(entity)}"
         params: list[Any] = []
         filter = self._scope_filter(filter, tph_subtype_of(entity))  # FR-017 TPH subtype scope
-        where = _compile_filter(filter, entity, self._column_naming, self._d) if filter else None
+        subtypes = self._tph_subtypes(entity)
+        where = (
+            _compile_filter(filter, entity, self._column_naming, self._d, subtypes) if filter else None
+        )
         if where is not None:
             sql += " WHERE " + where[0]
             params.extend(where[1])
@@ -534,6 +543,11 @@ class ObjectManagerDb(ObjectManager):
                         return pn
         return self._table_name(entity)
 
+    def _tph_subtypes(self, entity: MetaObject) -> list[MetaObject]:
+        """The concrete subtypes of a TPH discriminator base; empty for any other object."""
+        plan = tph_plan_for(entity, self._entity_by_name)
+        return [st.entity for st in plan.subtypes] if plan is not None else []
+
     @staticmethod
     def _scope_filter(filter: Filter | None, tph: TphSubtype | None) -> Filter | None:
         """AND the TPH discriminator predicate into a filter (subtype-scoped reads).
@@ -581,13 +595,16 @@ def _resolve_query_field(
     name: str,
     column_naming: str,
     kind: str,
+    subtypes: Sequence[MetaObject] = (),
 ) -> tuple[MetaField, str]:
     """Resolve a filter or sort *name* to ``(field, physical_column)``.
 
     Matches a declared or inherited field name first, else an exact physical
     database column of one of the object's fields (so column-named callers keep
-    working and get the field's value codec). Any other name is refused before
-    any SQL is built or sent.
+    working and get the field's value codec). On a TPH discriminator base,
+    *subtypes* are its concrete subtypes, whose fields share the table and match
+    the same way. Any other name, or one the subtypes map to different columns,
+    is refused before any SQL is built or sent.
     """
     mf = entity.find_field(name)
     if mf is not None:
@@ -596,7 +613,20 @@ def _resolve_query_field(
         col = column_of(f, column_naming)
         if col == name:
             return f, col
-    raise _UnknownQueryFieldError(entity.resolution_key(), name, kind)
+    matches = [f for sub in subtypes if (f := sub.find_field(name)) is not None]
+    if not matches:
+        matches = [
+            f for sub in subtypes for f in sub.fields() if column_of(f, column_naming) == name
+        ]
+    if not matches:
+        raise _UnknownQueryFieldError(entity.resolution_key(), name, kind)
+    columns = list(dict.fromkeys(column_of(f, column_naming) for f in matches))
+    if len(columns) > 1:
+        raise ValueError(
+            f"Ambiguous {kind} field '{name}' on '{entity.resolution_key()}': "
+            f"its subtypes map it to columns {', '.join(repr(c) for c in columns)}"
+        )
+    return matches[0], columns[0]
 
 
 def _compile_filter(
@@ -604,6 +634,7 @@ def _compile_filter(
     entity: MetaObject,
     column_naming: str = DEFAULT_COLUMN_NAMING,
     dialect: Dialect = POSTGRES,
+    subtypes: Sequence[MetaObject] = (),
 ) -> tuple[str, list[Any]] | None:
     if not f:
         return None
@@ -611,29 +642,19 @@ def _compile_filter(
     parts: list[str] = []
     params: list[Any] = []
     for field_name, ops in f.items():
-        if field_name in ("and", "or") and isinstance(ops, list):
-            joiner = " AND " if field_name == "and" else " OR "
-            sub_parts: list[str] = []
+        if field_name == "and" and isinstance(ops, list):
             for child in ops:
                 if not isinstance(child, dict):
                     raise ValueError(
-                        f"Filter '{field_name}' on '{entity.resolution_key()}' expects filter dicts"
+                        f"Filter 'and' on '{entity.resolution_key()}' expects filter dicts"
                     )
-                compiled = _compile_filter(child, entity, column_naming, dialect)
-                if compiled is None:
-                    continue
-                sub_parts.append("(" + compiled[0] + ")")
-                params.extend(compiled[1])
-            if not sub_parts:
-                continue
-            combined = joiner.join(sub_parts)
-            if field_name == "or" and (len(sub_parts) > 1 or len(f) > 1):
-                parts.append(f"({combined})")
-            else:
-                parts.append(combined)
+                compiled = _compile_filter(child, entity, column_naming, dialect, subtypes)
+                if compiled is not None:
+                    parts.append("(" + compiled[0] + ")")
+                    params.extend(compiled[1])
             continue
 
-        mf, col = _resolve_query_field(entity, field_name, column_naming, "filter")
+        mf, col = _resolve_query_field(entity, field_name, column_naming, "filter", subtypes)
         if not isinstance(ops, dict):
             # Shortcut: {field: value} → equality. Encoded like any other bound
             # value (see _op_clause) so an int-backed enum reaches SQL as its int.
