@@ -66,7 +66,7 @@ app's job — see the policy section below.
 
 | Verb | Path | Purpose |
 |---|---|---|
-| `GET`    | `/<apiPrefix>/<entity>?filter[...][...]=...&sort=...&limit=N&offset=N&withCount=1` | List (with filter / sort / pagination) |
+| `GET`    | `/<apiPrefix>/<entity>?filter[...][...]=...&sort=...&limit=N&offset=N&withCount=1` | List (with filter / sort / pagination; the paging and export parameters are in [Sort + pagination](#sort--pagination)) |
 | `GET`    | `/<apiPrefix>/<entity>/:id` | Get by id |
 | `POST`   | `/<apiPrefix>/<entity>` | Create |
 | `PATCH`  | `/<apiPrefix>/<entity>/:id` | Update (partial) |

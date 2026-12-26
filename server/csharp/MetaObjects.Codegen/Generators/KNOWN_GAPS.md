@@ -30,9 +30,9 @@ Update when a gap closes or a new one surfaces.
 
 ### G3 — Multi-field sort
 
-**Contract.** Single sort key only in the default contract (`sort=<field>:asc|desc`). Multi-field sort is NOT in scope for the contract today.
+**Contract.** Up to three sort keys (`sort=<field>:asc|desc,...`), since 1.4.0 ([ADR-0068](../../../../spec/decisions/ADR-0068-list-query-cross-port-contract.md), [`api-contract.md` "Sort + pagination"](../../../../docs/features/api-contract.md#sort--pagination)).
 
-**Today.** Conformed — single sort key is the documented surface.
+**Today.** Conformed — the generated C# list routes parse multi-key sort through `ListQueryParser` and `EfCoreFilterDispatch.ApplySort`.
 
 ### G4 — Error code vocabulary
 
