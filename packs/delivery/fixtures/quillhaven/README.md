@@ -42,7 +42,7 @@ What the delivery pack's two model rules say about the unchanged estate:
   They are true and intended.
 - `derivedProvisions`: the provisions nobody wrote (rule P3), each `(environment, resource,
   location)` as resolution keys, sorted. A resource an app uses from a single region where no
-  `provision.resource` of it is kept is provisioned there. There are **52**.
+  `provision.resource` of it is kept is provisioned there. There are **55**.
 - `addresses`: the address list, **33** entries, sorted: every API an app calls in an
   environment, and where its address comes from. Thirteen leave what the model deploys there, each
   `(environment, app, api, kind, credential)`: six are `adopted`, providers the model deploys
@@ -55,10 +55,11 @@ What the delivery pack's two model rules say about the unchanged estate:
   the nearest-copy rule of the section below.
 
 The round-2 design's text says 46 derived provisions. Its own prototype checker (its appendix), run on its own
-Part 2 files, derives 52, the same list as here, entry for entry: the 46 is a stale count. Each
+Part 2 files, derived 52: the 46 is a stale count. Three more came when the solver was granted its
+road graph volume (`grant.volume`): one in Staging and two in Production. Each
 deployment in one region derives one entry per resource its apps use: 10 in Development
-(Parcels 8, Rates 2), 8 in Preview, 23 in Staging (Parcels in two regions, Rates, Ledger,
-Wayfinder) and 11 in Production (Wayfinder in two regions, and the seven Parcels resources of
+(Parcels 8, Rates 2), 8 in Preview, 24 in Staging (Parcels in two regions, Rates, Ledger,
+Wayfinder) and 13 in Production (Wayfinder in two regions, and the seven Parcels resources of
 the EU copy that have no provision node).
 
 ## The nearest-copy rule (call 6), adopted into the address list

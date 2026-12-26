@@ -4,7 +4,7 @@
 // deploy script run the same checks over theirs.
 import { afterAll, afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -71,16 +71,77 @@ export function endSession(sid: number): number {
   }
   if (inSession(sid).length > 0) throw new Error(`processes of session ${sid} outlive a kill`);
   sessions.delete(sid);
+  void tellWatcher(`-sid ${sid}`);
   return left;
 }
 
+const SCRATCH = process.env.DEV_SCRATCH ?? tmpdir();
+const FOLDER = "pack-sending-";
+const OWNER = "owner.pid";
+
+// The hooks below never run when this process is killed. Its watcher does the same work then: a
+// shell in a session of its own that reads the sessions and folders in use from a pipe only this
+// process holds. The pipe closes when this process ends, however it ends.
+const WATCHER = `declare -A sids dirs
+while read -r what value; do
+  case "$what" in
+    +sid) sids[$value]=1 ;;
+    -sid) unset "sids[$value]" ;;
+    +dir) dirs[$value]=1 ;;
+    -dir) unset "dirs[$value]" ;;
+  esac
+done
+for sid in "\${!sids[@]}"; do
+  for _ in {1..100}; do pkill -KILL -s "$sid" || break; sleep 0.02; done
+done
+for dir in "\${!dirs[@]}"; do rm -rf -- "$dir"; done`;
+
+const startWatcher = () => {
+  const p = Bun.spawn(["bash", "-c", WATCHER], { stdin: "pipe", stdout: "ignore", stderr: "ignore", detached: true });
+  p.unref();
+  return p;
+};
+let watcher: ReturnType<typeof startWatcher> | undefined;
+async function tellWatcher(line: string): Promise<void> {
+  watcher ??= startWatcher();
+  watcher.stdin.write(`${line}\n`);
+  await watcher.stdin.flush();
+}
+
+const running = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+};
+
+/** Removes the folders of test processes that are gone, for when the watcher was killed too. */
+function removeAbandoned(): void {
+  for (const name of readdirSync(SCRATCH)) {
+    if (!name.startsWith(FOLDER)) continue;
+    let pid: number;
+    try {
+      pid = Number(readFileSync(join(SCRATCH, name, OWNER), "utf8"));
+    } catch {
+      continue; // it names no owner, or its own test process has just removed it
+    }
+    if (Number.isInteger(pid) && pid > 0 && !running(pid)) rmSync(join(SCRATCH, name), { recursive: true, force: true });
+  }
+}
+
 const staged: string[] = [];
+let swept = false;
 // A test that timed out never came back from its script: end it before its folder goes.
 afterEach(() => {
   for (const sid of [...sessions]) endSession(sid);
 });
 afterAll(() => {
-  for (const dir of staged.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of staged.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+    void tellWatcher(`-dir ${dir}`);
+  }
 });
 
 export interface Result {
@@ -101,8 +162,12 @@ export interface Checkout {
 
 /** The files committed in a checkout, with the stand-ins first on PATH. */
 export function checkout(files: ReadonlyMap<string, string>, stubs: Readonly<Record<string, string>> = {}): Checkout {
-  const home = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-sending-"));
+  if (!swept) removeAbandoned();
+  swept = true;
+  const home = mkdtempSync(join(SCRATCH, FOLDER));
+  writeFileSync(join(home, OWNER), String(process.pid));
   staged.push(home);
+  void tellWatcher(`+dir ${home}`);
   const project = join(home, "project");
   const bin = join(home, "bin");
   mkdirSync(bin);
@@ -125,14 +190,18 @@ export function checkout(files: ReadonlyMap<string, string>, stubs: Readonly<Rec
     // Not spawnSync: the server that answers is in this process.
     async run(script, args = [], env = {}, seconds = RUN_SECONDS) {
       rmSync(log, { force: true });
-      const p = Bun.spawn(["bash", join(project, "out", script), ...args], {
-        stdin: "ignore",
+      // The script starts once the watcher knows its session, and not at all without this process.
+      const p = Bun.spawn(["bash", "-c", 'read -r && exec bash "$@" </dev/null', "start", join(project, "out", script), ...args], {
+        stdin: "pipe",
         stdout: "pipe",
         stderr: "pipe",
         detached: true,
         env: { PATH: `${bin}:${process.env["PATH"]}`, HOME: home, STUB_LOG: log, STUB_TOKEN: TOKEN, REPO: project, ...env },
       });
       sessions.add(p.pid);
+      await tellWatcher(`+sid ${p.pid}`);
+      p.stdin.write("\n");
+      void p.stdin.end();
       let late = false;
       const limit = setTimeout(() => ((late = true), endSession(p.pid)), seconds * 1000);
       const [stdout, stderr, status] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]).finally(() => clearTimeout(limit));

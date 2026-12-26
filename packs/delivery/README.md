@@ -195,7 +195,7 @@ the call is made from and the copies reached (`deployment@region`). `residencyFi
 returns the findings without `meta verify`.
 
 The whole Quillhaven estate is the corpus [`fixtures/quillhaven/`](fixtures/quillhaven/README.md):
-its base raises no error and three advisories, derives 52 provisions, 13 addresses the settings
+its base raises no error and three advisories, derives 55 provisions, 13 addresses the settings
 must supply and 20 calls the nearest-copy rule resolves, and each of its cases raises its code.
 
 ## Settings rules
@@ -215,12 +215,14 @@ an error unless marked advisory:
 | A zone placed on a target with no zones runs in the region (advisory) | `WARN_TARGET_NO_ZONES` |
 | Two regions of one deployment or provision are placed on two targets, outside development and test (one laptop may serve every region) | `ERR_REGIONS_SHARE_TARGET` |
 | A target's country is one of its location's jurisdiction's countries; `any` only for development and test | `ERR_TARGET_OUTSIDE_JURISDICTION` |
-| Every kind of resource used on a platform has a product | `ERR_PRODUCT_UNSET` |
-| The product can do what the provision asks: strong agreement between writers within a region or across regions, or a standby in another region | `ERR_PRODUCT_CANNOT` |
+| Every kind of resource used on a platform has a product. A `resource.volume` needs none: without one it is the target's own disk | `ERR_PRODUCT_UNSET` |
+| The product can do what the provision asks: strong agreement between writers within a region or across regions, or a standby in another region. A volume with no product is one plain disk, which does not replicate | `ERR_PRODUCT_CANNOT` |
 | The product speaks the protocol a `binding.messaging` of an API the resource carries pins | `ERR_PRODUCT_PROTOCOL_MISMATCH` |
 | What the product gives up to offer what it offers (advisory) | `WARN_PRODUCT_LIMITATION` |
 | No plain value in `environments.<Env>.settings` or `environments.<Env>.variables.<app>` for a secret variable (a secret output derived from the app's grants, or a `@secret` field of an `object.settings`) | `ERR_SECRET_VALUE_IN_SETTINGS` |
 | Every value in `environments.<Env>.settings` (and any per-app override in `environments.<Env>.variables.<app>` for a linked setting) matches the setting field's subtype and validators (including group-level cross-field validators) | `ERR_SETTING_INVALID_VALUE` |
+| A volume's `mountPath` is an absolute path below the root, with no slash at the end, no empty, `.` or `..` part, and no space, comma or colon; two volumes of one app are on two paths (one inside another is allowed) | `ERR_SETTING_INVALID_VALUE` |
+| Apps that share one copy of a volume with no product are on one target, since each target keeps a disk of its own. When separate copies are meant, a `provision.resource` with `replication: none` lists each location | `ERR_VOLUME_SPLIT` |
 | Every `@required` non-secret setting with no `@default` of a group named by `app @settings` has a value in every environment where the app is deployed (refused naming the exact key `environments.<Env>.settings["pkg::Group.field"]` to add) | `ERR_SETTING_REQUIRED` |
 | Two sources giving one variable name for one app (grants, API calls, `app @settings` groups, release variables, or `environments.<Env>.variables.<app>` against a grant/API/release variable) are refused, naming both | `ERR_NAMES_CLASH` |
 | An app in a `production` environment runs its image by a `tag` and gives no `digest`: a tag can be moved to another image (advice; an error where `requireImageDigest` is set). Only which key is given counts, never what the tag looks like | `WARN_IMAGE_NOT_PINNED` |
@@ -268,6 +270,7 @@ environment:
 | `keyValue`, `search`, `stream` | `HOST`, `PORT`, `USERNAME`, `PASSWORD`; a consuming stream adds `GROUP` |
 | `objectStore` | `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` |
 | `queue` | `HOST`, `PORT`, `NAME`, `USERNAME`, `PASSWORD` |
+| `volume` | `PATH` (no value: each target sets it, see [Volumes](#volumes)) |
 
 A variable whose default value comes from the model (a database, bucket or queue name, a role's
 name as the username, a consumer group) carries it as `value`; the others are wired per platform.
@@ -305,6 +308,25 @@ entry with the calling app, the variables it reads the address and the credentia
 and the settings key that supplies the address
 (`environments.<environment>.addresses.<api>`, an address or `{ "borrow": "<environment>" }`);
 with settings, what that file gives each one.
+
+## Volumes
+
+`grant.volume` on the role an app runs as gives every app of that role the volume: `access: read`
+or `readWrite`. An app that holds both, through its role and a group, writes. An app reads where the
+files are from `<VOLUME>_PATH`, never a fixed path: the model does not hold the path, because each
+target decides it.
+
+`volumeMounts({ app, environment, target, provisions? }, settings)` says what an app has mounted, in
+order of name: the resource, whether it is read-only, and `containerPath`. That is
+`/mnt/<volume in kebab case>`, or the volume's `mountPath` setting for an image that insists on a
+path of its own:
+
+```json
+{ "resources": { "acme::shop::Shop.uploads": { "mountPath": "/var/lib/shop/uploads" } } }
+```
+
+Every deploy pack that mounts a volume in a container reads this function. A pack never works out
+the default path itself.
 
 ## Provisioning SQL
 

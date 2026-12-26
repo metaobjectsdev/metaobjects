@@ -197,3 +197,24 @@ Access to a stream of the role's own system (`resource.stream`). Experimental si
 
 _No structural children._
 
+### grant.volume
+
+Access to a volume of the role's own system (`resource.volume`). Every app that runs as the role has the volume mounted, and reads its path from the variable `<VOLUME>_PATH`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).
+
+**Owning provider:** metaobjects-systems-core
+
+**Rules:** @resource names a resource.volume of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise). The path is not in the model: each target sets it.
+
+**When to use:** A role whose app reads or keeps files on a disk that survives a restart.
+
+**Attributes**
+
+| Attribute | Type | Required | Default | Allowed values | Provider | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `@access` | string | yes |  | `readWrite`, `read` | metaobjects-systems-core | readWrite: the app reads files, and creates, changes and deletes them. read: the volume is mounted read-only. |
+| `@resource` | string | yes |  |  | metaobjects-systems-core | The volume this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a volume of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api). |
+
+**Allowed children**
+
+_No structural children._
+

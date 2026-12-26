@@ -119,6 +119,7 @@ export {
   resourcePhysicalName,
   type AppVariablesOptions,
 } from "./app-settings.js";
+export { VolumeMountError, mountPathSetting, volumeMounts, type MountedAt, type VolumeMount } from "./volumes.js";
 export { credentialKey, credentialSetting, derivedCredentialKey, grantCredential, grantOwnCredential, roleCredential } from "./credentials.js";
 export { readCron, type Cron } from "@metaobjectsdev/metadata";
 export {

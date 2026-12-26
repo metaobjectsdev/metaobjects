@@ -426,6 +426,31 @@ fifth model rule, `triggers`, beside `apis`, `extracts`, `schedules` and `securi
 `metamodelVersion` remains `1.4` (unreleased). Delivery's `runtime.process @healthCommand` joins the
 delivery pack in parallel without changing core.
 
+### Amendment 10 (2026-12-26): an app gets a volume through a grant
+
+`resource.volume` was registered with nothing that linked it to an app, so a deploy pack could create
+the disk and no app received it. One grant subtype joins the core systems vocabulary in every port:
+**`grant.volume`**, on a role, with `@resource` (a `resource.volume` of the role's own system,
+`ERR_GRANT_CROSSES_SYSTEM` otherwise) and `@access`, `readWrite` or `read`, both required. Every app
+that runs as the role has the volume mounted. No load-error code is new: the reference and attribute
+checks already give them, and a browser app whose role holds one is `ERR_CLIENT_STORE_GRANT`.
+
+- **A grant, not a mount on the app.** A grant already means "uses this resource" to the placement,
+  residency, names and browser-app rules, so a volume joins them with no special case, and "what may
+  this app touch?" keeps one answer. A job's trigger needed its own word (Amendment 9) because
+  reading a queue and being started by it are two facts; a volume has no second fact. The cost: two
+  apps of which one must not see the disk need a role each, as they do for a database.
+- **The path is not in the model.** The app reads it from `<VOLUME>_PATH`, derived from the volume's
+  name (ADR-0037 step 0: derivable, so nothing is added). The value differs by target for one model,
+  `/mnt/uploads` in a container and a real directory for a program on a host, so each target sets it.
+  An image that insists on its own path uses the deploy setting `mountPath` on the volume.
+- **`access` has two values.** A mount is read-only or it is not, so there is no `write`, `manage` or
+  `owner`. No sub-directory attribute: no model needs one, and an optional one can be added later.
+- **A target that cannot attach a disk refuses.** The app would otherwise start without its files, so
+  this is an error of that target's generator, not a note.
+
+`metamodelVersion` remains `1.4` (unreleased).
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names

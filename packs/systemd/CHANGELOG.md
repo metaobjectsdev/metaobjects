@@ -4,6 +4,14 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **New: an app gets the volumes its role is granted (`grant.volume`).** `<VOLUME>_PATH` holds the directory for a
+  `build.command` and the mount path for a `build.image`; `access: read` becomes `ReadOnlyPaths=` or a read-only
+  mount. A unit does not start while the directory is missing, so run the volume's `provision.sh` first. New
+  settings on a volume: `hostPath`, for a directory that is already there, and `mountPath`. Refused
+  (`ERR_SYSTEMD_SETTING`): a writer with no `user`, two writers with different accounts, an existing volume with
+  no `hostPath`, and a volume with a `product`. A volume no app uses is still made, and `unexpressed.md` says so.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
 - **New: `runtime.process @healthCommand` and job-trigger notes.** A process with `@healthCommand` writes a `cmd`
   entry into `release/health` and `host.sh` runs it in the health step (`docker exec` for image units; for native
   units, a `systemd-run` unit with the service unit's account, directory and variables). Job triggers (`@onMessages`, `@onEvents`, `@onFiles`) are listed in

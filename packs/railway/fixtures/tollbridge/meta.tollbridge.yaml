@@ -50,6 +50,9 @@ metadata:
                     resource: cache
                     keyPrefix: "gate:"
                     access: readWrite
+                - grant.volume:
+                    resource: receipts
+                    access: readWrite
 
           - role.service:
               name: ledger

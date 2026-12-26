@@ -1,6 +1,6 @@
 // The harbour project run for real, when MO_COMPOSE_LIVE=1 (the `estate` lane): provision.sh
 // twice (the second run changes nothing), then each login and cache user is tried with its
-// password, and the cache is restarted to show its users survive, and an app to show its volume does; then deploy.sh, once good and once with an app that fails to start. PostgreSQL's data is on tmpfs
+// password, and the cache is restarted to show its users survive, and one app writes the volume that another can only read; then deploy.sh, once good and once with an app that fails to start. PostgreSQL's data is on tmpfs
 // with fsync off. The cache's /data is a host directory under DEV_SCRATCH (RAM), which survives
 // the container restart the test checks; a tmpfs-backed volume would be emptied by it. The cache
 // runs as the test's user, so every file it writes there can be removed. Everything is removed
@@ -45,8 +45,10 @@ const OVERRIDE = `services:
   web:
     user: "${USER}"
     tmpfs: ["/data:size=16m"]
-    volumes: ["tides-uploads:/mnt/uploads"]
     deploy: !reset null
+  sweep:
+    user: "${USER}"
+    tmpfs: ["/data:size=16m"]
 volumes:
   tides-uploads:
     driver_opts: { type: none, o: bind, device: "${uploads}" }
@@ -112,7 +114,7 @@ function check(): void {
   cacheUsers();
 
   // A resource.volume of a standing project: what an app writes is there after its container restarts, and after a new one replaces it.
-  // The file declares a plain named volume, kept until `down -v`; the override only moves it to RAM.
+  // The file declares a plain named volume, kept until `down -v`, and mounts it; the override only moves it to RAM.
   const asWritten = Bun.YAML.parse(readFileSync(join(dir, "compose.yaml"), "utf8")) as { volumes: Record<string, unknown> };
   expect(Object.keys(asWritten.volumes)).toContain("tides-uploads");
   expect(asWritten.volumes["tides-uploads"]).toEqual({});
@@ -122,11 +124,18 @@ function check(): void {
     return r.stdout.trim();
   };
   web("up", "-d", "--wait", "--no-deps", "web");
-  expect(web("exec", "-T", "web", "sh", "-c", "echo written by the app > /mnt/uploads/file")).toBe("");
+  expect(web("exec", "-T", "web", "sh", "-c", 'echo written by the app > "$UPLOADS_PATH/file"')).toBe("");
+  // The job whose role only reads it sees the file, and nothing it does can change it.
+  const sweep = (script: string) => run("docker", ["compose", "run", "--rm", "--no-deps", "-T", "sweep", "sh", "-c", script]);
+  expect(sweep('cat "$UPLOADS_PATH/file"').stdout.trim()).toBe("written by the app");
+  const refused = sweep('echo changed > "$UPLOADS_PATH/file"');
+  expect(refused.status).not.toBe(0);
+  expect(refused.stderr).toContain("Read-only file system");
   web("restart", "web");
   expect(web("exec", "-T", "web", "cat", "/mnt/uploads/file")).toBe("written by the app");
   web("up", "-d", "--wait", "--no-deps", "--force-recreate", "web"); // a restart alone keeps what is in the container itself
   expect(web("exec", "-T", "web", "cat", "/mnt/uploads/file")).toBe("written by the app");
+  expect(sweep('cat "$UPLOADS_PATH/file"').stdout.trim()).toBe("written by the app");
   deploys(web);
 }
 

@@ -28,6 +28,7 @@ import {
   RESOURCE_SUBTYPE_OBJECT_STORE,
   RESOURCE_SUBTYPE_QUEUE,
   RESOURCE_SUBTYPE_RDB,
+  RESOURCE_SUBTYPE_VOLUME,
   TYPE_API,
   TYPE_GRANT,
   TYPE_RESOURCE,
@@ -89,6 +90,7 @@ import {
   ERR_CLOUDFLARE_SCHEDULE,
   ERR_CLOUDFLARE_SETTING,
   ERR_CLOUDFLARE_TRIGGER,
+  ERR_CLOUDFLARE_VOLUME,
   NOT_FOUND_VALUES,
   PAGES_ENV_PREVIEW,
   PAGES_ENV_PRODUCTION,
@@ -123,7 +125,7 @@ import {
 } from "./constants.js";
 
 export interface CloudflareProblem {
-  readonly code: typeof ERR_CLOUDFLARE_SETTING | typeof ERR_CLOUDFLARE_SCHEDULE | typeof ERR_CLOUDFLARE_NAME_CLASH | typeof ERR_CLOUDFLARE_TRIGGER;
+  readonly code: typeof ERR_CLOUDFLARE_SETTING | typeof ERR_CLOUDFLARE_SCHEDULE | typeof ERR_CLOUDFLARE_NAME_CLASH | typeof ERR_CLOUDFLARE_TRIGGER | typeof ERR_CLOUDFLARE_VOLUME;
   readonly message: string;
 }
 
@@ -403,6 +405,7 @@ class Planner {
           this.clash(`${what(site.app)} and ${what(head.app)} would both be written to deploy/${head.platform}/${slug}`);
           continue;
         }
+        for (const m of members) this.volumes(m);
         const e = head.product === PRODUCT_PAGES ? this.pages(head) : this.worker(head, members);
         if (e === undefined) continue;
         const project = `${head.product} ${e.accountId} ${e.cfName}`;
@@ -541,6 +544,17 @@ class Planner {
       `Protect ${hosts.length === 1 ? "it" : "each"} with a Cloudflare Access application, set by hand once: in Zero Trust, Access, Applications, add a self-hosted application for ${hosts.join(", ")}, with a policy that lets in only those callers (a service token for an app or a token, an identity rule for a user or a group). ` +
       `Then have the code check the \`Cf-Access-Jwt-Assertion\` header against the application's team domain and AUD tag, which go in its settings variables. Nothing here writes or checks the application.`
     );
+  }
+
+  /** Whatever the settings say about a volume, `provision: "existing"` included: there is nothing to mount it on. */
+  private volumes(p: Placed): void {
+    for (const { resource } of usesOf(p.app)) {
+      if (resource.subType !== RESOURCE_SUBTYPE_VOLUME) continue;
+      this.problem(
+        ERR_CLOUDFLARE_VOLUME,
+        `${what(p.app)} in ${p.env.name} uses ${what(resource)}, and Cloudflare gives an app no disk that lasts. Keep the files in a resource.objectStore (R2), or place the app on another target`,
+      );
+    }
   }
 
   // ── a Pages project ────────────────────────────────────────────────────────────────────────
@@ -755,6 +769,7 @@ class Planner {
     const seen = new Set<MetaData>();
     for (const m of members) {
       for (const { resource } of usesOf(m.app)) {
+        if (resource.subType === RESOURCE_SUBTYPE_VOLUME) continue; // refused in volumes()
         if (seen.has(resource)) continue;
         seen.add(resource);
         const kept = this.estate.resources.find((k) => k.resource === resource && k.environment === e.node && k.target === e.target);

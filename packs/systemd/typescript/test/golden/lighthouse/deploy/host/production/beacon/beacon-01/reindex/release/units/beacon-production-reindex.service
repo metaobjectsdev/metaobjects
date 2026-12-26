@@ -5,6 +5,7 @@
 Description=lighthouse::Beacon.reindex (Production)
 Wants=network-online.target
 After=network-online.target
+AssertPathIsDirectory=/opt/apps/beacon-production-media/data
 
 [Service]
 Type=oneshot
@@ -14,4 +15,6 @@ WorkingDirectory=/opt/apps/beacon-production-reindex/current
 EnvironmentFile=-/opt/apps/beacon-production-reindex/app.env
 # What is deployed: project, version and commit. deploy.sh writes it into each release.
 EnvironmentFile=/opt/apps/beacon-production-reindex/current/.release/release.env
+Environment="MEDIA_PATH=/opt/apps/beacon-production-media/data"
+ReadOnlyPaths=/opt/apps/beacon-production-media/data
 ExecStart=/bin/sh -c "exec python3 dist/tidy.py"

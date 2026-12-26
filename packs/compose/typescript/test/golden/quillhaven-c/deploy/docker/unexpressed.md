@@ -139,6 +139,7 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - Target dc-ashburn has zones (a, b, c): Compose runs one copy of each service on one Docker host, so which zone runs it is not written.
 - Wayfinder.cache is kept on dc-ashburn, dc-rotterdam (no provision): each project runs its own copy, and nothing copies data between them.
 - Wayfinder.db is kept on dc-ashburn, dc-rotterdam (no provision): each project runs its own copy, and nothing copies data between them.
+- Wayfinder.roadGraph is kept on dc-ashburn, dc-rotterdam (no provision): each project runs its own copy, and nothing copies data between them.
 - app.job Wayfinder.nightlySolve runs on "30 1 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm nightly-solve`.
 
 ## deploy/docker/production/wayfinder/dc-rotterdam
@@ -146,6 +147,7 @@ targets, zones, schedules and the resources this pack does not start yet are lis
 - Target dc-rotterdam has zones (a, b, c): Compose runs one copy of each service on one Docker host, so which zone runs it is not written.
 - Wayfinder.cache is kept on dc-ashburn, dc-rotterdam (no provision): each project runs its own copy, and nothing copies data between them.
 - Wayfinder.db is kept on dc-ashburn, dc-rotterdam (no provision): each project runs its own copy, and nothing copies data between them.
+- Wayfinder.roadGraph is kept on dc-ashburn, dc-rotterdam (no provision): each project runs its own copy, and nothing copies data between them.
 - app.job Wayfinder.nightlySolve runs on "30 1 * * *": nothing starts it on a schedule; a host timer runs `docker compose run --rm nightly-solve`.
 
 ## deploy/docker/staging/ledger/lab-rotterdam

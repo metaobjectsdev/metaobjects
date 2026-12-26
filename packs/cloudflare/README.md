@@ -204,6 +204,12 @@ outside wrangler's file, read from what the model and settings already say:
 it needs vocabulary on the app, which the model does not have yet; settings are not its home. Until
 then an email Worker's `email()` handler and its Email Routing rule are written and set by hand.
 
+## No volumes
+
+Cloudflare gives a Worker or a Pages project no disk that lasts, so an app whose role has a `grant.volume` is
+refused (`ERR_CLOUDFLARE_VOLUME`), also when the settings mark the volume `provision: "existing"`. Keep the files
+in a `resource.objectStore` (R2), or place the app on another target. A volume no app here uses is not refused.
+
 ## Refusals
 
 Every case is listed at once.
@@ -211,6 +217,7 @@ Every case is listed at once.
 | Code | When |
 |---|---|
 | `ERR_CLOUDFLARE_SETTING` | A target with no `accountId` of 32 hex digits, no `token`, or a token store that is not Infisical; a Worker with no compatibility date, or no `main` and no files; asset settings and no `build.static`; a Pages project with no `branch` or no `build.static @directory`; a name Cloudflare refuses; a setting of the wrong type |
+| `ERR_CLOUDFLARE_VOLUME` | An app whose role is granted a volume ([no volumes](#no-volumes)) |
 | `ERR_CLOUDFLARE_SCHEDULE` | A schedule Cloudflare's cron cannot keep |
 | `ERR_CLOUDFLARE_NAME_CLASH` | One app on two targets in an environment, two apps or two environments that would be one Worker or Pages project, two binding or variable names that collide, or a job folded into a Worker that reads a variable with another value than its service |
 

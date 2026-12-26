@@ -997,6 +997,67 @@
       ]
     },
     {
+      "name": "a-client-app-with-a-volume-grant",
+      "about": "A browser client runs as a role holding a volume grant. A disk on a server is a backing store too, so it is refused as a database grant is.",
+      "repo": "quillhaven-rates",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "child": {
+            "resource.volume": {
+              "name": "exports"
+            }
+          }
+        },
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "child": {
+            "role.service": {
+              "name": "web",
+              "children": [
+                {
+                  "grant.volume": {
+                    "resource": "exports",
+                    "access": "read"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "child": {
+            "app.client": {
+              "name": "web",
+              "runsAs": "web"
+            }
+          }
+        }
+      ],
+      "expectError": "ERR_CLIENT_STORE_GRANT",
+      "expectFindings": [
+        {
+          "severity": "error",
+          "code": "ERR_CLIENT_STORE_GRANT",
+          "path": "quillhaven::rates::Rates.web"
+        }
+      ]
+    },
+    {
       "name": "a-client-app-with-only-an-api-grant",
       "about": "A browser client runs as a role holding only a grant.api. Calling a service API is clean.",
       "repo": "quillhaven-rates",

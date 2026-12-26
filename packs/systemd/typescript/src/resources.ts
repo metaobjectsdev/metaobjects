@@ -13,6 +13,8 @@ import {
   isExistingResource,
   nodeAddress,
   provisioningSql,
+  SETTING_HOST_PATH,
+  usesOf,
   type EstateTargets,
   type NameResource,
   type NamesContract,
@@ -95,7 +97,21 @@ export interface HostResource {
   /** sqlite and volume: when the timer backs it up, and who owns the data directory. */
   readonly schedule?: string;
   readonly calendar?: readonly string[];
-  readonly owner?: string;
+  /** The `user` setting; for a volume without one, the account of the app that writes it. */
+  owner?: string;
+}
+
+/** A volume's directory on one host, made by its provision.sh or already there. */
+export interface HostVolume {
+  readonly node: MetaData;
+  readonly environment: MetaData;
+  readonly target: string;
+  /** The directory, as the settings spell the install root (it may begin with `~/`). */
+  readonly path: string;
+  /** What provision.sh makes; absent for one that is already there. */
+  readonly made?: HostResource;
+  /** Where the settings name the directory's owner. */
+  readonly ownerSetting?: string;
 }
 
 const kebab = (s: string): string => toKebabCase(s);
@@ -108,6 +124,8 @@ const shell = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`;
 const ACCOUNT_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 /** What a database's name has to be to sit in a file name and a shell word unquoted. */
 const FILE_WORD = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+/** What a directory has to be to sit in a unit file and a `--mount` option unquoted. */
+const HOST_PATH_PATTERN = /^(\/[A-Za-z0-9_.-]+)+$/;
 
 /** The facts the tree lists in unexpressed.md, by the directory they are about. */
 export type AddFact = (group: string, fact: string) => void;
@@ -116,6 +134,7 @@ export type AddFact = (group: string, fact: string) => void;
  * Every resource the estate keeps on a host this pack writes for, once per environment and
  * target. A resource whose product this pack does not set up is a fact, as before; one it does is
  * a {@link HostResource}. The provisioning scripts are written only when a database needs one.
+ * Every volume an app here can be given, one that is already there included, is a {@link HostVolume}.
  */
 export function hostResources(
   root: MetaRoot,
@@ -126,8 +145,9 @@ export function hostResources(
   groupOf: (environment: MetaData, system: MetaData, host: ResourceHost) => string,
   problems: SystemdProblem[],
   fact: AddFact,
-): HostResource[] {
+): { resources: HostResource[]; volumes: HostVolume[] } {
   const out: HostResource[] = [];
+  const volumes: HostVolume[] = [];
   const names = new Map<string, NameResource>(contract.systems.flatMap((s) => s.resources.map((r) => [r.resource, r] as const)));
   let scripts: Map<string, ProvisioningScript> | undefined;
   const scriptOf = (node: MetaData, databaseName?: string): ProvisioningScript | undefined => {
@@ -166,16 +186,32 @@ export function hostResources(
       ...(kept.provision !== undefined ? { provision: kept.provision.node.name } : {}),
     }).values;
     const setting = (k: string): unknown => values.get(k)?.value;
+    let valid = true;
+    const at = (k: string): string => (values.get(k)?.path ?? [k]).join(".");
+    const invalid = (k: string, message: string): void => {
+      valid = false;
+      problems.push({ code: ERR_SYSTEMD_SETTING, message: `${at(k)} is ${JSON.stringify(setting(k))}: ${message}` });
+    };
+    const hostPath = setting(SETTING_HOST_PATH);
+    if (node.subType === RESOURCE_SUBTYPE_VOLUME && isExistingResource(values)) {
+      if (hostPath !== undefined && (typeof hostPath !== "string" || !HOST_PATH_PATTERN.test(hostPath) || hostPath.split("/").some((p) => p === "." || p === ".."))) {
+        invalid(SETTING_HOST_PATH, `give the absolute path of ${what}'s directory, spelled with letters, digits, ".", "_" and "-"`);
+        continue;
+      }
+      if (estate.apps.some((a) => a.environment === kept.environment && a.target === kept.target && usesOf(a.app).some((u) => u.resource === node))) {
+        if (hostPath === undefined) {
+          problems.push({ code: ERR_SYSTEMD_SETTING, message: `${what} is marked provision: "existing" on target ${kept.target}, an app there uses it, and its ${SETTING_HOST_PATH} is not set: give the absolute path of the directory that holds its files` });
+          continue;
+        }
+        volumes.push({ node, environment: kept.environment, target: kept.target, path: hostPath as string });
+        fact(group, `${what} is marked provision: "existing": nothing here creates, backs up or removes it. Its apps are given the directory ${String(hostPath)}, which has to be there.`);
+        continue;
+      }
+    }
     if (isExistingResource(values)) {
       fact(group, `${what} is marked provision: "existing": nothing here creates, backs up or removes it. Put its connection details in each app's ${ENV_FILE}.`);
       continue;
     }
-    let valid = true;
-    const invalid = (k: string, message: string): void => {
-      valid = false;
-      problems.push({ code: ERR_SYSTEMD_SETTING, message: `${(values.get(k)?.path ?? [k]).join(".")} is ${JSON.stringify(setting(k))}: ${message}` });
-    };
-
     const product = setting("product");
     const kind: HostResourceKind | undefined =
       node.subType === RESOURCE_SUBTYPE_VOLUME
@@ -228,6 +264,10 @@ export function hostResources(
         problems.push({ code: ERR_SYSTEMD_SCHEDULE, message: `${what}: systemd has no exact form of the backup schedule "${String(schedule)}" (${(values.get(RESOURCE_SETTING_BACKUP_SCHEDULE)?.path ?? [RESOURCE_SETTING_BACKUP_SCHEDULE]).join(".")}): ${calendar.why}` });
       }
     }
+    if (kind === "volume") {
+      if (product !== undefined) invalid("product", "this pack makes a volume a directory of the host and nothing else: remove it, or place the volume on a target whose pack can make one");
+      if (hostPath !== undefined) invalid(SETTING_HOST_PATH, `it names a directory that is already there, and ${what} is not marked as existing: add provision: "existing", or remove it`);
+    }
     const owner = setting(RESOURCE_SETTING_USER);
     if (owner !== undefined && (typeof owner !== "string" || !ACCOUNT_PATTERN.test(owner))) invalid(RESOURCE_SETTING_USER, "give the name of an account on the host");
     const database = physicalName ?? names.get(nodeAddress(node))?.database;
@@ -235,21 +275,23 @@ export function hostResources(
       invalid("product", `the database name ${JSON.stringify(database)} cannot name a SQLite file`);
     }
     if (!valid || ((backupDays as number) > 0 && (calendar === undefined || "why" in calendar))) continue;
-    out.push({
+    const made: HostResource = {
       ...base,
       ...((backupDays as number) > 0 && calendar !== undefined && !("why" in calendar)
         ? { schedule: schedule as string, calendar: calendar.onCalendar }
         : {}),
       ...(kind === "sqlite" ? { file: `${database}.sqlite3` } : {}),
       ...(owner !== undefined && host.scope === "system" ? { owner: owner as string } : {}),
-    });
+    };
+    out.push(made);
+    if (kind === "volume") volumes.push({ node, environment: kept.environment, target: kept.target, path: `${host.installRoot}/${name}/${DATA_DIR}`, made, ...(made.owner !== undefined ? { ownerSetting: at(RESOURCE_SETTING_USER) } : {}) });
     if (owner !== undefined && host.scope === "user") fact(group, `${what} has a ${RESOURCE_SETTING_USER} in the settings: on user units its directory belongs to the account that provisions it, so it is not used.`);
   }
-  return out.sort((a, b) => cmp(a.dir, b.dir));
+  return { resources: out.sort((a, b) => cmp(a.dir, b.dir)), volumes };
 }
 
 /** What the tree says of each resource it sets up, in unexpressed.md. */
-export function resourceFacts(r: HostResource, settings: Settings, fact: AddFact): void {
+export function resourceFacts(r: HostResource, settings: Settings, used: boolean, fact: AddFact): void {
   const what = `resource.${r.node.subType} ${local(r.node)}`;
   const at = `${r.on.installRoot}/${r.name}`;
   if (r.kind === "postgres") {
@@ -266,8 +308,10 @@ export function resourceFacts(r: HostResource, settings: Settings, fact: AddFact
     }
   } else if (r.kind === "sqlite") {
     fact(r.group, `${what} is the SQLite file ${at}/${DATA_DIR}/${r.file}${r.backupDays > 0 ? ", backed up by a timer" : " (backups are off: `backupDays` is 0)"}. The variables the names contract gives a database (host, port, login, password) carry no file's path, so give the path to the app that uses it by hand.`);
-  } else {
-    fact(r.group, `${what} is the directory ${at}/${DATA_DIR}${r.backupDays > 0 ? ", backed up by a timer" : " (backups are off: `backupDays` is 0)"}. The model does not say which app uses a volume, so no unit names it: give its path to the app that needs it by hand.`);
+  } else if (!used) {
+    fact(r.group, `${what} is the directory ${at}/${DATA_DIR}${r.backupDays > 0 ? ", backed up by a timer" : " (backups are off: `backupDays` is 0)"}. No unit names it, since no app here runs as a role with a grant.volume on it.`);
+  } else if (r.backupDays === 0) {
+    fact(r.group, `${what} is the directory ${at}/${DATA_DIR}, and its backups are off (\`backupDays\` is 0).`);
   }
 }
 

@@ -7,11 +7,11 @@
 // runs against an environment; `railway config plan` previews it. Both need the SDK beside it:
 // `npm install --no-save --prefix .railway railway@3.17.0`. deploy.sh does both.
 //
-// A named partial: it manages only the services and databases below, and an apply deletes one it
+// A named partial: it manages only the services, databases and volumes below, and an apply deletes one it
 // declared before and no longer does. What it cannot hold is in ../../unexpressed.md.
 // It owns every variable of its services: an apply deletes one it does not name.
 // preserve() names a variable whose value Railway holds and this file never does: provision.sh sets a database login's.
-import { defineRailway, image, postgres, preserve, project, redis, service } from "railway/iac";
+import { defineRailway, image, postgres, preserve, project, redis, service, volume } from "railway/iac";
 
 export const partial = "wayfinder-eu";
 
@@ -23,9 +23,14 @@ export default defineRailway((ctx) => {
       // resource.rdb Wayfinder.db
       "wayfinder-db": postgres("wayfinder-db", { region: "europe-west4-drams3a" }),
     };
+    const volumes = {
+      // resource.volume Wayfinder.roadGraph
+      "wayfinder-road-graph": volume("wayfinder-road-graph", { region: "europe-west4-drams3a" }),
+    };
     return project("wayfinder-eu", {
       resources: [
         ...Object.values(databases),
+        ...Object.values(volumes),
         // app.job Wayfinder.nightlySolve
         service("wayfinder-nightly-solve", {
           source: image("registry.corvid.example/wayfinder/solver:4.2.0"),
@@ -35,12 +40,16 @@ export default defineRailway((ctx) => {
           replicas: {
             "europe-west4-drams3a": 1,
           },
+          volumeMounts: {
+            "/mnt/road-graph": volumes["wayfinder-road-graph"],
+          },
           env: {
             DB_HOST: databases["wayfinder-db"].env.PGHOST, // the host of Wayfinder.db
             DB_NAME: "wayfinder_db", // the name of Wayfinder.db
             DB_PASSWORD: preserve(), // key WAYFINDER_SOLVER_DB_PASSWORD, in store railway
             DB_PORT: databases["wayfinder-db"].env.PGPORT, // the port of Wayfinder.db
             DB_USERNAME: "wayfinder_solver", // the username of Wayfinder.db
+            ROAD_GRAPH_PATH: "/mnt/road-graph", // the path of Wayfinder.roadGraph
             ROUTING_MAPS_API_KEY: preserve(), // key ROUTING_MAPS_API_KEY, in store partners
             ROUTING_MAX_STOPS: "500", // the maxStops of Routing
             ROUTING_TENANT_ID: "quillhaven-prod", // the tenantId of Routing
@@ -88,9 +97,14 @@ export default defineRailway((ctx) => {
       // resource.rdb Wayfinder.db
       "wayfinder-db": postgres("wayfinder-db", { region: "europe-west4-drams3a" }),
     };
+    const volumes = {
+      // resource.volume Wayfinder.roadGraph
+      "wayfinder-road-graph": volume("wayfinder-road-graph", { region: "europe-west4-drams3a" }),
+    };
     return project("wayfinder-eu", {
       resources: [
         ...Object.values(databases),
+        ...Object.values(volumes),
       ],
     });
   }
