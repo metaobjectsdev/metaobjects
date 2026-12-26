@@ -43,7 +43,7 @@ Two details of `like` and `search`:
 - `like` is case-sensitive SQL `LIKE` in every port, and a leading `%` is refused with
   `400 filter.leading_wildcard_disallowed`. Put `%` at the end (`Ada%`, encoded as `Ada%25`)
   so the database can use an index on `name`.
-- On ports that support `?search=` (TypeScript, C# and Rust today; see
+- In every port (TypeScript, C#, Java, Kotlin, Python and Rust; see
   [api-contract.md](api-contract.md#the-list-query-search-combinators-and-refusals)),
   `GET /api/customers?search=ada&limit=20&sort=name:asc` runs a case-insensitive substring
   match across every `@filterable` text field.
