@@ -45,6 +45,7 @@ import {
 import {
   buildExpectedSchemaWithProvenance,
   qualifiedDbName,
+  storedIdentifier,
   type Dialect,
   type TableDescriptor,
 } from "@metaobjectsdev/migrate-ts";
@@ -134,6 +135,14 @@ function pascal(s: string): string {
   return s.length === 0 ? s : s[0]!.toUpperCase() + s.slice(1);
 }
 
+/** `<entity>By<suffix>`, numbered when the schema already has that index name. */
+function newIndexName(entity: MetaObject, suffix: string, taken: ReadonlySet<string>, dialect: Dialect): string {
+  const base = `${entity.name.charAt(0).toLowerCase()}${entity.name.slice(1)}By${suffix}`;
+  let name = base;
+  for (let n = 2; taken.has(storedIdentifier(name, dialect)); n++) name = `${base.slice(0, 60)}${n}`;
+  return name;
+}
+
 function entityFiles(entity: MetaObject): readonly string[] {
   return "files" in entity.source ? entity.source.files : [];
 }
@@ -197,6 +206,7 @@ export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): I
     else list.push(obj);
   }
 
+  const takenIndexNames = new Set(snapshot.tables.flatMap((t) => t.indexes.map((i) => i.name)));
   const unindexedFks: UnindexedFkFinding[] = [];
   const unindexedQueryFields: UnindexedQueryFieldFinding[] = [];
   const unindexedSymmetricM2m: UnindexedSymmetricM2mFinding[] = [];
@@ -235,7 +245,7 @@ export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): I
       // Entity-prefixed: an index name is schema-wide in Postgres, so a bare `by<Field>`
       // suggested the SAME name to every entity sharing the FK field, and applying the advice
       // verbatim failed `meta migrate` with ERR_DUPLICATE_SQL_NAME.
-      const indexName = `${entity.name.charAt(0).toLowerCase()}${entity.name.slice(1)}By${fields.map(pascal).join("")}`;
+      const indexName = newIndexName(entity, fields.map(pascal).join(""), takenIndexNames, schemaDialect);
       const fieldList = fields.length === 1 ? fields[0]! : `[${fields.join(", ")}]`;
       unindexedFks.push({
         file: files[0] ?? "",
@@ -277,8 +287,9 @@ export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): I
         // index.lookup today: the loader rejects it on the base (missing field) and the schema
         // builder does not emit subtype-owned indexes. Report it without an unapplicable edit.
         const subtypeOnly = candFqn !== fqn && !ownerFieldNames.has(field.name);
-        const indexName = `${entity.name.charAt(0).toLowerCase()}${entity.name.slice(1)}By${pascal(field.name)}`;
-        const declaration = subtypeOnly ? "" : `{ name: ${indexName}, fields: ${field.name} }`;
+        const declaration = subtypeOnly
+          ? ""
+          : `{ name: ${newIndexName(entity, pascal(field.name), takenIndexNames, schemaDialect)}, fields: ${field.name} }`;
         const message = subtypeOnly
           ? `${label} (${marks}): no index starts with ${field.name}, so queries on it scan ${table.name}. ` +
             `A small table does not need an index; no ${INDEX_LOOKUP} can be declared today for a field ` +
@@ -335,7 +346,7 @@ export function scanIndexAdvisories(root: MetaData, opts: UnindexedFkOptions): I
           if (seenSymmetric.has(dedupeKey)) continue;
           seenSymmetric.add(dedupeKey);
 
-          const indexName = `${junction.name.charAt(0).toLowerCase()}${junction.name.slice(1)}By${pascal(fkFieldName)}`;
+          const indexName = newIndexName(junction, pascal(fkFieldName), takenIndexNames, schemaDialect);
           const declaration = `{ name: ${indexName}, fields: ${fkFieldName} }`;
           unindexedSymmetricM2m.push({
             file: junctionFiles[0] ?? "",
@@ -415,10 +426,14 @@ export function summarizeUnindexedQueryFieldsText(
         `and can be declined. Run 'meta verify --format json' to list all ${findings.length}.`,
     ];
   }
+  const informational = findings.some((f) => f.declaration.length === 0)
+    ? `No ${INDEX_LOOKUP} can be declared for subtype-only fields today. `
+    : "";
   return [
     `${findings.length} @sortable/@filterable field(s) have no index starting with them (${listed}). ` +
       `A small table does not need an index; on a larger one, declare an ${INDEX_LOOKUP} on the entity ` +
       `— for example on ${editable.tableOwnerName}: ${INDEX_LOOKUP}: ${editable.declaration}. ` +
+      informational +
       `Run 'meta verify --format json' to list all ${findings.length}.`,
   ];
 }

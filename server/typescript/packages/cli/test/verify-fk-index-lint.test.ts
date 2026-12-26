@@ -331,6 +331,19 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
     },
   });
 
+  test("the suggested index name is not one a partial index already uses", async () => {
+    const root = await queryProject();
+    await writeFile(
+      join(root, "metaobjects", "meta.shop.json"),
+      QUERY_MODEL.replace("byKindPartial", "productByKind"),
+      "utf8",
+    );
+    const { json } = await captureJson(() => verifyCommand([], root, undefined, "json"));
+    const rows = (json.antiPatterns as { rows: { construct: string; message: string }[] }).rows;
+    expect(rows.find((r) => r.construct === "shop::Product.kind")!.message)
+      .toContain("index.lookup: { name: productByKind2, fields: kind }");
+  });
+
   async function queryProject(migrate?: Record<string, unknown>, configTs?: string): Promise<string> {
     const root = await mkdtemp(join(tmpdir(), "verify-query-index-"));
     dirs.push(root);
@@ -549,5 +562,6 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
     expect(mixed.out).toContain("2 @sortable/@filterable field(s)");
     expect(mixed.out).toContain("index.lookup: { name: authByReference, fields: reference }");
     expect(mixed.out).not.toContain("authByCouponAmount");
+    expect(mixed.out).toContain("can be declared for subtype-only fields today");
   });
 });
