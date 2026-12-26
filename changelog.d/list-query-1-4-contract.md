@@ -41,6 +41,7 @@
   JVM, `SpringControllerGenerator` (Java) replaces the removed protected helpers `PARAM_SORT`,
   `filterAllowlistArgs`, `writeFilterParse`, `writeParseSortHelper`, `writeSortParse`, and
   `writeTphListHead` with the shared `ListQuery` parser emitted alongside each controller, and
-  `KotlinSpringControllerGenerator` (Kotlin) drops the removed `emitTypedCoercer` helper now that
-  typed filter coercion lives in the emitted `ListQuery` runtime. Regenerate Java and Kotlin
+  `KotlinSpringControllerGenerator` (Kotlin) drops the removed `emitTypedCoercer` helper and its
+  empty synthetic file-facade class `KotlinSpringControllerGeneratorKt` now that typed filter
+  coercion and multi-key sorting live in the emitted `ListQuery` runtime. Regenerate Java and Kotlin
   controllers to pick up the shared `ListQuery` parser.
