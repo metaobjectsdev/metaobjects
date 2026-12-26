@@ -1,7 +1,9 @@
 package com.metaobjects.generator.spring.runtime;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A parsed list query: what a list route was asked for, free of any query library.
@@ -15,6 +17,8 @@ import java.util.List;
  * @param withNext    whether {@code withNext=1} was asked
  * @param after       the raw {@code ?after=} marker, or null
  * @param afterValues the decoded marker values matching {@code sort}, or null when no marker is active
+ * @param requestedSort the {@code ?sort=} text as sent, {@code ""} when the request named none, or
+ *                    null for a query no request built
  */
 public record ListQuery(
         Node filter,
@@ -25,7 +29,8 @@ public record ListQuery(
         boolean withMore,
         boolean withNext,
         String after,
-        List<Object> afterValues) {
+        List<Object> afterValues,
+        String requestedSort) {
 
     public static final String ASC = "asc";
     public static final String DESC = "desc";
@@ -46,14 +51,9 @@ public record ListQuery(
         afterValues = afterValues == null ? null : java.util.Collections.unmodifiableList(new ArrayList<>(afterValues));
     }
 
-    /** Back-compatible constructor for callers constructing a 1.3 query without marker or withMore flags. */
-    public ListQuery(Node filter, Search search, List<Sort> sort, Long limit, Long offset) {
-        this(filter, search, sort, limit, offset, false, false, null, null);
-    }
-
     /** A query with no conditions, sort or page. */
     public static ListQuery all() {
-        return new ListQuery(null, null, List.of(), null, null, false, false, null, null);
+        return new ListQuery(null, null, List.of(), null, null, false, false, null, null, null);
     }
 
     /** A condition: one leaf, or a group of conditions. */
@@ -96,40 +96,42 @@ public record ListQuery(
 
     /** This query for one page. */
     public ListQuery page(long pageLimit, long pageOffset) {
-        return new ListQuery(filter, search, sort, pageLimit, pageOffset, withMore, withNext, after, afterValues);
+        return new ListQuery(filter, search, sort, pageLimit, pageOffset, withMore, withNext, after, afterValues, requestedSort);
     }
 
     /** This query with its effective sort (including primary-identity tie-break) and decoded keyset marker values. */
     public ListQuery withSortAndAfter(List<Sort> effectiveSort, List<Object> decodedAfterValues) {
-        return new ListQuery(filter, search, effectiveSort, limit, offset, withMore, withNext, after, decodedAfterValues);
+        return new ListQuery(filter, search, effectiveSort, limit, offset, withMore, withNext, after, decodedAfterValues,
+            requestedSort);
     }
 
     /** This query without any keyset marker (used by {@code count} so {@code total} ignores {@code after}). */
     public ListQuery withoutAfter() {
-        return new ListQuery(filter, search, sort, limit, offset, withMore, withNext, null, null);
+        return new ListQuery(filter, search, sort, limit, offset, withMore, withNext, null, null, requestedSort);
     }
 
     /**
      * The conditions as the flat AND list the {@code FilterPredicate} call takes.
      *
-     * @throws UnsupportedOperationException when the query has an {@code or} or a search, which
+     * @throws Unsupported when the query has an {@code or} or a search, which
      *     that call cannot express: implement the {@code ListQuery} method of the repository
      */
     public List<FilterPredicate> predicates() {
-        if (search != null) throw unsupported("?search=");
+        if (search != null) throw Unsupported.condition("search");
         List<FilterPredicate> out = new ArrayList<>();
         flatten(filter, out);
         return out;
     }
 
     /**
-     * The primary sort key for legacy 4-arg repositories, or null when there is none.
+     * The one sort key a four-argument repository call carries, or null when the request named none.
      *
-     * @throws UnsupportedOperationException when a keyset {@code ?after=} marker is active
+     * @throws Unsupported when the request named several sort keys or pages from a marker
      */
     public Sort singleSort() {
-        if (after != null) throw unsupported("?after=");
-        return sort.isEmpty() ? null : sort.get(0);
+        if (withNext || after != null) throw Unsupported.marker(after != null ? "after" : "withNext");
+        if (requestedSort != null && requestedSort.indexOf(',') >= 0) throw Unsupported.sortKeys(requestedSort);
+        return sort.isEmpty() || "".equals(requestedSort) ? null : sort.get(0);
     }
 
     private static void flatten(Node node, List<FilterPredicate> out) {
@@ -138,12 +140,49 @@ public record ListQuery(
         } else if (node instanceof And and) {
             for (Node child : and.nodes()) flatten(child, out);
         } else if (node instanceof Or) {
-            throw unsupported("filter[or]");
+            throw Unsupported.condition("filter[or]");
         }
     }
 
-    private static UnsupportedOperationException unsupported(String what) {
-        return new UnsupportedOperationException("This repository does not implement " + what
-            + ": override its list(ListQuery) and count(ListQuery) methods (ListQuerySql renders the SQL).");
+    /**
+     * A request the repository cannot serve, thrown before a row is read. A generated controller
+     * answers it as {@code 400} with {@link #body()}.
+     */
+    public static final class Unsupported extends UnsupportedOperationException {
+        private final transient Map<String, Object> body;
+
+        private Unsupported(Map<String, Object> body, String message) {
+            super(message);
+            this.body = body;
+        }
+
+        public Map<String, Object> body() {
+            return body;
+        }
+
+        private static Unsupported marker(String param) {
+            String message = "This repository does not support paging from a marker: override its "
+                + "list(ListQuery) method (listByType(String, ListQuery) on a type hierarchy).";
+            return new Unsupported(
+                envelope("pagination.marker_unsupported", "param", param, "message", message), message);
+        }
+
+        private static Unsupported sortKeys(String requested) {
+            return new Unsupported(envelope("invalid_sort", "field", requested.split(":", 2)[0]),
+                "This repository takes one sort key: override its list(ListQuery) method.");
+        }
+
+        private static Unsupported condition(String param) {
+            String message = "This repository does not implement " + param
+                + ": override its list(ListQuery) and count(ListQuery) methods (ListQuerySql renders the SQL).";
+            return new Unsupported(envelope("filter.unsupported", "param", param, "message", message), message);
+        }
+
+        private static Map<String, Object> envelope(String code, String... details) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("error", code);
+            for (int i = 0; i < details.length; i += 2) body.put(details[i], details[i + 1]);
+            return body;
+        }
     }
 }

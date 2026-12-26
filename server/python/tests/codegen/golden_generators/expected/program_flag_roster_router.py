@@ -66,17 +66,15 @@ _WIRE = WireOutput(decimals="string", null_members="omit")
 
 
 _IDENTITY: tuple[str, ...] = ()
+_FIELD_RULES: dict[str, FilterRule] = {
+    "programKey": FilterRule(kind="number", integer=True),
+    "weeks": FilterRule(kind="number", integer=True),
+    "anyDeload": FilterRule(kind="boolean"),
+    "anyDeloadOrFalse": FilterRule(kind="boolean"),
+    "allDeloadOrTrue": FilterRule(kind="boolean"),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        PROGRAMFLAGROSTER_FILTER_OPS_BY_FIELD,
-        {
-            "programKey": FilterRule(kind="number", integer=True),
-            "weeks": FilterRule(kind="number", integer=True),
-            "anyDeload": FilterRule(kind="boolean"),
-            "anyDeloadOrFalse": FilterRule(kind="boolean"),
-            "allDeloadOrTrue": FilterRule(kind="boolean"),
-        },
-    ),
+    filters=filter_rules(PROGRAMFLAGROSTER_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={
         "programKey": SortRule(),
         "weeks": SortRule(),
@@ -91,6 +89,8 @@ _LIST_RULES = ListRules(
         "anyDeloadOrFalse",
         "allDeloadOrTrue",
     }),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 
@@ -191,7 +191,10 @@ def list_program_flag_rosters(
     # refusal comes before any body is written.
     peek = query.with_more and requested_limit is not None
     fetch_limit = (requested_limit + 1 if peek else requested_limit) if requested_limit is not None else max_rows + 1
-    rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
     if requested_limit is None and len(rows) > max_rows:
         return too_large
     has_more = (len(rows) > requested_limit) if (peek and requested_limit is not None) else False

@@ -1,0 +1,75 @@
+name: with-next-enum
+description: >
+  Paging from a marker on an enum sort key follows the order the database gives the stored value.
+  `priority` is stored as a number (low 10, medium 20, high 30), so its order differs from the
+  order of the member names. `category` is stored as text, so its order (kit, part, tool) differs
+  from the declaration order. Pages of three split a group of equal keys, and no row repeats or
+  goes missing.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/parts?filter[id][lte]=6&sort=priority:asc&limit=3&withNext=1"
+    capture:
+      next: p1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [1, 4, 2]
+        nextIsString: true
+  - id: r2
+    method: GET
+    path: "/api/parts?filter[id][lte]=6&sort=priority:asc&limit=3&withNext=1&after={{p1}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [5, 3, 6]
+        nextIsNull: true
+  - id: r3
+    method: GET
+    path: "/api/parts?filter[id][lte]=6&sort=priority:desc&limit=3&withNext=1"
+    capture:
+      next: p2
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [3, 6, 2]
+        nextIsString: true
+  - id: r4
+    method: GET
+    path: "/api/parts?filter[id][lte]=6&sort=priority:desc&limit=3&withNext=1&after={{p2}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [5, 1, 4]
+        nextIsNull: true
+  - id: r5
+    method: GET
+    path: "/api/parts?filter[id][lte]=6&sort=category:asc&limit=3&withNext=1"
+    capture:
+      next: p3
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [2, 5, 1]
+        nextIsString: true
+  - id: r6
+    method: GET
+    path: "/api/parts?filter[id][lte]=6&sort=category:asc&limit=3&withNext=1&after={{p3}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [4, 3, 6]
+        nextIsNull: true
+  - id: r7
+    method: GET
+    path: "/api/parts?filter[priority][eq]=high&filter[id][lte]=6&sort=id:asc"
+    expect:
+      status: 200
+      body:
+        ids: [3, 6]

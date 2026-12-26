@@ -154,7 +154,7 @@ public static class ListQueryParser
     /// <summary>
     /// The effective sort order: the requested sort keys (resolved to their canonical property names
     /// when <paramref name="sortRules"/> carries them), followed by any missing primary-identity
-    /// keys in the direction of the last requested key (<c>asc</c> when none).
+    /// keys, ascending.
     /// </summary>
     public static IReadOnlyList<ListSort> EffectiveSort(
         IReadOnlyList<ListSort> sorts,
@@ -170,10 +170,9 @@ public static class ListQueryParser
                 : s.Field;
             if (seen.Add(canonical)) result.Add(new ListSort(canonical, s.Order));
         }
-        var tieOrder = result.Count > 0 ? result[^1].Order : "asc";
         foreach (var id in identity)
         {
-            if (seen.Add(id)) result.Add(new ListSort(id, tieOrder));
+            if (seen.Add(id)) result.Add(new ListSort(id, "asc"));
         }
         return result;
     }

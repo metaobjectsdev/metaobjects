@@ -141,7 +141,8 @@ class KotlinSecretFieldsTest {
             assertTrue("\"name\"" in filter, filter)
             assertFalse("pinHash" in filter, filter)
 
-            val sort = filter.substringAfter("val SORT:").substringBefore("val FIELD_NAMES:")
+            val controller = Files.readString(dir.resolve("AccountController.kt"))
+            val sort = controller.substringAfter("AccountSortRules: Map<String, ListSortRule> = ").substringBefore("\n)\n")
             assertTrue("\"name\"" in sort, sort)
             assertFalse("pinHash" in sort, sort)
         } finally {
@@ -182,7 +183,8 @@ class KotlinSecretFieldsTest {
                 assertTrue("\"label\"" in filter, filter)
                 assertFalse("token" in filter, filter)
 
-                val sort = filter.substringAfter("val SORT:").substringBefore("val FIELD_NAMES:")
+                val controller = Files.readString(dir.resolve("ThingController.kt"))
+                val sort = controller.substringAfter("ThingSortRules: Map<String, ListSortRule> = ").substringBefore("\n)\n")
                 assertFalse("token" in sort, sort)
             } finally {
                 out.toFile().deleteRecursively()
@@ -218,7 +220,7 @@ class KotlinSecretFieldsTest {
             val filter = Files.readString(dir.resolve("AccountFilterAllowlist.kt"))
             assertTrue("\"name\"" in filter, filter)
             assertFalse("apiKey" in filter, filter)
-            val sort = filter.substringAfter("val SORT:").substringBefore("val FIELD_NAMES:")
+            val sort = controller.substringAfter("AccountSortRules: Map<String, ListSortRule> = ").substringBefore("\n)\n")
             assertTrue("\"name\"" in sort, sort)
             assertFalse("apiKey" in sort, sort)
         } finally {

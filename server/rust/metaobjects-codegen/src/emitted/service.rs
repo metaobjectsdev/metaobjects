@@ -12,7 +12,8 @@ use std::future::Future;
 use std::ops::DerefMut;
 
 use meta_store::{Conn, StoreError};
-use meta_support::validation::Violation;
+use meta_support::validation::{self, Violation};
+use meta_support::wire;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -443,13 +444,13 @@ fn b64url_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Encode an opaque base64url marker for `row` under `effective_sort(sort, key)`.
+/// Encode an opaque base64url marker for `row` under `effective_sort(sort, identity)`.
 pub fn encode_marker<T: Serialize>(
     row: &T,
     sort: &[meta_store::Sort],
-    key: Option<&str>,
+    identity: &[&str],
 ) -> String {
-    let keys = meta_store::effective_sort(sort, key);
+    let keys = meta_store::effective_sort(sort, identity);
     let obj = json(row);
     let sig: Vec<Value> = keys
         .iter()
@@ -470,11 +471,11 @@ pub fn encode_marker<T: Serialize>(
 pub fn decode_marker(
     token: &str,
     sort: &[meta_store::Sort],
-    key: Option<&str>,
+    identity: &[&str],
     non_null: &[&str],
 ) -> Result<Vec<Value>, ServiceError> {
     let bad = || ServiceError::BadMarker(token.to_string());
-    let keys = meta_store::effective_sort(sort, key);
+    let keys = meta_store::effective_sort(sort, identity);
     if keys.is_empty() {
         return Err(bad());
     }
@@ -497,7 +498,8 @@ pub fn decode_marker(
         return Err(bad());
     }
     for (k, v) in keys.iter().zip(vals.iter()) {
-        if v.is_null() && (key == Some(k.field.as_str()) || non_null.contains(&k.field.as_str())) {
+        let field = k.field.as_str();
+        if v.is_null() && (identity.contains(&field) || non_null.contains(&field)) {
             return Err(bad());
         }
         if v.is_array() || v.is_object() {
@@ -505,6 +507,33 @@ pub fn decode_marker(
         }
     }
     Ok(vals.clone())
+}
+
+/// Whether the database can compare a marker's `value` with `column`.
+fn marker_value_fits(column: &meta_store::Column, value: &Value) -> bool {
+    use meta_store::Kind;
+    let text = |check: fn(&str) -> bool| value.as_str().is_some_and(check);
+    match column.kind {
+        _ if value.is_null() => true,
+        Kind::Text if column.stored_as == Some("uuid") => text(validation::is_uuid),
+        Kind::Text | Kind::Json => value.is_string(),
+        Kind::Int | Kind::Long => {
+            value.is_i64() || text(|s| s.parse::<i64>().is_ok())
+        }
+        Kind::Double | Kind::Float => value.is_number(),
+        Kind::Bool => value.is_boolean(),
+        Kind::Decimal => value.is_number() || text(|s| wire::Decimal::parse(s).is_ok()),
+        Kind::Duration => text(|s| wire::Duration::parse(s).is_ok()),
+        Kind::Date => text(validation::is_date),
+        Kind::Time => text(validation::is_time),
+        Kind::Timestamp | Kind::TimestampTz => text(validation::is_timestamp),
+        Kind::Uuid => text(validation::is_uuid),
+        Kind::Inet => text(|s| {
+            s.split('/').next().is_some_and(|a| a.parse::<std::net::IpAddr>().is_ok())
+        }),
+        Kind::StringEnum(map) => value.as_str().is_some_and(|s| map.iter().any(|(m, _)| *m == s)),
+        Kind::IntEnum(map) => value.as_str().is_some_and(|s| map.iter().any(|(m, _)| *m == s)),
+    }
 }
 
 /// Run a list page or export against `table`: applies identity tie-break, `withMore`, `withNext`,
@@ -538,7 +567,7 @@ where
         }
         return Ok(Page { rows, total: None, more: None, next: None });
     }
-    if (opts.with_next || opts.after.is_some()) && table.key.is_none() {
+    if (opts.with_next || opts.after.is_some()) && table.identity.is_empty() {
         return Err(ServiceError::NoIdentity(if opts.after.is_some() {
             "after"
         } else {
@@ -547,7 +576,13 @@ where
     }
     let limit = page_limit(q.limit, default_limit, Some(max_limit))?;
     if let Some(ref token) = opts.after {
-        q.after = Some(decode_marker(token, &q.sort, table.key, non_null)?);
+        let values = decode_marker(token, &q.sort, table.identity, non_null)?;
+        for (key, value) in meta_store::effective_sort(&q.sort, table.identity).iter().zip(&values) {
+            if !marker_value_fits(table.reader().column(&key.field)?, value) {
+                return Err(ServiceError::BadMarker(token.clone()));
+            }
+        }
+        q.after = Some(values);
     }
     let needs_peek = opts.with_more || opts.with_next || opts.after.is_some();
     q.limit = Some(if needs_peek { limit.saturating_add(1) } else { limit });
@@ -558,7 +593,7 @@ where
     }
     let next = if opts.with_next || opts.after.is_some() {
         let marker =
-            if has_more { rows.last().map(|r| encode_marker(r, &q.sort, table.key)) } else { None };
+            if has_more { rows.last().map(|r| encode_marker(r, &q.sort, table.identity)) } else { None };
         Some(marker)
     } else {
         None

@@ -229,8 +229,14 @@ pub fn no_identity_refusal(param: &str) -> Refusal {
 
 /// Parse `raw` (the query string as it arrives, with or without its leading `?`) against `spec`.
 pub fn parse(raw: &str, spec: &ListSpec) -> Result<ListQuery, Refusal> {
+    parse_served(raw, spec, false)
+}
+
+/// [`parse`] for a list that serves an export when `export` is set: `format` is then its own
+/// parameter, never a bare field.
+pub fn parse_served(raw: &str, spec: &ListSpec, export: bool) -> Result<ListQuery, Refusal> {
     let q = Params::parse(raw);
-    reject_bare_fields(&q, spec)?;
+    reject_bare_fields(&q, spec, export)?;
     let mut out = ListQuery {
         limit: page_bound(&q, "limit")?,
         offset: page_bound(&q, "offset")?,
@@ -282,9 +288,9 @@ pub fn parse(raw: &str, spec: &ListSpec) -> Result<ListQuery, Refusal> {
     Ok(out)
 }
 
-fn reject_bare_fields(q: &Params, spec: &ListSpec) -> Result<(), Refusal> {
+fn reject_bare_fields(q: &Params, spec: &ListSpec, export: bool) -> Result<(), Refusal> {
     for (key, value) in q.entries() {
-        if RESERVED.contains(&key) {
+        if RESERVED.contains(&key) || (export && key == "format") {
             continue;
         }
         if spec.filter(key).is_some() {

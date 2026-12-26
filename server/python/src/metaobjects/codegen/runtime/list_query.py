@@ -55,6 +55,7 @@ PARAM_WITH_COUNT = "withCount"
 PARAM_WITH_MORE = "withMore"
 PARAM_WITH_NEXT = "withNext"
 PARAM_AFTER = "after"
+PARAM_FORMAT = "format"
 RESERVED_PARAMS = frozenset(
     {
         PARAM_FILTER,
@@ -87,6 +88,7 @@ ERROR_LEADING_WILDCARD = "filter.leading_wildcard_disallowed"
 ERROR_PAGINATION = "pagination.invalid_value"
 ERROR_AFTER_WITH_OFFSET = "pagination.after_with_offset"
 ERROR_NO_IDENTITY = "pagination.no_identity"
+ERROR_MARKER_UNSUPPORTED = "pagination.marker_unsupported"
 ERROR_INVALID_ID = "invalid_id"
 
 
@@ -102,6 +104,8 @@ class FilterRule:
     integer: bool = False
     enum_values: tuple[str, ...] | None = None
     leading_wildcard: bool = False
+    #: An int-backed enum's stored number by member symbol.
+    stored: Mapping[str, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -117,6 +121,12 @@ class ListRules:
     sort: Mapping[str, SortRule] = dc_field(default_factory=dict)
     #: Every field a bare ``?name=`` is refused for, filterable or not. No credential is in it.
     field_names: frozenset[str] = frozenset()
+    #: The primary key fields a marker ends with.
+    identity: tuple[str, ...] = ()
+    #: The value rule of every field, filterable or not; a field without one is a string.
+    values: Mapping[str, FilterRule] = dc_field(default_factory=dict)
+    #: The route answers ``?format=``, so it is never a bare field.
+    reserves_format: bool = False
 
 
 def filter_rules(
@@ -177,6 +187,8 @@ class ListQuery:
     with_more: bool = False
     with_next: bool = False
     after: str | None = None
+    #: Per int-backed enum field, the number the column stores for each member symbol.
+    stored: Mapping[str, Mapping[str, int]] = dc_field(default_factory=dict)
 
 
 class ListQueryRefusal(ValueError):
@@ -486,7 +498,7 @@ def _node(node: dict[str, Any], rules: ListRules, depth: int) -> FilterNode | No
 
 def _reject_bare_fields(query: dict[str, Any], rules: ListRules) -> None:
     for key, value in _entries(query):
-        if key in RESERVED_PARAMS:
+        if key in RESERVED_PARAMS or (key == PARAM_FORMAT and rules.reserves_format):
             continue
         if key in rules.filters:
             shown = value if isinstance(value, str) else "<value>"
@@ -595,7 +607,16 @@ def parse_list_query(raw_query: str, rules: ListRules) -> ListQuery:
         if not isinstance(raw_after, str) or raw_after == "":
             raise broken_marker_refusal(raw_after)
         after = raw_after
-    return ListQuery(node, search, sort, limit, offset, with_more, with_next, after)
+    if after is not None and rules.identity:
+        try:
+            values = decode_marker(after, sort, rules.identity)
+        except ListQueryRefusal:
+            values = ()
+        for key, value in zip(effective_sort(sort, rules.identity), values):
+            if not _marker_value_fits(value, rules.values.get(key.field)):
+                raise broken_marker_refusal(after)
+    stored = {name: rule.stored for name, rule in rules.values.items() if rule.stored}
+    return ListQuery(node, search, sort, limit, offset, with_more, with_next, after, stored)
 
 
 # ---------------------------------------------------------------------------
@@ -603,16 +624,14 @@ def parse_list_query(raw_query: str, rules: ListRules) -> ListQuery:
 
 
 def effective_sort(sort: Sequence[ListSort], identity: Sequence[str]) -> tuple[ListSort, ...]:
-    """The sort keys followed by any identity fields not already named, in the direction of
-    the last sort key (``asc`` when none)."""
+    """The sort keys followed by any identity fields not already named, ascending."""
     keys = list(sort)
     if not identity:
         return tuple(keys)
-    direction: Literal["asc", "desc"] = keys[-1].order if keys else "asc"
     present = {k.field for k in keys}
     for name in identity:
         if name not in present:
-            keys.append(ListSort(name, direction))
+            keys.append(ListSort(name, "asc"))
             present.add(name)
     return tuple(keys)
 
@@ -682,6 +701,38 @@ def decode_marker(
     return tuple(values)
 
 
+def _marker_value_fits(value: Any, rule: FilterRule | None) -> bool:
+    """Whether the database can compare *value* with the field *rule* describes."""
+    if value is None:
+        return True
+    if rule is None:
+        return isinstance(value, str)
+    if rule.enum_values is not None:
+        return value in rule.enum_values
+    if rule.kind == KIND_BOOLEAN:
+        return isinstance(value, bool)
+    if isinstance(value, bool):
+        return False
+    try:
+        if rule.format == FORMAT_DECIMAL or rule.kind == KIND_NUMBER:
+            if rule.integer:
+                return -(2**63) <= int(str(value)) < 2**63
+            return Decimal(str(value)).is_finite()
+        if not isinstance(value, str):
+            return False
+        if rule.format == FORMAT_UUID:
+            _uuid.UUID(value)
+        elif rule.format == FORMAT_DATE:
+            _dt.date.fromisoformat(value)
+        elif rule.format == FORMAT_TIME:
+            _dt.time.fromisoformat(value)
+        elif rule.format == FORMAT_TIMESTAMP:
+            _dt.datetime.fromisoformat(value)
+    except (ValueError, ArithmeticError):
+        return False
+    return True
+
+
 def list_page_body(
     wire_rows: Any,
     *,
@@ -748,6 +799,14 @@ def repository_rows(
     method = getattr(repo, "list_query", None)
     if method is not None:
         return method(*scope, replace(query, limit=limit, offset=offset))
+    if query.with_next or query.after is not None:
+        raise ListQueryRefusal(
+            ERROR_MARKER_UNSUPPORTED,
+            param="after" if query.after is not None else "withNext",
+            message="This repository does not support paging from a marker: give it a list_query() method.",
+        )
+    if len(query.sort) > 1:
+        raise ListQueryRefusal(ERROR_SORT, field=query.sort[0].field)
     sort, predicates = legacy(query)
     return getattr(repo, "list")(*scope, limit, offset, sort, predicates)
 

@@ -89,6 +89,8 @@ export interface OpenApiBuildInput extends OpenApiDocumentOptions {
   readonly mounted?: (obj: MetaObject) => boolean;
   /** Whether `report-export` is wired, which adds `?format=` to a served report. */
   readonly reportExport: boolean;
+  /** Which lists `report-export` covers. Absent, it covers reports only. */
+  readonly exportsList?: (obj: MetaObject) => boolean;
 }
 
 function byName(a: MetaObject, b: MetaObject): number {
@@ -358,10 +360,15 @@ function writeRowResponses(r: ResourceOps, verb: "update" | "delete"): Record<st
   return guardResponses(accessOf(r), crudPermission(r.row, verb), r.tenant !== undefined && readsBuiltIns(r.tenant));
 }
 
+/** Whether `?format=` on `obj`'s list answers a file. */
+function exported(input: OpenApiBuildInput, obj: MetaObject): boolean {
+  return input.reportExport && (input.exportsList?.(obj) ?? isReport(obj));
+}
+
 function listOperation(r: ResourceOps): JsonSchema {
   const { row } = r;
   const filterable = filterableFields(row, r.excludeField, r.root);
-  const exportFormats = !r.reportExport ? undefined : r.report ? ["csv", "json", "xml"] : ["csv"];
+  const exportFormats = !r.reportExport ? undefined : r.report ? ["csv", "json", "xml"] : ["csv", "json"];
   const parameters = [
     ...filterParameters(filterable),
     ...listQueryParameters(filterable),
@@ -552,20 +559,20 @@ function pathsOf(obj: MetaObject, input: OpenApiBuildInput, refs: PathRefs, guar
   const shared = isSharedObject(obj, root);
   if (isProjection(obj)) {
     return resourcePaths({
-      row: obj, path, report, reportExport: input.reportExport, item: hasItemRoute(obj), refs, root: input.root,
+      row: obj, path, report, reportExport: exported(input, obj), item: hasItemRoute(obj), refs, root: input.root,
       readOnly: true, verbs: new Set<CrudVerb>(["list", "get"]), ...access(obj),
     });
   }
   const plan = tphPlan(obj, root);
   const paths: Record<string, JsonSchema> = {
-    ...resourcePaths({ row: obj, path, report: false, reportExport: input.reportExport, item: true, refs, root: input.root, readOnly: shared, verbs: verbs(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj), ...access(obj) }),
+    ...resourcePaths({ row: obj, path, report: false, reportExport: exported(input, obj), item: true, refs, root: input.root, readOnly: shared, verbs: verbs(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj), ...access(obj) }),
     ...m2mPaths(obj, path, relationMap, refs, root, guarded, defaultSecurity),
   };
   if (plan === null) return paths;
   for (const { entity, routeSegment } of plan.subtypes) {
     const subPath = `${path}/${routeSegment}`;
     Object.assign(paths, resourcePaths({
-      row: entity, path: subPath, report: false, reportExport: input.reportExport, item: true, refs, root: input.root,
+      row: entity, path: subPath, report: false, reportExport: exported(input, entity), item: true, refs, root: input.root,
       readOnly: shared, verbs: verbs(CRUD_VERBS, entity), excludeField: plan.discriminatorField, ...access(entity),
     }), m2mPaths(entity, subPath, relationMap, refs, root, guarded, defaultSecurity));
   }

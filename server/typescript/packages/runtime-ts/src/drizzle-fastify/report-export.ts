@@ -28,7 +28,7 @@ export type ExportRows = readonly Record<string, unknown>[];
 export interface ReportExportSpec {
   /** The export row cap (generator option `maxRows`, default 100000). */
   readonly maxRows: number;
-  /** Whether `?format=json` is wired. Default true (reports); false for CSV-only entity/projection lists. */
+  /** Whether `?format=json` is a download. Default true (reports); false: it answers the normal list. */
   readonly json?: boolean;
   readonly csv?: (rows: ExportRows) => string;
   readonly xml?: (rows: ExportRows) => string;
@@ -52,7 +52,7 @@ export class ReportExportError extends Error {
 
 /** The formats a spec wires, in contract order. */
 export function wiredExportFormats(spec: ReportExportSpec): ExportFormat[] {
-  return EXPORT_FORMATS.filter((f) => (f === "json" ? spec.json !== false : spec[f] !== undefined));
+  return EXPORT_FORMATS.filter((f) => f === "json" || spec[f] !== undefined);
 }
 
 /**
@@ -64,7 +64,9 @@ export function readExportFormat(query: Record<string, unknown>, spec: ReportExp
   if (!("format" in query)) return undefined;
   const value = query["format"];
   const wired = wiredExportFormats(spec);
-  if (typeof value === "string" && (wired as string[]).includes(value)) return value as ExportFormat;
+  if (typeof value === "string" && (wired as string[]).includes(value)) {
+    return value === "json" && spec.json === false ? undefined : (value as ExportFormat);
+  }
   throw new ReportExportError(
     { error: "invalid_format", expected: wired },
     `?format= must be one of ${wired.join(", ")}.`,
@@ -102,7 +104,8 @@ export function exportWithPagingError(param: string): ReportExportError {
 
 /** Refuse the parameters whose answer an export of `format` has no place for. */
 export function assertExportAlone(query: Record<string, unknown>, format: ExportFormat): void {
-  if (format !== "json" && isExportCountFlag(query["withCount"])) throw exportWithCountError();
+  if (format === "json") return;
+  if (isExportCountFlag(query["withCount"])) throw exportWithCountError();
   for (const param of ["withMore", "withNext"]) if (isTruthyFlag(query[param])) throw exportWithPagingError(param);
   if (query["after"] !== undefined) throw exportWithPagingError("after");
 }
@@ -143,10 +146,13 @@ export function exportContentDisposition(path: string, format: ExportFormat): st
 
 /**
  * The response body of an export. JSON is the list route's own body, serialized as
- * `JSON.stringify` does: the array, or `{ rows, total }` when the request asked for a count.
+ * `JSON.stringify` does: the array, or `{ rows, total?, more? }` when the request asked for either.
  */
-export function renderExport(spec: ReportExportSpec, format: ExportFormat, rows: ExportRows, total?: number): string {
-  if (format === "json") return JSON.stringify(total === undefined ? rows : { rows, total });
+export function renderExport(spec: ReportExportSpec, format: ExportFormat, rows: ExportRows, total?: number, more?: boolean): string {
+  if (format === "json") {
+    if (total === undefined && more === undefined) return JSON.stringify(rows);
+    return JSON.stringify({ rows, ...(total === undefined ? {} : { total }), ...(more === undefined ? {} : { more }) });
+  }
   const write = spec[format];
   if (write === undefined) throw new Error(`report export: no ${format} writer is wired.`);
   return write(rows);

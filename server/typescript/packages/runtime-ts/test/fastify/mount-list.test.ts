@@ -26,16 +26,16 @@ function fakeOm(): ObjectManager {
     async findMany(
       _entity: string,
       _filter: unknown,
-      opts: { limit?: number; offset?: number; orderBy?: [string, "asc" | "desc"] } = {},
+      opts: { limit?: number; offset?: number; orderBy?: [string, "asc" | "desc"][] } = {},
     ) {
-      let rows = [...SEED];
-      if (opts.orderBy) {
-        const [field, dir] = opts.orderBy;
-        rows.sort((a, b) =>
-          String((a as Record<string, unknown>)[field]).localeCompare(String((b as Record<string, unknown>)[field])),
-        );
-        if (dir === "desc") rows.reverse();
-      }
+      const rows = [...SEED];
+      rows.sort((a, b) => {
+        for (const [field, dir] of opts.orderBy ?? []) {
+          const order = String((a as Record<string, unknown>)[field]).localeCompare(String((b as Record<string, unknown>)[field]));
+          if (order !== 0) return dir === "desc" ? -order : order;
+        }
+        return 0;
+      });
       const offset = opts.offset ?? 0;
       const limit = opts.limit ?? rows.length;
       return rows.slice(offset, offset + limit);

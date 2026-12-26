@@ -78,7 +78,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -781,7 +782,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -1154,7 +1156,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -3366,7 +3369,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -4587,7 +4591,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -5238,7 +5243,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -6403,7 +6409,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }

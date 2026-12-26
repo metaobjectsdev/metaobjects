@@ -124,16 +124,16 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({"postId", "tagId"})
 
 
 _IDENTITY: tuple[str, ...] = ("postId", "tagId")
+_FIELD_RULES: dict[str, FilterRule] = {
+    "postId": FilterRule(kind="number", integer=True),
+    "tagId": FilterRule(kind="number", integer=True),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        POSTTAG_FILTER_OPS_BY_FIELD,
-        {
-            "postId": FilterRule(kind="number", integer=True),
-            "tagId": FilterRule(kind="number", integer=True),
-        },
-    ),
+    filters=filter_rules(POSTTAG_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={"postId": SortRule(), "tagId": SortRule()},
     field_names=frozenset({"postId", "tagId"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

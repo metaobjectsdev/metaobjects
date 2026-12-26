@@ -147,26 +147,17 @@ class KotlinSpringControllerGeneratorTest {
     @Test fun sortAllowlistEmittedPerEntity() {
         val outDir = Files.createTempDirectory("kctrl-sort-")
         try {
-            val sortableAuthor = authorFixture
-                .replace("\"name\": \"id\"", "\"name\": \"id\", \"@sortable\": true")
-                .replace("\"name\": \"name\"", "\"name\": \"name\", \"@sortable\": true")
-                .replace("\"name\": \"bio\"", "\"name\": \"bio\", \"@sortable\": true")
-                .replace("\"name\": \"createdAt\"", "\"name\": \"createdAt\", \"@sortable\": true")
-            val loader = loadString("ctrl-sort", sortableAuthor)
-            val allow = KotlinFilterAllowlistGenerator()
-            allow.setArgs(mapOf("outputDir" to outDir.toString()))
-            allow.execute(loader)
             val gen = KotlinSpringControllerGenerator()
             gen.setArgs(mapOf("outputDir" to outDir.toString()))
-            gen.execute(loader)
+            gen.execute(loadString("ctrl-sort", authorFixture))
 
-            val allowSrc = Files.readString(outDir.resolve("acme/blog/AuthorFilterAllowlist.kt"))
-            val sortSection = allowSrc.substringAfter("val SORT:").substringBefore("val FIELD_NAMES:")
-            assertTrue("\"id\"" in sortSection && "\"name\"" in sortSection && "\"bio\"" in sortSection && "\"createdAt\"" in sortSection,
-                "expected all four scalar fields in SORT rules; saw:\n$allowSrc")
             val src = Files.readString(outDir.resolve("acme/blog/AuthorController.kt"))
-            assertTrue("AuthorFilterAllowlist.SORT" in src,
-                "expected controller to pass AuthorFilterAllowlist.SORT to ListQueryParser; saw:\n$src")
+            // Per-entity prefix keeps the allowlist from colliding with other controllers in the package.
+            val sortSection = src.substringAfter("private val AuthorSortRules").substringBefore("\n)\n")
+            assertTrue("\"id\"" in sortSection && "\"name\"" in sortSection && "\"bio\"" in sortSection && "\"createdAt\"" in sortSection,
+                "expected all four scalar fields in the sort allowlist; saw:\n$src")
+            assertTrue("AuthorFilterAllowlist.RULES, AuthorSortRules" in src,
+                "expected controller to pass its sort allowlist to ListQueryParser; saw:\n$src")
         } finally {
             outDir.toFile().deleteRecursively()
         }
@@ -230,7 +221,7 @@ class KotlinSpringControllerGeneratorTest {
             // parser silently lost `filter[name][like]=A%` and returned every row.
             assertTrue("request: HttpServletRequest" in src,
                 "expected the list handler to take the servlet request; saw:\n$src")
-            assertTrue("ListQueryParser.parse(request.queryString, AuthorFilterAllowlist.RULES, AuthorFilterAllowlist.SORT, AuthorFilterAllowlist.FIELD_NAMES)" in src,
+            assertTrue("ListQueryParser.parse(request.queryString, AuthorFilterAllowlist.RULES, AuthorSortRules, AuthorFilterAllowlist.FIELD_NAMES)" in src,
                 "expected list handler to call ListQueryParser.parse(request.queryString, ...); saw:\n$src")
             assertFalse("allParams" in src, "no handler may read the Tomcat-filtered parameter map; saw:\n$src")
             assertTrue("if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)" in src,

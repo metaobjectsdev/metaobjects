@@ -103,7 +103,9 @@ class KotlinReportCredentialTest {
         for ((report, col) in listOf("AccountsByPin" to "pinHash", "AccountPinRange" to "firstPin")) {
             val allowlist = file(files, "${report}FilterAllowlist.kt")
             assertFalse("\"$col\"" in allowlist, allowlist)
-            val sortSurface = allowlist.substringAfter("val SORT:").substringBefore("val FIELD_NAMES:")
+            val controller = file(files, "${report}Controller.kt")
+            // the sort parser knows no such column, so ?sort=<col> is refused as invalid_sort
+            val sortSurface = controller.substringAfter("${report}SortRules: Map<String, ListSortRule> = ").substringBefore("\n)\n")
             assertFalse("\"$col\"" in sortSurface, sortSurface)
             assertTrue("\"name\"" in sortSurface || "\"accounts\"" in sortSurface, sortSurface)
         }

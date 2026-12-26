@@ -49,8 +49,7 @@ object KotlinListQueryEmitter {
         data class ListQuery(
             val filter: FilterNode? = null,
             val search: ListSearch? = null,
-            val sort: ListSort? = null,
-            val sorts: List<ListSort> = listOfNotNull(sort),
+            val sorts: List<ListSort> = emptyList(),
             val limit: Long? = null,
             val offset: Long? = null,
             val withMore: Boolean = false,
@@ -130,7 +129,7 @@ object KotlinListQueryEmitter {
                 val term = q.children["search"]?.scalar.orEmpty()
                 val searchFields = rules.filterValues { it.kind == ListValueKind.STRING && it.format == null && "like" in it.ops }.keys.toList()
                 val search = if (term.isEmpty() || searchFields.isEmpty()) null else ListSearch(term, searchFields)
-                ListQueryResult(ListQuery(filter, search, sorts.firstOrNull(), sorts, limit, offset, withMore, withNext, after), null)
+                ListQueryResult(ListQuery(filter, search, sorts, limit, offset, withMore, withNext, after), null)
             } catch (r: Refusal) {
                 ListQueryResult(ListQuery(), r.refused)
             }
@@ -143,9 +142,8 @@ object KotlinListQueryEmitter {
             fun noIdentity(param: String): ListQueryError =
                 ListQueryError("pagination.no_identity", listOf("param" to param))
 
-            /** Append the object's identity fields (unless already named) in the direction of the last sort key (or asc). */
+            /** Append the object's identity fields (unless already named) ascending. */
             fun effectiveSort(sorts: List<ListSort>, identity: List<String>): List<ListSort> {
-                val tieOrder = sorts.lastOrNull()?.order ?: "asc"
                 val out = ArrayList<ListSort>(sorts.size + identity.size)
                 val seen = HashSet<String>()
                 for (s in sorts) {
@@ -153,7 +151,7 @@ object KotlinListQueryEmitter {
                     seen.add(s.field)
                 }
                 for (id in identity) {
-                    if (seen.add(id)) out.add(ListSort(id, tieOrder))
+                    if (seen.add(id)) out.add(ListSort(id, "asc"))
                 }
                 return out
             }

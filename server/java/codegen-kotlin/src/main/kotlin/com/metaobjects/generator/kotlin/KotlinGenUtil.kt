@@ -1092,6 +1092,12 @@ public object KotlinGenUtil {
                 (boolAttr(f, MetaField.ATTR_SORTABLE) ?: (boolAttr(f, "filterable") == true))
         }
 
+    /** [field]'s `@sortable.defaultOrder` when it is `asc` or `desc`. */
+    fun sortDefaultOrder(field: MetaField<*>): String? {
+        if (!field.hasMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true)) return null
+        return field.getMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true).valueAsString.takeIf { it == "asc" || it == "desc" }
+    }
+
     private fun boolAttr(field: MetaField<*>, attr: String): Boolean? {
         if (!field.hasMetaAttr(attr, true)) return null
         return when (val raw = runCatching { field.getMetaAttr(attr, true).value }.getOrNull()) {

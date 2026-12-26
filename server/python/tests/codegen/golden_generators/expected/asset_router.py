@@ -140,18 +140,16 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({
 
 
 _IDENTITY: tuple[str, ...] = ("id",)
+_FIELD_RULES: dict[str, FilterRule] = {
+    "id": FilterRule(format="uuid"),
+    "ownerId": FilterRule(format="uuid"),
+    "recordedAt": FilterRule(kind="datetime", format="timestamp", instant=True),
+    "observedAt": FilterRule(kind="datetime", format="timestamp"),
+    "asOfDate": FilterRule(kind="datetime", format="date"),
+    "atTime": FilterRule(kind="datetime", format="time"),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        ASSET_FILTER_OPS_BY_FIELD,
-        {
-            "id": FilterRule(format="uuid"),
-            "ownerId": FilterRule(format="uuid"),
-            "recordedAt": FilterRule(kind="datetime", format="timestamp", instant=True),
-            "observedAt": FilterRule(kind="datetime", format="timestamp"),
-            "asOfDate": FilterRule(kind="datetime", format="date"),
-            "atTime": FilterRule(kind="datetime", format="time"),
-        },
-    ),
+    filters=filter_rules(ASSET_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={
         "id": SortRule(),
         "ownerId": SortRule(),
@@ -172,6 +170,8 @@ _LIST_RULES = ListRules(
         "asOfDate",
         "atTime",
     }),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

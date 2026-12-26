@@ -105,8 +105,8 @@ public final class ListMarker {
             else if (item.isFloatingPointNumber()) val = item.doubleValue();
             else if (item.isBoolean()) val = item.booleanValue();
             else return null;
-            FieldRule rule = rules != null ? rules.filters().get(field) : null;
-            if (rule != null && !matchesKind(val, rule)) return null;
+            FieldRule rule = rules != null ? rules.type(field) : null;
+            if (rules != null && !(rule != null ? matchesKind(val, rule) : val instanceof String)) return null;
             values.add(val);
         }
         return values;
@@ -124,8 +124,10 @@ public final class ListMarker {
     }
 
     private static boolean matchesKind(Object val, FieldRule rule) {
-        if (rule.format() == FilterValueFormat.Format.DECIMAL) {
-            return val instanceof String s && FilterValueFormat.matches(FilterValueFormat.Format.DECIMAL, s);
+        FilterValueFormat.Format format = rule.format();
+        // A duration under the native wire is the stored text, which has no form to check.
+        if (format != null && format != FilterValueFormat.Format.DURATION) {
+            return val instanceof String s && FilterValueFormat.matches(format, s);
         }
         return switch (rule.kind()) {
             case NUMBER -> val instanceof Number;

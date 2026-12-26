@@ -25,7 +25,7 @@ class KotlinReservedTableMembersTest {
         { "object.entity": { "name": "Plan", "children": [
             { "source.rdb": { "@table": "plans" } },
             { "field.long": { "name": "id" } },
-            { "field.string": { "name": "options", "@sortable": true } },
+            { "field.string": { "name": "options" } },
             { "field.string": { "name": "storageParameters" } },
             { "field.string": { "name": "schemaName" } },
             { "field.string": { "name": "title" } },

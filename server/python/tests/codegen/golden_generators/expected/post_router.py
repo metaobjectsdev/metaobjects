@@ -130,13 +130,13 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({"id", "title"})
 
 
 _IDENTITY: tuple[str, ...] = ("id",)
+_FIELD_RULES: dict[str, FilterRule] = {"id": FilterRule(kind="number", integer=True)}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        POST_FILTER_OPS_BY_FIELD,
-        {"id": FilterRule(kind="number", integer=True)},
-    ),
+    filters=filter_rules(POST_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={"id": SortRule(), "title": SortRule()},
     field_names=frozenset({"id", "title"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

@@ -118,7 +118,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
     try {
       const page = await readOnlyList(db, view, parseListQueryString(rawQueryOf(c.req.url)), spec);
       const rows = page.rows.map(toWire);
-      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, path);
+      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, path, page.more);
       // biome-ignore lint/suspicious/noExplicitAny: Hono types a JSON body it can infer
       return c.json(listBody(page, rows) as any);
     } catch (err) {

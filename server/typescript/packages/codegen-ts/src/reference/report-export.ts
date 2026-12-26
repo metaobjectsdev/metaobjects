@@ -13,7 +13,7 @@
 // use-when:      a served report should be downloadable: `GET /<report>?format=csv|json|xml`. Wiring
 //                this generator is what switches the `format` branch on; a project that wires none
 //                gets report routes byte-identical to before export existed.
-// emits:         <target>/<Report>.export.ts per served report (under outputLayout: "package",
+// emits:         <target>/<Name>.export.ts per served report, entity and projection (under outputLayout: "package",
 //                <target>/<pkg>/<Report>.export.ts), and ONE <target>/report-export-writers.ts (the CSV
 //                quoting and formula-injection guard, the XML escaping and root/row writer, and the
 //                EXPORT_CSV_BOM and EXPORT_XML_NULLS constants).
@@ -30,6 +30,7 @@ import {
   entityOutputPath,
   isReport,
   refuseTenantScoped,
+  tenantScopedClassOf,
   servesReadApi,
   type EmittedFile,
   type GenContext,
@@ -51,10 +52,11 @@ import {
  * (api-contract.md, "Report export"). Standalone: it is never implied by a library, and it
  * emits nothing a project did not wire it for.
  *
- * Wiring it does two things. It emits one `<Report>.export.ts` per served report plus ONE shared
- * `report-export-writers.ts` per target, and it marks the run (`provides.reportExport`) so the routes
- * generators emit the `format` branch on a report list route and import that module. A project that
- * wires no `report-export` gets routes byte-identical to before export existed.
+ * Wiring it does two things. It emits one `<Name>.export.ts` per served report, entity and projection
+ * it covers (`filter`; tenant-scoped entities and projections have no list export) plus ONE shared
+ * `report-export-writers.ts` per target, and it marks the run (`provides.reportExport`,
+ * `provides.listExport`) so the routes generators emit the `format` branch and import that module.
+ * A project that wires no `report-export` gets routes byte-identical to before export existed.
  *
  * One cap, two names: `maxRows` here is the export cap. With `?format` set it governs and the list
  * route's `reportMaxRows` (`report_too_large`) never answers; without `?format` the list route's own
@@ -86,15 +88,18 @@ export function reportExport(opts?: ReportExportOpts): Generator {
   }
   const generator: Generator = {
     name: "report-export",
-    provides: { reportExport: true },
+    provides: { reportExport: true, listExport: true },
     generate: async (ctx: GenContext): Promise<EmittedFile[]> => {
       const layout = ctx.config.outputLayout ?? DEFAULT_OUTPUT_LAYOUT;
       const extStyle = ctx.config.extStyle ?? "js";
       const selfTarget = ctx.renderContext?.selfTarget;
       if (selfTarget === undefined) throw new Error("report-export: no render context (run it through runGen).");
       const matched = ctx.entities.filter(ctx.matches);
-      // Reports first, then served entities and projections (tenancy refusal names a report first).
-      const targets = [...matched.filter(isReport), ...matched.filter((e) => !isReport(e) && servesReadApi(e))];
+      // A tenant-scoped entity or projection has no list export; its flat export would read every tenant.
+      const lists = matched.filter(
+        (e) => !isReport(e) && servesReadApi(e) && tenantScopedClassOf(e, ctx.loadedRoot) === undefined,
+      );
+      const targets = [...matched.filter(isReport), ...lists];
       if (targets.length === 0) return [];
       const out: EmittedFile[] = [
         { path: `${EXPORT_WRITERS_BASENAME}.ts`, content: renderExportWriters(emit) },

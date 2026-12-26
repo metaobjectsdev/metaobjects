@@ -142,6 +142,12 @@ class ReportExportGenerator:
         self.xml_nulls = xml_nulls
         self.csv_bom = csv_bom
 
+    def exports_list(self, obj: MetaObject) -> bool:
+        """Whether this generator writes an export module for *obj*'s list route. The router
+        offers ``format=csv`` on that list only, so an owned copy that emits for fewer
+        objects narrows this with them."""
+        return _serves_export(obj)
+
     def render_writer(self) -> str:
         """The shared module: the options as constants, then the CSV and XML writers, which
         are fixed runtime code written as snippets."""
@@ -295,7 +301,7 @@ class ReportExportGenerator:
         return w.to_string()
 
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
-        targets = [e for e in ctx.entities if ctx.matches(e) and _serves_export(e)]
+        targets = [e for e in ctx.entities if ctx.matches(e) and self.exports_list(e)]
         if not targets:
             return []
         files = [

@@ -17,6 +17,7 @@ import com.metaobjects.field.MapField;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.field.ObjectField;
 import com.metaobjects.field.StringField;
+import com.metaobjects.reporting.ReportReadModel;
 import com.metaobjects.field.UriField;
 import com.metaobjects.layout.DataGridLayout;
 import com.metaobjects.generator.EmitsReportExport;
@@ -140,6 +141,22 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
         return SpringNaming.splitFqn(md.getName())[0].replace('.', '/');
     }
 
+    /**
+     * The served reports, and the entity, projection and TPH subtype lists, that pass this
+     * generator's {@code <filters>}.
+     */
+    @Override
+    public boolean exportsList(MetaObject object) {
+        MetaObject declared = object instanceof ReportReadModel model && model.report() != null
+            ? model.report() : object;
+        if (!passesFilters(declared)) return false;
+        MetaObject entity = RestSurfaceGate.restShapeOf(declared);
+        if (entity == null || GeneratorUtil.isAbstract(entity)) return false;
+        if (GeneratorUtil.isReport(entity)) return RestSurfaceGate.emitsRestSurface(entity);
+        MetaObject served = TphPlan.isTphSubtype(entity) ? TphPlan.discriminatorRoot(entity) : entity;
+        return RestSurfaceGate.emitsRestSurface(served) && SpringGeneratorSupport.repositoryAppliesTo(served);
+    }
+
     @Override
     public void execute(MetaDataLoader loader) {
         TenancyRefusal.refuseDataAccess(this, loader);
@@ -161,15 +178,9 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
         for (MetaObject declared : loader.getMetaObjects()) {
             // The writer is shared by every served report and list, so it is built from all of them:
             // <filters> narrow that set, the run's entity selection only the per-object files.
-            if (!passesFilters(declared)) continue;
+            if (!exportsList(declared)) continue;
             MetaObject entity = RestSurfaceGate.restShapeOf(declared);
-            if (entity == null || GeneratorUtil.isAbstract(entity)) continue;
-            if (!RestSurfaceGate.emitsRestSurface(entity)) continue;
-            if (GeneratorUtil.isReport(entity)) {
-                servedReports.add(entity);
-            } else if (!TphPlan.isTphSubtype(entity) && SpringGeneratorSupport.repositoryAppliesTo(entity)) {
-                servedLists.add(entity);
-            }
+            (GeneratorUtil.isReport(entity) ? servedReports : servedLists).add(entity);
         }
         List<MetaObject> allServed = new ArrayList<>(servedReports.size() + servedLists.size());
         allServed.addAll(servedReports);
@@ -201,8 +212,14 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
      * an object's {@code list} view group only changes this spot.
      */
     public static List<MetaField> listExportColumns(MetaObject entity) {
-        List<String> credentials = SpringGeneratorSupport.credentialNames(entity);
-        List<MetaField> all = SpringGeneratorSupport.dtoComponentFields(entity);
+        // A TPH hierarchy's rows are one union record, which carries no value-object field.
+        boolean tph = TphPlan.discriminatorRoot(entity) != null;
+        List<String> credentials = tph
+            ? SpringGeneratorSupport.hierarchyCredentialNames(entity)
+            : SpringGeneratorSupport.credentialNames(entity);
+        List<MetaField> all = tph
+            ? SpringGeneratorSupport.scalarFields(entity)
+            : SpringGeneratorSupport.dtoComponentFields(entity);
         java.util.Map<String, MetaField> byName = new java.util.LinkedHashMap<>();
         for (MetaField f : all) byName.put(f.getName(), f);
 
@@ -272,16 +289,14 @@ public class SpringReportExportGenerator extends MultiFileDirectGeneratorBase<Me
         return w.toString();
     }
 
-    /** Back-compat hook for report export classes (CSV + XML). */
-    protected void writeExportClass(SpringJavaWriter w, MetaObject entity, String pkg, String shortName,
-                                    String writerPackage, int maxRows) {
-        writeExportClass(w, entity, pkg, shortName, writerPackage, maxRows, true);
-    }
-
     /** The per-object {@code <Name>Export} class: its columns, its cells and its CSV (and XML for reports) bodies. */
     protected void writeExportClass(SpringJavaWriter w, MetaObject entity, String pkg, String shortName,
                                     String writerPackage, int maxRows, boolean report) {
-        String dto = SpringNaming.dtoName(shortName);
+        // A TPH subtype's rows are its base's union DTO.
+        MetaObject root = TphPlan.isTphSubtype(entity) ? TphPlan.discriminatorRoot(entity) : entity;
+        String[] rootSplit = SpringNaming.splitFqn(root.getName());
+        String dto = SpringNaming.dtoName(rootSplit[1]);
+        if (!rootSplit[0].isEmpty() && !rootSplit[0].equals(pkg)) w.use(rootSplit[0] + "." + dto);
         String className = shortName + "Export";
         List<MetaField> fields;
         if (report) {

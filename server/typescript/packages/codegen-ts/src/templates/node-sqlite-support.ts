@@ -460,7 +460,6 @@ function writeListQuery(w: TsWriter): void {
       }
       const clauses: string[] = [];
       const seen = new Set<string>();
-      let lastDir: "asc" | "desc" = "asc";
       for (const spec of specs) {
         const [field = "", order, ...rest] = spec.split(":");
         const fallback = own(rules.sort, field);
@@ -476,14 +475,12 @@ function writeListQuery(w: TsWriter): void {
           return refuse("sort", "field:asc or field:desc");
         }
         seen.add(field);
-        lastDir = direction;
         clauses.push(quoted(column.name) + (direction === "asc" ? " ASC NULLS LAST" : " DESC NULLS FIRST"));
       }
-      // Rows with equal sort values follow the primary key in the last key's direction, so a page boundary never repeats or skips one.
-      const tieDir = lastDir === "asc" ? " ASC" : " DESC";
+      // Rows with equal sort values follow the primary key, so a page boundary never repeats or skips one.
       for (const k of rules.key) {
         if (!seen.has(k)) {
-          clauses.push(quoted((own(rules.columns, k) ?? refuse(k, "a declared field")).name) + tieDir);
+          clauses.push(quoted((own(rules.columns, k) ?? refuse(k, "a declared field")).name) + " ASC");
         }
       }
       return clauses.length === 0 ? "" : " ORDER BY " + clauses.join(", ");

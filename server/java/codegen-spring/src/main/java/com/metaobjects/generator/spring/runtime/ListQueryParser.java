@@ -85,7 +85,7 @@ public final class ListQueryParser {
 
     /**
      * The effective sort order: the requested sort keys followed by any missing primary-identity
-     * fields in the direction of the last requested key ({@code asc} when none).
+     * fields, ascending.
      */
     public static List<ListQuery.Sort> effectiveSort(List<ListQuery.Sort> sorts, List<String> identity) {
         List<ListQuery.Sort> out = new ArrayList<>(sorts.size() + identity.size());
@@ -93,9 +93,8 @@ public final class ListQueryParser {
         for (ListQuery.Sort s : sorts) {
             if (seen.add(s.field())) out.add(s);
         }
-        String tieOrder = out.isEmpty() ? ListQuery.ASC : out.get(out.size() - 1).order();
         for (String id : identity) {
-            if (seen.add(id)) out.add(new ListQuery.Sort(id, tieOrder));
+            if (seen.add(id)) out.add(new ListQuery.Sort(id, ListQuery.ASC));
         }
         return List.copyOf(out);
     }
@@ -112,7 +111,11 @@ public final class ListQueryParser {
             if (query.get(FILTER) instanceof Map<?, ?> tree) filter = node(tree, rules, 0);
 
             List<ListQuery.Sort> sort = List.of();
-            if (query.get(SORT) instanceof String raw) sort = sorts(raw, rules);
+            String requestedSort = "";
+            if (query.get(SORT) instanceof String raw) {
+                sort = sorts(raw, rules);
+                requestedSort = raw;
+            }
 
             boolean withMore = boolFlag(query, WITH_MORE, repeated);
             boolean withNext = boolFlag(query, WITH_NEXT, repeated);
@@ -138,7 +141,7 @@ public final class ListQueryParser {
                 List<String> fields = rules.searchFields();
                 if (!fields.isEmpty()) search = new ListQuery.Search(term, fields);
             }
-            return new Result(new ListQuery(filter, search, sort, limit, offset, withMore, withNext, after, null), null);
+            return new Result(new ListQuery(filter, search, sort, limit, offset, withMore, withNext, after, null, requestedSort), null);
         } catch (Refusal refusal) {
             return new Result(null, refusal.body);
         }

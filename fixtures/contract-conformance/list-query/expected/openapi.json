@@ -304,6 +304,58 @@
             }
           },
           {
+            "name": "filter[priority]",
+            "in": "query",
+            "description": "Sugar for the eq operator.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            }
+          },
+          {
+            "name": "filter[priority][eq]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            }
+          },
+          {
+            "name": "filter[priority][ne]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            }
+          },
+          {
+            "name": "filter[priority][in]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated values."
+            }
+          },
+          {
+            "name": "filter[priority][isNull]",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "search",
             "in": "query",
             "description": "A case-insensitive substring match across name, sku, category, ORed together. Empty, it is no search.",
@@ -340,7 +392,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id, name, sku, category, stock, notes.",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id, name, sku, category, stock, notes, priority.",
             "schema": {
               "type": "string"
             }
@@ -411,7 +463,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "csv"
+                "csv",
+                "json"
               ]
             }
           }
@@ -814,6 +867,18 @@
               "null"
             ],
             "maxLength": 200
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              null
+            ]
           }
         },
         "required": [
@@ -822,7 +887,8 @@
           "sku",
           "category",
           "stock",
-          "notes"
+          "notes",
+          "priority"
         ]
       },
       "PartCreate": {
@@ -857,6 +923,18 @@
               "null"
             ],
             "maxLength": 200
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              null
+            ]
           }
         },
         "required": [
@@ -932,6 +1010,18 @@
               "null"
             ],
             "maxLength": 200
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              null
+            ]
           }
         }
       }

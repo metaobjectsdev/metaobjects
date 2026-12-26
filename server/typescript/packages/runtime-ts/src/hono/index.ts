@@ -259,7 +259,7 @@ export function mountListRoute(opts: VerbOptions): void {
         export: opts.export,
       });
       const rows = page.rows.map(toWire);
-      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, opts.path);
+      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, opts.path, page.more);
       // biome-ignore lint/suspicious/noExplicitAny: Hono types a JSON body it can infer
       return c.json(listBody(page, rows) as any);
     } catch (err) {

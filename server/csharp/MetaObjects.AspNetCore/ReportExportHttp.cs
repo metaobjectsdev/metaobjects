@@ -28,7 +28,10 @@ public static class ReportExportHttp
     public static readonly IReadOnlyList<string> Formats = ["csv", "json", "xml"];
 
     /// <summary>The formats an entity or projection list route wires: CSV only.</summary>
-    public static readonly IReadOnlyList<string> EntityFormats = ["csv"];
+    public static readonly IReadOnlyList<string> EntityFormats = ["csv", "json"];
+
+    /// <summary>The formats of a list no export covers: <c>json</c> is the list itself.</summary>
+    public static readonly IReadOnlyList<string> UnexportedFormats = ["json"];
 
     /// <summary>The raw <c>?format=</c> value, or <c>null</c> when the request carries none. An empty value is a value.</summary>
     public static string? Requested(IQueryCollection query) =>

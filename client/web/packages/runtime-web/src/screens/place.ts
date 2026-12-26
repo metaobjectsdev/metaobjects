@@ -6,7 +6,7 @@
 // parsing every address back to its place.
 
 import qs from "qs";
-import { buildFilterQs } from "../filter-qs.js";
+import { buildFilterQs, screenFieldNames } from "../filter-qs.js";
 
 /** A primitive record key segment (string or integer/numeric id). */
 export type KeyPrimitive = string | number;
@@ -478,7 +478,7 @@ export function webOpen<
     if (!values) return "";
     const parts: string[] = [];
     if (values.filter && Object.keys(values.filter).length > 0) {
-      const filterStr = buildFilterQs(values.filter as Record<string, unknown>);
+      const filterStr = buildFilterQs(values.filter, screenFieldNames(values.filter));
       if (filterStr) parts.push(filterStr);
     }
     const extra: Record<string, unknown> = {};

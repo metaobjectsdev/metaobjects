@@ -40,6 +40,9 @@ class GenContext:
     #: The stable names of every generator in this run, so one generator can tell that a
     #: sibling is wired (the router emits the ``?format=`` branch only beside ``report-export``).
     generators: tuple[str, ...] = ()
+    #: Whether the run's ``report-export`` generator writes an export for an object, through
+    #: its ``exports_list`` and its own filter. ``None``: no ``report-export`` is wired.
+    list_export: Callable[[MetaObject], bool] | None = None
     #: FR-023 — is the requirement at ``<package>::<dotted path>`` this project's ledger
     #: (``Collection.in_ledger``)? A dependency's requirement the project did not inherit
     #: gets no generated test. ``None``: every loaded requirement is the project's.

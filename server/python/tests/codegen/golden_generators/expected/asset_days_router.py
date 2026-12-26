@@ -66,23 +66,17 @@ _WIRE = WireOutput(decimals="string", null_members="omit")
 
 
 _IDENTITY: tuple[str, ...] = ()
+_FIELD_RULES: dict[str, FilterRule] = {
+    "recordedAtDay": FilterRule(kind="datetime", format="date"),
+    "asOfDateMonth": FilterRule(kind="datetime", format="date"),
+    "assets": FilterRule(kind="number", integer=True),
+    "owners": FilterRule(kind="number", integer=True),
+    "firstRecorded": FilterRule(kind="datetime", format="timestamp", instant=True),
+    "lastObserved": FilterRule(kind="datetime", format="timestamp"),
+    "lastAsOf": FilterRule(kind="datetime", format="date"),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        ASSETDAYS_FILTER_OPS_BY_FIELD,
-        {
-            "recordedAtDay": FilterRule(kind="datetime", format="date"),
-            "asOfDateMonth": FilterRule(kind="datetime", format="date"),
-            "assets": FilterRule(kind="number", integer=True),
-            "owners": FilterRule(kind="number", integer=True),
-            "firstRecorded": FilterRule(
-                kind="datetime",
-                format="timestamp",
-                instant=True,
-            ),
-            "lastObserved": FilterRule(kind="datetime", format="timestamp"),
-            "lastAsOf": FilterRule(kind="datetime", format="date"),
-        },
-    ),
+    filters=filter_rules(ASSETDAYS_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={
         "recordedAtDay": SortRule(),
         "asOfDateMonth": SortRule(),
@@ -101,6 +95,8 @@ _LIST_RULES = ListRules(
         "lastObserved",
         "lastAsOf",
     }),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 
@@ -201,7 +197,10 @@ def list_asset_days(
     # refusal comes before any body is written.
     peek = query.with_more and requested_limit is not None
     fetch_limit = (requested_limit + 1 if peek else requested_limit) if requested_limit is not None else max_rows + 1
-    rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
     if requested_limit is None and len(rows) > max_rows:
         return too_large
     has_more = (len(rows) > requested_limit) if (peek and requested_limit is not None) else False

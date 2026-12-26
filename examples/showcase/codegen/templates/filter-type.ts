@@ -86,12 +86,37 @@ export function renderFilterType(entity: MetaObject, exclude?: string, root?: Me
   return w.toFrag();
 }
 
-/** The list options a filter carries beside its fields. */
-const PAGE_KEYS: ReadonlySet<string> = new Set([
-  "limit", "offset", "sort", "search", "withCount", "withMore", "withNext", "after", "format",
-]);
+/** The options every list filter carries; a field of the same name is filtered in a branch. */
+const PAGE_KEYS: ReadonlySet<string> = new Set(["limit", "offset", "sort"]);
+/** The further options, each offered unless the entity declares a filter field of its name. */
+const OPTIONAL_PAGE_MEMBERS: readonly (readonly [name: string, type: string])[] = [
+  ["search", "string"],
+  ["withCount", "boolean | 1"],
+  ["withMore", "boolean | 1"],
+  ["withNext", "boolean | 1"],
+  ["after", "string"],
+  ["format", '"csv" | "json" | "xml"'],
+];
 /** The keys that join branches; every reader takes them as that, so no field can have one. */
 const BRANCH_KEYS: ReadonlySet<string> = new Set(["or", "and"]);
+
+/**
+ * The fields `<Entity>Filter` declares, in order. A column a sibling subtype of the same table marks
+ * as a credential is no more filterable or sortable here than in the server allowlist
+ * (credentialFieldNames), or the client type would offer a filter the server answers 400.
+ */
+function filterSurfaceFields(entity: MetaObject, exclude?: string, root?: MetaRoot): MetaField[] {
+  // flatSurfaceFields returns effective fields, so inherited fields (from extends:/super:) are included.
+  const credentials = credentialFieldNames(entity, root);
+  return flatSurfaceFields(entity).filter((c) => c.name !== exclude && !credentials.has(c.name));
+}
+
+const isDeclaredFilterField = (field: MetaField): boolean => isFilterableField(field) && !BRANCH_KEYS.has(field.name);
+
+/** The names of the filter fields `<Entity>Filter` declares; a generated client passes them to `buildFilterQs`. */
+export function declaredFilterFieldNames(entity: MetaObject, exclude?: string, root?: MetaRoot): string[] {
+  return filterSurfaceFields(entity, exclude, root).filter(isDeclaredFilterField).map((f) => f.name);
+}
 
 /**
  * Write {@link renderFilterType}'s `<Entity>Filter` type into `w`.
@@ -101,13 +126,8 @@ const BRANCH_KEYS: ReadonlySet<string> = new Set(["or", "and"]);
  */
 export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: string, root?: MetaRoot): void {
   const filterName = entityTypeNames(entity).filter;
-  // fields() returns effective fields, so inherited fields (from extends:/super:) are included in filter types.
-  // A column a sibling subtype of the same table marks as a credential is no more filterable or
-  // sortable here than in the server allowlist (credentialFieldNames), or the client type would
-  // offer a filter the server answers 400.
-  const credentials = credentialFieldNames(entity, root);
-  const allFields = flatSurfaceFields(entity).filter((c) => c.name !== exclude && !credentials.has(c.name));
-  const filterableFieldsList = allFields.filter((f) => isFilterableField(f) && !BRANCH_KEYS.has(f.name));
+  const allFields = filterSurfaceFields(entity, exclude, root);
+  const filterableFieldsList = allFields.filter(isDeclaredFilterField);
   const branchOnly = filterableFieldsList.filter((f) => PAGE_KEYS.has(f.name));
   // Sort union uses isSortableField — same predicate as renderSortAllowlist to prevent
   // client/server mismatches (@filterable: true + @sortable: false must be excluded from both).
@@ -131,12 +151,8 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
     w.line("limit?: number;");
     w.line("offset?: number;");
     w.line(`sort?: ${sortType};`);
-    w.line("search?: string;");
-    w.line("withCount?: boolean | 1;");
-    w.line("withMore?: boolean | 1;");
-    w.line("withNext?: boolean | 1;");
-    w.line("after?: string;");
-    w.line('format?: "csv" | "json" | "xml";');
+    const declared = new Set(filterableFieldsList.map((f) => f.name));
+    for (const [name, type] of OPTIONAL_PAGE_MEMBERS) if (!declared.has(name)) w.line(`${name}?: ${type};`);
     for (const f of filterableFieldsList) if (!PAGE_KEYS.has(f.name)) w.line(member(f));
     w.line(`or?: ${branch}[];`);
     w.line(`and?: ${branch}[];`);

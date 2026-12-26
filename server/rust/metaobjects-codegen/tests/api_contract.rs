@@ -155,7 +155,8 @@ const LIST_QUERY_SCHEMA: &str = r#"CREATE TABLE "parts" (
     "sku" TEXT NOT NULL UNIQUE,
     "category" TEXT NOT NULL,
     "stock" INTEGER NOT NULL,
-    "notes" TEXT
+    "notes" TEXT,
+    "priority" INTEGER
 );
 "#;
 
@@ -485,8 +486,13 @@ async fn seed(pool: &SqlitePool) {
             let sql =
                 format!("INSERT INTO \"{}\" ({}) VALUES ({marks})", table.name, columns.join(", "));
             let mut q = sqlx::query(&sql);
-            for v in row.values() {
+            for (k, v) in row {
+                let kind = table.columns.iter().find(|c| c.field == k).map(|c| c.kind);
                 q = match v {
+                    Value::String(s) if matches!(kind, Some(meta_store::Kind::IntEnum(_))) => {
+                        let Some(meta_store::Kind::IntEnum(members)) = kind else { unreachable!() };
+                        q.bind(members.iter().find(|m| m.0 == s).map(|m| m.1))
+                    }
                     Value::Null => q.bind(None::<String>),
                     Value::Bool(b) => q.bind(i64::from(*b)),
                     Value::Number(n) if n.is_i64() => q.bind(n.as_i64().unwrap()),

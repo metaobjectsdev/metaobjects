@@ -19,7 +19,9 @@ import {
 import { assertNoCollectionNameCollisions } from "./naming/collection-name-collision.js";
 import { NameClaims } from "./naming/name-claims.js";
 import { dbEmittingObjects, missingDialectMessage } from "./db-emitting.js";
-import { generatableObjects, hasAnyRdbSource } from "./source-detect.js";
+import { generatableObjects, hasAnyRdbSource, isReport } from "./source-detect.js";
+import { servesReadApi } from "./api-surface.js";
+import { tenantScopedClassOf } from "./service-tenancy.js";
 import { providesOf, removedGeneratorMarkers, REMOVED_GENERATOR_MARKERS, undeclaredProvides, type Generator, type GenContext, type EmittedFile, type RunOutputFile } from "./generator.js";
 import type { MetaobjectsGenConfig } from "./metaobjects-config.js";
 import { normalizeConfig, assertCodegenDialect, DEFAULT_TARGET_NAME } from "./metaobjects-config.js";
@@ -909,9 +911,21 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
 
   // Per-target scoping for the report-export generator: the routes import `./<Report>.export`
   // relative to themselves, so the module must land in the route file's own target.
-  const reportExportTargets = new Set(
-    config.generators.filter((g) => providesOf(g).reportExport === true).map((g) => targetOf(g).name),
-  );
+  const exportGenerators = config.generators.filter((g) => providesOf(g).reportExport === true);
+  const reportExportTargets = new Set(exportGenerators.map((g) => targetOf(g).name));
+  // The objects a wired export generator writes a module for, in one target or in any.
+  const exportedLists = (targetName?: string): ((obj: MetaObject) => boolean) => {
+    const names = new Set(
+      exportGenerators
+        .filter((g) => targetName === undefined || targetOf(g).name === targetName)
+        .flatMap((g) => safeEntities
+          .filter(matchesFor(g))
+          .filter((o) => isReport(o)
+            || (providesOf(g).listExport === true && servesReadApi(o) && tenantScopedClassOf(o, root) === undefined))
+          .map((o) => o.fqn())),
+    );
+    return (obj) => names.has(obj.fqn());
+  };
   // §A6 — same auto-detection for the OPT-IN names generator. The entity tier may only
   // REFERENCE `<Entity>Names` when something in this run actually emits it; the names
   // generator is opt-in under ADR-0034 (meta gen runs the adopter's own copies), so an
@@ -1127,6 +1141,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       outputLayout: selfTarget.outputLayout,
       includeNames: namesTargets.has(selfTarget.name),
       includeReportExport: reportExportTargets.has(selfTarget.name),
+      exportsList: exportedLists(selfTarget.name),
       pkMap,
       relationMap,
       selfTarget,
@@ -1166,6 +1181,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
         includeNames: namesTargets.has(selfTarget.name),
         includeReportExport: reportExportTargets.has(selfTarget.name),
         reportExportInRun: reportExportTargets.size > 0,
+        exportsListInRun: exportedLists(),
         includeUiTier,
         includeUiTierExplicit,
         ...(routesExpose !== undefined && { routesExpose }),

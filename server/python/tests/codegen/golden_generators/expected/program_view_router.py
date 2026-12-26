@@ -67,16 +67,16 @@ _WIRE = WireOutput(decimals="string", null_members="omit")
 
 
 _IDENTITY: tuple[str, ...] = ("id",)
+_FIELD_RULES: dict[str, FilterRule] = {
+    "id": FilterRule(kind="number", integer=True),
+    "status": FilterRule(enum_values=("DRAFT", "PUBLISHED", "ARCHIVED")),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        PROGRAMVIEW_FILTER_OPS_BY_FIELD,
-        {
-            "id": FilterRule(kind="number", integer=True),
-            "status": FilterRule(enum_values=("DRAFT", "PUBLISHED", "ARCHIVED")),
-        },
-    ),
+    filters=filter_rules(PROGRAMVIEW_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={"id": SortRule(), "title": SortRule(), "status": SortRule()},
     field_names=frozenset({"id", "title", "status"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

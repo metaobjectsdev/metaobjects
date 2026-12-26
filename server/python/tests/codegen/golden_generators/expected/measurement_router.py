@@ -124,16 +124,14 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({"id", "tempC", "massKg", "preciseKg"}
 
 
 _IDENTITY: tuple[str, ...] = ("id",)
+_FIELD_RULES: dict[str, FilterRule] = {
+    "id": FilterRule(kind="number", integer=True),
+    "tempC": FilterRule(kind="number"),
+    "massKg": FilterRule(kind="number"),
+    "preciseKg": FilterRule(kind="number", format="decimal"),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        MEASUREMENT_FILTER_OPS_BY_FIELD,
-        {
-            "id": FilterRule(kind="number", integer=True),
-            "tempC": FilterRule(kind="number"),
-            "massKg": FilterRule(kind="number"),
-            "preciseKg": FilterRule(kind="number", format="decimal"),
-        },
-    ),
+    filters=filter_rules(MEASUREMENT_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={
         "id": SortRule(),
         "tempC": SortRule(),
@@ -141,6 +139,8 @@ _LIST_RULES = ListRules(
         "preciseKg": SortRule(),
     },
     field_names=frozenset({"id", "tempC", "massKg", "preciseKg"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

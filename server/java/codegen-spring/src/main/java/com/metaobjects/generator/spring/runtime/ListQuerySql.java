@@ -19,23 +19,10 @@ import java.util.function.Function;
  */
 public record ListQuerySql(String where, List<Object> parameters, String orderBy) {
 
-    /** Render with every operand bound as parsed. */
-    public static ListQuerySql of(ListQuery query, Map<String, String> columns) {
-        return of(query, columns, Map.of(), java.util.Set.of());
-    }
-
     /**
      * Render {@code query}. {@code columns} maps each field to its column; {@code stored} converts
      * an operand of a field whose column holds another form, such as an int-backed enum.
-     */
-    public static ListQuerySql of(ListQuery query, Map<String, String> columns,
-                                  Map<String, Function<Object, Object>> stored) {
-        return of(query, columns, stored, java.util.Set.of());
-    }
-
-    /**
-     * Render {@code query} with optional {@code nonNullFields} (used to simplify ASC keyset arms
-     * on non-nullable columns so Postgres can use plain index range scans).
+     * {@code nonNullFields} simplifies ASC keyset arms so Postgres can use plain index range scans.
      */
     public static ListQuerySql of(ListQuery query, Map<String, String> columns,
                                   Map<String, Function<Object, Object>> stored,

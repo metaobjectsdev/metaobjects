@@ -20,7 +20,7 @@
     "sourceNode": "acme::Subscriber"
   },
   "generated/csharp/SubscriberRoutes.g.cs": {
-    "hash": "76e111737765f22c6b3e1e4fc56582607a34969abf4d0b34b93f4544a77ebf5b",
+    "hash": "5537481507590dd8b19efc87943c40c4e4f5c5f6ce7fe101a81463b1d99baaa6",
     "generatedBy": "routes",
     "sourceNode": "acme::Subscriber"
   },
@@ -45,7 +45,7 @@
     "sourceNode": "acme::Subscriber"
   },
   "generated/python/subscriber_router.py": {
-    "hash": "3fbf1c91fa667394be804da169f732f7760d2d4a6755adcbb6ffbf80c5992481",
+    "hash": "fa7c5cfb41dd261f0af160b9836209c146990013986814d3320f275f05d74c76",
     "generatedBy": "routes",
     "sourceNode": "acme::Subscriber"
   },

@@ -22,8 +22,8 @@ from typing import Any
 #: reserved for a later generator and is refused today like any unknown value.
 EXPORT_FORMATS: tuple[str, ...] = ("csv", "json", "xml")
 
-#: The formats an entity or projection list wires.
-ENTITY_EXPORT_FORMATS: tuple[str, ...] = ("csv",)
+#: The formats an entity or projection list wires; ``json`` is the list itself.
+ENTITY_EXPORT_FORMATS: tuple[str, ...] = ("csv", "json")
 
 #: The ``Content-Type`` of each wired format. ``json`` is the list route's own.
 EXPORT_CONTENT_TYPES: Mapping[str, str] = {

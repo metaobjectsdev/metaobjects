@@ -31,7 +31,7 @@ export function useProgramDefaultGrid() {
       offset: pagination.pageIndex * pagination.pageSize,
       ...(search !== "" ? { search } : {}),
       withCount: 1,
-    });
+    }, []);
   }, [sorting, pagination, columnFilters, search]);
 
   const query = useQuery<{ rows: ProgramRow[]; total: number }>({
@@ -75,7 +75,7 @@ export function useProgramCompactGrid() {
       offset: pagination.pageIndex * pagination.pageSize,
       ...(search !== "" ? { search } : {}),
       withCount: 1,
-    });
+    }, []);
   }, [sorting, pagination, columnFilters, search]);
 
   const query = useQuery<{ rows: ProgramRow[]; total: number }>({

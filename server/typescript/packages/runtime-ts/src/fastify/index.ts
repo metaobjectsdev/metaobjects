@@ -212,7 +212,9 @@ export function mountListRoute(opts: SingleVerbOptions): void {
       };
 
       const filter = listFilter(query);
-      const fetched = await om.findPage(opts.entity, filter, readOpts);
+      const fetched = byMarker
+        ? await om.findPage(opts.entity, filter, readOpts)
+        : { rows: await om.findMany(opts.entity, filter, readOpts), exactValues: [] as MarkerValue[][] };
       if (format !== undefined && opts.export !== undefined && capped !== undefined) {
         assertExportWithinCap(fetched.rows.length, capped, opts.export.maxRows);
       }
@@ -222,7 +224,7 @@ export function mountListRoute(opts: SingleVerbOptions): void {
       const lastExact = pageRows.length > 0 ? fetched.exactValues[pageRows.length - 1] : undefined;
       const total = withCount ? await om.count(opts.entity, filter) : undefined;
       if (format !== undefined && opts.export !== undefined) {
-        return sendExport(reply, opts.export, format, pageRows, total, opts.path);
+        return sendExport(reply, opts.export, format, pageRows, total, opts.path, query.withMore ? more : undefined);
       }
       return listBody(
         {

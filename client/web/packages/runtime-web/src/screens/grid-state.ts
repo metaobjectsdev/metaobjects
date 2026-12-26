@@ -6,7 +6,7 @@
 // optional properties without breaking stored data.
 
 import qs from "qs";
-import { buildFilterQs } from "../filter-qs.js";
+import { buildFilterQs, screenFieldNames } from "../filter-qs.js";
 import { browserAddress, type AddressAdapter, type RecordKey } from "./place.js";
 
 /** Current serialized schema version of {@link GridState}. */
@@ -202,7 +202,7 @@ export function serializeGridStateQuery(state: GridState): string {
   if (state.search !== undefined && state.search !== "") listParams.search = state.search;
   if (state.pageSize !== undefined) listParams.limit = state.pageSize;
 
-  const baseQs = buildFilterQs(listParams);
+  const baseQs = buildFilterQs(listParams, screenFieldNames(state.filters));
   if (baseQs) parts.push(baseQs);
 
   const extra: Record<string, string> = {};

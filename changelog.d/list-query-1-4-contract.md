@@ -7,7 +7,7 @@
   (27 scenarios, plus 14 in `projection/`) against real databases:
   - **Multi-key sort (`sort=a:asc,b:desc`):** up to 3 keys (`400 sort.too_many_keys` on a fourth;
     `400 invalid_sort` on a repeated field), with nulls sorting as larger and the object's primary
-    identity appended last in the direction of the last sort key (`asc` when none). A single sort
+    identity appended last, ascending. A single sort
     key keeps the same primary order as before; adding the primary identity only settles ties
     deterministically so pages never overlap.
   - **`withMore=1`:** reads `limit + 1` rows and returns `{ rows, more }` without a `COUNT(*)`,

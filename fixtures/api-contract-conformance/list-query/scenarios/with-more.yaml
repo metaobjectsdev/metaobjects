@@ -10,7 +10,7 @@ requests:
       status: 200
       body:
         envelope: true
-        rowsIds: [59, 29, 38, 8]
+        rowsIds: [29, 59, 8, 38]
         more: true
         absent: ["total", "next"]
   - id: r2
@@ -20,7 +20,7 @@ requests:
       status: 200
       body:
         envelope: true
-        rowsIds: [59, 29, 38, 8, 47, 17]
+        rowsIds: [29, 59, 8, 38, 17, 47]
         more: false
         absent: ["total", "next"]
   - id: r3
@@ -30,7 +30,7 @@ requests:
       status: 200
       body:
         envelope: true
-        rowsIds: [59, 29]
+        rowsIds: [29, 59]
         total: 6
         more: true
         absent: ["next"]

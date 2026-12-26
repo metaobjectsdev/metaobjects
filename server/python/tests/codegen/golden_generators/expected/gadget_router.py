@@ -124,16 +124,16 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({"id", "label"})
 
 
 _IDENTITY: tuple[str, ...] = ("id",)
+_FIELD_RULES: dict[str, FilterRule] = {
+    "id": FilterRule(kind="number", integer=True),
+    "label": FilterRule(kind="number", integer=True),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        GADGET_FILTER_OPS_BY_FIELD,
-        {
-            "id": FilterRule(kind="number", integer=True),
-            "label": FilterRule(kind="number", integer=True),
-        },
-    ),
+    filters=filter_rules(GADGET_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={"id": SortRule(), "label": SortRule()},
     field_names=frozenset({"id", "label"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

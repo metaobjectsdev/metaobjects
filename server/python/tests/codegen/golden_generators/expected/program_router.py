@@ -130,16 +130,14 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({
 
 
 _IDENTITY: tuple[str, ...] = ("id",)
+_FIELD_RULES: dict[str, FilterRule] = {
+    "id": FilterRule(kind="number", integer=True),
+    "priceCents": FilterRule(kind="number", integer=True),
+    "status": FilterRule(enum_values=("DRAFT", "PUBLISHED", "ARCHIVED")),
+    "createdAt": FilterRule(kind="datetime", format="timestamp"),
+}
 _LIST_RULES = ListRules(
-    filters=filter_rules(
-        PROGRAM_FILTER_OPS_BY_FIELD,
-        {
-            "id": FilterRule(kind="number", integer=True),
-            "priceCents": FilterRule(kind="number", integer=True),
-            "status": FilterRule(enum_values=("DRAFT", "PUBLISHED", "ARCHIVED")),
-            "createdAt": FilterRule(kind="datetime", format="timestamp"),
-        },
-    ),
+    filters=filter_rules(PROGRAM_FILTER_OPS_BY_FIELD, _FIELD_RULES),
     sort={
         "id": SortRule(),
         "title": SortRule(),
@@ -148,6 +146,8 @@ _LIST_RULES = ListRules(
         "createdAt": SortRule(),
     },
     field_names=frozenset({"id", "title", "priceCents", "status", "createdAt"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
 )
 
 

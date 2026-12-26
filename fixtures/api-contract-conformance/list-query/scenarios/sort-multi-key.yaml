@@ -1,7 +1,7 @@
 name: sort-multi-key
 description: >
   sort accepts up to three comma-separated keys (<field> or <field>:asc|desc), never repeats a
-  field, and appends the primary identity in the direction of the last key so ties settle
+  field, and appends the primary identity ascending so ties settle
   deterministically. A fourth key answers 400 sort.too_many_keys naming limit 3; a repeated
   field answers 400 invalid_sort.
 requests:
@@ -11,7 +11,7 @@ requests:
     expect:
       status: 200
       body:
-        ids: [59, 29, 38, 8, 47, 17]
+        ids: [29, 59, 8, 38, 17, 47]
   - id: r2
     method: GET
     path: "/api/parts?sort=category:asc,stock:asc&limit=6"

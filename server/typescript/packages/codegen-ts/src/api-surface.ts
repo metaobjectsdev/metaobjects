@@ -460,6 +460,19 @@ export function wireOptionMembers(
   return lines;
 }
 
+/** The `export:` option of a list no export generator covers: `?format=json` is the normal list, `?format=csv` is refused. */
+export const UNEXPORTED_LIST_SPEC = "{ maxRows: 0, json: false }";
+
+/** The source of a list's `export:` option, or undefined when the target wires no export generator. */
+export function listExportOption(
+  ctx: { readonly includeReportExport: boolean; readonly exportsList: (obj: MetaObject) => boolean },
+  obj: MetaObject,
+  moduleRef: () => string,
+): string | undefined {
+  if (!ctx.includeReportExport) return undefined;
+  return ctx.exportsList(obj) ? moduleRef() : UNEXPORTED_LIST_SPEC;
+}
+
 /**
  * The options of a read-only mount (`mountReadOnlyCrudRoutes`) past its fixed ones, as
  * `key: value,` lines, for a projection or a served report. Both route flavors take the same set.
@@ -486,10 +499,8 @@ export function readOnlyMountMembers(
   if (report) {
     lines.push(`resource: "report",`);
     if (opts.reportMaxRows !== undefined) lines.push(`reportMaxRows: ${opts.reportMaxRows},`);
-    if (opts.exportRef !== undefined) lines.push(`export: ${opts.exportRef},`);
-  } else if (opts.exportRef !== undefined) {
-    lines.push(`export: ${opts.exportRef},`);
   }
+  if (opts.exportRef !== undefined) lines.push(`export: ${opts.exportRef},`);
   lines.push(...decimalColumnsMembers(entity, root));
   if (!report) lines.push(...paginationMembers(entity, root));
   return lines;

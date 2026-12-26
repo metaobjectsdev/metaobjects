@@ -36,18 +36,28 @@ def _column(columns: Mapping[str, str], name: str) -> str:
     return '"' + columns[name].replace('"', '""') + '"'
 
 
-def _condition(node: FilterNode, columns: Mapping[str, str], params: list[Any]) -> str:
+def _bound(name: str, value: Any, stored: Mapping[str, Mapping[str, int]]) -> Any:
+    numbers = stored.get(name)
+    return value if numbers is None else numbers[value]
+
+
+def _condition(
+    node: FilterNode,
+    columns: Mapping[str, str],
+    stored: Mapping[str, Mapping[str, int]],
+    params: list[Any],
+) -> str:
     if isinstance(node, FilterLeaf):
         column = _column(columns, node.field)
         if node.op == "isNull":
             return f"{column} IS NULL" if node.value else f"{column} IS NOT NULL"
         if node.op == "in":
-            params.extend(node.value)
+            params.extend(_bound(node.field, v, stored) for v in node.value)
             return f"{column} IN ({', '.join(['%s'] * len(node.value))})"
-        params.append(node.value)
+        params.append(_bound(node.field, node.value, stored))
         return f"{column} {_COMPARISONS[node.op]} %s"
     joiner = " AND " if isinstance(node, FilterAnd) else " OR "
-    return "(" + joiner.join(_condition(n, columns, params) for n in node.nodes) + ")"
+    return "(" + joiner.join(_condition(n, columns, stored, params) for n in node.nodes) + ")"
 
 
 def _keyset_condition(
@@ -122,14 +132,15 @@ def render_list_sql(
     params: list[Any] = []
     conditions: list[str] = []
     if query.filter is not None:
-        conditions.append(_condition(query.filter, columns, params))
+        conditions.append(_condition(query.filter, columns, query.stored, params))
     if query.search is not None:
         matches = [f"{_column(columns, f)} ILIKE %s" for f in query.search.fields]
         params.extend([f"%{query.search.term}%"] * len(matches))
         conditions.append("(" + " OR ".join(matches) + ")")
     keys = effective_sort(query.sort, identity)
     if include_after and query.after is not None:
-        values = decode_marker(query.after, query.sort, identity, non_null_fields)
+        decoded = decode_marker(query.after, query.sort, identity, non_null_fields)
+        values = [None if v is None else _bound(k.field, v, query.stored) for k, v in zip(keys, decoded)]
         conditions.append(_keyset_condition(keys, values, columns, non_null_fields | frozenset(identity), params))
     order = ", ".join(f"{_column(columns, s.field)} {_ORDERS[s.order]}" for s in keys)
     return ListSql(

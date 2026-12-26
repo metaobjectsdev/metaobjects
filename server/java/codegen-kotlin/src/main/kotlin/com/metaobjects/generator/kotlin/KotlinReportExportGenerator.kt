@@ -30,6 +30,7 @@ import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.loader.MetaDataLoader
+import com.metaobjects.reporting.ReportReadModel
 import com.metaobjects.`object`.MetaObject
 import java.io.OutputStream
 import java.io.PrintWriter
@@ -89,18 +90,9 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
         val csvBom = getArg(ARG_CSV_BOM)?.toBoolean() ?: false
         val outRoot = Paths.get(outDir.absolutePath)
 
-        val served = mutableListOf<MetaObject>()
-        for (declared in loader.metaObjects) {
-            // The writer is shared by every served report, entity, and projection, so it is built from all of them:
-            // <filters> narrow that set, the run's entity selection only the per-object files.
-            if (!passesFilters(declared)) continue
-            // A served report is emitted from its read model; any other report has no shape.
-            val entity = RestSurfaceGate.restShapeOf(declared) ?: continue
-            if (KotlinGenUtil.isAbstractEntity(entity)) continue
-            if (KotlinTphPlan.isTphSubtype(entity)) continue
-            if (!RestSurfaceGate.emitsRestSurface(entity)) continue
-            served.add(entity)
-        }
+        // The writer is shared by every served report, entity, and projection, so it is built from all of them:
+        // <filters> narrow that set, the run's entity selection only the per-object files.
+        val served = loader.metaObjects.filter { exportsList(it) }.mapNotNull { RestSurfaceGate.restShapeOf(it) }
         if (served.isEmpty()) return
 
         val writerPackage = getArg(ARG_WRITER_PACKAGE) ?: sharedPackage(served)
@@ -108,7 +100,7 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
         // field.duration: the writer carries a duration cell factory only for a model whose served
         // object has a scalar duration column (the same filter the per-object cells use).
         val duration = served.any { entity ->
-            exportedFields(entity).any { cellFactory(it) == "duration" }
+            exportedFields(entity, loader).any { cellFactory(it) == "duration" }
         }
         write(outRoot, writerPackage, WRITER_NAME, writerSource(writerPackage, xmlNulls, csvBom, decimalsAsString, duration))
         for (entity in served) {
@@ -117,18 +109,34 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
             val src = if (GeneratorUtil.isReport(entity)) {
                 exportSource(entity, pkg, shortName, writerPackage, maxRows)
             } else {
-                entityExportSource(entity, pkg, shortName, writerPackage, maxRows)
+                entityExportSource(entity, loader, pkg, shortName, writerPackage, maxRows)
             }
             write(outRoot, pkg, "${shortName}Export", src)
         }
     }
 
-    private fun exportedFields(entity: MetaObject): List<MetaField<*>> {
+    /**
+     * The served reports, and the entities and projections whose list route exists, that this
+     * generator's `<filters>` pass. A subtype's list is served under its discriminator base.
+     */
+    override fun exportsList(target: MetaObject): Boolean {
+        val declared = (target as? ReportReadModel)?.report() ?: target
+        if (!passesFilters(declared)) return false
+        // A served report is emitted from its read model; any other report has no shape.
+        val entity = RestSurfaceGate.restShapeOf(declared) ?: return false
+        if (KotlinGenUtil.isAbstractEntity(entity)) return false
+        val served = if (KotlinTphPlan.isTphSubtype(entity)) KotlinTphPlan.discriminatorBaseOf(entity)!! else entity
+        return RestSurfaceGate.emitsRestSurface(served)
+    }
+
+    private fun exportedFields(entity: MetaObject, loader: MetaDataLoader): List<MetaField<*>> {
         if (GeneratorUtil.isReport(entity)) {
             val credentials = KotlinGenUtil.reportCredentialNames(entity).toSet()
             return entity.metaFields.filter { it.name !in credentials }
         }
-        return listExportColumns(entity)
+        // A shared column is declared once per subtype: a credential mark on any declaration hides it.
+        val hidden = KotlinTphPlan.hierarchyCredentialNames(KotlinTphPlan.discriminatorBaseOf(entity) ?: entity, loader)
+        return listExportColumns(entity).filterNot { it.name in hidden }
     }
 
     /** The package prefix every served report shares, or `export` when they share none. */
@@ -222,14 +230,19 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
     }
 
     private fun entityExportSource(
-        entity: MetaObject, pkg: String, shortName: String, writerPackage: String, maxRows: Int,
+        entity: MetaObject, loader: MetaDataLoader, pkg: String, shortName: String, writerPackage: String, maxRows: Int,
     ): String {
         val className = "${shortName}Export"
-        val fields = listExportColumns(entity)
-        val segment = KotlinNaming.controllerPath(entity).substringAfterLast('/')
+        val fields = exportedFields(entity, loader)
+        // A TPH subtype's rows are the base's data class, served under the base's route.
+        val base = if (KotlinTphPlan.isTphSubtype(entity)) KotlinTphPlan.discriminatorBaseOf(entity) else null
+        val (rowPkg, rowType) = PackageMapping.splitFqn((base ?: entity).name)
+        val segment = base?.let { KotlinTphPlan.planFor(it, loader) }?.subtypes?.firstOrNull { it.entity === entity }?.routeSegment
+            ?: KotlinNaming.controllerPath(entity).substringAfterLast('/')
         val x = WRITER_NAME
         val w = KotlinWriter().packageName(pkg)
         w.use("$writerPackage.$x")
+        if (rowPkg != pkg && rowPkg.isNotEmpty()) w.use("$rowPkg.$rowType")
         w.doc(
             "GENERATED — the CSV list export of $shortName: its columns from layout.dataGrid @columns",
             "when present (else all non-credential fields), each cell's wire form, and the CSV body.",
@@ -246,14 +259,14 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
             w.blank()
             w.doc("One row's cells in wire form.")
             w.line(
-                "fun cells(row: $shortName): List<$x.Cell> = ",
+                "fun cells(row: $rowType): List<$x.Cell> = ",
                 KotlinWriter.call("listOf", *fields.map { f -> "$x.${cellFactory(f)}(row.${f.name})" }.toTypedArray()),
             )
             w.blank()
             w.doc("The rows as RFC 4180 CSV bytes (UTF-8).")
-            w.line("fun csv(rows: List<$shortName>): ByteArray = $x.csv(FIELDS, rows.map { cells(it) })")
+            w.line("fun csv(rows: List<$rowType>): ByteArray = $x.csv(FIELDS, rows.map { cells(it) })")
             w.blank()
-            w.doc("Whether [format] names a wired entity list export format (csv only).")
+            w.doc("Whether [format] names a wired entity list export format.")
             w.line("fun isFormat(format: String?): Boolean = $x.isEntityFormat(format)")
             w.blank()
             w.doc("`withCount` as an export request spells a truthy flag: 1 or true.")
@@ -346,7 +359,7 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
                 val FORMATS: List<String> = listOf(CSV, JSON, XML)
 
                 /** The wired formats for an entity or projection list export. */
-                val ENTITY_FORMATS: List<String> = listOf(CSV)
+                val ENTITY_FORMATS: List<String> = listOf(CSV, JSON)
 
                 private val JSON_MAPPER: ObjectMapper = ObjectMapper()
                     .findAndRegisterModules()
@@ -359,7 +372,7 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
                 /** Whether [format] names a wired format. Case-sensitive; null and empty are not. */
                 fun isFormat(format: String?): Boolean = format != null && format in FORMATS
 
-                /** Whether [format] names a wired entity list export format (csv only). */
+                /** Whether [format] names a wired entity list export format. */
                 fun isEntityFormat(format: String?): Boolean = format != null && format in ENTITY_FORMATS
 
                 /** withCount as an export request spells a truthy flag: 1 or true. */

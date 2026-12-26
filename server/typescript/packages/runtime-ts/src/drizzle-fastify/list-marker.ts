@@ -208,10 +208,9 @@ export function keysetCondition<E>(
 
 /**
  * The full order of a list: the keys the request named, then every identity field not among them,
- * so no two rows tie and a page never overlaps the next. The identity runs the way of the last
- * named key (ascending when there is none), so an index on the keys serves both directions.
+ * so no two rows tie and a page never overlaps the next. The identity runs ascending whatever
+ * the direction of the named keys.
  */
 export function withIdentity(sort: readonly ListSort[], identity: readonly string[]): ListSort[] {
-  const order = sort.at(-1)?.order ?? "asc";
-  return [...sort, ...identity.filter((f) => !sort.some((k) => k.field === f)).map((field): ListSort => ({ field, order }))];
+  return [...sort, ...identity.filter((f) => !sort.some((k) => k.field === f)).map((field): ListSort => ({ field, order: "asc" }))];
 }

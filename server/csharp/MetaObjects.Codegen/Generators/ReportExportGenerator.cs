@@ -68,6 +68,17 @@ public class ReportExportGenerator : IGenerator
     /// <summary>Listing this generator wires the report list routes with <see cref="MaxRows"/> as their export cap.</summary>
     public int? ReportExportMaxRows => MaxRows;
 
+    /// <summary>Scope this entry to some objects: only those it accepts get an export module and a
+    /// <c>?format=</c> on their routes. <c>null</c>, the default, accepts every object.</summary>
+    public Func<MetaObject, bool>? Include { get; init; }
+
+    /// <summary>A view-backed report, and an entity or projection with a list route, that <see cref="Include"/> accepts.</summary>
+    public virtual bool ExportsList(MetaObject obj) =>
+        (Include?.Invoke(obj) ?? true)
+        && (obj.IsReport()
+            ? ReportRows.IsViewBacked(obj)
+            : (obj.IsEntity() || obj.DbView is not null) && InstanceArtifacts.EmitsInstanceArtifacts(obj));
+
     /// <summary>How a null field is written in XML. Default <see cref="ReportExportXmlNulls.Nil"/>, the C# standard.</summary>
     public ReportExportXmlNulls XmlNulls { get; init; } = ReportExportXmlNulls.Nil;
 
@@ -103,12 +114,8 @@ public class ReportExportGenerator : IGenerator
 
     public IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
-        var reports = ReportRows.WithReportRows(ctx)
-            .Where(e => e.IsReport() && ReportRows.IsViewBacked(e))
-            .ToList();
-        var listObjects = ctx.Narrow(null).Entities
-            .Where(e => !e.IsReport() && (e.IsEntity() || e.DbView is not null) && InstanceArtifacts.EmitsInstanceArtifacts(e))
-            .ToList();
+        var reports = ReportRows.WithReportRows(ctx).Where(e => e.IsReport() && ExportsList(e)).ToList();
+        var listObjects = ctx.Entities.Where(e => !e.IsReport() && ExportsList(e)).ToList();
         if (reports.Count == 0 && listObjects.Count == 0) yield break;
 
         yield return new EmittedFile("ReportExportWriter.g.cs", SharedWriter(ctx, HasDurationColumn(reports.Concat(listObjects)))) { WholeModel = true };

@@ -1,8 +1,9 @@
 name: export-csv
 description: >
   GET /api/parts?format=csv answers the filtered and sorted rows as RFC 4180 CSV using the shared
-  export writer (CRLF, formula-injection guard, quoting, Content-Disposition). Entity lists wire
-  csv only (format=json and format=xml answer 400 invalid_format with expected ["csv"]), refuse
+  export writer (CRLF, formula-injection guard, quoting, Content-Disposition). Entity lists write
+  csv only: format=json answers the normal list, any other value answers 400 invalid_format with
+  expected ["csv","json"]. They refuse
   withCount (export_with_count) and withMore/withNext/after (export_with_paging), and enforce the
   row cap (maxRows 60 in this corpus) without silently truncating.
 requests:
@@ -15,7 +16,7 @@ requests:
         content-type: "text/csv; charset=utf-8"
         content-disposition: 'attachment; filename="parts.csv"'
       body:
-        text: "id,name,sku,category,stock,notes\r\n2,Bracket 02,SKU-002,kit,2,bin 2\r\n1,Anvil 01,SKU-001,part,1,bin 1\r\n3,Clamp 03,SKU-003,tool,3,bin 3\r\n"
+        text: "id,name,sku,category,stock,notes,priority\r\n2,Bracket 02,SKU-002,kit,2,bin 2,medium\r\n1,Anvil 01,SKU-001,part,1,bin 1,low\r\n3,Clamp 03,SKU-003,tool,3,bin 3,high\r\n"
   - id: r2
     method: PATCH
     path: "/api/parts/1"
@@ -28,21 +29,21 @@ requests:
     expect:
       status: 200
       body:
-        text: "id,name,sku,category,stock,notes\r\n1,'=SUM(1+1),SKU-001,part,1,\"say \"\"hi\"\", ok\"\r\n"
+        text: "id,name,sku,category,stock,notes,priority\r\n1,'=SUM(1+1),SKU-001,part,1,\"say \"\"hi\"\", ok\",low\r\n"
   - id: r4
     method: GET
-    path: "/api/parts?format=json"
+    path: "/api/parts?format=json&limit=3"
     expect:
-      status: 400
+      status: 200
       body:
-        equals: { error: "invalid_format", expected: ["csv"] }
+        ids: [1, 2, 3]
   - id: r5
     method: GET
     path: "/api/parts?format=xml"
     expect:
       status: 400
       body:
-        equals: { error: "invalid_format", expected: ["csv"] }
+        equals: { error: "invalid_format", expected: ["csv", "json"] }
   - id: r6
     method: GET
     path: "/api/parts?format=csv&withCount=1"

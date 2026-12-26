@@ -77,6 +77,7 @@ internal class ListQueryApiContractConformanceTest {
               "category" TEXT NOT NULL,
               "stock" INTEGER NOT NULL,
               "notes" VARCHAR(200) NULL,
+              "priority" INTEGER NULL,
               CONSTRAINT "parts_pkey" PRIMARY KEY ("id"),
               CONSTRAINT "parts_sku_key" UNIQUE ("sku")
             )
@@ -95,7 +96,7 @@ internal class ListQueryApiContractConformanceTest {
                         KotlinEntityGenerator(), KotlinNamesGenerator(), KotlinExposedTableGenerator(),
                         KotlinFilterAllowlistGenerator(), KotlinReportExportGenerator(), KotlinSpringControllerGenerator(),
                     ),
-                    mapOf("maxRows" to "60"),
+                    mapOf("maxRows" to "60", "listSort" to "declared"),
                 )
             } finally {
                 genDir.toFile().deleteRecursively()
@@ -121,9 +122,10 @@ internal class ListQueryApiContractConformanceTest {
             val seed = MAPPER.readValue(root().resolve("list-query/seed.json").toFile(), Map::class.java) as Map<String, Any?>
             DriverManager.getConnection(DB.jdbcUrl, DB.username, DB.password).use { c ->
                 c.createStatement().use { it.execute(DDL) }
-                c.prepareStatement("INSERT INTO parts (id, name, sku, category, stock, notes) VALUES (?, ?, ?, ?, ?, ?)").use { st ->
+                c.prepareStatement("INSERT INTO parts (id, name, sku, category, stock, notes, priority) VALUES (?, ?, ?, ?, ?, ?, ?)").use { st ->
                     for (row in seed["rows"] as List<Map<String, Any?>>) {
                         listOf("id", "name", "sku", "category", "stock", "notes").forEachIndexed { i, k -> st.setObject(i + 1, row[k]) }
+                        st.setObject(7, mapOf("low" to 10, "medium" to 20, "high" to 30)[row["priority"]])
                         st.addBatch()
                     }
                     st.executeBatch()

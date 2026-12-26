@@ -642,21 +642,13 @@ public static class EfCoreFilterDispatch
                 ? (orEqual ? Expression.GreaterThanOrEqual(callNonNull, ZeroInt) : Expression.GreaterThan(callNonNull, ZeroInt))
                 : (orEqual ? Expression.LessThanOrEqual(callNonNull, ZeroInt) : Expression.LessThan(callNonNull, ZeroInt));
         }
+        var p = ParamExpression(memberType, coercedValue);
         if (underlying.IsEnum)
         {
-            var targetName = coercedValue.ToString()!;
-            var helpers = GetTypeHelpers(memberType);
-            var matched = helpers.CreateList();
-            foreach (var name in Enum.GetNames(underlying))
-            {
-                int cmp = string.CompareOrdinal(name, targetName);
-                bool ok = greater ? (orEqual ? cmp >= 0 : cmp > 0) : (orEqual ? cmp <= 0 : cmp < 0);
-                if (ok) matched.Add(Enum.Parse(underlying, name, ignoreCase: false));
-            }
-            if (matched.Count == 0) return Expression.Constant(false);
-            return Expression.Call(helpers.MakeListParam(matched), helpers.ListContains, member);
+            var numeric = Nullable.GetUnderlyingType(memberType) is null ? typeof(int) : typeof(int?);
+            member = Expression.Convert(member, numeric);
+            p = Expression.Convert(p, numeric);
         }
-        var p = ParamExpression(memberType, coercedValue);
         return greater
             ? (orEqual ? Expression.GreaterThanOrEqual(member, p) : Expression.GreaterThan(member, p))
             : (orEqual ? Expression.LessThanOrEqual(member, p) : Expression.LessThan(member, p));

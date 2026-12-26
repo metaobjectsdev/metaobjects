@@ -65,8 +65,8 @@ unchanged (apart from deterministic tie-breaking by primary identity):
    `400 { "error": "sort.too_many_keys", "limit": 3 }`. Each key obeys the existing allowlist,
    default-direction and nulls-as-larger rules; a repeated field answers
    `400 { "error": "invalid_sort", "field": "<f>", "expected": "each field at most once", "allowed": [...] }`.
-   The object's primary identity is always appended last (unless already named) in the direction
-   of the last sort key (`asc` when none) so pages never overlap or shuffle ties.
+   The object's primary identity is always appended last (unless already named), ascending
+   whatever the direction of the sort keys, so pages never overlap or shuffle ties.
 2. **`withMore=1` and additive page envelopes.** `withMore=1` reads `limit + 1` rows and answers
    `{ rows, more }` without running a `COUNT(*)`. `withCount`, `withMore` and `withNext` combine
    additively in one `{ rows, total?, more?, next? }` envelope rather than refusing each other,

@@ -388,9 +388,9 @@ each handler they register instead; an `HTTPException` is rethrown to your
   C# lists sort on every scalar field unless the routes generator is set to
   [`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on).
 - **Identity tie-break.** Every keyed list (entities and keyed projections) appends its primary
-  identity field(s) last — unless already named in `sort` — in the direction of the last requested
-  sort key (`asc` when no `sort` is sent). A single sort key produces the same primary order as
-  before and only settles ties deterministically so pages never overlap.
+  identity field(s) last — unless already named in `sort` — ascending, whatever the direction of the
+  requested keys. A single sort key produces the same primary order as before and only settles ties
+  deterministically so pages never overlap.
 - `sort=<field>` — the `:asc|desc` half is OPTIONAL, and when omitted the
   direction comes from that field's `@sortableDefaultOrder`, defaulting to
   `asc` for a field that declares none. An order the caller DOES supply always

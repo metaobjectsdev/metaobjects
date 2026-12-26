@@ -213,7 +213,7 @@ class KotlinReportRestSurfaceTest {
             assertFalse("\"$name\" ->" in controller, "$shape has a filter arm:\n$controller")
             assertFalse("SaleTotalsTable.$name greater" in controller || "SaleTotalsTable.$name eq" in controller, controller)
             assertFalse("SaleTotalsTable.$name to dir" in controller, "$shape is orderable:\n$controller")
-            assertFalse("\"$name\"" in allowlist.substringAfter("val SORT:").substringBefore("val FIELD_NAMES:"), "$shape sortable")
+            assertFalse("\"$name\"" in controller.substringAfter("SortRules").substringBefore("\n)"), "$shape sortable")
         }
     }
 
@@ -311,7 +311,7 @@ class KotlinReportRestSurfaceTest {
         assertTrue("private fun rowToStoreTotals(row: ResultRow): StoreTotals = StoreTotals(" in src, src)
         assertTrue("    revenue = row[StoreTotalsTable.revenue],\n" in src, src)
         assertTrue("StoreTotalsFilterAllowlist.RULES" in src, src)
-        assertTrue("StoreTotalsFilterAllowlist.SORT" in src, src)
+        assertTrue("StoreTotalsFilterAllowlist.RULES, StoreTotalsSortRules" in src, src)
         // Every derived field is sortable.
         assertTrue("\"purchases\" to StoreTotalsTable.purchases" in src, src)
         assertTrue("\"buyers\" to StoreTotalsTable.buyers" in src, src)
