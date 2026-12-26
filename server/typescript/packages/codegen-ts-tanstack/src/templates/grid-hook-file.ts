@@ -237,15 +237,19 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
               w.line("setPagination((prev) => ({ ...prev, pageIndex: 0 }));");
             });
             w.line(`const fetcher = ${w.use("useEntityPathFetcher", "@metaobjectsdev/tanstack")}();`);
+            w.line("const offset = pagination.pageIndex * pagination.pageSize;");
             w.block(`const query = ${w.use("useQuery", "@tanstack/react-query")}<${targetRow}[]>({`, () => {
-              w.line(`queryKey: [${str(lcEntity)}, "relationList", ${str(rel.name)}, sourceId ?? null],`);
-              w.line(`queryFn: () => fetcher<${targetRow}[]>(\`\${${meta}.$path}/\${sourceId}/${rel.name}\`),`);
+              w.line(`queryKey: [${str(lcEntity)}, "relationList", ${str(rel.name)}, sourceId ?? null, pagination.pageIndex, pagination.pageSize],`);
+              w.line(`queryFn: () => fetcher<${targetRow}[]>(\`\${${meta}.$path}/\${sourceId}/${rel.name}?limit=\${pagination.pageSize + 1}&offset=\${offset}\`),`);
               w.line("enabled: sourceId != null && (opts?.enabled ?? true),");
             }, "});");
-            w.line("const first = pagination.pageIndex * pagination.pageSize;");
+            w.line("const rows = query.data ?? [];");
+            w.line("const hasMore = rows.length > pagination.pageSize;");
+            w.line("const pageRows = hasMore ? rows.slice(0, pagination.pageSize) : rows;");
             w.block("return {", () => {
-              w.line("data: query.data?.slice(first, first + pagination.pageSize) ?? [],");
-              w.line("rowCount: query.data?.length ?? 0,");
+              w.line("data: pageRows,");
+              w.line("rowCount: offset + pageRows.length + (hasMore ? 1 : 0),");
+              w.line("hasMore,");
               w.line(`state: { sorting: [] as ${w.useType("SortingState", "@tanstack/react-table")}, pagination, columnFilters: [] as ${w.useType("ColumnFiltersState", "@tanstack/react-table")} },`);
               w.line("onSortingChange: () => {},");
               w.line("onPaginationChange: setPagination,");

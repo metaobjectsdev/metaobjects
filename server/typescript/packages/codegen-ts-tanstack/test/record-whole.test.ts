@@ -651,7 +651,7 @@ describe("build 11 — whole TypeScript record screens", () => {
     await waitFor(() => {
       expect(m2mView.container.querySelector('[data-m2m-probe="ready"]')?.textContent).toBe("ManyToMany");
     });
-    expect(urls).toContain("/api/programs/7/tags");
+    expect(urls).toContain("/api/programs/7/tags?limit=21&offset=0");
   });
 
   test("strict TypeScript compile and negative type-checks for `sections`, `group`, `filter`, and `cells`", async () => {
@@ -743,15 +743,21 @@ export function useDataHooks(id: number) {
     );
   }
 
-  test("the M:N list hook counts the whole related set, reaches page 2, and reports only the state it sends", async () => {
+  test("the M:N list hook pages on the server with limit/offset, reaches page 2 with 45 rows, gives exact rowCount on the last page, and never sends an unbounded request", async () => {
     const outDir = scratchDir("rec-m2m-pages-");
     await generateLearn(outDir);
     const { useProgramTagsList } = makeModuleEvaluator(outDir)("Program.grid") as { useProgramTagsList: any };
-    const tags = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, label: `Tag ${i + 1}` }));
+    const tags = Array.from({ length: 45 }, (_, i) => ({ id: i + 1, label: `Tag ${i + 1}` }));
+    const requests: string[] = [];
     const fetcher = async <T,>(path: string): Promise<T> => {
+      requests.push(path);
       const query = new URLSearchParams(path.split("?")[1] ?? "");
+      const limitParam = query.get("limit");
+      if (limitParam === null) {
+        throw Object.assign(new Error("limit_too_large"), { status: 400, body: { error: "limit_too_large" } });
+      }
       const offset = Number(query.get("offset") ?? 0);
-      return tags.slice(offset, offset + Number(query.get("limit") ?? tags.length)) as T;
+      return tags.slice(offset, offset + Number(limitParam)) as T;
     };
     let api: any;
     function Probe() {
@@ -759,10 +765,30 @@ export function useDataHooks(id: number) {
       return React.createElement("div", null, api.data.map((r: any) => r.label).join(","));
     }
     const { container } = render(inQueryClient(fetcher, React.createElement(Probe)));
-    await waitFor(() => expect(api.rowCount).toBe(25));
-    expect(api.data.length).toBe(20);
+
+    // Page 0 (rows 1..20): requests limit=21&offset=0, hasMore=true, rowCount=21 (> 20 so page 2 is reachable).
+    await waitFor(() => expect(api.data.length).toBe(20));
+    expect(api.hasMore).toBe(true);
+    expect(api.rowCount).toBe(21);
+    expect(requests.at(-1)).toBe("/api/programs/7/tags?limit=21&offset=0");
+
+    // Page 1 (rows 21..40): requests limit=21&offset=20, hasMore=true, rowCount=41.
     act(() => api.onPaginationChange({ pageIndex: 1, pageSize: 20 }));
-    await waitFor(() => expect(container.textContent).toBe("Tag 21,Tag 22,Tag 23,Tag 24,Tag 25"));
+    await waitFor(() => expect(container.textContent).toContain("Tag 21"));
+    expect(api.data.length).toBe(20);
+    expect(api.hasMore).toBe(true);
+    expect(api.rowCount).toBe(41);
+    expect(requests.at(-1)).toBe("/api/programs/7/tags?limit=21&offset=20");
+
+    // Page 2 (last page, rows 41..45): requests limit=21&offset=40, hasMore=false, rowCount=45 (exact).
+    act(() => api.onPaginationChange({ pageIndex: 2, pageSize: 20 }));
+    await waitFor(() => expect(container.textContent).toBe("Tag 41,Tag 42,Tag 43,Tag 44,Tag 45"));
+    expect(api.hasMore).toBe(false);
+    expect(api.rowCount).toBe(45);
+    expect(requests.at(-1)).toBe("/api/programs/7/tags?limit=21&offset=40");
+
+    // No request without `limit` was ever made, and unsupported sorting/columnFilters stay empty.
+    expect(requests.every((r) => r.includes("limit=") && r.includes("offset="))).toBe(true);
     await act(async () => {
       api.onSortingChange([{ id: "label", desc: true }]);
       api.onColumnFiltersChange([{ id: "label", value: "x" }]);
