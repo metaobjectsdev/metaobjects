@@ -223,6 +223,18 @@ public class ServiceGeneratorTests
     }
 
     [Fact]
+    public void An_unkeyed_command_answering_its_targets_row_is_refused_without_sending_to_ts_or_rust()
+    {
+        var message = Refusal(Shop("""
+            { "operation.command": { "name": "openNext", "@outputRef": "Order", "@public": true } }
+            """));
+        Assert.Equal(
+            "operation.command \"openNext\" (acme::shop::Shop.openNext) addresses no row by key and answers one Order (@outputRef); " +
+            "give it a key or answer a value object instead",
+            message);
+    }
+
+    [Fact]
     public void An_operation_on_a_derived_route_is_refused_naming_both()
     {
         var message = Refusal(Shop("""

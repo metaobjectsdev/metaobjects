@@ -3,4 +3,5 @@
   code referencing an undeclared `cond` (TypeScript) or `id` and unimported store module (Rust), so the
   generated service failed to compile. Generation now refuses it with a clear message naming the command
   and saying to give it a key or answer a value object instead. Java, Kotlin, C# and Python already
-  refuse any command whose `@outputRef` is its target entity.
+  refused this shape and now give the same guidance for unkeyed commands instead of directing them to
+  the TypeScript or Rust service.
