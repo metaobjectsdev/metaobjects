@@ -18,12 +18,11 @@ use crate::requirement_walk::{
     REQUIREMENT_ATTR_LEVEL, REQUIREMENT_DISPOSITION_DEFERRED, REQUIREMENT_LEVEL_MEMBER,
     REQUIREMENT_LINK_FLOOR_LEVEL, REQUIREMENT_MAX_LEVEL, REQUIREMENT_MIN_LEVEL,
     REQUIREMENT_STATUS_LIVE, REQUIREMENT_STATUS_PLANNED, REQUIREMENT_STATUSES,
-    REQUIREMENT_SUBTYPE_ARCHITECTURAL, RequirementAddress, RequirementTestGrain,
-    collect_addressed_requirements, cmp_utf16, req_disposition, req_has_outstanding_work,
+    REQUIREMENT_SUBTYPE_ARCHITECTURAL, RequirementAddress, RequirementTestGrain, TYPE_REQUIREMENT,
+    cmp_utf16, collect_addressed_requirements, req_disposition, req_has_outstanding_work,
     req_implemented_by, req_level, req_may_reference_model, req_requires_live_nodes, req_status,
     req_superseded_by, req_tracked_by, requirement_test_identity, requirement_test_units,
     resolve_claim, resolve_claim_target, resolve_member, split_member_ref, walk_one_requirement,
-    TYPE_REQUIREMENT,
 };
 use crate::rules_check::{Diagnostic, Severity};
 use crate::validate::refs::did_you_mean_hint;
@@ -402,8 +401,7 @@ fn coverable_entities(
 }
 
 fn subtree_has_typed_link(tree: &Tree, req: NodeId, estate_links: &HashMap<NodeId, usize>) -> bool {
-    if !req_implemented_by(tree, req).is_empty()
-        || estate_links.get(&req).copied().unwrap_or(0) > 0
+    if !req_implemented_by(tree, req).is_empty() || estate_links.get(&req).copied().unwrap_or(0) > 0
     {
         return true;
     }
@@ -590,7 +588,8 @@ pub fn check_requirements(
                 continue;
             }
 
-            let resolved = target.is_some_and(|t| is_object_ref || resolve_member(tree, t, &path).is_some());
+            let resolved =
+                target.is_some_and(|t| is_object_ref || resolve_member(tree, t, &path).is_some());
             if !resolved && req_requires_live_nodes(tree, req) {
                 let hint = match target {
                     None => did_you_mean_hint(tree, root, owner),
@@ -671,7 +670,8 @@ pub fn check_requirements(
                 if let Some(state) = scan.verification_by_req.get(&req)
                     && state.status != VerificationStatus::Verified
                 {
-                    let ids_text: Vec<String> = state.ids.iter().map(|i| format!("'{i}'")).collect();
+                    let ids_text: Vec<String> =
+                        state.ids.iter().map(|i| format!("'{i}'")).collect();
                     let reason = match state.status {
                         VerificationStatus::Failed => format!("failed ({})", ids_text.join(", ")),
                         VerificationStatus::Skipped => {
@@ -866,7 +866,11 @@ pub fn format_requirement_summary(
             if not_verified > 0 {
                 let mut breakdown = Vec::new();
                 if s.untouched_stubs > 0 {
-                    let noun = if s.untouched_stubs == 1 { "stub" } else { "stubs" };
+                    let noun = if s.untouched_stubs == 1 {
+                        "stub"
+                    } else {
+                        "stubs"
+                    };
                     breakdown.push(format!("{} untouched {noun}", s.untouched_stubs));
                 }
                 if s.live_failed.unwrap_or(0) > 0 {
@@ -884,7 +888,11 @@ pub fn format_requirement_summary(
                 ));
             }
         } else if s.untouched_stubs > 0 {
-            let noun = if s.untouched_stubs == 1 { "stub" } else { "stubs" };
+            let noun = if s.untouched_stubs == 1 {
+                "stub"
+            } else {
+                "stubs"
+            };
             details.push(format!(
                 "verified: not measured ({} untouched {noun})",
                 s.untouched_stubs
@@ -902,7 +910,9 @@ pub fn format_requirement_summary(
             } else {
                 ".".to_string()
             };
-            format!("{claimed}/{total} entities claimed, counted over {metadata_files} metadata file(s){from_deps}")
+            format!(
+                "{claimed}/{total} entities claimed, counted over {metadata_files} metadata file(s){from_deps}"
+            )
         }
         _ => "coverage: not measured (no project-authored requirements).".to_string(),
     };

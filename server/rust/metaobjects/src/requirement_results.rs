@@ -33,7 +33,11 @@ impl RequirementResultsError {
 
 impl fmt::Display for RequirementResultsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "requirement results file '{}' {}", self.file, self.detail)
+        write!(
+            f,
+            "requirement results file '{}' {}",
+            self.file, self.detail
+        )
     }
 }
 
@@ -134,7 +138,8 @@ pub fn parse_junit_xml(
     xml: &str,
     file: &str,
 ) -> Result<BTreeMap<String, TestOutcome>, RequirementResultsError> {
-    let fail = |msg: String| RequirementResultsError::new(file, format!("is not valid JUnit XML: {msg}"));
+    let fail =
+        |msg: String| RequirementResultsError::new(file, format!("is not valid JUnit XML: {msg}"));
     let text = xml.strip_prefix('\u{feff}').unwrap_or(xml);
     let bytes = text.as_bytes();
     let len = bytes.len();
@@ -210,7 +215,9 @@ pub fn parse_junit_xml(
 
         // DTD / ENTITY declaration
         if text[i..].starts_with("<!") {
-            return Err(fail("DTD or declaration is not permitted in JUnit XML".into()));
+            return Err(fail(
+                "DTD or declaration is not permitted in JUnit XML".into(),
+            ));
         }
 
         // Closing tag </name>
@@ -425,9 +432,18 @@ mod tests {
   </testsuite>
 </testsuites>"#;
         let map = parse_junit_xml(xml, "results.xml").unwrap();
-        assert_eq!(map.get("acme::shop::A [object.entity]"), Some(&TestOutcome::Passed));
-        assert_eq!(map.get("acme::shop::B [object.entity]"), Some(&TestOutcome::Failed));
-        assert_eq!(map.get("acme::shop::C [object.entity]"), Some(&TestOutcome::Failed));
+        assert_eq!(
+            map.get("acme::shop::A [object.entity]"),
+            Some(&TestOutcome::Passed)
+        );
+        assert_eq!(
+            map.get("acme::shop::B [object.entity]"),
+            Some(&TestOutcome::Failed)
+        );
+        assert_eq!(
+            map.get("acme::shop::C [object.entity]"),
+            Some(&TestOutcome::Failed)
+        );
         assert_eq!(map.get("acme::shop::D [*]"), Some(&TestOutcome::Skipped));
         assert_eq!(map.get("acme::shop::E & \"F\""), Some(&TestOutcome::Passed));
     }

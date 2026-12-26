@@ -1067,7 +1067,10 @@ fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_tes
 
     // Confirm generated crate builds and executes with real `cargo test`, emitting exact witnessKey names.
     let gen_crate = p.0.join("generated/meta_requirement_tests/Cargo.toml");
-    assert!(gen_crate.is_file(), "generated requirement tests crate missing");
+    assert!(
+        gen_crate.is_file(),
+        "generated requirement tests crate missing"
+    );
     let cargo_out = std::process::Command::new("cargo")
         .args(["test", "--manifest-path"])
         .arg(&gen_crate)
@@ -1075,10 +1078,23 @@ fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_tes
         .output()
         .expect("run cargo test --list");
     let list_stdout = text(&cargo_out.stdout);
-    assert!(cargo_out.status.success(), "cargo test --list failed:\n{}", text(&cargo_out.stderr));
-    assert!(list_stdout.contains("req_acme_shop_Passes__object_entity: test"), "{list_stdout}");
-    assert!(list_stdout.contains("req_acme_shop_Fails__object_entity: test"), "{list_stdout}");
-    assert!(list_stdout.contains("req_acme_shop_Later: test"), "{list_stdout}");
+    assert!(
+        cargo_out.status.success(),
+        "cargo test --list failed:\n{}",
+        text(&cargo_out.stderr)
+    );
+    assert!(
+        list_stdout.contains("req_acme_shop_Passes__object_entity: test"),
+        "{list_stdout}"
+    );
+    assert!(
+        list_stdout.contains("req_acme_shop_Fails__object_entity: test"),
+        "{list_stdout}"
+    );
+    assert!(
+        list_stdout.contains("req_acme_shop_Later: test"),
+        "{list_stdout}"
+    );
 
     // Without results: "verified: not measured", exit 0.
     let r0 = p.run(&["meta", "verify"]);
@@ -1112,8 +1128,14 @@ fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_tes
         err1.contains("3 live: 3 linked, 1 verified, 2 not verified (1 failed, 1 not in results)"),
         "{err1}"
     );
-    assert!(err1.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Fails]:"), "{err1}");
-    assert!(err1.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Unrun]:"), "{err1}");
+    assert!(
+        err1.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Fails]:"),
+        "{err1}"
+    );
+    assert!(
+        err1.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Unrun]:"),
+        "{err1}"
+    );
     assert!(!err1.contains("[Passes]"), "{err1}");
     assert!(!err1.contains("[Later]"), "{err1}");
 
@@ -1127,19 +1149,28 @@ fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_tes
     ]);
     let err2 = text(&r2.stderr);
     assert_eq!(r2.status.code(), Some(1), "{err2}");
-    assert!(err2.contains("cargo meta verify — requirements: 2 error(s)."), "{err2}");
+    assert!(
+        err2.contains("cargo meta verify — requirements: 2 error(s)."),
+        "{err2}"
+    );
 
     // Missing and non-JUnit files error naming the file.
     let r_miss = p.run(&["meta", "verify", "--requirement-results", "no-such.xml"]);
     let err_miss = text(&r_miss.stderr);
     assert_eq!(r_miss.status.code(), Some(1), "{err_miss}");
-    assert!(err_miss.contains("no-such.xml") && err_miss.contains("does not exist"), "{err_miss}");
+    assert!(
+        err_miss.contains("no-such.xml") && err_miss.contains("does not exist"),
+        "{err_miss}"
+    );
 
     p.write("bad.xml", "<report><row/></report>");
     let r_bad = p.run(&["meta", "verify", "--requirement-results", "bad.xml"]);
     let err_bad = text(&r_bad.stderr);
     assert_eq!(r_bad.status.code(), Some(1), "{err_bad}");
-    assert!(err_bad.contains("bad.xml") && err_bad.contains("not valid JUnit XML"), "{err_bad}");
+    assert!(
+        err_bad.contains("bad.xml") && err_bad.contains("not valid JUnit XML"),
+        "{err_bad}"
+    );
 
     // Config `verify.requirements.verified: required` fails with no results file.
     p.write(
@@ -1149,8 +1180,14 @@ fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_tes
     let r_cfg = p.run(&["meta", "verify"]);
     let err_cfg = text(&r_cfg.stderr);
     assert_eq!(r_cfg.status.code(), Some(1), "{err_cfg}");
-    assert!(err_cfg.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Passes]:"), "{err_cfg}");
-    assert!(err_cfg.contains("no test results file was supplied"), "{err_cfg}");
+    assert!(
+        err_cfg.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Passes]:"),
+        "{err_cfg}"
+    );
+    assert!(
+        err_cfg.contains("no test results file was supplied"),
+        "{err_cfg}"
+    );
 }
 
 #[test]

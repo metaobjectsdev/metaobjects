@@ -256,7 +256,10 @@ fn render_package_tests(tests: &[&PlannedTest]) -> Result<String, GenError> {
             w.line("#[test]");
             w.line("#[allow(non_snake_case)]");
             if t.identity.skip.is_some() {
-                w.line(format!("#[ignore = {}]", literal(&skip_reason(&t.identity))));
+                w.line(format!(
+                    "#[ignore = {}]",
+                    literal(&skip_reason(&t.identity))
+                ));
             }
             w.open(format!("fn {}() {{", t.identity.witness_key));
             if t.identity.skip.is_none() {
@@ -276,8 +279,7 @@ fn generate_requirement_tests(
     cfg: &ConfiguredRequirementTests,
 ) -> Result<Vec<EmittedFile>, GenError> {
     let in_ledger = |fqn: &str| ctx.collection.in_ledger(fqn);
-    let walked: Vec<WalkedRequirement> =
-        walk_requirements(ctx.tree, ctx.root, Some(&in_ledger));
+    let walked: Vec<WalkedRequirement> = walk_requirements(ctx.tree, ctx.root, Some(&in_ledger));
     if walked.is_empty() {
         return Ok(Vec::new());
     }
@@ -338,9 +340,8 @@ fn generate_requirement_tests(
         return Ok(Vec::new());
     }
 
-    planned.sort_by(|a, b| {
-        metaobjects::requirement_walk::cmp_utf16(&a.identity.id, &b.identity.id)
-    });
+    planned
+        .sort_by(|a, b| metaobjects::requirement_walk::cmp_utf16(&a.identity.id, &b.identity.id));
 
     let identities: Vec<RequirementTestIdentity> =
         planned.iter().map(|p| p.identity.clone()).collect();
@@ -368,7 +369,10 @@ fn generate_requirement_tests(
 
     let mut by_pkg: BTreeMap<String, Vec<&PlannedTest>> = BTreeMap::new();
     for p in &planned {
-        by_pkg.entry(p.identity.package.clone()).or_default().push(p);
+        by_pkg
+            .entry(p.identity.package.clone())
+            .or_default()
+            .push(p);
     }
 
     let mut out = vec![

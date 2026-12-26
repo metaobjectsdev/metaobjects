@@ -81,7 +81,10 @@ fn all_requirement_test_identity_conformance_cases_match() {
         let mut sources = library_sources(&libraries);
         for (fname, content) in input_files_map(&case) {
             sources.push((
-                case.join("input").join(fname).to_string_lossy().into_owned(),
+                case.join("input")
+                    .join(fname)
+                    .to_string_lossy()
+                    .into_owned(),
                 content,
             ));
         }
@@ -100,11 +103,8 @@ fn all_requirement_test_identity_conformance_cases_match() {
         let pkg_shop_filter = |v: &RequirementView| v.package == "acme::shop";
         let path_shop_filter =
             |v: &RequirementView| v.path == "Shop" || v.path.starts_with("Shop.");
-        let claims_entity_filter = |v: &RequirementView| {
-            v.implemented_by_types
-                .iter()
-                .any(|t| t == "object.entity")
-        };
+        let claims_entity_filter =
+            |v: &RequirementView| v.implemented_by_types.iter().any(|t| t == "object.entity");
         let filter_opt: Option<&dyn Fn(&RequirementView) -> bool> = match filter_name {
             None | Some("default") => None,
             Some("all") => Some(&all_filter),
@@ -118,8 +118,7 @@ fn all_requirement_test_identity_conformance_cases_match() {
             Some(other) => panic!("{name}: unknown filter '{other}'"),
         };
 
-        let tests =
-            requirement_test_identities(&loaded.tree, loaded.root, grain, filter_opt, None);
+        let tests = requirement_test_identities(&loaded.tree, loaded.root, grain, filter_opt, None);
         let collisions = witness_key_collisions(&tests);
 
         let actual_tests: Vec<Value> = tests
@@ -137,10 +136,7 @@ fn all_requirement_test_identity_conformance_cases_match() {
                 })
             })
             .collect();
-        let actual_collisions: Vec<Value> = collisions
-            .iter()
-            .map(|(a, b)| json!([a, b]))
-            .collect();
+        let actual_collisions: Vec<Value> = collisions.iter().map(|(a, b)| json!([a, b])).collect();
 
         let expected: Value =
             serde_json::from_str(&std::fs::read_to_string(case.join("expected.json")).unwrap())

@@ -716,8 +716,8 @@ fn cmd_verify(
     options.force = s.has("--full") || ci_forces_render(std::env::var_os("CI"));
     options.require_implementers = s.has("--require-implementers")
         || std::env::var("META_REQUIRE_IMPLEMENTERS").as_deref() == Ok("1");
-    options.require_verified = s.has("--require-verified")
-        || std::env::var("META_REQUIRE_VERIFIED").as_deref() == Ok("1");
+    options.require_verified =
+        s.has("--require-verified") || std::env::var("META_REQUIRE_VERIFIED").as_deref() == Ok("1");
     options.requirement_results = s
         .values("--requirement-results")
         .into_iter()

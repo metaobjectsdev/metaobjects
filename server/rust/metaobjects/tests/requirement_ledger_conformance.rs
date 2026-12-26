@@ -245,10 +245,7 @@ fn all_requirement_check_conformance_cases_match() {
         let opts_obj = options.as_object().unwrap();
         let allowed: BTreeSet<&str> = OPTION_KEYS.iter().copied().collect();
         for k in opts_obj.keys() {
-            assert!(
-                allowed.contains(k.as_str()),
-                "{name}: unknown option '{k}'"
-            );
+            assert!(allowed.contains(k.as_str()), "{name}: unknown option '{k}'");
         }
 
         let libraries: Vec<String> = opts_obj
@@ -287,7 +284,13 @@ fn all_requirement_check_conformance_cases_match() {
 
         let mut sources = library_sources(&libraries);
         for (fname, content) in input_files_map(&case) {
-            sources.push((case.join("input").join(fname).to_string_lossy().into_owned(), content));
+            sources.push((
+                case.join("input")
+                    .join(fname)
+                    .to_string_lossy()
+                    .into_owned(),
+                content,
+            ));
         }
         let loaded = Loader::new(&registry).load_sources(&sources);
         assert!(

@@ -101,6 +101,7 @@ enum Ask {
     Verify,
 }
 
+#[allow(clippy::large_enum_variant)]
 enum Answer {
     Gen(RunResult),
     Verify(Result<VerifyReport, RunError>),

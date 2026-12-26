@@ -179,8 +179,7 @@ pub fn req_tracked_by(tree: &Tree, node: NodeId) -> Vec<String> {
 }
 
 pub fn req_requires_live_nodes(tree: &Tree, node: NodeId) -> bool {
-    req_status(tree, node)
-        .is_some_and(|s| REQUIREMENT_STATUSES_REQUIRING_LIVE_NODES.contains(&s))
+    req_status(tree, node).is_some_and(|s| REQUIREMENT_STATUSES_REQUIRING_LIVE_NODES.contains(&s))
 }
 
 pub fn req_has_outstanding_work(tree: &Tree, node: NodeId) -> bool {
@@ -247,11 +246,7 @@ pub fn resolve_claim_target(
             .copied()
             .filter(|&c| tree.resolution_key(c) == owner)
             .collect();
-        if bare.len() == 1 {
-            Some(bare[0])
-        } else {
-            None
-        }
+        if bare.len() == 1 { Some(bare[0]) } else { None }
     };
 
     let objects: Vec<NodeId> = candidates
@@ -284,12 +279,7 @@ pub fn resolve_member(tree: &Tree, owner: NodeId, path: &[&str]) -> Option<NodeI
 }
 
 /// Resolve a full `@implementedBy` reference (object or dotted member).
-pub fn resolve_claim(
-    tree: &Tree,
-    root: NodeId,
-    r: &str,
-    referrer_pkg: &str,
-) -> Option<NodeId> {
+pub fn resolve_claim(tree: &Tree, root: NodeId, r: &str, referrer_pkg: &str) -> Option<NodeId> {
     let (owner, path) = split_member_ref(r);
     let target = resolve_claim_target(tree, root, owner, referrer_pkg)?;
     if path.is_empty() {
@@ -548,10 +538,7 @@ pub fn requirement_test_identities(
 pub fn witness_key_collisions(tests: &[RequirementTestIdentity]) -> Vec<(String, String)> {
     let mut by_key: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for t in tests {
-        by_key
-            .entry(&t.witness_key)
-            .or_default()
-            .insert(&t.id);
+        by_key.entry(&t.witness_key).or_default().insert(&t.id);
     }
     let mut pairs = Vec::new();
     for ids in by_key.values() {
