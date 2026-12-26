@@ -492,4 +492,52 @@ describe("meta verify — unindexed @sortable/@filterable fields and symmetric M
     expect(withFkIdx.code).toBe(0);
     expect(withFkIdx.out).not.toContain("symmetric many-to-many table(s)");
   });
+
+  test("a TPH subtype-only @filterable field never suggests an unapplicable index.lookup edit", async () => {
+    const makeTphModel = (withBaseField: boolean) => JSON.stringify({
+      "metadata.root": {
+        package: "billing",
+        children: [
+          { "object.entity": { name: "Auth", "@discriminator": "kind", children: [
+            { "source.rdb": { "@table": "auths" } },
+            { "field.long": { name: "id" } },
+            { "field.enum": { name: "kind", "@values": ["coupon", "card"], "@required": true } },
+            ...(withBaseField ? [{ "field.string": { name: "reference", "@sortable": true } }] : []),
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+          ] } },
+          { "object.entity": { name: "CouponAuth", extends: "Auth", "@discriminatorValue": "coupon", children: [
+            { "field.int": { name: "couponAmount", "@filterable": true } },
+          ] } },
+        ],
+      },
+    });
+
+    const root = await mkdtemp(join(tmpdir(), "verify-tph-query-index-"));
+    dirs.push(root);
+    await mkdir(join(root, "metaobjects"), { recursive: true });
+    await writeFile(join(root, "metaobjects", "meta.billing.json"), makeTphModel(false), "utf8");
+
+    const text = await capture(() => verifyCommand([], root));
+    expect(text.code).toBe(0);
+    expect(text.out).toContain("CouponAuth.couponAmount");
+    expect(text.out).toContain("A small table does not need an index");
+    expect(text.out).toContain("informational and can be declined");
+    // Must never print an invalid `index.lookup: { ... }` edit on the base for a subtype-only field.
+    expect(text.out).not.toContain("index.lookup: {");
+
+    const { json } = await captureJson(() => verifyCommand([], root, undefined, "json"));
+    const rows = (json.antiPatterns as { rows: { rule: string; construct: string; message: string }[] }).rows
+      .filter((r) => r.rule === "unindexed-query-field");
+    expect(rows.map((r) => r.construct)).toEqual(["billing::CouponAuth.couponAmount"]);
+    expect(rows[0]!.message).not.toContain("index.lookup: {");
+    expect(rows[0]!.message).toContain("informational and can be declined");
+
+    // When a declarable base field is also present, the text summary uses the declarable field for its example edit.
+    await writeFile(join(root, "metaobjects", "meta.billing.json"), makeTphModel(true), "utf8");
+    const mixed = await capture(() => verifyCommand([], root));
+    expect(mixed.code).toBe(0);
+    expect(mixed.out).toContain("2 @sortable/@filterable field(s)");
+    expect(mixed.out).toContain("index.lookup: { name: authByReference, fields: reference }");
+    expect(mixed.out).not.toContain("authByCouponAmount");
+  });
 });
