@@ -33,6 +33,7 @@ export {
   ReferencePickerField,
   useWholeEntityForm,
   type ReferencePickerFieldProps,
+  type FormScreensSource,
   type FormSectionContext,
   type FormSectionRenderer,
   type JoinedSectionConfig,

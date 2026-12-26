@@ -801,15 +801,17 @@ describe("whole generated TypeScript forms (build 12)", () => {
     });
   });
 
-  test("If-Match lock conflict (409 stale_write) keeps typed values, shows words refusal, and reloads; server field issues map to fields", async () => {
+  test("If-Match lock conflict (409 stale_write) keeps typed values, shows words refusal, and reloads keeping edits with overwrites; server field issues map to fields", async () => {
     const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
     const OrderForm = load("Order.form").OrderForm as any;
     const { ScreensProvider } = reactRuntime;
     const { defineScreens } = runtimeWeb;
 
-    let mode: "conflict" | "issues" = "conflict";
-    const fetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
-      if ((init?.method ?? "GET") === "GET" && path === "/api/orders/42") {
+    let mode: "conflict" | "accept" | "issues" = "conflict";
+    const calls: Call[] = [];
+    const fetcher = recordingFetcher(calls, (call) => {
+      if (call.method === "GET" && call.path === "/api/orders/42") {
         return {
           id: 42,
           orderNumber: "ORD-LATEST",
@@ -817,11 +819,21 @@ describe("whole generated TypeScript forms (build 12)", () => {
           status: "shipped",
           notes: "from-server",
           updatedAt: "ord-v2",
-        } as T;
+        };
       }
-      if ((init?.method ?? "GET") === "PATCH") {
+      if (call.method === "PATCH") {
         if (mode === "conflict") {
           throw { status: 409, body: { error: "stale_write" } };
+        }
+        if (mode === "accept") {
+          return {
+            id: 42,
+            orderNumber: "ORD-LATEST",
+            customerId: null,
+            status: "shipped",
+            ...call.body,
+            updatedAt: "ord-v3",
+          };
         }
         throw {
           status: 400,
@@ -831,8 +843,8 @@ describe("whole generated TypeScript forms (build 12)", () => {
           },
         };
       }
-      return [] as T;
-    };
+      return [];
+    });
 
     const screens = defineScreens({
       fetcher,
@@ -851,34 +863,67 @@ describe("whole generated TypeScript forms (build 12)", () => {
       updatedAt: "ord-v1",
     };
 
-    const { container, getByText } = render(
+    let doneCount = 0;
+    let probeApi: any;
+    function ConflictHarness() {
+      probeApi = useOrderForm({ defaultValues: row, onDone: () => { doneCount += 1; } });
+      return React.createElement(
+        "div",
+        null,
+        React.createElement("span", { "data-overwrites": "true" }, probeApi.overwrites.join(",")),
+        React.createElement("input", { name: "orderNumber", ...probeApi.form.input.orderNumber }),
+        React.createElement("input", { name: "notes", ...probeApi.form.input.notes }),
+        probeApi.conflict && React.createElement(
+          "div",
+          { "data-notice": "conflict" },
+          probeApi.conflict.message,
+          React.createElement("button", { type: "button", onClick: () => { void probeApi.reload(); } }, "Reload latest"),
+        ),
+        React.createElement("button", { type: "button", onClick: () => { void probeApi.handleSubmit(); } }, "Save"),
+      );
+    }
+
+    const hookView = render(
+      React.createElement(ScreensProvider, { screens }, React.createElement(ConflictHarness)),
+    );
+
+    // Trigger 409 stale_write: keeps typed value "my unsaved note" and shows words conflict message!
+    fireEvent.input(hookView.container.querySelector('[name="notes"]')!, { target: { value: "my unsaved note" } });
+    fireEvent.click(hookView.getByText("Save"));
+    await waitFor(() => {
+      expect(hookView.container.querySelector('[data-notice="conflict"]')?.textContent).toContain(
+        "Another teammate edited this order. Review before saving.",
+      );
+    });
+    expect(valueOf(hookView.container, "notes")).toBe("my unsaved note");
+
+    // Clicking Reload re-reads latest from server, keeps typed notes, updates orderNumber, and lists Notes in overwrites!
+    fireEvent.click(hookView.getByText("Reload latest"));
+    await waitFor(() => {
+      expect(valueOf(hookView.container, "orderNumber")).toBe("ORD-LATEST");
+    });
+    expect(valueOf(hookView.container, "notes")).toBe("my unsaved note");
+    expect(hookView.container.querySelector('[data-overwrites]')?.textContent).toContain("Notes");
+
+    // Second save sends If-Match: ord-v2 with only notes!
+    mode = "accept";
+    fireEvent.click(hookView.getByText("Save"));
+    await waitFor(() => expect(doneCount).toBe(1));
+    const patches = calls.filter((c) => c.method === "PATCH");
+    expect(patches.at(-1)?.headers["If-Match"]).toBe("ord-v2");
+    expect(patches.at(-1)?.body).toEqual({ notes: "my unsaved note" });
+    cleanup();
+
+    // Generated form enum label comes from `words` and server 400 field issue shows on its exact field!
+    mode = "issues";
+    const { container } = render(
       React.createElement(
         ScreensProvider,
         { screens },
         React.createElement(OrderForm, { defaultValues: row }),
       ),
     );
-    // Enum label comes from `words`.
     expect(container.querySelector('option[value="shipped"]')?.textContent).toBe("Dispatched");
-
-    // Trigger 409 stale_write: keeps typed value "my unsaved note" and shows words conflict message!
-    fireEvent.input(container.querySelector('[name="notes"]')!, { target: { value: "my unsaved note" } });
-    fireEvent.click(container.querySelector("button[type=submit]")!);
-    await waitFor(() => {
-      expect(container.querySelector('[data-notice="conflict"]')?.textContent).toContain(
-        "Another teammate edited this order. Review before saving.",
-      );
-    });
-    expect((container.querySelector('[name="notes"]') as { value: string }).value).toBe("my unsaved note");
-
-    // Clicking Reload re-reads latest from server!
-    fireEvent.click(getByText("Reload latest"));
-    await waitFor(() => {
-      expect((container.querySelector('[name="notes"]') as { value: string }).value).toBe("from-server");
-    });
-
-    // Server 400 field issue shows on its exact field!
-    mode = "issues";
     fireEvent.input(container.querySelector('[name="orderNumber"]')!, { target: { value: "DUP-1" } });
     fireEvent.click(container.querySelector("button[type=submit]")!);
     await waitFor(() => {
@@ -1060,16 +1105,26 @@ const submit = (container: Container): void => {
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 50));
 
 describe("whole generated TypeScript forms: saving, drafts and reloading", () => {
-  test("an update draft keeps only the edited fields, so a reopened form shows what others saved since", async () => {
+  test("an update draft keeps only the edited fields and reports overwrites instead of silently dropping edits", async () => {
     const { load } = await generateShop();
-    const OrderForm = load("Order.form").OrderForm as any;
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
     const { storage, store } = makeMemoryStorage();
     const screens = runtimeWeb.defineScreens({
       fetcher: recordingFetcher([], () => []),
       baseUrl: "/api",
       form: { draft: runtimeWeb.sessionDraft({ storage }) },
     });
-    const open = (row: Json) => render(withScreens(screens, React.createElement(OrderForm, { defaultValues: row })));
+    let latestApi: any;
+    function DraftProbe({ row }: { row: Json }) {
+      latestApi = useOrderForm({ defaultValues: row });
+      return React.createElement(
+        "div",
+        null,
+        React.createElement("input", { name: "orderNumber", ...latestApi.form.input.orderNumber }),
+        React.createElement("input", { name: "notes", ...latestApi.form.input.notes }),
+      );
+    }
+    const open = (row: Json) => render(withScreens(screens, React.createElement(DraftProbe, { row })));
     const row = { ...ORDER_ROW, customerId: null };
 
     const first = open(row);
@@ -1080,10 +1135,12 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
     const second = open({ ...row, orderNumber: "ORD-NEWER", updatedAt: "ord-v2" });
     expect(valueOf(second.container, "orderNumber")).toBe("ORD-NEWER");
     expect(valueOf(second.container, "notes")).toBe("my edit");
+    expect(latestApi.overwrites).toEqual([]);
     cleanup();
 
     const third = open({ ...row, notes: "saved by a colleague", updatedAt: "ord-v3" });
-    expect(valueOf(third.container, "notes")).toBe("saved by a colleague");
+    expect(valueOf(third.container, "notes")).toBe("my edit");
+    expect(latestApi.overwrites).toEqual(["Notes"]);
   });
 
   test("after a partial save the draft no longer holds the record that was saved", async () => {
@@ -1158,7 +1215,7 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
     expect(container.textContent).toBe("Initech");
   });
 
-  test("a caller's lockValue does not replace the newer lock value a save returned", async () => {
+  test("If-Match lock values come from the record and then from each save answer", async () => {
     const { load } = await generateShop();
     const OrderForm = load("Order.form").OrderForm as any;
     const calls: Call[] = [];
@@ -1170,7 +1227,6 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
     let done = 0;
     const { container } = render(withScreens(screens, React.createElement(OrderForm, {
       defaultValues: { ...ORDER_ROW, customerId: null },
-      lockValue: "ord-v1",
       onDone: () => { done += 1; },
     })));
     type(container, "notes", "one");
@@ -1304,5 +1360,367 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
     submit(container);
     await waitFor(() => expect(done).toBe(1));
     expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([{ contactName: "Sam" }]);
+  });
+
+  test("(a) headless useOrderForm given another record's defaultValues shows that record and sends its lock", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const calls: Call[] = [];
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) =>
+        call.method === "PATCH" ? { id: 43, orderNumber: "ORD-043", ...call.body, updatedAt: "ord-43-v2" } : []),
+      baseUrl: "/api",
+    });
+    let done = 0;
+    function Headless({ row }: { row: Json }) {
+      const wf = useOrderForm({ defaultValues: row, onDone: () => { done += 1; } });
+      return React.createElement(
+        "div",
+        null,
+        React.createElement("input", { name: "orderNumber", ...wf.form.input.orderNumber }),
+        React.createElement("input", { name: "notes", ...wf.form.input.notes }),
+        React.createElement("button", { type: "button", onClick: () => { void wf.handleSubmit(); } }, "Save"),
+      );
+    }
+    const view = render(withScreens(screens, React.createElement(Headless, { row: { ...ORDER_ROW, customerId: null } })));
+    expect(valueOf(view.container, "orderNumber")).toBe("ORD-042");
+
+    const row43 = { id: 43, orderNumber: "ORD-043", customerId: null, status: "shipped", notes: "v43", updatedAt: "ord-43-v1" };
+    view.rerender(withScreens(screens, React.createElement(Headless, { row: row43 })));
+    await waitFor(() => expect(valueOf(view.container, "orderNumber")).toBe("ORD-043"));
+    type(view.container, "notes", "edited-43");
+    fireEvent.click(view.getByText("Save"));
+    await waitFor(() => expect(done).toBe(1));
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.path).toBe("/api/orders/43");
+    expect(patch.headers["If-Match"]).toBe("ord-43-v1");
+    expect(patch.body).toEqual({ notes: "edited-43" });
+  });
+
+  test("(b) mode='update' with id alone loads the record, exposes loading status, and saves only the changed field", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const { act } = fromReact("@testing-library/react");
+    const calls: Call[] = [];
+    let resolveGet: ((row: Json) => void) | undefined;
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) => {
+        if (call.method === "GET" && call.path === "/api/orders/42") {
+          return new Promise<Json>((r) => { resolveGet = r; });
+        }
+        if (call.method === "PATCH") return { ...ORDER_ROW, customerId: null, ...call.body, updatedAt: "ord-v2" };
+        return [];
+      }),
+      baseUrl: "/api",
+    });
+    let done = 0;
+    function IdOnly() {
+      const wf = useOrderForm({ mode: "update", id: 42, onDone: () => { done += 1; } });
+      return React.createElement(
+        "div",
+        null,
+        React.createElement("span", { "data-status": "true" }, wf.status),
+        React.createElement("input", { name: "orderNumber", ...wf.form.input.orderNumber }),
+        React.createElement("input", { name: "notes", ...wf.form.input.notes }),
+        React.createElement("button", { type: "button", onClick: () => { void wf.handleSubmit(); } }, "Save"),
+      );
+    }
+    const { container, getByText } = render(withScreens(screens, React.createElement(IdOnly)));
+    expect(container.querySelector('[data-status]')?.textContent).toBe("loading");
+    await waitFor(() => expect(resolveGet).toBeDefined());
+
+    await act(async () => {
+      resolveGet!({ ...ORDER_ROW, customerId: null });
+      await settle();
+    });
+    await waitFor(() => expect(container.querySelector('[data-status]')?.textContent).toBe("ready"));
+    expect(valueOf(container, "orderNumber")).toBe("ORD-042");
+
+    type(container, "notes", "changed-after-load");
+    fireEvent.click(getByText("Save"));
+    await waitFor(() => expect(done).toBe(1));
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.headers["If-Match"]).toBe("ord-v1");
+    expect(patch.body).toEqual({ notes: "changed-after-load" });
+  });
+
+  test("(c) a stored joined draft survives typing in a main field while the joined read is still pending", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { act } = fromReact("@testing-library/react");
+    const { storage, store } = makeMemoryStorage();
+    const draft = runtimeWeb.sessionDraft({ storage });
+    const resolveCustomers: Array<(row: Json) => void> = [];
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], (call) => {
+        if (call.path === "/api/customers/7") {
+          return new Promise<Json>((r) => { resolveCustomers.push(r); });
+        }
+        return [];
+      }),
+      baseUrl: "/api",
+      form: { draft },
+    });
+
+    // Seed a stored v1 draft with a joined edit for customer 7.
+    draft.save("Order:update:42", {
+      v: 1,
+      joined: {
+        [JOINED_KEY]: { id: "7", edits: { email: "pending@acme.test" }, base: { email: "a@acme.test" }, overwrites: [] },
+      },
+    });
+
+    const { container } = render(withScreens(screens, React.createElement(OrderForm, { defaultValues: ORDER_ROW })));
+    await waitFor(() => expect(resolveCustomers.length).toBeGreaterThan(0));
+
+    // Type in a main field AND revert it back while customer 7 is still loading.
+    type(container, "notes", "temp");
+    type(container, "notes", "v1");
+    await settle();
+    expect(store.get(DRAFT_KEY)).toContain("pending@acme.test");
+
+    // Once customer 7 finishes loading, the pending joined draft is applied on screen!
+    await act(async () => {
+      for (const r of resolveCustomers) r(ACME);
+      await settle();
+    });
+    await waitFor(() => expect(valueOf(container, `${JOINED_KEY}.email`)).toBe("pending@acme.test"));
+  });
+
+  test("(d) a stored joined draft for a re-pointed reference leaves isDirty false and clears the store", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const { storage, store } = makeMemoryStorage();
+    const draft = runtimeWeb.sessionDraft({ storage });
+    draft.save("Order:update:42", {
+      v: 1,
+      joined: {
+        [JOINED_KEY]: { id: "7", edits: { email: "stale@acme.test" }, base: { email: "a@acme.test" }, overwrites: [] },
+      },
+    });
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], (call) => {
+        if (call.path === "/api/customers/9") return { id: 9, name: "Globex", email: "b@globex.test", updatedAt: "cust-v9" };
+        return [];
+      }),
+      baseUrl: "/api",
+      form: { draft },
+    });
+    let api: any;
+    function Probe() {
+      api = useOrderForm({ defaultValues: { ...ORDER_ROW, customerId: 9 } });
+      return React.createElement("div", null, String(api.isDirty));
+    }
+    render(withScreens(screens, React.createElement(Probe)));
+    await waitFor(() => expect(api.joined[JOINED_KEY]?.status).toBe("ready"));
+    expect(api.isDirty).toBe(false);
+    expect(api.hasDraft).toBe(false);
+    expect(store.has(DRAFT_KEY)).toBe(false);
+  });
+
+  test("(e) two joined sections where the second is refused: retrying does not re-send the first and removes it from the draft", async () => {
+    const TWO_JOINED_MODEL: Json[] = [
+      {
+        "object.entity": {
+          name: "Party",
+          children: [
+            { "source.rdb": { "@table": "parties" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { name: "name", "@required": true } },
+            { "field.string": { name: "email" } },
+            { "field.timestamp": { name: "updatedAt", "@autoSet": "onUpdate" } },
+            { "group.views": { name: "choice", "@views": ["name"] } },
+            { "group.views": { name: "contact", "@title": "Contact", "@views": ["name", "email"] } },
+          ],
+        },
+      },
+      {
+        "object.entity": {
+          name: "Shipment",
+          children: [
+            { "source.rdb": { "@table": "shipments" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { name: "code", "@required": true } },
+            { "field.long": { name: "senderId" } },
+            { "field.long": { name: "receiverId" } },
+            { "identity.reference": { name: "fkSender", "@fields": ["senderId"], "@references": "Party" } },
+            { "identity.reference": { name: "fkReceiver", "@fields": ["receiverId"], "@references": "Party" } },
+            { "relationship.association": { name: "sender", "@objectRef": "Party", "@cardinality": "one" } },
+            { "relationship.association": { name: "receiver", "@objectRef": "Party", "@cardinality": "one" } },
+            { "group.views": { name: "update", "@views": ["code", "sender.contact", "receiver.contact"] } },
+          ],
+        },
+      },
+    ];
+    const { load } = await generateShop(TWO_JOINED_MODEL);
+    const ShipmentForm = load("Shipment.form").ShipmentForm as any;
+    const { storage, store } = makeMemoryStorage();
+    const calls: Call[] = [];
+    let failSecond = true;
+    const senderRow = { id: 1, name: "Sender Co", email: "s@co.test", updatedAt: "s-v1" };
+    const receiverRow = { id: 2, name: "Receiver Co", email: "r@co.test", updatedAt: "r-v1" };
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) => {
+        if (call.method === "PATCH" && call.path === "/api/parties/1") {
+          return { ...senderRow, ...call.body, updatedAt: "s-v2" };
+        }
+        if (call.method === "PATCH" && call.path === "/api/parties/2") {
+          if (failSecond) throw { status: 400, body: { error: "validation", issues: [{ path: ["email"], message: "Bad receiver email" }] } };
+          return { ...receiverRow, ...call.body, updatedAt: "r-v2" };
+        }
+        return [];
+      }),
+      baseUrl: "/api",
+      form: { draft: runtimeWeb.sessionDraft({ storage }) },
+    });
+    let done = 0;
+    const { container } = render(withScreens(screens, React.createElement(ShipmentForm, {
+      defaultValues: { id: 10, code: "SHP-1", senderId: 1, receiverId: 2 },
+      joinedValues: { "sender.contact": senderRow, "receiver.contact": receiverRow },
+      onDone: () => { done += 1; },
+    })));
+    type(container, "sender.contact.email", "new-sender@co.test");
+    type(container, "receiver.contact.email", "bad-receiver@co.test");
+    submit(container);
+    await waitFor(() => expect(container.querySelector('[data-notice="partial-save"]')).not.toBeNull());
+    const storedAfterPartial = store.get("metaobjects.draft.Shipment:update:10") ?? "";
+    expect(storedAfterPartial).toContain("bad-receiver@co.test");
+    expect(storedAfterPartial).not.toContain("new-sender@co.test");
+
+    // Fix second and retry: only party 2 is PATCHed; party 1 is NOT sent again!
+    failSecond = false;
+    type(container, "receiver.contact.email", "good-receiver@co.test");
+    submit(container);
+    await waitFor(() => expect(done).toBe(1));
+    expect(calls.filter((c) => c.method === "PATCH").map((c) => c.path)).toEqual([
+      "/api/parties/1",
+      "/api/parties/2",
+      "/api/parties/2",
+    ]);
+    expect(store.has("metaobjects.draft.Shipment:update:10")).toBe(false);
+  });
+
+  test("(f) initialValues on an update are treated as starting edits and sent with the save", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const calls: Call[] = [];
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) =>
+        call.method === "PATCH" ? { ...ORDER_ROW, customerId: null, ...call.body, updatedAt: "ord-v2" } : []),
+      baseUrl: "/api",
+    });
+    let done = 0;
+    const { container } = render(withScreens(screens, React.createElement(OrderForm, {
+      defaultValues: { ...ORDER_ROW, customerId: null },
+      initialValues: { notes: "prefilled-edit" },
+      onDone: () => { done += 1; },
+    })));
+    expect(valueOf(container, "notes")).toBe("prefilled-edit");
+    submit(container);
+    await waitFor(() => expect(done).toBe(1));
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.body).toEqual({ notes: "prefilled-edit" });
+  });
+
+  test("(g) Discard after a restored draft shows the baseline record and empties the store", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const { act } = fromReact("@testing-library/react");
+    const { storage, store } = makeMemoryStorage();
+    const draft = runtimeWeb.sessionDraft({ storage });
+    draft.save("Order:update:42", {
+      v: 1,
+      main: { id: "42", edits: { notes: "restored-note" }, base: { notes: "v1" }, overwrites: [] },
+    });
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], () => []),
+      baseUrl: "/api",
+      form: { draft },
+    });
+    let api: any;
+    function Probe() {
+      api = useOrderForm({ defaultValues: { ...ORDER_ROW, customerId: null } });
+      return React.createElement("input", { name: "notes", ...api.form.input.notes });
+    }
+    const { container } = render(withScreens(screens, React.createElement(Probe)));
+    expect(api.hasDraft).toBe(true);
+    expect(valueOf(container, "notes")).toBe("restored-note");
+
+    act(() => { api.discardDraft(); });
+    await waitFor(() => expect(valueOf(container, "notes")).toBe("v1"));
+    expect(api.hasDraft).toBe(false);
+    expect(api.isDirty).toBe(false);
+    expect(store.has(DRAFT_KEY)).toBe(false);
+  });
+
+  test("(h) an update with no record id shows a refusal instead of throwing", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const calls: Call[] = [];
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, () => []),
+      baseUrl: "/api",
+    });
+    let done = 0;
+    const { container } = render(withScreens(screens, React.createElement(OrderForm, {
+      mode: "update",
+      defaultValues: { orderNumber: "ORD-NO-ID", customerId: null, status: "shipped", notes: "v1" },
+      onDone: () => { done += 1; },
+    })));
+    type(container, "notes", "edited");
+    submit(container);
+    await waitFor(() => {
+      expect(container.querySelector('[data-notice="refusal"]')?.textContent).toMatch(/id/i);
+    });
+    expect(calls.filter((c) => c.method === "PATCH")).toEqual([]);
+    expect(done).toBe(0);
+  });
+
+  test("reference picker shows an error message when its selected label cannot be read", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], (call) => {
+        if (call.path === "/api/customers/99") throw { status: 403, body: { error: "forbidden", message: "No access to customer" } };
+        return [{ id: 7, name: "Acme Corp" }];
+      }),
+      baseUrl: "/api",
+    });
+    const { container } = render(withScreens(screens, React.createElement(OrderForm, {
+      defaultValues: { ...ORDER_ROW, customerId: 99 },
+      joinedValues: { [JOINED_KEY]: null },
+    })));
+    await waitFor(() => {
+      expect(container.querySelector('[data-picker-error="customerId"]')?.textContent).toContain("No access to customer");
+    });
+  });
+
+  test("after a successful create, a second Save does not post a second record", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const calls: Call[] = [];
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) =>
+        call.method === "POST" ? { id: 100, ...call.body } : []),
+      baseUrl: "/api",
+    });
+    let done = 0;
+    const { container } = render(withScreens(screens, React.createElement(OrderForm, {
+      onDone: () => { done += 1; },
+    })));
+    type(container, "orderNumber", "ORD-ONCE");
+    fireEvent.change(container.querySelector('select[name="status"]')!, { target: { value: "shipped" } });
+    submit(container);
+    await waitFor(() => expect(done).toBe(1));
+    expect(calls.filter((c) => c.method === "POST").length).toBe(1);
+    expect(valueOf(container, "orderNumber")).toBe("");
+
+    // Pressing Save again without entering a new record must not post a second record.
+    submit(container);
+    await settle();
+    expect(calls.filter((c) => c.method === "POST").length).toBe(1);
+    expect(done).toBe(1);
   });
 });
