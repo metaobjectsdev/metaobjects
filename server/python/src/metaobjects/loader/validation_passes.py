@@ -641,6 +641,19 @@ def _validate_attr_schema(
                         )
                     )
                     continue  # type wrong — skip allowed_values check
+                if effective_value_type == ATTR_SUBTYPE_PROPERTIES and isinstance(raw_value, dict):
+                    list_keys = [k for k, v in raw_value.items() if isinstance(v, list)]
+                    if list_keys:
+                        for key in list_keys:
+                            errors.append(
+                                MetaError(
+                                    f"{_node_label(node)} attribute '@{attr_node.name}' key '{key}' "
+                                    f"cannot be a list; each value must be a single text, number or true/false",
+                                    ErrorCode.ERR_BAD_ATTR_VALUE,
+                                    envelope=node.source,
+                                )
+                            )
+                        continue
 
             # Check 3: allowed_values membership.
             #
@@ -919,6 +932,8 @@ def _validate_enum_string_value_map(node: MetaData, errors: list[MetaError]) -> 
         bad(f"keys must exactly match '@{FIELD_ATTR_VALUES}' members ({'; '.join(parts)}).")
     seen: dict[str, str] = {}
     for member, value in raw.items():
+        if isinstance(value, list):
+            continue  # Check 2 already reported list value in properties map
         if not isinstance(value, str) or value == "":
             bad(f"member {member!r} must map to a non-empty string.")
             continue

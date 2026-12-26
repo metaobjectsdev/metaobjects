@@ -1,0 +1,25 @@
+{
+  "metadata.root": {
+    "package": "acme::shop",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Item",
+          "children": [
+            { "source.rdb": { "@kind": "table", "@table": "items" } },
+            { "field.uuid": { "name": "id", "@required": true, "@filterable": true, "@sortable": true } },
+            { "identity.primary": { "name": "id", "@fields": ["id"] } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "BulkArchiveInput",
+          "children": [
+            { "field.uuid": { "name": "itemIds", "extends": "acme::shop::Item.id", "isArray": true } }
+          ]
+        }
+      }
+    ]
+  }
+}

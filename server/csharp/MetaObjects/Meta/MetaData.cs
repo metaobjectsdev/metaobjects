@@ -99,6 +99,7 @@ public abstract class MetaData
         var seen = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
         for (MetaData? n = this; n is not null && seen.Add(n); n = n._superData)
         {
+            if (!ReferenceEquals(n, this) && !InheritsAttr(name)) break;
             // ADR-0039: own — locating the layer that declares the attr, walking the super chain.
             if (n._attrs.ContainsKey(name)) return n.OwnAuthoredAttr(name);
         }
@@ -591,6 +592,13 @@ public abstract class MetaData
     // Internal helpers for effective attr / child computation
     // ---------------------------------------------------------------------------
 
+    /// <summary>
+    /// Whether an attribute declared on an <c>extends</c> ancestor takes effect on this node.
+    /// True by default; <see cref="MetaField"/> returns <see langword="false"/> for
+    /// <c>@filterable</c> and <c>@sortable</c> when the field is a list (<see cref="ResolvedIsArray"/>).
+    /// </summary>
+    protected virtual bool InheritsAttr(string name) => true;
+
     private Dictionary<string, object?> EffectiveAttrs(HashSet<MetaData> visited)
     {
         if (_superData is null || visited.Contains(_superData))
@@ -598,8 +606,13 @@ public abstract class MetaData
             return new Dictionary<string, object?>(_attrs);
         }
         visited.Add(_superData);
-        // Start with the super chain's effective attrs, then override with own.
+        // Start with the super chain's effective attrs, dropping any this node does not inherit,
+        // then override with own.
         var result = _superData.EffectiveAttrs(visited);
+        foreach (var k in result.Keys.Where(k => !InheritsAttr(k)).ToList())
+        {
+            result.Remove(k);
+        }
         foreach (var (k, v) in _attrs)
         {
             result[k] = v;

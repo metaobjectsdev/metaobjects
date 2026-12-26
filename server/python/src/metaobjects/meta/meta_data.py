@@ -314,6 +314,8 @@ class MetaData:
         seen: set[int] = set()
         while node is not None and id(node) not in seen:
             seen.add(id(node))
+            if node is not self and not self._inherits_attr(name):
+                break
             # ADR-0039 sanctioned own: locating the layer that declares the attr.
             attr = node._attr_nodes.get(name)
             if attr is not None:
@@ -328,20 +330,27 @@ class MetaData:
         ADR-0039 — mirrors the TS ``MetaData.resolvedIsArray()``. ``is_array`` is a
         native boolean property (not an attr), so it is resolved two ways: the
         native flag on this node OR any super in the chain has it set, OR the
-        loaded-from-JSON ``@isArray`` attr resolves true through ``attrs()``.
+        loaded-from-JSON ``@isArray`` attr resolves true along the super chain.
         Reading the own ``is_array`` flag alone silently drops an array-ness
         inherited from an abstract parent field.
         """
         if self.is_array:
             return True
-        node = self.super_data
-        seen: set[MetaData] = {self}
-        while node is not None and node not in seen:
+        node: Optional[MetaData] = self
+        seen: set[int] = set()
+        attr_val: object = None
+        while node is not None and id(node) not in seen:
             if node.is_array:
                 return True
-            seen.add(node)
+            if attr_val is None:
+                # ADR-0039 sanctioned own: walk super chain directly without
+                # calling attrs(), which consults resolved_is_array().
+                attr_node = node._attr_nodes.get(KEY_IS_ARRAY)
+                if attr_node is not None and getattr(attr_node, "value", None) is not None:
+                    attr_val = getattr(attr_node, "value", None)
+            seen.add(id(node))
             node = node.super_data
-        return self.attrs().get(KEY_IS_ARRAY) is True
+        return attr_val is True
 
     def own_attrs(self) -> dict[str, object]:
         """Own attr value map — excludes inherited attrs."""
@@ -365,12 +374,21 @@ class MetaData:
             return value
         return self._effective_attrs_inner({self})
 
+    def _inherits_attr(self, name: str) -> bool:
+        """Whether an attribute declared on an ``extends`` ancestor takes effect on this node.
+
+        True by default; ``MetaField`` returns False for ``@filterable`` and
+        ``@sortable`` when the field is a list (``resolved_is_array()``).
+        """
+        return True
+
     def _effective_attrs_inner(self, visited: "set[MetaData]") -> dict[str, object]:
         """Compute effective attrs with cycle detection via *visited* set."""
         if self.super_data is None or self.super_data in visited:
             return self.own_attrs()
         visited.add(self.super_data)
-        result = self.super_data._effective_attrs_inner(visited)
+        inherited = self.super_data._effective_attrs_inner(visited)
+        result = {k: v for k, v in inherited.items() if self._inherits_attr(k)}
         # own attrs override super
         result.update(self.own_attrs())
         return result
