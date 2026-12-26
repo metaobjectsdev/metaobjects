@@ -221,19 +221,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id, kind, handle.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc",
-                "kind",
-                "kind:asc",
-                "kind:desc",
-                "handle",
-                "handle:asc",
-                "handle:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -258,12 +248,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -617,19 +637,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id, handle, invitedBy.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc",
-                "handle",
-                "handle:asc",
-                "handle:desc",
-                "invitedBy",
-                "invitedBy:asc",
-                "invitedBy:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -654,12 +664,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1249,19 +1289,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id, handle, karma.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc",
-                "handle",
-                "handle:asc",
-                "handle:desc",
-                "karma",
-                "karma:asc",
-                "karma:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1286,12 +1316,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1806,12 +1866,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2134,12 +2224,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2462,12 +2582,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2790,12 +2940,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -3169,12 +3349,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -3676,12 +3886,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -4183,12 +4423,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -4511,12 +4781,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -4839,12 +5139,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -5167,12 +5497,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -5546,12 +5906,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -5877,8 +6267,7 @@
         "title": "AccountPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -5889,6 +6278,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -5939,8 +6337,7 @@
         "title": "AccountTagPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -5951,6 +6348,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6072,8 +6478,7 @@
         "title": "FollowPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6084,6 +6489,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6139,8 +6553,7 @@
         "title": "FriendshipPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6151,6 +6564,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6221,8 +6643,7 @@
         "title": "GuestAccountPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6233,6 +6654,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6316,8 +6746,7 @@
         "title": "MemberAccountPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6328,6 +6757,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6378,8 +6816,7 @@
         "title": "MemberAccountTagPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6390,6 +6827,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6459,8 +6905,7 @@
         "title": "PersonPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6471,6 +6916,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6546,8 +7000,7 @@
         "title": "PostCategoryPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6558,6 +7011,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6597,8 +7059,7 @@
         "title": "PostPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6609,6 +7070,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6659,8 +7129,7 @@
         "title": "PostReviewerPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6671,6 +7140,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6726,8 +7204,7 @@
         "title": "PostTagPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6738,6 +7215,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6804,8 +7290,7 @@
         "title": "ScopedAccountTagPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6816,6 +7301,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6867,8 +7361,7 @@
         "title": "TagPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -6879,6 +7372,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

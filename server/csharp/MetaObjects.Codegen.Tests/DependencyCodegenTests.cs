@@ -102,7 +102,7 @@ public sealed class DependencyCodegenTests : IDisposable
             Assert.DoesNotContain("Customer", path);
             Assert.DoesNotContain("Address", path);
             Assert.DoesNotContain("Audited", path);
-            Assert.False(text.Contains("Customer") || text.Contains("Address") || text.Contains("acme.common", StringComparison.OrdinalIgnoreCase),
+            Assert.False(Regex.IsMatch(text, @"\b(Customer|Address)\b") || text.Contains("acme.common", StringComparison.OrdinalIgnoreCase),
                 $"{path} mentions an imported node");
         }
     }

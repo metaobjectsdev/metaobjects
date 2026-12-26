@@ -80,6 +80,7 @@ export function openApiFile(options: OpenApiFileOptions = {}): Generator {
         apiPrefix: ctx.renderContext?.apiPrefix ?? "",
         relationMap: ctx.renderContext?.relationMap ?? new Map(),
         reportExport: ctx.config.reportExportInRun ?? false,
+        ...(ctx.config.exportsListInRun !== undefined && { exportsList: ctx.config.exportsListInRun }),
         ...(surface !== undefined && { expose: surface }),
         ...(mounted !== undefined && { mounted }),
       });

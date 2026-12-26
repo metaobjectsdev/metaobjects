@@ -85,11 +85,52 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
+              ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "json"
               ]
             }
           }
@@ -108,6 +149,11 @@
                       "$ref": "#/components/schemas/InvoicePage"
                     }
                   ]
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -689,22 +735,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: number, reference, discount, weight.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "number",
-                "number:asc",
-                "number:desc",
-                "reference",
-                "reference:asc",
-                "reference:desc",
-                "discount",
-                "discount:asc",
-                "discount:desc",
-                "weight",
-                "weight:asc",
-                "weight:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -729,11 +762,52 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
+              ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "json"
               ]
             }
           }
@@ -752,6 +826,11 @@
                       "$ref": "#/components/schemas/InvoiceLedgerPage"
                     }
                   ]
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -982,16 +1061,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: regNo, reference.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "regNo",
-                "regNo:asc",
-                "regNo:desc",
-                "reference",
-                "reference:asc",
-                "reference:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1016,11 +1088,52 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
+              ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "json"
               ]
             }
           }
@@ -1039,6 +1152,11 @@
                       "$ref": "#/components/schemas/InvoiceRegisterPage"
                     }
                   ]
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -1269,16 +1387,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id, reference.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc",
-                "reference",
-                "reference:asc",
-                "reference:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1303,11 +1414,33 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
+              ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "json"
               ]
             }
           }
@@ -1326,6 +1459,11 @@
                       "$ref": "#/components/schemas/InvoiceStubPage"
                     }
                   ]
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -1620,19 +1758,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id, reference, amountCents.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc",
-                "reference",
-                "reference:asc",
-                "reference:desc",
-                "amountCents",
-                "amountCents:asc",
-                "amountCents:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1657,11 +1785,52 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
+              ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "json"
               ]
             }
           }
@@ -1680,6 +1849,11 @@
                       "$ref": "#/components/schemas/InvoiceSummaryPage"
                     }
                   ]
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -1948,8 +2122,7 @@
         "title": "InvoiceLedgerPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -1960,6 +2133,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -1974,8 +2156,7 @@
         "title": "InvoicePage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -1986,6 +2167,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -2021,8 +2211,7 @@
         "title": "InvoiceRegisterPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -2033,6 +2222,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -2068,8 +2266,7 @@
         "title": "InvoiceStubPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -2080,6 +2277,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -2122,8 +2328,7 @@
         "title": "InvoiceSummaryPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
         "properties": {
           "rows": {
@@ -2134,6 +2339,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

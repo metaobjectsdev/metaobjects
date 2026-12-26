@@ -249,22 +249,19 @@ public class EntityGeneratorTests
         Assert.Contains("[\"CreatedAt\"] = new SortFieldRule(property: \"CreatedAt\"),", src);
 
         // Pagination + sort dispatch, over the parsed query.
-        Assert.Contains("if (listQuery.Sort is { } __sort && SortRules[__sort.Field].Property is { } __sortProp)", src);
+        Assert.Contains("var __effectiveSort = ListQueryParser.EffectiveSort(listQuery.EffectiveSorts, IdentityProps, SortRules);", src);
         Assert.Contains("if (listQuery.Limit is { } __limit)", src);
         Assert.Contains("if (listQuery.Offset is { } __offset && __offset > 0)", src);
 
-        // withCount envelope: { rows, total }.
+        // withCount / withMore / withNext additive envelope.
         Assert.Contains("qs.TryGetValue(\"withCount\"", src);
-        Assert.Contains("Results.Ok(new { rows, total })", src);
+        Assert.Contains("ListMarker.PageBody(", src);
 
         // 404 error envelope.
         Assert.Contains("Results.NotFound(new { error = \"not_found\" })", src);
 
-        // An unknown sort field is ListQueryParser's `invalid_sort` refusal, answered through
-        // __refused.Body() (verified end-to-end by the generated-server lane against the corpus).
-
-        // Sort dispatch uses EF.Property (no runtime reflection).
-        Assert.Contains("EF.Property<object>", src);
+        // Sort dispatch delegates to EfCoreFilterDispatch.ApplySort.
+        Assert.Contains("EfCoreFilterDispatch.ApplySort(", src);
     }
 
     // -------------------------------------------------------------------------

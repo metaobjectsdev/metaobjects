@@ -323,10 +323,8 @@ TypeScript's wire names unchanged. Two corpora hold every port to them:
 
 The decision is recorded in [ADR-0068](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md).
 
-**Conformance status:** TypeScript, C# and Rust pass both corpora (Rust over its generated axum
-transport); Java, Kotlin and Python are pending until their 1.3.0 REST-standard work lands. Each port's change flips its own entry, and its
-runner holds it to them from then on; [`docs/CONFORMANCE.md`](../CONFORMANCE.md) says which ports
-run them today.
+**Conformance status:** All six ports — TypeScript, C#, Java, Kotlin, Python and Rust — pass
+both corpora against real databases ([`docs/CONFORMANCE.md`](../CONFORMANCE.md)).
 
 | Behaviour | What it does |
 |---|---|
@@ -334,7 +332,7 @@ run them today.
 | `filter[or][N]` / `filter[and][N]` | Boolean combinators, nesting recursively. Branches are taken in index order, not the order sent. A combinator with one branch is that branch. Conditions side by side (`filter[a][eq]=1&filter[or][0]…`) AND together. A branch that names no field (`filter[or][0]=x`) or an `or` that is not a list → `400 { "error": "invalid_filter_value", "field": "or" }` |
 | filter nesting-depth cap | Five levels of `or`/`and` are served; the sixth → `400 { "error": "filter.nesting_too_deep", "limit": 5 }`. A query-string parser has to be able to reach the cap: `qs`'s default depth of 5 keeps the sixth bracket pair as part of the key, so before 1.3.0 an over-deep TypeScript filter answered an unknown field named `[0][a][eq]` |
 | leading-wildcard gating | A `like` pattern starting with `%` → `400 { "error": "filter.leading_wildcard_disallowed", "field": "<field>" }` |
-| bare field parameter | `?priority=low` where `priority` is in the allowlist → HTTP 400 `{ "error": "filter.bare_field", "field": "priority", "expected": "filter[priority][eq]=low" }` instead of silently returning every row. A bare parameter named after a field of the entity that is NOT filterable (a column of the table or view the mount reads, off the allowlist) → HTTP 400 `{ "error": "filter.bare_field", "field": "kind", "filterable": false, "expected": "a filterable field — \"kind\" is not @filterable", "allowed": [<the filterable fields>] }` — declare `@filterable: true` on the field to filter by it. Any other unknown parameter (a cache-buster, a tracking tag) is still ignored, and the reserved list parameters (`filter`, `sort`, `limit`, `offset`, `search`, `withCount`) are never claimed |
+| bare field parameter | `?priority=low` where `priority` is in the allowlist → HTTP 400 `{ "error": "filter.bare_field", "field": "priority", "expected": "filter[priority][eq]=low" }` instead of silently returning every row. A bare parameter named after a field of the entity that is NOT filterable (a column of the table or view the mount reads, off the allowlist) → HTTP 400 `{ "error": "filter.bare_field", "field": "kind", "filterable": false, "expected": "a filterable field — \"kind\" is not @filterable", "allowed": [<the filterable fields>] }` — declare `@filterable: true` on the field to filter by it. Any other unknown parameter (a cache-buster, a tracking tag) is still ignored, and the reserved list parameters (`filter`, `sort`, `limit`, `offset`, `search`, `withCount`, `withMore`, `withNext`, `after`) are never claimed |
 | filter-value format check | a comparison value (`eq`/`ne`/`gt`/`gte`/`lt`/`lte`, and every element of an `in` list) that cannot be the field's type → HTTP 400 `{ "error": "invalid_filter_value", "field": "publishedOn", "op": "gte", "expected": "date (YYYY-MM-DD)" }` instead of reaching SQL, where SQLite compared the text and silently returned `[]` and Postgres failed the cast. Checked per field: `field.date` (a real calendar day), `field.time` (`HH:MM[:SS[.fff]]`), `field.timestamp` (a date, optionally with a time and a `Z`/offset), `field.uuid` (`8-4-4-4-12` hex), `field.enum` (a declared member — the response adds `allowed`), numbers (an empty value is not `0`; on `field.int` / `field.long` / `field.currency` a fractional value such as `40.5` → `"expected": "integer (a whole number)"`) and booleans. A timestamp value whose offset arrived as a space — `…T00:00:00+00:00` sent unencoded, where `+` decodes to a space — adds `"hint"` saying to URL-encode the `+` as `%2B` or to use `Z`. A comparison value on a `field.timestamp` that is not `@localTime` is compared as an instant in the stored UTC spelling: a zoned value at its instant, a zoneless one read as UTC and a date alone as midnight UTC — the same rule the generated insert/update schemas store such a field by (`"2026-10-06"` is stored as `2026-10-06T00:00:00Z`: the canonical wire spelling, no fraction when it is zero; a value already spelled `YYYY-MM-DDTHH:MM:SS[.f]Z` is kept byte-for-byte), because SQLite and D1 compare the text; an `@localTime` value is kept as sent on both paths. The generated `<Entity>FilterAllowlist` carries the `format` / `enumValues` / `instant` / `integer` this needs; an allowlist generated before them still has a temporal value checked against all three temporal formats and an enum checked against the Drizzle column's own members. Before 1.3.0 only TypeScript refused a malformed comparison value; the other ports passed it through to the database |
 
 **Leading-wildcard gating is fail-closed with no metadata opt-in.** The
@@ -397,10 +395,17 @@ each handler they register instead; an `HTTPException` is rethrown to your
 
 ### Sort + pagination
 
-- `sort=<field>:asc|desc` — single sort key (multi-sort not in the
-  default contract). Field must appear in `<Entity>SortAllowlist`.
+- `sort=<field>:asc|desc[,<field>:asc|desc,...]` — up to **3** comma-separated sort keys (since
+  1.4.0; [ADR-0068 Amendment 1](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md#amendment-1-2026-12-25--140-list-additions-and-six-port-completion)).
+  A fourth key answers `400 { "error": "sort.too_many_keys", "limit": 3 }`. Each field must appear
+  in `<Entity>SortAllowlist` and may appear at most once — a repeated field answers
+  `400 { "error": "invalid_sort", "field": "<field>", "expected": "each field at most once", "allowed": [...] }`.
   C# lists sort on every scalar field unless the routes generator is set to
   [`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on).
+- **Identity tie-break.** Every keyed list (entities and keyed projections) appends its primary
+  identity field(s) last — unless already named in `sort` — ascending, whatever the direction of the
+  requested keys. A single sort key produces the same primary order as before and only settles ties
+  deterministically so pages never overlap.
 - `sort=<field>` — the `:asc|desc` half is OPTIONAL, and when omitted the
   direction comes from that field's `@sortableDefaultOrder`, defaulting to
   `asc` for a field that declares none. An order the caller DOES supply always
@@ -505,6 +510,31 @@ each handler they register instead; an `HTTPException` is rethrown to your
 - `withCount=1` — opt-in flag that switches the list response from
   `[<row>...]` to `{ rows: [<row>...], total: <N> }` (needed for grid
   pagination). The grid hook always sends `withCount=1`.
+- `withMore=1` (or `true`) — opt-in flag (since 1.4.0) that switches the list response to
+  `{ rows: [<row>...], more: <boolean> }`. The server reads `limit + 1` rows and answers
+  `more: true` when a further row exists, without paying for a `COUNT(*)`.
+- `withNext=1` (or `true`) and `after=<marker>` — opt-in keyset pagination (since 1.4.0) that answers
+  `{ rows: [<row>...], next: <string | null> }` (`next` is `null` on the last page; sending
+  `after=<marker>` without `withNext=1` also returns `{ rows, next }`). The marker is opaque and
+  built from the effective sort keys and primary identity (null values included); its bytes need
+  not match between languages, only what each port accepts and returns. Because the generated
+  predicate compares the sort keys with nulls-as-larger semantics (`ASC NULLS LAST` /
+  `DESC NULLS FIRST`) and uses a composite index on those sort keys, a row inserted or deleted
+  between pages never causes another row to appear twice or be skipped.
+  - `after` combined with `offset` → `400 { "error": "pagination.after_with_offset" }`.
+  - An empty, repeated, tampered, malformed, or wrong-sort `after` →
+    `400 { "error": "pagination.invalid_value", "param": "after", "value": "<raw>", "expected": "a marker from this list's `next`, sent with the same sort" }`.
+  - `limit=0` with `withNext=1` or `after=<marker>` →
+    `400 { "error": "pagination.invalid_value", "param": "limit", "value": "0", "expected": "an integer of 1 or more when paging with withNext or after" }`.
+  - A keyless list (a served `object.report` or a projection with no `identity.primary`) →
+    `400 { "error": "pagination.no_identity", "param": "withNext" | "after" }`.
+- **Additive page envelopes (`{ rows, total?, more?, next? }`).** `withCount=1`, `withMore=1`
+  and `withNext=1` / `after=<marker>` combine additively in one response object: only the keys
+  asked for are present, and `total` always counts the full filtered set (ignoring `after`).
+  Combining them rather than refusing `withMore` alongside `withCount` keeps every future
+  optional envelope field a pure addition without introducing a matrix of mutually-exclusive
+  flags, and lets a caller fetch a total and a cursor in one round-trip. When none of these flags
+  (and no `after`) is sent, the route answers a bare JSON array `[<row>...]` exactly as before.
 
 ### Report export
 
@@ -522,6 +552,7 @@ never consulted**: the selector is the query parameter, in every port.
 | `format=xml` | `application/xml`, shape below. |
 | any other value (`xlsx`, `pdf`, `CSV`, empty) | `400 { "error": "invalid_format", "expected": ["csv", "json", "xml"] }`. `expected` lists the formats this route wires, in that order. `xlsx` is reserved for a later generator (`report-export-xlsx`) and is refused today like any unknown value. Matching is case-sensitive. |
 | `format=csv` or `format=xml` and `withCount` truthy | `400 { "error": "export_with_count" }` (`message` is free prose). Only JSON carries the `{ rows, total }` envelope. |
+| `format=csv` or `format=xml` and `withMore`, `withNext` or `after` | `400 { "error": "export_with_paging", "param": "withMore" \| "withNext" \| "after" }`. Only JSON carries paging envelopes or markers. |
 | more rows than `maxRows` | `400 { "error": "export_too_large", "maxRows": N }` before a byte of the body is written. |
 
 - **Header comparison.** Header names are case-insensitive. A runner compares `Content-Type` with the whitespace around `;` normalized (`text/csv;charset=utf-8` equals `text/csv; charset=utf-8`), because some servers re-spell it; every other header is compared exactly.
@@ -562,6 +593,34 @@ The report-export scenarios (`report/scenarios/export-*.yaml`) use three asserti
 corpus does not: `headers` on `expect` (a map of lower-cased header name to its exact value, or `null` for
 "the header is absent"), `text` on the body (the exact body, compared as UTF-8 text), and `xml` on the body
 (compared as an XML infoset). A request may also carry `headers` (a map sent with the request).
+
+### Entity and projection list export (`?format=csv`)
+
+Since 1.4.0, entity and projection list routes also accept `?format=csv` when `report-export` is
+wired (and in Rust's generated list routes), returning the filtered and sorted rows as RFC 4180
+CSV using the same writer, escaping, formula-injection guard, `maxRows` cap and refusals as
+report export above:
+
+- **Formats:** `csv` (attachment download) and `json` (answers the normal list response). Any other
+  value (`xml`, `xlsx`, empty, `CSV`) answers
+  `400 { "error": "invalid_format", "expected": ["csv", "json"] }`.
+- **Refusals:** `withCount` truthy answers `400 export_with_count`; `withMore`, `withNext` or
+  `after` answers `400 { "error": "export_with_paging", "param": "<param>" }`; more than `maxRows`
+  rows (or an explicit `limit` above `maxRows`) answers `400 { "error": "export_too_large", "maxRows": N }`.
+  `limit=0` with `format=csv` answers `200` with the header line only.
+- **Scope:** When `report-export` is wired with a `filter`, only entities and projections covered
+  by that generator offer `format=csv` (an object outside the set refuses `format=csv` with
+  `invalid_format` and imports no export module). Tenant-scoped entities and projections are
+  excluded from list CSV export for now; tenant-scoped reports keep their existing codegen refusal.
+- **Columns:** When the entity or projection declares a `layout.dataGrid` with `@columns`, those
+  columns are exported in order; otherwise every declared field is exported. Credentials
+  (`@secret` or `view.password`) are never exported in either case. Each port keeps this column
+  selection in one helper function so a later change can add view-group column lists in one place.
+- **Client filter fields:** In the TypeScript web client, a declared filter field that shares a
+  list-option name (`format`, `after`, `withMore`, `withNext`, `search`, `withCount`) stays a
+  filter field and that matching option is not offered through the typed filter object.
+- **Headers:** `Content-Type: text/csv; charset=utf-8` and
+  `Content-Disposition: attachment; filename="<segment>.csv"`.
 
 ### Base-URL policy
 
@@ -794,9 +853,9 @@ log-only.
 |---|---|---|
 | TypeScript | shipped — `@metaobjectsdev/codegen-ts` `routesFile()` → Fastify (`@metaobjectsdev/runtime-ts/drizzle-fastify`) AND `routesFileHono()` → Hono (`@metaobjectsdev/runtime-ts/hono`) | Reference implementation; full filter/sort + `withCount` support. Both flavors emit byte-identical on-the-wire responses for the same metadata (same envelopes, same status codes, same filter operator parser), so consumers can pick the server framework that matches their runtime (Fastify for long-lived Node, Hono for Workers / Bun / edge). |
 | C# | shipped — `MetaObjects.Codegen` `RoutesGenerator` → ASP.NET Minimal API | `MapGet` / `MapPost` / `MapPut` / `MapDelete` mounted under `apiPrefix`; full CRUD. |
-| Java | shipped — `metaobjects-codegen-spring` `SpringControllerGenerator` + `SpringDtoGenerator` + `SpringRepositoryGenerator` → Spring `@RestController` (Spring Boot 3.x / Spring Web MVC) | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH + PUT / DELETE); `?sort`, `?limit/?offset`, `?withCount=1` envelope, 404 + 400 envelopes per the contract. Java 21 record DTOs for request/response; a stubbed `<Entity>Repository` interface the consumer implements against their persistence layer (JPA / jOOQ / JDBC). Filter operators (`eq/ne/gt/gte/lt/lte/in/like/isNull`) ship via the generated `<Entity>FilterAllowlist` (`SpringFilterAllowlistGenerator`) + the runtime `FilterParser`, wired directly into the list handler. |
-| Kotlin | shipped — `metaobjects-codegen-kotlin` `KotlinSpringControllerGenerator` → Spring `@RestController` | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); `?sort`, `?limit/?offset`, `?withCount=1` envelope, 404 + 400 envelopes per the contract. Filter operators ship via the generated `<Entity>FilterAllowlist` (`KotlinFilterAllowlistGenerator`) + an inline `parse<Entity>Filter` helper emitted in the controller. |
-| Python | shipped — `metaobjects.codegen.generators.router_generator` → FastAPI `APIRouter` | One router per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); `?sort`, `?limit/?offset`, `?withCount=1` envelope, 404 + 400 envelopes per the contract. Consumer wires the repository via FastAPI `app.dependency_overrides`; the generator emits a `Protocol` interface so the persistence layer (SQLAlchemy / asyncpg / etc.) is the consumer's choice. Filter operators ship via the generated `<entity>_filter_allowlist.py` (`filter_allowlist_generator.py`) + the shared `filter_parser` helper, wired into the list handler. |
+| Java | shipped — `metaobjects-codegen-spring` `SpringControllerGenerator` + `SpringDtoGenerator` + `SpringRepositoryGenerator` → Spring `@RestController` (Spring Boot 3.x / Spring Web MVC) | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH + PUT / DELETE); full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`, `?format=csv` when `report-export` is wired), 404 + 400 envelopes per the contract. Java 21 record DTOs for request/response; a `<Entity>Repository` interface the consumer implements against their persistence layer (JPA / jOOQ / JDBC). Filter and sort rules ship via the generated `<Entity>FilterAllowlist` (`SpringFilterAllowlistGenerator`) + `ListQueryParser` / `ListMarker` / `ListQuerySql`. |
+| Kotlin | shipped — `metaobjects-codegen-kotlin` `KotlinSpringControllerGenerator` → Spring `@RestController` | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`, `?format=csv` when `report-export` is wired), 404 + 400 envelopes per the contract. Filter and sort rules ship via the generated `<Entity>FilterAllowlist` (`KotlinFilterAllowlistGenerator`) + the emitted `ListQueryParser` / `ListMarker` / `ListQueryExposed`. |
+| Python | shipped — `metaobjects.codegen.generators.router_generator` → FastAPI `APIRouter` | One router per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`, `?format=csv` when `report-export` is wired), 404 + 400 envelopes per the contract. Consumer wires the repository via FastAPI `app.dependency_overrides`; the generator emits a `Protocol` interface so the persistence layer (SQLAlchemy / asyncpg / etc.) is the consumer's choice. Filter and sort rules ship via the generated `<entity>_filter_allowlist.py` (`filter_allowlist_generator.py`) + the shared `list_query` parser/marker helpers. |
 
 ## Credentials and excluded fields
 

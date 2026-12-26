@@ -11,6 +11,7 @@ Mirrors ``ApiContractAssertions.java`` and ``ApiContractAssertions.kt``.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
@@ -22,6 +23,10 @@ def assert_response(
     expect_body: dict[str, Any] | None,
     status: int,
     body: Any,
+    *,
+    raw_text: str | None = None,
+    headers: Mapping[str, str] | None = None,
+    expect_headers: Mapping[str, str | None] | None = None,
 ) -> None:
     """Walk the expect-body vocabulary against an actual response."""
     if status != expect_status:
@@ -29,7 +34,26 @@ def assert_response(
             f"{scenario_name} / {request_id}: expected status {expect_status}, "
             f"got {status}; body: {body!r}"
         )
+    if expect_headers:
+        actual_headers = {k.lower(): v for k, v in (headers or {}).items()}
+        for name, want_val in expect_headers.items():
+            got_val = actual_headers.get(name.lower())
+            if got_val != want_val:
+                raise AssertionError(
+                    f"{scenario_name} / {request_id}: expected header {name}={want_val!r}, got {got_val!r}"
+                )
     if expect_body is None:
+        return
+
+    if "text" in expect_body:
+        want_text = expect_body["text"]
+        actual_text = raw_text if raw_text is not None else (body if isinstance(body, str) else None)
+        if actual_text != want_text:
+            raise AssertionError(
+                f"{scenario_name} / {request_id}: text mismatch\n"
+                f"  expected: {want_text!r}\n"
+                f"  actual:   {actual_text!r}"
+            )
         return
 
     if expect_body.get("empty") is True:
@@ -52,28 +76,59 @@ def assert_response(
     if expect_body.get("envelope") is True:
         if not isinstance(body, dict):
             raise AssertionError(
-                f"{scenario_name} / {request_id}: expected envelope {{rows,total}}, got: {body!r}"
+                f"{scenario_name} / {request_id}: expected envelope {{rows, ...}}, got: {body!r}"
             )
         rows = body.get("rows")
         if not isinstance(rows, list):
             raise AssertionError(
                 f"{scenario_name} / {request_id}: envelope.rows missing or not a list; got: {body!r}"
             )
-        total = body.get("total")
-        if not isinstance(total, (int, float)) or isinstance(total, bool):
-            raise AssertionError(
-                f"{scenario_name} / {request_id}: envelope.total missing or not a number; got: {body!r}"
-            )
         want_len = expect_body.get("rowsLength")
         if isinstance(want_len, int) and len(rows) != want_len:
             raise AssertionError(
                 f"{scenario_name} / {request_id}: expected rows.length={want_len}, got {len(rows)}"
             )
-        want_total = expect_body.get("total")
-        if isinstance(want_total, int) and int(total) != want_total:
-            raise AssertionError(
-                f"{scenario_name} / {request_id}: expected total={want_total}, got {int(total)}"
-            )
+        if "rowsIds" in expect_body:
+            want_ids = expect_body["rowsIds"]
+            actual_ids = [r.get("id") if isinstance(r, dict) else None for r in rows]
+            if actual_ids != want_ids:
+                raise AssertionError(
+                    f"{scenario_name} / {request_id}: expected rowsIds={want_ids}, got {actual_ids}"
+                )
+        if "total" in expect_body:
+            total = body.get("total")
+            if not isinstance(total, (int, float)) or isinstance(total, bool):
+                raise AssertionError(
+                    f"{scenario_name} / {request_id}: envelope.total missing or not a number; got: {body!r}"
+                )
+            want_total = expect_body["total"]
+            if int(total) != want_total:
+                raise AssertionError(
+                    f"{scenario_name} / {request_id}: expected total={want_total}, got {int(total)}"
+                )
+        if "more" in expect_body:
+            more = body.get("more")
+            if not isinstance(more, bool) or more != expect_body["more"]:
+                raise AssertionError(
+                    f"{scenario_name} / {request_id}: expected more={expect_body['more']!r}, got {more!r}"
+                )
+        if expect_body.get("nextIsString") is True:
+            nxt = body.get("next")
+            if not isinstance(nxt, str) or not nxt:
+                raise AssertionError(
+                    f"{scenario_name} / {request_id}: expected non-empty string next, got {nxt!r}"
+                )
+        if expect_body.get("nextIsNull") is True:
+            if "next" not in body or body["next"] is not None:
+                raise AssertionError(
+                    f"{scenario_name} / {request_id}: expected next=null, got {body!r}"
+                )
+        if "absent" in expect_body:
+            present = [k for k in expect_body["absent"] if k in body]
+            if present:
+                raise AssertionError(
+                    f"{scenario_name} / {request_id}: expected no {present!r} in envelope, got: {body!r}"
+                )
         return
 
     if "error" in expect_body:
@@ -92,6 +147,20 @@ def assert_response(
             if actual_field != want_field:
                 raise AssertionError(
                     f"{scenario_name} / {request_id}: expected field=\"{want_field}\", got: {body!r}"
+                )
+        if "limit" in expect_body:
+            want_lim = expect_body["limit"]
+            actual_lim = body.get("limit") if isinstance(body, dict) else None
+            if actual_lim != want_lim:
+                raise AssertionError(
+                    f"{scenario_name} / {request_id}: expected limit={want_lim!r}, got: {body!r}"
+                )
+        if "param" in expect_body:
+            want_param = expect_body["param"]
+            actual_param = body.get("param") if isinstance(body, dict) else None
+            if actual_param != want_param:
+                raise AssertionError(
+                    f"{scenario_name} / {request_id}: expected param={want_param!r}, got: {body!r}"
                 )
         # `issues` rides INSIDE this branch too, for the same reason as `field`.
         if "issues" in expect_body:

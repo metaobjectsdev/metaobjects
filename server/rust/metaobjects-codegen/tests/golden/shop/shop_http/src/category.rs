@@ -2,7 +2,7 @@
 
 //! The list and body rules of `Category`'s routes.
 
-use meta_http::{BodySpec, FilterRule, Kind, ListSpec, SortRule};
+use meta_http::{BodySpec, CsvColumn, CsvSpec, FilterRule, Kind, ListSpec, SortRule};
 
 /// What `GET /categories` accepts.
 pub static LIST: ListSpec = ListSpec {
@@ -35,4 +35,16 @@ pub static BODY: BodySpec = BodySpec {
     update: &["createdAt", "title", "parent", "subcategories"],
     update_not_null: &["createdAt", "title"],
     reject_unknown: true,
+};
+
+/// CSV export columns for `GET /categories?format=csv`.
+pub static EXPORT: CsvSpec = CsvSpec {
+    filename: "categories",
+    columns: &[
+        CsvColumn { name: "id", guard: false },
+        CsvColumn { name: "createdAt", guard: false },
+        CsvColumn { name: "title", guard: true },
+        CsvColumn { name: "parent", guard: false },
+        CsvColumn { name: "subcategories", guard: false },
+    ],
 };

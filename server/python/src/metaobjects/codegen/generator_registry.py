@@ -392,6 +392,13 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
                 "reportMaxRows", "integer", minimum=1,
                 description="The row cap of a served report's list route.",
             ),
+            GeneratorOption(
+                "sort", "string", choices=("all", "declared"),
+                description=(
+                    "Which fields a list route sorts on: all (default, every scalar field) or "
+                    "declared (@sortable true, or @filterable with no @sortable)."
+                ),
+            ),
         ),
         # The router imports <Entity>Create/Patch from the entity module and the
         # FIELDS/OPS constants from <entity>_filter_allowlist; without either the

@@ -97,7 +97,13 @@ export const TagSortAllowlist = {} as const satisfies SortAllowlist;
 export type TagFilter = {
   limit?: number;
   offset?: number;
-  sort?: string;
+  sort?: string | readonly string[];
+  search?: string;
+  withCount?: boolean | 1;
+  withMore?: boolean | 1;
+  withNext?: boolean | 1;
+  after?: string;
+  format?: "csv" | "json" | "xml";
   id?: number | { eq?: number; in?: number[] };
   or?: TagFilter[];
   and?: TagFilter[];

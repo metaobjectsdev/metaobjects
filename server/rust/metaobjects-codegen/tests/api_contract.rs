@@ -155,7 +155,8 @@ const LIST_QUERY_SCHEMA: &str = r#"CREATE TABLE "parts" (
     "sku" TEXT NOT NULL UNIQUE,
     "category" TEXT NOT NULL,
     "stock" INTEGER NOT NULL,
-    "notes" TEXT
+    "notes" TEXT,
+    "priority" INTEGER
 );
 "#;
 
@@ -163,7 +164,11 @@ const LIST_QUERY_MODULE: &str = r#"
 pub const TABLES: &[(&str, &meta_store::Table)] = &[("rows", &acme_stockroom_store::part::TABLE)];
 
 pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
-    acme_stockroom_http::router(acme_stockroom_service::StockroomService::<_, ()>::new(pool), ())
+    acme_stockroom_http::router_with_export_max_rows(
+        acme_stockroom_service::StockroomService::<_, ()>::new(pool),
+        (),
+        60,
+    )
 }
 "#;
 
@@ -481,8 +486,13 @@ async fn seed(pool: &SqlitePool) {
             let sql =
                 format!("INSERT INTO \"{}\" ({}) VALUES ({marks})", table.name, columns.join(", "));
             let mut q = sqlx::query(&sql);
-            for v in row.values() {
+            for (k, v) in row {
+                let kind = table.columns.iter().find(|c| c.field == k).map(|c| c.kind);
                 q = match v {
+                    Value::String(s) if matches!(kind, Some(meta_store::Kind::IntEnum(_))) => {
+                        let Some(meta_store::Kind::IntEnum(members)) = kind else { unreachable!() };
+                        q.bind(members.iter().find(|m| m.0 == s).map(|m| m.1))
+                    }
                     Value::Null => q.bind(None::<String>),
                     Value::Bool(b) => q.bind(i64::from(*b)),
                     Value::Number(n) if n.is_i64() => q.bind(n.as_i64().unwrap()),
@@ -644,14 +654,14 @@ impl Drop for Server {
     }
 }
 
-/// One HTTP/1.1 exchange: the status and the body.
+/// One HTTP/1.1 exchange: status, lower-cased response headers, and body.
 fn send(
     addr: &str,
     method: &str,
     path: &str,
     headers: &[(String, String)],
     body: Option<&str>,
-) -> (u16, String) {
+) -> (u16, std::collections::HashMap<String, String>, String) {
     let mut stream = TcpStream::connect(addr).unwrap();
     let mut req = format!("{method} {path} HTTP/1.1\r\nHost: probe\r\nConnection: close\r\n");
     for (k, v) in headers {
@@ -677,16 +687,21 @@ fn send(
         .nth(1)
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
-    let chunked = head.lines().any(|l| {
-        l.to_ascii_lowercase()
-            .starts_with("transfer-encoding: chunked")
-    });
+    let mut resp_headers = std::collections::HashMap::new();
+    for line in head.lines().skip(1) {
+        if let Some((k, v)) = line.split_once(':') {
+            resp_headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        }
+    }
+    let chunked = resp_headers
+        .get("transfer-encoding")
+        .is_some_and(|v| v.to_ascii_lowercase().contains("chunked"));
     let body = if chunked {
         dechunk(rest)
     } else {
         rest.to_string()
     };
-    (status, body)
+    (status, resp_headers, body)
 }
 
 fn dechunk(mut rest: &str) -> String {
@@ -703,15 +718,44 @@ fn dechunk(mut rest: &str) -> String {
 }
 
 /// What a response breaks of `expect`, or nothing.
-fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
+fn check(
+    status: u16,
+    resp_headers: &std::collections::HashMap<String, String>,
+    text: &str,
+    expect: &Value,
+) -> Vec<String> {
     let mut faults = Vec::new();
     let want = expect["status"].as_u64().unwrap_or(0) as u16;
     if status != want {
-        faults.push(format!("status {status}, expected {want}"));
+        faults.push(format!("status {status}, expected {want}; body: {text}"));
+    }
+    if let Some(want_headers) = expect.get("headers").and_then(Value::as_object) {
+        for (k, v) in want_headers {
+            let got = resp_headers.get(&k.to_ascii_lowercase());
+            match v {
+                Value::Null => {
+                    if let Some(g) = got {
+                        faults.push(format!("header {k}={g:?}, expected absent"));
+                    }
+                }
+                Value::String(s) => {
+                    if got.map(String::as_str) != Some(s.as_str()) {
+                        faults.push(format!("header {k}={got:?}, expected {s:?}"));
+                    }
+                }
+                _ => {}
+            }
+        }
     }
     let Some(spec) = expect.get("body").and_then(Value::as_object) else {
         return faults;
     };
+    if let Some(want_text) = spec.get("text").and_then(Value::as_str) {
+        if text != want_text {
+            faults.push(format!("text {text:?}, expected {want_text:?}"));
+        }
+        return faults;
+    }
     if spec.get("empty") == Some(&Value::Bool(true)) {
         if !text.trim().is_empty() {
             faults.push(format!("a body where none was expected: {text}"));
@@ -782,17 +826,37 @@ fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
                 }
             }
             "hasId" => fault(body["id"].is_number(), format!("no numeric id in {body}")),
-            "envelope" => fault(
-                body["rows"].is_array() && body.get("total").is_some(),
-                format!("not an envelope: {body}"),
-            ),
+            "envelope" => fault(body["rows"].is_array(), format!("not an envelope: {body}")),
             "rowsLength" => fault(
                 body["rows"].as_array().map(Vec::len) == want.as_u64().map(|n| n as usize),
                 format!("rows length of {body}, expected {want}"),
             ),
+            "rowsIds" => {
+                let got: Vec<Value> = body["rows"]
+                    .as_array()
+                    .map(|rows| rows.iter().map(|r| r["id"].clone()).collect())
+                    .unwrap_or_default();
+                fault(
+                    &Value::Array(got.clone()) == want,
+                    format!("rowsIds {got:?}, expected {want}"),
+                );
+            }
             "total" => fault(
                 &body["total"] == want,
                 format!("total {}, expected {want}", body["total"]),
+            ),
+            "more" => fault(
+                &body["more"] == want,
+                format!("more {}, expected {want}", body["more"]),
+            ),
+            "nextIsString" => fault(
+                body["next"].as_str().is_some_and(|s| !s.is_empty()),
+                format!("expected non-empty string next in {body}"),
+            ),
+            "nextIsNull" => fault(
+                body.as_object()
+                    .is_some_and(|m| m.get("next") == Some(&Value::Null)),
+                format!("expected next=null in {body}"),
             ),
             "error" => fault(
                 &body["error"] == want,
@@ -801,6 +865,14 @@ fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
             "field" => fault(
                 &body["field"] == want,
                 format!("field {}, expected {want}", body["field"]),
+            ),
+            "limit" => fault(
+                &body["limit"] == want,
+                format!("limit {}, expected {want}", body["limit"]),
+            ),
+            "param" => fault(
+                &body["param"] == want,
+                format!("param {}, expected {want}", body["param"]),
             ),
             "absent" => {
                 for k in want.as_array().unwrap() {
@@ -847,10 +919,15 @@ fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
         .map(|m| (m["postId"].as_i64().unwrap(), m["count"].as_i64().unwrap()));
     let server = Server::start(binary, empty, extra);
     let mut faults = Vec::new();
+    let mut vars: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     for r in doc["requests"].as_array().unwrap() {
         let id = r["id"].as_str().unwrap_or("?");
         let method = r["method"].as_str().unwrap();
-        let path = r["path"].as_str().unwrap();
+        let raw_path = r["path"].as_str().unwrap();
+        let mut path = raw_path.to_string();
+        for (k, v) in &vars {
+            path = path.replace(&format!("{{{{{k}}}}}"), v);
+        }
         let headers: Vec<(String, String)> = r["headers"]
             .as_object()
             .map(|h| {
@@ -869,9 +946,19 @@ fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
             (None, Some(b)) => Some(b.to_string()),
             _ => None,
         };
-        let (status, text) = send(&server.addr, method, path, &headers, body.as_deref());
-        for f in check(status, &text, &r["expect"]) {
+        let (status, resp_headers, text) =
+            send(&server.addr, method, &path, &headers, body.as_deref());
+        for f in check(status, &resp_headers, &text, &r["expect"]) {
             faults.push(format!("{name} {id} {method} {path}: {f}"));
+        }
+        if let Some(cap) = r.get("capture").and_then(Value::as_object) {
+            if let Ok(parsed) = serde_json::from_str::<Value>(&text) {
+                for (field, var_name) in cap {
+                    if let (Some(val), Some(var)) = (parsed[field].as_str(), var_name.as_str()) {
+                        vars.insert(var.to_string(), val.to_string());
+                    }
+                }
+            }
         }
     }
     faults
@@ -1085,6 +1172,236 @@ pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
     assert!(
         faults.is_empty(),
         "m2m-non-tph corpus:\n{}",
+        faults.join("\n")
+    );
+}
+
+#[test]
+fn the_generated_transport_handles_composite_identity_format_field_and_marker_types() {
+    // Proves F13 (wrong typed value in Rust's own marker -> 400 pagination.invalid_value),
+    // F15 (entity with @filterable field named `format` serves ?format=csv & ?filter[format]=pdf),
+    // and F16 (entity with composite primary identity pages with withNext/after + tie-break).
+    let meta_text = r#"{
+  "metadata.root": {
+    "package": "acme::catalog",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Asset",
+          "children": [
+            { "source.rdb": { "@table": "assets" } },
+            { "field.long": { "name": "id", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "format", "@filterable": true, "@sortable": true } },
+            { "field.int": { "name": "size", "@filterable": true, "@sortable": true } },
+            {
+              "field.enum": {
+                "name": "kind",
+                "@values": ["doc", "img", "vid"],
+                "@intValueMap": { "doc": 1, "img": 2, "vid": 3 },
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            { "identity.primary": { "name": "pk", "@fields": "id" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "LineItem",
+          "children": [
+            { "source.rdb": { "@table": "line_items" } },
+            { "field.string": { "name": "orderCode", "@filterable": true, "@sortable": true } },
+            { "field.int": { "name": "seq", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "tier", "@filterable": true, "@sortable": true } },
+            { "identity.primary": { "name": "pk", "@fields": ["orderCode", "seq"] } }
+          ]
+        }
+      }
+    ]
+  }
+}"#;
+    let config_text = std::fs::read_to_string(corpus_dir().join(ROOT_CONFIG)).unwrap();
+    let gen_list = common::crate_generator_list();
+    let project = Scratch::project(
+        "api-list-14-edge",
+        &[
+            ("metaobjects/meta.json", meta_text),
+            (ROOT_CONFIG, &config_text),
+            (GENERATOR_LIST_FILE, &gen_list),
+        ],
+    );
+    generate_all(&project, &[]);
+    let c = Corpus {
+        tag: "list-14-edge",
+        dir: "",
+        config: Some(ROOT_CONFIG),
+        scenarios: "",
+        schema: r#"CREATE TABLE "assets" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "format" TEXT NOT NULL,
+    "size" INTEGER NOT NULL,
+    "kind" INTEGER NOT NULL
+);
+CREATE TABLE "line_items" (
+    "orderCode" TEXT NOT NULL,
+    "seq" INTEGER NOT NULL,
+    "tier" TEXT NOT NULL,
+    PRIMARY KEY ("orderCode", "seq")
+);
+"#,
+        module: r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("assets", &acme_catalog_store::asset::TABLE),
+    ("line_items", &acme_catalog_store::line_item::TABLE),
+];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_catalog_http::router_with_export_max_rows(
+        acme_catalog_service::CatalogService::<_, ()>::new(pool),
+        (),
+        60,
+    )
+}
+"#,
+        crates: &[
+            "acme_catalog_store",
+            "acme_catalog_service",
+            "acme_catalog_http",
+        ],
+    };
+    let deps = probe_dependencies(&c);
+    let ws = generated_workspace("api-list-14-edge-ws", &project, Some((&deps, PROBE_MAIN)));
+    let package = "probe_list_14_edge";
+    ws.write(
+        "probe/Cargo.toml",
+        &format!(
+            "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n{deps}"
+        ),
+    );
+    ws.write(
+        "probe/src/corpus.rs",
+        &format!("#![allow(dead_code, unused_imports)]\n{}", c.module),
+    );
+    ws.write("probe/schema.sql", c.schema);
+    ws.write(
+        "probe/seed.json",
+        r#"{
+  "assets": [
+    { "id": 1, "format": "pdf", "size": 100, "kind": "doc" },
+    { "id": 2, "format": "png", "size": 200, "kind": "img" }
+  ],
+  "line_items": [
+    { "orderCode": "B", "seq": 1, "tier": "gold" },
+    { "orderCode": "A", "seq": 2, "tier": "gold" },
+    { "orderCode": "A", "seq": 1, "tier": "gold" },
+    { "orderCode": "A", "seq": 3, "tier": "silver" }
+  ]
+}"#,
+    );
+    assert_formatted(&ws);
+    assert_builds(&ws, "list-14 edge cases");
+    let built = cargo(ws.path(), &["build", "-q", "-p", package]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    assert_pinned(&ws);
+    let binary = target_dir().join("debug").join(package);
+
+    // Rust's own marker format with wrong int and wrong enum values:
+    // {"s":[["size","asc"],["id","asc"]],"v":["not-an-int",1]}
+    let bad_int_marker =
+        "eyJzIjpbWyJzaXplIiwiYXNjIl0sWyJpZCIsImFzYyJdXSwidiI6WyJub3QtYW4taW50IiwxXX0";
+    // {"s":[["kind","asc"],["id","asc"]],"v":["bogus",1]}
+    let bad_enum_marker = "eyJzIjpbWyJraW5kIiwiYXNjIl0sWyJpZCIsImFzYyJdXSwidiI6WyJib2d1cyIsMV19";
+
+    let scenario: Value = serde_json::json!({
+        "name": "rust-list-14-edge",
+        "requests": [
+            {
+                "id": "f15-csv",
+                "method": "GET",
+                "path": "/api/assets?format=csv",
+                "expect": {
+                    "status": 200,
+                    "body": { "text": "id,format,size,kind\r\n1,pdf,100,doc\r\n2,png,200,img\r\n" }
+                }
+            },
+            {
+                "id": "f15-filter-format",
+                "method": "GET",
+                "path": "/api/assets?filter[format]=pdf",
+                "expect": {
+                    "status": 200,
+                    "body": { "ids": [1] }
+                }
+            },
+            {
+                "id": "f13-bad-int-marker",
+                "method": "GET",
+                "path": format!("/api/assets?sort=size:asc&after={bad_int_marker}"),
+                "expect": {
+                    "status": 400,
+                    "body": { "error": "pagination.invalid_value", "param": "after" }
+                }
+            },
+            {
+                "id": "f13-bad-enum-marker",
+                "method": "GET",
+                "path": format!("/api/assets?sort=kind:asc&after={bad_enum_marker}"),
+                "expect": {
+                    "status": 400,
+                    "body": { "error": "pagination.invalid_value", "param": "after" }
+                }
+            },
+            {
+                "id": "f16-tie-break-order",
+                "method": "GET",
+                "path": "/api/line_items?sort=tier:asc&format=csv",
+                "expect": {
+                    "status": 200,
+                    "body": { "text": "orderCode,seq,tier\r\nA,1,gold\r\nA,2,gold\r\nB,1,gold\r\nA,3,silver\r\n" }
+                }
+            },
+            {
+                "id": "f16-page1",
+                "method": "GET",
+                "path": "/api/line_items?sort=tier:asc&limit=2&withNext=1",
+                "capture": { "next": "m1" },
+                "expect": {
+                    "status": 200,
+                    "body": {
+                        "envelope": true,
+                        "rowsLength": 2,
+                        "nextIsString": true
+                    }
+                }
+            },
+            {
+                "id": "f16-page2",
+                "method": "GET",
+                "path": "/api/line_items?sort=tier:asc&limit=2&after={{m1}}",
+                "expect": {
+                    "status": 200,
+                    "body": {
+                        "equals": {
+                            "rows": [
+                                { "orderCode": "B", "seq": 1, "tier": "gold" },
+                                { "orderCode": "A", "seq": 3, "tier": "silver" }
+                            ],
+                            "next": null
+                        }
+                    }
+                }
+            }
+        ]
+    });
+    let faults = run_scenario(&binary, "rust-list-14-edge", &scenario);
+    assert!(
+        faults.is_empty(),
+        "rust-list-14-edge:\n{}",
         faults.join("\n")
     );
 }

@@ -32,3 +32,6 @@ export {
 } from "./entity-grid.js";
 export { defaultDataGrid, type DataGridProps } from "./ui-data-grid.js";
 export { buildFilterQs } from "@metaobjectsdev/runtime-web";
+export type {
+  ListSortParam, ListPageParams, ListCountPage, ListMorePage, ListNextPage, ListPageResponse,
+} from "@metaobjectsdev/runtime-web";

@@ -4,9 +4,10 @@ import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { renderExportWriters } from "../src/templates/report-export-file.js";
+import { listExportColumns, renderExportWriters } from "../src/templates/report-export-file.js";
 import { reportExport } from "../src/generators/report-export-file.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
+import { isMetaObject, loadUris, type MetaObject } from "@metaobjectsdev/metadata";
 
 interface Writers {
   EXPORT_CSV_BOM: boolean;
@@ -119,5 +120,57 @@ describe("report-export generator", () => {
   test("carries the marker the routes generators key on, and refuses a bad cap", () => {
     expect(reportExport().provides?.reportExport).toBe(true);
     expect(() => reportExport({ maxRows: 0 })).toThrow(/maxRows/);
+  });
+
+  test("listExportColumns uses layout.dataGrid @columns when present and never includes credentials", async () => {
+    const model = JSON.stringify({
+      "metadata.root": {
+        package: "acme::app",
+        children: [
+          {
+            "object.entity": {
+              name: "WithGrid",
+              children: [
+                { "source.rdb": { "@table": "with_grid" } },
+                { "field.long": { name: "id" } },
+                { "field.string": { name: "name" } },
+                { "field.string": { name: "secretToken", "@secret": true } },
+                { "field.string": { name: "password", children: [{ "view.password": { name: "pw" } }] } },
+                { "field.int": { name: "stock" } },
+                { "layout.dataGrid": { name: "grid", "@columns": ["name", "secretToken", "password", "stock"] } },
+                { "identity.primary": { name: "pk", "@fields": "id" } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "NoGrid",
+              children: [
+                { "source.rdb": { "@table": "no_grid" } },
+                { "field.long": { name: "id" } },
+                { "field.string": { name: "name" } },
+                { "field.string": { name: "secretToken", "@secret": true } },
+                { "field.string": { name: "password", children: [{ "view.password": { name: "pw" } }] } },
+                { "identity.primary": { name: "pk", "@fields": "id" } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const dir = makeScratchDir("export-cols-");
+    try {
+      const file = join(dir, "meta.json");
+      writeFileSync(file, model);
+      const res = await loadUris([pathToFileURL(file).href]);
+      expect(res.errors).toEqual([]);
+      const objs = res.root.children().filter(isMetaObject) as MetaObject[];
+      const withGrid = objs.find((o) => o.name === "WithGrid")!;
+      const noGrid = objs.find((o) => o.name === "NoGrid")!;
+      expect(listExportColumns(withGrid, res.root).map((c) => c.name)).toEqual(["name", "stock"]);
+      expect(listExportColumns(noGrid, res.root).map((c) => c.name)).toEqual(["id", "name"]);
+    } finally {
+      removeTree(dir);
+    }
   });
 });

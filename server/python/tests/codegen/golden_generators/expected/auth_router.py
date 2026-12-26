@@ -29,13 +29,30 @@ from metaobjects.codegen.runtime.constraint_errors import (
     value_error_issues,
 )
 from metaobjects.codegen.runtime.decimal_wire import (
+    InvalidJson,
     WireOutput,
     coerce_decimal_fields,
     coerce_decimal_predicates,
     parse_json_object,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate
+from metaobjects.codegen.runtime.list_query import (
+    FilterRule,
+    ListQuery,
+    ListQueryRefusal,
+    ListRules,
+    SortRule,
+    encode_marker,
+    filter_rules,
+    list_page_body,
+    no_identity_refusal,
+    parse_integer_id,
+    parse_list_query,
+    repository_count,
+    repository_rows,
+    simple_leaves,
+)
 from pydantic import BaseModel, ValidationError
 from typing import Annotated, Any, Protocol
 
@@ -43,7 +60,7 @@ from .BridgeAuth import BridgeAuthCreate, BridgeAuthPatch
 from .CouponAuth import CouponAuthCreate, CouponAuthPatch
 from .PermitAuth import PermitAuthCreate, PermitAuthPatch
 from .ReferralAuth import ReferralAuthCreate, ReferralAuthPatch
-from .auth_filter_allowlist import AUTH_FILTER_FIELDS, AUTH_FILTER_OPS_BY_FIELD
+from .auth_filter_allowlist import AUTH_FILTER_OPS_BY_FIELD
 
 router = APIRouter(prefix="/api/auths", tags=["auths"])
 
@@ -53,20 +70,6 @@ class _SortClause(BaseModel):
 
     field: str
     direction: str
-
-
-_SORT_ALLOWLIST: set[str] = {
-    "id",
-    "type",
-    "reference",
-    "quantity",
-    "couponAmount",
-    "approver",
-    "urgency",
-}
-
-
-_SORT_DEFAULT_ORDER: dict[str, str] = {}
 
 
 _REQUIRED_FIELDS: frozenset[str] = frozenset({"reference", "quantity", "urgency"})
@@ -88,10 +91,14 @@ _WIRE = WireOutput(decimals="string", null_members="omit")
 _WIRE_POST = WireOutput(decimals="string", null_members="omit")
 
 
+_INVALID_JSON: dict[str, Any] = {}
+
 async def _json_body(request: Request) -> dict[str, Any] | None:
-    """GENERATED — the request body as a JSON object (non-integer numbers are exact `Decimal`s), or None."""
+    """GENERATED — the request body as a JSON object (non-integer numbers are exact `Decimal`s)."""
     try:
         return parse_json_object(await request.body())
+    except InvalidJson:
+        return _INVALID_JSON
     except ValueError:
         return None
 
@@ -130,19 +137,48 @@ _KNOWN_FIELDS: frozenset[str] = frozenset({
 })
 
 
-def _parse_sort(raw: str) -> _SortClause | None:
-    """Parse `field:asc|desc`; return None for malformed / disallowed input."""
-    parts = raw.split(":", 1)
-    if not parts or parts[0] not in _SORT_ALLOWLIST:
-        return None
-    direction = (
-        parts[1].lower()
-        if len(parts) == 2
-        else _SORT_DEFAULT_ORDER.get(parts[0], "asc")
-    )
-    if direction not in ("asc", "desc"):
-        return None
-    return _SortClause(field=parts[0], direction=direction)
+_IDENTITY: tuple[str, ...] = ("id",)
+_FIELD_RULES: dict[str, FilterRule] = {
+    "id": FilterRule(kind="number", integer=True),
+    "type": FilterRule(enum_values=("Bridge", "Coupon", "Permit", "Referral")),
+    "quantity": FilterRule(kind="number", integer=True),
+    "couponAmount": FilterRule(kind="number", format="decimal"),
+}
+_LIST_RULES = ListRules(
+    filters=filter_rules(AUTH_FILTER_OPS_BY_FIELD, _FIELD_RULES),
+    sort={
+        "id": SortRule(),
+        "type": SortRule(),
+        "reference": SortRule(),
+        "quantity": SortRule(),
+        "couponAmount": SortRule(),
+        "approver": SortRule(),
+        "urgency": SortRule(),
+    },
+    field_names=frozenset({
+        "id",
+        "type",
+        "reference",
+        "quantity",
+        "couponAmount",
+        "approver",
+        "urgency",
+    }),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
+)
+
+
+def _legacy_args(query: ListQuery) -> tuple[_SortClause | None, _list[FilterPredicate]]:
+    """The arguments of list() / count(), for a repository without list_query()."""
+    predicates = [FilterPredicate(leaf.field, leaf.op, leaf.raw) for leaf in simple_leaves(query)]
+    coerced, error = coerce_decimal_predicates(predicates, _DECIMAL_FIELDS, _DURATION_FIELDS)
+    if error is not None:
+        raise ValueError(f"the list query parser passed a value that does not coerce: {error}")
+    if not query.sort:
+        return None, coerced
+    key = query.sort[0]
+    return _SortClause(field=key.field, direction=key.order), coerced
 
 
 class AuthRepository(Protocol):
@@ -153,6 +189,10 @@ class AuthRepository(Protocol):
     carries its OWN subtype's fields, and `find_by_id(None, id)` likewise. The
     route returns what this returns. ObjectManager's base read projects only the
     base's columns, so read a base row through its own subtype entity.
+
+    Optional: `list_query(query)` / `count_query(query)` (a `ListQuery`, after any
+    subtype argument) take the whole parsed list query. Without them a query with
+    `or`, `search` or several sort keys raises `UnsupportedListQuery`.
     """
 
     def list(
@@ -188,52 +228,49 @@ def get_repository() -> AuthRepository:
 def list_auths_bridge(
     request: Request,
     repo: Annotated[AuthRepository, Depends(get_repository)],
-    limit: int | None = Query(None),
-    offset: int | None = Query(None),
+    limit: str | None = Query(None),
+    offset: str | None = Query(None),
     sort: str | None = Query(None),
-    with_count: int | None = Query(None, alias="withCount"),
+    search: str | None = Query(None),
+    with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
-    if limit is not None and limit < 0:
-        return JSONResponse(
-            status_code=400,
-            content={
-                "error": "pagination.invalid_value",
-                "param": "limit",
-                "value": str(limit),
-                "expected": "a non-negative integer (0 or more)",
-            },
-        )
-    if limit is not None and limit > 1000:
+    try:
+        query = parse_list_query(request.url.query, _LIST_RULES)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    if query.limit is not None and query.limit > 1000:
         return JSONResponse(
             status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
-    actual_limit = limit if limit is not None else 50
-    actual_offset = offset if offset is not None else 0
-    sort_clause: _SortClause | None = None
-    if sort is not None:
-        sort_clause = _parse_sort(sort)
-        if sort_clause is None:
-            return JSONResponse(
-                status_code=400,
-                content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
-            )
-    filter_result = parse_filter(
-        request.query_params,
-        AUTH_FILTER_FIELDS,
-        AUTH_FILTER_OPS_BY_FIELD,
+    actual_limit = query.limit if query.limit is not None else 50
+    actual_offset = query.offset or 0
+    if (query.with_next or query.after is not None) and not _IDENTITY:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
+    needs_peek = query.with_more or query.with_next or query.after is not None
+    fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args, "Bridge")
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    has_more = len(rows) > actual_limit if needs_peek else False
+    if needs_peek:
+        rows = rows[:actual_limit]
+    has_next = query.with_next or query.after is not None
+    next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+    total = repository_count(repo, query, _legacy_args, "Bridge") if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+        has_next=has_next,
+        next_marker=next_marker,
     )
-    if filter_result.error_envelope is not None:
-        return JSONResponse(status_code=400, content=filter_result.error_envelope)
-    predicates, decimal_error = coerce_decimal_predicates(
-        filter_result.predicates, _DECIMAL_FIELDS, _DURATION_FIELDS
-    )
-    if decimal_error is not None:
-        return JSONResponse(status_code=400, content=decimal_error)
-    rows = repo.list("Bridge", actual_limit, actual_offset, sort_clause, predicates)
-    if with_count == 1:
-        total = repo.count("Bridge", predicates)
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
 
 
 @router.post("/bridge", status_code=status.HTTP_201_CREATED)
@@ -241,6 +278,8 @@ def create_auths_bridge(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
+    if dto is _INVALID_JSON:
+        return JSONResponse(status_code=400, content={"error": "invalid_json"})
     if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
@@ -279,10 +318,13 @@ def create_auths_bridge(
 
 @router.get("/bridge/{auth_id}")
 def get_auths_bridge(
-    auth_id: int,
+    auth_id: str,
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    row = repo.find_by_id("Bridge", auth_id)
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
+    row = repo.find_by_id("Bridge", key)
     if row is None:
         return JSONResponse(status_code=404, content={"error": "not_found"})
     return render_wire(row, _WIRE)
@@ -291,10 +333,15 @@ def get_auths_bridge(
 @router.patch("/bridge/{auth_id}")
 @router.put("/bridge/{auth_id}")
 def update_auths_bridge(
-    auth_id: int,
+    auth_id: str,
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
+    if dto is _INVALID_JSON:
+        return JSONResponse(status_code=400, content={"error": "invalid_json"})
     if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
@@ -325,7 +372,7 @@ def update_auths_bridge(
     # field, a frozen one on update) is dropped silently, never 400'd.
     dto = _validated_input(_valid, dto)
     try:
-        saved = repo.update("Bridge", auth_id, dto)
+        saved = repo.update("Bridge", key, dto)
     except Exception as exc:
         failure = classify_constraint_error(exc)
         if failure is None:
@@ -338,11 +385,14 @@ def update_auths_bridge(
 
 @router.delete("/bridge/{auth_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_auths_bridge(
-    auth_id: int,
+    auth_id: str,
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Response:
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
     try:
-        deleted = repo.delete("Bridge", auth_id)
+        deleted = repo.delete("Bridge", key)
     except Exception as exc:
         failure = classify_constraint_error(exc)
         if failure is None:
@@ -357,52 +407,49 @@ def delete_auths_bridge(
 def list_auths_coupon(
     request: Request,
     repo: Annotated[AuthRepository, Depends(get_repository)],
-    limit: int | None = Query(None),
-    offset: int | None = Query(None),
+    limit: str | None = Query(None),
+    offset: str | None = Query(None),
     sort: str | None = Query(None),
-    with_count: int | None = Query(None, alias="withCount"),
+    search: str | None = Query(None),
+    with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
-    if limit is not None and limit < 0:
-        return JSONResponse(
-            status_code=400,
-            content={
-                "error": "pagination.invalid_value",
-                "param": "limit",
-                "value": str(limit),
-                "expected": "a non-negative integer (0 or more)",
-            },
-        )
-    if limit is not None and limit > 1000:
+    try:
+        query = parse_list_query(request.url.query, _LIST_RULES)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    if query.limit is not None and query.limit > 1000:
         return JSONResponse(
             status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
-    actual_limit = limit if limit is not None else 50
-    actual_offset = offset if offset is not None else 0
-    sort_clause: _SortClause | None = None
-    if sort is not None:
-        sort_clause = _parse_sort(sort)
-        if sort_clause is None:
-            return JSONResponse(
-                status_code=400,
-                content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
-            )
-    filter_result = parse_filter(
-        request.query_params,
-        AUTH_FILTER_FIELDS,
-        AUTH_FILTER_OPS_BY_FIELD,
+    actual_limit = query.limit if query.limit is not None else 50
+    actual_offset = query.offset or 0
+    if (query.with_next or query.after is not None) and not _IDENTITY:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
+    needs_peek = query.with_more or query.with_next or query.after is not None
+    fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args, "Coupon")
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    has_more = len(rows) > actual_limit if needs_peek else False
+    if needs_peek:
+        rows = rows[:actual_limit]
+    has_next = query.with_next or query.after is not None
+    next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+    total = repository_count(repo, query, _legacy_args, "Coupon") if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+        has_next=has_next,
+        next_marker=next_marker,
     )
-    if filter_result.error_envelope is not None:
-        return JSONResponse(status_code=400, content=filter_result.error_envelope)
-    predicates, decimal_error = coerce_decimal_predicates(
-        filter_result.predicates, _DECIMAL_FIELDS, _DURATION_FIELDS
-    )
-    if decimal_error is not None:
-        return JSONResponse(status_code=400, content=decimal_error)
-    rows = repo.list("Coupon", actual_limit, actual_offset, sort_clause, predicates)
-    if with_count == 1:
-        total = repo.count("Coupon", predicates)
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
 
 
 @router.post("/coupon", status_code=status.HTTP_201_CREATED)
@@ -410,6 +457,8 @@ def create_auths_coupon(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
+    if dto is _INVALID_JSON:
+        return JSONResponse(status_code=400, content={"error": "invalid_json"})
     if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
@@ -448,10 +497,13 @@ def create_auths_coupon(
 
 @router.get("/coupon/{auth_id}")
 def get_auths_coupon(
-    auth_id: int,
+    auth_id: str,
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    row = repo.find_by_id("Coupon", auth_id)
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
+    row = repo.find_by_id("Coupon", key)
     if row is None:
         return JSONResponse(status_code=404, content={"error": "not_found"})
     return render_wire(row, _WIRE)
@@ -460,10 +512,15 @@ def get_auths_coupon(
 @router.patch("/coupon/{auth_id}")
 @router.put("/coupon/{auth_id}")
 def update_auths_coupon(
-    auth_id: int,
+    auth_id: str,
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
+    if dto is _INVALID_JSON:
+        return JSONResponse(status_code=400, content={"error": "invalid_json"})
     if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
@@ -494,7 +551,7 @@ def update_auths_coupon(
     # field, a frozen one on update) is dropped silently, never 400'd.
     dto = _validated_input(_valid, dto)
     try:
-        saved = repo.update("Coupon", auth_id, dto)
+        saved = repo.update("Coupon", key, dto)
     except Exception as exc:
         failure = classify_constraint_error(exc)
         if failure is None:
@@ -507,11 +564,14 @@ def update_auths_coupon(
 
 @router.delete("/coupon/{auth_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_auths_coupon(
-    auth_id: int,
+    auth_id: str,
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Response:
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
     try:
-        deleted = repo.delete("Coupon", auth_id)
+        deleted = repo.delete("Coupon", key)
     except Exception as exc:
         failure = classify_constraint_error(exc)
         if failure is None:
@@ -526,52 +586,49 @@ def delete_auths_coupon(
 def list_auths_permit(
     request: Request,
     repo: Annotated[AuthRepository, Depends(get_repository)],
-    limit: int | None = Query(None),
-    offset: int | None = Query(None),
+    limit: str | None = Query(None),
+    offset: str | None = Query(None),
     sort: str | None = Query(None),
-    with_count: int | None = Query(None, alias="withCount"),
+    search: str | None = Query(None),
+    with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
-    if limit is not None and limit < 0:
-        return JSONResponse(
-            status_code=400,
-            content={
-                "error": "pagination.invalid_value",
-                "param": "limit",
-                "value": str(limit),
-                "expected": "a non-negative integer (0 or more)",
-            },
-        )
-    if limit is not None and limit > 1000:
+    try:
+        query = parse_list_query(request.url.query, _LIST_RULES)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    if query.limit is not None and query.limit > 1000:
         return JSONResponse(
             status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
-    actual_limit = limit if limit is not None else 50
-    actual_offset = offset if offset is not None else 0
-    sort_clause: _SortClause | None = None
-    if sort is not None:
-        sort_clause = _parse_sort(sort)
-        if sort_clause is None:
-            return JSONResponse(
-                status_code=400,
-                content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
-            )
-    filter_result = parse_filter(
-        request.query_params,
-        AUTH_FILTER_FIELDS,
-        AUTH_FILTER_OPS_BY_FIELD,
+    actual_limit = query.limit if query.limit is not None else 50
+    actual_offset = query.offset or 0
+    if (query.with_next or query.after is not None) and not _IDENTITY:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
+    needs_peek = query.with_more or query.with_next or query.after is not None
+    fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args, "Permit")
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    has_more = len(rows) > actual_limit if needs_peek else False
+    if needs_peek:
+        rows = rows[:actual_limit]
+    has_next = query.with_next or query.after is not None
+    next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+    total = repository_count(repo, query, _legacy_args, "Permit") if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+        has_next=has_next,
+        next_marker=next_marker,
     )
-    if filter_result.error_envelope is not None:
-        return JSONResponse(status_code=400, content=filter_result.error_envelope)
-    predicates, decimal_error = coerce_decimal_predicates(
-        filter_result.predicates, _DECIMAL_FIELDS, _DURATION_FIELDS
-    )
-    if decimal_error is not None:
-        return JSONResponse(status_code=400, content=decimal_error)
-    rows = repo.list("Permit", actual_limit, actual_offset, sort_clause, predicates)
-    if with_count == 1:
-        total = repo.count("Permit", predicates)
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
 
 
 @router.post("/permit", status_code=status.HTTP_201_CREATED)
@@ -579,6 +636,8 @@ def create_auths_permit(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
+    if dto is _INVALID_JSON:
+        return JSONResponse(status_code=400, content={"error": "invalid_json"})
     if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
@@ -617,10 +676,13 @@ def create_auths_permit(
 
 @router.get("/permit/{auth_id}")
 def get_auths_permit(
-    auth_id: int,
+    auth_id: str,
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    row = repo.find_by_id("Permit", auth_id)
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
+    row = repo.find_by_id("Permit", key)
     if row is None:
         return JSONResponse(status_code=404, content={"error": "not_found"})
     return render_wire(row, _WIRE)
@@ -629,10 +691,15 @@ def get_auths_permit(
 @router.patch("/permit/{auth_id}")
 @router.put("/permit/{auth_id}")
 def update_auths_permit(
-    auth_id: int,
+    auth_id: str,
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
+    if dto is _INVALID_JSON:
+        return JSONResponse(status_code=400, content={"error": "invalid_json"})
     if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
@@ -663,7 +730,7 @@ def update_auths_permit(
     # field, a frozen one on update) is dropped silently, never 400'd.
     dto = _validated_input(_valid, dto)
     try:
-        saved = repo.update("Permit", auth_id, dto)
+        saved = repo.update("Permit", key, dto)
     except Exception as exc:
         failure = classify_constraint_error(exc)
         if failure is None:
@@ -676,11 +743,14 @@ def update_auths_permit(
 
 @router.delete("/permit/{auth_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_auths_permit(
-    auth_id: int,
+    auth_id: str,
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Response:
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
     try:
-        deleted = repo.delete("Permit", auth_id)
+        deleted = repo.delete("Permit", key)
     except Exception as exc:
         failure = classify_constraint_error(exc)
         if failure is None:
@@ -695,52 +765,49 @@ def delete_auths_permit(
 def list_auths_referral(
     request: Request,
     repo: Annotated[AuthRepository, Depends(get_repository)],
-    limit: int | None = Query(None),
-    offset: int | None = Query(None),
+    limit: str | None = Query(None),
+    offset: str | None = Query(None),
     sort: str | None = Query(None),
-    with_count: int | None = Query(None, alias="withCount"),
+    search: str | None = Query(None),
+    with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
-    if limit is not None and limit < 0:
-        return JSONResponse(
-            status_code=400,
-            content={
-                "error": "pagination.invalid_value",
-                "param": "limit",
-                "value": str(limit),
-                "expected": "a non-negative integer (0 or more)",
-            },
-        )
-    if limit is not None and limit > 1000:
+    try:
+        query = parse_list_query(request.url.query, _LIST_RULES)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    if query.limit is not None and query.limit > 1000:
         return JSONResponse(
             status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
-    actual_limit = limit if limit is not None else 50
-    actual_offset = offset if offset is not None else 0
-    sort_clause: _SortClause | None = None
-    if sort is not None:
-        sort_clause = _parse_sort(sort)
-        if sort_clause is None:
-            return JSONResponse(
-                status_code=400,
-                content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
-            )
-    filter_result = parse_filter(
-        request.query_params,
-        AUTH_FILTER_FIELDS,
-        AUTH_FILTER_OPS_BY_FIELD,
+    actual_limit = query.limit if query.limit is not None else 50
+    actual_offset = query.offset or 0
+    if (query.with_next or query.after is not None) and not _IDENTITY:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
+    needs_peek = query.with_more or query.with_next or query.after is not None
+    fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args, "Referral")
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    has_more = len(rows) > actual_limit if needs_peek else False
+    if needs_peek:
+        rows = rows[:actual_limit]
+    has_next = query.with_next or query.after is not None
+    next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+    total = repository_count(repo, query, _legacy_args, "Referral") if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+        has_next=has_next,
+        next_marker=next_marker,
     )
-    if filter_result.error_envelope is not None:
-        return JSONResponse(status_code=400, content=filter_result.error_envelope)
-    predicates, decimal_error = coerce_decimal_predicates(
-        filter_result.predicates, _DECIMAL_FIELDS, _DURATION_FIELDS
-    )
-    if decimal_error is not None:
-        return JSONResponse(status_code=400, content=decimal_error)
-    rows = repo.list("Referral", actual_limit, actual_offset, sort_clause, predicates)
-    if with_count == 1:
-        total = repo.count("Referral", predicates)
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
 
 
 @router.post("/referral", status_code=status.HTTP_201_CREATED)
@@ -748,6 +815,8 @@ def create_auths_referral(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
+    if dto is _INVALID_JSON:
+        return JSONResponse(status_code=400, content={"error": "invalid_json"})
     if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
@@ -786,10 +855,13 @@ def create_auths_referral(
 
 @router.get("/referral/{auth_id}")
 def get_auths_referral(
-    auth_id: int,
+    auth_id: str,
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    row = repo.find_by_id("Referral", auth_id)
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
+    row = repo.find_by_id("Referral", key)
     if row is None:
         return JSONResponse(status_code=404, content={"error": "not_found"})
     return render_wire(row, _WIRE)
@@ -798,10 +870,15 @@ def get_auths_referral(
 @router.patch("/referral/{auth_id}")
 @router.put("/referral/{auth_id}")
 def update_auths_referral(
-    auth_id: int,
+    auth_id: str,
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
+    if dto is _INVALID_JSON:
+        return JSONResponse(status_code=400, content={"error": "invalid_json"})
     if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
         return JSONResponse(
             status_code=400, content=validation_envelope(unreadable_body_issues())
@@ -832,7 +909,7 @@ def update_auths_referral(
     # field, a frozen one on update) is dropped silently, never 400'd.
     dto = _validated_input(_valid, dto)
     try:
-        saved = repo.update("Referral", auth_id, dto)
+        saved = repo.update("Referral", key, dto)
     except Exception as exc:
         failure = classify_constraint_error(exc)
         if failure is None:
@@ -845,11 +922,14 @@ def update_auths_referral(
 
 @router.delete("/referral/{auth_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_auths_referral(
-    auth_id: int,
+    auth_id: str,
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Response:
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
     try:
-        deleted = repo.delete("Referral", auth_id)
+        deleted = repo.delete("Referral", key)
     except Exception as exc:
         failure = classify_constraint_error(exc)
         if failure is None:
@@ -862,11 +942,14 @@ def delete_auths_referral(
 
 @router.get("/referral/{auth_id}/posts")
 def list_auths_referral_posts(
-    auth_id: int,
+    auth_id: str,
     repo: Annotated[AuthRepository, Depends(get_repository)],
     limit: str | None = Query(None),
     offset: str | None = Query(None),
 ) -> Any:
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
     requested_limit: int | None = None
     if limit is not None:
         if not (limit.isascii() and limit.isdigit()):
@@ -895,12 +978,12 @@ def list_auths_referral_posts(
                 },
             )
         actual_offset = int(offset)
-    if repo.find_by_id("Referral", auth_id) is None:
+    if repo.find_by_id("Referral", key) is None:
         return []
     if requested_limit == 0:
         return []
     fetch_limit = requested_limit if requested_limit is not None else 1001
-    raw_rows = repo.find_related_posts("Referral", auth_id, fetch_limit, actual_offset)
+    raw_rows = repo.find_related_posts("Referral", key, fetch_limit, actual_offset)
     if requested_limit is None and len(raw_rows) > 1000:
         return JSONResponse(
             status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
@@ -913,60 +996,60 @@ def list_auths_referral_posts(
 def list_auths(
     request: Request,
     repo: Annotated[AuthRepository, Depends(get_repository)],
-    limit: int | None = Query(None),
-    offset: int | None = Query(None),
+    limit: str | None = Query(None),
+    offset: str | None = Query(None),
     sort: str | None = Query(None),
-    with_count: int | None = Query(None, alias="withCount"),
+    search: str | None = Query(None),
+    with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
-    if limit is not None and limit < 0:
-        return JSONResponse(
-            status_code=400,
-            content={
-                "error": "pagination.invalid_value",
-                "param": "limit",
-                "value": str(limit),
-                "expected": "a non-negative integer (0 or more)",
-            },
-        )
-    if limit is not None and limit > 1000:
+    try:
+        query = parse_list_query(request.url.query, _LIST_RULES)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    if query.limit is not None and query.limit > 1000:
         return JSONResponse(
             status_code=400, content={"error": "limit_too_large", "maxLimit": 1000, "message": "At most 1000 rows per response; read in pages with ?limit= and ?offset=, or raise api.pagination.maxLimit."}
         )
-    actual_limit = limit if limit is not None else 50
-    actual_offset = offset if offset is not None else 0
-    sort_clause: _SortClause | None = None
-    if sort is not None:
-        sort_clause = _parse_sort(sort)
-        if sort_clause is None:
-            return JSONResponse(
-                status_code=400,
-                content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
-            )
-    filter_result = parse_filter(
-        request.query_params,
-        AUTH_FILTER_FIELDS,
-        AUTH_FILTER_OPS_BY_FIELD,
+    actual_limit = query.limit if query.limit is not None else 50
+    actual_offset = query.offset or 0
+    if (query.with_next or query.after is not None) and not _IDENTITY:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
+    needs_peek = query.with_more or query.with_next or query.after is not None
+    fetch_limit = actual_limit + 1 if needs_peek else actual_limit
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args, None)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    has_more = len(rows) > actual_limit if needs_peek else False
+    if needs_peek:
+        rows = rows[:actual_limit]
+    has_next = query.with_next or query.after is not None
+    next_marker = encode_marker(rows[-1], query.sort, _IDENTITY) if has_next and has_more and rows else None
+    total = repository_count(repo, query, _legacy_args, None) if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+        has_next=has_next,
+        next_marker=next_marker,
     )
-    if filter_result.error_envelope is not None:
-        return JSONResponse(status_code=400, content=filter_result.error_envelope)
-    predicates, decimal_error = coerce_decimal_predicates(
-        filter_result.predicates, _DECIMAL_FIELDS, _DURATION_FIELDS
-    )
-    if decimal_error is not None:
-        return JSONResponse(status_code=400, content=decimal_error)
-    rows = repo.list(None, actual_limit, actual_offset, sort_clause, predicates)
-    if with_count == 1:
-        total = repo.count(None, predicates)
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
 
 
 @router.get("/{auth_id}")
 def get_auth(
-    auth_id: int,
+    auth_id: str,
     repo: Annotated[AuthRepository, Depends(get_repository)],
 ) -> Any:
-    row = repo.find_by_id(None, auth_id)
+    key = parse_integer_id(auth_id, 64)
+    if key is None:
+        return JSONResponse(status_code=400, content={"error": "invalid_id"})
+    row = repo.find_by_id(None, key)
     if row is None:
         return JSONResponse(status_code=404, content={"error": "not_found"})
     return render_wire(row, _WIRE)

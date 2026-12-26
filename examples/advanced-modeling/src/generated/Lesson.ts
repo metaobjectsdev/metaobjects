@@ -109,7 +109,13 @@ export const LessonSortAllowlist = {} as const satisfies SortAllowlist;
 export type LessonFilter = {
   limit?: number;
   offset?: number;
-  sort?: string;
+  sort?: string | readonly string[];
+  search?: string;
+  withCount?: boolean | 1;
+  withMore?: boolean | 1;
+  withNext?: boolean | 1;
+  after?: string;
+  format?: "csv" | "json" | "xml";
   id?: string | { eq?: string; in?: string[] };
   programId?: string | { eq?: string; in?: string[] };
   or?: LessonFilter[];

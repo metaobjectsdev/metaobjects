@@ -58,7 +58,14 @@ export function queryInput(
   return out;
 }
 
+/**
+ * The reserved names added after 1.3. An operation could already declare an input member of the
+ * same name, so there the name stays the input's alone.
+ */
+const YIELDING_LIST_PARAMS: ReadonlySet<string> = new Set(["withMore", "withNext", "after"]);
+
 /** The list query of a `@many` operation: `query` without the members only its input reads. */
 export function listQueryBeside(query: Record<string, unknown>, listInput: readonly string[]): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(query).filter(([key]) => RESERVED_LIST_PARAMS.has(key) || !listInput.includes(key)));
+  const isListKey = (key: string) => RESERVED_LIST_PARAMS.has(key) && !YIELDING_LIST_PARAMS.has(key);
+  return Object.fromEntries(Object.entries(query).filter(([key]) => isListKey(key) || !listInput.includes(key)));
 }

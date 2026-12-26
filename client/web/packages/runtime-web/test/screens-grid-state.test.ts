@@ -107,6 +107,19 @@ describe("GridState", () => {
     });
   });
 
+  test("serializeGridStateQuery preserves declared filter fields named search, withCount, format, or after", () => {
+    const query = serializeGridStateQuery(createGridState({
+      filters: { search: "exact", withCount: true, format: "pdf", after: "2026-01-01" },
+      search: "global-term",
+    }));
+    const dec = decodeURIComponent(query);
+    expect(dec).toContain("search=global-term");
+    expect(dec).toContain("filter[search]=exact");
+    expect(dec).toContain("filter[withCount]=true");
+    expect(dec).toContain("filter[format]=pdf");
+    expect(dec).toContain("filter[after]=2026-01-01");
+  });
+
   test("localStorageState persists and always reads older, partial, or future-extended states", () => {
     const store = memoryStorage();
     const adapter = localStorageState({ storage: store });

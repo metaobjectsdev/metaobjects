@@ -2,7 +2,7 @@
 
 //! The list and body rules of `Task`'s routes.
 
-use meta_http::{BodySpec, FilterRule, Kind, ListSpec, SortRule};
+use meta_http::{BodySpec, CsvColumn, CsvSpec, FilterRule, Kind, ListSpec, SortRule};
 
 /// What `GET /tasks` accepts.
 pub static LIST: ListSpec = ListSpec {
@@ -35,4 +35,15 @@ pub static BODY: BodySpec = BodySpec {
     update: &["title", "notes", "status"],
     update_not_null: &["title"],
     reject_unknown: true,
+};
+
+/// CSV export columns for `GET /tasks?format=csv`.
+pub static EXPORT: CsvSpec = CsvSpec {
+    filename: "tasks",
+    columns: &[
+        CsvColumn { name: "id", guard: false },
+        CsvColumn { name: "title", guard: true },
+        CsvColumn { name: "notes", guard: true },
+        CsvColumn { name: "status", guard: true },
+    ],
 };

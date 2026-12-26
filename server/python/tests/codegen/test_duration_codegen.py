@@ -160,7 +160,7 @@ def test_duration_takes_the_ordered_filter_band() -> None:
 
 
 def test_a_duration_is_a_sort_key(generated: dict[str, Any]) -> None:
-    assert {"holdFor", "grace"} <= generated["router"]._SORT_ALLOWLIST
+    assert {"holdFor", "grace"} <= set(generated["router"]._LIST_RULES.sort)
 
 
 def test_a_router_writes_a_duration_through_the_codec(generated: dict[str, Any]) -> None:

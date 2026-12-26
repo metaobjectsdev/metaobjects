@@ -38,6 +38,7 @@ using System.Text;
 using MetaObjects.Codegen.Writer;
 using MetaObjects.Meta;
 using static MetaObjects.Core.Field.FieldConstants;
+using static MetaObjects.Presentation.Layout.LayoutConstants;
 
 namespace MetaObjects.Codegen.Generators;
 
@@ -67,6 +68,17 @@ public class ReportExportGenerator : IGenerator
     /// <summary>Listing this generator wires the report list routes with <see cref="MaxRows"/> as their export cap.</summary>
     public int? ReportExportMaxRows => MaxRows;
 
+    /// <summary>Scope this entry to some objects: only those it accepts get an export module and a
+    /// <c>?format=</c> on their routes. <c>null</c>, the default, accepts every object.</summary>
+    public Func<MetaObject, bool>? Include { get; init; }
+
+    /// <summary>A view-backed report, and an entity or projection with a list route, that <see cref="Include"/> accepts.</summary>
+    public virtual bool ExportsList(MetaObject obj) =>
+        (Include?.Invoke(obj) ?? true)
+        && (obj.IsReport()
+            ? ReportRows.IsViewBacked(obj)
+            : (obj.IsEntity() || obj.DbView is not null) && InstanceArtifacts.EmitsInstanceArtifacts(obj));
+
     /// <summary>How a null field is written in XML. Default <see cref="ReportExportXmlNulls.Nil"/>, the C# standard.</summary>
     public ReportExportXmlNulls XmlNulls { get; init; } = ReportExportXmlNulls.Nil;
 
@@ -74,16 +86,89 @@ public class ReportExportGenerator : IGenerator
     /// Emitted as the constant <c>ReportExportWriter.ExportCsvBom</c>, which you can also flip in the output.</summary>
     public bool CsvBom { get; init; } = false;
 
+    /// <summary>
+    /// The columns exported as CSV for an entity or projection list: <c>layout.dataGrid @columns</c>
+    /// when declared and non-empty, else every field of <paramref name="obj"/>. Never a credential
+    /// (<c>@secret</c> or <c>view.password</c>), its own or a mark anywhere in its TPH hierarchy. Kept in one function so a later change that reads an
+    /// object's <c>list</c> view group only changes this spot.
+    /// </summary>
+    public static List<MetaField> ListExportColumns(MetaObject obj, MetaRoot root)
+    {
+        var hidden = TphPlanBuilder.HierarchyCredentialNames(obj, root);
+        bool Exported(MetaField f) => !InstanceArtifacts.IsCredentialField(f) && !hidden.Contains(f.Name);
+        var fields = obj.Fields().ToList();
+        var byName = new Dictionary<string, MetaField>(StringComparer.Ordinal);
+        foreach (var f in fields) byName[f.Name] = f;
+        var grid = obj.Layouts().FirstOrDefault(l => l.SubType == LAYOUT_SUBTYPE_DATA_GRID && l.Columns.Count > 0);
+        if (grid is not null)
+        {
+            var chosen = new List<MetaField>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var col in grid.Columns)
+            {
+                if (byName.TryGetValue(col, out var f) && Exported(f) && seen.Add(f.Name))
+                    chosen.Add(f);
+            }
+            if (chosen.Count > 0) return chosen;
+        }
+        return fields.Where(Exported).ToList();
+    }
+
     public IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
-        var served = ReportRows.WithReportRows(ctx)
-            .Where(e => e.IsReport() && ReportRows.IsViewBacked(e))
-            .ToList();
-        if (served.Count == 0) yield break;
+        var reports = ReportRows.WithReportRows(ctx).Where(e => e.IsReport() && ExportsList(e)).ToList();
+        var listObjects = ctx.Entities.Where(e => !e.IsReport() && ExportsList(e)).ToList();
+        if (reports.Count == 0 && listObjects.Count == 0) yield break;
 
-        yield return new EmittedFile("ReportExportWriter.g.cs", SharedWriter(ctx, HasDurationColumn(served))) { WholeModel = true };
-        foreach (var report in served)
+        yield return new EmittedFile("ReportExportWriter.g.cs", SharedWriter(ctx, HasDurationColumn(reports.Concat(listObjects)))) { WholeModel = true };
+        foreach (var report in reports)
             yield return new EmittedFile(OutputPaths.Of(report, ctx, CSharpNaming.Pascal(report.Name) + "Export.g.cs"), ReportModule(report, ctx)) { SourceNode = report.ResolutionKey() };
+        foreach (var obj in listObjects)
+            yield return new EmittedFile(OutputPaths.Of(obj, ctx, CSharpNaming.Pascal(obj.Name) + "Export.g.cs"), ListExportModule(obj, ctx)) { SourceNode = obj.ResolutionKey() };
+    }
+
+    /// <summary>The <c>&lt;Obj&gt;Export.g.cs</c> CSV-only module for a served entity or projection.</summary>
+    protected virtual string ListExportModule(MetaObject obj, GenContext ctx)
+    {
+        var cls = CSharpNaming.Pascal(obj.Name);
+        var readCls = obj.IsWriteThrough() ? CSharpNaming.ViewModelClassName(obj) : cls;
+        var fields = ListExportColumns(obj, ctx.Root);
+        var pkgMode = ctx.Config.PackageNamespacesFromMetadata;
+        var ns = ValueObjectNames.CompanionNamespace(obj, ctx.Config);
+        var writer = pkgMode ? ValueObjectNames.Global(ctx.Config.Namespace, "ReportExportWriter") : "ReportExportWriter";
+        var cell = pkgMode ? ValueObjectNames.Global(ctx.Config.Namespace, "ReportExportCell") : "ReportExportCell";
+        var w = new CsWriter();
+        w.GeneratedFileHeader("report-export");
+        w.Using("System.Collections.Generic");
+        w.Using("System.IO");
+        w.Using("System.Linq");
+        if (!pkgMode) foreach (var u in PackageBindingResolver.HomeUsings(ctx.Config, [obj])) w.Using(u["using ".Length..^1]);
+        w.Line($"namespace {ns};");
+        w.Blank();
+        w.Line($"/// <summary>The CSV export of the <c>{obj.Name}</c> list over <see cref=\"{readCls}\"/>.</summary>");
+        ctx.Claim($"the C# namespace {ns}", $"{cls}Export", obj.ResolutionKey(),
+            "map the packages to distinct namespaces (csharp.packageNamespaces, or GenConfig.PackageNamespaces), or rename one");
+        using (w.Braced($"public static class {cls}Export"))
+        {
+            w.Line("/// <summary>The exported field names, in column order: the CSV header row.</summary>");
+            w.Line("public static readonly IReadOnlyList<string> Columns =");
+            w.Open("[");
+            foreach (var f in fields) w.Line($"\"{f.Name}\",");
+            w.Close("];");
+            w.Blank();
+            w.Line("/// <summary>One row's cells in wire form, in <see cref=\"Columns\"/> order.</summary>");
+            w.Line($"public static {cell}[] Cells({readCls} row) =>");
+            w.Open("[");
+            foreach (var f in fields)
+                w.Line($"{writer}.Cell(row.{CSharpNaming.PropertyName(f, ctx.Config)}),");
+            w.Close("];");
+            w.Blank();
+            w.Line("/// <summary>Writes the rows as RFC 4180 CSV.</summary>");
+            w.Line($"public static void WriteCsv(TextWriter writer, IEnumerable<{readCls}> rows) =>");
+            using (w.Hanging())
+                w.Line($"{writer}.WriteCsv(writer, Columns, rows.Select(Cells));");
+        }
+        return w.ToString();
     }
 
     protected static string Literal(bool b) => b ? "true" : "false";

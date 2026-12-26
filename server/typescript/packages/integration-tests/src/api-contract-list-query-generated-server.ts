@@ -10,14 +10,16 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runGen, defineConfig } from "@metaobjectsdev/codegen-ts";
-import { entityFile, routesFile } from "@metaobjectsdev/codegen-ts/generators";
+import { entityFile, reportExport, routesFile } from "@metaobjectsdev/codegen-ts/generators";
 import type pg from "pg";
 import { apiGenerators, serveApi, type ApiLane } from "./api-lane.ts";
 import { executeSql } from "./postgres-sql.ts";
 import { loadMetadataFile } from "./load-metadata.ts";
 
+const PRIORITY = { low: 10, medium: 20, high: 30 } as const;
+
 export interface ListQuerySeed {
-  rows: Array<{ id: number; name: string; sku: string; category: string; stock: number; notes: string }>;
+  rows: Array<{ id: number; name: string; sku: string; category: string; stock: number; notes: string; priority: keyof typeof PRIORITY }>;
 }
 
 export interface GeneratedListQueryServerHandle {
@@ -45,7 +47,7 @@ export async function startGeneratedListQueryServer(
         dbImport: "./db",
         dialect: "postgres",
         apiPrefix: "/api",
-        generators: apiGenerators(lane, [entityFile()], () => [routesFile()]),
+        generators: apiGenerators(lane, [entityFile(), reportExport({ maxRows: 60 })], () => [routesFile()]),
       }),
       metadata: root,
     });
@@ -74,7 +76,8 @@ export const db = drizzle(pool);
          "sku" varchar(20) NOT NULL UNIQUE,
          "category" varchar(4) NOT NULL CHECK ("category" IN ('tool', 'part', 'kit')),
          "stock" integer NOT NULL,
-         "notes" varchar(200)
+         "notes" varchar(200),
+         "priority" integer CHECK ("priority" IN (10, 20, 30))
        );`,
     );
 
@@ -93,12 +96,12 @@ export const db = drizzle(pool);
       baseUrl,
       applySeed: async (seed: ListQuerySeed) => {
         const values = seed.rows
-          .map((r) => `(${r.id}, ${str(r.name)}, ${str(r.sku)}, ${str(r.category)}, ${r.stock}, ${str(r.notes)})`)
+          .map((r) => `(${r.id}, ${str(r.name)}, ${str(r.sku)}, ${str(r.category)}, ${r.stock}, ${str(r.notes)}, ${PRIORITY[r.priority]})`)
           .join(",\n");
         await executeSql(
           connectionUri,
           `TRUNCATE TABLE "parts" RESTART IDENTITY;
-           INSERT INTO "parts" ("id","name","sku","category","stock","notes") VALUES ${values};
+           INSERT INTO "parts" ("id","name","sku","category","stock","notes","priority") VALUES ${values};
            SELECT setval(pg_get_serial_sequence('parts','id'), (SELECT MAX("id") FROM "parts"));`,
         );
       },

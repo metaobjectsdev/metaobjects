@@ -40,14 +40,10 @@ internal static class ApiContractAssertions
         {
             if (body is not Dictionary<string, object?> map)
                 throw new Xunit.Sdk.XunitException(
-                    $"{scenarioName} / {request.Id}: expected envelope {{ rows, total }}, got: {Render(body)}");
+                    $"{scenarioName} / {request.Id}: expected envelope {{ rows, ... }}, got: {Render(body)}");
             if (!map.TryGetValue("rows", out var rowsObj) || rowsObj is not List<object?> rows)
                 throw new Xunit.Sdk.XunitException(
                     $"{scenarioName} / {request.Id}: envelope.rows missing or not a list; got: {Render(body)}");
-            if (!map.TryGetValue("total", out var totalObj) || totalObj is null)
-                throw new Xunit.Sdk.XunitException(
-                    $"{scenarioName} / {request.Id}: envelope.total missing; got: {Render(body)}");
-            long total = Convert.ToInt64(totalObj);
             if (want.TryGetValue("rowsLength", out var wantLenObj) && wantLenObj is not null)
             {
                 int wantLen = Convert.ToInt32(wantLenObj);
@@ -55,12 +51,52 @@ internal static class ApiContractAssertions
                     throw new Xunit.Sdk.XunitException(
                         $"{scenarioName} / {request.Id}: expected rows.length={wantLen}, got {rows.Count}");
             }
+            if (want.TryGetValue("rowsIds", out var wantRowsIdsObj) && wantRowsIdsObj is List<object?> wantRowsIds)
+            {
+                var actualIds = rows.Select(it =>
+                    it is Dictionary<string, object?> m && m.TryGetValue("id", out var idV) && idV is not null
+                        ? (long?)Convert.ToInt64(idV)
+                        : null).ToList();
+                var wantLongs = wantRowsIds.Select(it => it is null ? (long?)null : (long?)Convert.ToInt64(it)).ToList();
+                if (!actualIds.SequenceEqual(wantLongs))
+                    throw new Xunit.Sdk.XunitException(
+                        $"{scenarioName} / {request.Id}: expected rowsIds [{string.Join(", ", wantLongs)}], got [{string.Join(", ", actualIds)}]");
+            }
             if (want.TryGetValue("total", out var wantTotalObj) && wantTotalObj is not null)
             {
+                if (!map.TryGetValue("total", out var totalObj) || totalObj is null)
+                    throw new Xunit.Sdk.XunitException(
+                        $"{scenarioName} / {request.Id}: envelope.total missing; got: {Render(body)}");
+                long total = Convert.ToInt64(totalObj);
                 long wantTotal = Convert.ToInt64(wantTotalObj);
                 if (total != wantTotal)
                     throw new Xunit.Sdk.XunitException(
                         $"{scenarioName} / {request.Id}: expected total={wantTotal}, got {total}");
+            }
+            if (want.TryGetValue("more", out var wantMoreObj) && wantMoreObj is bool wantMore)
+            {
+                if (!map.TryGetValue("more", out var moreObj) || moreObj is not bool actualMore || actualMore != wantMore)
+                    throw new Xunit.Sdk.XunitException(
+                        $"{scenarioName} / {request.Id}: expected more={wantMore}, got: {Render(body)}");
+            }
+            if (want.TryGetValue("nextIsString", out var nisObj) && nisObj is bool nis && nis)
+            {
+                if (!map.TryGetValue("next", out var nextObj) || nextObj is not string ns || ns.Length == 0)
+                    throw new Xunit.Sdk.XunitException(
+                        $"{scenarioName} / {request.Id}: expected non-empty string next, got: {Render(body)}");
+            }
+            if (want.TryGetValue("nextIsNull", out var ninObj) && ninObj is bool nin && nin)
+            {
+                if (!map.TryGetValue("next", out var nextObj) || nextObj is not null)
+                    throw new Xunit.Sdk.XunitException(
+                        $"{scenarioName} / {request.Id}: expected next=null, got: {Render(body)}");
+            }
+            if (want.TryGetValue("absent", out var envAbsentObj) && envAbsentObj is List<object?> envAbsentKeys)
+            {
+                var present = envAbsentKeys.Select(k => k?.ToString() ?? "").Where(map.ContainsKey).ToList();
+                if (present.Count > 0)
+                    throw new Xunit.Sdk.XunitException(
+                        $"{scenarioName} / {request.Id}: expected no {string.Join(", ", present)} in envelope, got: {Render(body)}");
             }
             return;
         }
@@ -83,6 +119,23 @@ internal static class ApiContractAssertions
                 if (!wantField.Equals(actualField))
                     throw new Xunit.Sdk.XunitException(
                         $"{scenarioName} / {request.Id}: expected field=\"{wantField}\", got: {Render(body)}");
+            }
+            if (want.TryGetValue("limit", out var limObj) && limObj is not null)
+            {
+                long wantLim = Convert.ToInt64(limObj);
+                long? actualLim = body is Dictionary<string, object?> lbm && lbm.TryGetValue("limit", out var lv) && lv is not null
+                    ? Convert.ToInt64(lv) : null;
+                if (actualLim != wantLim)
+                    throw new Xunit.Sdk.XunitException(
+                        $"{scenarioName} / {request.Id}: expected limit={wantLim}, got: {Render(body)}");
+            }
+            if (want.TryGetValue("param", out var paramObj) && paramObj is string wantParam)
+            {
+                string? actualParam = body is Dictionary<string, object?> pbm && pbm.TryGetValue("param", out var pv) && pv is string ps
+                    ? ps : null;
+                if (!wantParam.Equals(actualParam))
+                    throw new Xunit.Sdk.XunitException(
+                        $"{scenarioName} / {request.Id}: expected param=\"{wantParam}\", got: {Render(body)}");
             }
             if (want.TryGetValue("issues", out var issuesObj) && issuesObj is List<object?> wantIssues)
                 AssertIssues(scenarioName, request.Id, body, wantIssues);

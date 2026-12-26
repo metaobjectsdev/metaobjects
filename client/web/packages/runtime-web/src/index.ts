@@ -2,6 +2,9 @@
 export { formatCurrency, parseCurrency, minorUnitsFor, currencyDecimalSeparator } from "./currency.js";
 export { formatFieldValue, type FormatFieldValueOptions, type FormattedFieldValue } from "./format-value.js";
 export { buildFilterQs } from "./filter-qs.js";
+export type {
+  ListSortParam, ListPageParams, ListCountPage, ListMorePage, ListNextPage, ListPageResponse,
+} from "./filter-qs.js";
 export type { EntityFetcher, GridConfig } from "./fetcher.js";
 export { joinBaseUrl } from "./join-base-url.js";
 export { buildGrid } from "./grid-from-metadata.js";

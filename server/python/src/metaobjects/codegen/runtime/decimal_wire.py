@@ -109,6 +109,10 @@ def decimal_from_double15(value: float | str) -> Decimal:
     return Decimal(f"{as_float:.15g}")
 
 
+class InvalidJson(ValueError):
+    """The request body is not JSON."""
+
+
 def parse_json_object(body: bytes | str) -> dict[str, Any]:
     """A request body as a JSON object, every non-integer number as an exact ``Decimal``.
 
@@ -116,7 +120,7 @@ def parse_json_object(body: bytes | str) -> dict[str, Any]:
     try:
         parsed = json.loads(body, parse_float=Decimal)
     except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
-        raise ValueError("invalid JSON") from exc
+        raise InvalidJson("invalid JSON") from exc
     if not isinstance(parsed, dict):
         raise ValueError("a JSON object is required")
     return parsed

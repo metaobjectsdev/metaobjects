@@ -27,14 +27,26 @@ from metaobjects.codegen.runtime.decimal_wire import (
     coerce_decimal_predicates,
     render_wire,
 )
-from metaobjects.codegen.runtime.filter_parser import FilterPredicate, parse_filter
+from metaobjects.codegen.runtime.filter_parser import FilterPredicate
+from metaobjects.codegen.runtime.list_query import (
+    FilterRule,
+    ListQuery,
+    ListQueryRefusal,
+    ListRules,
+    SortRule,
+    encode_marker,
+    filter_rules,
+    list_page_body,
+    no_identity_refusal,
+    parse_list_query,
+    repository_count,
+    repository_rows,
+    simple_leaves,
+)
 from pydantic import BaseModel
 from typing import Annotated, Any, Protocol
 
-from .fitness_totals_filled_filter_allowlist import (
-    FITNESSTOTALSFILLED_FILTER_FIELDS,
-    FITNESSTOTALSFILLED_FILTER_OPS_BY_FIELD,
-)
+from .fitness_totals_filled_filter_allowlist import FITNESSTOTALSFILLED_FILTER_OPS_BY_FIELD
 
 router = APIRouter(prefix="/api/fitness_totals_filleds", tags=["fitness_totals_filleds"])
 
@@ -46,12 +58,6 @@ class _SortClause(BaseModel):
     direction: str
 
 
-_SORT_ALLOWLIST: set[str] = {"weeks", "totalMinutesOrZero", "longShareOrZero"}
-
-
-_SORT_DEFAULT_ORDER: dict[str, str] = {}
-
-
 _DECIMAL_FIELDS: frozenset[str] = frozenset({"longShareOrZero"})
 _DURATION_FIELDS: dict[str, object] = {}
 
@@ -59,23 +65,43 @@ _DURATION_FIELDS: dict[str, object] = {}
 _WIRE = WireOutput(decimals="string", null_members="omit")
 
 
-def _parse_sort(raw: str) -> _SortClause | None:
-    """Parse `field:asc|desc`; return None for malformed / disallowed input."""
-    parts = raw.split(":", 1)
-    if not parts or parts[0] not in _SORT_ALLOWLIST:
-        return None
-    direction = (
-        parts[1].lower()
-        if len(parts) == 2
-        else _SORT_DEFAULT_ORDER.get(parts[0], "asc")
-    )
-    if direction not in ("asc", "desc"):
-        return None
-    return _SortClause(field=parts[0], direction=direction)
+_IDENTITY: tuple[str, ...] = ()
+_FIELD_RULES: dict[str, FilterRule] = {
+    "weeks": FilterRule(kind="number", integer=True),
+    "totalMinutesOrZero": FilterRule(kind="number", integer=True),
+    "longShareOrZero": FilterRule(kind="number", format="decimal"),
+}
+_LIST_RULES = ListRules(
+    filters=filter_rules(FITNESSTOTALSFILLED_FILTER_OPS_BY_FIELD, _FIELD_RULES),
+    sort={
+        "weeks": SortRule(),
+        "totalMinutesOrZero": SortRule(),
+        "longShareOrZero": SortRule(),
+    },
+    field_names=frozenset({"weeks", "totalMinutesOrZero", "longShareOrZero"}),
+    identity=_IDENTITY,
+    values=_FIELD_RULES,
+)
+
+
+def _legacy_args(query: ListQuery) -> tuple[_SortClause | None, _list[FilterPredicate]]:
+    """The arguments of list() / count(), for a repository without list_query()."""
+    predicates = [FilterPredicate(leaf.field, leaf.op, leaf.raw) for leaf in simple_leaves(query)]
+    coerced, error = coerce_decimal_predicates(predicates, _DECIMAL_FIELDS, _DURATION_FIELDS)
+    if error is not None:
+        raise ValueError(f"the list query parser passed a value that does not coerce: {error}")
+    if not query.sort:
+        return None, coerced
+    key = query.sort[0]
+    return _SortClause(field=key.field, direction=key.order), coerced
 
 
 class FitnessTotalsFilledRepository(Protocol):
     """GENERATED — consumer implements with their preferred persistence layer.
+
+    Optional: `list_query(query)` / `count_query(query)` (a `ListQuery`, after any
+    subtype argument) take the whole parsed list query. Without them a query with
+    `or`, `search` or several sort keys raises `UnsupportedListQuery`.
 
     Read-only: a report is not writable, so the seam offers no
     create / update / delete.
@@ -105,7 +131,10 @@ def list_fitness_totals_filleds(
     limit: str | None = Query(None),
     offset: str | None = Query(None),
     sort: str | None = Query(None),
-    with_count: int | None = Query(None, alias="withCount"),
+    with_count: str | None = Query(None, alias="withCount"),
+    with_more: str | None = Query(None, alias="withMore"),
+    with_next: str | None = Query(None, alias="withNext"),
+    after: str | None = Query(None),
 ) -> Any:
     max_rows = 10000
     too_large = JSONResponse(
@@ -139,36 +168,34 @@ def list_fitness_totals_filleds(
                 },
             )
         actual_offset = int(offset)
-    sort_clause: _SortClause | None = None
-    if sort is not None:
-        sort_clause = _parse_sort(sort)
-        if sort_clause is None:
-            return JSONResponse(
-                status_code=400,
-                content={"error": "invalid_sort", "field": sort.split(":", 1)[0]},
-            )
-    filter_result = parse_filter(
-        request.query_params,
-        FITNESSTOTALSFILLED_FILTER_FIELDS,
-        FITNESSTOTALSFILLED_FILTER_OPS_BY_FIELD,
-    )
-    if filter_result.error_envelope is not None:
-        return JSONResponse(status_code=400, content=filter_result.error_envelope)
-    predicates, decimal_error = coerce_decimal_predicates(
-        filter_result.predicates, _DECIMAL_FIELDS, _DURATION_FIELDS
-    )
-    if decimal_error is not None:
-        return JSONResponse(status_code=400, content=decimal_error)
+    try:
+        query = parse_list_query(request.url.query, _LIST_RULES)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
+    if query.with_next or query.after is not None:
+        return JSONResponse(
+            status_code=400,
+            content=no_identity_refusal("after" if query.after is not None else "withNext").body,
+        )
     # With no limit the repository is asked for one row past the cap, so the
     # refusal comes before any body is written.
-    fetch_limit = requested_limit if requested_limit is not None else max_rows + 1
-    rows = repo.list(fetch_limit, actual_offset, sort_clause, predicates)
+    peek = query.with_more and requested_limit is not None
+    fetch_limit = (requested_limit + 1 if peek else requested_limit) if requested_limit is not None else max_rows + 1
+    try:
+        rows = repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)
+    except ListQueryRefusal as exc:
+        return JSONResponse(status_code=400, content=exc.body)
     if requested_limit is None and len(rows) > max_rows:
         return too_large
-    if with_count == 1:
-        total = repo.count(predicates)
-        return {"rows": render_wire(rows, _WIRE), "total": total}
-    return render_wire(rows, _WIRE)
+    has_more = (len(rows) > requested_limit) if (peek and requested_limit is not None) else False
+    if peek and requested_limit is not None:
+        rows = rows[:requested_limit]
+    total = repository_count(repo, query, _legacy_args) if with_count == "1" else None
+    return list_page_body(
+        render_wire(rows, _WIRE),
+        total=total,
+        more=has_more if query.with_more else None,
+    )
 
 
 @router.post("")

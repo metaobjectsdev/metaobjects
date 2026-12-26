@@ -88,9 +88,12 @@ class KotlinDecimalWireTest {
 
     @Test
     fun `a filter operand on a decimal goes through the canonical grammar, never a double`() {
-        val src = emit(model, all()).getValue("acme/shop/ItemController.kt")
-        assertTrue("MetaDecimalWire.parseFilterOperand" in src, src)
-        assertFalse("runCatching { java.math.BigDecimal(s) }" in src, src)
+        val files = emit(model, all())
+        val allowlist = files.getValue("acme/shop/ItemFilterAllowlist.kt")
+        assertTrue("format = \"decimal\"" in allowlist, allowlist)
+        val controller = files.getValue("acme/shop/ItemController.kt")
+        assertTrue("\"price\" -> leaf.operand { BigDecimal(it as String) }" in controller, controller)
+        assertFalse("runCatching { java.math.BigDecimal(s) }" in controller, controller)
     }
 
     @Test
@@ -122,7 +125,7 @@ class KotlinDecimalWireTest {
         assertTrue("\"fee\"" in allowlist, allowlist)
         val controller = files.getValue("acme/shop/ChargeController.kt")
         assertTrue("import java.math.BigDecimal" in controller, controller)
-        assertTrue("\"amount\" -> coerceChargeDecimal(op, raw)" in controller, controller)
+        assertTrue("\"amount\" -> leaf.operand { BigDecimal(it as String) }" in controller, controller)
     }
 
     @Test

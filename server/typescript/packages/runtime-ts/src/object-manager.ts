@@ -4,13 +4,17 @@ import {
   TYPE_OBJECT, TYPE_FIELD,
   OBJECT_SUBTYPE_REPORT,
   isMetaObject, isMetaRoot, isReadOnlySource, reportReadModel,
-  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_ENUM, FIELD_ATTR_VALUES,
+  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_ENUM, FIELD_ATTR_VALUES, FIELD_ATTR_REQUIRED,
   FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_DECIMAL,
+  FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_TIME,
+  FIELD_SUBTYPE_TIMESTAMP, FIELD_SUBTYPE_UUID, FIELD_SUBTYPE_DURATION,
+  resolveColumnName,
 } from "@metaobjectsdev/metadata";
 import type {
   Dialect, PersistenceDriver, Row, WhereClause,
   InsertManySpec, UpdateManySpec, DeleteManySpec,
 } from "./persistence-driver.js";
+import { toMarkerValue, type MarkerKind, type MarkerValue } from "./drizzle-fastify/list-marker.js";
 import {
   buildSelectSpec, buildCountSpec, buildInsertSpec, buildUpdateSpec, buildDeleteSpec, buildGuardedUpdateSpec,
   resolvePkFields, compileFilter, primaryKeyColumns, tableTarget, hasOwnReadView,
@@ -22,7 +26,7 @@ import {
   buildNameMap, physicalNamingOf, physicalNamingRemovedMessage,
   type ColumnNamingStrategy, type EntityNameMap,
 } from "@metaobjectsdev/metadata";
-import { coerceRowOnRead, coerceRowOnWrite } from "./type-coercer.js";
+import { coerceRowOnRead, coerceRowOnWrite, intValueMapOf } from "./type-coercer.js";
 import { decodeRef, encodeRef } from "./ref-codec.js";
 import { runValidators } from "./validator-runner.js";
 import { resolveIdentity, type IdentityResolution } from "./identity-strategy.js";
@@ -52,6 +56,19 @@ export interface ReadOpts extends QueryOpts {
   view?: string;
   include?: string[];
   tx?: PersistenceDriver;
+}
+
+/** Options for {@link ObjectManager.findPage}: adds an extra raw WhereClause and exact marker reads. */
+export interface PageReadOpts extends ReadOpts {
+  extraWhere?: WhereClause;
+  exactFields?: readonly { readonly field: string; readonly alias: string; readonly kind: MarkerKind }[];
+}
+
+/** Column name, exact marker kind and nullability for one field of an entity. */
+export interface MarkerFieldInfo {
+  readonly column: string;
+  readonly kind: MarkerKind;
+  readonly nullable: boolean;
 }
 
 export interface WriteOpts {
@@ -138,15 +155,74 @@ export class ObjectManager {
   }
 
   async findMany(entityName: string, filter?: Filter, opts: ReadOpts = {}): Promise<Row[]> {
+    const { rows } = await this.findPage(entityName, filter, opts);
+    return rows;
+  }
+
+  /**
+   * Read a list page, optionally ANDing a raw {@link WhereClause} (e.g. a keyset marker condition)
+   * and selecting exact marker values through `spec.exact`. Fails loudly if a driver omits any
+   * requested exact alias.
+   */
+  async findPage(
+    entityName: string,
+    filter?: Filter,
+    opts: PageReadOpts = {},
+  ): Promise<{ rows: Row[]; exactValues: MarkerValue[][] }> {
     const entity = this.requireEntity(entityName);
     const driver = opts.tx ?? this.driver;
     const scoped = this.scopeFilter(filter, tphSubtypeOf(entity));
     const spec = buildSelectSpec(entity, scoped, opts, undefined, this.columnNamingStrategy, driver.dialect);
-    const rows = (await driver.selectMany(spec)).map((r) => this.toJsRow(entity, r));
+    if (opts.extraWhere !== undefined) {
+      spec.where = spec.where === undefined ? opts.extraWhere : { kind: "and", clauses: [spec.where, opts.extraWhere] };
+    }
+    const exactFields = opts.exactFields;
+    if (exactFields !== undefined && exactFields.length > 0) {
+      spec.exact = exactFields.map((ef) => {
+        const f = entity.children().find((c) => c.type === TYPE_FIELD && c.name === ef.field);
+        if (!f) throw new MetadataError(`Unknown field '${ef.field}' on entity '${entity.name}'`, { entity: entity.name });
+        return { column: resolveColumnName(f, this.columnNamingStrategy), alias: ef.alias, kind: ef.kind };
+      });
+    }
+    const rawRows = await driver.selectMany(spec);
+    const exactValues: MarkerValue[][] = [];
+    if (exactFields !== undefined && exactFields.length > 0) {
+      for (const raw of rawRows) {
+        const vals: MarkerValue[] = [];
+        for (const ef of exactFields) {
+          if (!(ef.alias in raw)) {
+            throw new Error(
+              `PersistenceDriver '${driver.dialect}' did not return exact marker column '${ef.alias}' for ${entityName}.${ef.field}.`,
+            );
+          }
+          vals.push(toMarkerValue(raw[ef.alias]));
+        }
+        exactValues.push(vals);
+      }
+    }
+    const rows = rawRows.map((r) => this.toJsRow(entity, r));
     if (opts.include && opts.include.length > 0) {
       await this.attachIncludes(entity, rows, opts.include, driver);
     }
-    return rows;
+    return { rows, exactValues };
+  }
+
+  /** The persistence dialect backing this ObjectManager. */
+  get dialect(): Dialect {
+    return this.driver.dialect;
+  }
+
+  /** Physical column name, marker kind and nullability for one field of `entityName`. */
+  markerFieldInfo(entityName: string, fieldName: string): MarkerFieldInfo {
+    const entity = this.requireEntity(entityName);
+    const field = entity.children().find((c) => c.type === TYPE_FIELD && c.name === fieldName);
+    if (!field) {
+      throw new MetadataError(`Unknown field '${fieldName}' on entity '${entity.name}'`, { entity: entity.name });
+    }
+    const column = resolveColumnName(field, this.columnNamingStrategy);
+    const pkFields = entity.subType === OBJECT_SUBTYPE_REPORT ? [] : resolvePkFields(entity);
+    const nullable = !pkFields.includes(fieldName) && (tphSubtypeOf(entity) !== null || field.attr(FIELD_ATTR_REQUIRED) !== true);
+    return { column, kind: markerKindForMetaField(field, this.driver.dialect), nullable };
   }
 
   async count(entityName: string, filter?: Filter, opts: Pick<ReadOpts, "tx"> = {}): Promise<number> {
@@ -663,4 +739,24 @@ function coercePkValue(entity: MetaData, fieldName: string, rawValue: string): s
     return Number(rawValue);
   }
   return rawValue;
+}
+
+/** Exact marker kind for a metadata field on `dialect`. */
+function markerKindForMetaField(field: MetaData, dialect: Dialect): MarkerKind {
+  switch (field.subType) {
+    case FIELD_SUBTYPE_INT:
+    case FIELD_SUBTYPE_CURRENCY: return "integer";
+    case FIELD_SUBTYPE_LONG: return "bigint";
+    case FIELD_SUBTYPE_DECIMAL: return "decimal";
+    case FIELD_SUBTYPE_FLOAT:
+    case FIELD_SUBTYPE_DOUBLE: return "float";
+    case FIELD_SUBTYPE_BOOLEAN: return "boolean";
+    case FIELD_SUBTYPE_UUID: return "uuid";
+    case FIELD_SUBTYPE_DATE: return "date";
+    case FIELD_SUBTYPE_TIME: return "time";
+    case FIELD_SUBTYPE_TIMESTAMP: return "timestamp";
+    case FIELD_SUBTYPE_DURATION: return dialect === "postgres" ? "interval" : "bigint";
+    case FIELD_SUBTYPE_ENUM: return intValueMapOf(field) !== undefined ? "integer" : "text";
+    default: return "text";
+  }
 }

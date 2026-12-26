@@ -11,6 +11,7 @@ import com.metaobjects.integration.api.TomcatHost;
 import com.metaobjects.generator.spring.SpringControllerGenerator;
 import com.metaobjects.generator.spring.SpringDtoGenerator;
 import com.metaobjects.generator.spring.SpringFilterAllowlistGenerator;
+import com.metaobjects.generator.spring.SpringReportExportGenerator;
 import com.metaobjects.generator.spring.SpringRepositoryGenerator;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
@@ -146,7 +147,11 @@ public final class GeneratedTphControllerHarness implements AutoCloseable {
         // 2. Generate controller + DTOs + repository interface + filter allowlist. For the TPH base
         //    Auth this emits the polymorphic + per-subtype controller, the union AuthDto, and the
         //    TPH AuthRepository; the subtypes emit only their (unused) standalone DTOs.
-        runGenerator(new SpringControllerGenerator(), loader, srcDir);
+        var controller = new SpringControllerGenerator();
+        var export = new SpringReportExportGenerator();
+        controller.setRun(List.of(controller, export));
+        runGenerator(controller, loader, srcDir);
+        runGenerator(export, loader, srcDir);
         runGenerator(new SpringDtoGenerator(), loader, srcDir);
         runGenerator(new SpringRepositoryGenerator(), loader, srcDir);
         runGenerator(new SpringFilterAllowlistGenerator(), loader, srcDir);
@@ -190,10 +195,10 @@ public final class GeneratedTphControllerHarness implements AutoCloseable {
         this.host = TomcatHost.start(mapper, controller);
     }
 
-    /** Issue a scenario request and return the (status, body-string) pair. */
+    /** Issue a scenario request and return the (status, body-string, headers) tuple. */
     public Response exchange(String method, String path, Object jsonBody) throws Exception {
         TomcatHost.Response res = host.exchange(method, path, jsonBody == null ? null : mapper.writeValueAsString(jsonBody));
-        return new Response(res.status(), res.body());
+        return new Response(res.status(), res.body(), res.headers());
     }
 
     /** Parse a response body string into Map/List/scalar/null (the assertion shape). */
@@ -206,7 +211,7 @@ public final class GeneratedTphControllerHarness implements AutoCloseable {
         classLoader.close();
     }
 
-    public record Response(int status, String body) {}
+    public record Response(int status, String body, Map<String, String> headers) {}
 
     // -----------------------------------------------------------------------
     // setup helpers

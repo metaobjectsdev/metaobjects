@@ -81,8 +81,17 @@ export function renderFilterType(entity: MetaObject, exclude?: string, root?: Me
   return w.toFrag();
 }
 
-/** The list options a filter carries beside its fields. */
+/** The options every list filter carries; a field of the same name is filtered in a branch. */
 const PAGE_KEYS: ReadonlySet<string> = new Set(["limit", "offset", "sort"]);
+/** The further options, each offered unless the entity declares a filter field of its name. */
+const OPTIONAL_PAGE_MEMBERS: readonly (readonly [name: string, type: string])[] = [
+  ["search", "string"],
+  ["withCount", "boolean | 1"],
+  ["withMore", "boolean | 1"],
+  ["withNext", "boolean | 1"],
+  ["after", "string"],
+  ["format", '"csv" | "json" | "xml"'],
+];
 /** The keys that join branches; every reader takes them as that, so no field can have one. */
 const BRANCH_KEYS: ReadonlySet<string> = new Set(["or", "and"]);
 
@@ -131,9 +140,12 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
   const sortFieldNames = allFields.filter(isSortableField).map((f) => `"${f.name}"`);
 
   const sortUnion = sortFieldNames.join(" | ");
-  const sortType = sortFieldNames.length === 0
+  const sortKeyType = sortFieldNames.length === 0
     ? "string"
     : `\`\${${sortUnion}}:\${"asc" | "desc"}\` | ${sortUnion}`;
+  const sortType = sortFieldNames.length === 0
+    ? "string | readonly string[]"
+    : `(${sortKeyType}) | readonly (${sortKeyType})[]`;
 
   const member = ([f, ops]: FilterTypeEntry): string => `${f.name}?: ${renderFieldUnion(f, ops)};`;
   const branch = branchOnly.length === 0
@@ -145,6 +157,8 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
     w.line("limit?: number;");
     w.line("offset?: number;");
     w.line(`sort?: ${sortType};`);
+    const declared = new Set(filterEntries.map(([f]) => f.name));
+    for (const [name, type] of OPTIONAL_PAGE_MEMBERS) if (!declared.has(name)) w.line(`${name}?: ${type};`);
     for (const entry of filterEntries) if (!PAGE_KEYS.has(entry[0].name)) w.line(member(entry));
     w.line(`or?: ${branch}[];`);
     w.line(`and?: ${branch}[];`);

@@ -117,15 +117,35 @@ fn neutral(q: &ListQuery) -> Value {
             json!({ "term": s.term, "fields": s.fields }),
         );
     }
-    if let Some(s) = &q.sort {
-        let order = if s.descending { "desc" } else { "asc" };
-        out.insert("sort".into(), json!({ "field": s.field, "order": order }));
+    if !q.sorts.is_empty() {
+        let first = &q.sorts[0];
+        let order = if first.descending { "desc" } else { "asc" };
+        out.insert(
+            "sort".into(),
+            json!({ "field": first.field, "order": order }),
+        );
+        if q.sorts.len() > 1 {
+            let then_by: Vec<Value> = q.sorts[1..]
+                .iter()
+                .map(|s| json!({ "field": s.field, "order": if s.descending { "desc" } else { "asc" } }))
+                .collect();
+            out.insert("thenBy".into(), Value::Array(then_by));
+        }
     }
     if let Some(l) = q.limit {
         out.insert("limit".into(), json!(l));
     }
     if let Some(o) = q.offset {
         out.insert("offset".into(), json!(o));
+    }
+    if q.with_more {
+        out.insert("withMore".into(), json!(true));
+    }
+    if q.with_next {
+        out.insert("withNext".into(), json!(true));
+    }
+    if let Some(a) = &q.after {
+        out.insert("after".into(), json!(a));
     }
     Value::Object(out)
 }
@@ -137,7 +157,7 @@ fn every_shared_list_query_case_parses_as_pinned() {
     let cases = cases["cases"].as_array().unwrap();
     assert_eq!(
         cases.len(),
-        95,
+        112,
         "the corpus changed size: review the new cases"
     );
     let mut faults = Vec::new();

@@ -21,8 +21,18 @@ import { withConstraintMapping } from "../constraint-errors.js";
 import type { ZodTypeAny } from "zod";
 import { validationErrorBody } from "../route-errors.js";
 import { parseListQuery, parseListQueryString, rawQueryOf, type FilterNode, type ListQuery } from "../drizzle-fastify/list-query.js";
+import {
+  acceptsMarkerValue, decodeMarker, encodeMarker, keysetCondition, withIdentity,
+  type MarkerValue,
+} from "../drizzle-fastify/list-marker.js";
+import { listBody, noIdentityError } from "../drizzle-fastify/list-params.js";
+import {
+  assertExportAlone, assertExportWithinCap, parseExportPage, readExportFormat, ReportExportError,
+  type ReportExportSpec,
+} from "../drizzle-fastify/report-export.js";
+import { sendExport } from "../drizzle-fastify/send-export.js";
 import type { ObjectManager } from "../object-manager.js";
-import type { Row } from "../persistence-driver.js";
+import type { Row, WhereClause } from "../persistence-driver.js";
 import type { RouteShorthandOptions } from "fastify";
 import type { FilterAllowlist, SortAllowlist } from "../drizzle-fastify/filter-allowlist.js";
 import { isTruthyFlag, contractErrorCode } from "../drizzle-fastify/util.js";
@@ -94,6 +104,8 @@ export interface CrudRoutesOptions {
    * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, a list with no `limit` returns 50 rows (`DEFAULT_PAGE_LIMIT`) and a `limit` above 1000 (`DEFAULT_MAX_PAGE_LIMIT`) is refused with `400 limit_too_large`.
    */
   pagination?: PageSize;
+  /** The list's export writer (`report-export` wired): `?format=` answers the rows as a file. */
+  export?: ReportExportSpec;
 }
 
 const ALL_VERBS: readonly CrudVerb[] = ["list", "get", "create", "update", "delete"];
@@ -138,14 +150,21 @@ export function mountListRoute(opts: SingleVerbOptions): void {
   opts.fastify.get(opts.path, routeOpts(opts), async (req, reply) => {
     // Re-parse the raw URL so bracketed filter notation, the top-level withCount flag and
     // the sort=field:dir param are available regardless of Fastify's query parser.
-    const parsed = parseListQueryString(rawQueryOf(req.raw.url));
-    const withCount = isTruthyFlag(parsed["withCount"]);
+    const rawParsed = parseListQueryString(rawQueryOf(req.raw.url));
 
     const om = await opts.om();
-    let query: ListQuery;
-    let limit: number;
     try {
-      query = opts.filterAllowlist !== undefined
+      const format = opts.export === undefined ? undefined : readExportFormat(rawParsed, opts.export);
+      const { format: _format, ...rest } = rawParsed;
+      const parsed = opts.export === undefined ? rawParsed : rest;
+      if (format !== undefined) assertExportAlone(parsed, format);
+
+      const withCount = isTruthyFlag(parsed["withCount"]);
+      const capped = format !== undefined && opts.export !== undefined
+        ? parseExportPage(parsed, opts.export.maxRows, true)
+        : undefined;
+
+      const query: ListQuery = opts.filterAllowlist !== undefined
         ? parseListQuery({
             query: opts.sortAllowlist !== undefined ? parsed : withoutSort(parsed),
             allowlist: opts.filterAllowlist,
@@ -153,30 +172,92 @@ export function mountListRoute(opts: SingleVerbOptions): void {
             isField: (name) => om.fieldNames(opts.entity).includes(name),
           })
         : parseListQuery({ query: pageAndSortOnly(parsed, opts.sortAllowlist !== undefined), allowlist: {}, sortAllowlist: opts.sortAllowlist ?? {} });
-      limit = pageLimit(query.limit, opts.pagination);
+      const limit = capped?.limit ?? pageLimit(query.limit, opts.pagination);
+      const offset = capped?.offset ?? query.offset;
+
+      const byMarker = query.withNext === true || query.after !== undefined;
+      const identity = om.keyFields(opts.entity);
+      if (byMarker && identity.length === 0) {
+        throw noIdentityError(query.after === undefined ? "withNext" : "after");
+      }
+
+      const userSort = query.sort === undefined ? [] : [query.sort, ...(query.thenBy ?? [])];
+      const keys = withIdentity(userSort, identity);
+      const keyMeta = byMarker
+        ? keys.map((k, i) => ({ ...om.markerFieldInfo(opts.entity, k.field), order: k.order, field: k.field, alias: `__mo_k${i}` }))
+        : [];
+      const extraWhere: WhereClause | undefined = query.after === undefined
+        ? undefined
+        : buildOmKeysetWhere(
+            keyMeta,
+            decodeMarker(query.after, keys, (i, v) => {
+              const km = keyMeta[i]!;
+              return acceptsMarkerValue(km.kind, km.nullable, v, om.dialect);
+            }),
+          );
+
+      const probe = query.withMore === true || byMarker;
+      const readOpts: {
+        limit?: number;
+        offset?: number;
+        orderBy?: [string, "asc" | "desc"][];
+        extraWhere?: WhereClause;
+        exactFields?: readonly { readonly field: string; readonly alias: string; readonly kind: typeof keyMeta[number]["kind"] }[];
+      } = {
+        limit: probe ? limit + 1 : limit,
+        ...(offset !== undefined ? { offset } : {}),
+        ...(keys.length > 0 ? { orderBy: keys.map((k): [string, "asc" | "desc"] => [k.field, k.order]) } : {}),
+        ...(extraWhere !== undefined ? { extraWhere } : {}),
+        ...(byMarker ? { exactFields: keyMeta.map((km) => ({ field: km.field, alias: km.alias, kind: km.kind })) } : {}),
+      };
+
+      const filter = listFilter(query);
+      const fetched = byMarker
+        ? await om.findPage(opts.entity, filter, readOpts)
+        : { rows: await om.findMany(opts.entity, filter, readOpts), exactValues: [] as MarkerValue[][] };
+      if (format !== undefined && opts.export !== undefined && capped !== undefined) {
+        assertExportWithinCap(fetched.rows.length, capped, opts.export.maxRows);
+      }
+
+      const pageRows = fetched.rows.slice(0, limit);
+      const more = fetched.rows.length > limit;
+      const lastExact = pageRows.length > 0 ? fetched.exactValues[pageRows.length - 1] : undefined;
+      const total = withCount ? await om.count(opts.entity, filter) : undefined;
+      if (format !== undefined && opts.export !== undefined) {
+        return sendExport(reply, opts.export, format, pageRows, total, opts.path, query.withMore ? more : undefined);
+      }
+      return listBody(
+        {
+          rows: pageRows,
+          ...(total === undefined ? {} : { total }),
+          ...(query.withMore ? { more } : {}),
+          ...(byMarker ? { next: more && lastExact !== undefined ? encodeMarker(keys, lastExact) : null } : {}),
+        },
+        pageRows,
+      );
     } catch (err) {
+      if (err instanceof ReportExportError) return reply.code(err.status).send(err.body);
       if (err instanceof FilterParseError) return reply.code(400).send({ error: contractErrorCode(err.code), ...(err.details ?? {}) });
       throw err;
     }
+  });
+}
 
-    const readOpts: { limit?: number; offset?: number; orderBy?: [string, "asc" | "desc"] | [string, "asc" | "desc"][] } = {};
-    readOpts.limit = limit;
-    if (query.offset !== undefined) readOpts.offset = query.offset;
-    // No `?sort`: the key, ascending, so a page holds the same rows on every engine, as the
-    // Drizzle mounts order by `id`.
-    if (query.sort !== undefined) readOpts.orderBy = [query.sort.field, query.sort.order];
-    else {
-      const key = om.keyFields(opts.entity);
-      if (key.length === 1) readOpts.orderBy = [key[0] as string, "asc"];
-      else if (key.length > 1) readOpts.orderBy = key.map((f): [string, "asc" | "desc"] => [f, "asc"]);
-    }
-
-    const filter = listFilter(query);
-    const rows = await om.findMany(opts.entity, filter, readOpts);
-    if (!withCount) return rows;
-    // total is the UNPAGINATED count of the same filter (no limit/offset).
-    const total = await om.count(opts.entity, filter);
-    return { rows, total };
+function buildOmKeysetWhere(
+  keys: readonly { readonly column: string; readonly kind: import("../drizzle-fastify/list-marker.js").MarkerKind; readonly order: "asc" | "desc"; readonly nullable: boolean }[],
+  values: readonly MarkerValue[],
+): WhereClause {
+  return keysetCondition<WhereClause>(keys, values, {
+    compare: (i, op, value) => ({
+      kind: "compare",
+      op,
+      left: { column: keys[i]!.column },
+      right: { value, exact: keys[i]!.kind },
+    }),
+    isNull: (i, not) => ({ kind: "isNull", column: keys[i]!.column, not }),
+    and: (clauses) => ({ kind: "and", clauses: [...clauses] }),
+    or: (clauses) => ({ kind: "or", clauses: [...clauses] }),
+    never: () => ({ kind: "compare", op: "eq", left: { value: 1 }, right: { value: 0 } }),
   });
 }
 
@@ -187,7 +268,7 @@ export function mountListRoute(opts: SingleVerbOptions): void {
  */
 function pageAndSortOnly(parsed: Record<string, unknown>, withSort: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const k of ["limit", "offset", ...(withSort ? ["sort"] : [])]) if (k in parsed) out[k] = parsed[k];
+  for (const k of ["limit", "offset", "withMore", "withNext", "after", ...(withSort ? ["sort"] : [])]) if (k in parsed) out[k] = parsed[k];
   return out;
 }
 

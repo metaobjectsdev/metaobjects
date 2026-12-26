@@ -68,9 +68,41 @@ class KotlinReportExportGeneratorTest {
     }
 
     @Test
-    fun `it writes one export module per served report and one shared writer`() {
+    fun `it writes one export module per served object and one shared writer`() {
         val files = emit(listOf(KotlinReportExportGenerator()))
-        assertEquals(setOf("acme/shop/StoreTotalsExport.kt", "acme/shop/ReportExportWriter.kt"), files.keys)
+        assertTrue("acme/shop/StoreTotalsExport.kt" in files.keys, files.keys.toString())
+        assertTrue("acme/shop/ReportExportWriter.kt" in files.keys, files.keys.toString())
+        assertTrue(files.keys.any { it.endsWith("Export.kt") && it != "acme/shop/StoreTotalsExport.kt" }, files.keys.toString())
+    }
+
+    @Test
+    fun `listExportColumns uses layout dataGrid columns and excludes credentials`() {
+        val meta = """{
+          "metadata.root": { "package": "acme::shop", "children": [
+            { "object.entity": { "name": "Account", "children": [
+                { "source.rdb": { "@table": "accounts" } },
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "email" } },
+                { "field.string": { "name": "passwordHash", "@secret": true } },
+                { "field.string": { "name": "apiToken", "children": [{ "view.password": { "name": "pw" } }] } },
+                { "field.string": { "name": "status" } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+                { "layout.dataGrid": { "name": "grid", "@columns": ["email", "passwordHash", "apiToken", "status"] } }
+            ] } },
+            { "object.entity": { "name": "Plain", "children": [
+                { "source.rdb": { "@table": "plains" } },
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "secretCode", "@secret": true } },
+                { "field.string": { "name": "title" } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+            ] } }
+          ] }
+        }""".trimIndent()
+        val loader = com.metaobjects.metadata.ktx.loadString("list-export-cols", meta)
+        val account = loader.metaObjects.first { it.shortName == "Account" }
+        val plain = loader.metaObjects.first { it.shortName == "Plain" }
+        assertEquals(listOf("email", "status"), KotlinReportExportGenerator.listExportColumns(account).map { it.name })
+        assertEquals(listOf("id", "title"), KotlinReportExportGenerator.listExportColumns(plain).map { it.name })
     }
 
     @Test
@@ -99,8 +131,73 @@ class KotlinReportExportGeneratorTest {
         assertEquals(bare, without)
         val report = "acme/shop/StoreTotalsController.kt"
         assertNotEquals(without.getValue(report), with.getValue(report))
-        // Only reports change; every other controller is byte-identical.
-        for ((path, text) in without) if (path != report) assertEquals(text, with[path], path)
+        // Non-controller files are byte-identical; served controllers gain the ?format branch.
+        for ((path, text) in without) {
+            if (!path.endsWith("Controller.kt")) assertEquals(text, with[path], path)
+        }
+    }
+
+    @Test
+    fun `a list outside the export generator's filters compiles and refuses csv`() {
+        val meta = """{
+          "metadata.root": { "package": "acme::shop", "children": [
+            { "object.entity": { "name": "Alpha", "children": [
+                { "source.rdb": { "@table": "alphas" } },
+                { "field.long": { "name": "id" } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+            ] } },
+            { "object.entity": { "name": "Beta", "children": [
+                { "source.rdb": { "@table": "betas" } },
+                { "field.long": { "name": "id" } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+            ] } },
+            { "object.entity": { "name": "Animal", "@discriminator": "kind", "children": [
+                { "source.rdb": { "@table": "animals" } },
+                { "field.long": { "name": "id" } },
+                { "field.enum": { "name": "kind", "@values": ["Dog", "Cat"] } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+            ] } },
+            { "object.entity": { "name": "Dog", "extends": "Animal", "@discriminatorValue": "Dog", "children": [
+                { "field.int": { "name": "barks" } }
+            ] } }
+          ] }
+        }""".trimIndent()
+        val export = KotlinReportExportGenerator()
+        export.setFilters(listOf("acme::shop::Alpha", "acme::shop::Dog"))
+        val generators = listOf(
+            KotlinEntityGenerator(), KotlinExposedTableGenerator(), KotlinFilterAllowlistGenerator(), export,
+            KotlinSpringControllerGenerator(),
+        )
+        val outDir = Files.createTempDirectory("report-export-filtered-")
+        try {
+            val loader = com.metaobjects.metadata.ktx.loadString("list-export-filtered", meta)
+            for (gen in generators) {
+                if (gen is RunAware) gen.setRun(generators)
+                gen.setArgs(mapOf("outputDir" to outDir.toString()))
+                gen.execute(loader)
+            }
+            val paths = Files.walk(outDir).use { s -> s.filter { it.isRegularFile() }.toList() }
+            val result = KotlinCompilation().apply {
+                sources = paths.map { SourceFile.kotlin(outDir.relativize(it).toString().replace('/', '_'), it.readText()) }
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+
+            val controller = result.classLoader.loadClass("acme.shop.BetaController")
+            val ctor = controller.declaredConstructors.minByOrNull { it.parameterCount }!!
+            val instance = ctor.newInstance(
+                com.fasterxml.jackson.databind.ObjectMapper(),
+                jakarta.validation.Validation.buildDefaultValidatorFactory().validator,
+            )
+            val response = controller.declaredMethods.single { it.name == "list" }.invoke(
+                instance, null, "csv", org.springframework.mock.web.MockHttpServletRequest("GET", "/betas"),
+            ) as org.springframework.http.ResponseEntity<*>
+            assertEquals(400, response.statusCode.value())
+            assertEquals(mapOf("error" to "invalid_format", "expected" to listOf("json")), response.body)
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
     }
 
     /** The shared writer, generated and compiled, with the entity row classes it never touches. */

@@ -75,9 +75,9 @@ public class ReportingInertTest extends SharedRegistryTestBase {
         "repository", "acme/shop/StoreTotalsRepository.java",
         "filter-allowlist", "acme/shop/StoreTotalsFilterAllowlist.java",
         "routes", "acme/shop/StoreTotalsController.java",
-        // report-export (opt-in, standalone) writes the report's export module and the one shared
-        // writer: two files, "|"-separated.
-        "report-export", "acme/shop/StoreTotalsExport.java|acme/shop/ReportExportWriter.java",
+        // report-export already emits ReportExportWriter.java for the model's entities,
+        // so adding the served report adds only its own export module.
+        "report-export", "acme/shop/StoreTotalsExport.java",
         // The api reference documents the served report as one more unit.
         "api-docs", "api/java/acme/shop/StoreTotals.md");
 

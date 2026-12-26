@@ -99,12 +99,11 @@ class KotlinSpringControllerGeneratorTest {
             // The open bag is not a filter-dispatch arm.
             assertTrue("\"payload\" -> when (p.op)" !in src,
                 "jsonb open bag must not get a filter-dispatch arm; saw:\n$src")
-            // The open bag is not in the sort allowlist; the genuinely-sortable fields still are.
-            val sortBlock = src.substringAfter("SortAllowlist").substringBefore(")")
-            assertTrue("\"payload\"" !in sortBlock,
-                "jsonb open bag must not be in the sort allowlist; saw:\n$src")
-            assertTrue("\"title\"" in sortBlock,
-                "genuinely-sortable fields must remain in the sort allowlist; saw:\n$src")
+            // The open bag is not in the sort dispatch; the genuinely-sortable fields still are.
+            assertTrue("\"payload\" ->" !in src,
+                "jsonb open bag must not be in the sort dispatch; saw:\n$src")
+            assertTrue("\"title\" to DocumentTable.title" in src,
+                "genuinely-sortable fields must remain in the sort dispatch; saw:\n$src")
         } finally {
             outDir.toFile().deleteRecursively()
         }
@@ -134,12 +133,9 @@ class KotlinSpringControllerGeneratorTest {
             gen.execute(loadString("ctrl-wc", authorFixture))
 
             val src = Files.readString(outDir.resolve("acme/blog/AuthorController.kt"))
-            // Both the envelope path AND the bare-rows path must be emitted.
-            assertTrue("mapOf(\"rows\" to rows, \"total\" to total)" in src,
-                "expected {rows,total} envelope on withCount=1; saw:\n$src")
-            // Bare rows path: `ResponseEntity.ok(rows as Any)` (no envelope).
-            assertTrue("ResponseEntity.ok(rows as Any)" in src,
-                "expected bare-rows OK response on default list; saw:\n$src")
+            // Envelope + bare-rows dispatch via ListMarker.pageBody.
+            assertTrue("ListMarker.pageBody(" in src,
+                "expected ListMarker.pageBody envelope dispatch; saw:\n$src")
             // The withCount parameter itself is declared on the list handler.
             assertTrue("name = \"withCount\"" in src,
                 "expected withCount @RequestParam; saw:\n$src")
@@ -156,16 +152,12 @@ class KotlinSpringControllerGeneratorTest {
             gen.execute(loadString("ctrl-sort", authorFixture))
 
             val src = Files.readString(outDir.resolve("acme/blog/AuthorController.kt"))
-            // Per-entity prefix on the allowlist name keeps it from colliding with other
-            // generated controllers in the same package.
-            assertTrue("private val AuthorSortAllowlist = setOf(" in src,
-                "expected per-entity AuthorSortAllowlist; saw:\n$src")
-            // Every scalar field in Author appears in the allowlist.
-            assertTrue("\"id\"," in src && "\"name\"," in src && "\"bio\"," in src && "\"createdAt\"," in src,
+            // Per-entity prefix keeps the allowlist from colliding with other controllers in the package.
+            val sortSection = src.substringAfter("private val AuthorSortRules").substringBefore("\n)\n")
+            assertTrue("\"id\"" in sortSection && "\"name\"" in sortSection && "\"bio\"" in sortSection && "\"createdAt\"" in sortSection,
                 "expected all four scalar fields in the sort allowlist; saw:\n$src")
-            // The 400 envelope for invalid sort is `{ "error": "invalid_sort", "field": <name> }`.
-            assertTrue("\"error\" to \"invalid_sort\", \"field\" to sort.substringBefore(':')" in src,
-                "expected invalid_sort 400 envelope naming the field; saw:\n$src")
+            assertTrue("AuthorFilterAllowlist.RULES, AuthorSortRules" in src,
+                "expected controller to pass its sort allowlist to ListQueryParser; saw:\n$src")
         } finally {
             outDir.toFile().deleteRecursively()
         }
@@ -229,18 +221,13 @@ class KotlinSpringControllerGeneratorTest {
             // parser silently lost `filter[name][like]=A%` and returned every row.
             assertTrue("request: HttpServletRequest" in src,
                 "expected the list handler to take the servlet request; saw:\n$src")
-            assertTrue("parseAuthorFilter(request.queryString)" in src,
-                "expected list handler to call parseAuthorFilter(request.queryString); saw:\n$src")
+            assertTrue("ListQueryParser.parse(request.queryString, AuthorFilterAllowlist.RULES, AuthorSortRules, AuthorFilterAllowlist.FIELD_NAMES)" in src,
+                "expected list handler to call ListQueryParser.parse(request.queryString, ...); saw:\n$src")
             assertFalse("allParams" in src, "no handler may read the Tomcat-filtered parameter map; saw:\n$src")
-            // 400 envelope path on any of invalid_filter_field / invalid_filter_op /
-            // invalid_filter_value — the parser puts the envelope KEY in `filterResult.error`
-            // and the REJECTED FIELD in `filterResult.field`, and the controller threads
-            // both into the response body verbatim (`field` is required cross-port).
-            assertTrue("mapOf(\"error\" to filterResult.error, \"field\" to filterResult.field)" in src,
-                "expected the controller to thread filterResult.error + .field into a 400 envelope; saw:\n$src")
-            // AND the WHERE clause wires through AuthorWhereOp(predicates).
-            assertTrue("AuthorWhereOp(filterResult.predicates)" in src,
-                "expected controller to feed predicates into AuthorWhereOp; saw:\n$src")
+            assertTrue("if (parsed.error != null) return ResponseEntity.badRequest().body(parsed.error.body() as Any)" in src,
+                "expected controller to short-circuit on parsed.error; saw:\n$src")
+            assertTrue("listWhere(listQuery, AuthorSearchColumns, ::AuthorLeafOp)" in src,
+                "expected controller to feed listQuery into listWhere; saw:\n$src")
         } finally {
             outDir.toFile().deleteRecursively()
         }

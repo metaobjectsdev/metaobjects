@@ -5,8 +5,8 @@ The parse itself (query string in, filter tree or named 400 out) is pinned with 
 no database by [`fixtures/list-query-conformance/`](../../list-query-conformance/). This
 sub-corpus checks that what was parsed reaches the store with the intended meaning.
 
-The model is one `Part` (`id`, `name`, `sku` with a unique key, `category` enum, `stock`, and a
-`notes` field that is not filterable). The seed holds 60 rows, more than 50, so that a page
+The model is one `Part` (`id`, `name`, `sku` with a unique key, `category` enum, `stock`,
+`notes`, a field that is not filterable, and `priority`, an enum stored as a number). The seed holds 60 rows, more than 50, so that a page
 boundary sits inside the table. Four names differ only in case and position, so search and
 `like` can be told apart: `Pump Housing` (7), `pump seal` (8), `Bilge PUMP` (9) and
 `Sump Pump` (10).
@@ -48,10 +48,5 @@ Generated lane only, like `write-through/` and `report/`. What is under test is 
 port's generated list route honours the REST standard; a hand-rolled reference server would
 answer every scenario by construction.
 
-Runners: TypeScript `server/typescript/packages/integration-tests/test/api-contract-list-query.test.ts`
-(one Postgres container for the file, reseeded before every scenario), and C#
-`server/csharp/MetaObjects.IntegrationTests/Api/ApiContractListQueryConformanceTest.cs` (the
-generated routes on Kestrel against Postgres), and Rust
-`server/rust/metaobjects-codegen/tests/api_contract.rs` (the generated axum routes against
-SQLite in memory). All three run every scenario. The other ports' runners arrive with their
-1.3.0 REST-standard work.
+All six ports run every scenario against their generated routes. The per-port runners and
+their engines are listed in [docs/CONFORMANCE.md](../../../docs/CONFORMANCE.md).

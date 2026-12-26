@@ -1,0 +1,57 @@
+name: with-next-marker
+description: >
+  withNext=1 answers { rows, next } with an opaque marker built from the sort keys and identity,
+  and next is null on the last page. A row inserted before page 1 and a row deleted inside page 1
+  between page 1 and page 2 neither duplicate nor skip any row. withCount=1, withMore=1 and
+  withNext=1 combine additively, and total ignores after.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/parts?filter[category][eq]=kit&filter[stock][gte]=7&sort=stock:desc&limit=2&withNext=1"
+    capture:
+      next: p1
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [29, 59]
+        nextIsString: true
+        absent: ["total", "more"]
+  - id: r2
+    method: POST
+    path: "/api/parts"
+    body: {"name": "New High Kit", "sku": "SKU-901", "category": "kit", "stock": 10, "notes": "new"}
+    expect:
+      status: 201
+      body:
+        hasId: true
+  - id: r3
+    method: DELETE
+    path: "/api/parts/59"
+    expect:
+      status: 204
+      body:
+        empty: true
+  - id: r4
+    method: GET
+    path: "/api/parts?filter[category][eq]=kit&filter[stock][gte]=7&sort=stock:desc&limit=2&after={{p1}}&withCount=1&withMore=1&withNext=1"
+    capture:
+      next: p2
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [8, 38]
+        total: 6
+        more: true
+        nextIsString: true
+  - id: r5
+    method: GET
+    path: "/api/parts?filter[category][eq]=kit&filter[stock][gte]=7&sort=stock:desc&limit=2&after={{p2}}"
+    expect:
+      status: 200
+      body:
+        envelope: true
+        rowsIds: [17, 47]
+        nextIsNull: true
+        absent: ["total", "more"]
