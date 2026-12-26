@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **58 shared conformance corpora** under
+The MetaObjects standard ships **59 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -26,8 +26,8 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 688 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (688 / 688, empty ledger) |
-| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 22 | 22 / 22 | 22 / 22 | inherits via Java | 21 / 22 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 22 / 22 | 22 / 22 |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 702 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (702 / 702, empty ledger) |
+| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 24 | 24 / 24 | 24 / 24 | inherits via Java | 23 / 24 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 24 / 24 | 24 / 24 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
 | [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 26 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
@@ -64,10 +64,11 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/field-lint-conformance/`](../fixtures/field-lint-conformance/) (the `verify` field authoring lint; the unlinked-copy rules are TypeScript-only and tested in `cli/test/verify-field-lint.test.ts`) | 15 | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | — |
 | [`fixtures/model-lint-conformance/`](../fixtures/model-lint-conformance/) (the `verify` overlay, node-name and deprecated-reference authoring lints) | 17 | ✓ (reference) | planned | planned (through Java) | ✓ | planned | — |
 | [`fixtures/hidden-field-writable-conformance/`](../fixtures/hidden-field-writable-conformance/) (the `verify` `WARN_HIDDEN_FIELD_WRITABLE` advisory for `view.hidden` fields accepted on write) | 5 cases | ✓ (reference; `cli/test/verify-hidden-field-writable.test.ts`) | — (`view.hidden` is TypeScript-only) | — | — | — | — |
-| [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 66 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ (`requirement_ledger_conformance.rs`) |
+| [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 67 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ (`requirement_ledger_conformance.rs`) |
 | [`fixtures/requirement-test-identity-conformance/`](../fixtures/requirement-test-identity-conformance/) (the identity, skip state and digest of each generated requirement test, and the filter seam, ADR-0057) | 27 cases | ✓ (reference) | ✓ | identity function inherits via Java; emitted names asserted by its own generator test | ✓ | ✓ | ✓ (`requirement_test_identity_conformance.rs`) |
 | [`fixtures/security-tests-conformance/`](../fixtures/security-tests-conformance/) (the generated HTTP security test plan: routes, derived/declared permissions, 401/403/granted cases, `limit_too_large` ceiling and route inventory, ADR-0066 Amendment 1) | 5 cases | ✓ (reference; `security-tests-conformance.test.ts`) | ✓ (`SecurityTestsConformanceTest`) | inherits via Java (`SecurityTestsWalk`); emitted Kotlin suite proved in `KotlinSecurityTestsGeneratorTest` | ✓ (`SecurityTestsConformanceTests.cs`) | ✓ (`test_security_tests_conformance.py`) | ✓ (`security_tests_conformance.rs`; no `route_inventory` on axum) |
 | [`fixtures/rules-check-conformance/`](../fixtures/rules-check-conformance/) (the `verify` business-rules gate, ADR-0066) | 17 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
+| [`fixtures/renamed-from-check-conformance/`](../fixtures/renamed-from-check-conformance/) (the `verify` rename advisories, ADR-0076) | 13 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
 | [`fixtures/model-rules-conformance/`](../fixtures/model-rules-conformance/) (the `verify` hook that runs the whole-model rules a provider registers, round 2 call 16(a)) | 6 cases | ✓ (reference) | ✓ (`ModelRulesConformanceTest`) | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ (`ModelRulesConformanceTests.cs`) | ✓ (`test_model_rules_conformance.py`) | ✓ (`model_rules_conformance.rs`) |
 | [`fixtures/default-expression-conformance/`](../fixtures/default-expression-conformance/) (which defaults are SQL and which are a plain value, `@dbDefault`) | 23 fields + 9 advisories | ✓ (reference) | ✓ (`DefaultExpressionConformanceTest`) | inherits via `metadata`, plus `KotlinStringDefaultLiteralTest` | ✓ (`DefaultExpressionConformanceTests.cs`) | ✓ (`test_default_expression_conformance.py`) | ✓ (`default_expression_conformance.rs`) |
 | [`fixtures/field-input-conformance/`](../fixtures/field-input-conformance/) (which fields take caller input on create and update, `takesInput(field, mode)`) | 29 cases across 8 objects | ✓ (reference; `field-input-conformance.test.ts`) | ✓ (`FieldInputConformanceTest`) | ✓ (`FieldInputConformanceTest.kt`, `metadata-ktx`) | ✓ (`FieldInputConformanceTests.cs`) | ✓ (`test_field_input_conformance.py`) | ✓ (`field_input_conformance.rs`) |
@@ -127,6 +128,7 @@ the contracts and the conformance corpora this repository runs against every por
   `requirement-check-conformance/` (the requirement gate every port's `verify` runs; a
   drift gate is core, and it is not ejectable in any port),
   `rules-check-conformance/` (the business-rules gate every port's `verify` runs, ADR-0066),
+  `renamed-from-check-conformance/` (the never-failing rename advisories every port's `verify` prints, ADR-0076),
   `model-rules-conformance/` (the hook `verify` runs a provider's whole-model rules through),
   `default-expression-conformance/` (how every port reads a field's `@default` and `@dbDefault`),
   `field-input-conformance/` (which fields take caller input on create and update, `takesInput`),
@@ -462,7 +464,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (688)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (702)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -493,13 +495,13 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 | `error-packs-left-out-*` | [features/extending-with-providers.md](features/extending-with-providers.md) ([Where vocabulary lives](features/extending-with-providers.md#where-vocabulary-lives): a model that uses a left-out pack's type fails to load, naming the unknown type or subtype) |
 | `object-collection-name` | [features/migrations/physical-naming.md](features/migrations/physical-naming.md) (`@collectionName` and the `collections` pluralizer) |
 | `group-*`, `error-group-*`, `error-action-confirm-*`, `no-groups-unchanged` | [spec/decisions/ADR-0075-view-groups.md](../spec/decisions/ADR-0075-view-groups.md) (named view groups `group.views`, field/view/relationship/section/action/place entries, `@confirm` on actions, validators under `view.*`, inheritance via `extends`, load checks including `ERR_GROUP_VIEW_AMBIGUOUS` and `ERR_GROUP_NESTING_CYCLE`, coexistence with custom app vocabulary, and 1.3.6 canonical byte-identity when no groups are declared) |
-| `renamed-from-*`, `error-renamed-from-*` | [spec/decisions/ADR-0076-renamed-from.md](../spec/decisions/ADR-0076-renamed-from.md) (`@renamedFrom` on a field, an object and an inherited field, two old names in one string, a project's own marked attribute as a key, and the five load checks) |
+| `renamed-from-*`, `error-renamed-from-*`, `error-former-name-*` | [spec/decisions/ADR-0076-renamed-from.md](../spec/decisions/ADR-0076-renamed-from.md) (`@renamedFrom` on a field, an object and an inherited field, two old names in one string, a project's own marked attribute as a key, the five load checks, and the new name in an error that quotes an old one) |
 | `place-*`, `error-place-unresolved` | [fixtures/screen-map-conformance/README.md](../fixtures/screen-map-conformance/README.md) (written `place.page` screens and nested steps, `@opens` on `place.page` / `view.hotlink` / `operation.command` / `transition.action`, place-name entries in `group.views` with object-member precedence, and `ERR_PLACE_UNRESOLVED`) |
 | `smoke-empty-metadata` | [features/entities.md](features/entities.md) |
 
-### `fixtures/yaml-conformance/` (22)
+### `fixtures/yaml-conformance/` (24)
 
-All 22 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
+All 24 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
 splits into 15 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
 block scalars, mixed bare-and-prefixed, quoted leading zero, an overlay declared
 before its base in one file, parent-relative and root-escape `ref`s, a bare `of`
@@ -879,9 +881,9 @@ own those two functions),
 `server/python/tests/unit/test_fr016_source_name_and_kind_aliases.py` (same split), and
 `server/rust/metaobjects/tests/naming_conformance.rs`.
 
-### `fixtures/requirement-check-conformance/` (66 cases)
+### `fixtures/requirement-check-conformance/` (67 cases)
 
-All 66 cases → [features/requirements.md](features/requirements.md) ("The gate in every
+All 67 cases → [features/requirements.md](features/requirements.md) ("The gate in every
 port"). Each case is a directory: `input/` metadata, an optional `options.json`
 (`libraries`, `providers`, `requireImplementers`, `requireVerified`, `results`, `verify`) and an
 `expected.json` holding the gate's diagnostics
@@ -1004,6 +1006,23 @@ and `server/python/tests/conformance/test_rules_check_conformance.py` and
 `server/rust/metaobjects/tests/rules_check_conformance.rs`. Kotlin inherits the Java
 gate through the shared Maven goal.
 
+### `fixtures/renamed-from-check-conformance/` (13 cases)
+
+All 13 cases → [features/migrations-and-drift.md](features/migrations-and-drift.md#renames-and-populated-tables)
+("Some old names no tool here changes"). Each case is `input/` metadata, an optional
+`options.json` (the `rules` and `api` blocks, and a named test provider) and an `expected.json`
+holding the advisories, message text included. The expectations are written from the TypeScript
+reference (`scripts/write-requirement-corpus-expected.ts renames`). The case list is in the
+[corpus README](../fixtures/renamed-from-check-conformance/README.md).
+
+**Every port's `verify` is held to it:**
+`server/typescript/packages/cli/test/renamed-from-check-conformance.test.ts`,
+`server/csharp/MetaObjects.Conformance.Tests/RenamedFromCheckConformanceTests.cs`,
+`server/java/metadata/src/test/java/com/metaobjects/conformance/RenamedFromCheckConformanceTest.java`,
+`server/python/tests/conformance/test_renamed_from_check_conformance.py` and
+`server/rust/metaobjects/tests/renamed_from_check_conformance.rs`. Kotlin inherits the Java
+check through the shared Maven goal.
+
 ### `fixtures/default-expression-conformance/` (23 fields, 9 advisories)
 
 How a port reads a field's starting value. `model.json` declares one field per case and
@@ -1094,9 +1113,9 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 688 + yaml 22 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 702 + yaml 24 + verify 45
 + render 26 + persistence 76 + api-contract 305 + source-resolution 30 + scope 10 +
-dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `shared-table-conformance`, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
+dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
 composition, agent context, docs emit) rather than user-facing metamodel behaviour,

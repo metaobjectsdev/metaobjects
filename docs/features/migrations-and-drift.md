@@ -186,40 +186,67 @@ A replay against a fresh database proves a migration applies to **no rows**. Fou
 of change behave differently once the table has data, and `meta migrate` handles each
 one explicitly.
 
-**A rename the heuristic does not see loses the data.** The diff pairs a dropped column
-with an added one as a possible rename only when their names are close
-(`first_name` / `firstname`). A pair like `origin_city` → `origin_port` is too far apart
-to be offered at all, so the migration is `DROP COLUMN` + `ADD COLUMN` and every value
-is gone. Declare it:
+**Record a rename in the model with `@renamedFrom`.** A renamed field, object, column, table or
+schema looks to a diff like one thing gone and a new empty one. `@renamedFrom` says what the item
+was called before, and `meta migrate` writes a rename that keeps the rows
+([ADR-0076](../../spec/decisions/ADR-0076-renamed-from.md)). It is a map from a kind of name to its
+old value:
 
-```bash
-meta migrate --slug rename-origin --rename-column shipment.origin_city=origin_port
-meta migrate --slug rename-stop   --rename-table stop=port_call
+```yaml
+- field.string:
+    name: workEmail
+    "@renamedFrom": { name: "acme::crm::Customer.email" }
 ```
 
-Both flags take **database** table and column names (not metadata object or field names),
-are repeatable, and take an optional schema prefix
-(`ops.shipment.origin_city=origin_port`). A declared rename is resolved before the
-heuristic, without asking `--on-ambiguous`, and needs no `--allow drop-column`. For a
-column, `table` is the target database table name, so pass `--rename-table` before
-`--rename-column` and write `--rename-column` with the **new** database table name when
-both change in the same run. A declared rename that does not apply is refused (exit 1)
-rather than falling back to drop+add, in one of four forms:
-- **Replacement flag:** when a new-side metadata object or field name (or an old table
-  name paired with `--rename-table`) uniquely resolves to a pending database rename, the
-  refusal names the model node and prints the single replacement flag.
-- **Choices to pick from:** otherwise (such as an old model name already gone from the
-  model, an ambiguous field name, an out-of-scope table, a column flag whose table rename
-  was not declared yet, or a rename with nothing left to drop or add), the refusal states
-  which check failed and lists the dropped and added names of that table — or the run's
-  dropped and added tables — without guessing pairs. Declaring a column rename on a
-  renamed table without `--rename-table` lists the dropped and added tables so you add
-  `--rename-table` first (two runs if you start from the column flag alone).
-- **Already used:** if an earlier flag in the same command already uses that table or
-  column, the refusal says to remove the duplicate flag.
-- **Two-step reshape:** a column's type, nullability, default and identity must not change
-  in the same run. Migrate the rename first with the old shape declared, then change the
-  shape in a second migration.
+```sql
+ALTER TABLE "customers" RENAME COLUMN "email" TO "work_email";
+```
+
+| Key | Goes on | The old value |
+|---|---|---|
+| `name` | any object or member | `pkg::Object`, or `pkg::Object.member` |
+| `column` | a field whose `@column` changed | `schema.table.column` |
+| `table`, `view` | a source whose `@table`, `@view` or `@schema` changed | `schema.table`, `schema.view` |
+| `collectionName` | an object whose `@collectionName` changed | the old collection name |
+| an attribute your own provider marks as a name | the item that has it | the form the provider declares ([extending with providers](extending-with-providers.md#mark-an-attribute-that-holds-a-name)) |
+
+- **Write old names in full.** The schema is always part of a database name: `public` when the
+  model names none, on SQLite and D1 too. The loader refuses a short form and prints the full one.
+- **Several old names go in one string**, separated by commas:
+  `{ name: "acme::crm::Customer.email, acme::crm::Customer.mail" }`. Their order means nothing. An
+  old name that holds a dot or a comma goes in double quotes.
+- **`name` is enough when the table or column name comes from the item's name.** Use `column` or
+  `table` when the model declares the name itself and that is what changed.
+- **One line serves every database.** It is used only where the new name is missing and the old one
+  is present. Leave it in place: it costs nothing. Delete it when the old name is in use again; the
+  loader then refuses it (`ERR_RENAMED_FROM_IN_USE`). `meta verify --db <url>` says for each line
+  whether that database still needs it.
+- **Change a column's shape in a later migration.** Its type, nullability, default and identity must
+  not change in the same run as its name.
+
+**A forgotten rename stops the run.** When a column or table would be dropped while another is
+added, `meta migrate` writes nothing, exits 1 and prints the line to add:
+
+```text
+public.customers.email would be dropped and public.customers.work_email added.
+Nothing was written.
+
+If the field acme::crm::Customer.email was renamed to workEmail, add this
+to that field in metaobjects/meta.crm.yaml and run the same command again:
+
+    "@renamedFrom": { "name": "acme::crm::Customer.email" }
+
+If the column and its data should be deleted:
+
+    --allow drop-column:public.customers.email
+```
+
+`--allow drop-column:<schema.table.column>` and `--allow drop-table:<schema.table>` permit that one
+drop and no other. The message can name the field because the committed schema file records which
+model item each table and column came from
+([the schema snapshot format](schema-snapshot-format.md)). A file written before format 5 does not:
+the message then prints the `column` or `table` key instead, and it works the same way. The next
+migration, or `meta migrate baseline --from-db`, adds the model items.
 
 A renamed column carries the constraints named after it. CHECK and FK names derive from
 the physical column (`reviews_rating_numeric_chk`, `reviews_book_id_fk`), so the new
@@ -227,13 +254,29 @@ name is a new constraint name, but it is the same rule over the same data and ne
 `--allow drop-check` or `--allow drop-fk`. On Postgres the migration is `RENAME COLUMN`
 followed by `RENAME CONSTRAINT` (Postgres rewrites the constraint body itself); on
 SQLite and D1 the table is rebuilt with the constraint under its new name while the
-column's values are copied across. This applies to any resolved rename, declared or
-accepted from the heuristic. A constraint whose rule changed beyond the rename (a
+column's values are copied across. A constraint whose rule changed beyond the rename (a
 `validator.numeric` whose `max` moved in the same run) is not carried: its drop stays
 gated, so migrate the rename first, then the rule.
 
-The flags are deliberately not metadata. A rename is an event in the migration
-history, not a lasting fact about the model.
+**Some old names no tool here changes.** `meta migrate` and every port's `verify` list them. These
+advisories never fail a build:
+
+| Code | What is left to do |
+|---|---|
+| `WARN_RENAMED_FROM_NOT_APPLIED` | A renamed topic, collection or other name outside the database. Nothing was changed there: rename it with that system's own tool. |
+| `WARN_RENAMED_FROM_STORED_JSON` | A renamed field of an object stored as JSON or as a document. Rows already written keep the old key. The message lists each column; rewrite the keys yourself. |
+| `WARN_RENAMED_FROM_PERMISSION` | A permission name derived from a renamed item is a new name. Grant it to everybody who holds the old one, or keep the old one with `@permission`. |
+
+An old name used elsewhere in the model, such as in `@objectRef`, `extends` or `@implementedBy`, is
+still an error, and the message gives the new name.
+
+**The rename flags are deprecated.** `--rename-column`, `--rename-table` and `--on-ambiguous` still
+work and print a notice. A flag is typed once for one database, and nothing in the repository tells
+the next one. They take **database** names, not metadata names, with an optional schema prefix:
+`--rename-column [schema.]table.old=new`, `--rename-table [schema.]old=new`. When a table and one of
+its columns change in the same run, pass `--rename-table` first and write `--rename-column` with the
+new table name. A flag that does not apply is refused (exit 1) and says which flag to use, or lists
+the dropped and added names to choose from.
 
 **Three changes apply to an empty table and fail on a populated one.** The diff cannot
 see rows, so it warns instead of refusing. On Postgres the migration file also carries

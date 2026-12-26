@@ -134,7 +134,8 @@ the default bundle of every port, and an embedder can leave it out. A model that
 pack's types gets a loader error naming the unknown type, subtype or attribute. View groups
 (`group.views`), places (`place.page`) and validators under `view.*` are the exception: provider `metaobjects-screens`
 ([ADR-0075](../../spec/decisions/ADR-0075-view-groups.md)) is bundled in core, not a pack, because
-core's form, grid, record and route generators read groups (ADR-0069). With the
+core's form, grid, record and route generators read groups (ADR-0069). `@renamedFrom` is bundled in core too, as provider
+`metaobjects-renames` ([ADR-0076](../../spec/decisions/ADR-0076-renamed-from.md)), because it applies to every item. With the
 requirements pack left out, a model with no `requirement.*` node gets an empty `verify` ledger. `object.report` shows the one thing a pack subtype may borrow from core:
 declared with `extendsBase`, it folds in `object.base`, which core registers, and those folded
 attributes stay owned by core. New vocabulary follows the same path: a gate
@@ -243,6 +244,31 @@ to `--lax` for the whole file just because one attr came from a consumer
 provider. This is conformance-gated across all six ports (the
 `compose-load/` fixtures in
 [`../../fixtures/provider-composition-conformance/`](../../fixtures/provider-composition-conformance/)).
+
+### Mark an attribute that holds a name
+
+When an attribute of yours holds the item's own name in some system (a topic, a bucket, a queue),
+declare `names` on it. `form` says how an old value is written: one label, or several joined by
+dots.
+
+```ts
+registry.extend(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY, {
+  attributes: [{ name: "topic", valueType: "string", required: false, names: { form: "topic" } }],
+});
+```
+
+In the JSON definition form it is `"names": { "form": "topic" }` on the attribute's entry
+([the name facet](../../spec/metamodel-definitions.md#the-name-facet)). The attribute is then a key
+of `@renamedFrom`, in every port, with no change to MetaObjects:
+
+```yaml
+topic: orders-v2
+"@renamedFrom": { topic: "orders" }
+```
+
+The loader checks the entry, and `verify` lists it as a rename that your own tool still has to make
+([renames](migrations-and-drift.md#renames-and-populated-tables)). Do not mark an attribute that
+points at another item; that one takes `ref`.
 
 ## Wiring providers into the loader
 

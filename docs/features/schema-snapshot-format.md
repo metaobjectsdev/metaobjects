@@ -57,6 +57,12 @@ The writer makes it byte-stable, so a diff of two documents is a diff of the sch
 `meta` is optional. It records facts about the database the snapshot was taken against
 (today only `sqliteVersion`), so the expected schema `meta schema` prints never has it.
 
+`meta schema --as json` adds one key that a committed file never has. `formerNames`, on a table
+and on a column, lists the old database names the model records with `@renamedFrom`
+([ADR-0076](../../spec/decisions/ADR-0076-renamed-from.md)), as `schema.table` and
+`schema.table.column`. A tool that compares this schema with a database can rename such a table or
+column instead of dropping it.
+
 ## Table
 
 | Key | Type | Meaning |
@@ -148,7 +154,8 @@ it knows and upgrades an older one:
 - 4: a comment and a generated identity read back from a database are recorded, so absence means
   none, not unknown.
 - 5: tables and columns gained `origin`. A `meta` older than this format refuses the file. Format 4
-  and older still load, and the next migration records the origins.
+  and older still load. The next migration that is written, or `meta migrate baseline --from-db`,
+  records the origins.
 
 ## See also
 
