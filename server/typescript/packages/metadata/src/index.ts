@@ -70,6 +70,7 @@ export {
   reachableStates,
   terminalStates,
   primaryKeyFields,
+  borrowedKeyFieldsOf,
   projectionBaseEntity,
   deriveOperationTarget,
   operationTarget,

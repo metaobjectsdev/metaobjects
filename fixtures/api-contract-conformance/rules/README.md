@@ -29,6 +29,11 @@ these shells. A hand-rolled reference server would answer every scenario by cons
   - `decide`, a command: input `DecisionInput` (`requestId` borrows the key, `approve`, `note`),
     `@transitions` `approve` and `reject`, `@permission: purchasing.decide`, `@errors`
     `note_required`, bound to `PUT /purchase-requests/{id}/decision`, answering the request.
+  - `decideMany`, a command: input `DecideManyInput` (`requestIds`, an array that borrows the key,
+    and `approve`), the same `@transitions` and `@permission`, bound to
+    `POST /purchase-requests/decisions`, with no output (204). It acts on every request the list
+    names, all or nothing: each is loaded, asked about, checked for its state and moved, in key
+    order, with one transition event each.
   - `requestTotals`, a `@public` query on `PurchaseRequest`, answering `RequestTotals`
     (`count`, `totalCents`) at the derived path `GET /purchase_requests/requestTotals`.
 
@@ -44,6 +49,7 @@ These are the app's code, not the generator's, and every port's lane writes the 
 - **Policy.** Allows a permission exactly when the actor holds it by name. No actor is refused.
 - **`decide` body.** When `approve` is false and `note` is absent or empty, refuse `note_required`.
   Otherwise return `approve` when `approve` is true, else `reject`.
+- **`decideMany` body.** Return `approve` when `approve` is true, else `reject`.
 - **`requestTotals` body.** `count` is the number of purchase requests, `totalCents` the sum of
   their `amountCents` (0 for none), read in the query's scope.
 - **Hook.** After a purchase request is updated, refuse `title_refused` when its title is

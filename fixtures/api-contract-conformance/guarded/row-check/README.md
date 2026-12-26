@@ -27,7 +27,8 @@ policy refuses.
 - **`CardBase`** (abstract) and **`CardExtended`** (`cards` table + `v_card_extended` replica view):
   an extended object whose `folderOwner` field is joined from `Folder.owner` through the view.
 - **`Files`** (`api.operational`): `retitleNote`, a declared command that finds its note by key, at
-  `PUT /api/notes/{id}/title`.
+  `PUT /api/notes/{id}/title`, and `retitleNotes`, one that takes a list of keys, at
+  `POST /api/notes/titles`.
 
 `seed.json` seeds two organisations. In organisation 1, `ann` wrote notes 1 and 5 and `ben` wrote 2
 and 4; note 3 belongs to organisation 2. Folder 1 belongs to `ann` (card 1) and folder 2 to `ben`
@@ -46,6 +47,7 @@ and 4; note 3 belongs to organisation 2. Folder 1 belongs to `ann` (card 1) and 
   row without joined fields would refuse the owner's own card). With no row and no input it answers
   from the permission alone.
 - **`retitleNote` body.** Sets the title of the note with the given id, and checks nothing itself.
+- **`retitleNotes` body.** Sets the title of every note in `ctx.rows`, and checks nothing itself.
 
 ## Scenarios
 

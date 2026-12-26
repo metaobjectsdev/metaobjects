@@ -119,6 +119,7 @@ public class ServiceGeneratorTests
         var file = Emit(LoadCorpus(), new ServiceRoutesGenerator()).Single().Content;
         Assert.Contains("app.MapGet(prefix + \"/noteCount\"", file);            // derived: no target
         Assert.Contains("app.MapGet(prefix + \"/notes/{id}/noteDigest\"", file); // derived: keyed
+        Assert.Contains("app.MapPost(prefix + \"/notes/pinNotes\"", file);      // derived: a list of keys is many rows
         Assert.Contains("app.MapPut(prefix + \"/notes/{id}/title\"", file);      // binding.rest
         Assert.Contains("app.MapDelete(prefix + \"/drafts\"", file);
         Assert.Contains("ServiceInput.FromQuery(http.Request.Query, SearchNotesLiterals)", file);

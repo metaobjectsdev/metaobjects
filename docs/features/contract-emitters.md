@@ -199,12 +199,14 @@ the operation's `description`.
 
 - **Input.** A `GET` or `DELETE` takes the `@inputRef` value object's fields as query parameters;
   any other method takes its create shape as the body. When the input borrows the target's key, the
-  key is the path parameter, and the body is `<Operation>Request`: the input without the key.
+  key is the path parameter, and the body is `<Operation>Request`: the input without the key. When
+  it borrows the key as a list, there is no path parameter and the body is the whole input.
 - **Output.** `200` with the `@outputRef` shape, an array of it for a `@many` query. A command with
   no output answers `204`. A `@many` query also takes the list routes' `filter`, `sort`, `limit` and
   `offset`, which its body is handed.
 - **Refusals.** `400` for input that is malformed or has an undeclared key, and for a key the column
-  cannot hold; `403 forbidden` when the operation has a `@permission`; `404` when it is keyed. Every
+  cannot hold; `403 forbidden` when the operation has a `@permission`; `404` when it is keyed or takes a
+  list of the target's keys. Every
   command has a `409`, whose examples are the codes the model declares: `invalid_transition` and
   `transition_condition_failed` for a command with `@transitions`, then each of its `@errors`. The
   code stays an open string, because a hook may refuse with a code of its own and the database

@@ -187,6 +187,15 @@ public final class GeneratedOperationsHarness implements AutoCloseable {
             }
 
             @Override
+            public NoteCount pinNotes(PinNotesInput input, BodyContext<Actor> ctx) {
+                if (!notes.keySet().containsAll(input.noteIds())) return ctx.notFound();
+                for (Long id : input.noteIds()) {
+                    notes.computeIfPresent(id, (k, n) -> new Note(n.id(), n.title(), true, n.editKey()));
+                }
+                return noteCount(ctx);
+            }
+
+            @Override
             public NoteDigest noteDigest(NoteRef input, BodyContext<Actor> ctx) {
                 Note note = notes.get(input.noteId());
                 if (note == null) return ctx.notFound();

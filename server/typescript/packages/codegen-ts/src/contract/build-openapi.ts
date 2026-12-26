@@ -743,7 +743,7 @@ function refusalResponse(op: ServiceOperation): JsonSchema {
 
 function badRequestResponse(op: ServiceOperation): JsonSchema {
   const why = [
-    ...(op.keyed ? ['an id the key column cannot hold answers error "invalid_id"'] : []),
+    ...(op.keyed || op.inputKeyListField !== undefined ? ['an id the key column cannot hold answers error "invalid_id"'] : []),
     ...(op.input !== undefined ? ['an input key the input does not declare answers error "unknown_fields", and an input that fails validation error "validation" with an issue for every problem'] : []),
     ...(op.kind === "query" && op.many ? ["a list query the body refuses answers the list routes' codes"] : []),
   ];
@@ -764,11 +764,13 @@ function operationObject(d: DeclaredOperation, path: string, input: OpenApiBuild
   const responses: Record<string, JsonSchema> = { [status]: success };
   if (op.keyed || op.input !== undefined || (op.kind === "query" && op.many)) responses["400"] = badRequestResponse(op);
   const scoped = operationNeedsTenant(op);
+  // The shell loads the row the path names, or every one the input's key list does.
+  const loads = op.keyed || op.inputKeyListField !== undefined;
   if (op.permission !== undefined || scoped) {
     const builtIns = op.kind === "command" && op.target?.tenant !== undefined && readsBuiltIns(op.target.tenant);
-    Object.assign(responses, guardResponses({ guarded: op.permission !== undefined, scoped }, op.permission ?? "", op.keyed && builtIns));
+    Object.assign(responses, guardResponses({ guarded: op.permission !== undefined, scoped }, op.permission ?? "", loads && builtIns));
   }
-  if (op.keyed) responses["404"] = NOT_FOUND;
+  if (loads) responses["404"] = NOT_FOUND;
   if (op.kind === "command") responses["409"] = refusalResponse(op);
   const needsBearer = d.bearer || (defaultSecurity && (op.permission !== undefined || scoped));
   return {

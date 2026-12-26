@@ -47,6 +47,9 @@ const deps: TenantDeps = {
     retitleNote: async (input: { noteId: number; title: string }, ctx: TenantBodyCtx) => {
       await exec(ctx.tx, sql`UPDATE "notes" SET "title" = ${input.title} WHERE "id" = ${input.noteId}`);
     },
+    retitleNotes: async (input: { title: string }, ctx: TenantBodyCtx & { readonly rows: readonly { id: number }[] }) => {
+      for (const row of ctx.rows) await exec(ctx.tx, sql`UPDATE "notes" SET "title" = ${input.title} WHERE "id" = ${row.id}`);
+    },
   },
 };
 

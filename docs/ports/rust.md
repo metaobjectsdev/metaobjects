@@ -7,7 +7,7 @@ codegen loop on a JSON or YAML model: `init`, `gen`, `verify --codegen`, `verify
 generators ship — from the model crate through the store, the rules, the service and its axum routes
 to a typed client, its commands, prompt helpers, `requirement-tests`, the opt-in `shared-model` publisher and four opt-in
 docs generators — and a project chooses which of them run in
-`metaobjects.config.json`. A generated service passes 130 scenarios of the shared API-contract corpus
+`metaobjects.config.json`. A generated service passes 142 scenarios of the shared API-contract corpus
 over HTTP (see [Conformance](#conformance)); [`examples/rust-service/`](../../examples/rust-service/README.md)
 is a whole app built that way. The four crates are **published on crates.io**: `metaobjects`,
 `metaobjects-render`, `metaobjects-codegen` and `metaobjects-cli` (since 1.3.0; 1.3.5 is the latest). Install the
@@ -789,7 +789,7 @@ The API corpora run too, with no ledger in the list-query one:
 |---|---|
 | `persistence-conformance` | all 56 scenarios, through the generated `repository` crates (see [`repository`](#repository-data-access-on-sqlx)) |
 | `list-query-conformance` | all 125 cases, through the list parser `meta_http` ships, with the allowlist derived from the fixture's model as the generator derives it (`tests/list_query_conformance.rs`) |
-| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite (and real Postgres with `en-x-icu` for `text-sort-case`) and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `secret-fields` 3, `list-query` 29, `text-sort-case` 7, `key-types` 12, `guarded` 12, `rules` 14 and one in each of its three settings variants: 130 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
+| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite (and real Postgres with `en-x-icu` for `text-sort-case`) and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `secret-fields` 3, `list-query` 29, `text-sort-case` 7, `key-types` 12, `guarded` 12, `operations` 10 of 12, `rules` 16 and one in each of its three settings variants: 142 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
 
 ### Load benchmark
 
@@ -809,14 +809,16 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   client or commands yet, and a template over a sourceless `object.projection` payload gets no
   render function.
 - **The rest of the API-contract corpus.** The transport passes `core`, `declared-sort`, `request-key-filters`, `write-through`, `extended`,
-  `secret-fields`, `list-query`, `text-sort-case`, `key-types`, `guarded` and `rules` with its settings variants.
+  `secret-fields`, `list-query`, `text-sort-case`, `key-types`, `guarded`, `operations` and `rules` with its
+  settings variants. Two `operations` scenarios are on the runner's own list: an operation's input drops an
+  undeclared key and stops at the first missing member, and a query bound to `GET` reads its input
+  from the body, not from the query string.
   These sub-corpora are not built yet and are on the runner's ledger
   (`metaobjects-codegen/tests/api_contract.rs`): `tph` and `secret-fields/tph` (single-table
   inheritance), `m2m` (many-to-many traversal), `jsonb` (object fields stored as JSON),
   `projection`, `report`, `decimal`, `duration`, `api-settings`, `enum-default`, `tenant` (tenant
-  scoping, which the port refuses), `guarded/row-check` (`api.rowCheck`, which the port refuses too)
-  and `operations` (declared operations over hand-written bodies,
-  which the transport serves under `rules`; the probe does not carry that corpus's bodies yet).
+  scoping, which the port refuses) and `guarded/row-check` (`api.rowCheck`, which the port refuses
+  too).
 - **Other gates.** `verify --codegen`, `verify --templates`, `verify --deps`, the business-rules gate
   and the model-rules gate and the requirement gate are the ones it has. There is no `fmt`.
 - **A three-way merge.** A hand-edited generated file is refused by name, as in every port but

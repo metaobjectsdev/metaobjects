@@ -1,0 +1,43 @@
+name: key-list-transitions
+description: >
+  A command that borrows the key as an array moves every request the list names. Rejecting
+  requests 3 and 2, one of them given twice, moves each once and writes one transition event for
+  each, in key order. An empty list moves none and writes no transition.
+requests:
+  - id: r1
+    method: POST
+    path: /api/purchase-requests/decisions
+    headers: { x-actor: "rita", x-grants: "purchasing.decide" }
+    body: { requestIds: [3, 2, 3], approve: false }
+    expect:
+      status: 204
+  - id: r2
+    method: GET
+    path: /api/purchase_requests/2
+    expect:
+      status: 200
+      body:
+        row: { id: 2, status: "rejected" }
+  - id: r3
+    method: GET
+    path: /api/purchase_requests/3
+    expect:
+      status: 200
+      body:
+        row: { id: 3, status: "rejected" }
+  - id: r4
+    method: POST
+    path: /api/purchase-requests/decisions
+    headers: { x-actor: "rita", x-grants: "purchasing.decide" }
+    body: { requestIds: [], approve: false }
+    expect:
+      status: 204
+  - id: r5
+    method: GET
+    path: /api/audit_entries
+    expect:
+      status: 200
+      body:
+        equals:
+          - { id: 1, kind: "transition", detail: "PurchaseRequest 2 reject submitted->rejected by rita" }
+          - { id: 2, kind: "transition", detail: "PurchaseRequest 3 reject submitted->rejected by rita" }

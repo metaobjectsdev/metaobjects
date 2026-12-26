@@ -17,6 +17,7 @@ import {
   inReadScope,
   insertRow,
   inWriteTransaction,
+  distinctKeys,
   keyCondition,
   listRows,
   loadForWrite,
@@ -159,6 +160,15 @@ describe("keyCondition, loadForWrite, updateRow and deleteRows", () => {
     expect(r).toEqual({ ok: true, value: { id: 2, title: "B", secret: null } });
     expect(await deleteRows(db, notes, keyCondition(notes, "id", 1))).toBe(1);
     expect(await titles()).toEqual(["B"]);
+  });
+});
+
+describe("distinctKeys", () => {
+  test("names each key once, in one order, and none for a list that is absent", () => {
+    expect(distinctKeys([10, 9, 10, 2])).toEqual([2, 9, 10]);
+    expect(distinctKeys(["b", "a", "b"])).toEqual(["a", "b"]);
+    expect(distinctKeys(undefined)).toEqual([]);
+    expect(distinctKeys(null)).toEqual([]);
   });
 });
 

@@ -81,6 +81,8 @@ public class SpringServiceGeneratorTest extends SharedRegistryTestBase {
         assertTrue(routes, routes.contains("@PutMapping(\"/notes/{id}/title\")"));
         assertTrue(routes, routes.contains("@GetMapping(\"/notes/{id}/noteDigest\")"));
         assertTrue(routes, routes.contains("@GetMapping(\"/noteCount\")"));
+        // A list of keys is many rows, so no key is in the address.
+        assertTrue(routes, routes.contains("@PostMapping(\"/notes/pinNotes\")"));
         assertTrue(routes, routes.contains("given.set(\"noteId\", objectMapper.valueToTree(pathId));"));
         assertTrue(routes, routes.contains("return ResponseEntity.noContent().build();"));
         String service = Files.readString(pkg.resolve("NotesService.java"));

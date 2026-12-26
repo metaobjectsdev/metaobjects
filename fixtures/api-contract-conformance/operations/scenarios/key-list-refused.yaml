@@ -1,0 +1,48 @@
+name: key-list-refused
+description: >
+  A key list is refused whole. An element of the wrong type and a missing list are 400
+  `validation`, a caller without the permission is refused, and one key that names no note is 404
+  `not_found` for the request: the note beside it stays as it was.
+requests:
+  - id: r1
+    method: POST
+    path: /api/notes/pinNotes
+    headers: { x-actor: "ann", x-grants: "notes.write" }
+    body: { noteIds: [2, "three"] }
+    expect:
+      status: 400
+      body: { error: "validation" }
+  - id: r2
+    method: POST
+    path: /api/notes/pinNotes
+    headers: { x-actor: "ann", x-grants: "notes.write" }
+    body: {}
+    expect:
+      status: 400
+      body:
+        error: "validation"
+        issues:
+          - { path: [noteIds], code: invalid_type }
+  - id: r3
+    method: POST
+    path: /api/notes/pinNotes
+    headers: { x-actor: "ann", x-grants: "notes.read" }
+    body: { noteIds: [2] }
+    expect:
+      status: 403
+      body: { error: "forbidden" }
+  - id: r4
+    method: POST
+    path: /api/notes/pinNotes
+    headers: { x-actor: "ann", x-grants: "notes.write" }
+    body: { noteIds: [2, 99] }
+    expect:
+      status: 404
+      body: { error: "not_found" }
+  - id: r5
+    method: GET
+    path: /api/noteCount
+    expect:
+      status: 200
+      body:
+        equals: { count: 3, pinned: 1 }
