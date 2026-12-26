@@ -754,7 +754,7 @@ class Planner {
   private bind(e: SiteEnvironment, members: readonly Placed[]): void {
     const seen = new Set<MetaData>();
     for (const m of members) {
-      for (const { resource } of usesOf(m.app)) {
+      for (const resource of [...usesOf(m.app).map((u) => u.resource), ...onMessagesOf(m.app)]) {
         if (seen.has(resource)) continue;
         seen.add(resource);
         const kept = this.estate.resources.find((k) => k.resource === resource && k.environment === e.node && k.target === e.target);
@@ -833,7 +833,8 @@ class Planner {
             : product === undefined
               ? "the settings name no product for it (meta verify reports ERR_PRODUCT_UNSET)"
               : `the settings keep it in ${String(product)}, which a Worker has no binding for`;
-          e.facts.push(`${r} is not bound to Worker \`${e.cfName}\`: ${why}. Its variables are listed below.`);
+          const idle = members.filter((x) => onMessagesOf(x.app).includes(resource)).map((x) => what(x.app));
+          e.facts.push(`${r} is not bound to Worker \`${e.cfName}\`: ${why}. Its variables are listed below.${idle.length === 0 ? "" : ` No queue consumer starts ${idle.join(" and ")}, although @onMessages names it.`}`);
           continue;
         }
         this.unused(e, r, values, [...used, "version"]);

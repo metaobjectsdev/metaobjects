@@ -300,6 +300,25 @@ describe("job triggers and healthCommand", () => {
     expect(prod.facts.some((f) => f.includes("@healthCommand") && f.includes("worker --check"))).toBe(true);
   });
 
+  test("a job whose consume grant comes through a role group gets its queue consumer, or is told nothing starts it", async () => {
+    const grouped = yamlOf("waypost").replace(
+      "                - grant.queue:\n                    resource: events\n                    access: consume\n",
+      "              memberOf:\n                - consumers\n\n          - role.group:\n              name: consumers\n              children:\n                - grant.queue:\n                    resource: events\n                    access: consume\n",
+    );
+    expect(grouped).not.toBe(yamlOf("waypost"));
+    const production = async (edit: (s: Json) => void) =>
+      cloudflareSites(await load("waypost", grouped), await edited("waypost", edit))
+        .find((s) => s.slug === "trips-api")!
+        .environments.find((e) => e.name === "production")!;
+
+    const bound = await production(() => {});
+    expect(bound.bindings.find((b) => b.of === "waypost::Trips.events")).toMatchObject({ kind: "queue", consumes: true });
+
+    const elsewhere = await production((s) => void (s.resourceDefaults.cloudflare.queue = { product: "rabbitmq", version: "4" }));
+    expect(elsewhere.bindings.some((b) => b.of === "waypost::Trips.events")).toBe(false);
+    expect(elsewhere.facts.some((f) => f.includes("No queue consumer starts app.job Trips.sweep"))).toBe(true);
+  });
+
   test("a non-job app (app.service) with grant.queue consume is refused with ERR_CLOUDFLARE_TRIGGER, even alongside a job with @onMessages", async () => {
     const serviceConsuming = yamlOf("waypost").replace("                    access: publish\n", "                    access: consume\n");
     expect(serviceConsuming).not.toBe(yamlOf("waypost"));
