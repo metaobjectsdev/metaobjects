@@ -7,7 +7,7 @@ import type { SchemaBuildSettings } from "@metaobjectsdev/migrate-ts";
 import { normalizeTimestampMode } from "./dialect-module.js";
 import type { PkInfo } from "./pk-resolver.js";
 import type { RelationMap } from "./relation-resolver.js";
-import type { ColumnNamingStrategy } from "./metaobjects-config.js";
+import type { ColumnNamingStrategy, ProvidedModuleConfig } from "./metaobjects-config.js";
 import { DEFAULT_OUTPUT_LAYOUT, type OutputLayout, type ResolvedTarget } from "./import-path.js";
 import { toCamelCase, variableNameFromEntity } from "./naming.js";
 import { extendedTableOwner } from "./tph.js";
@@ -179,10 +179,11 @@ export interface RenderContext {
    *  short name (imported `as` that alias, so two same-named value objects can meet in one
    *  file). Falls back to the bare (package-stripped) ref when it resolves to nothing. */
   resolveValueObjectName: (field: MetaData) => string;
-  /** FR-019: module specifier to import externally-PROVIDED shared enums from
-   *  (`@provided: true` declarations). Undefined when unset — referencing a
-   *  provided enum without it is a codegen-time error. */
-  providedEnumModule?: string;
+  /** FR-019 / ADR-0026: module specifier (or per-package map) to import
+   *  externally-PROVIDED shared enums and `@provided` value objects from.
+   *  Undefined when unset — referencing a provided type without a matching
+   *  entry is a codegen-time error naming the type and its package. */
+  providedEnumModule?: ProvidedModuleConfig;
   /**
    * Where the HTTP-adapter tier (`drizzle-fastify` / `hono` mounts and the allowlist
    * types) is imported from — see `owned-runtime.ts`. Undefined = the

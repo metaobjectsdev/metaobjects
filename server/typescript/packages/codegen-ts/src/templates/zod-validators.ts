@@ -13,10 +13,10 @@
 
 import { flatSurfaceFields } from "../flattened.js";
 import { entityTypeNames } from "../entity-type-names.js";
-import { frag, importName, type Frag } from "../writer/ts-fragment.js";
+import { frag, importName, importType, type Frag } from "../writer/ts-fragment.js";
 import { CodeWriter } from "../writer/code-writer.js";
 import { TsWriter } from "../writer/ts-writer.js";
-import { MetaObject, MetaField, type MetaRoot, stripPackage } from "@metaobjectsdev/metadata";
+import { isMetaObject, MetaObject, MetaField, type MetaRoot, stripPackage } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_STRING, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_DECIMAL, FIELD_ATTR_PRECISION, FIELD_ATTR_SCALE, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT,
@@ -58,9 +58,14 @@ import { writeDocsFor } from "./jsdoc.js";
 import { writeDecimalWriteHelper, zodDecimalWriteExpr } from "./decimal-wire-helper.js";
 import { writeDurationWriteHelper, ZOD_DURATION_EXPR, ZOD_DURATION_WRITE_EXPR } from "./duration-wire-helper.js";
 import { sharedEnumForField } from "../enum-shared.js";
-import { sharedEnumImportSpecifier } from "../enum-import.js";
+import {
+  isProvidedValueObject,
+  providedValueObjectImportSpecifier,
+  providedValueObjectImportSpecifierFromPath,
+  sharedEnumImportSpecifier,
+} from "../enum-import.js";
 import { sharedEnumZodConstName } from "./enums-file.js";
-import type { RenderContext } from "../render-context.js";
+import { localTypeName, type RenderContext } from "../render-context.js";
 import { valueObjectFieldImport } from "../import-path.js";
 // FR-035: the SAME required-predicate that drives the Drizzle column's .notNull()
 // drives the UpdateSchema's .nullable() exclusion — shared so they cannot drift.
@@ -1185,6 +1190,76 @@ function zodScalarFor(subType: string): string {
   return "z.string()"; // string/uuid/decimal/enum on the wire
 }
 
+/**
+ * Inline Zod schema for an externally-provided value object (`object.value @provided: true`).
+ * No `<VO>.ts` module is emitted for a provided value object, so consumers cannot import
+ * `<VO>InsertSchema` from one — instead, validation rules declared on the value object's model
+ * fields (and cross-field validators on write shapes) are emitted inline and typed onto the
+ * imported external class via `.transform((v) => v as <VO>)` (compatible with both Zod 3 and 4).
+ */
+export function inlineProvidedValueObjectZod(
+  vo: MetaObject,
+  ctx: RenderContext,
+  importFromPkg: string | undefined,
+  readShape = false,
+  specifierOverride?: string,
+  seen: ReadonlySet<string> = new Set(),
+): Frag {
+  const key = vo.resolutionKey();
+  if (seen.has(key)) return frag("z.unknown()");
+  const nextSeen = new Set(seen);
+  nextSeen.add(key);
+
+  const local = localTypeName(vo, ctx.loadedRoot);
+  const spec = specifierOverride ?? providedValueObjectImportSpecifier(ctx, vo, importFromPkg);
+  const typeSym = importType(vo.name, spec, local);
+
+  const entries: Frag[] = [];
+  for (const child of flatSurfaceFields(vo)) {
+    const expr = zodFieldExpr(child, vo, ctx, false, readShape, importFromPkg, nextSeen);
+    entries.push(frag(child.name, ": ", expr));
+  }
+
+  let out: Frag = entries.length === 0
+    ? frag("z.object({})")
+    : frag("z.object({ ", ...entries.flatMap((e, i) => (i === 0 ? [e] : [", ", e])), " })");
+
+  if (!readShape) {
+    const refinement = crossFieldRefinement(vo);
+    if (refinement.rules.length > 0) {
+      const rw = new CodeWriter();
+      writeRefinementBody(rw, refinement);
+      out = frag(out, ".superRefine((row, ctx) => {\n", rw.toString(), "})");
+    }
+  }
+  return frag(out, ".transform((v) => v as ", typeSym, ")");
+}
+
+/**
+ * Emit `export const <stem>InputSchema = <inlineZod>;` and `export type <stem>Input = <External>;`
+ * for an operation whose `@inputRef` is a `@provided` value object, including any wire helpers
+ * (`utcTimestamp`, `decimal`, `duration`) the inlined fields require.
+ */
+export function writeOperationProvidedInputSchema(
+  w: TsWriter,
+  stem: string,
+  vo: MetaObject,
+  ctx: RenderContext,
+  fromPath: string,
+): void {
+  const usesBefore = helperUses();
+  const spec = providedValueObjectImportSpecifierFromPath(ctx, vo, fromPath);
+  const expr = inlineProvidedValueObjectZod(vo, ctx, undefined, false, spec);
+  w.use("z", "zod");
+  if (utcTimestampUses > usesBefore.utc || decimalWriteUses > usesBefore.decimal || durationWriteUses > usesBefore.duration) {
+    writeHelpersSince(w, usesBefore);
+  }
+  const local = localTypeName(vo, ctx.loadedRoot);
+  const typeName = w.useType(vo.name, spec, local);
+  w.line(`export const ${stem}InputSchema = `, expr, ";");
+  w.line(`export type ${stem}Input = ${typeName};`);
+}
+
 function zodFieldExpr(
   field: MetaField,
   owner?: MetaObject,
@@ -1197,7 +1272,13 @@ function zodFieldExpr(
    *  calendar/clock subtypes a bare `z.string()`: a row written before the write-side
    *  format check existed must still read back. Every other caller builds a WRITE shape. */
   readShape = false,
+  /** The package of the file being emitted (for cross-module imports inside an inlined
+   *  `@provided` value object). Defaults to `owner`'s effective package. */
+  importFromPkg?: string,
+  /** Cycle guard when inlining nested `@provided` value objects. */
+  seenProvided?: ReadonlySet<string>,
 ): Frag {
+  const fromPkg = importFromPkg !== undefined ? importFromPkg : (owner ? effectivePackage(owner) : undefined);
   // `@dbColumnType: jsonb` on a scalar (legal only on field.string) is the
   // sanctioned "open JSON bag" escape hatch — a genuinely untyped JSON column
   // with no value-object to reference. Its Drizzle column is a bare `jsonb()`,
@@ -1220,6 +1301,12 @@ function zodFieldExpr(
   if (field.subType === FIELD_SUBTYPE_OBJECT) {
     const ref = field.attr(FIELD_ATTR_OBJECT_REF);
     if (typeof ref === "string" && ref.length > 0) {
+      const target = ctx?.resolveValueObject(field);
+      if (ctx && target !== undefined && isMetaObject(target) && isProvidedValueObject(target)) {
+        let base: Frag = inlineProvidedValueObjectZod(target, ctx, fromPkg, readShape, undefined, seenProvided);
+        if (field.resolvedIsArray()) base = frag("z.array(", base, ")");
+        return appendValidatorChain(base, field, forceRequired);
+      }
       // @objectRef may be authored fully-qualified or bare. The referenced
       // <Ref>InsertSchema is the bound value object's, imported under its local name
       // (aliased when another object shares the short name) through the
@@ -1227,7 +1314,7 @@ function zodFieldExpr(
       // .$type<> use, so all three agree. Without owner/ctx (bare unit-test calls)
       // fall back to the bare name + flat same-dir.
       const refImp = (ctx && owner)
-        ? valueObjectFieldImport(ctx, field, effectivePackage(owner), "InsertSchema", false)
+        ? valueObjectFieldImport(ctx, field, fromPkg, "InsertSchema", false)
         : importName(`${stripPackage(ref)}InsertSchema`, `./${stripPackage(ref)}.js`);
       let base: Frag = frag(refImp);
       if (field.resolvedIsArray()) base = frag("z.array(", base, ")");
@@ -1245,8 +1332,16 @@ function zodFieldExpr(
   if (field.subType === FIELD_SUBTYPE_MAP) {
     const ref = field.attr(FIELD_ATTR_OBJECT_REF);
     if (typeof ref === "string" && ref.length > 0) {
+      const target = ctx?.resolveValueObject(field);
+      if (ctx && target !== undefined && isMetaObject(target) && isProvidedValueObject(target)) {
+        return appendValidatorChain(
+          frag("z.record(z.string(), ", inlineProvidedValueObjectZod(target, ctx, fromPkg, readShape, undefined, seenProvided), ")"),
+          field,
+          forceRequired,
+        );
+      }
       const refImp = (ctx && owner)
-        ? valueObjectFieldImport(ctx, field, effectivePackage(owner), "InsertSchema", false)
+        ? valueObjectFieldImport(ctx, field, fromPkg, "InsertSchema", false)
         : importName(`${stripPackage(ref)}InsertSchema`, `./${stripPackage(ref)}.js`);
       return appendValidatorChain(frag("z.record(z.string(), ", refImp, ")"), field, forceRequired);
     }
@@ -1323,7 +1418,7 @@ function zodFieldExpr(
         const shared = sharedEnumForField(field);
         if (shared !== undefined && !shared.provided) {
           const constName = sharedEnumZodConstName(shared.name);
-          const spec = sharedEnumImportSpecifier(ctx, owner ? effectivePackage(owner) : undefined);
+          const spec = sharedEnumImportSpecifier(ctx, fromPkg);
           const sharedConst = importName(constName, spec);
           let base: Frag = frag(sharedConst);
           if (field.resolvedIsArray()) base = frag("z.array(", base, ")");

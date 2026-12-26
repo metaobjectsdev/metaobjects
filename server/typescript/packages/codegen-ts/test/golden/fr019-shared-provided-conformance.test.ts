@@ -9,17 +9,29 @@
 //     `@values` still drive the z.enum validation + the DB CHECK.
 //   • A `@provided` enum with no `providedEnumModule` config → a codegen-time error.
 
-import { describe, test, expect } from "bun:test";
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { describe, test, expect, setDefaultTimeout } from "bun:test";
+import { readFileSync, readdirSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
-import { runGen, defineConfig } from "../../src/index.js";
+import ts from "typescript";
+import { runGen, defineConfig, type ProvidedModuleConfig } from "../../src/index.js";
 import { barrel } from "../../src/generators/barrel.js";
 import { entityFile } from "../../src/generators/entity-file.js";
 import { queriesFile } from "../../src/generators/queries-file.js";
-import { MetaDataLoader, InMemoryStringSource, FIELD_SUBTYPE_ENUM, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
+import { routesFile } from "../../src/generators/routes-file.js";
+import { contractTypes } from "../../src/generators/contract-types-file.js";
+import { plainContracts } from "../../src/generators/plain-contracts-file.js";
+import { promptRender } from "../../src/generators/prompt-render-file.js";
+import { renderHelper } from "../../src/generators/render-helper-file.js";
+import { outputParser } from "../../src/generators/output-parser-file.js";
+import { extractor } from "../../src/generators/extractor-file.js";
+import { MetaDataLoader, InMemoryStringSource, FIELD_SUBTYPE_ENUM, OBJECT_SUBTYPE_VALUE, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
 import { sharedEnumForField, materializedSharedEnums } from "../../src/enum-shared.js";
+import { isProvidedValueObject } from "../../src/enum-import.js";
 import { renderSharedEnumsFile } from "../../src/templates/enums-file.js";
 import { makeScratchDir, removeTree } from "../../src/scratch-dir.js";
+import { COMPILE_TEST_TIMEOUT_MS } from "../compile-timeout.js";
+
+setDefaultTimeout(COMPILE_TEST_TIMEOUT_MS);
 
 function findRepoRoot(start: string): string {
   let dir = start;
@@ -52,7 +64,7 @@ function loadDecisionTable(): {
 /** `only`, when given, narrows the run to the objects it accepts (a generator `filter`). */
 async function gen(
   root: MetaRoot,
-  providedEnumModule?: string,
+  providedEnumModule?: ProvidedModuleConfig,
   only?: (entity: MetaObject) => boolean,
 ): Promise<Record<string, string>> {
   const tmp = makeScratchDir("fr019-conf-");
@@ -278,5 +290,310 @@ describe("FR-019 shared + provided enum conformance (TS)", () => {
     const res = await new MetaDataLoader().load([pkg("alpha", ["GOLD", "SILVER"]), pkg("beta", ["FREE", "PRO"])]);
     expect(res.errors).toEqual([]);
     expect(() => materializedSharedEnums(res.root)).toThrow('ERR_NAME_COLLISION: "alpha::Tier" and "beta::Tier"');
+  });
+
+  test("providedEnumModule package map resolves @provided enums by declaring package", async () => {
+    const files = await gen(await loadSharedFixture(), { "acme::shop": "@acme/shop-enums" });
+    expect(files["Ticket.ts"]!).toContain('export { type Currency } from "@acme/shop-enums";');
+    expect(files["enums.ts"]!).not.toContain("Currency");
+  });
+});
+
+function walkTsFiles(dir: string, prefix = ""): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) Object.assign(out, walkTsFiles(full, rel));
+    else if (entry.name.endsWith(".ts")) out[rel] = readFileSync(full, "utf-8");
+  }
+  return out;
+}
+
+async function loadProvidedVoFixture(): Promise<MetaRoot> {
+  const fxDir = join(findRepoRoot(import.meta.dir), "fixtures", "codegen-conformance", "provided-value-object", "input");
+  const sources = readdirSync(fxDir)
+    .filter((f) => f.endsWith(".json"))
+    .sort()
+    .map((f) => new InMemoryStringSource(readFileSync(join(fxDir, f), "utf-8"), { id: f, format: "json" }));
+  const res = await new MetaDataLoader().load(sources);
+  expect(res.errors, "shared provided-value-object fixture must load cleanly").toEqual([]);
+  return res.root;
+}
+
+function loadProvidedVoDecisionTable(): {
+  valueObjects: Record<string, { name: string; package: string; provided: boolean; materialized: boolean }>;
+} {
+  const file = join(
+    findRepoRoot(import.meta.dir),
+    "fixtures",
+    "codegen-conformance",
+    "provided-value-object",
+    "expected-value-objects.json",
+  );
+  return JSON.parse(readFileSync(file, "utf-8"));
+}
+
+describe("ADR-0026 @provided value objects conformance (TS)", () => {
+  test("every value object in the shared fixture matches the decision table (own-only @provided)", async () => {
+    const root = await loadProvidedVoFixture();
+    const expected = loadProvidedVoDecisionTable();
+    const actual: Record<string, { name: string; package: string; provided: boolean; materialized: boolean }> = {};
+    const materialized: string[] = [];
+    for (const obj of root.objects()) {
+      if (obj.subType !== OBJECT_SUBTYPE_VALUE) continue;
+      const provided = isProvidedValueObject(obj);
+      const key = obj.resolutionKey();
+      const pkg = key.includes("::") ? key.slice(0, key.lastIndexOf("::")) : "";
+      actual[key] = { name: obj.name, package: pkg, provided, materialized: !provided };
+      if (!provided) materialized.push(obj.name);
+    }
+    expect(actual).toEqual(expected.valueObjects);
+    const expectedMaterialized = Object.values(expected.valueObjects)
+      .filter((v) => v.materialized)
+      .map((v) => v.name)
+      .sort();
+    expect(materialized.sort()).toEqual(expectedMaterialized);
+  });
+
+  test("emits no file for @provided value objects and points every generated use at the configured package module", async () => {
+    const root = await loadProvidedVoFixture();
+    const tmp = makeScratchDir("provided-vo-");
+    try {
+      await runGen({
+        config: defineConfig({
+          outDir: tmp,
+          extStyle: "none",
+          dbImport: "~/db",
+          outputLayout: "flat",
+          dialect: "postgres",
+          providedEnumModule: {
+            "acme::common": "@acme/money",
+            "acme::geo": "@acme/geo",
+          },
+          generators: [
+            entityFile(),
+            queriesFile(),
+            routesFile(),
+            barrel(),
+            contractTypes(),
+            plainContracts(),
+            promptRender(),
+            renderHelper(),
+            outputParser(),
+            extractor(),
+          ],
+        }),
+        metadata: root,
+      });
+      const files = walkTsFiles(tmp);
+
+      // No class, schema or contract file is emitted for @provided value objects.
+      expect(files["Money.ts"]).toBeUndefined();
+      expect(files["Address.ts"]).toBeUndefined();
+      expect(files["Money.plain.ts"]).toBeUndefined();
+      expect(files["Address.plain.ts"]).toBeUndefined();
+
+      // Non-@provided value objects (including a subtype extending a @provided one) ARE emitted.
+      expect(files["LineItem.ts"]).toBeDefined();
+      expect(files["DiscountedMoney.ts"]).toBeDefined();
+      expect(files["LineItem.plain.ts"]).toBeDefined();
+      expect(files["DiscountedMoney.plain.ts"]).toBeDefined();
+
+      // Barrel excludes provided value objects and includes emitted ones.
+      const index = files["index.ts"]!;
+      expect(index).not.toContain('"./Money"');
+      expect(index).not.toContain('"./Address"');
+      expect(index).toContain('"./LineItem"');
+      expect(index).toContain('"./DiscountedMoney"');
+      expect(index).toContain('"./Order"');
+      expect(index).toContain('"./Shipment"');
+      expect(index).toContain('"./OrderSummary"');
+
+      // Entity referencing @provided Money (single, array, map) and nested LineItem.
+      const order = files["Order.ts"]!;
+      expect(order).toContain('import type { Money } from "@acme/money";');
+      expect(order).not.toContain("MoneyInsertSchema");
+      expect(order).toContain(".$type<Money>()");
+      expect(order).toContain(".$type<Money[]>()");
+      expect(order).toContain(".$type<Record<string, Money>>()");
+      expect(order).toContain("z.number().int().min(0)");
+      expect(order).toContain("z.string().min(3).max(3)");
+
+      // Nested VO referencing @provided Money.
+      const lineItem = files["LineItem.ts"]!;
+      expect(lineItem).toContain('import type { Money } from "@acme/money";');
+      expect(lineItem).toContain("price: Money;");
+      expect(lineItem).not.toContain("MoneyInsertSchema");
+
+      // Flattened @provided Address emits flattened columns and never imports ./Address.
+      const shipment = files["Shipment.ts"]!;
+      expect(shipment).toContain("destinationStreet");
+      expect(shipment).toContain("destinationCity");
+      expect(shipment).not.toContain('./Address"');
+
+      // Projection references @provided Money and validates inline.
+      const summary = files["OrderSummary.ts"]!;
+      expect(summary).toContain('import type { Money } from "@acme/money";');
+      expect(summary).not.toContain("MoneyInsertSchema");
+
+      // Prompt tier (render handle, response parser, extractor) imports external Money.
+      const promptFile = (suffix: string) =>
+        Object.entries(files).find(([k]) => k.endsWith(suffix))?.[1];
+      expect(promptFile("prompts.ts")).toContain('from "@acme/money"');
+      expect(promptFile("SummarizeOrder.response.ts")).toContain('from "@acme/money"');
+      expect(promptFile("SummarizeOrder.extractor.ts")).toContain('from "@acme/money"');
+
+      // Contract types & plain contracts import external Money and never import ./Money.
+      expect(files["Order.contract.ts"]!).toContain('import type { Money } from "@acme/money";');
+      expect(files["Order.contract.ts"]!).not.toContain("MoneyInsertSchema");
+      expect(files["Order.plain.ts"]!).toContain('import type { Money } from "@acme/money";');
+      expect(files["Order.plain.ts"]!).not.toContain("./Money.plain");
+    } finally {
+      removeTree(tmp);
+    }
+  });
+
+  test("missing or unmapped providedEnumModule stops generation naming the value object and its package", async () => {
+    const root = await loadProvidedVoFixture();
+    // 1. Completely unset
+    let unsetErr: unknown;
+    try {
+      await gen(root);
+    } catch (e) {
+      unsetErr = e;
+    }
+    expect(unsetErr).toBeInstanceOf(Error);
+    expect((unsetErr as Error).message).toContain("Money");
+    expect((unsetErr as Error).message).toContain("acme::common");
+
+    // 2. Map present, missing acme::common
+    let unmappedErr: unknown;
+    try {
+      await gen(root, { "acme::geo": "@acme/geo" });
+    } catch (e) {
+      unmappedErr = e;
+    }
+    expect(unmappedErr).toBeInstanceOf(Error);
+    expect((unmappedErr as Error).message).toContain("Money");
+    expect((unmappedErr as Error).message).toContain("acme::common");
+  });
+
+  test("real TypeScript build compiles and runs model validation against hand-written Money and Address classes", async () => {
+    const root = await loadProvidedVoFixture();
+    // Place temp dir inside test/ so ts.createProgram resolves workspace node_modules (zod, drizzle-orm, etc.).
+    const tmp = mkdtempSync(join(import.meta.dir, "tmp-provided-vo-compile-"));
+    const outDir = join(tmp, "generated");
+    const extDir = join(tmp, "external");
+    mkdirSync(extDir, { recursive: true });
+    // Hand-written external classes/types supplied by the adopter.
+    writeFileSync(
+      join(extDir, "money.ts"),
+      [
+        "export class Money {",
+        "  constructor(public readonly amount: number, public readonly currency: string) {}",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(extDir, "geo.ts"),
+      [
+        "export interface Address {",
+        "  street: string;",
+        "  city: string;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    try {
+      await runGen({
+        config: defineConfig({
+          outDir,
+          extStyle: "none",
+          dbImport: "../external/db",
+          outputLayout: "package",
+          dialect: "postgres",
+          providedEnumModule: {
+            "acme::common": "../external/money",
+            "acme::geo": "../external/geo",
+          },
+          generators: [
+            entityFile({ allowlists: false }),
+            queriesFile(),
+            barrel(),
+            contractTypes(),
+            plainContracts(),
+            promptRender(),
+            renderHelper(),
+            outputParser(),
+            extractor(),
+          ],
+        }),
+        metadata: root,
+      });
+
+      // Consumer file proving hand-written Money works seamlessly with generated Order/LineItem/OrderSummary/Prompt types.
+      writeFileSync(
+        join(tmp, "consumer.ts"),
+        [
+          'import { Money } from "./external/money";',
+          'import type { Order, OrderCreate } from "./generated/acme/shop/Order";',
+          'import type { LineItem } from "./generated/acme/shop/LineItem";',
+          'import type { OrderSummary } from "./generated/acme/shop/OrderSummary";',
+          'import type { Order as PlainOrder } from "./generated/acme/shop/Order.plain";',
+          "const price = new Money(1250, \"USD\");",
+          "const item: LineItem = { sku: \"SKU-1\", price };",
+          "const create: OrderCreate = { total: price, items: [item], adjustments: [price], breakdown: { tax: price } };",
+          "const check = (o: Order, s: OrderSummary, p: PlainOrder): [Money, Money, Money] => [o.total, s.total, p.total];",
+          "export { create, check };",
+          "",
+        ].join("\n"),
+      );
+
+      const emitted = Object.keys(walkTsFiles(outDir)).map((rel) => join(outDir, rel));
+      const allPaths = [
+        join(extDir, "money.ts"),
+        join(extDir, "geo.ts"),
+        ...emitted,
+        join(tmp, "consumer.ts"),
+      ];
+      const program = ts.createProgram(allPaths, {
+        strict: true,
+        noEmit: true,
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        skipLibCheck: true,
+      });
+      const diags = ts.getPreEmitDiagnostics(program).map((d) => {
+        const where = d.file && d.start !== undefined
+          ? `${d.file.fileName.slice(tmp.length + 1)}:${d.file.getLineAndCharacterOfPosition(d.start).line + 1} `
+          : "";
+        return `${where}${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
+      });
+      expect(diags).toEqual([]);
+
+      // Runtime validation proof: model rules on @provided Money MUST still run (both Zod and plain contracts).
+      const orderMod = await import(join(outDir, "acme/shop/Order.ts"));
+      const plainMod = await import(join(outDir, "acme/shop/Order.plain.ts"));
+      const valid = { total: { amount: 500, currency: "USD" } };
+      expect(orderMod.OrderInsertSchema.safeParse(valid).success).toBe(true);
+      expect(plainMod.parseOrderCreate(valid).ok).toBe(true);
+
+      const negativeAmount = { total: { amount: -1, currency: "USD" } };
+      expect(orderMod.OrderInsertSchema.safeParse(negativeAmount).success).toBe(false);
+      expect(plainMod.parseOrderCreate(negativeAmount).ok).toBe(false);
+
+      const badCurrency = { total: { amount: 500, currency: "US" } };
+      expect(orderMod.OrderInsertSchema.safeParse(badCurrency).success).toBe(false);
+      expect(plainMod.parseOrderCreate(badCurrency).ok).toBe(false);
+
+      const missingCurrency = { total: { amount: 500 } };
+      expect(orderMod.OrderInsertSchema.safeParse(missingCurrency).success).toBe(false);
+      expect(plainMod.parseOrderCreate(missingCurrency).ok).toBe(false);
+    } finally {
+      removeTree(tmp);
+    }
   });
 });
