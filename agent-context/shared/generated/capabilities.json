@@ -2054,6 +2054,26 @@
       ]
     },
     {
+      "id": "screens-routes",
+      "capability": "Screens places, menus, routes and model-typed navigation",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [
+        "place.page"
+      ],
+      "generators": [
+        "screens-routes"
+      ],
+      "whenMissing": "It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built menus and routes only where that client is in use.",
+      "notAGap": false,
+      "hunt": "**Screens places, menus and routes** (`place.page` with `@opens`, `app.client @shell`) —\nhunt manually assembled client route tables, navigation menus, and raw path strings linking\nbetween screens when the model declares its places and frame; `screens-routes` emits typed\nplaces, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.",
+      "layers": [
+        "client"
+      ]
+    },
+    {
       "id": "rust-http-client",
       "capability": "A typed Rust HTTP client and command-line tool",
       "kind": "generator",

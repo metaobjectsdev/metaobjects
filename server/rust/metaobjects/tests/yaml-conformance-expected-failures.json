@@ -2,6 +2,6 @@
   "language": "rust",
   "corpus": "fixtures/yaml-conformance",
   "notes": "Every fixture passes: the desugar, the coercion guard, positions, anchors, block scalars, the attribute-schema errors that follow a coercion, and root-level `::` references against a package-qualified same-document merge (yaml-ref-root-escape). The ledger may only shrink and minPassing may only rise.",
-  "minPassing": 20,
+  "minPassing": 21,
   "fixtures": []
 }

@@ -1,8 +1,13 @@
 // groupViews(object, name) — the single helper every generator and hand code calls to read
 // an object's effective view entries for a named group, with the section 3.3 defaults (ADR-0075).
 //
+// Sections (nested groups of the same object) are opened in place, returning a flat list
+// where each entry states its kind (`field`, `relationship`, `relationshipGroup`, `action`,
+// or `unresolved`) and what it resolved to.
+//
 // ADR-0039: resolving throughout — reads effective groups, effective `@views`, effective fields,
-// effective views on fields, effective identities and effective `layout.dataGrid @columns`.
+// effective views on fields, effective relationships, effective actions, effective identities
+// and effective `layout.dataGrid @columns`.
 
 import type { MetaData } from "../../shared/meta-data.js";
 import type { MetaField } from "../../core/field/meta-field.js";
@@ -25,6 +30,10 @@ import {
   MUTABILITY_READ_ONLY,
   MUTABILITY_WRITE_ONCE,
 } from "../../core/field/field-constants.js";
+import {
+  OBJECT_SUBTYPE_PROJECTION,
+  OBJECT_SUBTYPE_REPORT,
+} from "../../core/object/object-constants.js";
 import { VALIDATOR_SUBTYPE_REQUIRED } from "../../core/validator/validator-constants.js";
 import { hasCredentialMark } from "../../core/field/credential.js";
 import {
@@ -41,6 +50,8 @@ import {
   LAYOUT_DATA_GRID_ATTR_COLUMNS,
   LAYOUT_SUBTYPE_DATA_GRID,
 } from "../layout/layout-constants.js";
+import { reportShape } from "../../core/reporting/report-shape.js";
+import { isMetaObject, isMetaRoot } from "../../shared/node-guards.js";
 import {
   GROUP_ATTR_VIEWS,
   GROUP_NAME_CHOICE,
@@ -50,15 +61,43 @@ import {
   GROUP_NAME_VIEW,
   GROUP_SUBTYPE_VIEWS,
 } from "./screens-constants.js";
+import {
+  buildObjectGroupEntryScope,
+  resolveRelationSectionActionTarget,
+  type ObjectGroupEntryScope,
+} from "./group-entry-resolver.js";
+
+/** What kind of element a flattened entry of `groupViews(object, name)` resolved to. */
+export type GroupViewEntryKind =
+  | "field"
+  | "relationship"
+  | "relationshipGroup"
+  | "action"
+  | "unresolved";
+
+/** Which kind of action a `kind: "action"` entry resolved to. */
+export type GroupViewActionKind = "builtin" | "transition" | "command";
 
 /** One resolved entry of a view group (`groupViews(object, name)`). */
 export interface GroupViewEntry {
-  /** The entry's text (`"id"`, `"id.link"`, `"orderNumber"`). */
+  /** The entry's text (`"id"`, `"id.link"`, `"customer"`, `"customer.contact"`, `"ship"`, `"create"`). */
   readonly text: string;
-  /** The resolved effective `field.*` node, or `undefined` when the object has no field node for it (e.g. derived report fields). */
+  /** What kind of target this entry resolved to. */
+  readonly kind: GroupViewEntryKind;
+  /** The resolved effective `field.*` node when `kind === "field"`, else `undefined` (also `undefined` for derived report fields). */
   readonly field: MetaField | undefined;
-  /** The resolved effective `view.*` node (explicitly named or the field's first declared view), or `undefined` meaning derived from the field's type. */
+  /** The resolved effective `view.*` node when `kind === "field"` (explicitly named or the field's first declared view), else `undefined`. */
   readonly view: MetaView | undefined;
+  /** The resolved effective `relationship.*` node when `kind === "relationship"` or `"relationshipGroup"`, else `undefined`. */
+  readonly relationship: MetaData | undefined;
+  /** The resolved effective `group.views` node on the relationship's target when `kind === "relationshipGroup"`, else `undefined`. */
+  readonly targetGroup: MetaData | undefined;
+  /** The resolved `transition.action` or `operation.command` node when `kind === "action"`, or `undefined` for built-in CRUD actions (`create`, `update`, `delete`). */
+  readonly action: MetaData | undefined;
+  /** Which kind of action (`"builtin"`, `"transition"`, `"command"`) when `kind === "action"`, else `undefined`. */
+  readonly actionKind: GroupViewActionKind | undefined;
+  /** The section `group.views` node this entry was opened from when nested inside a section, else `undefined`. */
+  readonly section: MetaData | undefined;
 }
 
 function isDbAutoDefault(field: MetaData): boolean {
@@ -140,37 +179,168 @@ function defaultViewForField(field: MetaData): MetaView | undefined {
   return field.children().find((c): c is MetaView => c.type === TYPE_VIEW);
 }
 
-function fieldDefaultEntry(field: MetaField): GroupViewEntry {
+function makeFieldEntry(
+  text: string,
+  field: MetaField | undefined,
+  view: MetaView | undefined,
+  section: MetaData | undefined,
+): GroupViewEntry {
   return {
-    text: field.name,
+    text,
+    kind: "field",
     field,
-    view: defaultViewForField(field),
+    view,
+    relationship: undefined,
+    targetGroup: undefined,
+    action: undefined,
+    actionKind: undefined,
+    section,
   };
 }
 
-function resolveEntry(fieldMap: Map<string, MetaField>, text: string): GroupViewEntry {
+function fieldDefaultEntry(field: MetaField): GroupViewEntry {
+  return makeFieldEntry(field.name, field, defaultViewForField(field), undefined);
+}
+
+function reportFieldNames(object: MetaData): Set<string> | undefined {
+  if (object.subType !== OBJECT_SUBTYPE_REPORT || !isMetaObject(object)) return undefined;
+  const root = object.root();
+  if (!isMetaRoot(root)) return undefined;
+  try {
+    const shape = reportShape(object, root);
+    return new Set(shape.fields.map((f) => f.name));
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveFieldEntry(
+  fieldMap: Map<string, MetaField>,
+  reportFields: Set<string> | undefined,
+  text: string,
+  section: MetaData | undefined,
+): GroupViewEntry | undefined {
   const dotIdx = text.indexOf(".");
   if (dotIdx === -1) {
     const field = fieldMap.get(text);
-    return {
-      text,
-      field,
-      view: field !== undefined ? defaultViewForField(field) : undefined,
-    };
+    if (field !== undefined) {
+      return makeFieldEntry(text, field, defaultViewForField(field), section);
+    }
+    if (reportFields !== undefined && reportFields.has(text)) {
+      return makeFieldEntry(text, undefined, undefined, section);
+    }
+    return undefined;
   }
   const fieldName = text.slice(0, dotIdx);
   const viewName = text.slice(dotIdx + 1);
   if (fieldName.length === 0 || viewName.length === 0 || viewName.includes(".")) {
-    return { text, field: undefined, view: undefined };
+    return undefined;
   }
   const field = fieldMap.get(fieldName);
-  if (field === undefined) {
-    return { text, field: undefined, view: undefined };
-  }
+  if (field === undefined) return undefined;
   const view = field
     .children()
     .find((c): c is MetaView => c.type === TYPE_VIEW && c.name === viewName);
-  return { text, field, view };
+  if (view === undefined) return undefined;
+  return makeFieldEntry(text, field, view, section);
+}
+
+function makeUnresolvedEntry(text: string, section: MetaData | undefined): GroupViewEntry {
+  return {
+    text,
+    kind: "unresolved",
+    field: undefined,
+    view: undefined,
+    relationship: undefined,
+    targetGroup: undefined,
+    action: undefined,
+    actionKind: undefined,
+    section,
+  };
+}
+
+function readGroupViewTexts(group: MetaData): string[] {
+  const raw = group.attr(GROUP_ATTR_VIEWS);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((v): v is string => typeof v === "string");
+}
+
+function expandGroupEntries(
+  group: MetaData,
+  fieldMap: Map<string, MetaField>,
+  reportFields: Set<string> | undefined,
+  scope: ObjectGroupEntryScope,
+  section: MetaData | undefined,
+  visiting: Set<MetaData>,
+  out: GroupViewEntry[],
+): void {
+  for (const text of readGroupViewTexts(group)) {
+    const fieldEntry = resolveFieldEntry(fieldMap, reportFields, text, section);
+    if (fieldEntry !== undefined) {
+      out.push(fieldEntry);
+      continue;
+    }
+    const extended = resolveRelationSectionActionTarget(scope, text);
+    if (extended !== undefined) {
+      if (extended.kind === "section") {
+        if (!visiting.has(extended.group)) {
+          visiting.add(extended.group);
+          expandGroupEntries(
+            extended.group,
+            fieldMap,
+            reportFields,
+            scope,
+            extended.group,
+            visiting,
+            out,
+          );
+          visiting.delete(extended.group);
+        }
+        continue;
+      }
+      if (extended.kind === "relationship") {
+        out.push({
+          text,
+          kind: "relationship",
+          field: undefined,
+          view: undefined,
+          relationship: extended.relationship,
+          targetGroup: undefined,
+          action: undefined,
+          actionKind: undefined,
+          section,
+        });
+        continue;
+      }
+      if (extended.kind === "relationshipGroup") {
+        out.push({
+          text,
+          kind: "relationshipGroup",
+          field: undefined,
+          view: undefined,
+          relationship: extended.relationship,
+          targetGroup: extended.targetGroup,
+          action: undefined,
+          actionKind: undefined,
+          section,
+        });
+        continue;
+      }
+      out.push({
+        text,
+        kind: "action",
+        field: undefined,
+        view: undefined,
+        relationship: undefined,
+        targetGroup: undefined,
+        action: extended.action,
+        actionKind: extended.actionKind,
+        section,
+      });
+      continue;
+    }
+    out.push(makeUnresolvedEntry(text, section));
+  }
 }
 
 function effectiveGroup(object: MetaData, name: string): MetaData | undefined {
@@ -198,12 +368,11 @@ function dataGridColumns(object: MetaData): string[] | undefined {
 }
 
 /**
- * Return the ordered view entries of group `name` on `object`.
+ * Return the flat ordered view entries of group `name` on `object`, opening nested sections
+ * in place and stating each entry's kind and resolved target.
  *
- * When `object` declares (or inherits) a `group.views` named `name`, resolves each entry of
- * its effective `@views` list to `{ text, field, view }` (where a bare `field` takes the
- * first effective `view.*` declared on that field, else `undefined` meaning derived from
- * the field's type). Otherwise applies the section 3.3 defaults (ADR-0075):
+ * When `object` declares (or inherits) a `group.views` named `name`, expands its effective
+ * `@views` list. Otherwise applies the section 3.3 defaults (ADR-0075):
  *   - `list`: `layout.dataGrid @columns` when written, else every effective field
  *   - `view`: every effective field of `object`, in order
  *   - `create`: effective fields settable on create
@@ -215,20 +384,23 @@ function dataGridColumns(object: MetaData): string[] | undefined {
 export function groupViews(object: MetaData, name: string): readonly GroupViewEntry[] {
   const fields = effectiveFields(object);
   const fieldMap = new Map<string, MetaField>(fields.map((f) => [f.name, f]));
+  const reportFields = reportFieldNames(object);
 
   const group = effectiveGroup(object, name);
   if (group !== undefined) {
-    const raw = group.attr(GROUP_ATTR_VIEWS);
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter((v): v is string => typeof v === "string")
-      .map((entry) => resolveEntry(fieldMap, entry));
+    const scope = buildObjectGroupEntryScope(object);
+    const out: GroupViewEntry[] = [];
+    const visiting = new Set<MetaData>([group]);
+    expandGroupEntries(group, fieldMap, reportFields, scope, undefined, visiting, out);
+    return out;
   }
 
   if (name === GROUP_NAME_LIST) {
     const cols = dataGridColumns(object);
     if (cols !== undefined) {
-      return cols.map((col) => resolveEntry(fieldMap, col));
+      return cols.map(
+        (col) => resolveFieldEntry(fieldMap, reportFields, col, undefined) ?? makeUnresolvedEntry(col, undefined),
+      );
     }
     return fields.map(fieldDefaultEntry);
   }
@@ -256,4 +428,28 @@ export function groupViews(object: MetaData, name: string): readonly GroupViewEn
     return pkEntries;
   }
   return [];
+}
+
+/**
+ * Return the distinct settable fields of `object`'s `create` or `update` group, counting
+ * fields inside nested sections and excluding non-field and non-settable entries (ADR-0075 §3.3).
+ */
+export function groupSettableFields(
+  object: MetaData,
+  mode: "create" | "update",
+): readonly MetaField[] {
+  if (object.subType === OBJECT_SUBTYPE_PROJECTION || object.subType === OBJECT_SUBTYPE_REPORT) {
+    return [];
+  }
+  const generatedPks = generatedPrimaryKeyFields(object);
+  const seen = new Set<string>();
+  const out: MetaField[] = [];
+  for (const entry of groupViews(object, mode)) {
+    if (entry.kind !== "field" || entry.field === undefined) continue;
+    if (seen.has(entry.field.name)) continue;
+    if (!isSettable(entry.field, generatedPks, mode)) continue;
+    seen.add(entry.field.name);
+    out.push(entry.field);
+  }
+  return out;
 }

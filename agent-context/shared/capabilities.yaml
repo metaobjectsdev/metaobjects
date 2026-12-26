@@ -1111,6 +1111,21 @@ rows:
     whenMissing: >-
       It belongs to the web client, which the Node `meta` CLI generates for a project on any
       backend; flag hand-built admin screens only where that client is in use.
+  - id: screens-routes
+    capability: Screens places, menus, routes and model-typed navigation
+    requirements: [placePage]
+    section: client
+    types: [place.page]
+    generators: [screens-routes]
+    aliases: [screens routes, screen map, places]
+    hunt: |-
+      **Screens places, menus and routes** (`place.page` with `@opens`, `app.client @shell`) —
+      hunt manually assembled client route tables, navigation menus, and raw path strings linking
+      between screens when the model declares its places and frame; `screens-routes` emits typed
+      places, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.
+    whenMissing: >-
+      It belongs to the web client, which the Node `meta` CLI generates for a project on any
+      backend; flag hand-built menus and routes only where that client is in use.
   - id: rust-http-client
     notAGap: true
     capability: A typed Rust HTTP client and command-line tool

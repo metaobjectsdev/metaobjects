@@ -75,6 +75,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tr>
 </thead>
 <tbody><tr>
+<td><code>@confirm</code></td>
+<td>boolean</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-screens</td>
+<td>Whether the UI asks the person to confirm before running this command. Absent means no confirmation prompt. Delete always asks and needs no attribute.</td>
+</tr>
+<tr>
 <td><code>@errors</code></td>
 <td>string[]</td>
 <td>no</td>
@@ -100,6 +109,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td>metaobjects-rules</td>
 <td>The entity this operation acts on, declared only when it cannot be derived. It is derived from the input value when its fields <code>extend</code> every primary key field of exactly one entity, each once, else from the output&#39;s base entity; an input that borrows part of a key, one key field twice, or the keys of two entities derives nothing, so declare it. Declared and derivable, the two must agree (ERR_OPERATION_TARGET_MISMATCH). It must name an <code>object.entity</code> (ERR_OPERATION_TARGET_UNRESOLVED).</td>
+</tr>
+<tr>
+<td><code>@opens</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-screens</td>
+<td>The place the person moves to after this command succeeds, when it is not where they started (a written place name or a derived place <code>&lt;Object&gt;.&lt;group&gt;</code>).</td>
 </tr>
 <tr>
 <td><code>@outputRef</code></td>

@@ -167,3 +167,12 @@ metadata:
               defaultSortField: workOrderId
               pageSize: 10
               filterable: true
+
+    - system.software:
+        name: Workshop
+        children:
+          - app.client: { name: web, shell: workshop }
+
+    - place: { name: workshop, title: Workshop, opens: [today, WorkOrder.list, Customer.list, catalog] }
+    - place: { name: today, title: Today, opens: [WorkOrder.list, WorkOrder.create, Customer.list] }
+    - place: { name: catalog, title: Catalog, opens: [Part.list, Technician.list, WorkOrderLine.list] }

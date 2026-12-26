@@ -15,6 +15,7 @@ pub mod dependency_check;
 pub mod docs_view;
 pub mod errors;
 pub mod field_input;
+pub(crate) mod group_entry_resolver;
 pub mod groups;
 pub mod json;
 pub mod library;
@@ -26,6 +27,7 @@ pub mod model_rules;
 pub mod naming;
 pub mod node;
 pub mod parser;
+pub mod places;
 pub mod providers;
 pub mod reference;
 pub mod registry;
@@ -47,8 +49,11 @@ pub mod validate;
 pub mod yaml;
 
 pub use errors::MetaError;
-pub use groups::{GroupViewEntry, group_views};
+pub use groups::{
+    GroupViewActionKind, GroupViewEntry, GroupViewEntryKind, group_settable_fields, group_views,
+};
 pub use loader::{LoadResult, Loader};
 pub use node::{Attr, Node, NodeId, Tree};
+pub use places::{ScreenArrow, ScreenMap, ScreenPlace, screen_map};
 pub use providers::{Provider, compose_registry, core_providers, default_registry};
 pub use registry::TypeRegistry;

@@ -23,8 +23,10 @@ import com.metaobjects.field.MetaField;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.object.ReportMetaObject;
 import com.metaobjects.reporting.ReportShape;
+import com.metaobjects.screens.GroupEntryResolver;
 import com.metaobjects.screens.MetaGroup;
 import com.metaobjects.screens.MetaGroups;
+import com.metaobjects.screens.ScreenMaps;
 import com.metaobjects.view.MetaView;
 
 import java.util.ArrayList;
@@ -78,7 +80,9 @@ final class GroupsValidation {
     }
 
     private static List<String> resolveEntryCandidates(
-            Map<String, MetaData> fieldMap, String entry) {
+            Map<String, MetaData> fieldMap,
+            GroupEntryResolver.ObjectGroupEntryScope scope,
+            String entry) {
         List<String> candidates = new ArrayList<>();
         if (entry == null || entry.isEmpty()) return candidates;
         int dotIdx = entry.indexOf('.');
@@ -102,7 +106,94 @@ final class GroupsValidation {
                 }
             }
         }
+        candidates.addAll(GroupEntryResolver.resolveRelationSectionActionCandidates(scope, entry));
         return candidates;
+    }
+
+    private static void validateNestingCycles(
+            MetaData obj,
+            Map<String, MetaData> fieldMap,
+            GroupEntryResolver.ObjectGroupEntryScope scope,
+            Set<MetaData> brokenGroups,
+            List<MetaDataException> errors) {
+        List<MetaData> effectiveGroups = new ArrayList<>();
+        for (MetaData c : MetaGroups.effectiveChildrenInOrder(obj)) {
+            if (isViewsGroup(c) && !brokenGroups.contains(c)) {
+                effectiveGroups.add(c);
+            }
+        }
+        if (effectiveGroups.isEmpty()) return;
+
+        IdentityHashMap<MetaData, Integer> state = new IdentityHashMap<>();
+        List<MetaData> path = new ArrayList<>();
+        IdentityHashMap<MetaData, Integer> indexInPath = new IdentityHashMap<>();
+        Set<MetaData> reportedInCycle = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        for (MetaData g : effectiveGroups) {
+            if (state.getOrDefault(g, 0) == 0) {
+                dfsNesting(obj, g, fieldMap, scope, brokenGroups, state, path, indexInPath, reportedInCycle, errors);
+            }
+        }
+    }
+
+    private static void dfsNesting(
+            MetaData obj,
+            MetaData group,
+            Map<String, MetaData> fieldMap,
+            GroupEntryResolver.ObjectGroupEntryScope scope,
+            Set<MetaData> brokenGroups,
+            IdentityHashMap<MetaData, Integer> state,
+            List<MetaData> path,
+            IdentityHashMap<MetaData, Integer> indexInPath,
+            Set<MetaData> reportedInCycle,
+            List<MetaDataException> errors) {
+        state.put(group, 1);
+        indexInPath.put(group, path.size());
+        path.add(group);
+
+        for (String entry : MetaGroups.effectiveViews(group)) {
+            if (entry.indexOf('.') >= 0) continue;
+            if (resolveEntryCandidates(fieldMap, scope, entry).size() != 1) continue;
+            MetaData target = scope.sectionGroups().get(entry);
+            if (target == null || brokenGroups.contains(target)) continue;
+
+            int targetState = state.getOrDefault(target, 0);
+            if (targetState == 1) {
+                int startIdx = indexInPath.get(target);
+                List<MetaData> cycle = new ArrayList<>(path.subList(startIdx, path.size()));
+                cycle.add(target);
+                MetaData start = cycle.get(0);
+                if (!reportedInCycle.contains(start)) {
+                    reportedInCycle.addAll(cycle);
+                    boolean allInherited = true;
+                    for (int i = 0; i < cycle.size() - 1; i++) {
+                        if (cycle.get(i).getParent() == obj) {
+                            allInherited = false;
+                            break;
+                        }
+                    }
+                    if (!allInherited) {
+                        StringBuilder chain = new StringBuilder();
+                        for (int i = 0; i < cycle.size(); i++) {
+                            if (i > 0) chain.append(" -> ");
+                            chain.append(obj.getShortName()).append('.').append(cycle.get(i).getShortName());
+                        }
+                        MetaData errNode = start.getParent() == obj ? start : obj;
+                        errors.add(new MetaDataException(
+                                "group \"" + start.getShortName() + "\" on \"" + obj.getShortName()
+                                        + "\" has a nesting cycle: " + chain,
+                                ErrorCode.ERR_GROUP_NESTING_CYCLE,
+                                errNode.getSource()));
+                    }
+                }
+            } else if (targetState == 0) {
+                dfsNesting(obj, target, fieldMap, scope, brokenGroups, state, path, indexInPath, reportedInCycle, errors);
+            }
+        }
+
+        path.remove(path.size() - 1);
+        indexInPath.remove(group);
+        state.put(group, 2);
     }
 
     private record CycleCheck(List<MetaData> cycle, boolean badTarget) {}
@@ -185,10 +276,11 @@ final class GroupsValidation {
             }
         }
 
-        // Pass 2: Entry resolution on effective `group.views` and effective `@views` (ADR-0039).
+        // Pass 2 & Pass 3: Entry resolution and nesting-cycle checks on effective `group.views` (ADR-0039).
         for (MetaData obj : objects) {
             Map<String, MetaData> fieldMap = effectiveFieldMap(obj, metaRoot);
             if (fieldMap == null) continue;
+            GroupEntryResolver.ObjectGroupEntryScope scope = GroupEntryResolver.buildScope(obj, root);
 
             for (MetaData group : MetaGroups.effectiveChildrenInOrder(obj)) {
                 if (!isViewsGroup(group) || brokenGroups.contains(group)) continue;
@@ -199,26 +291,33 @@ final class GroupsValidation {
                 Map<String, MetaData> baseFieldMap = isInherited && group.getParent() != null
                         ? effectiveFieldMap(group.getParent(), metaRoot)
                         : null;
+                GroupEntryResolver.ObjectGroupEntryScope baseScope = isInherited && group.getParent() != null
+                        ? GroupEntryResolver.buildScope(group.getParent(), root)
+                        : null;
                 MetaData errNode = isInherited ? obj : group;
 
                 for (String entry : entries) {
-                    List<String> candidates = resolveEntryCandidates(fieldMap, entry);
+                    List<String> candidates = resolveEntryCandidates(fieldMap, scope, entry);
                     if (candidates.isEmpty()) {
-                        if (isInherited && baseFieldMap != null
-                                && resolveEntryCandidates(baseFieldMap, entry).isEmpty()) {
+                        if (ScreenMaps.resolveGroupPlaceEntry(root, obj, entry) != null) {
+                            continue;
+                        }
+                        if (isInherited && baseFieldMap != null && baseScope != null
+                                && resolveEntryCandidates(baseFieldMap, baseScope, entry).isEmpty()
+                                && ScreenMaps.resolveGroupPlaceEntry(root, group.getParent(), entry) == null) {
                             continue;
                         }
                         errors.add(new MetaDataException(
                                 "group \"" + group.getShortName() + "\" on \"" + obj.getShortName()
                                         + "\" names view entry \"" + entry
-                                        + "\", which does not resolve — an entry must name a field of \""
-                                        + obj.getShortName()
-                                        + "\" or a \"<field>.<view>\" declared on one of its fields",
+                                        + "\", which does not resolve — an entry must name a field, \"<field>.<view>\", "
+                                        + "relationship, \"<relationship>.<group>\", group or action of \""
+                                        + obj.getShortName() + "\"",
                                 ErrorCode.ERR_GROUP_VIEW_UNRESOLVED,
                                 errNode.getSource()));
                     } else if (candidates.size() > 1) {
-                        if (isInherited && baseFieldMap != null
-                                && resolveEntryCandidates(baseFieldMap, entry).size() > 1) {
+                        if (isInherited && baseFieldMap != null && baseScope != null
+                                && resolveEntryCandidates(baseFieldMap, baseScope, entry).size() > 1) {
                             continue;
                         }
                         errors.add(new MetaDataException(
@@ -230,6 +329,8 @@ final class GroupsValidation {
                     }
                 }
             }
+
+            validateNestingCycles(obj, fieldMap, scope, brokenGroups, errors);
         }
 
         return errors;

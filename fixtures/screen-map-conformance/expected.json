@@ -1,0 +1,360 @@
+{
+  "places": [
+    {
+      "name": "Customer.create",
+      "kind": "create",
+      "title": null,
+      "parent": null,
+      "object": "Customer",
+      "group": "create"
+    },
+    {
+      "name": "Customer.list",
+      "kind": "list",
+      "title": null,
+      "parent": null,
+      "object": "Customer",
+      "group": "list"
+    },
+    {
+      "name": "Customer.update",
+      "kind": "update",
+      "title": null,
+      "parent": null,
+      "object": "Customer",
+      "group": "update"
+    },
+    {
+      "name": "Customer.view",
+      "kind": "view",
+      "title": null,
+      "parent": null,
+      "object": "Customer",
+      "group": "view"
+    },
+    {
+      "name": "Order.brief",
+      "kind": "list",
+      "title": "Brief orders",
+      "parent": null,
+      "object": "Order",
+      "group": "brief"
+    },
+    {
+      "name": "Order.create",
+      "kind": "create",
+      "title": null,
+      "parent": null,
+      "object": "Order",
+      "group": "create"
+    },
+    {
+      "name": "Order.list",
+      "kind": "list",
+      "title": "Orders",
+      "parent": null,
+      "object": "Order",
+      "group": "list"
+    },
+    {
+      "name": "Order.update",
+      "kind": "update",
+      "title": null,
+      "parent": null,
+      "object": "Order",
+      "group": "update"
+    },
+    {
+      "name": "Order.view",
+      "kind": "view",
+      "title": null,
+      "parent": null,
+      "object": "Order",
+      "group": "view"
+    },
+    {
+      "name": "OrderSummary.list",
+      "kind": "list",
+      "title": null,
+      "parent": null,
+      "object": "OrderSummary",
+      "group": "list"
+    },
+    {
+      "name": "OrderSummary.view",
+      "kind": "view",
+      "title": null,
+      "parent": null,
+      "object": "OrderSummary",
+      "group": "view"
+    },
+    {
+      "name": "create",
+      "kind": "page",
+      "title": "Create",
+      "parent": null,
+      "object": null,
+      "group": null
+    },
+    {
+      "name": "customer",
+      "kind": "page",
+      "title": "Customer",
+      "parent": null,
+      "object": null,
+      "group": null
+    },
+    {
+      "name": "importCheck",
+      "kind": "step",
+      "title": "Check the rows",
+      "parent": "importOrders",
+      "object": null,
+      "group": null
+    },
+    {
+      "name": "importDone",
+      "kind": "step",
+      "title": "Done",
+      "parent": "importOrders",
+      "object": null,
+      "group": null
+    },
+    {
+      "name": "importOrders",
+      "kind": "page",
+      "title": "Import orders",
+      "parent": null,
+      "object": null,
+      "group": null
+    },
+    {
+      "name": "importUpload",
+      "kind": "step",
+      "title": "Choose a file",
+      "parent": "importOrders",
+      "object": null,
+      "group": null
+    },
+    {
+      "name": "today",
+      "kind": "page",
+      "title": "Today",
+      "parent": null,
+      "object": null,
+      "group": null
+    }
+  ],
+  "arrows": [
+    {
+      "from": "Customer.create",
+      "to": "Customer.view",
+      "kind": "free"
+    },
+    {
+      "from": "Customer.list",
+      "to": "Customer.create",
+      "kind": "free"
+    },
+    {
+      "from": "Customer.list",
+      "to": "Customer.view",
+      "kind": "free"
+    },
+    {
+      "from": "Customer.update",
+      "to": "Customer.view",
+      "kind": "free"
+    },
+    {
+      "from": "Customer.view",
+      "to": "Customer.list",
+      "kind": "free"
+    },
+    {
+      "from": "Customer.view",
+      "to": "Customer.update",
+      "kind": "free"
+    },
+    {
+      "from": "Order.brief",
+      "to": "Customer.view",
+      "kind": "free"
+    },
+    {
+      "from": "Order.brief",
+      "to": "Order.create",
+      "kind": "free"
+    },
+    {
+      "from": "Order.brief",
+      "to": "Order.view",
+      "kind": "free"
+    },
+    {
+      "from": "Order.brief",
+      "to": "Order.view",
+      "kind": "written"
+    },
+    {
+      "from": "Order.brief",
+      "to": "customer",
+      "kind": "written"
+    },
+    {
+      "from": "Order.brief",
+      "to": "importOrders",
+      "kind": "written"
+    },
+    {
+      "from": "Order.brief",
+      "to": "today",
+      "kind": "written"
+    },
+    {
+      "from": "Order.create",
+      "to": "Order.view",
+      "kind": "free"
+    },
+    {
+      "from": "Order.list",
+      "to": "Customer.view",
+      "kind": "free"
+    },
+    {
+      "from": "Order.list",
+      "to": "Order.create",
+      "kind": "free"
+    },
+    {
+      "from": "Order.list",
+      "to": "Order.view",
+      "kind": "free"
+    },
+    {
+      "from": "Order.list",
+      "to": "Order.view",
+      "kind": "written"
+    },
+    {
+      "from": "Order.list",
+      "to": "customer",
+      "kind": "written"
+    },
+    {
+      "from": "Order.list",
+      "to": "importOrders",
+      "kind": "written"
+    },
+    {
+      "from": "Order.list",
+      "to": "today",
+      "kind": "written"
+    },
+    {
+      "from": "Order.update",
+      "to": "Order.view",
+      "kind": "free"
+    },
+    {
+      "from": "Order.view",
+      "to": "Customer.view",
+      "kind": "free"
+    },
+    {
+      "from": "Order.view",
+      "to": "Order.list",
+      "kind": "free"
+    },
+    {
+      "from": "Order.view",
+      "to": "Order.list",
+      "kind": "written"
+    },
+    {
+      "from": "Order.view",
+      "to": "Order.update",
+      "kind": "free"
+    },
+    {
+      "from": "Order.view",
+      "to": "customer",
+      "kind": "written"
+    },
+    {
+      "from": "Order.view",
+      "to": "today",
+      "kind": "written"
+    },
+    {
+      "from": "OrderSummary.list",
+      "to": "Customer.view",
+      "kind": "free"
+    },
+    {
+      "from": "OrderSummary.list",
+      "to": "OrderSummary.view",
+      "kind": "free"
+    },
+    {
+      "from": "OrderSummary.list",
+      "to": "create",
+      "kind": "written"
+    },
+    {
+      "from": "OrderSummary.view",
+      "to": "Customer.view",
+      "kind": "free"
+    },
+    {
+      "from": "customer",
+      "to": "Order.list",
+      "kind": "written"
+    },
+    {
+      "from": "importCheck",
+      "to": "importDone",
+      "kind": "written"
+    },
+    {
+      "from": "importCheck",
+      "to": "importUpload",
+      "kind": "written"
+    },
+    {
+      "from": "importDone",
+      "to": "Order.list",
+      "kind": "written"
+    },
+    {
+      "from": "importOrders",
+      "to": "importUpload",
+      "kind": "free"
+    },
+    {
+      "from": "importUpload",
+      "to": "importCheck",
+      "kind": "written"
+    },
+    {
+      "from": "today",
+      "to": "Order.brief",
+      "kind": "written"
+    },
+    {
+      "from": "today",
+      "to": "Order.list",
+      "kind": "written"
+    },
+    {
+      "from": "today",
+      "to": "OrderSummary.list",
+      "kind": "written"
+    },
+    {
+      "from": "today",
+      "to": "importOrders",
+      "kind": "written"
+    }
+  ]
+}

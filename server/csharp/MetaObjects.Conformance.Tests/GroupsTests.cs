@@ -136,16 +136,15 @@ metadata.root:
               name: status
               children:
                 - view.text: { name: plain }
-          - group: { name: stamps, views: [id] }
-          - group: { name: list, views: [missing, status.nope, stamps] }
+          - group: { name: list, views: [missing, status.nope] }
 """);
         Assert.Equal(
-            [ErrorCode.ERR_GROUP_VIEW_UNRESOLVED, ErrorCode.ERR_GROUP_VIEW_UNRESOLVED, ErrorCode.ERR_GROUP_VIEW_UNRESOLVED],
+            [ErrorCode.ERR_GROUP_VIEW_UNRESOLVED, ErrorCode.ERR_GROUP_VIEW_UNRESOLVED],
             unresolved.Errors.Select(e => e.Code).ToList());
         foreach (var err in unresolved.Errors)
         {
-            Assert.Contains("field of \"Order\"", err.Message);
             Assert.Contains("\"<field>.<view>\"", err.Message);
+            Assert.Contains("of \"Order\"", err.Message);
         }
 
         var notGroup = LoadYaml("""

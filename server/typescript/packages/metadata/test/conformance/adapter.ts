@@ -117,15 +117,14 @@ const exampleCustomVocabularyProvider: MetaDataTypeProvider = {
   },
 };
 
-/** A plain node for an application's own words; `MetaData` itself is abstract. */
-class AppOwnNode extends MetaDataBase {}
-
 /**
  * Downstream project vocabulary case (ADR-0075 / group-beside-app-own-words):
  * registers `group.fields` (with `@fields` string array) and `action.delete`
  * (with `@confirm` string) on `object.*`, proving core's `group.views`
  * coexists cleanly beside an application's own `group.fields` and `action.*`.
  */
+class AppOwnNode extends MetaDataBase {}
+
 const exampleAppOwnGroupsProvider: MetaDataTypeProvider = {
   id: "example-app-own-groups",
   dependencies: ["metaobjects-core-types"],

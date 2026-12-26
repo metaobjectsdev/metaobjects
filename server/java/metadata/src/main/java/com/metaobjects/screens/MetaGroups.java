@@ -16,13 +16,19 @@
 package com.metaobjects.screens;
 
 import com.metaobjects.MetaData;
+import com.metaobjects.MetaRoot;
 import com.metaobjects.attr.MetaAttribute;
 import com.metaobjects.field.CredentialFields;
+import com.metaobjects.field.InputMode;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.identity.MetaIdentity;
 import com.metaobjects.layout.DataGridLayout;
 import com.metaobjects.layout.MetaLayout;
+import com.metaobjects.loader.References;
+import com.metaobjects.object.MetaObject;
+import com.metaobjects.object.ReportMetaObject;
 import com.metaobjects.origin.MetaOrigin;
+import com.metaobjects.reporting.ReportShape;
 import com.metaobjects.validator.MetaValidator;
 import com.metaobjects.view.MetaView;
 
@@ -147,8 +153,9 @@ public final class MetaGroups {
     }
 
     /**
-     * Return the ordered view entries of group {@code name} on {@code object}, applying the
-     * ADR-0075 section 3.3 defaults when the group is not explicitly declared.
+     * Return the flat ordered view entries of group {@code name} on {@code object}, opening
+     * nested sections in place and applying the ADR-0075 section 3.3 defaults when the group
+     * is not explicitly declared.
      */
     public static List<GroupViewEntry> groupViews(MetaData object, String name) {
         List<MetaData> fields = effectiveFields(object);
@@ -156,13 +163,15 @@ public final class MetaGroups {
         for (MetaData f : fields) {
             fieldMap.put(f.getShortName(), f);
         }
+        Set<String> reportFields = reportFieldNames(object);
 
         MetaData g = effectiveGroupNode(object, name);
         if (g != null) {
+            GroupEntryResolver.ObjectGroupEntryScope scope = GroupEntryResolver.buildScope(object, null);
             List<GroupViewEntry> out = new ArrayList<>();
-            for (String entry : effectiveViews(g)) {
-                out.add(resolveEntry(fieldMap, entry));
-            }
+            Set<MetaData> visiting = Collections.newSetFromMap(new IdentityHashMap<>());
+            visiting.add(g);
+            expandGroupEntries(g, fieldMap, reportFields, scope, null, visiting, out);
             return out;
         }
         if (MetaGroup.NAME_LIST.equals(name)) {
@@ -170,7 +179,8 @@ public final class MetaGroups {
             if (cols != null) {
                 List<GroupViewEntry> out = new ArrayList<>(cols.size());
                 for (String col : cols) {
-                    out.add(resolveEntry(fieldMap, col));
+                    GroupViewEntry e = resolveFieldEntry(fieldMap, reportFields, col, null);
+                    out.add(e != null ? e : unresolvedEntry(col, null));
                 }
                 return out;
             }
@@ -222,6 +232,102 @@ public final class MetaGroups {
         return Collections.emptyList();
     }
 
+    /**
+     * Return the distinct settable fields of {@code object}'s {@code create} or {@code update}
+     * group, counting fields inside nested sections and excluding non-field and non-settable
+     * entries (ADR-0075 §3.3).
+     */
+    public static List<MetaData> groupSettableFields(MetaData object, InputMode mode) {
+        if (MetaObject.SUBTYPE_PROJECTION.equals(object.getSubType())
+                || ReportMetaObject.SUBTYPE_REPORT.equals(object.getSubType())) {
+            return Collections.emptyList();
+        }
+        boolean isUpdate = mode == InputMode.UPDATE;
+        String groupName = isUpdate ? MetaGroup.NAME_UPDATE : MetaGroup.NAME_CREATE;
+        Set<String> generatedPks = generatedPrimaryKeyFields(object);
+        Set<String> seen = new HashSet<>();
+        List<MetaData> out = new ArrayList<>();
+        for (GroupViewEntry entry : groupViews(object, groupName)) {
+            if (entry.kind() != GroupViewEntryKind.FIELD || entry.field() == null) continue;
+            String fieldName = entry.field().getShortName();
+            if (!seen.add(fieldName)) continue;
+            if (!isSettable(entry.field(), generatedPks, isUpdate)) continue;
+            out.add(entry.field());
+        }
+        return out;
+    }
+
+    private static Set<String> reportFieldNames(MetaData object) {
+        if (!ReportMetaObject.SUBTYPE_REPORT.equals(object.getSubType())
+                || !(object instanceof MetaObject mo)) {
+            return null;
+        }
+        MetaData root = References.topLevelRoot(object);
+        if (!(root instanceof MetaRoot metaRoot)) return null;
+        try {
+            ReportShape shape = ReportShape.of(mo, metaRoot);
+            Set<String> out = new HashSet<>();
+            for (ReportShape.Field f : shape.fields()) {
+                out.add(f.name());
+            }
+            return out;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static GroupViewEntry unresolvedEntry(String text, MetaData section) {
+        return new GroupViewEntry(
+                text, null, null, GroupViewEntryKind.UNRESOLVED, null, null, null, null, section);
+    }
+
+    private static void expandGroupEntries(
+            MetaData group,
+            Map<String, MetaData> fieldMap,
+            Set<String> reportFields,
+            GroupEntryResolver.ObjectGroupEntryScope scope,
+            MetaData section,
+            Set<MetaData> visiting,
+            List<GroupViewEntry> out) {
+        for (String text : effectiveViews(group)) {
+            GroupViewEntry fieldEntry = resolveFieldEntry(fieldMap, reportFields, text, section);
+            if (fieldEntry != null) {
+                out.add(fieldEntry);
+                continue;
+            }
+            GroupEntryResolver.ResolvedExtendedEntry extended =
+                    GroupEntryResolver.resolveRelationSectionActionTarget(scope, text);
+            if (extended != null) {
+                if (extended.sectionGroup() != null) {
+                    if (visiting.add(extended.sectionGroup())) {
+                        expandGroupEntries(
+                                extended.sectionGroup(),
+                                fieldMap,
+                                reportFields,
+                                scope,
+                                extended.sectionGroup(),
+                                visiting,
+                                out);
+                        visiting.remove(extended.sectionGroup());
+                    }
+                    continue;
+                }
+                out.add(new GroupViewEntry(
+                        text,
+                        null,
+                        null,
+                        extended.kind(),
+                        extended.relationship(),
+                        extended.targetGroup(),
+                        extended.action(),
+                        extended.actionKind(),
+                        section));
+                continue;
+            }
+            out.add(unresolvedEntry(text, section));
+        }
+    }
+
     private static MetaData effectiveGroupNode(MetaData object, String name) {
         for (MetaData c : effectiveChildrenInOrder(object)) {
             if (MetaGroup.TYPE_GROUP.equals(c.getType())
@@ -264,20 +370,32 @@ public final class MetaGroups {
         return out;
     }
 
-    private static GroupViewEntry resolveEntry(Map<String, MetaData> fieldMap, String text) {
+    private static GroupViewEntry resolveFieldEntry(
+            Map<String, MetaData> fieldMap,
+            Set<String> reportFields,
+            String text,
+            MetaData section) {
         int dotIdx = text.indexOf('.');
         if (dotIdx == -1) {
             MetaData field = fieldMap.get(text);
-            return new GroupViewEntry(text, field, field != null ? defaultViewForField(field) : null);
+            if (field != null) {
+                return new GroupViewEntry(
+                        text, field, defaultViewForField(field), GroupViewEntryKind.FIELD, null, null, null, null, section);
+            }
+            if (reportFields != null && reportFields.contains(text)) {
+                return new GroupViewEntry(
+                        text, null, null, GroupViewEntryKind.FIELD, null, null, null, null, section);
+            }
+            return null;
         }
         String fieldName = text.substring(0, dotIdx);
         String viewName = text.substring(dotIdx + 1);
         if (fieldName.isEmpty() || viewName.isEmpty() || viewName.indexOf('.') >= 0) {
-            return new GroupViewEntry(text, null, null);
+            return null;
         }
         MetaData field = fieldMap.get(fieldName);
         if (field == null) {
-            return new GroupViewEntry(text, null, null);
+            return null;
         }
         MetaData view = null;
         for (MetaData c : effectiveChildrenInOrder(field)) {
@@ -286,7 +404,9 @@ public final class MetaGroups {
                 break;
             }
         }
-        return new GroupViewEntry(text, field, view);
+        if (view == null) return null;
+        return new GroupViewEntry(
+                text, field, view, GroupViewEntryKind.FIELD, null, null, null, null, section);
     }
 
     private static boolean hasBoolTrueAttr(MetaData node, String attr) {

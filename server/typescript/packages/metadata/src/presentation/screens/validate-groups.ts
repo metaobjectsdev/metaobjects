@@ -4,11 +4,12 @@
 // accessors (ADR-0039), across every port with the same error codes, locations and text:
 //   1. ERR_GROUP_EXTENDS_NOT_GROUP — a group's `extends` resolves to a non-group node
 //   2. ERR_GROUP_EXTENDS_CYCLE     — a group's `extends` chain forms a cycle
-//   3. ERR_GROUP_VIEW_UNRESOLVED   — an entry in effective `@views` names no effective field
-//                                    or `field.view` of the owning object
+//   3. ERR_GROUP_VIEW_UNRESOLVED   — an entry in effective `@views` names no effective field,
+//                                    `field.view`, relationship, `relationship.group`,
+//                                    section group or action of the owning object
 //   4. ERR_GROUP_VIEW_AMBIGUOUS    — an entry in effective `@views` matches more than one
-//                                    target on the owning object (written now; unreachable
-//                                    with field/field.view alone until later entry kinds arrive)
+//                                    target on the owning object
+//   5. ERR_GROUP_NESTING_CYCLE     — section entries in effective `@views` form a cycle
 
 import type { MetaData } from "../../shared/meta-data.js";
 import type { MetaRoot } from "../../shared/meta-root.js";
@@ -23,6 +24,12 @@ import { OBJECT_SUBTYPE_REPORT } from "../../core/object/object-constants.js";
 import { reportShape } from "../../core/reporting/report-shape.js";
 import { isMetaObject, isMetaRoot } from "../../shared/node-guards.js";
 import { GROUP_ATTR_VIEWS, GROUP_SUBTYPE_VIEWS } from "./screens-constants.js";
+import { resolveGroupPlaceEntry } from "./places.js";
+import {
+  buildObjectGroupEntryScope,
+  resolveRelationSectionActionCandidates,
+  type ObjectGroupEntryScope,
+} from "./group-entry-resolver.js";
 
 function isViewsGroup(node: MetaData): boolean {
   return node.type === TYPE_GROUP && node.subType === GROUP_SUBTYPE_VIEWS;
@@ -69,15 +76,13 @@ function effectiveFieldMap(
 }
 
 /**
- * Resolve every candidate target on `obj` that matches `entry`.
- *
- * Build 1 supports `field` and `field.view`. Adding further entry kinds (relationship,
- * relationship.group, nested group, action, place) in follow-up builds appends to this
- * candidate list, which only relaxes `ERR_GROUP_VIEW_UNRESOLVED` and activates
- * `ERR_GROUP_VIEW_AMBIGUOUS`.
+ * Resolve every candidate target on `obj` that matches `entry`:
+ * field / `field.view` (build 1), plus relationship / `relationship.group` / section group /
+ * action (build 5, delegated to `resolveRelationSectionActionCandidates`).
  */
 function resolveEntryCandidates(
   fieldMap: Map<string, MetaData | null>,
+  scope: ObjectGroupEntryScope,
   entry: string,
 ): string[] {
   const candidates: string[] = [];
@@ -103,7 +108,76 @@ function resolveEntryCandidates(
       }
     }
   }
+
+  candidates.push(...resolveRelationSectionActionCandidates(scope, entry));
   return candidates;
+}
+
+/**
+ * Pass 3: detect cycles among nested section entries on `obj`'s effective `group.views`.
+ * Follows only unambiguous section references (single candidate matching a section group).
+ */
+function validateGroupNestingCycles(
+  obj: MetaData,
+  fieldMap: Map<string, MetaData | null>,
+  scope: ObjectGroupEntryScope,
+  brokenGroups: Set<MetaData>,
+  errors: ParseError[],
+): void {
+  const effectiveGroups = obj.children().filter((c) => isViewsGroup(c) && !brokenGroups.has(c));
+  if (effectiveGroups.length === 0) return;
+
+  // 0 = unvisited, 1 = visiting, 2 = done
+  const state = new Map<MetaData, number>();
+  const path: MetaData[] = [];
+  const indexInPath = new Map<MetaData, number>();
+  const reportedInCycle = new Set<MetaData>();
+
+  const dfs = (group: MetaData): void => {
+    state.set(group, 1);
+    indexInPath.set(group, path.length);
+    path.push(group);
+
+    for (const entry of effectiveViews(group)) {
+      if (entry.includes(".")) continue;
+      if (resolveEntryCandidates(fieldMap, scope, entry).length !== 1) continue;
+      const target = scope.sectionGroups.get(entry);
+      if (target === undefined || brokenGroups.has(target)) continue;
+
+      const targetState = state.get(target) ?? 0;
+      if (targetState === 1) {
+        const startIdx = indexInPath.get(target)!;
+        const cycle = [...path.slice(startIdx), target];
+        const start = cycle[0]!;
+        if (!reportedInCycle.has(start)) {
+          for (const node of cycle) reportedInCycle.add(node);
+          const allInherited = cycle.slice(0, -1).every((n) => n.parent !== obj);
+          if (!allInherited) {
+            const chain = cycle.map((n) => `${obj.name}.${n.name}`).join(" -> ");
+            const errSource = start.parent === obj ? start.source : obj.source;
+            errors.push(
+              new ParseError(
+                `group "${start.name}" on "${obj.name}" has a nesting cycle: ${chain}`,
+                { code: "ERR_GROUP_NESTING_CYCLE", source: errSource },
+              ),
+            );
+          }
+        }
+      } else if (targetState === 0) {
+        dfs(target);
+      }
+    }
+
+    path.pop();
+    indexInPath.delete(group);
+    state.set(group, 2);
+  };
+
+  for (const g of effectiveGroups) {
+    if ((state.get(g) ?? 0) === 0) {
+      dfs(g);
+    }
+  }
 }
 
 /**
@@ -178,10 +252,11 @@ export function validateGroups(root: MetaData): ParseError[] {
     }
   }
 
-  // Pass 2: Entry resolution on effective `group.views` and effective `@views` (ADR-0039).
+  // Pass 2 & Pass 3: Entry resolution and section nesting-cycle checks on effective `group.views` (ADR-0039).
   for (const obj of objects) {
     const fieldMap = effectiveFieldMap(obj, metaRoot);
     if (fieldMap === undefined) continue;
+    const scope = buildObjectGroupEntryScope(obj, root);
 
     // ADR-0039: resolving — check every effective group (own and inherited).
     for (const group of obj.children()) {
@@ -194,23 +269,32 @@ export function validateGroups(root: MetaData): ParseError[] {
         isInherited && group.parent !== undefined
           ? effectiveFieldMap(group.parent, metaRoot)
           : undefined;
+      const baseScope =
+        isInherited && group.parent !== undefined
+          ? buildObjectGroupEntryScope(group.parent, root)
+          : undefined;
       const errSource = isInherited ? obj.source : group.source;
 
       for (const entry of entries) {
-        const candidates = resolveEntryCandidates(fieldMap, entry);
+        const candidates = resolveEntryCandidates(fieldMap, scope, entry);
         if (candidates.length === 0) {
+          if (resolveGroupPlaceEntry(root, obj, entry) !== undefined) {
+            continue;
+          }
           if (
             isInherited &&
             baseFieldMap !== undefined &&
-            resolveEntryCandidates(baseFieldMap, entry).length === 0
+            baseScope !== undefined &&
+            resolveEntryCandidates(baseFieldMap, baseScope, entry).length === 0 &&
+            resolveGroupPlaceEntry(root, group.parent!, entry) === undefined
           ) {
             continue; // Already reported on the base object that owns this group.
           }
           errors.push(
             new ParseError(
               `group "${group.name}" on "${obj.name}" names view entry "${entry}", ` +
-                `which does not resolve — an entry must name a field of "${obj.name}" ` +
-                'or a "<field>.<view>" declared on one of its fields',
+                `which does not resolve — an entry must name a field, "<field>.<view>", ` +
+                `relationship, "<relationship>.<group>", group or action of "${obj.name}"`,
               { code: "ERR_GROUP_VIEW_UNRESOLVED", source: errSource },
             ),
           );
@@ -218,7 +302,8 @@ export function validateGroups(root: MetaData): ParseError[] {
           if (
             isInherited &&
             baseFieldMap !== undefined &&
-            resolveEntryCandidates(baseFieldMap, entry).length > 1
+            baseScope !== undefined &&
+            resolveEntryCandidates(baseFieldMap, baseScope, entry).length > 1
           ) {
             continue; // Already reported on the base object that owns this group.
           }
@@ -232,6 +317,8 @@ export function validateGroups(root: MetaData): ParseError[] {
         }
       }
     }
+
+    validateGroupNestingCycles(obj, fieldMap, scope, brokenGroups, errors);
   }
 
   return errors;

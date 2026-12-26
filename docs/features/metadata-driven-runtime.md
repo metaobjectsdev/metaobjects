@@ -20,13 +20,14 @@ is as much the point of the page as the numbers are.
 
 ## What is generated, and what is not
 
-The example keeps exactly one kind of generated code: what hand-written logic is typed
-against. Its `metaobjects.config.ts` wires two generators and nothing else.
+The example generates only what hand-written logic and navigation are typed against:
+contract-only entity types, name constants, and the model-driven places/menu/routes shell
+(`screensRoutes({ derivedScreens: "custom" })`).
 
 ```ts
 export default defineConfig({
   targets: { default: { outDir: "src/generated", outputLayout: "flat", runtime: false } },
-  generators: [entityFile(), namesFile()],
+  generators: [entityFile(), namesFile(), screensRoutes({ derivedScreens: "custom" })],
 });
 ```
 

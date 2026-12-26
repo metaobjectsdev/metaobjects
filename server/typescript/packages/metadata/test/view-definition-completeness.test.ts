@@ -61,7 +61,9 @@ const EXPECTED: Record<string, Record<string, ExpectedAttr>> = {
   textarea: { rows: { valueType: "int", required: false } },
   date: {},
   month: {},
-  hotlink: {},
+  hotlink: {
+    opens: { valueType: "string", required: false },
+  },
   dropdown: {},
   radio: {},
   checkbox: {},

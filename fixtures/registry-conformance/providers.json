@@ -80,8 +80,12 @@
     "metaobjects-screens": {
       "declaresTypes": true,
       "projectsOnto": [
+        "metadata.root",
         "object.*",
-        "view.*"
+        "operation.command",
+        "transition.action",
+        "view.*",
+        "view.hotlink"
       ]
     },
     "metaobjects-systems-core": {

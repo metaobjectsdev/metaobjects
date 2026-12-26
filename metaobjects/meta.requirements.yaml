@@ -2219,6 +2219,19 @@ metadata.root:
                                   An order number that can be shown as text or
                                   as a link, but never as both in one table.
                       - requirement.functional:
+                          name: placePage
+                          title: Screen
+                          level: 4
+                          status: live
+                          statement: >-
+                            A hand-written screen is declared by its name and
+                            the places it opens, not by what it draws, and a
+                            move to a place that does not exist is refused when
+                            the model loads.
+                          counterexample: >-
+                            A link to a screen that was renamed, found by the
+                            person who follows it.
+                      - requirement.functional:
                           name: viewCurrency
                           title: Money display
                           level: 4

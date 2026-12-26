@@ -1,0 +1,301 @@
+{
+  "metadata.root": {
+    "package": "shop",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Customer",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "customers"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "orders"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "plain"
+                    }
+                  },
+                  {
+                    "view.hotlink": {
+                      "name": "link"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.long": {
+                "name": "customerId"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "fkCustomer",
+                "@fields": [
+                  "customerId"
+                ],
+                "@references": "shop::Customer"
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "customer",
+                "@cardinality": "one",
+                "@objectRef": "shop::Customer"
+              }
+            },
+            {
+              "field.string": {
+                "name": "orderNumber",
+                "children": [
+                  {
+                    "view.hotlink": {
+                      "name": "open",
+                      "@opens": "view"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "email",
+                "children": [
+                  {
+                    "view.hotlink": {
+                      "name": "customer",
+                      "@opens": "customer"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@default": "draft",
+                "@values": [
+                  "draft",
+                  "cancelled"
+                ],
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "cancel",
+                      "@from": [
+                        "draft"
+                      ],
+                      "@opens": "Order.list",
+                      "@to": "cancelled"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@title": "Orders",
+                "@views": [
+                  "id",
+                  "id.link",
+                  "orderNumber.open",
+                  "email.customer",
+                  "importOrders"
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "brief",
+                "extends": "shop::Order.list",
+                "@title": "Orders",
+                "@views": [
+                  "id",
+                  "orderNumber.open"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "OrderSummary",
+          "children": [
+            {
+              "source.rdb": {
+                "@kind": "view",
+                "@view": "v_order_summary"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "extends": "shop::Order.id",
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "plain"
+                    }
+                  },
+                  {
+                    "view.hotlink": {
+                      "name": "link"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "extends": "shop::Order.pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.string": {
+                "name": "customerName",
+                "children": [
+                  {
+                    "origin.passthrough": {
+                      "@from": "shop::Customer.name",
+                      "@via": "shop::Order.customer"
+                    }
+                  },
+                  {
+                    "view.hotlink": {
+                      "name": "link"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "ShopApi",
+          "children": [
+            {
+              "operation.command": {
+                "name": "syncOrders",
+                "@objectRef": "shop::Order",
+                "@opens": "today"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "place.page": {
+          "name": "today",
+          "@opens": [
+            "Order.list",
+            "Order.brief",
+            "OrderSummary.list",
+            "importOrders"
+          ],
+          "@title": "Today"
+        }
+      },
+      {
+        "place.page": {
+          "name": "customer",
+          "@opens": [
+            "Order.list"
+          ],
+          "@title": "Customer"
+        }
+      },
+      {
+        "place.page": {
+          "name": "importOrders",
+          "@title": "Import orders",
+          "children": [
+            {
+              "place.page": {
+                "name": "importUpload",
+                "@opens": [
+                  "importCheck"
+                ],
+                "@title": "Choose a file"
+              }
+            },
+            {
+              "place.page": {
+                "name": "importCheck",
+                "@opens": [
+                  "importUpload",
+                  "importDone"
+                ],
+                "@title": "Check the rows"
+              }
+            },
+            {
+              "place.page": {
+                "name": "importDone",
+                "@opens": [
+                  "Order.list"
+                ],
+                "@title": "Done"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+

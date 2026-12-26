@@ -402,6 +402,11 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
 - **Record admin** — hunt hand-assembled list / create / edit admin screens per entity that
   the generated form and grid compose through the app's UI component map.
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
+- **Screens places, menus and routes** (`place.page` with `@opens`, `app.client @shell`) —
+  hunt manually assembled client route tables, navigation menus, and raw path strings linking
+  between screens when the model declares its places and frame; `screens-routes` emits typed
+  places, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built menus and routes only where that client is in use.
 
 ## Security — guards, operation permissions and credentials
 

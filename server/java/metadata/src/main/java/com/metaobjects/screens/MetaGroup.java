@@ -28,12 +28,15 @@ public class MetaGroup extends MetaData {
     public static final String TYPE_GROUP = "group";
     public static final String SUBTYPE_VIEWS = "views";
     public static final String ATTR_VIEWS = "views";
+    public static final String ATTR_CONFIRM = "confirm";
 
     public static final String NAME_LIST = "list";
     public static final String NAME_VIEW = "view";
     public static final String NAME_CREATE = "create";
     public static final String NAME_UPDATE = "update";
     public static final String NAME_CHOICE = "choice";
+
+    public static final List<String> BUILT_IN_ACTIONS = List.of(NAME_CREATE, NAME_UPDATE, "delete");
 
     public MetaGroup(String type, String subType, String name) {
         super(type, subType, name);

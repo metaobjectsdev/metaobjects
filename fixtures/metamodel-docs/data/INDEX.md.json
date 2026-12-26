@@ -441,6 +441,11 @@
       "page": "types/origin.md#originpassthrough"
     },
     {
+      "typeSubType": "place.page",
+      "description": "A hand-written screen (a place a person can be) or a step, tab or pop-up inside another place.",
+      "page": "types/place.md#placepage"
+    },
+    {
       "typeSubType": "relationship.aggregation",
       "description": "A shared/independent containment — the parent groups the target but does not own its lifecycle (default @onDelete set-null).",
       "page": "types/relationship.md#relationshipaggregation"

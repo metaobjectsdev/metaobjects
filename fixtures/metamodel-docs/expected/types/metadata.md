@@ -24,6 +24,7 @@ _No subtype-specific attributes._
 - `field.*` — 0..*
 - `object.*` — 0..*
 - `organization.company` — 0..*
+- `place.*` — 0..*
 - `requirement.*` — 0..*
 - `system.software` — 0..*
 - `template.*` — 0..*
