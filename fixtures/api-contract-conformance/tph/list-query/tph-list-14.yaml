@@ -81,7 +81,7 @@ requests:
       headers:
         content-type: "text/csv; charset=utf-8"
       body:
-        text: "id,type,reference,issuedCurrency,autoCreatedAt,autoUpdatedAt,quantity,couponAmount,approver\r\n"
+        text: "id,type,reference,issuedCurrency,autoCreatedAt,autoUpdatedAt\r\n"
   - id: r9
     method: GET
     path: /api/auths/bridge?format=csv&limit=0

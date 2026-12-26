@@ -167,8 +167,8 @@ export function listExportColumns(obj: MetaObject, root?: MetaRoot): { name: str
       ? hierarchy.flatMap((o) => [...credentialFieldNames(o, root)])
       : flatSurfaceFields(obj).filter(isCredentialField).map((f) => f.name),
   );
-  // A TPH base's polymorphic list carries subtype rows too; every other object has its own fields.
-  const sourceObjects = hierarchy.length > 1 && hierarchy[0] === obj ? hierarchy : [obj];
+  // Export the object's own declared fields (matching C#, Java, Kotlin, and Python for TPH bases and subtypes).
+  const sourceObjects = [obj];
   const fields: MetaField[] = [];
   const byName = new Map<string, MetaField>();
   for (const o of sourceObjects) {

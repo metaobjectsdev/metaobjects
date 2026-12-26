@@ -27,6 +27,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace MetaObjects.AspNetCore;
 
@@ -494,7 +495,8 @@ public static class EfCoreFilterDispatch
         string rawAfter,
         out IQueryable<T> result,
         out ListQueryError? error,
-        IReadOnlyDictionary<string, string>? propertyByField = null) where T : class
+        IReadOnlyDictionary<string, string>? propertyByField = null,
+        IModel? model = null) where T : class
     {
         result = source;
         error = null;
@@ -533,6 +535,11 @@ public static class EfCoreFilterDispatch
             }
         }
 
+        var entityType = model?.FindEntityType(typeof(T));
+        var efProps = new IProperty?[effectiveSort.Count];
+        for (int i = 0; i < effectiveSort.Count; i++)
+            efProps[i] = entityType?.FindProperty(props[i].Name);
+
         var disjuncts = new List<Expression>();
         for (int i = 0; i < effectiveSort.Count; i++)
         {
@@ -563,7 +570,7 @@ public static class EfCoreFilterDispatch
             }
             else
             {
-                var cmp = CompareKeysetValue(mi, pi.PropertyType, val!, greater: !desc);
+                var cmp = CompareKeysetValue(mi, pi.PropertyType, val!, greater: !desc, orEqual: false, efProp: efProps[i]);
                 if (!desc && !isNonNull)
                     parts.Add(Expression.OrElse(cmp, Expression.Equal(Expression.Convert(mi, typeof(object)), NullObjectConstant)));
                 else
@@ -590,11 +597,11 @@ public static class EfCoreFilterDispatch
             }
             else if (desc0)
             {
-                bound = CompareKeysetValue(m0, p0.PropertyType, coerced[0]!, greater: false, orEqual: true);
+                bound = CompareKeysetValue(m0, p0.PropertyType, coerced[0]!, greater: false, orEqual: true, efProp: efProps[0]);
             }
             else if (nonNull0)
             {
-                bound = CompareKeysetValue(m0, p0.PropertyType, coerced[0]!, greater: true, orEqual: true);
+                bound = CompareKeysetValue(m0, p0.PropertyType, coerced[0]!, greater: true, orEqual: true, efProp: efProps[0]);
             }
             if (bound is not null) predicate = Expression.AndAlso(bound, predicate);
         }
@@ -602,7 +609,8 @@ public static class EfCoreFilterDispatch
         return true;
     }
 
-    private static Expression CompareKeysetValue(Expression member, Type memberType, object coercedValue, bool greater, bool orEqual = false)
+    private static Expression CompareKeysetValue(
+        Expression member, Type memberType, object coercedValue, bool greater, bool orEqual = false, IProperty? efProp = null)
     {
         var underlying = Nullable.GetUnderlyingType(memberType) ?? memberType;
         if (underlying == typeof(string))
@@ -645,6 +653,34 @@ public static class EfCoreFilterDispatch
         var p = ParamExpression(memberType, coercedValue);
         if (underlying.IsEnum)
         {
+            var converter = efProp?.GetValueConverter();
+            var providerType = efProp?.GetProviderClrType();
+            if (providerType == typeof(string))
+            {
+                var stored = converter is not null
+                    ? (string)converter.ConvertToProvider(coercedValue)!
+                    : coercedValue.ToString()!;
+                var asText = Expression.Convert(Expression.Convert(member, typeof(object)), typeof(string));
+                var strParam = ParamExpression(typeof(string), stored);
+                var call = Expression.Call(StringCompareMethod, asText, strParam);
+                return greater
+                    ? (orEqual ? Expression.GreaterThanOrEqual(call, ZeroInt) : Expression.GreaterThan(call, ZeroInt))
+                    : (orEqual ? Expression.LessThanOrEqual(call, ZeroInt) : Expression.LessThan(call, ZeroInt));
+            }
+            if (providerType == typeof(int) || providerType == typeof(long) || providerType == typeof(short))
+            {
+                var rawStored = converter is not null
+                    ? converter.ConvertToProvider(coercedValue)!
+                    : Convert.ChangeType(coercedValue, providerType, CultureInfo.InvariantCulture);
+                var targetType = Nullable.GetUnderlyingType(memberType) is null
+                    ? providerType
+                    : typeof(Nullable<>).MakeGenericType(providerType);
+                var lhs = Expression.Convert(Expression.Convert(member, typeof(object)), targetType);
+                var rhs = ParamExpression(targetType, rawStored);
+                return greater
+                    ? (orEqual ? Expression.GreaterThanOrEqual(lhs, rhs) : Expression.GreaterThan(lhs, rhs))
+                    : (orEqual ? Expression.LessThanOrEqual(lhs, rhs) : Expression.LessThan(lhs, rhs));
+            }
             var numeric = Nullable.GetUnderlyingType(memberType) is null ? typeof(int) : typeof(int?);
             member = Expression.Convert(member, numeric);
             p = Expression.Convert(p, numeric);

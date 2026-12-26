@@ -1483,7 +1483,7 @@ public class RoutesGenerator : PerEntityGenerator
             w.Open("{");
             w.Line($"if (!ListMarker.TryDecode(listQuery.After, __effectiveSort, {nonNullPropsExpr}, out var __afterValues, out var __markerErr))");
             using (w.Hanging()) w.Line("return Results.BadRequest(__markerErr!.Body());");
-            w.Line($"if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, {nonNullPropsExpr}, listQuery.After, out q, out var __keysetErr{fm}))");
+            w.Line($"if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, {nonNullPropsExpr}, listQuery.After, out q, out var __keysetErr{fm}, model: db.Model))");
             using (w.Hanging()) w.Line("return Results.BadRequest(__keysetErr!.Body());");
             w.Close("}");
         }
