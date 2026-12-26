@@ -121,6 +121,18 @@ export class ObjectManager {
   }
 
   /**
+   * The predicate of a filtered write: the caller's filter, which must not be empty, then the
+   * subtype's discriminator. Emptiness is judged first, because the subtype is not a condition
+   * the caller wrote.
+   */
+  private manyWhere(entity: MetaData, filter: Filter, op: string, dialect?: Dialect): WhereClause {
+    const where = requireNonEmptyFilter(entity, filter, op, this.columnNamingStrategy, dialect);
+    const tph = tphSubtypeOf(entity);
+    if (tph === null) return where;
+    return requireNonEmptyFilter(entity, this.scopeFilter(filter, tph)!, op, this.columnNamingStrategy, dialect);
+  }
+
+  /**
    * Coerce a raw string id (typically an HTTP path param) to the PK field's
    * DECLARED type: a numeric-subtype pk gets Number(); a string/uuid pk keeps
    * the string EXACTLY — '0123' and '123' are different keys, and Number()-ing
@@ -424,7 +436,13 @@ export class ObjectManager {
   async updateMany(entityName: string, filter: Filter, partial: Row, opts: WriteOpts = {}): Promise<number> {
     const entity = this.requireIdentified(entityName, "updateMany");
     const driver = opts.tx ?? this.driver;
-    const restricted = this.applyViewRestriction(entity, partial, opts.view);
+    let restricted = this.applyViewRestriction(entity, partial, opts.view);
+    // FR-017 TPH: the discriminator is immutable, as in `update` — strip it from the patch.
+    const tph = tphSubtypeOf(entity);
+    if (tph && tph.field in restricted) {
+      const { [tph.field]: _omit, ...rest } = restricted;
+      restricted = rest;
+    }
     const v = runValidators(entity, restricted, { partial: true });
     if (!v.ok) {
       throw new ValidationError(formatValidationMessage(entityName, v.errors), { entity: entityName, errors: v.errors });
@@ -434,7 +452,7 @@ export class ObjectManager {
     const spec: UpdateManySpec = {
       ...tableTarget(entity),
       values: this.toDbRow(entity, coerced),
-      where: requireNonEmptyFilter(entity, filter, "updateMany", this.columnNamingStrategy, driver.dialect),
+      where: this.manyWhere(entity, filter, "updateMany", driver.dialect),
     };
     return driver.updateMany(spec);
   }
@@ -444,7 +462,7 @@ export class ObjectManager {
     const driver = opts.tx ?? this.driver;
     const spec: DeleteManySpec = {
       ...tableTarget(entity),
-      where: requireNonEmptyFilter(entity, filter, "deleteMany", this.columnNamingStrategy, driver.dialect),
+      where: this.manyWhere(entity, filter, "deleteMany", driver.dialect),
     };
     return driver.deleteMany(spec);
   }
