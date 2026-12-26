@@ -227,8 +227,11 @@ describe("orm: prisma — prisma db push, then meta verify --db (postgres, env-g
 
       const db = new pg.Client({ connectionString: url.toString() });
       await db.connect();
-      await db.query('ALTER TABLE customers ALTER COLUMN email TYPE varchar(300)');
-      await db.end();
+      try {
+        await db.query('ALTER TABLE customers ALTER COLUMN email TYPE varchar(300)');
+      } finally {
+        await db.end();
+      }
       out = []; err = [];
       expect(await run(["verify", "--cwd", root, "--db", url.toString()])).toBe(1);
       expect(all()).toContain("email");
