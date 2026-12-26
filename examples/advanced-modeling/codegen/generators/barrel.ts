@@ -23,6 +23,7 @@ import {
   type Generator,
   type GeneratorFactory,
   effectivePackage,
+  isProvidedValueObject,
   claimBarrelNames,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { renderBarrel } from "../templates/barrel.js";
@@ -35,18 +36,19 @@ export const barrel = function barrel(opts?: BarrelOpts): Generator {
   const generator: Generator = {
     name: "barrel",
     generate: oncePerRun(async (entities, ctx) => {
-      // A model with no entity has nothing to re-export.
-      if (ctx.entities.length === 0) return [];
+      // A model with no emitted entity has nothing to re-export.
+      const emitted = entities.filter((e) => !isProvidedValueObject(e));
+      if (ctx.entities.length === 0 || emitted.length === 0) return [];
       if (!ctx.renderContext) {
         throw new Error("barrel: renderContext is required (provided by runGen)");
       }
       const rc = ctx.renderContext;
       // Every name the barrel re-exports lives in its one namespace.
-      for (const e of entities) claimBarrelNames(ctx, e);
+      for (const e of emitted) claimBarrelNames(ctx, e);
       return {
         path: "index.ts",
         content: renderBarrel(
-            entities.map((e) => ({ name: e.name, package: effectivePackage(e) })),
+            emitted.map((e) => ({ name: e.name, package: effectivePackage(e) })),
             rc.extStyle,
             rc.selfTarget,
             rc.entityModuleTarget,
