@@ -189,7 +189,10 @@ export function draftToFilter(spec: UiColumnFilterSpec, draft: Draft): DraftFilt
     };
   }
   if (coversSpan(spec)) return { filter: spanFilter(rule, given) };
-  if (rule === "in") return { filter: { in: given.map((s) => s.start) } };
+  if (rule === "in") {
+    const values = given.map((s) => s.start);
+    return { filter: values.some((v) => v.includes(",")) ? { or: values.map((eq) => ({ eq })) } : { in: values } };
+  }
   return { filter: { [rule]: rule === "like" ? `${given[0]!.start}%` : given[0]!.start } };
 }
 
@@ -212,12 +215,13 @@ export function readDraft(spec: UiColumnFilterSpec, value: unknown, fallback: Ru
   if (rec.isNull !== undefined) return { ...none, rule: String(rec.isNull) === "false" ? "filled" : "empty" };
   const listed = (texts: string[]): Draft => ({ ...none, rule: "in", many: texts, from: texts.join(manySeparator(spec.kind)) });
   if (rec.in !== undefined) return listed((Array.isArray(rec.in) ? rec.in : [rec.in]).map((v) => toInput(spec, v)));
+  if (Array.isArray(rec.or)) {
+    const parts = rec.or as Record<string, unknown>[];
+    if (parts[0]?.eq !== undefined) return listed(parts.map((p) => toInput(spec, p.eq)));
+    if (parts[0]?.gte === undefined) return { ...none, rule: "ne", from: toInput(spec, parts[0]?.lt) };
+    return listed(parts.map((p) => toInput(spec, p.gte)));
+  }
   if (SPAN_KINDS.has(spec.kind)) {
-    if (Array.isArray(rec.or)) {
-      const parts = rec.or as Record<string, unknown>[];
-      if (parts[0]?.gte === undefined) return { ...none, rule: "ne", from: toInput(spec, parts[0]?.lt) };
-      return listed(parts.map((p) => toInput(spec, p.gte)));
-    }
     const range = readRange(spec, rec.gte, rec.lt);
     if (range !== undefined) return { ...none, ...range };
   }

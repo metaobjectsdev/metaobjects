@@ -46,8 +46,17 @@ describe("a column filter: several values", () => {
     expect(setup("currency", { currency: "EUR", locale: "de-DE" }).send("in", "1.235,50; 7")).toEqual({ in: ["123550", "700"] });
   });
 
-  test("text keeps its commas", () => {
-    expect(setup("text", { ops: ["eq", "in"] }).send("in", "Smith, Ann; Lee")).toEqual({ in: ["Smith, Ann", "Lee"] });
+  test("a text that holds a comma is sent as an alternative: the server splits an in list on commas", () => {
+    const { send } = setup("text", { ops: ["eq", "in"] });
+    expect(send("in", "Smith; Lee")).toEqual({ in: ["Smith", "Lee"] });
+    expect(send("in", "Smith, Ann; Lee")).toEqual({ or: [{ eq: "Smith, Ann" }, { eq: "Lee" }] });
+    expect(send("in", "Smith, Ann")).toEqual({ or: [{ eq: "Smith, Ann" }] });
+  });
+
+  test("alternatives that come back from the address read as they were typed", () => {
+    setup("text", { ops: ["eq", "in"], value: { or: [{ eq: "Smith, Ann" }, { eq: "Lee" }] } });
+    expect(screen.getByLabelText<HTMLSelectElement>("When filter rule").value).toBe("in");
+    expect(screen.getByLabelText<HTMLInputElement>("When filter value").value).toBe("Smith, Ann; Lee");
   });
 });
 
