@@ -527,6 +527,7 @@ type FormAction =
   | { readonly type: "MAIN_LOADED"; readonly slot: RecordSlot; readonly appliedDraft: boolean; readonly joinedUpdates?: Readonly<Record<string, RecordSlot>> | undefined }
   | { readonly type: "MAIN_LOAD_NONE"; readonly token: number }
   | { readonly type: "MAIN_LOAD_FAILED"; readonly token: number; readonly refusal: string }
+  | { readonly type: "MAIN_RELOAD_START"; readonly token: number }
   | { readonly type: "MAIN_REBASED"; readonly fresh: Readonly<Record<string, unknown>> }
   | { readonly type: "MAIN_RELOAD_FAILED"; readonly refusal: string }
   | { readonly type: "MAIN_SAVED"; readonly answer: unknown; readonly patch: Readonly<Record<string, unknown>>; readonly savedLabel: string }
@@ -536,6 +537,7 @@ type FormAction =
   | { readonly type: "JOINED_LOADED"; readonly key: string; readonly slot: RecordSlot; readonly appliedDraft: boolean }
   | { readonly type: "JOINED_LOAD_NONE"; readonly key: string; readonly token: number }
   | { readonly type: "JOINED_LOAD_FAILED"; readonly key: string; readonly token: number; readonly refusal: string }
+  | { readonly type: "JOINED_RELOAD_START"; readonly key: string; readonly token: number }
   | { readonly type: "JOINED_REBASED"; readonly key: string; readonly fresh: Readonly<Record<string, unknown>> }
   | { readonly type: "JOINED_RELOAD_FAILED"; readonly key: string; readonly refusal: string }
   | { readonly type: "JOINED_EDIT"; readonly key: string; readonly field: string; readonly value: unknown; readonly editable: readonly string[] }
@@ -595,12 +597,22 @@ function formReducer(state: FormState, action: FormAction): FormState {
         },
       };
 
-    case "MAIN_REBASED":
+    case "MAIN_RELOAD_START":
       return {
         ...state,
-        main: rebase(state.main, action.fresh),
+        main: { ...state.main, token: action.token },
+      };
+
+    case "MAIN_REBASED": {
+      const hadPending = state.main.pendingDraft !== undefined;
+      const nextMain = rebase(state.main, action.fresh);
+      return {
+        ...state,
+        main: nextMain,
+        draftApplied: state.draftApplied || (hadPending && Object.keys(nextMain.edits).length > 0),
         save: { phase: "idle", saved: [] },
       };
+    }
 
     case "MAIN_RELOAD_FAILED":
       return {
@@ -688,12 +700,24 @@ function formReducer(state: FormState, action: FormAction): FormState {
       };
     }
 
-    case "JOINED_REBASED": {
+    case "JOINED_RELOAD_START": {
       const cur = state.joined[action.key];
       if (!cur) return state;
       return {
         ...state,
-        joined: { ...state.joined, [action.key]: rebase(cur, action.fresh) },
+        joined: { ...state.joined, [action.key]: { ...cur, token: action.token } },
+      };
+    }
+
+    case "JOINED_REBASED": {
+      const cur = state.joined[action.key];
+      if (!cur) return state;
+      const hadPending = cur.pendingDraft !== undefined;
+      const nextSlot = rebase(cur, action.fresh);
+      return {
+        ...state,
+        joined: { ...state.joined, [action.key]: nextSlot },
+        draftApplied: state.draftApplied || (hadPending && Object.keys(nextSlot.edits).length > 0),
       };
     }
 
@@ -916,7 +940,7 @@ function buildInitialState(args: BuildInitialArgs): BuiltInitial {
     }
 
     const jDraft: SlotDraft | undefined = allowed ? parsedDraft?.joined?.[sec.key] : undefined;
-    if (jDraft !== undefined && main.status !== "loading") {
+    if (jDraft !== undefined && (main.status !== "loading" || slot.status === "ready")) {
       slot = applyDraft(slot, jDraft);
       if (slot.status === "ready" && Object.keys(slot.edits).length > 0) {
         draftApplied = true;
@@ -989,8 +1013,11 @@ export function useWholeEntityForm<
   const joinedConfigs = useMemo(() => (isEdit ? (config.joinedSections ?? []) : []), [isEdit, config.joinedSections]);
 
   const nextTokenRef = useRef(1);
+  const startedLoadTokensRef = useRef<Record<string, number>>({});
   const rewriteDraftRef = useRef(false);
   const createdSinceLastEditRef = useRef(false);
+  const propsRef = useRef(props);
+  propsRef.current = props;
   const [syncSeq, setSyncSeq] = useState(0);
 
   const openForIdentity = (): BuiltInitial =>
@@ -1264,8 +1291,8 @@ export function useWholeEntityForm<
             }
             const hadPending = stateRef.current.main.pendingDraft;
             let nextMain = openSlot(target.id, row, token);
-            if (props.initialValues !== undefined) {
-              nextMain = edit(nextMain, { ...slotValues(nextMain), ...(props.initialValues as Record<string, unknown>) }, editableFields);
+            if (propsRef.current.initialValues !== undefined) {
+              nextMain = edit(nextMain, { ...slotValues(nextMain), ...(propsRef.current.initialValues as Record<string, unknown>) }, editableFields);
             }
             let appliedDraft = false;
             if (hadPending !== undefined) {
@@ -1277,7 +1304,7 @@ export function useWholeEntityForm<
             const joinedUpdates: Record<string, RecordSlot> = {};
             for (const sec of joinedConfigs) {
               const curJ = stateRef.current.joined[sec.key];
-              const hasSeed = props.joinedValues !== undefined && Object.prototype.hasOwnProperty.call(props.joinedValues, sec.key);
+              const hasSeed = propsRef.current.joinedValues !== undefined && Object.prototype.hasOwnProperty.call(propsRef.current.joinedValues, sec.key);
               if (hasSeed) continue;
               const fkStr = toIdString(loadedMainVals[sec.fkField]);
               const pending = curJ?.pendingDraft;
@@ -1322,11 +1349,12 @@ export function useWholeEntityForm<
           return;
         }
 
-        // Main reload: failed read shows error and changes nothing.
+        // Main reload: raise token so racing reloads keep only the newest answer; failed read changes nothing.
+        applyAction({ type: "MAIN_RELOAD_START", token });
         let fresh: Record<string, unknown> | undefined;
         try {
-          if (props.onReload) {
-            const res = await props.onReload();
+          if (propsRef.current.onReload) {
+            const res = await propsRef.current.onReload();
             if (res && typeof res === "object") fresh = res as Record<string, unknown>;
           } else if (fetcher && config.entityPath && target.id !== undefined) {
             const url = joinBaseUrl(baseUrl, `${config.entityPath}/${encodeURIComponent(target.id)}`);
@@ -1334,7 +1362,13 @@ export function useWholeEntityForm<
             if (res && typeof res === "object") fresh = res;
           }
         } catch (err) {
-          if (stateRef.current.identity !== startIdentity) return;
+          if (
+            stateRef.current.identity !== startIdentity ||
+            stateRef.current.main.id !== target.id ||
+            stateRef.current.main.token !== token
+          ) {
+            return;
+          }
           const parsed = extractServerFormError(err, {
             entity: config.entityName,
             action: "update",
@@ -1344,7 +1378,13 @@ export function useWholeEntityForm<
           applyAction({ type: "MAIN_RELOAD_FAILED", refusal: parsed.message });
           return;
         }
-        if (stateRef.current.identity !== startIdentity || stateRef.current.main.id !== target.id) return;
+        if (
+          stateRef.current.identity !== startIdentity ||
+          stateRef.current.main.id !== target.id ||
+          stateRef.current.main.token !== token
+        ) {
+          return;
+        }
         if (fresh !== undefined) {
           const nextState = applyAction({ type: "MAIN_REBASED", fresh });
           setSyncSeq((n) => n + 1);
@@ -1358,6 +1398,7 @@ export function useWholeEntityForm<
       if (!fetcher) return;
 
       if (readMode === "load") {
+        startedLoadTokensRef.current[sec.key] = token;
         applyAction({ type: "JOINED_LOAD_START", key: sec.key, id: fkStr, token });
         try {
           const url = joinBaseUrl(baseUrl, `${sec.targetPath}/${encodeURIComponent(fkStr)}`);
@@ -1376,7 +1417,7 @@ export function useWholeEntityForm<
             writeDraft(nextState);
             return;
           }
-          const allowed = props.canUpdateJoined?.[sec.key] ?? (can ? can(sec.targetUpdatePermission) : true);
+          const allowed = propsRef.current.canUpdateJoined?.[sec.key] ?? (can ? can(sec.targetUpdatePermission) : true);
           const pending = allowed ? curSlot.pendingDraft : undefined;
           let nextSlot = openSlot(fkStr, row, token);
           let appliedDraft = false;
@@ -1414,12 +1455,18 @@ export function useWholeEntityForm<
         return;
       }
 
-      // Joined reload: rebase edits onto newer server copy; failed read changes nothing.
+      // Joined reload: raise token so racing reloads keep only the newest answer; failed read changes nothing.
+      applyAction({ type: "JOINED_RELOAD_START", key: sec.key, token });
       try {
         const url = joinBaseUrl(baseUrl, `${sec.targetPath}/${encodeURIComponent(fkStr)}`);
         const row = await fetcher<Record<string, unknown> | null>(url);
         const curSlot = stateRef.current.joined[sec.key];
-        if (stateRef.current.identity !== startIdentity || curSlot === undefined || curSlot.id !== fkStr) {
+        if (
+          stateRef.current.identity !== startIdentity ||
+          curSlot === undefined ||
+          curSlot.id !== fkStr ||
+          curSlot.token !== token
+        ) {
           return;
         }
         if (row && typeof row === "object") {
@@ -1428,7 +1475,12 @@ export function useWholeEntityForm<
         }
       } catch (err) {
         const curSlot = stateRef.current.joined[sec.key];
-        if (stateRef.current.identity !== startIdentity || curSlot === undefined || curSlot.id !== fkStr) {
+        if (
+          stateRef.current.identity !== startIdentity ||
+          curSlot === undefined ||
+          curSlot.id !== fkStr ||
+          curSlot.token !== token
+        ) {
           return;
         }
         const parsed = extractServerFormError(err, {
@@ -1449,10 +1501,6 @@ export function useWholeEntityForm<
       editableFields,
       fetcher,
       joinedConfigs,
-      props.canUpdateJoined,
-      props.initialValues,
-      props.joinedValues,
-      props.onReload,
       words,
       writeDraft,
     ],
@@ -1474,15 +1522,20 @@ export function useWholeEntityForm<
 
   useEffect(() => {
     if (!isEdit || joinedConfigs.length === 0) return;
-    if (stateRef.current.main.status === "loading") return;
+    if (stateRef.current.main.status !== "ready") return;
 
     for (const sec of joinedConfigs) {
       const fkStr = toIdString(slotValues(stateRef.current.main)[sec.fkField]);
       const curSlot = stateRef.current.joined[sec.key];
 
       if (curSlot !== undefined && curSlot.id === fkStr) {
-        // Same id: if the slot opened as `loading` (not yet fetched), start its load now.
-        if (curSlot.status === "loading" && fkStr !== undefined && fetcher !== undefined) {
+        // Same id: if the slot opened as `loading` (not yet fetched), start its load once.
+        if (
+          curSlot.status === "loading" &&
+          fkStr !== undefined &&
+          fetcher !== undefined &&
+          startedLoadTokensRef.current[sec.key] !== curSlot.token
+        ) {
           void readSlot({ kind: "joined", mode: "load", sec, id: fkStr });
         }
         continue;
@@ -1604,7 +1657,12 @@ export function useWholeEntityForm<
 
   const onValidSubmit = useCallback(
     async (validatedValues: Partial<TRow>, event?: unknown): Promise<void> => {
-      if (isEdit && stateRef.current.main.status === "loading") return;
+      if (stateRef.current.main.status !== "ready") {
+        if (stateRef.current.main.status !== "loading") {
+          refuseToSend(`${config.entityName}Form: record is not ready to save.`);
+        }
+        return;
+      }
       if (!isEdit && createdSinceLastEditRef.current && Object.keys(stateRef.current.main.edits).length === 0) {
         return;
       }
@@ -1687,7 +1745,7 @@ export function useWholeEntityForm<
         refuseToSend("Not saved: this form has nowhere to send its values.");
         return;
       }
-      if (isEdit && !props.onSubmit && stateRef.current.main.id === undefined && (shouldSendMain || stateRef.current.main.status === "none")) {
+      if (isEdit && !props.onSubmit && stateRef.current.main.id === undefined && shouldSendMain) {
         refuseToSend(`${config.entityName}Form: update requires a record id.`);
         return;
       }

@@ -2443,7 +2443,8 @@ function writeWholeFormFile(
       };
       fw.line(`{wf.status === "loading" && <p className="metaobjects-form-loading" data-form-state="loading">Loading…</p>}`);
       fw.line(`{wf.status === "failed" && <p className="metaobjects-field-error" role="alert" data-form-state="failed">{wf.error?.message ?? "Could not load record."}</p>}`);
-      fw.block(`{wf.status !== "loading" && wf.status !== "failed" && (`, () => {
+      fw.line(`{wf.isEdit && wf.status === "none" && <p className="metaobjects-form-none" data-form-state="none">{wf.word(${str(`${entityName}.view.empty`)}, "Record not found.", recordObj)}</p>}`);
+      fw.block(`{wf.status === "ready" && (`, () => {
         fw.block("<>", () => {
           writeFields();
         }, "</>");
@@ -2460,7 +2461,7 @@ function writeWholeFormFile(
         writeNotices(w);
         writeBody(w);
         w.block(`<${ui}.FormActions>`, () => {
-          w.block(`<${ui}.Button type="submit" variant="primary" disabled={wf.isSubmitting || wf.status === "loading" || wf.status === "failed"}>`, () => {
+          w.block(`<${ui}.Button type="submit" variant="primary" disabled={wf.isSubmitting || wf.status !== "ready"}>`, () => {
             w.line(`{props.submitLabel ?? "Submit"}`);
           }, `</${ui}.Button>`);
         }, `</${ui}.FormActions>`);
@@ -2475,7 +2476,7 @@ function writeWholeFormFile(
       writeNotices(w);
       writeBody(w);
       w.block(`<div className="metaobjects-form-actions">`, () => {
-        w.block(`<button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status === "loading" || wf.status === "failed"}>`, () => {
+        w.block(`<button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status !== "ready"}>`, () => {
           w.line(`{props.submitLabel ?? "Submit"}`);
         }, "</button>");
       }, "</div>");
@@ -2764,7 +2765,7 @@ function writeWholeJoinedSectionNode(
           w.block("<>", () => {
             w.block("{jState.overwrites.length > 0 && (", () => {
               w.block(`<div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-joined-overwrites=${str(spec.key)}>`, () => {
-                w.line(`<p className="metaobjects-notice-message">{\`\${jState.overwrites.join(", ")} changed since you typed; saving will replace the newer value.\`}</p>`);
+                w.line(`<p className="metaobjects-notice-message">{wf.word(${str(`${spec.target.name}.update.overwrites`)}, \`\${jState.overwrites.join(", ")} changed since you typed; saving will replace the newer value.\`, jState.record ?? undefined)}</p>`);
               }, "</div>");
             }, ")}");
             w.block("{jState.refusal !== undefined && (", () => {

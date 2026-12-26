@@ -103,7 +103,8 @@ function ProgramFormFields(props: ProgramFormProps): ReactElement {
       )}
       {wf.status === "loading" && <p className="metaobjects-form-loading" data-form-state="loading">Loading…</p>}
       {wf.status === "failed" && <p className="metaobjects-field-error" role="alert" data-form-state="failed">{wf.error?.message ?? "Could not load record."}</p>}
-      {wf.status !== "loading" && wf.status !== "failed" && (
+      {wf.isEdit && wf.status === "none" && <p className="metaobjects-form-none" data-form-state="none">{wf.word("Program.view.empty", "Record not found.", recordObj)}</p>}
+      {wf.status === "ready" && (
         <>
           {wf.isEdit ? (
             <>
@@ -774,7 +775,7 @@ function ProgramFormFields(props: ProgramFormProps): ReactElement {
         </>
       )}
       <div className="metaobjects-form-actions">
-        <button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status === "loading" || wf.status === "failed"}>
+        <button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status !== "ready"}>
           {props.submitLabel ?? "Submit"}
         </button>
       </div>

@@ -222,7 +222,7 @@ export function rebase(
     }
   }
 
-  return {
+  const rebased: RecordSlot = {
     ...slot,
     status: "ready",
     baseline: { ...fresh },
@@ -231,7 +231,9 @@ export function rebase(
     errors: {},
     refusal: undefined,
     isConflict: false,
+    pendingDraft: undefined,
   };
+  return slot.pendingDraft !== undefined ? applyDraft(rebased, slot.pendingDraft) : rebased;
 }
 
 /**

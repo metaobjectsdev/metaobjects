@@ -11,6 +11,7 @@ import {
   formatChoiceOption,
   hasFormDraft,
   isFormDirty,
+  isSlotDirty,
   lookupWordOverride,
   mergeFormDefaults,
   openSlot,
@@ -395,5 +396,41 @@ describe("form state module (runtime-web)", () => {
       { editableFields: ["status", "refundReason", "notes"], blankFields: ["notes"], dependentRules: rules, isEdit: false },
     );
     expect(createPatch).toEqual({ status: "pending" });
+  });
+
+  test("rebase on a slot with a pendingDraft applies it, clears pendingDraft, and leaves isSlotDirty false when no edits apply", () => {
+    const failedWithDraft = {
+      ...openSlot("42"),
+      status: "failed" as const,
+      refusal: "500",
+      pendingDraft: {
+        id: "42",
+        edits: { notes: "my typed note" },
+        base: { notes: "v1" },
+        overwrites: [],
+      },
+    };
+    const recovered = rebase(failedWithDraft, { orderNumber: "ORD-1", notes: "colleague", updatedAt: "u2" });
+    expect(recovered.status).toBe("ready");
+    expect(recovered.pendingDraft).toBeUndefined();
+    expect(recovered.edits).toEqual({ notes: "my typed note" });
+    expect(recovered.overwrites).toEqual(["notes"]);
+    expect(isSlotDirty(recovered)).toBe(true);
+
+    // When the held draft has no differing edits (already equal to fresh), pendingDraft is cleared and isSlotDirty is false.
+    const failedMatchingFresh = {
+      ...openSlot("42"),
+      status: "failed" as const,
+      pendingDraft: {
+        id: "42",
+        edits: { notes: "same" },
+        base: { notes: "v1" },
+        overwrites: [],
+      },
+    };
+    const cleanRecovered = rebase(failedMatchingFresh, { orderNumber: "ORD-1", notes: "same", updatedAt: "u2" });
+    expect(cleanRecovered.pendingDraft).toBeUndefined();
+    expect(cleanRecovered.edits).toEqual({});
+    expect(isSlotDirty(cleanRecovered)).toBe(false);
   });
 });

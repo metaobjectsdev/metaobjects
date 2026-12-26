@@ -93,7 +93,8 @@ export function RefundPurchaseInputForm(props: RefundPurchaseInputFormProps): Re
       )}
       {wf.status === "loading" && <p className="metaobjects-form-loading" data-form-state="loading">Loading…</p>}
       {wf.status === "failed" && <p className="metaobjects-field-error" role="alert" data-form-state="failed">{wf.error?.message ?? "Could not load record."}</p>}
-      {wf.status !== "loading" && wf.status !== "failed" && (
+      {wf.isEdit && wf.status === "none" && <p className="metaobjects-form-none" data-form-state="none">{wf.word("RefundPurchaseInput.view.empty", "Record not found.", recordObj)}</p>}
+      {wf.status === "ready" && (
         <>
           <div className="metaobjects-field" key="contactEmail" data-entry="contactEmail" data-required={true ? "true" : undefined}>
             <label className="metaobjects-field-label" htmlFor={RefundPurchaseInput.contactEmail.name}>{wf.word("RefundPurchaseInput.contactEmail.label", RefundPurchaseInput.contactEmail.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
@@ -142,7 +143,7 @@ export function RefundPurchaseInputForm(props: RefundPurchaseInputFormProps): Re
         </>
       )}
       <div className="metaobjects-form-actions">
-        <button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status === "loading" || wf.status === "failed"}>
+        <button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status !== "ready"}>
           {props.submitLabel ?? "Submit"}
         </button>
       </div>

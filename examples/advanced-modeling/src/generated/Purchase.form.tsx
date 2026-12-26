@@ -123,7 +123,8 @@ function PurchaseFormFields(props: PurchaseFormProps): ReactElement {
       )}
       {wf.status === "loading" && <p className="metaobjects-form-loading" data-form-state="loading">Loading…</p>}
       {wf.status === "failed" && <p className="metaobjects-field-error" role="alert" data-form-state="failed">{wf.error?.message ?? "Could not load record."}</p>}
-      {wf.status !== "loading" && wf.status !== "failed" && (
+      {wf.isEdit && wf.status === "none" && <p className="metaobjects-form-none" data-form-state="none">{wf.word("Purchase.view.empty", "Record not found.", recordObj)}</p>}
+      {wf.status === "ready" && (
         <>
           {wf.isEdit ? (
             <>
@@ -321,7 +322,7 @@ function PurchaseFormFields(props: PurchaseFormProps): ReactElement {
                       <>
                         {jState.overwrites.length > 0 && (
                           <div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-joined-overwrites="program.listing">
-                            <p className="metaobjects-notice-message">{`${jState.overwrites.join(", ")} changed since you typed; saving will replace the newer value.`}</p>
+                            <p className="metaobjects-notice-message">{wf.word("Program.update.overwrites", `${jState.overwrites.join(", ")} changed since you typed; saving will replace the newer value.`, jState.record ?? undefined)}</p>
                           </div>
                         )}
                         {jState.refusal !== undefined && (
@@ -616,7 +617,7 @@ function PurchaseFormFields(props: PurchaseFormProps): ReactElement {
         </>
       )}
       <div className="metaobjects-form-actions">
-        <button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status === "loading" || wf.status === "failed"}>
+        <button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status !== "ready"}>
           {props.submitLabel ?? "Submit"}
         </button>
       </div>

@@ -1693,4 +1693,385 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
     expect(calls.filter((c) => c.method === "POST").length).toBe(1);
     expect(done).toBe(1);
   });
+
+  test("D1 (main): a stored main draft survives a failed first read and applies on reload with draft notice", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const { act } = fromReact("@testing-library/react");
+    const { storage, store } = makeMemoryStorage();
+    const draft = runtimeWeb.sessionDraft({ storage });
+    draft.save("Order:update:42", {
+      v: 1,
+      main: { id: "42", edits: { notes: "my typed note" }, base: { notes: "v1" }, overwrites: [] },
+    });
+    let failFirst = true;
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], (call) => {
+        if (call.path === "/api/orders/42") {
+          if (failFirst) {
+            failFirst = false;
+            throw { status: 500, body: { error: "internal", message: "Temporary error" } };
+          }
+          return { ...ORDER_ROW, customerId: null };
+        }
+        return [];
+      }),
+      baseUrl: "/api",
+      form: { draft },
+    });
+    let api: any;
+    function Probe() {
+      api = useOrderForm({ mode: "update", id: 42 });
+      return React.createElement(
+        "div",
+        null,
+        api.hasDraft && React.createElement("div", { "data-notice": "draft" }, "Restored unsaved draft."),
+        api.status === "ready" && React.createElement("input", { name: "notes", ...api.form.input.notes }),
+      );
+    }
+    const { container } = render(withScreens(screens, React.createElement(Probe)));
+    await waitFor(() => expect(api.status).toBe("failed"));
+
+    await act(async () => {
+      await api.reload();
+      await settle();
+    });
+    expect(api.status).toBe("ready");
+    expect(valueOf(container, "notes")).toBe("my typed note");
+    expect(container.querySelector('[data-notice="draft"]')).not.toBeNull();
+    expect(store.get(DRAFT_KEY)).toContain("my typed note");
+  });
+
+  test("D1 (linked): a stored linked draft survives a failed first linked read and applies on reload with draft notice", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const { act } = fromReact("@testing-library/react");
+    const { storage, store } = makeMemoryStorage();
+    const draft = runtimeWeb.sessionDraft({ storage });
+    draft.save("Order:update:42", {
+      v: 1,
+      joined: {
+        [JOINED_KEY]: { id: "7", edits: { email: "pending@acme.test" }, base: { email: "a@acme.test" }, overwrites: [] },
+      },
+    });
+    let failCustomer = true;
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], (call) => {
+        if (call.path === "/api/customers/7") {
+          if (failCustomer) {
+            failCustomer = false;
+            throw { status: 500, body: { error: "internal", message: "Customer service down" } };
+          }
+          return ACME;
+        }
+        if (call.path === "/api/orders/42") return ORDER_ROW;
+        return [];
+      }),
+      baseUrl: "/api",
+      form: { draft },
+    });
+    let api: any;
+    function Probe() {
+      api = useOrderForm({ defaultValues: ORDER_ROW });
+      return React.createElement(
+        "div",
+        null,
+        api.hasDraft && React.createElement("div", { "data-notice": "draft" }, "Restored unsaved draft."),
+        React.createElement("span", { "data-joined-email": "true" }, String(api.joined[JOINED_KEY]?.values.email ?? "")),
+      );
+    }
+    const { container } = render(withScreens(screens, React.createElement(Probe)));
+    await waitFor(() => expect(api.joined[JOINED_KEY]?.status).toBe("failed"));
+
+    await act(async () => {
+      await api.reload();
+      await settle();
+    });
+    expect(api.joined[JOINED_KEY]?.status).toBe("ready");
+    expect(container.querySelector('[data-joined-email]')?.textContent).toBe("pending@acme.test");
+    expect(container.querySelector('[data-notice="draft"]')).not.toBeNull();
+    expect(store.get(DRAFT_KEY)).toContain("pending@acme.test");
+  });
+
+  test("D3: mode='update' with id returning 404 shows a not-found message, hides fields, disables Save, and sends no PATCH", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const { act } = fromReact("@testing-library/react");
+    const calls: Call[] = [];
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) => {
+        if (call.path === "/api/orders/42") throw { status: 404, body: { error: "not_found" } };
+        return [];
+      }),
+      baseUrl: "/api",
+    });
+
+    const { container } = render(
+      withScreens(screens, React.createElement(OrderForm, { mode: "update", id: 42 })),
+    );
+    await waitFor(() => expect(container.querySelector('[data-form-state="none"]')).not.toBeNull());
+    expect(container.querySelector('[name="orderNumber"]')).toBeNull();
+    expect((container.querySelector("button[type=submit]") as unknown as { disabled: boolean }).disabled).toBe(true);
+    cleanup();
+
+    // Headless pipeline also refuses to send when status is `none`.
+    let api: any;
+    function Probe() {
+      api = useOrderForm({ mode: "update", id: 42 });
+      return null;
+    }
+    render(withScreens(screens, React.createElement(Probe)));
+    await waitFor(() => expect(api.status).toBe("none"));
+    await act(async () => {
+      await api.handleSubmit();
+    });
+    expect(calls.filter((c) => c.method === "PATCH")).toEqual([]);
+  });
+
+  test("D2: opening by id with joinedValues applies a stored linked draft and keeps the store entry", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { act } = fromReact("@testing-library/react");
+    const { storage, store } = makeMemoryStorage();
+    const draft = runtimeWeb.sessionDraft({ storage });
+    draft.save("Order:update:42", {
+      v: 1,
+      joined: {
+        [JOINED_KEY]: { id: "7", edits: { email: "pending@acme.test" }, base: { email: "a@acme.test" }, overwrites: [] },
+      },
+    });
+    let resolveMain: ((row: Json) => void) | undefined;
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], (call) => {
+        if (call.path === "/api/orders/42") return new Promise<Json>((r) => { resolveMain = r; });
+        return [];
+      }),
+      baseUrl: "/api",
+      form: { draft },
+    });
+
+    const { container } = render(
+      withScreens(screens, React.createElement(OrderForm, {
+        mode: "update",
+        id: 42,
+        joinedValues: { [JOINED_KEY]: ACME },
+      })),
+    );
+    await waitFor(() => expect(resolveMain).toBeDefined());
+    expect(store.get(DRAFT_KEY)).toContain("pending@acme.test");
+
+    await act(async () => {
+      resolveMain!(ORDER_ROW);
+      await settle();
+    });
+    await waitFor(() => expect(valueOf(container, `${JOINED_KEY}.email`)).toBe("pending@acme.test"));
+    expect(container.querySelector('[data-notice="draft"]')).not.toBeNull();
+    expect(store.get(DRAFT_KEY)).toContain("pending@acme.test");
+  });
+
+  test("props are seeds: changing defaultValues for the same record id is ignored", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const base = { ...ORDER_ROW, customerId: null, notes: "seed-v1" };
+    const view = render(React.createElement(OrderForm, { defaultValues: base, onSubmit: () => {} }));
+    expect(valueOf(view.container, "notes")).toBe("seed-v1");
+
+    view.rerender(React.createElement(OrderForm, { defaultValues: { ...base, notes: "later-prop-same-id" }, onSubmit: () => {} }));
+    await settle();
+    expect(valueOf(view.container, "notes")).toBe("seed-v1");
+  });
+
+  test("an old-shape stored draft without v: 1 is ignored on open and cleared from the store", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { storage, store } = makeMemoryStorage();
+    const draft = runtimeWeb.sessionDraft({ storage });
+    draft.save("Order:update:42", { notes: "legacy-draft", __base: { notes: "v1" } });
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], () => []),
+      baseUrl: "/api",
+      form: { draft },
+    });
+    const { container } = render(
+      withScreens(screens, React.createElement(OrderForm, { defaultValues: { ...ORDER_ROW, customerId: null } })),
+    );
+    expect(valueOf(container, "notes")).toBe("v1");
+    expect(container.querySelector('[data-notice="draft"]')).toBeNull();
+    await waitFor(() => expect(store.has(DRAFT_KEY)).toBe(false));
+  });
+
+  test("changing the reference field drops edits typed for the previous linked record", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const { act } = fromReact("@testing-library/react");
+    const { storage, store } = makeMemoryStorage();
+    const draft = runtimeWeb.sessionDraft({ storage });
+    const initech = { id: 8, name: "Initech", email: "i@initech.test", updatedAt: "cust-v8" };
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher([], (call) => {
+        if (call.path === "/api/customers/8") return initech;
+        return [];
+      }),
+      baseUrl: "/api",
+      form: { draft },
+    });
+    let api: any;
+    function Probe() {
+      api = useOrderForm({ defaultValues: ORDER_ROW, joinedValues: { [JOINED_KEY]: ACME } });
+      return React.createElement("div", null, String(api.joined[JOINED_KEY]?.values.email ?? ""));
+    }
+    const { container } = render(withScreens(screens, React.createElement(Probe)));
+    act(() => { api.joined[JOINED_KEY].setValue("email", "edited@acme.test"); });
+    await waitFor(() => expect(store.get(DRAFT_KEY)).toContain("edited@acme.test"));
+
+    act(() => { api.form.setValue("customerId", 8); });
+    await waitFor(() => expect(container.textContent).toBe("i@initech.test"));
+    expect(api.joined[JOINED_KEY]?.dirty).toBe(false);
+    expect(store.get(DRAFT_KEY) ?? "").not.toContain("edited@acme.test");
+  });
+
+  test("a failed reload shows the error and changes nothing (keeps edits, baseline, and lock)", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const { act } = fromReact("@testing-library/react");
+    const calls: Call[] = [];
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) => {
+        if (call.method === "GET" && call.path === "/api/orders/42") {
+          throw { status: 500, body: { error: "internal", message: "Reload failed" } };
+        }
+        if (call.method === "PATCH") return { ...ORDER_ROW, customerId: null, ...call.body, updatedAt: "ord-v2" };
+        return [];
+      }),
+      baseUrl: "/api",
+    });
+    let done = 0;
+    let api: any;
+    function Probe() {
+      api = useOrderForm({ defaultValues: { ...ORDER_ROW, customerId: null }, onDone: () => { done += 1; } });
+      return React.createElement("input", { name: "notes", ...api.form.input.notes });
+    }
+    const { container } = render(withScreens(screens, React.createElement(Probe)));
+    type(container, "notes", "kept-after-failed-reload");
+    await act(async () => { await api.reload(); });
+    expect(api.error?.message).toContain("Reload failed");
+    expect(valueOf(container, "notes")).toBe("kept-after-failed-reload");
+    expect(api.record?.updatedAt).toBe("ord-v1");
+
+    await act(async () => { await api.handleSubmit(); });
+    await waitFor(() => expect(done).toBe(1));
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.headers["If-Match"]).toBe("ord-v1");
+    expect(patch.body).toEqual({ notes: "kept-after-failed-reload" });
+  });
+
+  test("linked section overwrites notice renders on reload conflict and reads its text from words", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const calls: Call[] = [];
+    let failPatch = true;
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) => {
+        if (call.method === "PATCH" && call.path === "/api/customers/7") {
+          if (failPatch) throw { status: 409, body: { error: "stale_write" } };
+          return { ...ACME, ...call.body, updatedAt: "cust-v3" };
+        }
+        if (call.method === "GET" && call.path === "/api/customers/7") {
+          return { ...ACME, email: "colleague@acme.test", updatedAt: "cust-v2" };
+        }
+        return [];
+      }),
+      baseUrl: "/api",
+      words: {
+        "Customer.update.overwrites": "Customer details changed on the server while you edited.",
+      },
+    });
+    let done = 0;
+    const { container, getByText } = render(
+      withScreens(screens, React.createElement(OrderForm, {
+        defaultValues: ORDER_ROW,
+        joinedValues: { [JOINED_KEY]: ACME },
+        onDone: () => { done += 1; },
+      })),
+    );
+    type(container, `${JOINED_KEY}.email`, "mine@acme.test");
+    submit(container);
+    await waitFor(() => expect(container.querySelector(`[data-joined-refusal="${JOINED_KEY}"]`)).not.toBeNull());
+
+    fireEvent.click(getByText("Reload"));
+    await waitFor(() => {
+      expect(container.querySelector(`[data-joined-overwrites="${JOINED_KEY}"]`)?.textContent).toBe(
+        "Customer details changed on the server while you edited.",
+      );
+    });
+    expect(valueOf(container, `${JOINED_KEY}.email`)).toBe("mine@acme.test");
+
+    failPatch = false;
+    submit(container);
+    await waitFor(() => expect(done).toBe(1));
+    const patches = calls.filter((c) => c.method === "PATCH" && c.path === "/api/customers/7");
+    expect(patches.at(-1)?.headers["If-Match"]).toBe("cust-v2");
+    expect(patches.at(-1)?.body).toEqual({ email: "mine@acme.test" });
+  });
+
+  test("two racing reloads of the main record keep only the newest answer", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+    const { act } = fromReact("@testing-library/react");
+    let resolveFirst: ((row: Json) => void) | undefined;
+    let resolveSecond: ((row: Json) => void) | undefined;
+    let getCount = 0;
+    const calls: Call[] = [];
+    const screens = runtimeWeb.defineScreens({
+      fetcher: recordingFetcher(calls, (call) => {
+        if (call.method === "GET" && call.path === "/api/orders/42") {
+          getCount += 1;
+          if (getCount === 1) return new Promise<Json>((r) => { resolveFirst = r; });
+          return new Promise<Json>((r) => { resolveSecond = r; });
+        }
+        if (call.method === "PATCH") return { ...ORDER_ROW, customerId: null, ...call.body, updatedAt: "ord-v4" };
+        return [];
+      }),
+      baseUrl: "/api",
+    });
+    let api: any;
+    function Probe() {
+      api = useOrderForm({ defaultValues: { ...ORDER_ROW, customerId: null } });
+      return React.createElement(
+        "div",
+        null,
+        React.createElement("input", { name: "orderNumber", ...api.form.input.orderNumber }),
+        React.createElement("input", { name: "notes", ...api.form.input.notes }),
+      );
+    }
+    const { container } = render(withScreens(screens, React.createElement(Probe)));
+
+    // Start reload #1 (slow), then reload #2 (fast).
+    let p1!: Promise<void>;
+    let p2!: Promise<void>;
+    act(() => {
+      p1 = api.reload();
+      p2 = api.reload();
+    });
+    await waitFor(() => expect(resolveSecond).toBeDefined());
+
+    // Newer reload #2 answers first.
+    await act(async () => {
+      resolveSecond!({ ...ORDER_ROW, customerId: null, orderNumber: "ORD-NEWEST", updatedAt: "ord-v3" });
+      await p2;
+      await settle();
+    });
+    expect(valueOf(container, "orderNumber")).toBe("ORD-NEWEST");
+    expect(api.record?.updatedAt).toBe("ord-v3");
+
+    // Older reload #1 arrives later and must be ignored.
+    await act(async () => {
+      resolveFirst!({ ...ORDER_ROW, customerId: null, orderNumber: "ORD-STALE", updatedAt: "ord-v2" });
+      await p1;
+      await settle();
+    });
+    expect(valueOf(container, "orderNumber")).toBe("ORD-NEWEST");
+    expect(api.record?.updatedAt).toBe("ord-v3");
+  });
 });
