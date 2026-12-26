@@ -265,21 +265,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             return
         }
         val api = exposedApi()
-        val returningCheck = if (api == ExposedApi.V1) {
-            "currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect || currentDialect is MariaDBDialect"
-        } else {
-            "currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect"
-        }
-        val returningNote = if (api == ExposedApi.V1) {
-            "// PostgreSQL, SQLite and MariaDB answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2) read it back."
-        } else {
-            "// PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back."
-        }
         w.open("val values: $table.(InsertStatement<Number>) -> Unit = {")
         columns()
         w.close("}")
-        w.line(returningNote)
-        w.open("val saved = if ($returningCheck) {")
+        w.line(ExposedImports.returningDialectComment(api))
+        w.open("val saved = if (${ExposedImports.returningDialectCheck(api)}) {")
         w.line("$table.insertReturning(body = values).single()")
         w.reopen("} else {")
         w.line("val newId = $table.insert(values)[$table.$pkFieldName]")
@@ -289,13 +279,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
 
     /** The imports [appendInsertReturningSaved] needs beyond `insert` and `selectAll`. */
     private fun useInsertReturning(w: KotlinWriter) {
-        val api = exposedApi()
-        w.use(ExposedImports.jdbc(api, "insertReturning"))
-        w.use(ExposedImports.statements(api, "InsertStatement"))
-        w.use(ExposedImports.vendors(api, "PostgreSQLDialect"))
-        w.use(ExposedImports.vendors(api, "SQLiteDialect"))
-        if (api == ExposedApi.V1) w.use(ExposedImports.vendors(api, "MariaDBDialect"))
-        w.use(ExposedImports.vendors(api, "currentDialect"))
+        for (imp in ExposedImports.returningImports(exposedApi())) w.use(imp)
     }
 
     private fun appendGuardHelpers(w: KotlinWriter) {
