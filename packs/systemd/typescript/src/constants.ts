@@ -1,7 +1,7 @@
 // The systemd pack's names, one constant each. The pack registers no vocabulary: it reads the
 // delivery pack's estate and core's systems vocabulary, and writes unit files and deploy scripts.
 
-import { DELIVERY_SETTINGS_KEYS } from "@metaobjectsdev/pack-delivery";
+import { DELIVERY_SETTINGS_KEYS, SETTING_HOST_PATH } from "@metaobjectsdev/pack-delivery";
 import {
   DEFAULT_METAOBJECTS_DIR,
   SETTINGS_FILE,
@@ -132,5 +132,6 @@ export const SYSTEMD_SETTINGS_KEYS: SettingsKeys = {
     RESOURCE_SETTING_BACKUP_SCHEDULE,
     RESOURCE_SETTING_BACKUP_DAYS,
     RESOURCE_SETTING_USER,
+    SETTING_HOST_PATH,
   ],
 };

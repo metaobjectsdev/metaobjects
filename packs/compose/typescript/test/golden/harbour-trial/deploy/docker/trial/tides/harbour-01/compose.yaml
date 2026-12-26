@@ -85,6 +85,12 @@ services:
       SESSIONS_PASSWORD: "${TIDES_SWEEPER_SESSIONS_PASSWORD:?}"
       SESSIONS_PORT: "6379"
       SESSIONS_USERNAME: "tides_sweeper"
+      UPLOADS_PATH: "/mnt/uploads"
+    volumes:
+      - type: volume
+        source: tides-uploads
+        target: "/mnt/uploads"
+        read_only: true
     depends_on:
       db:
         condition: service_healthy
@@ -117,6 +123,11 @@ services:
       SESSIONS_PASSWORD: "${TIDES_WEB_SESSIONS_PASSWORD:?}"
       SESSIONS_PORT: "6379"
       SESSIONS_USERNAME: "tides_web"
+      UPLOADS_PATH: "/mnt/uploads"
+    volumes:
+      - type: volume
+        source: tides-uploads
+        target: "/mnt/uploads"
     depends_on:
       db:
         condition: service_healthy
@@ -133,5 +144,4 @@ secrets:
 volumes:
   db-data: {}
   sessions-data: {}
-  # resource.volume Tides.uploads: declared so it exists; no service mounts it, since the model does not say which app uses it.
   tides-uploads: {}

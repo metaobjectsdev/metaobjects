@@ -166,6 +166,8 @@ A disk attached to an app that survives a restart. Experimental since 1.4.0: the
 
 **Owning provider:** metaobjects-systems-core
 
+**Rules:** An app reaches it through `grant.volume` on the role it runs as.
+
 **When to use:** A file system path an app writes to and must keep.
 
 **Attributes**

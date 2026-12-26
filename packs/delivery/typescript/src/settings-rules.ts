@@ -18,10 +18,14 @@
 //   outside development and test.                                           ERR_REGIONS_SHARE_TARGET
 //   A target's country is one of its location's jurisdiction's countries;
 //   `any` only for development and test.                                    ERR_TARGET_OUTSIDE_JURISDICTION
-//   Every kind of resource used on a platform has a product.                ERR_PRODUCT_UNSET
+//   Every kind of resource used on a platform has a product. A volume needs
+//   none: without one it is the target's own disk, which keeps one copy.    ERR_PRODUCT_UNSET
 //   The product can do what the provision asks (products.ts).               ERR_PRODUCT_CANNOT
 //   The product speaks the protocol a binding of an API it carries pins.    ERR_PRODUCT_PROTOCOL_MISMATCH
 //   What a product gives up to offer what it offers (advisory).             WARN_PRODUCT_LIMITATION
+//   A volume's mountPath is a path a container can mount, and two volumes
+//   of one app are on two paths.                                            ERR_SETTING_INVALID_VALUE
+//   Apps that share one copy of a volume with no product are on one target. ERR_VOLUME_SPLIT
 //   A variable the settings give an app has a name nothing else uses.        ERR_NAMES_CLASH
 //   A settings file never writes a plain value for a secret variable (a
 //   secret contract variable or a `@secret` field of an `object.settings`).  ERR_SECRET_VALUE_IN_SETTINGS
@@ -46,6 +50,7 @@ import {
   BINDING_SUBTYPE_MESSAGING,
   FIELD_ATTR_DEFAULT,
   RESOURCE_ATTR_CARRIES,
+  RESOURCE_SUBTYPE_VOLUME,
   TYPE_API,
   TYPE_APP,
   TYPE_BINDING,
@@ -108,6 +113,7 @@ import {
   ERR_SETTING_NAMES_NOTHING,
   ERR_SETTING_REQUIRED,
   ERR_TARGET_OUTSIDE_JURISDICTION,
+  ERR_VOLUME_SPLIT,
   LOCATION_ATTR_COUNTRIES,
   LOCATION_SUBTYPE_JURISDICTION,
   LOCATION_SUBTYPE_REGION,
@@ -118,7 +124,9 @@ import {
   RECORDED_VARIABLES,
   RELEASE_VARIABLES,
   REPLICATION_MULTI_WRITER,
+  REPLICATION_NONE,
   REPLICATION_STANDBY,
+  SETTING_MOUNT_PATH,
   TYPE_ENVIRONMENT,
   TYPE_LOCATION,
   TYPE_PROVISION,
@@ -133,6 +141,7 @@ import { contractVariables, variableSetting } from "./names.js";
 import { readBuild } from "./readers.js";
 import { SETTING_DIGEST, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_REQUIRE_RELEASE_TAG, SETTING_TAG, isOn } from "./stamp.js";
 import { CAPABILITY_TEXT, productFacts, type ProductCapability } from "./products.js";
+import { mountPathProblem, mountPathSetting, readVolumeMounts } from "./volumes.js";
 
 /** The purpose whose images are to be pinned. */
 const PRODUCTION: SettingsPurpose = "production";
@@ -144,7 +153,7 @@ const ANY_COUNTRY_PURPOSES: readonly SettingsPurpose[] = ["development", "test"]
 /** The open settings keys the delivery pack itself reads across every platform. */
 export const DELIVERY_SETTINGS_KEYS: SettingsKeys = {
   app: [SETTING_TAG, SETTING_DIGEST, SETTING_REQUIRE_RELEASE_TAG, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_CONSUMER_GROUP],
-  resource: ["product", "version", SETTING_RESOURCE_NAME, SETTING_PROVISION, SETTING_BACKUP_SCHEDULE, SETTING_BACKUP_DAYS],
+  resource: ["product", "version", SETTING_RESOURCE_NAME, SETTING_PROVISION, SETTING_BACKUP_SCHEDULE, SETTING_BACKUP_DAYS, SETTING_MOUNT_PATH],
 };
 
 /** `context.settings` when it is the sdk's loaded settings. */
@@ -953,6 +962,20 @@ function checkProducts(model: Model, settings: Settings, placements: Placements,
     const platform = settings.data.targets![use.target]!.platform;
     const kind = use.resource.subType;
     const product = productOf(use, settings);
+    if (product === undefined && kind === RESOURCE_SUBTYPE_VOLUME) {
+      // The target's own disk: nothing to choose, unless the provision asks more than one disk gives.
+      const asked = use.provision !== undefined ? demandOf(use.provision) : undefined;
+      if (asked !== undefined && once(`cannot|${nodeAddress(use.provision!.node)}|`)) {
+        findings.push(
+          error(
+            ERR_PRODUCT_CANNOT,
+            `${where(use.provision!.node)} asks for ${CAPABILITY_TEXT[asked]}, and on target "${use.target}" volume "${nodeAddress(use.resource)}" has no product, so it is the target's own disk, which does not replicate. Choose a product that does (resources.${nodeAddress(use.resource)}.product), or change what the model asks; a setup never falls back to less.`,
+            { node: use.provision!.node },
+          ),
+        );
+      }
+      continue;
+    }
     if (product === undefined) {
       const key = `${platform}|${kind}`;
       const entry = unset.get(key) ?? { platform, kind, resources: [] };
@@ -1003,6 +1026,85 @@ function checkProducts(model: Model, settings: Settings, placements: Placements,
     );
   }
   return [...unsetFindings, ...findings];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Volumes.
+// ---------------------------------------------------------------------------------------------
+
+/** Mount paths a container cannot have, and two volumes of one app on one path, each settings key once. */
+function* checkMountPaths(model: Model, settings: Settings, placements: Placements, apps: readonly AppOnTarget[]): Iterable<ModelRuleFinding> {
+  const reported = new Set<string>();
+  const found = function* (problems: readonly { message: string; path?: readonly string[] }[], node: MetaData): Iterable<ModelRuleFinding> {
+    for (const p of problems) {
+      if (reported.has(p.message)) continue;
+      reported.add(p.message);
+      yield error(ERR_SETTING_INVALID_VALUE, `${p.message}.`, p.path === undefined ? { node } : { path: pointer(p.path) });
+    }
+  };
+  const kept = keptOf(model, placements, apps).filter((u) => u.resource.subType === RESOURCE_SUBTYPE_VOLUME);
+  // Every kept volume, so the path of one no app uses yet is checked too.
+  for (const use of kept) {
+    const setting = mountPathSetting(settings, use.resource, use.environment, use.target, use.provision?.node.name);
+    const problem = setting === undefined ? undefined : mountPathProblem(use.resource, setting);
+    if (problem !== undefined) yield* found([problem], use.resource);
+  }
+  for (const a of apps) {
+    const provisions = new Map(
+      kept.flatMap((u) =>
+        u.environment === a.environment && u.target === a.target && u.provision !== undefined ? [[nodeAddress(u.resource), u.provision.node.name] as const] : [],
+      ),
+    );
+    yield* found(readVolumeMounts({ app: a.app, environment: a.environment, target: a.target, provisions }, settings).problems, a.app);
+  }
+}
+
+/**
+ * ERR_VOLUME_SPLIT: a volume with no product is a directory of one host, so apps sharing one copy
+ * of it are on one target. A copy is one per provision, or per location a `replication: none`
+ * provision lists; without a provision, one per region the volume is used in.
+ */
+function checkVolumeSplit(model: Model, settings: Settings, placements: Placements, apps: readonly AppOnTarget[]): ModelRuleFinding[] {
+  interface Copy {
+    readonly volume: MetaData;
+    readonly environment: MetaData;
+    readonly byTarget: Map<string, Set<string>>;
+  }
+  const copies = new Map<string, Copy>();
+  for (const a of apps) {
+    for (const { resource } of usesOf(a.app)) {
+      if (resource.subType !== RESOURCE_SUBTYPE_VOLUME) continue;
+      for (const location of a.locations) {
+        const region = regionOf(location);
+        const provision = model.estate.provisions.find((v) => v.resource === resource && v.environment === a.environment && v.regions.includes(region));
+        const use: ResourceOnTarget = { resource, environment: a.environment, target: a.target, ...(provision !== undefined ? { provision } : {}) };
+        if (productOf(use, settings) !== undefined) continue;
+        // What one disk cannot do is ERR_PRODUCT_CANNOT, said already.
+        if (provision !== undefined && demandOf(provision) !== undefined) continue;
+        const replication = provision?.node.attr(PROVISION_ATTR_REPLICATION);
+        const site =
+          provision === undefined || replication === undefined
+            ? region
+            : replication === REPLICATION_NONE
+              ? (provision.locations.find((l) => l === location) ?? region)
+              : undefined;
+        const key = [a.environment, resource, provision?.node, site].map((n) => (n === undefined ? "" : nodeAddress(n))).join("|");
+        const copy = copies.get(key) ?? { volume: resource, environment: a.environment, byTarget: new Map<string, Set<string>>() };
+        copies.set(key, copy);
+        const on = copy.byTarget.get(a.target) ?? new Set<string>();
+        copy.byTarget.set(a.target, on.add(nodeAddress(a.app)));
+      }
+    }
+  }
+  return [...copies.values()]
+    .filter((c) => c.byTarget.size > 1)
+    .map(({ volume, environment, byTarget }) =>
+      error(
+        ERR_VOLUME_SPLIT,
+        `in environment "${environment.name}" the apps that share volume "${nodeAddress(volume)}" are on ${byTarget.size} targets: ${[...byTarget].map(([t, on]) => `${[...on].map((x) => `"${x}"`).join(", ")} on "${t}"`).join("; ")}. The volume has no product, so each target keeps a disk of its own and neither sees the other's files. Place the apps on one target, or, when separate copies are meant, write a provision.resource for the volume with replication: none that lists each location.`,
+        { node: volume },
+      ),
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1376,6 +1478,8 @@ export function settingsFindings(
     ...checkEnvironmentSettings(model, settings),
     ...placements.findings,
     ...checkProducts(model, settings, placements, apps),
+    ...checkMountPaths(model, settings, placements, apps),
+    ...checkVolumeSplit(model, settings, placements, apps),
     ...checkSecrets(model, settings, placements),
     ...checkPinned(model, settings),
     ...(settingsKeys === undefined ? [] : checkUnreadKeys(model, settings, placements, settingsKeys, apps)),
@@ -1386,6 +1490,6 @@ export function settingsFindings(
 export const settingsRule: ModelRule = {
   id: "settings",
   description:
-    "ADR-0070's settings rules: keys that name nothing, locations with no target or two, regions sharing a target, targets outside their jurisdiction, products that are unset, cannot do what a provision asks or do not speak a pinned protocol, secret stores that are unset, production images run by a tag, and settings keys no installed generator reads.",
+    "ADR-0070's settings rules: keys that name nothing, locations with no target or two, regions sharing a target, targets outside their jurisdiction, products that are unset, cannot do what a provision asks or do not speak a pinned protocol, volumes mounted where they cannot be or split over two targets, secret stores that are unset, production images run by a tag, and settings keys no installed generator reads.",
   check: (root, context) => settingsFindings(root, settingsOf(context), settingsKeysOf(context)),
 };

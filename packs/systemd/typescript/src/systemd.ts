@@ -45,6 +45,7 @@ import {
   type NamesContract,
   nodeAddress,
   ownerOf,
+  OUTPUT_PATH,
   publicPaths,
   readBuild,
   readProcesses,
@@ -54,6 +55,9 @@ import {
   stampFiles,
   stampFrom,
   stringAttr,
+  SETTING_MOUNT_PATH,
+  mountPathSetting,
+  volumeMounts,
   type Lifespan,
   type NameVariable,
   type Process,
@@ -100,8 +104,8 @@ import {
 } from "./constants.js";
 import { onCalendar } from "./schedule.js";
 import { CONTROL_SH, DEPLOY_LAST, DEPLOY_MAIN, DEPLOY_SH, HOST_SH, ROLLBACK_NOTE } from "./scripts.js";
-import { assignment, execWord, unitText } from "./unit.js";
-import { clusterOf, hostResources, resourceFacts, resourceFiles, type HostResource } from "./resources.js";
+import { assignment, execText, execWord, unitText } from "./unit.js";
+import { clusterOf, hostResources, resourceFacts, resourceFiles, type HostResource, type HostVolume } from "./resources.js";
 
 /** One file of the tree, its path relative to the generator's output directory. */
 export interface HostFile {
@@ -160,6 +164,16 @@ interface Host {
   readonly zones: readonly string[];
 }
 
+/** A volume an app has: a command runs on the host's own files, and an image has the directory mounted. */
+interface Mount {
+  readonly volume: HostVolume;
+  readonly readOnly: boolean;
+  /** Where the app finds it: the directory itself for a command, a path in the container for an image. */
+  readonly at: string;
+  /** The variable that holds that path. */
+  readonly variable: string;
+}
+
 /** One app on one host, with everything its files are written from. */
 interface App {
   readonly node: MetaData;
@@ -180,9 +194,12 @@ interface App {
   readonly calendar?: readonly string[];
   readonly migrate?: string;
   readonly user?: string;
+  /** Where the settings name that account. */
+  readonly userSetting: string;
   readonly keep: number;
-  /** The variables these files fix, and the ones the environment file supplies. */
-  readonly fixed: readonly { readonly name: string; readonly value: string }[];
+  readonly mounts: readonly Mount[];
+  /** The variables these files fix, and the ones the environment file supplies. A `path` is a directory of the host, as a unit spells it. */
+  readonly fixed: readonly ({ readonly name: string; readonly value: string } | { readonly name: string; readonly path: string })[];
   readonly supplied: readonly NameVariable[];
   /** Non-secret `@phase: build` variables passed to `build.command` in `deploy.sh`. */
   readonly buildEnv: readonly { readonly name: string; readonly value: string }[];
@@ -247,7 +264,7 @@ function apps(
   on: ReadonlyMap<string, Host>,
   estate: EstateTargets,
   contract: NamesContract,
-  resources: readonly HostResource[],
+  { resources, volumes }: { readonly resources: readonly HostResource[]; readonly volumes: readonly HostVolume[] },
   problems: SystemdProblem[],
   facts: Facts,
 ): App[] {
@@ -330,7 +347,23 @@ function apps(
         .map((k) => [nodeAddress(k.resource), k.provision!.node.name] as const),
     );
     const read = appVariables(settings, environment, node, variables.get(nodeAddress(node)) ?? [], { provisions });
-    const fixed: { name: string; value: string }[] = [];
+    const mounts: Mount[] = [];
+    const userSetting = (values.get(APP_SETTING_USER)?.path ?? ["environments", environment.name, "apps", nodeAddress(node), APP_SETTING_USER]).join(".");
+    for (const m of volumeMounts({ app: node, environment, target: host.target, provisions }, settings)) {
+      const name = local(m.resource);
+      const volume = volumes.find((x) => x.node === m.resource && x.environment === environment && x.target === host.target);
+      // A volume is kept on each target an app uses it on, so one with no directory here has its own problem already.
+      if (volume === undefined) continue;
+      if (!image && !m.readOnly && host.scope === "system" && user === undefined) {
+        problems.push({ code: ERR_SYSTEMD_SETTING, message: `${userSetting} is not set, and ${what} writes resource.volume ${name}: without it systemd makes an account at each start, which owns no directory. Name the account the app runs as` });
+      }
+      const variable = read.find((v) => v.output === OUTPUT_PATH && v.of === nodeAddress(m.resource));
+      if (!image && mountPathSetting(settings, m.resource, environment, host.target, provisions.get(nodeAddress(m.resource))) !== undefined) {
+        fact(`is a command, which runs on the host's own files, so the ${SETTING_MOUNT_PATH} of resource.volume ${name} is not used: \`${variable?.name ?? OUTPUT_PATH}\` is the directory itself.`);
+      }
+      mounts.push({ volume, readOnly: m.readOnly, at: image ? m.containerPath : volume.path, variable: variable?.name ?? "" });
+    }
+    const fixed: ({ name: string; value: string } | { name: string; path: string })[] = [];
     const supplied: NameVariable[] = [];
     const buildEnv: { name: string; value: string }[] = [];
     const buildSkipped: string[] = [];
@@ -341,6 +374,11 @@ function apps(
         if (image) buildSkipped.push(`\`${v.name}\``);
         else if (v.secret === true) buildSecrets.push(`\`${v.name}\``);
         else if (v.value !== undefined) buildEnv.push({ name: v.name, value: v.value });
+        continue;
+      }
+      const mount = v.output === OUTPUT_PATH && v.value === undefined ? mounts.find((m) => nodeAddress(m.volume.node) === v.of) : undefined;
+      if (mount !== undefined) {
+        fixed.push(image ? { name: v.name, value: mount.at } : { name: v.name, path: unitPath(mount.volume.path) });
         continue;
       }
       const address = v.output === OUTPUT_ADDRESS ? addresses?.[v.of] : undefined;
@@ -408,7 +446,9 @@ function apps(
       ...(calendar !== undefined ? { calendar: calendar.onCalendar } : {}),
       ...(migrate !== undefined ? { migrate } : {}),
       ...(user !== undefined && host.scope === "system" && !image ? { user } : {}),
+      userSetting,
       keep,
+      mounts,
       fixed,
       supplied,
       buildEnv,
@@ -420,6 +460,30 @@ function apps(
     }
   }
   return out.sort((a, b) => cmp(a.dir, b.dir));
+}
+
+/**
+ * A volume's directory belongs to the account of the app that writes it, unless the settings name
+ * its owner. A command runs as its own account, so two of them, or an owner that is neither, could
+ * not all write there. An image's process has the account the image sets, which nothing here knows,
+ * and a directory that is already there keeps its owner.
+ */
+function setOwners(volumes: readonly HostVolume[], all: readonly App[], problems: SystemdProblem[]): void {
+  for (const v of volumes) {
+    if (v.made === undefined || v.made.on.scope !== "system") continue;
+    const writers = all.filter((a) => a.user !== undefined && a.mounts.some((m) => m.volume === v && !m.readOnly));
+    const first = writers[0];
+    if (first === undefined) continue;
+    const what = `resource.volume ${local(v.node)} in ${v.environment.name} on target ${v.target}`;
+    const other = writers.find((a) => a.user !== first.user);
+    if (other !== undefined) {
+      problems.push({ code: ERR_SYSTEMD_SETTING, message: `${first.userSetting} is ${JSON.stringify(first.user)} and ${other.userSetting} is ${JSON.stringify(other.user)}, and both apps write ${what}, whose directory has one owner: give them one account` });
+    } else if (v.made.owner === undefined) {
+      v.made.owner = first.user!;
+    } else if (v.made.owner !== first.user) {
+      problems.push({ code: ERR_SYSTEMD_SETTING, message: `${v.ownerSetting ?? "user"} is ${JSON.stringify(v.made.owner)} and ${first.userSetting} is ${JSON.stringify(first.user)}, so the app could not write ${what}: give both one account, or remove the volume's` });
+    }
+  }
 }
 
 /** Each login of a database, with the first app on its host (by name) whose environment file holds its password. */
@@ -464,8 +528,9 @@ function checkClashes(all: readonly App[], resources: readonly HostResource[], p
 // The units
 // ---------------------------------------------------------------------------------------------
 
-/** The install root as a unit spells it: `%h` is the account's home. */
-const unitRoot = (h: Host): string => h.installRoot.replace(/^~/, "%h");
+/** A directory as a unit spells it: `%h` is the account's home. */
+const unitPath = (path: string): string => path.replace(/^~/, "%h");
+const unitRoot = (h: Host): string => unitPath(h.installRoot);
 
 /** The app's directory on its host, as the units name it. */
 const unitAppDir = (a: App): string => `${unitRoot(a.on)}/${a.name}`;
@@ -488,9 +553,18 @@ function runIn(a: App, release: string): string[] {
     `EnvironmentFile=${a.supplied.length > 0 ? "" : "-"}${dir}/${ENV_FILE}`,
     `# What is deployed: project, version and commit. deploy.sh writes it into each release.`,
     `EnvironmentFile=${dir}/${release}/${RELEASE_DIR}/${RELEASE_FILE}`,
-    ...a.fixed.map((v) => `Environment=${assignment(v.name, v.value)}`),
+    ...a.fixed.map((v) => `Environment=${"path" in v ? `"${v.name}=${v.path}"` : assignment(v.name, v.value)}`),
+    // A user's service manager cannot set this up everywhere, so there the files' permissions decide.
+    ...(a.on.scope === "user" || docker ? [] : a.mounts.filter((m) => m.readOnly).map((m) => `ReadOnlyPaths=${unitPath(m.volume.path)}`)),
   ];
 }
+
+/** The `[Unit]` lines that stop a unit whose volume is not there, so that it never runs on an empty directory. */
+const needsVolumes = (a: App): string[] => a.mounts.map((m) => `AssertPathIsDirectory=${unitPath(m.volume.path)}`);
+
+/** Docker's options for the app's volumes. `--mount` fails when the directory is not there; `--volume` would make an empty one. */
+const mountOptions = (a: App): string[] =>
+  a.mounts.map((m) => `--mount "type=bind,src=${unitPath(m.volume.path)},dst=${execText(m.at)}${m.readOnly ? ",readonly" : ""}"`);
 
 /** The names of the variables a container takes from its unit's environment: no value is on a command line. */
 const passed = (a: App): string[] => [...a.fixed.map((v) => v.name), ...a.supplied.map((v) => v.name), ...RELEASE_VARIABLES].sort(cmp);
@@ -499,7 +573,7 @@ const passed = (a: App): string[] => [...a.fixed.map((v) => v.name), ...a.suppli
 function exec(a: App, container: string, command: string | undefined, environment: readonly string[] = passed(a).map((n) => `--env ${n}`)): string[] {
   if (!("image" in a.build)) return [`ExecStart=/bin/sh -c ${execWord(command!)}`];
   // systemd fills in RELEASE_IMAGE, the image by its digest, so a tag moved later changes no release.
-  const run = ["/usr/bin/env docker run --rm --network host --log-driver none", `--name ${container}`, ...environment];
+  const run = ["/usr/bin/env docker run --rm --network host --log-driver none", `--name ${container}`, ...mountOptions(a), ...environment];
   const start = command === undefined ? "${RELEASE_IMAGE}" : `--entrypoint /bin/sh \${RELEASE_IMAGE} -c ${execWord(command)}`;
   return [`ExecStartPre=-/usr/bin/env docker rm --force ${container}`, `ExecStart=${run.join(" ")} ${start}`,
     // The unit runs the docker client: one that is cut off leaves its container running.
@@ -520,6 +594,7 @@ function serviceUnit(a: App, unit: string, p: Process): string {
     "[Unit]",
     description(a, a.units[0]!.name === unit ? "" : `, process ${p.name}`),
     ...network,
+    ...needsVolumes(a),
     "",
     "[Service]",
     `Type=${job ? "oneshot" : "exec"}`,
@@ -561,6 +636,7 @@ function migrateUnit(a: App): string {
     "[Unit]",
     description(a, ", migration"),
     ...(a.on.scope === "system" ? ["Wants=network-online.target", "After=network-online.target"] : []),
+    ...needsVolumes(a),
     "",
     "[Service]",
     "Type=oneshot",
@@ -747,7 +823,14 @@ function hostSh(a: App): string {
     "# The databases backed up before each migration, by the directories their provision.sh made beside this app's.",
     `BACKUPS=(${a.backups.map((r) => r.name).join(" ")})`,
     `ROLLBACK_NOTE=${shell(ROLLBACK_NOTE)}`,
-  ].join("\n") + `\n${HOST_SH}`;
+  ].join("\n") + `\n${healthInHome(a, HOST_SH)}`;
+}
+
+/** host.sh's body: a health command gets the unit's variables, and one that is a directory under the account's home is spelled `%h` there. */
+function healthInHome(a: App, body: string): string {
+  if (!a.fixed.some((v) => "path" in v && v.path.startsWith("%h")) || !healthChecks(a).some((h) => h.command !== undefined)) return body;
+  // A value of the settings' has its own % doubled, so `=%h` is only ever the home.
+  return body.replace('      Environment=*) properties', () => '      Environment=*) line="${line/=%h/=$HOME}"; properties');
 }
 
 function storeText(s: ResolvedStore | undefined, missing: string): string {
@@ -811,6 +894,11 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     ...a.backups.map((r) => `- Run \`${posix.relative(a.dir, r.dir)}/provision.sh\`, which creates database \`${r.script!.database}\` in the cluster on the host and installs the script that dumps it.`),
     ...(user ? [`- \`loginctl enable-linger <account>\` on the host, once, so the units run while the account is not logged in.`] : []),
     ...(a.user !== undefined ? [`- Create the account \`${a.user}\`, which the unit runs as.`] : []),
+    ...a.mounts.map((m) =>
+      m.volume.made === undefined
+        ? `- The directory \`${m.volume.path}\` has to be there: it is marked as existing, and nothing here creates it.`
+        : `- Run \`${posix.relative(a.dir, m.volume.made.dir)}/provision.sh\`, which creates the directory \`${m.volume.path}\`.`,
+    ),
     ...(image !== undefined ? [`- Install Docker${user ? ", and let the account use it" : ""}; log in to the registry if it needs one.`] : []),
     ...(a.supplied.length > 0
       ? [`- Write \`${dir}/${ENV_FILE}\`, mode 600${user ? "" : ", owned by root"}: one \`NAME=value\` a line for each variable below. Whoever operates the host writes it; nothing here does.`]
@@ -836,6 +924,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
       lines.push(`| \`${v.name}\` | ${holds} | ${kept} |`);
     }
   }
+  if (a.mounts.length > 0) lines.push(...volumesReadme(a));
   if (service) {
     lines.push("", "## Health", "", "| Unit | Healthy when | Within |", "|---|---|---|");
     for (const h of healthChecks(a)) {
@@ -888,6 +977,25 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
   return `${lines.join("\n")}\n`;
 }
 
+function volumesReadme(a: App): string[] {
+  const image = "image" in a.build;
+  const lines = ["", "## Volumes", "", `| Variable | Directory on the host |${image ? " In the container |" : ""} Access |`, `|---|---|${image ? "---|" : ""}---|`];
+  for (const m of a.mounts) lines.push(`| \`${m.variable}\` | \`${m.volume.path}\` |${image ? ` \`${m.at}\` |` : ""} ${m.readOnly ? "read only" : "read and write"} |`);
+  lines.push("", "The app does not start while a directory is missing.");
+  const reads = a.mounts.some((m) => m.readOnly);
+  if (image && a.mounts.some((m) => !m.readOnly)) {
+    lines.push("An image whose process does not run as root can write only where the host's directory lets that user id: give it the directory by hand (`chown`).");
+  }
+  if (!image && reads) {
+    lines.push(
+      a.on.scope === "user"
+        ? "User units run as one account, so nothing stops this app from writing a volume it should only read: the files' own permissions decide."
+        : "systemd makes a read-only volume unwritable for this app. The files' own permissions still have to let its account read them.",
+    );
+  }
+  return lines;
+}
+
 function unexpressedMd(platform: string, facts: Facts): string {
   const lines = [
     `<!-- @generated by ${SYSTEMD_PACKAGE} (unexpressed.md) — ${GENERATED_EDIT_NOTE} -->`,
@@ -921,8 +1029,9 @@ export function systemdTree(root: MetaRoot, settings: Settings, modelHash: strin
   const estate = estateTargets(root, settings);
   const contract = namesContract(root);
   const fact = (group: string, text: string): void => addFact(facts, group, text);
-  const resources = hostResources(root, settings, estate, contract, on, groupOf, problems, fact);
-  const all = apps(settings, on, estate, contract, resources, problems, facts);
+  const { resources, volumes } = hostResources(root, settings, estate, contract, on, groupOf, problems, fact);
+  const all = apps(settings, on, estate, contract, { resources, volumes }, problems, facts);
+  setOwners(volumes, all, problems);
   for (const r of resources) r.logins = loginsOf(r, all);
   checkClashes(all, resources, problems);
   const [first, ...rest] = problems;
@@ -945,7 +1054,7 @@ export function systemdTree(root: MetaRoot, settings: Settings, modelHash: strin
     if (a.migrate !== undefined && "image" in a.build) put(`release/${MIGRATE_NAMES_FILE}`, migrateNames(a));
   }
   for (const r of resources) {
-    resourceFacts(r, settings, fact);
+    resourceFacts(r, settings, all.some((a) => a.mounts.some((m) => m.volume.made === r)), fact);
     files.push(...resourceFiles(r));
   }
   for (const platform of [...new Set([...facts.keys()].map((g) => g.split("/")[1]!))].sort()) {

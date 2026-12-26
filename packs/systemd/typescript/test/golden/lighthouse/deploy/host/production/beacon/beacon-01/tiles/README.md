@@ -27,6 +27,7 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 ## Before the first deployment
 
 - Run `../db/provision.sh`, which creates database `beacon_db` in the cluster on the host and installs the script that dumps it.
+- Run `../media/provision.sh`, which creates the directory `/opt/apps/beacon-production-media/data`.
 - Install Docker; log in to the registry if it needs one.
 - Write `/opt/apps/beacon-production-tiles/app.env`, mode 600, owned by root: one `NAME=value` a line for each variable below. Whoever operates the host writes it; nothing here does.
 - Write `/opt/apps/beacon-production-tiles/migrate.env`, mode 600, owned by root, with what only the migration reads, such as the password of the login that owns the schema. It has to exist, even empty. Docker reads this file and systemd reads `app.env`, so here each `NAME=value` line is taken literally, with no quotes.
@@ -36,6 +37,15 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 | Variable | Holds | Kept in |
 |---|---|---|
 | `DB_PASSWORD` | key `BEACON_API_DB_PASSWORD` (generated) | store vault (openbao, address https://bao.lighthouse.example, mount beacon/) |
+
+## Volumes
+
+| Variable | Directory on the host | In the container | Access |
+|---|---|---|---|
+| `MEDIA_PATH` | `/opt/apps/beacon-production-media/data` | `/mnt/media` | read and write |
+
+The app does not start while a directory is missing.
+An image whose process does not run as root can write only where the host's directory lets that user id: give it the directory by hand (`chown`).
 
 ## Health
 

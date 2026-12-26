@@ -72,6 +72,7 @@ export type RoleSubType = (typeof ROLE_SUBTYPES)[number];
 export const GRANT_SUBTYPE_RDB = "rdb";
 export const GRANT_SUBTYPE_KEY_VALUE = "keyValue";
 export const GRANT_SUBTYPE_OBJECT_STORE = "objectStore";
+export const GRANT_SUBTYPE_VOLUME = "volume";
 export const GRANT_SUBTYPE_DOCUMENT = "document";
 export const GRANT_SUBTYPE_SEARCH = "search";
 export const GRANT_SUBTYPE_QUEUE = "queue";
@@ -81,6 +82,7 @@ export const GRANT_SUBTYPES = [
   GRANT_SUBTYPE_RDB,
   GRANT_SUBTYPE_KEY_VALUE,
   GRANT_SUBTYPE_OBJECT_STORE,
+  GRANT_SUBTYPE_VOLUME,
   GRANT_SUBTYPE_DOCUMENT,
   GRANT_SUBTYPE_SEARCH,
   GRANT_SUBTYPE_QUEUE,

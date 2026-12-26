@@ -5,7 +5,7 @@
       "version": "1.0.0",
       "metamodelVersion": "1.4",
       "artifact": "corvid-wayfinder.metaobjects.json",
-      "integrity": "sha256-bc03b048e9b1da9f7e21a7ba40d77e68108a5d8822e0154e5bf51782bcf16e1c",
+      "integrity": "sha256-06fbc8a62833cbe27d4015afd2ba1afdd6575dfc02db4b0e3145cd9c6edf335e",
       "packages": [
         "corvid::wayfinder"
       ],

@@ -594,3 +594,33 @@ describe("job triggers and healthCommand", () => {
     expect(consumeProd.facts.some((f) => f.includes("consumes EVENTS through its queue consumer, not by address"))).toBe(true);
   });
 });
+
+describe("volumes, which Cloudflare has none of", () => {
+  const withVolume = (granted: boolean): string => {
+    const yaml = yamlOf("quizbowl").replace("          - role.service:\n              name: site\n              children:\n", `          - resource.volume:\n              name: uploads\n\n          - role.service:\n              name: site\n              children:\n${granted ? "                - grant.volume:\n                    resource: uploads\n                    access: read\n" : ""}`);
+    expect(yaml).not.toBe(yamlOf("quizbowl"));
+    return yaml;
+  };
+  const refusal = (env: string): string =>
+    `ERR_CLOUDFLARE_VOLUME: app.service Quiz.site in ${env} uses resource.volume Quiz.uploads, and Cloudflare gives an app no disk that lasts. Keep the files in a resource.objectStore (R2), or place the app on another target`;
+
+  test("an app that is granted one is refused, in each environment", async () => {
+    expect(await problems("quizbowl", () => {}, withVolume(true))).toEqual([refusal("Production"), refusal("Staging")]);
+  });
+
+  test("also when the volume exists already", async () => {
+    const found = await problems("quizbowl", (s) => void (s.resources = { ...s.resources, "quizbowl::Quiz.uploads": { provision: "existing" } }), withVolume(true));
+    expect(found).toEqual([refusal("Production"), refusal("Staging")]);
+  });
+
+  test("a Pages project is refused too", async () => {
+    const found = await problems("quizbowl", (s) => {
+      for (const env of ["Production", "Staging"]) s.environments[env].apps["quizbowl::Quiz.site"] = { product: "pages", name: "quiz", branch: env === "Production" ? "main" : "staging" };
+    }, withVolume(true));
+    expect(found.filter((p) => p.startsWith("ERR_CLOUDFLARE_VOLUME"))).toEqual([refusal("Production"), refusal("Staging")]);
+  });
+
+  test("a volume no app uses is not refused", async () => {
+    expect(await problems("quizbowl", () => {}, withVolume(false))).toEqual([]);
+  });
+});

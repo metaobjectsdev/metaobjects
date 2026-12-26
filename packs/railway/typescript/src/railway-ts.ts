@@ -101,8 +101,10 @@ function sourceCall(s: Service, imports: Set<string>): Code | undefined {
 
 /** An output of a declared database, through the constant the branch declares. */
 function databaseOutput(database: string, output: string): Code {
-  return new Code(`databases${IDENT.test(database) ? `.${database}` : `[${JSON.stringify(database)}]`}.env.${output}`);
+  return new Code(`databases${member(database)}.env.${output}`);
 }
+
+const member = (name: string): string => (IDENT.test(name) ? `.${name}` : `[${JSON.stringify(name)}]`);
 
 function variableValue(v: Variable, imports: Set<string>): Value {
   if (v.value === undefined) {
@@ -120,6 +122,7 @@ function serviceCall(env: RailwayEnvironment, s: Service, imports: Set<string>, 
     deploy: deployBlock(s),
     domains: domains.length === 0 ? undefined : domains,
     replicas: env.region !== undefined ? { [env.region]: s.replicas ?? 1 } : s.replicas,
+    volumeMounts: s.mount === undefined ? undefined : { [s.mount.path]: new Code(`volumes${member(s.mount.volume)}`) },
     env: new Commented(Object.fromEntries(s.variables.map((v) => [v.name, variableValue(v, imports)])), new Map(s.variables.map((v) => [v.name, v.from]))),
   };
   return `service(${JSON.stringify(s.name)}, ${lit(config, indent)})`;
@@ -138,6 +141,17 @@ function branch(project: Project, env: RailwayEnvironment, imports: Set<string>)
     }
     lines.push(`${i}};`);
     resources.push(`${i}    ...Object.values(databases),`);
+  }
+  if (env.volumes.length > 0) {
+    imports.add("volume");
+    lines.push(`${i}const volumes = {`);
+    for (const v of env.volumes) {
+      const set = Object.entries({ region: env.region, sizeMB: v.sizeMB }).filter(([, x]) => x !== undefined);
+      const config = set.length === 0 ? "" : `, { ${set.map(([k, x]) => `${k}: ${JSON.stringify(x)}`).join(", ")} }`;
+      lines.push(`${i}  // resource.${v.node.subType} ${local(v.node)}`, `${i}  ${key(v.name)}: volume(${JSON.stringify(v.name)}${config}),`);
+    }
+    lines.push(`${i}};`);
+    resources.push(`${i}    ...Object.values(volumes),`);
   }
   for (const s of env.services) {
     imports.add("service");
@@ -169,7 +183,7 @@ export function renderRailwayTs(project: Project, header: readonly string[]): st
     "// runs against an environment; `railway config plan` previews it. Both need the SDK beside it:",
     `// \`npm install --no-save --prefix .railway railway@${RAILWAY_SDK_VERSION}\`. ${FILE_DEPLOY} does both.`,
     "//",
-    "// A named partial: it manages only the services and databases below, and an apply deletes one it",
+    `// A named partial: it manages only the ${project.environments.some((e) => e.volumes.length > 0) ? "services, databases and volumes" : "services and databases"} below, and an apply deletes one it`,
     `// declared before and no longer does. What it cannot hold is in ../../${FILE_UNEXPRESSED}.`,
     "// It owns every variable of its services: an apply deletes one it does not name.",
     ...(kept ? [`// preserve() names a variable whose value Railway holds and this file never does${by.length === 0 ? "" : `: ${by.join(", ")}`}.`] : []),

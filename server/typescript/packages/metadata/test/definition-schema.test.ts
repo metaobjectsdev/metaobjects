@@ -91,7 +91,7 @@ describe("definition schema — the existing definition files", () => {
         `relationship.base @objectRef ${relationship}`,
         `relationship.composition @objectRef ${relationship}`,
         `app.base @runsAs ${JSON.stringify({ targetType: "role", targetSubTypes: ["service"], sameSystem: true, wrongSystemCode: "ERR_RUNSAS_OTHER_SYSTEM" })}`,
-        ...["rdb", "keyValue", "objectStore", "document", "search", "queue", "stream"].map(
+        ...["rdb", "keyValue", "objectStore", "volume", "document", "search", "queue", "stream"].map(
           (kind) =>
             `grant.${kind} @resource ${JSON.stringify({ targetType: "resource", targetSubTypes: [kind], sameSystem: true, wrongSystemCode: "ERR_GRANT_CROSSES_SYSTEM" })}`,
         ),

@@ -76,6 +76,11 @@
               }
             },
             {
+              "resource.volume": {
+                "name": "labels"
+              }
+            },
+            {
               "role.group": {
                 "name": "support",
                 "children": [
@@ -112,6 +117,12 @@
                       "@access": "write",
                       "@prefix": "manifests/",
                       "@resource": "acme::parcels::Parcels.drops"
+                    }
+                  },
+                  {
+                    "grant.volume": {
+                      "@access": "readWrite",
+                      "@resource": "acme::parcels::Parcels.labels"
                     }
                   },
                   {
@@ -175,6 +186,12 @@
                       "@maintain": true,
                       "@resource": "acme::parcels::Parcels.db",
                       "@schema": "reporting"
+                    }
+                  },
+                  {
+                    "grant.volume": {
+                      "@access": "read",
+                      "@resource": "acme::parcels::Parcels.labels"
                     }
                   }
                 ]

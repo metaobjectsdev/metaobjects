@@ -166,6 +166,17 @@ export const ERR_NAMES_CLASH = "ERR_NAMES_CLASH";
 
 /** The output name of a variable the settings give an app (`environments.<Env>.variables`): it is about the app itself. */
 export const OUTPUT_VARIABLE = "variable";
+/** The output of a volume: where the app finds its files. The names contract carries no value, since each target sets the path. */
+export const OUTPUT_PATH = "path";
+
+// Volumes (volumes.ts, ADR-0070 Amendment 10): settings on a `resource.volume`.
+
+/** The path inside each container that mounts the volume. Absent: {@link DEFAULT_MOUNT_ROOT} and the volume's name. */
+export const SETTING_MOUNT_PATH = "mountPath";
+/** With `provision: "existing"`, on a target that is a host: the directory that already holds the files. Read by the packs that run on one. */
+export const SETTING_HOST_PATH = "hostPath";
+/** Where volumes are mounted unless `mountPath` says otherwise. */
+export const DEFAULT_MOUNT_ROOT = "/mnt";
 
 /** What a platform pack puts in a deployed app's environment so that it can say which release is running. */
 export const RELEASE_VARIABLES = [
@@ -226,10 +237,12 @@ export const ERR_PRODUCT_PROTOCOL_MISMATCH = "ERR_PRODUCT_PROTOCOL_MISMATCH";
 export const ERR_SECRET_STORE_UNSET = "ERR_SECRET_STORE_UNSET";
 /** A settings file writes a plain value for a secret variable (a secret contract variable or an `@secret` field of an `object.settings`). */
 export const ERR_SECRET_VALUE_IN_SETTINGS = "ERR_SECRET_VALUE_IN_SETTINGS";
-/** A value in `environments.<Env>.settings` (or an override in `environments.<Env>.variables`) fails its setting field's type or validators. */
+/** A value in `environments.<Env>.settings` (or an override in `environments.<Env>.variables`) fails its setting field's type or validators, or a volume's `mountPath` cannot be used. */
 export const ERR_SETTING_INVALID_VALUE = "ERR_SETTING_INVALID_VALUE";
 /** A `@required` setting with no `@default` has no value in an environment where an app naming its group is deployed. */
 export const ERR_SETTING_REQUIRED = "ERR_SETTING_REQUIRED";
+/** Apps that share one copy of a volume with no product are placed on two targets, whose disks are apart. */
+export const ERR_VOLUME_SPLIT = "ERR_VOLUME_SPLIT";
 /** Advisory: a deployment or provision names a zone and its target has no zones, so it runs in the region. */
 export const WARN_TARGET_NO_ZONES = "WARN_TARGET_NO_ZONES";
 /** Advisory: a resource's product gives something up to offer what it offers. */
