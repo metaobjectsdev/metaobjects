@@ -62,7 +62,7 @@ a roadmap item: eject the generator and retarget its emit (FR-040).
 
 | Package | Generators | What it emits |
 |---|---|---|
-| `@metaobjectsdev/codegen-ts-react` | `formFile()`, `recordFile()`, `screensModelFile()` | `<Entity>.form.tsx` (React form driven by `create`/`update` view groups when declared, view validators, and `useEntityForm`); `<Entity>.record.tsx` (read-only record driven by the `view` group); `screens-model.ts` (typed `draw` keys) |
+| `@metaobjectsdev/codegen-ts-react` | `formFile()`, `recordFile()`, `screensModelFile()` | `<Entity>.form.tsx` (React form + headless `use<Entity>Form()` hook driven by `create`/`update` view groups, sections, joined to-one sections, dependent fields, reference pickers, defaults/drafts/warnUnsaved, `If-Match`, operation `@inputRef` input forms, and view validators); `<Entity>.record.tsx` (read-only record driven by the `view` group); `screens-model.ts` (typed `draw` keys) |
 | `@metaobjectsdev/codegen-ts-tanstack` | `tanstackQuery()`, `tanstackGrid()`, `tanstackGridHook()`, `recordAdmin()` | `<Entity>.hooks.ts` (5 React Query hooks) for every entity; `<Entity>.columns.tsx` (TanStack Table column defs) and `<Entity>.grid.ts` (the controlled grid state hook) for entities declaring a `layout.dataGrid` or a `list` view group; `<Entity>.admin.tsx` (a list, create and edit screen) for an entity with a form, a grid and a single-field primary key |
 
 The form, the grid and the screen render through the app's **component map** when you give

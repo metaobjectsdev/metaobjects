@@ -2,141 +2,221 @@
 // Source metadata: Author (Author)
 // Extend in your own module (e.g. Author.extra.tsx) — nothing imports it for you.
 
-import { useEntityForm, useOptionalScreens } from "@metaobjectsdev/react";
-import { type DrawRenderer, type ScreenDraw, resolveDraw } from "@metaobjectsdev/runtime-web";
+import {
+  type FormSectionRenderer,
+  type WholeEntityFormResult,
+  type WholeFormConfig,
+  type WholeFormOptions,
+  useWholeEntityForm,
+} from "@metaobjectsdev/react";
+import { type DrawRenderer, resolveDraw } from "@metaobjectsdev/runtime-web";
 import type { ReactElement, ReactNode } from "react";
-import { Controller, type SubmitHandler } from "react-hook-form";
-import { z } from "zod";
+import { Controller } from "react-hook-form";
 import { screens as appScreens } from "../screens";
 import { Author, AuthorInsertSchema, type Author as AuthorRow, AuthorUpdateSchema } from "./Author";
 
-const BLANK_OPTIONAL_FIELDS = ["bio"] as const;
+const WHOLE_FORM_CONFIG: WholeFormConfig = {
+  entityName: "Author",
+  entityPath: "/authors",
+  pkField: "id",
+  editable: true,
+  createEditableFields: ["name","email","bio"],
+  updateEditableFields: ["name","email","bio"],
+  createBlankFields: ["bio"],
+  updateBlankFields: ["bio"],
+  fieldLabels: {"name":"Name","email":"Email","bio":"Bio"},
+};
+
+export type AuthorFormEntryKey = "name" | "email" | "bio";
+export type AuthorFormSectionKey = never;
+
+export interface AuthorFormProps extends WholeFormOptions<AuthorRow> {
+  fields?: Partial<Record<AuthorFormEntryKey, DrawRenderer<any, ReactNode>>> | undefined;
+  sections?: Partial<Record<AuthorFormSectionKey, FormSectionRenderer<Partial<AuthorRow>>>> | undefined;
+}
 
 /**
- * Normalize blank optional inputs on the way out of the form (#223).
- * On create a blank field is OMITTED (the column defaults); on edit it is sent as
- * explicit `null` (present-null clears, per the FR-035 PATCH tristate).
+ * Headless form data hook for Author: owns defaults, drafts, unsaved-change
+ * warnings, dependent fields, joined-record sections, `If-Match` concurrency locks,
+ * and server validation issue mapping without drawing any markup.
  */
-function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolean): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...values };
-  for (const key of BLANK_OPTIONAL_FIELDS) {
-    if (out[key] !== "" && (isEdit || out[key] !== undefined)) {
-      continue;
-    }
-    if (isEdit) {
-      out[key] = null;
-    } else {
-      delete out[key];
-    }
-  }
-  return out;
-}
-
-export interface AuthorFormProps {
-  onSubmit: SubmitHandler<Partial<AuthorRow>>;
-  defaultValues?: Partial<AuthorRow>;
-  submitLabel?: string;
-  className?: string;
-  draw?: ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
+export function useAuthorForm(props: AuthorFormProps = {}): WholeEntityFormResult<Partial<AuthorRow>, typeof Author> {
+  return useWholeEntityForm<typeof Author, AuthorRow>(Author, AuthorInsertSchema, AuthorUpdateSchema, WHOLE_FORM_CONFIG, props, appScreens);
 }
 
 /**
- * Generated React form for Author. All field metadata (name, label,
- * placeholder, html input type, RHF validation rules) comes from the
- * Author constants emitted alongside this file. Validation uses the
- * generated Zod schema, shared with the server-side Fastify route.
- *
- * Customize: this file is regenerated on every `forge gen`. If you need a
- * custom layout, write your own component using useEntityForm + the
- * Author constants directly.
+ * Generated React form for Author. Delegates state, validation, drafts,
+ * joined sections, and `If-Match` saves to `useAuthorForm`.
  */
 export function AuthorForm(props: AuthorFormProps): ReactElement {
-  const screens = useOptionalScreens();
-  const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined) ?? (appScreens.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
-  const form = useEntityForm(
-    Author,
-    z.preprocess(
-      (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
-      props.defaultValues !== undefined ? AuthorUpdateSchema : AuthorInsertSchema,
-    ),
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
-  );
+  const wf = useAuthorForm(props);
+  const { form, draw } = wf;
+  const recordObj = wf.record ?? ((props.defaultValues ?? props.initialValues) as Readonly<Record<string, unknown>> | undefined);
   return (
     <form
       className={props.className ?? "metaobjects-form"}
       data-entity={Author.$entity}
-      onSubmit={form.handleSubmit(
-        ((values: Record<string, unknown>, event?: unknown) => props.onSubmit(
-          normalizeBlankOptionals(values, props.defaultValues !== undefined) as never,
-          event as never,
-        )) as never,
-      )}
+      onSubmit={(e) => { void wf.handleSubmit(e); }}
     >
-      <div className="metaobjects-field" key="name">
-        <label className="metaobjects-field-label" htmlFor={Author.name.name}>{Author.name.label}</label>
-        {(() => {
-          const customDraw = resolveDraw(draw, "text", "form");
-          if (customDraw !== undefined) {
-            return (
-              <Controller name="name" control={form.control} render={({ field: f }) => (
-                <>{customDraw(f.value, { surface: "form", field: "name", view: "text", name: f.name, label: Author.name.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
-              )} />
-            );
-          }
-          return (
-            <input className="metaobjects-field-input" {...form.input.name} />
-          );
-        })()}
-        {form.formState.errors.name !== undefined && (
-          <span className="metaobjects-field-error" role="alert">
-            {String(form.formState.errors.name?.message ?? "")}
-          </span>
-        )}
-      </div>
-      <div className="metaobjects-field" key="email">
-        <label className="metaobjects-field-label" htmlFor={Author.email.name}>{Author.email.label}</label>
-        {(() => {
-          const customDraw = resolveDraw(draw, "text", "form");
-          if (customDraw !== undefined) {
-            return (
-              <Controller name="email" control={form.control} render={({ field: f }) => (
-                <>{customDraw(f.value, { surface: "form", field: "email", view: "text", name: f.name, label: Author.email.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
-              )} />
-            );
-          }
-          return (
-            <input className="metaobjects-field-input" {...form.input.email} />
-          );
-        })()}
-        {form.formState.errors.email !== undefined && (
-          <span className="metaobjects-field-error" role="alert">
-            {String(form.formState.errors.email?.message ?? "")}
-          </span>
-        )}
-      </div>
-      <div className="metaobjects-field" key="bio">
-        <label className="metaobjects-field-label" htmlFor={Author.bio.name}>{Author.bio.label}</label>
-        {(() => {
-          const customDraw = resolveDraw(draw, "text", "form");
-          if (customDraw !== undefined) {
-            return (
-              <Controller name="bio" control={form.control} render={({ field: f }) => (
-                <>{customDraw(f.value, { surface: "form", field: "bio", view: "text", name: f.name, label: Author.bio.label, readOnly: false, record: props.defaultValues as Readonly<Record<string, unknown>> | undefined, onChange: f.onChange, onBlur: f.onBlur })}</>
-              )} />
-            );
-          }
-          return (
-            <input className="metaobjects-field-input" {...form.input.bio} />
-          );
-        })()}
-        {form.formState.errors.bio !== undefined && (
-          <span className="metaobjects-field-error" role="alert">
-            {String(form.formState.errors.bio?.message ?? "")}
-          </span>
-        )}
-      </div>
+      {wf.conflict !== undefined && (
+        <div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="conflict">
+          <p className="metaobjects-notice-message">{wf.conflict.message}</p>
+          {(props.onReload !== undefined || wf.fetcher !== undefined) && (
+            <button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => { void wf.reload(); }}>{wf.word("Author.update.reload", "Reload latest", recordObj)}</button>
+          )}
+        </div>
+      )}
+      {wf.partialSave !== undefined && (
+        <div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="partial-save">
+          <p className="metaobjects-notice-message">{wf.partialSave.message}</p>
+        </div>
+      )}
+      {wf.error !== undefined && wf.conflict === undefined && (
+        <div className="metaobjects-notice metaobjects-notice-error" role="alert" data-notice="refusal">
+          <p className="metaobjects-notice-message">{wf.error.message}</p>
+        </div>
+      )}
+      {wf.isEdit ? (
+        <>
+          <div className="metaobjects-field" key="name" data-entry="name" data-required={true ? "true" : undefined}>
+            <label className="metaobjects-field-label" htmlFor={Author.name.name}>{wf.word("Author.name.label", Author.name.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+            {(() => {
+              const customRender = props.fields?.["name"] ?? resolveDraw(draw, "text", "form");
+              if (customRender !== undefined) {
+                return (
+                  <Controller name="name" control={form.control} render={({ field: f }) => (
+                    <>{customRender(f.value, { surface: "form", field: "name", view: "text", name: f.name, label: wf.word("Author.name.label", Author.name.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                  )} />
+                );
+              }
+              return (
+                <input className="metaobjects-field-input" {...form.input.name} type="text" aria-label={wf.word("Author.name.label", Author.name.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Author.name.placeholder", recordObj)} />
+              );
+            })()}
+            {(() => { const h = wf.optionalWord("Author.name.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+            {form.formState.errors.name !== undefined && (
+              <span className="metaobjects-field-error" role="alert">
+                {String(form.formState.errors.name?.message ?? "")}
+              </span>
+            )}
+          </div>
+          <div className="metaobjects-field" key="email" data-entry="email" data-required={true ? "true" : undefined}>
+            <label className="metaobjects-field-label" htmlFor={Author.email.name}>{wf.word("Author.email.label", Author.email.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+            {(() => {
+              const customRender = props.fields?.["email"] ?? resolveDraw(draw, "text", "form");
+              if (customRender !== undefined) {
+                return (
+                  <Controller name="email" control={form.control} render={({ field: f }) => (
+                    <>{customRender(f.value, { surface: "form", field: "email", view: "text", name: f.name, label: wf.word("Author.email.label", Author.email.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                  )} />
+                );
+              }
+              return (
+                <input className="metaobjects-field-input" {...form.input.email} type="text" aria-label={wf.word("Author.email.label", Author.email.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Author.email.placeholder", recordObj)} />
+              );
+            })()}
+            {(() => { const h = wf.optionalWord("Author.email.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+            {form.formState.errors.email !== undefined && (
+              <span className="metaobjects-field-error" role="alert">
+                {String(form.formState.errors.email?.message ?? "")}
+              </span>
+            )}
+          </div>
+          <div className="metaobjects-field" key="bio" data-entry="bio" data-required={wf.isRequired("bio") ? "true" : undefined}>
+            <label className="metaobjects-field-label" htmlFor={Author.bio.name}>{wf.word("Author.bio.label", Author.bio.label, recordObj)}{wf.isRequired("bio") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+            {(() => {
+              const customRender = props.fields?.["bio"] ?? resolveDraw(draw, "text", "form");
+              if (customRender !== undefined) {
+                return (
+                  <Controller name="bio" control={form.control} render={({ field: f }) => (
+                    <>{customRender(f.value, { surface: "form", field: "bio", view: "text", name: f.name, label: wf.word("Author.bio.label", Author.bio.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                  )} />
+                );
+              }
+              return (
+                <input className="metaobjects-field-input" {...form.input.bio} type="text" aria-label={wf.word("Author.bio.label", Author.bio.label, recordObj)} aria-required={wf.isRequired("bio") || undefined} placeholder={wf.optionalWord("Author.bio.placeholder", recordObj)} />
+              );
+            })()}
+            {(() => { const h = wf.optionalWord("Author.bio.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+            {form.formState.errors.bio !== undefined && (
+              <span className="metaobjects-field-error" role="alert">
+                {String(form.formState.errors.bio?.message ?? "")}
+              </span>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="metaobjects-field" key="name" data-entry="name" data-required={true ? "true" : undefined}>
+            <label className="metaobjects-field-label" htmlFor={Author.name.name}>{wf.word("Author.name.label", Author.name.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+            {(() => {
+              const customRender = props.fields?.["name"] ?? resolveDraw(draw, "text", "form");
+              if (customRender !== undefined) {
+                return (
+                  <Controller name="name" control={form.control} render={({ field: f }) => (
+                    <>{customRender(f.value, { surface: "form", field: "name", view: "text", name: f.name, label: wf.word("Author.name.label", Author.name.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                  )} />
+                );
+              }
+              return (
+                <input className="metaobjects-field-input" {...form.input.name} type="text" aria-label={wf.word("Author.name.label", Author.name.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Author.name.placeholder", recordObj)} />
+              );
+            })()}
+            {(() => { const h = wf.optionalWord("Author.name.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+            {form.formState.errors.name !== undefined && (
+              <span className="metaobjects-field-error" role="alert">
+                {String(form.formState.errors.name?.message ?? "")}
+              </span>
+            )}
+          </div>
+          <div className="metaobjects-field" key="email" data-entry="email" data-required={true ? "true" : undefined}>
+            <label className="metaobjects-field-label" htmlFor={Author.email.name}>{wf.word("Author.email.label", Author.email.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+            {(() => {
+              const customRender = props.fields?.["email"] ?? resolveDraw(draw, "text", "form");
+              if (customRender !== undefined) {
+                return (
+                  <Controller name="email" control={form.control} render={({ field: f }) => (
+                    <>{customRender(f.value, { surface: "form", field: "email", view: "text", name: f.name, label: wf.word("Author.email.label", Author.email.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                  )} />
+                );
+              }
+              return (
+                <input className="metaobjects-field-input" {...form.input.email} type="text" aria-label={wf.word("Author.email.label", Author.email.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("Author.email.placeholder", recordObj)} />
+              );
+            })()}
+            {(() => { const h = wf.optionalWord("Author.email.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+            {form.formState.errors.email !== undefined && (
+              <span className="metaobjects-field-error" role="alert">
+                {String(form.formState.errors.email?.message ?? "")}
+              </span>
+            )}
+          </div>
+          <div className="metaobjects-field" key="bio" data-entry="bio" data-required={wf.isRequired("bio") ? "true" : undefined}>
+            <label className="metaobjects-field-label" htmlFor={Author.bio.name}>{wf.word("Author.bio.label", Author.bio.label, recordObj)}{wf.isRequired("bio") && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+            {(() => {
+              const customRender = props.fields?.["bio"] ?? resolveDraw(draw, "text", "form");
+              if (customRender !== undefined) {
+                return (
+                  <Controller name="bio" control={form.control} render={({ field: f }) => (
+                    <>{customRender(f.value, { surface: "form", field: "bio", view: "text", name: f.name, label: wf.word("Author.bio.label", Author.bio.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                  )} />
+                );
+              }
+              return (
+                <input className="metaobjects-field-input" {...form.input.bio} type="text" aria-label={wf.word("Author.bio.label", Author.bio.label, recordObj)} aria-required={wf.isRequired("bio") || undefined} placeholder={wf.optionalWord("Author.bio.placeholder", recordObj)} />
+              );
+            })()}
+            {(() => { const h = wf.optionalWord("Author.bio.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+            {form.formState.errors.bio !== undefined && (
+              <span className="metaobjects-field-error" role="alert">
+                {String(form.formState.errors.bio?.message ?? "")}
+              </span>
+            )}
+          </div>
+        </>
+      )}
       <div className="metaobjects-form-actions">
-        <button className="metaobjects-form-submit" type="submit" disabled={form.formState.isSubmitting}>
+        <button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting}>
           {props.submitLabel ?? "Submit"}
         </button>
       </div>

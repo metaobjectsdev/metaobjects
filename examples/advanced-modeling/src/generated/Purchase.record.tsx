@@ -63,6 +63,16 @@ export function PurchaseRecord(props: PurchaseRecordProps): ReactElement {
       label: "Purchased At",
       value: renderRecordFieldValue(draw, "date", props.record.purchasedAt, { field: "purchasedAt", record: recordObj }),
     },
+    {
+      key: "refundReason",
+      label: "Refund Reason",
+      value: renderRecordFieldValue(draw, "text", props.record.refundReason, { field: "refundReason", record: recordObj }),
+    },
+    {
+      key: "promoNote",
+      label: "Promo Note",
+      value: renderRecordFieldValue(draw, "text", props.record.promoNote, { field: "promoNote", record: recordObj }),
+    },
   ];
   return (
     <RecordPart

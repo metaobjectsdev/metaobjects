@@ -1,0 +1,975 @@
+// End-to-end behavioral, rendering, and strict-compile tests for whole generated
+// TypeScript forms (build 12):
+//   - sections (`group` entries in order)
+//   - joined record sections (`relationship.group` in `update`, §5.6 B) + `create` refusal
+//   - dependent fields (`validator.presentIff` & `validator.requiredWhen`), never sending hidden old values
+//   - related-record picker (`search=<typed>&limit=20`, rows drawn with `choice`, keyboard nav)
+//   - defaults cascade (`@default` -> `parent` -> `initialValues` -> `draft`), `form.draft`, `form.warnUnsaved`
+//   - operation input forms (`@inputRef` value object inheriting views & validators)
+//   - typed `fields` / `sections` hooks, `onDone`, and headless `use<Entity>Form()` data hook
+//   - optimistic concurrency lock value sent as `If-Match` + 409 conflict keeping typed edits
+//   - server validation issues mapped to fields + refusal sentences & labels from `words`
+
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import ts from "typescript";
+import { CodegenError, defineConfig, runGen } from "@metaobjectsdev/codegen-ts";
+import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
+import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
+import { formFile } from "../src/index.js";
+
+setDefaultTimeout(60_000);
+
+const REPO = resolve(import.meta.dir, "../../../../..");
+const PACKAGES = resolve(import.meta.dir, "..", "..");
+const CLIENT = resolve(REPO, "client", "web", "packages");
+const REACT_PKG = join(CLIENT, "react");
+const fromReact = createRequire(join(REACT_PKG, "package.json"));
+const fromCodegen = createRequire(join(PACKAGES, "codegen-ts", "package.json"));
+
+await import(join(REACT_PKG, "test/setup.ts"));
+const reactRuntime = await import(join(REACT_PKG, "src/index.ts"));
+const runtimeWeb = await import(join(CLIENT, "runtime-web", "src", "index.ts"));
+const React = fromReact("react");
+const { cleanup, fireEvent, render, waitFor } = fromReact("@testing-library/react");
+
+const g = globalThis as Record<string, unknown>;
+const win = g.window as Record<string, unknown> | undefined;
+for (const name of ["HTMLElement", "Element", "Node", "FileList", "File", "Blob"]) {
+  if (g[name] === undefined && win !== undefined) g[name] = win[name];
+}
+
+const dirs: string[] = [];
+afterEach(() => {
+  cleanup();
+  while (dirs.length > 0) {
+    rmSync(dirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+function scratchDir(prefix: string): string {
+  const base = process.env.DEV_SCRATCH && process.env.DEV_SCRATCH !== "" ? process.env.DEV_SCRATCH : tmpdir();
+  const dir = mkdtempSync(join(base, prefix));
+  dirs.push(dir);
+  return dir;
+}
+
+type Json = Record<string, unknown>;
+
+async function loadModel(children: Json[]) {
+  const { root, errors } = await new MetaDataLoader({ strict: true }).load([
+    new InMemoryStringSource(JSON.stringify({ "metadata.root": { package: "shop", children } })),
+  ]);
+  expect(errors.map((e) => `${(e as { code?: string }).code ?? ""}: ${e.message}`)).toEqual([]);
+  return root;
+}
+
+const COMPILER_OPTIONS: ts.CompilerOptions = {
+  strict: true,
+  exactOptionalPropertyTypes: true,
+  noUncheckedIndexedAccess: true,
+  verbatimModuleSyntax: true,
+  isolatedModules: true,
+  jsx: ts.JsxEmit.ReactJSX,
+  target: ts.ScriptTarget.ES2022,
+  module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  lib: ["lib.es2023.d.ts", "lib.dom.d.ts"],
+  types: [],
+  skipLibCheck: true,
+  noEmit: true,
+  paths: {
+    "@metaobjectsdev/runtime-web": [join(CLIENT, "runtime-web", "src", "index.ts")],
+    "@metaobjectsdev/runtime-ts": [join(PACKAGES, "runtime-ts", "src", "index.ts")],
+    "@metaobjectsdev/runtime-ts/*": [join(PACKAGES, "runtime-ts", "src", "*")],
+    "@metaobjectsdev/react": [join(CLIENT, "react", "src", "index.ts")],
+    "@metaobjectsdev/react/*": [join(CLIENT, "react", "src", "*")],
+    "react": [join(CLIENT, "react", "node_modules", "@types", "react")],
+    "react/*": [join(CLIENT, "react", "node_modules", "@types", "react", "*")],
+    "react-hook-form": [join(CLIENT, "react", "node_modules", "react-hook-form")],
+    "@hookform/resolvers/*": [join(CLIENT, "react", "node_modules", "@hookform/resolvers", "*")],
+    "zod": [join(CLIENT, "react", "node_modules", "zod")],
+    "zod/*": [join(CLIENT, "react", "node_modules", "zod", "*")],
+    "drizzle-orm": [join(PACKAGES, "codegen-ts", "node_modules", "drizzle-orm")],
+    "drizzle-orm/*": [join(PACKAGES, "codegen-ts", "node_modules", "drizzle-orm", "*")],
+  },
+};
+
+function compile(dir: string, files: string[]): string[] {
+  const program = ts.createProgram(files.map((f) => join(dir, f)), COMPILER_OPTIONS);
+  return ts.getPreEmitDiagnostics(program).map((d) => {
+    const where = d.file !== undefined && d.start !== undefined
+      ? `${d.file.fileName.replace(`${dir}/`, "")}:${d.file.getLineAndCharacterOfPosition(d.start).line + 1}`
+      : "(global)";
+    return `${where} TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
+  });
+}
+
+function makeEvaluator(outDir: string) {
+  const cache = new Map<string, Record<string, unknown>>();
+  const load = (name: string): Record<string, unknown> => {
+    const hit = cache.get(name);
+    if (hit !== undefined) return hit;
+    const exports: Record<string, unknown> = {};
+    cache.set(name, exports);
+    const read = (ext: string): string | undefined => {
+      try { return readFileSync(join(outDir, name + ext), "utf8"); } catch { return undefined; }
+    };
+    const src = read(".tsx") ?? read(".ts");
+    if (src === undefined) throw new Error(`Module not found in ${outDir}: ${name}`);
+    const js = ts.transpileModule(src, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText;
+    const req = (spec: string): unknown => {
+      if (spec === "../db") return { db: undefined };
+      if (spec.startsWith(".")) return load(basename(spec).replace(/\.[jt]sx?$/, ""));
+      if (spec === "@metaobjectsdev/runtime-web") return runtimeWeb;
+      if (spec === "@metaobjectsdev/react") return reactRuntime;
+      if (spec === "zod") return fromCodegen("zod");
+      if (spec.startsWith("drizzle-orm")) return fromCodegen(spec);
+      return fromReact(spec);
+    };
+    new Function("exports", "require", js)(exports, req);
+    return exports;
+  };
+  return load;
+}
+
+const WHOLE_SHOP_MODEL: Json[] = [
+  {
+    "object.entity": {
+      name: "Customer",
+      children: [
+        { "source.rdb": { "@table": "customers" } },
+        { "field.long": { name: "id" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "field.string": { name: "name", "@required": true } },
+        {
+          "field.string": {
+            name: "email",
+            children: [
+              {
+                "view.text": {
+                  name: "entry",
+                  "@title": "Contact Email",
+                  children: [
+                    { "validator.regex": { name: "emailFmt", "@pattern": "[^@ ]+@[^@ ]+" } },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+        { "field.timestamp": { name: "updatedAt", "@autoSet": "onUpdate" } },
+        { "group.views": { name: "choice", "@views": ["name"] } },
+        { "group.views": { name: "contact", "@title": "Contact", "@views": ["name", "email.entry"] } },
+      ],
+    },
+  },
+  {
+    "object.entity": {
+      name: "Order",
+      children: [
+        { "source.rdb": { "@table": "orders" } },
+        { "field.long": { name: "id" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "field.string": { name: "orderNumber", "@required": true } },
+        { "field.long": { name: "customerId" } },
+        { "identity.reference": { name: "fkCustomer", "@fields": ["customerId"], "@references": "Customer" } },
+        {
+          "field.enum": {
+            name: "status",
+            "@values": ["pending", "shipped", "refunded"],
+            "@required": true,
+            "@default": "pending",
+          },
+        },
+        { "field.string": { name: "refundReason" } },
+        { "field.string": { name: "promoNote" } },
+        { "field.string": { name: "notes" } },
+        { "field.timestamp": { name: "createdAt", "@autoSet": "onCreate" } },
+        { "field.timestamp": { name: "updatedAt", "@autoSet": "onUpdate" } },
+        { "validator.presentIff": { name: "refundReasonIff", "@field": "refundReason", "@when": "status", "@equals": "refunded" } },
+        { "validator.requiredWhen": { name: "promoReqPending", "@field": "promoNote", "@when": "status", "@equals": "pending" } },
+        { "relationship.association": { name: "customer", "@objectRef": "Customer", "@cardinality": "one" } },
+        { "group.views": { name: "core", "@title": "Order Details", "@views": ["orderNumber", "customerId", "status", "refundReason", "promoNote"] } },
+        { "group.views": { name: "stamps", "@title": "Timestamps", "@views": ["createdAt", "updatedAt"] } },
+        { "group.views": { name: "create", "@views": ["core", "notes", "stamps"] } },
+        { "group.views": { name: "update", "@views": ["core", "notes", "customer.contact", "stamps"] } },
+      ],
+    },
+  },
+  {
+    "object.value": {
+      name: "RefundOrderInput",
+      children: [
+        { "field.string": { name: "email", extends: "Customer.email" } },
+        {
+          "field.string": {
+            name: "reason",
+            "@required": true,
+            children: [{ "view.textarea": { name: "form", "@rows": 3 } }],
+          },
+        },
+      ],
+    },
+  },
+  {
+    "api.operational": {
+      name: "ShopApi",
+      children: [
+        {
+          "operation.command": {
+            name: "refundOrder",
+            "@objectRef": "Order",
+            "@inputRef": "RefundOrderInput",
+          },
+        },
+      ],
+    },
+  },
+];
+
+async function generateShop() {
+  const outDir = scratchDir("form-whole-");
+  const root = await loadModel(WHOLE_SHOP_MODEL);
+  await runGen({
+    config: defineConfig({
+      outDir,
+      extStyle: "none",
+      dbImport: "../db",
+      dialect: "postgres",
+      outputLayout: "flat",
+      generators: [entityFile({ allowlists: false }), formFile()],
+    }),
+    metadata: root,
+  });
+  return { outDir, load: makeEvaluator(outDir) };
+}
+
+function makeMemoryStorage(): {
+  storage: { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
+  store: Map<string, string>;
+} {
+  const store = new Map<string, string>();
+  return {
+    store,
+    storage: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => { store.set(k, v); },
+      removeItem: (k) => { store.delete(k); },
+    },
+  };
+}
+
+describe("whole generated TypeScript forms (build 12)", () => {
+  test("sections render in exact declaration order; non-input sections omit in create and show read-only in update", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+
+    // Create: [core, notes, stamps] -> stamps has only autoSet fields so omitted; core then notes.
+    const createView = render(React.createElement(OrderForm, { onSubmit: () => {} }));
+    const createChildren = [...createView.container.querySelector("form")!.children];
+    expect(createChildren[0]!.getAttribute("data-section")).toBe("core");
+    expect(createChildren[0]!.querySelector("legend")?.textContent).toBe("Order Details");
+    expect(createChildren[1]!.getAttribute("data-entry")).toBe("notes");
+    expect(createView.container.querySelector('[data-section="stamps"]')).toBeNull();
+    cleanup();
+
+    // Update: [core, notes, customer.contact, stamps] in exact order.
+    const row = {
+      id: 42,
+      orderNumber: "ORD-042",
+      customerId: 7,
+      status: "shipped",
+      notes: "hello",
+      createdAt: "2026-12-20T00:00:00Z",
+      updatedAt: "2026-12-21T00:00:00Z",
+    };
+    const updateView = render(
+      React.createElement(OrderForm, {
+        defaultValues: row,
+        joinedValues: { "customer.contact": { id: 7, name: "Acme Corp", email: "hi@acme.test", updatedAt: "2026-12-19T00:00:00Z" } },
+        onSubmit: () => {},
+      }),
+    );
+    const updateChildren = [...updateView.container.querySelector("form")!.children];
+    expect(updateChildren[0]!.getAttribute("data-section")).toBe("core");
+    expect(updateChildren[1]!.getAttribute("data-entry")).toBe("notes");
+    expect(updateChildren[2]!.getAttribute("data-section")).toBe("customer.contact");
+    expect(updateChildren[2]!.querySelector("legend")?.textContent).toBe("Acme Corp");
+    expect(updateChildren[3]!.getAttribute("data-section")).toBe("stamps");
+    expect(updateChildren[3]!.querySelector("legend")?.textContent).toBe("Timestamps");
+  });
+
+  test("joined record section (§5.6 B): one PATCH per changed record with own If-Match, unchanged sends nothing, read-only, missing 'none', partial save", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { ScreensProvider } = reactRuntime;
+    const { defineScreens } = runtimeWeb;
+
+    const calls: Array<{ method: string; path: string; headers: Record<string, string>; body: unknown }> = [];
+    let failCustomer = false;
+
+    const fetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ method, path, headers, body });
+
+      if (method === "GET" && path.startsWith("/api/customers/7")) {
+        return { id: 7, name: "Acme Corp", email: "ops@acme.test", updatedAt: "cust-v1" } as T;
+      }
+      if (method === "GET" && path.startsWith("/api/customers?search=")) {
+        return [{ id: 7, name: "Acme Corp" }, { id: 8, name: "Initech" }] as T;
+      }
+      if (method === "PATCH" && path === "/api/orders/42") {
+        return {
+          id: 42,
+          orderNumber: body.orderNumber ?? "ORD-042",
+          customerId: 7,
+          status: "shipped",
+          notes: body.notes ?? "initial",
+          updatedAt: "ord-v2",
+        } as T;
+      }
+      if (method === "PATCH" && path === "/api/customers/7") {
+        if (failCustomer) {
+          throw {
+            status: 400,
+            body: {
+              error: "validation",
+              issues: [{ path: ["email"], message: "Domain blocked" }],
+            },
+          };
+        }
+        return {
+          id: 7,
+          name: body.name ?? "Acme Corp",
+          email: body.email ?? "ops@acme.test",
+          updatedAt: "cust-v2",
+        } as T;
+      }
+      return {} as T;
+    };
+
+    const row = {
+      id: 42,
+      orderNumber: "ORD-042",
+      customerId: 7,
+      status: "shipped",
+      notes: "initial",
+      updatedAt: "ord-v1",
+    };
+
+    // Case 1: Both parent and joined record changed -> 2 PATCHes, each with its own lock value; then onDone.
+    let doneRow: unknown;
+    const screens = defineScreens({ fetcher, baseUrl: "/api" });
+    const view1 = render(
+      React.createElement(
+        ScreensProvider,
+        { screens },
+        React.createElement(OrderForm, {
+          defaultValues: row,
+          onDone: (saved: unknown) => { doneRow = saved; },
+        }),
+      ),
+    );
+
+    await waitFor(() => {
+      expect(view1.container.querySelector('[data-section="customer.contact"] legend')?.textContent).toBe("Acme Corp");
+    });
+
+    fireEvent.input(view1.container.querySelector('[name="notes"]')!, { target: { value: "updated note" } });
+    fireEvent.input(view1.container.querySelector('[name="customer.contact.email"]')!, { target: { value: "new@acme.test" } });
+    fireEvent.click(view1.container.querySelector("button[type=submit]")!);
+
+    await waitFor(() => {
+      expect(doneRow).toBeDefined();
+    });
+    const patches1 = calls.filter((c) => c.method === "PATCH");
+    expect(patches1).toEqual([
+      {
+        method: "PATCH",
+        path: "/api/orders/42",
+        headers: { "Content-Type": "application/json", "If-Match": "ord-v1" },
+        body: { notes: "updated note" },
+      },
+      {
+        method: "PATCH",
+        path: "/api/customers/7",
+        headers: { "Content-Type": "application/json", "If-Match": "cust-v1" },
+        body: { email: "new@acme.test" },
+      },
+    ]);
+    cleanup();
+
+    // Case 2: Only joined record changed -> parent sends NOTHING, only customer PATCH fires!
+    calls.length = 0;
+    doneRow = undefined;
+    const view2 = render(
+      React.createElement(
+        ScreensProvider,
+        { screens },
+        React.createElement(OrderForm, {
+          defaultValues: row,
+          onDone: (saved: unknown) => { doneRow = saved; },
+        }),
+      ),
+    );
+    await waitFor(() => {
+      expect(view2.container.querySelector('[name="customer.contact.name"]')).not.toBeNull();
+    });
+    fireEvent.input(view2.container.querySelector('[name="customer.contact.name"]')!, { target: { value: "Acme LLC" } });
+    fireEvent.click(view2.container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      expect(doneRow).toBeDefined();
+    });
+    const patches2 = calls.filter((c) => c.method === "PATCH");
+    expect(patches2.length).toBe(1);
+    expect(patches2[0]!.path).toBe("/api/customers/7");
+    expect(patches2[0]!.headers["If-Match"]).toBe("cust-v1");
+    expect(patches2[0]!.body).toEqual({ name: "Acme LLC" });
+    cleanup();
+
+    // Case 3: Second write refused -> first saved, partial-save banner shown, field issue on joined field, stays open;
+    // fixing joined field and resubmitting sends ONLY the second PATCH (parent now unchanged)!
+    calls.length = 0;
+    doneRow = undefined;
+    failCustomer = true;
+    const view3 = render(
+      React.createElement(
+        ScreensProvider,
+        { screens },
+        React.createElement(OrderForm, {
+          defaultValues: row,
+          onDone: (saved: unknown) => { doneRow = saved; },
+        }),
+      ),
+    );
+    await waitFor(() => {
+      expect(view3.container.querySelector('[name="customer.contact.email"]')).not.toBeNull();
+    });
+    fireEvent.input(view3.container.querySelector('[name="notes"]')!, { target: { value: "saved first" } });
+    fireEvent.input(view3.container.querySelector('[name="customer.contact.email"]')!, { target: { value: "bad@blocked.test" } });
+    fireEvent.click(view3.container.querySelector("button[type=submit]")!);
+
+    await waitFor(() => {
+      const notice = view3.container.querySelector('[data-notice="partial-save"]');
+      expect(notice?.textContent).toContain("Order saved");
+      expect(notice?.textContent).toContain("Acme Corp was not saved");
+    });
+    expect(doneRow).toBeUndefined();
+    expect(view3.container.querySelector('[data-entry="customer.contact.email.entry"] [role="alert"]')?.textContent).toBe("Domain blocked");
+
+    // Retry with valid email: parent is now unchanged, so ONLY customer PATCH runs!
+    failCustomer = false;
+    calls.length = 0;
+    fireEvent.input(view3.container.querySelector('[name="customer.contact.email"]')!, { target: { value: "ok@acme.test" } });
+    fireEvent.click(view3.container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      expect(doneRow).toBeDefined();
+    });
+    const retryPatches = calls.filter((c) => c.method === "PATCH");
+    expect(retryPatches.length).toBe(1);
+    expect(retryPatches[0]!.path).toBe("/api/customers/7");
+    cleanup();
+
+    // Case 4: Not allowed to update joined record (`screens.can` returns false) -> read-only!
+    const roScreens = defineScreens({
+      fetcher,
+      baseUrl: "/api",
+      can: (perm: string) => perm !== "shop.Customer.update",
+    });
+    const view4 = render(
+      React.createElement(
+        ScreensProvider,
+        { screens: roScreens },
+        React.createElement(OrderForm, { defaultValues: row }),
+      ),
+    );
+    await waitFor(() => {
+      expect(view4.container.querySelector('[data-section="customer.contact"]')?.getAttribute("data-readonly")).toBe("true");
+    });
+    expect(view4.container.querySelector('[name="customer.contact.email"]')).toBeNull();
+    expect(view4.container.querySelector('[data-entry="customer.contact.name"] .metaobjects-field-value')?.textContent).toBe("Acme Corp");
+    cleanup();
+
+    // Case 5: Missing joined row (`customerId: null`) -> shows "none".
+    const view5 = render(
+      React.createElement(
+        ScreensProvider,
+        { screens },
+        React.createElement(OrderForm, { defaultValues: { ...row, customerId: null } }),
+      ),
+    );
+    await waitFor(() => {
+      expect(view5.container.querySelector('[data-section="customer.contact"] .metaobjects-joined-none')?.textContent).toBe("none");
+    });
+  });
+
+  test("generator refuses relationship.group in create and to-many relationships in create/update by name", async () => {
+    const baseCustomer = WHOLE_SHOP_MODEL[0]!;
+    const badCreateJoined = await loadModel([
+      baseCustomer,
+      {
+        "object.entity": {
+          name: "Order",
+          children: [
+            { "source.rdb": { "@table": "orders" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.long": { name: "customerId" } },
+            { "identity.reference": { name: "fkCustomer", "@fields": ["customerId"], "@references": "Customer" } },
+            { "relationship.association": { name: "customer", "@objectRef": "Customer", "@cardinality": "one" } },
+            { "group.views": { name: "create", "@views": ["customerId", "customer.contact"] } },
+          ],
+        },
+      },
+    ]);
+    let caught: unknown;
+    try {
+      await runGen({
+        config: defineConfig({
+          outDir: scratchDir("bad-create-joined-"),
+          extStyle: "none",
+          dbImport: "../db",
+          dialect: "postgres",
+          outputLayout: "flat",
+          generators: [formFile()],
+        }),
+        metadata: badCreateJoined,
+      });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error & { cause?: unknown }).cause).toBeInstanceOf(CodegenError);
+    expect((caught as Error).message).toContain("Order");
+    expect((caught as Error).message).toContain("create");
+    expect((caught as Error).message).toContain("customer.contact");
+
+    const badToMany = await loadModel([
+      baseCustomer,
+      {
+        "object.entity": {
+          name: "LineItem",
+          children: [
+            { "source.rdb": { "@table": "line_items" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.long": { name: "orderId" } },
+            { "identity.reference": { name: "fkOrder", "@fields": ["orderId"], "@references": "Order" } },
+          ],
+        },
+      },
+      {
+        "object.entity": {
+          name: "Order",
+          children: [
+            { "source.rdb": { "@table": "orders" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { name: "orderNumber" } },
+            { "relationship.composition": { name: "items", "@objectRef": "LineItem", "@cardinality": "many" } },
+            { "group.views": { name: "update", "@views": ["orderNumber", "items"] } },
+          ],
+        },
+      },
+    ]);
+    let caughtMany: unknown;
+    try {
+      await runGen({
+        config: defineConfig({
+          outDir: scratchDir("bad-to-many-"),
+          extStyle: "none",
+          dbImport: "../db",
+          dialect: "postgres",
+          outputLayout: "flat",
+          generators: [formFile()],
+        }),
+        metadata: badToMany,
+      });
+    } catch (err) {
+      caughtMany = err;
+    }
+    expect(caughtMany).toBeInstanceOf(Error);
+    expect((caughtMany as Error & { cause?: unknown }).cause).toBeInstanceOf(CodegenError);
+    expect((caughtMany as Error).message).toContain("items");
+  });
+
+  test("dependent fields (presentIff and requiredWhen): hide/require dynamically and never send hidden old values", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+
+    let submitted: Json | undefined;
+    const { container } = render(
+      React.createElement(OrderForm, {
+        onSubmit: (v: Json) => { submitted = v; },
+      }),
+    );
+
+    // Default status is "pending": refundReason (presentIff status==refunded) is HIDDEN;
+    // promoNote (requiredWhen status==pending) is VISIBLE and REQUIRED.
+    expect(container.querySelector('[name="refundReason"]')).toBeNull();
+    expect(container.querySelector('[name="promoNote"]')).not.toBeNull();
+    expect(container.querySelector('[data-entry="promoNote"]')?.getAttribute("data-required")).toBe("true");
+
+    // Submitting without promoNote while pending fails requiredWhen check!
+    fireEvent.input(container.querySelector('[name="orderNumber"]')!, { target: { value: "ORD-1" } });
+    fireEvent.click(container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      expect(container.querySelector('[data-entry="promoNote"] [role="alert"]')?.textContent).toContain("required");
+    });
+    expect(submitted).toBeUndefined();
+
+    // Switch status to "refunded": refundReason appears & becomes required; promoNote is no longer required.
+    fireEvent.change(container.querySelector('select[name="status"]')!, { target: { value: "refunded" } });
+    await waitFor(() => {
+      expect(container.querySelector('[name="refundReason"]')).not.toBeNull();
+    });
+    // Type a value into refundReason, then switch status to "shipped" so refundReason hides again!
+    fireEvent.input(container.querySelector('[name="refundReason"]')!, { target: { value: "stale-typed-reason" } });
+    fireEvent.change(container.querySelector('select[name="status"]')!, { target: { value: "shipped" } });
+    await waitFor(() => {
+      expect(container.querySelector('[name="refundReason"]')).toBeNull();
+    });
+
+    // Submit while shipped: refundReason's old typed value MUST NOT be sent!
+    fireEvent.click(container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      expect(submitted).toBeDefined();
+    });
+    expect(submitted!.status).toBe("shipped");
+    expect("refundReason" in submitted!).toBe(false);
+  });
+
+  test("reference picker queries target list route with search=<typed>&limit=20, draws choice, and selects via keyboard", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { ScreensProvider } = reactRuntime;
+    const { defineScreens } = runtimeWeb;
+
+    const requested: string[] = [];
+    const fetcher = async <T,>(path: string): Promise<T> => {
+      requested.push(path);
+      if (path.includes("search=ini")) {
+        return [{ id: 8, name: "Initech" }] as T;
+      }
+      return [
+        { id: 7, name: "Acme Corp" },
+        { id: 8, name: "Initech" },
+      ] as T;
+    };
+
+    let submitted: Json | undefined;
+    const screens = defineScreens({ fetcher, baseUrl: "/api" });
+    const { container, getByLabelText } = render(
+      React.createElement(
+        ScreensProvider,
+        { screens },
+        React.createElement(OrderForm, {
+          initialValues: { orderNumber: "ORD-9", status: "shipped" },
+          onSubmit: (v: Json) => { submitted = v; },
+        }),
+      ),
+    );
+
+    await waitFor(() => {
+      expect(requested.some((p) => p === "/api/customers?search=&limit=20")).toBe(true);
+    });
+
+    // Search via keyboard in combobox, ArrowDown + Enter to select Initech (id: 8).
+    const searchInput = getByLabelText("Customer search");
+    fireEvent.focus(searchInput);
+    fireEvent.change(searchInput, { target: { value: "ini" } });
+    await waitFor(() => {
+      expect(requested.some((p) => p === "/api/customers?search=ini&limit=20")).toBe(true);
+    });
+    await waitFor(() => {
+      expect(container.querySelector('[role="option"]')?.textContent).toContain("Initech");
+    });
+    fireEvent.keyDown(searchInput, { key: "ArrowDown" });
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+
+    fireEvent.click(container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      expect(submitted).toBeDefined();
+    });
+    expect(submitted!.customerId).toBe(8);
+  });
+
+  test("defaults precedence (@default < parent < initialValues < draft), form.draft save/restore/clear, and form.warnUnsaved", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { ScreensProvider } = reactRuntime;
+    const { defineScreens, sessionDraft } = runtimeWeb;
+
+    const { storage, store } = makeMemoryStorage();
+    const draft = sessionDraft({ storage });
+    const screens = defineScreens({
+      fetcher: async <T,>() => ([] as unknown as T),
+      baseUrl: "/api",
+      form: { draft, warnUnsaved: true },
+    });
+
+    // 1. Precedence: @default (status="pending") < parent (customerId=7, notes="from-parent") < initialValues (notes="from-init")
+    const view1 = render(
+      React.createElement(
+        ScreensProvider,
+        { screens },
+        React.createElement(OrderForm, {
+          parent: { customerId: 7, notes: "from-parent" },
+          initialValues: { notes: "from-init" },
+          onSubmit: () => {},
+        }),
+      ),
+    );
+    expect((view1.container.querySelector('select[name="status"]') as { value: string }).value).toBe("pending");
+    expect((view1.container.querySelector('[name="notes"]') as { value: string }).value).toBe("from-init");
+
+    // 2. Typing saves draft and attaches beforeunload handler when dirty.
+    fireEvent.input(view1.container.querySelector('[name="orderNumber"]')!, { target: { value: "ORD-DRAFT" } });
+    await waitFor(() => {
+      expect(store.get("metaobjects.draft.Order:create")).toContain("ORD-DRAFT");
+    });
+
+    const EventCtor = (g.window as { Event: new (t: string, i?: { cancelable?: boolean }) => { defaultPrevented: boolean } }).Event;
+    const unloadEv = new EventCtor("beforeunload", { cancelable: true });
+    (g.window as { dispatchEvent: (e: unknown) => void }).dispatchEvent(unloadEv);
+    expect(unloadEv.defaultPrevented).toBe(true);
+    cleanup();
+
+    // 3. Remounting restores the draft (highest precedence), and submitting clears it!
+    let saved: Json | undefined;
+    const view2 = render(
+      React.createElement(
+        ScreensProvider,
+        { screens },
+        React.createElement(OrderForm, {
+          parent: { customerId: 7 },
+          initialValues: { orderNumber: "SHOULD-BE-OVERRIDDEN", status: "shipped" },
+          onSubmit: (v: Json) => { saved = v; },
+        }),
+      ),
+    );
+    expect((view2.container.querySelector('[name="orderNumber"]') as { value: string }).value).toBe("ORD-DRAFT");
+    fireEvent.change(view2.container.querySelector('select[name="status"]')!, { target: { value: "shipped" } });
+    fireEvent.click(view2.container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      expect(saved).toBeDefined();
+    });
+    expect(saved!.orderNumber).toBe("ORD-DRAFT");
+    expect(store.has("metaobjects.draft.Order:create")).toBe(false);
+  });
+
+  test("operation input form draws from @inputRef and enforces extended field views and validators", async () => {
+    const { load } = await generateShop();
+    const RefundOrderInputForm = load("RefundOrderInput.form").RefundOrderInputForm as any;
+
+    let submitted: Json | undefined;
+    const { container } = render(
+      React.createElement(RefundOrderInputForm, {
+        onSubmit: (v: Json) => { submitted = v; },
+      }),
+    );
+    // `reason` has view.textarea; `email` inherited Customer.email's view.text + regex validator!
+    expect(container.querySelector('textarea[name="reason"]')).not.toBeNull();
+    expect(container.querySelector('input[name="email"]')).not.toBeNull();
+
+    // Invalid email fails inherited view validator.
+    fireEvent.input(container.querySelector('input[name="email"]')!, { target: { value: "not-an-email" } });
+    fireEvent.input(container.querySelector('textarea[name="reason"]')!, { target: { value: "Damaged item" } });
+    fireEvent.click(container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      expect(container.querySelector('[data-entry="email"] [role="alert"]')?.textContent).toBe("Invalid format");
+    });
+    expect(submitted).toBeUndefined();
+
+    // Valid email passes.
+    fireEvent.input(container.querySelector('input[name="email"]')!, { target: { value: "refund@acme.test" } });
+    fireEvent.click(container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      expect(submitted).toEqual({ email: "refund@acme.test", reason: "Damaged item" });
+    });
+  });
+
+  test("If-Match lock conflict (409 stale_write) keeps typed values, shows words refusal, and reloads; server field issues map to fields", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const { ScreensProvider } = reactRuntime;
+    const { defineScreens } = runtimeWeb;
+
+    let mode: "conflict" | "issues" = "conflict";
+    const fetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
+      if ((init?.method ?? "GET") === "GET" && path === "/api/orders/42") {
+        return {
+          id: 42,
+          orderNumber: "ORD-LATEST",
+          customerId: null,
+          status: "shipped",
+          notes: "from-server",
+          updatedAt: "ord-v2",
+        } as T;
+      }
+      if ((init?.method ?? "GET") === "PATCH") {
+        if (mode === "conflict") {
+          throw { status: 409, body: { error: "stale_write" } };
+        }
+        throw {
+          status: 400,
+          body: {
+            error: "validation",
+            issues: [{ path: ["orderNumber"], message: "Order number already taken" }],
+          },
+        };
+      }
+      return [] as T;
+    };
+
+    const screens = defineScreens({
+      fetcher,
+      baseUrl: "/api",
+      words: {
+        "Order.update.stale_write": "Another teammate edited this order. Review before saving.",
+        "Order.status.shipped": "Dispatched",
+      },
+    });
+    const row = {
+      id: 42,
+      orderNumber: "ORD-042",
+      customerId: null,
+      status: "shipped",
+      notes: "v1",
+      updatedAt: "ord-v1",
+    };
+
+    const { container, getByText } = render(
+      React.createElement(
+        ScreensProvider,
+        { screens },
+        React.createElement(OrderForm, { defaultValues: row }),
+      ),
+    );
+    // Enum label comes from `words`.
+    expect(container.querySelector('option[value="shipped"]')?.textContent).toBe("Dispatched");
+
+    // Trigger 409 stale_write: keeps typed value "my unsaved note" and shows words conflict message!
+    fireEvent.input(container.querySelector('[name="notes"]')!, { target: { value: "my unsaved note" } });
+    fireEvent.click(container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      expect(container.querySelector('[data-notice="conflict"]')?.textContent).toContain(
+        "Another teammate edited this order. Review before saving.",
+      );
+    });
+    expect((container.querySelector('[name="notes"]') as { value: string }).value).toBe("my unsaved note");
+
+    // Clicking Reload re-reads latest from server!
+    fireEvent.click(getByText("Reload latest"));
+    await waitFor(() => {
+      expect((container.querySelector('[name="notes"]') as { value: string }).value).toBe("from-server");
+    });
+
+    // Server 400 field issue shows on its exact field!
+    mode = "issues";
+    fireEvent.input(container.querySelector('[name="orderNumber"]')!, { target: { value: "DUP-1" } });
+    fireEvent.click(container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      expect(container.querySelector('[data-entry="orderNumber"] [role="alert"]')?.textContent).toBe(
+        "Order number already taken",
+      );
+    });
+  });
+
+  test("headless data hook useOrderForm() drives a custom UI without drawing any generated markup", async () => {
+    const { load } = await generateShop();
+    const { useOrderForm } = load("Order.form") as { useOrderForm: any };
+
+    let doneSaved: unknown;
+    function CustomOrderEditor() {
+      const wf = useOrderForm({
+        initialValues: { orderNumber: "CUSTOM-1", status: "shipped" },
+        onSubmit: async (vals: Json) => ({ id: 99, ...vals }),
+        onDone: (saved: unknown) => { doneSaved = saved; },
+      });
+      return React.createElement(
+        "div",
+        { "data-custom-root": "true" },
+        React.createElement("input", { "data-custom-input": "true", ...wf.form.input.orderNumber }),
+        React.createElement(
+          "button",
+          { type: "button", onClick: () => { void wf.handleSubmit(); } },
+          "Save custom",
+        ),
+      );
+    }
+
+    const { container, getByText } = render(React.createElement(CustomOrderEditor));
+    // Zero generated `.metaobjects-form` markup.
+    expect(container.querySelector(".metaobjects-form")).toBeNull();
+    expect((container.querySelector('[data-custom-input="true"]') as { value: string }).value).toBe("CUSTOM-1");
+    fireEvent.click(getByText("Save custom"));
+    await waitFor(() => {
+      expect(doneSaved).toMatchObject({ id: 99, orderNumber: "CUSTOM-1", status: "shipped" });
+    });
+  });
+
+  test("strict TypeScript compilation passes and rejects unknown fields/sections hook keys", async () => {
+    const { outDir } = await generateShop();
+    expect(compile(outDir, [
+      "Customer.ts",
+      "Customer.form.tsx",
+      "Order.ts",
+      "Order.form.tsx",
+      "RefundOrderInput.ts",
+      "RefundOrderInput.form.tsx",
+    ])).toEqual([]);
+
+    writeFileSync(
+      join(outDir, "check-hooks.tsx"),
+      `import { OrderForm, useOrderForm, type OrderFormEntryKey, type OrderFormSectionKey } from "./Order.form";
+import { RefundOrderInputForm } from "./RefundOrderInput.form";
+
+export const okField: OrderFormEntryKey = "orderNumber";
+export const okJoinedField: OrderFormEntryKey = "customer.contact.email.entry";
+export const okSection: OrderFormSectionKey = "core";
+export const okJoinedSection: OrderFormSectionKey = "customer.contact";
+
+// @ts-expect-error unknown section key
+export const badSection: OrderFormSectionKey = "doesNotExist";
+
+export const OkComp = () => (
+  <OrderForm
+    mode="update"
+    fields={{ orderNumber: (v) => String(v ?? "") }}
+    sections={{
+      core: ({ defaultContent }) => <div data-wrap="core">{defaultContent}</div>,
+      "customer.contact": ({ title, defaultContent }) => <div data-wrap={title}>{defaultContent}</div>,
+    }}
+    onDone={(saved) => { void saved.id; }}
+  />
+);
+
+export const BadComp = () => (
+  <OrderForm
+    // @ts-expect-error unknown field hook key
+    fields={{ nonexistent: () => null }}
+    // @ts-expect-error unknown section hook key
+    sections={{ nonexistentSection: () => null }}
+  />
+);
+
+export const OpComp = () => <RefundOrderInputForm onDone={(v) => { void v.reason; }} />;
+export const useCheck = () => useOrderForm({ mode: "create" });
+`,
+    );
+    expect(compile(outDir, ["check-hooks.tsx"])).toEqual([]);
+  });
+});

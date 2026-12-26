@@ -1,18 +1,23 @@
 // Shared screens file for examples/advanced-modeling.
 //
-// Defines ONE drawing (`StatusBadge`) for the app-owned `view.badge`, typed against the
+// Defines ONE drawing (`StatusBadge`) for the app-owned `view.badge`, plus form draft
+// persistence, unsaved-change warnings, and wording overrides, typed against the
 // generated `ScreensModel`. Generated lists (`Purchase.columns.tsx`), forms
-// (`Purchase.form.tsx`) and records (`Purchase.record.tsx`) all read `screens.draw`.
+// (`Purchase.form.tsx`, `RefundPurchaseInput.form.tsx`) and records
+// (`Purchase.record.tsx`) all read `screens`.
 
 import type { ReactNode } from "react";
-import { defineScreens, type DrawContext, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import { defineScreens, sessionDraft, type DrawContext, type EntityFetcher } from "@metaobjectsdev/runtime-web";
 import type { ScreensModel } from "./generated/screens-model";
 
 const PURCHASE_STATUSES = ["pending", "completed", "refunded"] as const;
 
 const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(path, init);
-  if (!res.ok) throw new Error(res.statusText);
+  if (!res.ok) {
+    const body = await res.json().catch(() => undefined);
+    throw Object.assign(new Error(res.statusText), { status: res.status, body });
+  }
   return res.json() as Promise<T>;
 };
 
@@ -51,5 +56,14 @@ export const screens = defineScreens<ScreensModel>({
   baseUrl: "/api",
   draw: {
     badge: StatusBadge,
+  },
+  form: {
+    draft: sessionDraft(),
+    warnUnsaved: true,
+  },
+  words: {
+    "Purchase.update.stale_write": "Someone else updated this purchase. Your edits are still here — reload before saving.",
+    "Purchase.create.duplicate_purchase": "A purchase with this reference already exists.",
+    "Purchase.promoNote.hint": "Required while status is pending.",
   },
 });

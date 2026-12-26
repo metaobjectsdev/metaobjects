@@ -16,7 +16,7 @@
 // element. These defaults use `forwardRef`, which works on React 18 and 19; a React 19
 // component may take `ref` as an ordinary prop instead.
 
-import { forwardRef, useState, type ComponentType, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from "react";
+import { forwardRef, useId, useState, type ComponentType, type KeyboardEvent, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from "react";
 import type {
   UiOption,
   UiCatalogV0Name,
@@ -89,9 +89,15 @@ function FormActions(props: UiFormActionsProps<ReactNode>): ReactElement {
 
 function Field(props: UiFieldProps<ReactNode>): ReactElement {
   return (
-    <div className="metaobjects-field">
-      <label className="metaobjects-field-label" htmlFor={props.htmlFor}>{props.label}</label>
+    <div className="metaobjects-field" data-required={props.required ? "true" : undefined}>
+      <label className="metaobjects-field-label" htmlFor={props.htmlFor}>
+        {props.label}
+        {props.required && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}
+      </label>
       {props.children}
+      {props.hint !== undefined && props.hint !== "" && (
+        <span className="metaobjects-field-hint">{props.hint}</span>
+      )}
       {props.error !== undefined && (
         <span className="metaobjects-field-error" role="alert">{props.error}</span>
       )}
@@ -451,19 +457,97 @@ const ChoicePicker = forwardRef<HTMLSelectElement, Native<UiChoicePickerProps<Sy
     { name, value, selectedLabel, search, onSearchChange, options, onSelect, onBlur, placeholder, disabled, isLoading, clearable, "aria-label": ariaLabel },
     ref,
   ) {
+    const listboxId = useId();
+    const [open, setOpen] = useState(false);
+    const [activeIndex, setActiveIndex] = useState(-1);
     const hasSelectedInOptions = value === undefined || options.some((o: UiChoiceOption) => o.value === value);
+
+    const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+      if (disabled) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setOpen(true);
+        setActiveIndex((prev) => (options.length === 0 ? -1 : prev < options.length - 1 ? prev + 1 : 0));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setOpen(true);
+        setActiveIndex((prev) => (options.length === 0 ? -1 : prev > 0 ? prev - 1 : options.length - 1));
+      } else if (e.key === "Enter" && open && activeIndex >= 0 && activeIndex < options.length) {
+        e.preventDefault();
+        const picked = options[activeIndex]!;
+        onSelect(picked.value);
+        setOpen(false);
+      } else if (e.key === "Escape") {
+        if (open) {
+          e.preventDefault();
+          setOpen(false);
+        }
+      }
+    };
+
+    const activeOptionId = open && activeIndex >= 0 && activeIndex < options.length
+      ? `${listboxId}-opt-${activeIndex}`
+      : undefined;
+
     return (
       <div className="metaobjects-choice-picker" data-loading={isLoading ? "true" : undefined}>
         {onSearchChange !== undefined && (
-          <input
-            type="search"
-            className="metaobjects-choice-picker-search"
-            value={search ?? ""}
-            disabled={disabled}
-            placeholder={placeholder ?? "Search…"}
-            aria-label={ariaLabel !== undefined ? `${ariaLabel} search` : `Search ${name}`}
-            onChange={(e) => onSearchChange(e.target.value)}
-          />
+          <div className="metaobjects-choice-picker-combobox">
+            <input
+              type="search"
+              role="combobox"
+              aria-expanded={open}
+              aria-controls={listboxId}
+              aria-autocomplete="list"
+              aria-activedescendant={activeOptionId}
+              className="metaobjects-field-input metaobjects-choice-picker-search"
+              value={search ?? ""}
+              disabled={disabled}
+              placeholder={placeholder ?? "Search…"}
+              aria-label={ariaLabel !== undefined ? `${ariaLabel} search` : `Search ${name}`}
+              onFocus={() => setOpen(true)}
+              onBlur={() => setOpen(false)}
+              onKeyDown={handleSearchKeyDown}
+              onChange={(e) => {
+                onSearchChange(e.target.value);
+                setOpen(true);
+                setActiveIndex(0);
+              }}
+            />
+            {open && options.length > 0 && (
+              <ul
+                id={listboxId}
+                role="listbox"
+                aria-label={ariaLabel !== undefined ? `${ariaLabel} choices` : `${name} choices`}
+                className="metaobjects-choice-picker-list"
+              >
+                {options.map((o: UiChoiceOption, idx: number) => {
+                  const selected = value === o.value;
+                  const active = idx === activeIndex;
+                  return (
+                    <li
+                      key={o.value}
+                      id={`${listboxId}-opt-${idx}`}
+                      role="option"
+                      aria-selected={selected}
+                      data-active={active ? "true" : undefined}
+                      className={active ? "metaobjects-choice-picker-option metaobjects-choice-picker-option-active" : "metaobjects-choice-picker-option"}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        onSelect(o.value);
+                        setOpen(false);
+                      }}
+                    >
+                      <span className="metaobjects-choice-picker-option-label">{o.label}</span>
+                      {o.detail !== undefined && (
+                        <span className="metaobjects-choice-picker-option-detail"> — {o.detail}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         )}
         <select
           ref={ref}

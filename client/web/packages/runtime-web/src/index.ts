@@ -88,3 +88,25 @@ export type {
   FormDraftAdapter, SessionDraftOptions, ScreenFormConfig,
   ScreenModelSpec, ScreensConfig,
 } from "./screens/define-screens.js";
+export {
+  lookupWordOverride,
+  formatChoiceOption,
+  formatChoiceLabel,
+  extractListRows,
+  buildIfMatchHeaders,
+  isFormValueEqual,
+  diffChangedFields,
+  matchesDependentGate,
+  evaluateDependentFields,
+  stripHiddenDependentValues,
+  mergeFormDefaults,
+  extractServerFormError,
+} from "./screens/form-helpers.js";
+export type {
+  AnyWordsTable,
+  DependentFieldRule,
+  DependentFieldEvaluation,
+  ServerFieldIssue,
+  ServerFormError,
+  ExtractServerFormErrorOptions,
+} from "./screens/form-helpers.js";

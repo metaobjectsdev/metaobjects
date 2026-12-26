@@ -98,6 +98,10 @@ export interface UiFieldProps<N = unknown> {
   label: string;
   /** The id the label points at, when the control carries one. */
   htmlFor?: string | undefined;
+  /** Optional helper text from `words` (`<Object>.<field>.hint`). */
+  hint?: string | undefined;
+  /** Whether the field is currently required (including via `requiredWhen` / `presentIff`). */
+  required?: boolean | undefined;
   error?: string | undefined;
   children?: N;
 }

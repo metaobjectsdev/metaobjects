@@ -48,7 +48,7 @@ export async function purchaseRoutes(fastify: FastifyInstance) {
       filterAllowlist: PurchaseFilterAllowlist,
       sortAllowlist: PurchaseSortAllowlist,
       dialect: "postgres",
-      knownFields: ["id", "createdAt", "updatedAt", "programId", "amountCents", "status", "purchasedAt"],
+      knownFields: ["id", "createdAt", "updatedAt", "programId", "amountCents", "status", "purchasedAt", "refundReason", "promoNote"],
     });
   }, { prefix: "/api" });
 }
