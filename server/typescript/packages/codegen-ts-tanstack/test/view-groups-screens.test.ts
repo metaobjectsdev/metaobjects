@@ -174,7 +174,7 @@ async function loadModel(children: Json[]) {
   const { root, errors } = await new MetaDataLoader({ strict: true, registry }).load([
     new InMemoryStringSource(JSON.stringify({ "metadata.root": { package: "shop", children } })),
   ]);
-  expect(errors.map((e) => `${(e as { code?: string }).code ?? ""}: ${e.message}`)).toEqual([]);
+  expect(errors.map((e) => `${(e as Error & { code?: string }).code ?? ""}: ${e.message}`)).toEqual([]);
   return root;
 }
 
@@ -666,6 +666,105 @@ describe("view groups on TypeScript screens", () => {
     expect(updated).toEqual({ email: "alice@example.com" });
     expect("notes" in updated!).toBe(false);
     expect("orderNumber" in updated!).toBe(false);
+  });
+
+  test("a group entry keeps its own view on a subclass: inherited views, numeric input and value object", async () => {
+    const outDir = scratchDir("groups-entry-view-");
+    const root = await loadModel([
+      {
+        "object.value": {
+          name: "Spot",
+          children: [{ "field.string": { name: "city" } }],
+        },
+      },
+      {
+        "object.entity": {
+          name: "Base",
+          abstract: true,
+          children: [
+            {
+              "field.long": {
+                name: "id",
+                children: [{ "view.text": { name: "plain" } }, { "view.hotlink": { name: "link" } }],
+              },
+            },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+          ],
+        },
+      },
+      {
+        "object.entity": {
+          name: "Place",
+          extends: "Base",
+          children: [
+            { "source.rdb": { "@table": "places" } },
+            { "identity.primary": { name: "pk", extends: "Base.pk", "@fields": ["id"] } },
+            {
+              "field.double": {
+                name: "rating",
+                children: [{ "view.text": { name: "plain" } }, { "view.number": { name: "score" } }],
+              },
+            },
+            {
+              "field.object": {
+                name: "location",
+                "@objectRef": "Spot",
+                "@storage": "jsonb",
+                children: [
+                  { "view.text": { name: "plain" } },
+                  { "view.badge": { name: "pin", "@title": "Map pin" } },
+                ],
+              },
+            },
+            { "group.views": { name: "create", "@views": ["rating.score", "location.pin"] } },
+          ],
+        },
+      },
+    ]);
+    await runGen({
+      config: defineConfig({
+        outDir,
+        extStyle: "none",
+        dbImport: "../db",
+        dialect: "postgres",
+        outputLayout: "flat",
+        generators: [entityFile(), formFile()],
+      }),
+      metadata: root,
+    });
+    expect(compile(outDir, ["Place.form.tsx"])).toEqual([]);
+
+    const load = makeModuleEvaluator(outDir);
+    const PlaceForm = load("Place.form").PlaceForm as any;
+    const draw = {
+      badge: (_v: unknown, context: { field: string; label: string }) =>
+        React.createElement("span", { "data-pin": "draw" }, `${context.field}|${context.label}`),
+    };
+
+    let submitted: Json | undefined;
+    const drawn = render(
+      React.createElement(PlaceForm, { draw, onSubmit: (v: Json) => { submitted = v; } }),
+    );
+    expect(drawn.container.querySelector('[data-pin="draw"]')?.textContent).toBe("location.pin|Map pin");
+    const rating = drawn.container.querySelector('[name="rating"]')!;
+    expect([rating.getAttribute("type"), rating.getAttribute("step")]).toEqual(["number", "any"]);
+    fireEvent.input(rating, { target: { value: "12.5" } });
+    fireEvent.click(drawn.container.querySelector("button[type=submit]")!);
+    await waitFor(() => {
+      if (submitted === undefined) throw new Error("waiting for submit");
+    });
+    expect(submitted).toMatchObject({ rating: 12.5 });
+    cleanup();
+
+    const overridden = render(
+      React.createElement(PlaceForm, {
+        draw,
+        fields: { "location.pin": () => React.createElement("span", { "data-pin": "fields" }) },
+        onSubmit: () => {},
+      }),
+    );
+    expect(overridden.container.querySelector('[data-pin="fields"]')).not.toBeNull();
+    expect(overridden.container.querySelector('[data-pin="draw"]')).toBeNull();
   });
 
   test("form runs validators under a view even when the entity declares no groups", async () => {

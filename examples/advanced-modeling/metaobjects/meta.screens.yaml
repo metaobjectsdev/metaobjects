@@ -1,7 +1,7 @@
 # acme::learn — screens: abstract Tracked base with id (views `plain` and `link`),
 # timestamps and its `stamps` view group, plus Purchase's app-owned `view.badge`,
-# `list`, `create`, `update`, and section groups, joined Program section, dependent
-# fields, and the RefundPurchaseInput operation command form.
+# `list` (adding `id.link` as a second list column), `create`, `update`, and section
+# groups, joined Program section, dependent fields, and the RefundPurchaseInput command form.
 metadata:
   package: acme::learn
   children:

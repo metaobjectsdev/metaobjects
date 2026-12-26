@@ -351,20 +351,24 @@ function buildFieldRules(field: MetaField, view?: MetaView | undefined): UiRule[
  * fixed signature) while the docs surface does. Passing one adds a member the const
  * emitter ignores; it never changes any member the const emits.
  */
-export function buildUiFieldDescriptor(field: MetaField, root?: MetaRoot): UiFieldDescriptor {
+export function buildUiFieldDescriptor(
+  field: MetaField,
+  root?: MetaRoot,
+  owner?: MetaObject,
+): UiFieldDescriptor {
   // `inferViewKind` IS the resolution: the view child declared for the FORM (own or
   // inherited) wins, else the field subtype's default. This module used to keep a
   // `resolveView` that returned the same string plus the view NODE, and the node existed
   // only to read `@placeholder` / `@helpText` / `@htmlType` off it — none of which any
   // provider registers, so all three reads were unreachable. With them gone the node has
   // no reader and the two functions were the same function.
-  const formView = viewForContext(field, VIEW_CONTEXT_FORM);
-  const view = inferViewKind(field, VIEW_CONTEXT_FORM);
-  const currencyMeta = currencyMetaFor(field, VIEW_CONTEXT_FORM);
+  const formView = viewForContext(field, VIEW_CONTEXT_FORM, owner);
+  const view = inferViewKind(field, VIEW_CONTEXT_FORM, owner);
+  const currencyMeta = currencyMetaFor(field, VIEW_CONTEXT_FORM, owner);
   const vo = root === undefined ? undefined : valueObjectFor(field, root);
   return {
     name: field.name,
-    label: labelFor(field, VIEW_CONTEXT_FORM),
+    label: labelFor(field, VIEW_CONTEXT_FORM, owner),
     view,
     htmlType: htmlTypeFromView(view, field.subType),
     // Only the number view carries them: a field authored with another view has its own control.
@@ -440,6 +444,6 @@ export function buildEntityUiDescriptor(obj: MetaObject, root?: MetaRoot): Entit
     path: restPath(obj),
     // ADR-0039: resolving `fields()` so inherited fields appear, exactly as the emitted
     // descriptor has always done.
-    fields: flatSurfaceFields(obj).map((f) => buildUiFieldDescriptor(f, root)),
+    fields: flatSurfaceFields(obj).map((f) => buildUiFieldDescriptor(f, root, obj)),
   };
 }

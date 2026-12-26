@@ -95,10 +95,10 @@ interface RecordEntrySpec {
   readonly currency: { currency: string; locale: string } | null;
 }
 
-function defaultRecordViewKind(field: MetaField): string {
+function defaultRecordViewKind(field: MetaField, owner: MetaObject): string {
   return (
-    viewForContext(field, VIEW_CONTEXT_RECORD)?.subType ??
-    (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : inferViewKind(field, VIEW_CONTEXT_RECORD))
+    viewForContext(field, VIEW_CONTEXT_RECORD, owner)?.subType ??
+    (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : inferViewKind(field, VIEW_CONTEXT_RECORD, owner))
   );
 }
 
@@ -106,7 +106,7 @@ function visibleRecordFields(entity: MetaObject): MetaField[] {
   const out: MetaField[] = [];
   for (const field of flatSurfaceFields(entity)) {
     if (isCredentialField(field)) continue;
-    if (defaultRecordViewKind(field) === VIEW_SUBTYPE_HIDDEN) continue;
+    if (defaultRecordViewKind(field, entity) === VIEW_SUBTYPE_HIDDEN) continue;
     out.push(field);
   }
   return out;
@@ -160,7 +160,7 @@ function collectNestedRecordViews(
   nextVisited.add(key);
   for (const sub of vo.fields()) {
     if (isCredentialField(sub)) continue;
-    const view = viewForContext(sub, VIEW_CONTEXT_RECORD);
+    const view = viewForContext(sub, VIEW_CONTEXT_RECORD, vo);
     if (view?.subType === VIEW_SUBTYPE_HIDDEN) continue;
     const subVo = valueObjectFor(sub, loadedRoot);
     if (view !== undefined && isAppOwnedView(view.subType)) {
@@ -196,7 +196,7 @@ export function recordAppOwnedViewFallbacks(
   }
   for (const field of visibleRecordFields(entity)) {
     const vo = loadedRoot !== undefined ? valueObjectFor(field, loadedRoot) : undefined;
-    const view = viewForContext(field, VIEW_CONTEXT_RECORD);
+    const view = viewForContext(field, VIEW_CONTEXT_RECORD, entity);
     if (view !== undefined && isAppOwnedView(view.subType)) {
       mergeRecordFallback(out, view.subType, vo !== undefined ? "nested" : "text");
     }
@@ -218,6 +218,7 @@ export function recordAppOwnedViewFallbackNote(kind: RecordAppOwnedViewFallback 
 function recordValueExpr(
   w: TsWriter,
   field: MetaField,
+  owner: MetaObject,
   valueExpr: string,
   fieldPathExpr: string,
   ctx: RenderContext,
@@ -226,8 +227,8 @@ function recordValueExpr(
   depth: number,
   explicit?: { viewKind: string; currency: { currency: string; locale: string } | null },
 ): string {
-  const viewKind = explicit?.viewKind ?? defaultRecordViewKind(field);
-  const currency = explicit !== undefined ? explicit.currency : currencyMetaFor(field, VIEW_CONTEXT_RECORD);
+  const viewKind = explicit?.viewKind ?? defaultRecordViewKind(field, owner);
+  const currency = explicit !== undefined ? explicit.currency : currencyMetaFor(field, VIEW_CONTEXT_RECORD, owner);
   const currencyArg = currency !== null
     ? `, { currency: ${str(currency.currency)}, locale: ${str(currency.locale)} }`
     : "";
@@ -245,16 +246,16 @@ function recordValueExpr(
   nextVisited.add(voKey);
   const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
   const voFields = vo.fields().filter(
-    (sub) => !isCredentialField(sub) && defaultRecordViewKind(sub) !== VIEW_SUBTYPE_HIDDEN,
+    (sub) => !isCredentialField(sub) && defaultRecordViewKind(sub, vo) !== VIEW_SUBTYPE_HIDDEN,
   );
   if (voFields.length === 0) return scalarCall;
 
   const renderObjectBody = (objVar: string, pathPrefixExpr: string): string => {
     const items = voFields.map((sub) => {
-      const subLabel = labelFor(sub, VIEW_CONTEXT_RECORD);
+      const subLabel = labelFor(sub, VIEW_CONTEXT_RECORD, vo);
       const subVal = `(${objVar} as Record<string, unknown>)[${str(sub.name)}]`;
       const subPath = `${pathPrefixExpr} + ${str(`.${sub.name}`)}`;
-      const rendered = recordValueExpr(w, sub, subVal, subPath, ctx, renderRecordFieldValue, nextVisited, depth + 1);
+      const rendered = recordValueExpr(w, sub, vo, subVal, subPath, ctx, renderRecordFieldValue, nextVisited, depth + 1);
       return `<div key=${str(sub.name)} data-field=${str(sub.name)}><dt>{${str(subLabel)}}</dt><dd>{${rendered}}</dd></div>`;
     });
     return `<dl className="metaobjects-record-nested">${items.join("")}</dl>`;
@@ -388,10 +389,11 @@ function writeLegacyRecordFile(
     );
     w.line("const recordObj = props.record as unknown as Readonly<Record<string, unknown>>;");
     const fieldSpecs: Props[] = fields.map((f) => {
-      const label = labelFor(f, VIEW_CONTEXT_RECORD);
+      const label = labelFor(f, VIEW_CONTEXT_RECORD, entity);
       const valueCall = recordValueExpr(
         w,
         f,
+        entity,
         `props.record.${f.name}`,
         str(f.name),
         ctx,
@@ -667,6 +669,7 @@ function writeGroupedRecordFile(
       : recordValueExpr(
           w,
           e.field,
+          entity,
           `record.${e.field.name}`,
           str(e.key),
           ctx,

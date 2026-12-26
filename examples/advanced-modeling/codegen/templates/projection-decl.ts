@@ -170,7 +170,7 @@ export function writeProjectionDecl(
     // describe a FORM (htmlType / placeholder / helpText / rules) are not emitted — a
     // subset of one descriptor rather than a second answer — and `dbCol`, which only a
     // view-backed const carries, is added.
-    const ui = buildUiFieldDescriptor(f);
+    const ui = buildUiFieldDescriptor(f, undefined, projection);
     const baseEntry = frag(`name: ${JSON.stringify(ui.name)}, label: ${JSON.stringify(ui.label)}, view: ${JSON.stringify(ui.view)}, dbCol: `, dbColExpr);
     if (ui.currency !== undefined) {
       return frag(`${f.name}: { `, baseEntry, `, currency: ${JSON.stringify(ui.currency.currency)}, locale: ${JSON.stringify(ui.currency.locale)} },`);

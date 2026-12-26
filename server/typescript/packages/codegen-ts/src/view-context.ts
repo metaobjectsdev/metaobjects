@@ -125,7 +125,8 @@ function fieldPath(field: MetaField): string {
   return owner !== undefined && owner.length > 0 ? `${owner}.${field.name}` : field.name;
 }
 
-function ownerHasGroups(field: MetaField): boolean {
+function ownerHasGroups(field: MetaField, owner: MetaObject | undefined): boolean {
+  if (owner !== undefined && owner.groups().length > 0) return true;
   const parent = field.parent;
   return (
     parent !== undefined &&
@@ -142,11 +143,18 @@ function ownerHasGroups(field: MetaField): boolean {
  * Uses the RESOLVING accessor (ADR-0039): a view inherited through `extends` is
  * as much the field's view as one declared on it.
  *
+ * `owner` is the object being generated. A field inherited through `extends` has the
+ * declaring base as its parent, so pass `owner` for the subclass's groups to count.
+ *
  * @throws CodegenError when the field declares several views and none is named for
  *   `context` (except on an object declaring `group.views` where every view is named
  *   by role, such as `plain` and `link`).
  */
-export function viewForContext(field: MetaField, context: string): MetaView | undefined {
+export function viewForContext(
+  field: MetaField,
+  context: string,
+  owner?: MetaObject,
+): MetaView | undefined {
   const declared = field.views();
   // One view (or none) is unambiguous: it applies to every surface.
   if (declared.length <= 1) return declared[0];
@@ -158,7 +166,7 @@ export function viewForContext(field: MetaField, context: string): MetaView | un
   // views are named by role (such as `plain` and `link` on `Tracked.id`) rather than
   // surface, and the first declared view is the field's default view. Without view
   // groups (#356), no surface match remains a hard error so typos never pass silently.
-  if (ownerHasGroups(field) && declared.every((v) => v.name.length > 0)) return declared[0];
+  if (ownerHasGroups(field, owner) && declared.every((v) => v.name.length > 0)) return declared[0];
 
   throw new CodegenError(
     `Field "${fieldPath(field)}" declares ${declared.length} views ` +

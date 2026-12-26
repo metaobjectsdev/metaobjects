@@ -94,15 +94,15 @@ function humanize(s: string): string {
     .replace(/^./, (c) => c.toUpperCase());
 }
 
-function fieldViewKind(field: MetaField): string {
+function fieldViewKind(field: MetaField, owner: MetaObject): string {
   // #356: the view declared for the GRID, never whichever view came first — a
   // field declaring a form control and a grid cell must render both.
   // ADR-0039: resolving — a field's view may be inherited via extends.
-  const view = viewForContext(field, VIEW_CONTEXT_GRID);
+  const view = viewForContext(field, VIEW_CONTEXT_GRID, owner);
   return view?.subType ?? "text";
 }
 
-function fieldLabel(field: MetaField): string {
+function fieldLabel(field: MetaField, owner: MetaObject): string {
   // #353 — this read `@label`, which NO provider registers, so the override branch was
   // unreachable: authoring it fails the strict load `meta verify` runs (ERR_UNKNOWN_ATTR)
   // and every header fell back to humanize(). `title` is already a registered common attr
@@ -112,7 +112,7 @@ function fieldLabel(field: MetaField): string {
   // (this rendering of the field); a field-level one names the field wherever it appears.
   // ADR-0039: resolving — a field's view (and its @title) may be inherited via extends.
   // #356: the GRID's own view — a form control's @title must not retitle a column.
-  const viewTitle = viewForContext(field, VIEW_CONTEXT_GRID)?.attr("title");
+  const viewTitle = viewForContext(field, VIEW_CONTEXT_GRID, owner)?.attr("title");
   if (typeof viewTitle === "string" && viewTitle.length > 0) return viewTitle;
   const fieldTitle = field.attr("title");
   if (typeof fieldTitle === "string" && fieldTitle.length > 0) return fieldTitle;
@@ -184,12 +184,12 @@ function columnsFromGroup(
   if (tph) {
     for (const f of tph.subtypeFields) {
       if (coveredFields.has(f.name) || credentials.has(f.name)) continue;
-      const viewKind = fieldViewKind(f);
+      const viewKind = fieldViewKind(f, entity);
       if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
       const spec: ColumnSpec = {
         id:          f.name,
         accessorKey: f.name,
-        header:      fieldLabel(f),
+        header:      fieldLabel(f, entity),
         viewKind,
         sortable:    isSortableField(f),
       };
@@ -259,7 +259,7 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo, ctx
         // would offer a sort and a filter the server's allowlists refuse. Same rule as the
         // generated forms, which skip it.
         if (credentials.has(name)) return [];
-        const viewKind = fieldViewKind(field);
+        const viewKind = fieldViewKind(field, entity);
         // #355 — `view.hidden` is registered as "Not rendered; carried but not shown", and
         // the generated FORM has always honoured that (an <input type="hidden">). The grid
         // did not: no renderer is keyed `hidden`, so EntityGrid's `if (!renderer) return col`
@@ -274,7 +274,7 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo, ctx
         const spec: ColumnSpec = {
           id:          name,
           accessorKey: name,
-          header:      fieldLabel(field),
+          header:      fieldLabel(field, entity),
           viewKind,
           // #352 — ALWAYS emitted, never left absent. EntityGrid gates on
           // `meta?.sortable !== false`, so an omitted flag reads as "offer it" and the
