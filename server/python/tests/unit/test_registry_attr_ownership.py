@@ -73,6 +73,24 @@ def test_same_slot_extend_by_another_provider_keeps_attr_conflict_and_names_the_
         )
     assert exc.value.code == ErrorCode.ERR_PROVIDER_ATTR_CONFLICT
     assert "owner-a" in str(exc.value) and "owner-b" in str(exc.value)
+    assert 'If "owner-a" is part of MetaObjects, MetaObjects now has this itself: remove yours.' in str(exc.value)
+
+
+def test_common_attr_conflict_messages_carry_metaobjects_hint() -> None:
+    class _Common(Provider):
+        def register_types(self, registry: TypeRegistry) -> None:
+            registry.register_common_attrs([AttrSchema("sharedNote", "string")])
+
+    cases = [
+        [_Common("owner-a"), _Common("owner-b", dependencies=("owner-a",))],
+        [_Common("owner-a"), _provider("owner-b", _type("probe", "sharedNote"), deps=("owner-a",))],
+        [_provider("owner-a", _type("probe", "sharedNote")), _Common("owner-b", dependencies=("owner-a",))],
+    ]
+    for providers in cases:
+        with pytest.raises(ParseError) as exc:
+            compose_registry(providers)
+        assert exc.value.code == ErrorCode.ERR_PROVIDER_ATTR_CONFLICT
+        assert 'If "owner-a" is part of MetaObjects, MetaObjects now has this itself: remove yours.' in str(exc.value)
 
 
 def test_sibling_subtypes_may_use_one_name() -> None:

@@ -69,6 +69,30 @@ describe("attribute ownership (ADR-0062)", () => {
     expect(code).toBe("ERR_PROVIDER_ATTR_CONFLICT");
     expect(message).toContain("owner-a");
     expect(message).toContain("owner-b");
+    expect(message).toContain('If "owner-a" is part of MetaObjects, MetaObjects now has this itself: remove yours.');
+  });
+
+  test("common attribute conflict messages carry the MetaObjects removal hint", () => {
+    const common = { name: "sharedNote", valueType: "string", required: false };
+    const cases = [
+      () => composeRegistry([
+        provider("owner-a", (r) => r.registerCommonAttrs([common])),
+        provider("owner-b", (r) => r.registerCommonAttrs([common]), ["owner-a"]),
+      ]),
+      () => composeRegistry([
+        provider("owner-a", (r) => r.registerCommonAttrs([common])),
+        provider("owner-b", (r) => r.register(def("probe", "sharedNote")), ["owner-a"]),
+      ]),
+      () => composeRegistry([
+        provider("owner-a", (r) => r.register(def("probe", "sharedNote"))),
+        provider("owner-b", (r) => r.registerCommonAttrs([common]), ["owner-a"]),
+      ]),
+    ];
+    for (const run of cases) {
+      const { code, message } = codeOf(run);
+      expect(code).toBe("ERR_PROVIDER_ATTR_CONFLICT");
+      expect(message).toContain('If "owner-a" is part of MetaObjects, MetaObjects now has this itself: remove yours.');
+    }
   });
 
   test("an extend onto the shared root collides with a subtype's name", () => {

@@ -2,7 +2,10 @@ package com.metaobjects.registry;
 
 import com.metaobjects.ErrorCode;
 import com.metaobjects.MetaDataException;
+import com.metaobjects.attr.BooleanAttribute;
 import com.metaobjects.attr.StringAttribute;
+import com.metaobjects.object.MetaObject;
+import com.metaobjects.object.ValueMetaObject;
 import com.metaobjects.template.MetaTemplate;
 import com.metaobjects.template.TemplateConstants;
 import org.junit.Test;
@@ -140,6 +143,75 @@ public class AttrOwnershipTest {
         assertEquals(ErrorCode.ERR_PROVIDER_ATTR_CONFLICT, e.getCode().orElseThrow());
         assertTrue(e.getMessage().contains("owner-a"));
         assertTrue(e.getMessage().contains("owner-b"));
+        assertTrue(e.getMessage().contains(
+            "If \"owner-a\" is part of MetaObjects, MetaObjects now has this itself: remove yours."));
+    }
+
+    @Test
+    public void secondProviderDeclaringProvidedOnObjectValueNamesObjectTypes() {
+        MetaDataTypeProvider custom = provider("custom-ext", new String[0], r ->
+            r.extendType(ValueMetaObject.class, def ->
+                def.optionalAttributeWithConstraints("provided")
+                   .ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle()));
+        try {
+            RegistryManifest.composeMetamodelRegistry(List.of(custom));
+            fail("expected ERR_PROVIDER_ATTR_CONFLICT when custom provider re-declares provided on object.value");
+        } catch (MetaDataException e) {
+            assertEquals(ErrorCode.ERR_PROVIDER_ATTR_CONFLICT, e.getCode().orElseThrow());
+            assertTrue("expected owner \"object-types\", got: " + e.getMessage(),
+                e.getMessage().contains("Declared by provider \"object-types\""));
+            assertTrue("expected MetaObjects removal hint, got: " + e.getMessage(),
+                e.getMessage().contains(
+                    "If \"object-types\" is part of MetaObjects, MetaObjects now has this itself: remove yours."));
+        }
+    }
+
+    @Test
+    public void structuralChildAndFindTypeExtensionsPreserveOwnersAndInheritedPruning() {
+        MetaDataTypeProvider childOnly = provider("child-ext", new String[0], r -> {
+            r.extendStructuralChild(MetaObject.TYPE_OBJECT, MetaObject.SUBTYPE_VALUE, "view", "base");
+            r.extendStructuralChild(MetaObject.TYPE_OBJECT, MetaObject.SUBTYPE_PROJECTION, "view", "base");
+        });
+        MetaDataTypeProvider findTypeExt = provider("find-type-ext", new String[]{"child-ext"}, r ->
+            r.findType(MetaObject.TYPE_OBJECT, MetaObject.SUBTYPE_PROJECTION)
+             .optionalAttribute("findTypeProbe", StringAttribute.SUBTYPE_STRING));
+
+        MetaDataRegistry registry = RegistryManifest.composeMetamodelRegistry(List.of(childOnly, findTypeExt));
+
+        assertEquals("object-types",
+            registry.getAttrProvider(MetaObject.TYPE_OBJECT, MetaObject.SUBTYPE_VALUE, "provided"));
+        assertEquals("find-type-ext",
+            registry.getAttrProvider(MetaObject.TYPE_OBJECT, MetaObject.SUBTYPE_PROJECTION, "findTypeProbe"));
+        assertNull("inherited @discriminator on object.projection must still be pruned after child/findType extensions",
+            registry.getChildRequirement(MetaObject.TYPE_OBJECT, MetaObject.SUBTYPE_PROJECTION, "discriminator"));
+    }
+
+    @Test
+    public void commonAttrConflictMessagesCarryMetaObjectsHint() {
+        MetaDataException commonVsCommon = refusal(
+            provider("owner-a", new String[0], r ->
+                r.registerCommonAttribute("sharedNote", StringAttribute.SUBTYPE_STRING, false)),
+            provider("owner-b", new String[]{"owner-a"}, r ->
+                r.registerCommonAttribute("sharedNote", StringAttribute.SUBTYPE_STRING, false)));
+        assertEquals(ErrorCode.ERR_PROVIDER_ATTR_CONFLICT, commonVsCommon.getCode().orElseThrow());
+        assertTrue(commonVsCommon.getMessage().contains(
+            "If \"owner-a\" is part of MetaObjects, MetaObjects now has this itself: remove yours."));
+
+        MetaDataException typeVsCommon = refusal(
+            provider("owner-a", new String[0], r ->
+                r.registerCommonAttribute("sharedNote", StringAttribute.SUBTYPE_STRING, false)),
+            provider("owner-b", new String[]{"owner-a"}, r -> probe(r, "sharedNote")));
+        assertEquals(ErrorCode.ERR_PROVIDER_ATTR_CONFLICT, typeVsCommon.getCode().orElseThrow());
+        assertTrue(typeVsCommon.getMessage().contains(
+            "If \"owner-a\" is part of MetaObjects, MetaObjects now has this itself: remove yours."));
+
+        MetaDataException commonVsType = refusal(
+            provider("owner-a", new String[0], r -> probe(r, "sharedNote")),
+            provider("owner-b", new String[]{"owner-a"}, r ->
+                r.registerCommonAttribute("sharedNote", StringAttribute.SUBTYPE_STRING, false)));
+        assertEquals(ErrorCode.ERR_PROVIDER_ATTR_CONFLICT, commonVsType.getCode().orElseThrow());
+        assertTrue(commonVsType.getMessage().contains(
+            "If \"owner-a\" is part of MetaObjects, MetaObjects now has this itself: remove yours."));
     }
 
     @Test

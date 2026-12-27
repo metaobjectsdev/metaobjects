@@ -269,7 +269,8 @@ export class TypeRegistry {
       throw new MetaModelError(
         `Provider "${claimant}" declares attribute "${name}" on "${type}.${subType}", but provider ` +
           `"${commonOwner}" already registers it as a common attribute, which every node type accepts; ` +
-          `provider "${claimant}" cannot declare it again (ADR-0062)`,
+          `provider "${claimant}" cannot declare it again (ADR-0062). If "${commonOwner}" is part of ` +
+          `MetaObjects, MetaObjects now has this itself: remove yours.`,
         { code: "ERR_PROVIDER_ATTR_CONFLICT" },
       );
     }
@@ -288,7 +289,8 @@ export class TypeRegistry {
       if (sub === subType) {
         throw new MetaModelError(
           `TypeRegistry.extend: attribute "${name}" is already declared on "${type}.${subType}" ` +
-            `by provider "${owner}"; provider "${claimant}" cannot declare it again (ADR-0062)`,
+            `by provider "${owner}"; provider "${claimant}" cannot declare it again (ADR-0062). ` +
+            `If "${owner}" is part of MetaObjects, MetaObjects now has this itself: remove yours.`,
           { code: "ERR_PROVIDER_ATTR_CONFLICT" },
         );
       }
@@ -436,7 +438,8 @@ export class TypeRegistry {
       if (owner !== undefined && owner !== claimant) {
         throw new MetaModelError(
           `Provider "${claimant}" registers common attribute "${attr.name}", but provider "${owner}" ` +
-            `already registers it as a common attribute; provider "${claimant}" cannot declare it again (ADR-0062)`,
+            `already registers it as a common attribute; provider "${claimant}" cannot declare it again ` +
+            `(ADR-0062). If "${owner}" is part of MetaObjects, MetaObjects now has this itself: remove yours.`,
           { code: "ERR_PROVIDER_ATTR_CONFLICT" },
         );
       }
@@ -446,7 +449,8 @@ export class TypeRegistry {
         throw new MetaModelError(
           `Provider "${claimant}" registers common attribute "${attr.name}", which every node type accepts, ` +
             `but provider "${slotOwner}" already declares it on "${slot}"; provider "${claimant}" cannot ` +
-            `declare it again (ADR-0062)`,
+            `declare it again (ADR-0062). If "${slotOwner}" is part of MetaObjects, MetaObjects now has ` +
+            `this itself: remove yours.`,
           { code: "ERR_PROVIDER_ATTR_CONFLICT" },
         );
       }
