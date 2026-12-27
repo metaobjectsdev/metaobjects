@@ -337,7 +337,7 @@ export class ObjectManager {
     const spec = buildUpdateSpec(entity, coerced, this.coerceIdArg(entity, id), this.columnNamingStrategy, this.tphScope(entity));
     // Nothing to write (e.g. a patch of `@autoSet: onCreate` fields only): answer as a read.
     const dbRow = Object.keys(spec.values).length === 0
-      ? await driver.selectOne({ table: spec.table, schema: spec.schema, columns: spec.returning, where: spec.where, limit: 1 })
+      ? await driver.selectOne({ ...tableTarget(entity), columns: spec.returning, where: spec.where, limit: 1 })
       : await driver.update(spec);
     if (dbRow === null) {
       const mode = opts.ifMissing ?? DEFAULT_IF_MISSING;
