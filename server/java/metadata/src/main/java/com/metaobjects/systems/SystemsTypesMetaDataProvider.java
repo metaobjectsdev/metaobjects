@@ -71,6 +71,7 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
         sub(registry, "app", "client", d -> str(d, "shell"));
         sub(registry, "app", "job", d -> {
             str(d, "schedule");
+            str(d, "timeZone");
             strArray(d, "onMessages");
             strArray(d, "onEvents");
             strArray(d, "onFiles");

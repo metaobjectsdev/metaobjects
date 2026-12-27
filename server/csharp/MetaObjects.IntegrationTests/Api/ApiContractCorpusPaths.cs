@@ -70,6 +70,12 @@ internal static class ApiContractCorpusPaths
     public static readonly string ProjectionSeedFile = Path.Combine(ProjectionDir, "seed.json");
     public static readonly string ProjectionMetaJson = Path.Combine(ProjectionDir, "meta.json");
 
+    // ADR-0074 @appendOnly subcorpus (generated lane only, every port).
+    public static readonly string AppendOnlyDir = Path.Combine(Corpus, "append-only");
+    public static readonly string AppendOnlyScenariosDir = Path.Combine(AppendOnlyDir, "scenarios");
+    public static readonly string AppendOnlySeedFile = Path.Combine(AppendOnlyDir, "seed.json");
+    public static readonly string AppendOnlyMetaJson = Path.Combine(AppendOnlyDir, "meta.json");
+
     // Declared-operations subcorpus (ADR-0066 §1) — one entity (Note) and six declared commands
     // and queries in api.operational "Notes", served by the generated `service-routes` over the
     // generated `service`, with the bodies, actor and policy the subcorpus README specifies. No

@@ -68,6 +68,18 @@ public static class ObjectSchema
                 "collection segment, the collection exports and the reverse @via hop.");
 
     /// <summary>
+    /// ADR-0074 — rows of this entity are only ever added, never updated or deleted.
+    /// Registered ONLY on object.entity; description is single-sourced from spec/metamodel/object.json.
+    /// </summary>
+    public static readonly AttrSchema AppendOnlyAttr =
+        new AttrSchema(
+            Name: ObjectConstants.OBJECT_ATTR_APPEND_ONLY,
+            ValueType: AttrConstants.ATTR_SUBTYPE_BOOLEAN,
+            Required: false,
+            Description:
+                "Rows of this entity are only ever added, never updated or deleted (ADR-0074).");
+
+    /// <summary>
     /// ADR-0026: marks an object.value as externally provided — codegen writes no class,
     /// schema type or file for it and references the outside type instead. Registered
     /// ONLY on object.value (see CoreTypes).

@@ -93,6 +93,8 @@ final class ConformanceTestProviders {
                    .inheritsFrom("layout", "base");
                 def.optionalAttributeWithConstraints("displayField")
                    .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
+                def.optionalAttributeWithConstraints("optionNotes")
+                   .ofType(com.metaobjects.attr.PropertiesAttribute.SUBTYPE_PROPERTIES).asSingle();
             });
             registry.extendType(StringField.class, def -> {
                 def.optionalAttributeWithConstraints("searchable")

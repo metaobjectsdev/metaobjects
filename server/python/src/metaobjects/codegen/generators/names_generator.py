@@ -108,7 +108,13 @@ from metaobjects.naming import (
     strip_package,
     to_snake_case,
 )
-from metaobjects.shared.base_types import TYPE_FIELD, TYPE_IDENTITY, TYPE_INDEX
+from metaobjects.shared.base_types import TYPE_APP, TYPE_FIELD, TYPE_IDENTITY, TYPE_INDEX, TYPE_SYSTEM
+from metaobjects.meta.core.systems.systems_constants import (
+    APP_ATTR_SCHEDULE,
+    APP_ATTR_TIME_ZONE,
+    APP_SUBTYPE_JOB,
+    SYSTEM_SUBTYPE_SOFTWARE,
+)
 from metaobjects.naming_refs import ref_target
 from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_ENTITY
 from metaobjects.source_resolution import primary_rdb_source
@@ -602,6 +608,72 @@ def render_names(
     return w.to_string()
 
 
+_UTC_TIME_ZONE = "UTC"
+
+
+def _non_empty_str_attr(node: MetaData, attr_name: str) -> str | None:
+    val = node.get_meta_attr(attr_name)
+    return val if isinstance(val, str) and val != "" else None
+
+
+def _render_system_jobs(system: MetaData, jobs: list[MetaData]) -> str:
+    """Render ``<system_snake>_jobs.py`` for one ``system.software`` with scheduled jobs."""
+    sys_short = strip_package(system.name)
+    w = PyWriter()
+    w.header(*generated_header_lines(sys_short, system.resolution_key()))
+    w.module_doc(
+        f"GENERATED — scheduled jobs of system {sys_short}: name, cron schedule and time zone."
+    )
+    w.use_future()
+    w.use("Final", "typing")
+    w.use("NamedTuple", "typing")
+    w.blank()
+    w.open("class JobSchedule(NamedTuple):")
+    w.line("name: str")
+    w.line("schedule: str")
+    w.line("time_zone: str")
+    w.close()
+    w.blank()
+
+    seen: dict[str, str] = {}
+    members: list[str] = []
+    for job in jobs:
+        job_name = strip_package(job.name)
+        member = _member(job_name)
+        if member and member[0].isdigit():
+            member = "_" + member
+        if member in seen:
+            raise ValueError(
+                f"names: system {system.name!r}: job {seen[member]!r} and job {job_name!r} "
+                f"both yield constant member {member!r}. Rename one."
+            )
+        seen[member] = job_name
+        members.append(member)
+        schedule = _non_empty_str_attr(job, APP_ATTR_SCHEDULE)
+        assert schedule is not None
+        time_zone = _non_empty_str_attr(job, APP_ATTR_TIME_ZONE) or _UTC_TIME_ZONE
+        w.open(f"{member}: Final[JobSchedule] = JobSchedule(")
+        w.line(f"name={_q(job_name)},")
+        w.line(f"schedule={_q(schedule)},")
+        w.line(f"time_zone={_q(time_zone)},")
+        w.close(")")
+    w.blank()
+    sys_upper = _member(strip_package(system.name))
+    if sys_upper and sys_upper[0].isdigit():
+        sys_upper = "_" + sys_upper
+    summary = f"{sys_upper}_JOBS"
+    if summary in seen:
+        raise ValueError(
+            f"names: system {system.name!r}: job {seen[summary]!r} and the system's job list "
+            f"both yield constant {summary!r}. Rename one."
+        )
+    w.open(f"{summary}: Final[tuple[JobSchedule, ...]] = (")
+    for member in members:
+        w.line(f"{member},")
+    w.close(")")
+    return w.to_string()
+
+
 class NamesGenerator:
     """``object.entity`` (or any object) + a declared/inherited primary
     ``source.rdb`` -> one ``<entity_snake>_names.py`` per object (#248)."""
@@ -653,6 +725,42 @@ class NamesGenerator:
                 # them by name -- an ImportError on a module the tool had just written.
                 files += one(sup, fragment=primary_rdb_source(sup) is None)
                 sup = names_artifact_super_of(sup)
+
+        # Pass 3 — one `<system_snake>_jobs.py` per in-scope `system.software` with at
+        # least one scheduled `app.job`.
+        if ctx.loaded_root is not None:
+            ref_nodes: set[str] = getattr(ctx.loaded_root, "reference_nodes", set())
+            for node in ctx.loaded_root.children():
+                if node.type != TYPE_SYSTEM or node.sub_type != SYSTEM_SUBTYPE_SOFTWARE:
+                    continue
+                key = node.resolution_key()
+                if key in ref_nodes:
+                    continue
+                if ctx.in_scope is not None and not ctx.in_scope(key):
+                    continue
+                jobs = [
+                    c
+                    for c in node.children()
+                    if c.type == TYPE_APP
+                    and c.sub_type == APP_SUBTYPE_JOB
+                    and _non_empty_str_attr(c, APP_ATTR_SCHEDULE) is not None
+                ]
+                if not jobs:
+                    continue
+                sys_short = strip_package(node.name)
+                files.append(
+                    EmittedFile(
+                        path=claimed_module_path(
+                            ctx.claims,
+                            ctx.config,
+                            pkg_of(node),
+                            f"{_snake_case(sys_short)}_jobs",
+                            key,
+                        ),
+                        content=_render_system_jobs(node, jobs),
+                        source_node=key,
+                    )
+                )
         return files
 
 

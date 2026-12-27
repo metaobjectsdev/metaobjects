@@ -67,7 +67,7 @@
         },
         {
           "typeSubType": "object.entity",
-          "attrs": "`@collectionName`, `@discriminator`, `@discriminatorValue`"
+          "attrs": "`@appendOnly`, `@collectionName`, `@discriminator`, `@discriminatorValue`"
         },
         {
           "typeSubType": "object.projection",
@@ -578,7 +578,7 @@
         },
         {
           "typeSubType": "app.job",
-          "attrs": "`@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`"
+          "attrs": "`@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`, `@timeZone`"
         },
         {
           "typeSubType": "app.service",

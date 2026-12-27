@@ -28,6 +28,7 @@ using MetaObjects.Config;
 using MetaObjects.Core.Transition;
 using MetaObjects.Meta;
 using static MetaObjects.Core.Api.ApiConstants;
+using static MetaObjects.Core.Systems.SystemsConstants;
 using static MetaObjects.Shared.BaseTypes;
 
 namespace MetaObjects.Codegen.Generators;
@@ -76,11 +77,20 @@ public class RulesNamesGenerator : IGenerator
             if (RenderApi(api, ctx) is { } file) files.Add(file);
         }
 
-        // The shell codes are written once the run wrote anything else: a model with no lifecycle and no
-        // operation gets no file at all.
+        // The shell codes are written once the run wrote anything for rules: a model with no
+        // lifecycle and no operation gets no RuleErrorCodes file.
         if (files.Count > 0 && RenderShellErrors(ctx) is { } shell) files.Add(shell);
+
+        foreach (var system in Systems(ctx.Root))
+        {
+            if (Include is not null && !packages.Contains(PackageBindingResolver.EffectivePackage(system) ?? "")) continue;
+            if (ScheduledJobs(system).Count == 0) continue;
+            if (RenderSystemJobs(system, ctx) is { } file) files.Add(file);
+        }
         return files;
     }
+
+    private const string UtcTimeZone = "UTC";
 
     /// <summary>The in-scope <c>api.operational</c> nodes of the model, in model order.</summary>
     protected static IReadOnlyList<MetaData> Apis(MetaRoot root) =>
@@ -90,6 +100,19 @@ public class RulesNamesGenerator : IGenerator
     /// <summary>The operations of an API, in declaration order.</summary>
     protected static IReadOnlyList<MetaData> Operations(MetaData api) =>
         api.Children().Where(c => c.Type == TYPE_OPERATION).ToList();
+
+    /// <summary>The in-scope <c>system.software</c> nodes of the model, in model order.</summary>
+    protected static IReadOnlyList<MetaData> Systems(MetaRoot root) =>
+        root.Children().Where(c => c.Type == TYPE_SYSTEM && c.SubType == SYSTEM_SUBTYPE_SOFTWARE
+                && root.InScope(c)).ToList();
+
+    /// <summary>The scheduled <c>app.job</c> children of a system, in declaration order.</summary>
+    protected static IReadOnlyList<MetaData> ScheduledJobs(MetaData system) =>
+        system.Children().Where(c => c.Type == TYPE_APP && c.SubType == APP_SUBTYPE_JOB
+                && NonEmptyStringAttr(c, APP_ATTR_SCHEDULE) is not null).ToList();
+
+    private static string? NonEmptyStringAttr(MetaData node, string attr) =>
+        node.Attr(attr) is string s && s.Length > 0 ? s : null;
 
     // ---- the entity file ------------------------------------------------------------------------
 
@@ -212,6 +235,49 @@ public class RulesNamesGenerator : IGenerator
                 WriteGroup(w, "Errors", "The business error codes a body may refuse with: the operation's @errors.",
                     $"operation \"{op.Name}\" errors", errors.Select(e => (e, $"error \"{e}\"")));
             }
+        }
+    }
+
+    // ---- the system jobs file -------------------------------------------------------------------
+
+    /// <summary>The <c>&lt;System&gt;Jobs.g.cs</c> file of a <c>system.software</c> with at least one scheduled job.</summary>
+    protected virtual EmittedFile? RenderSystemJobs(MetaData system, GenContext ctx)
+    {
+        var cls = CSharpNaming.Pascal(system.Name) + "Jobs";
+        var ns = Namespace(ctx, system, cls);
+
+        var w = NewWriter();
+        WriteFileHeader(w);
+        w.Blank();
+        w.Line($"namespace {ns};");
+        w.Blank();
+        w.DocSummary($"GENERATED — the scheduled jobs of system \"{system.Name}\": each job's name, cron schedule and time zone.");
+        using (w.Braced($"public static class {cls}"))
+        {
+            var members = new Members($"system \"{system.Name}\" jobs");
+            foreach (var taken in new[] { cls, "Name", "Schedule", "TimeZone" }) members.Add(taken, "the generated code");
+            var first = true;
+            foreach (var job in ScheduledJobs(system))
+            {
+                if (!first) w.Blank();
+                first = false;
+                WriteJob(w, job, members.Add(Ident(job.Name), $"job \"{job.Name}\""));
+            }
+        }
+        return new EmittedFile(OutputPaths.Of(system, ctx, $"{cls}.g.cs"), w.ToString()) { SourceNode = system.ResolutionKey() };
+    }
+
+    /// <summary>One scheduled job as a nested class.</summary>
+    protected virtual void WriteJob(CsWriter w, MetaData job, string cls)
+    {
+        var schedule = NonEmptyStringAttr(job, APP_ATTR_SCHEDULE)!;
+        var timeZone = NonEmptyStringAttr(job, APP_ATTR_TIME_ZONE) ?? UtcTimeZone;
+        w.DocSummary($"app.job \"{job.Name}\".");
+        using (w.Braced($"public static class {cls}"))
+        {
+            Const(w, "Name", job.Name);
+            Const(w, "Schedule", schedule);
+            Const(w, "TimeZone", timeZone);
         }
     }
 

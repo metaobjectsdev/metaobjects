@@ -48,7 +48,9 @@ import {
   TENANCY_KEY_SHARED,
   TENANCY_KEY_SHARED_DEFAULTS,
   TENANCY_KEY_TENANT,
-  CONFIG_KEY_APPEND_ONLY,
+  CONFIG_KEY_TIMERS,
+  TIMERS_KEY_GENERATE,
+  type TimersConfig,
   type TenancySettings,
   type ApiPagination,
   type UnknownFieldsMode,
@@ -227,9 +229,12 @@ function objectName(key: string) {
   return z.string({ error }).min(1, { error });
 }
 
-const APPEND_ONLY_NAME = `"${CONFIG_KEY_APPEND_ONLY}" must name objects by their full name, such as "acme::orders::Order"`;
+const REMOVED_APPEND_ONLY_CONFIG_KEY = "appendOnly";
+/** Error message when a project file still carries the removed `appendOnly` preview setting. */
+export const REMOVED_APPEND_ONLY_CONFIG_MESSAGE =
+  '"appendOnly" in .metaobjects/config.json was removed: mark each append-only entity with @appendOnly: true in the model instead.';
 
-export const ConfigSchema = z.object({
+export const ConfigSchema = z.strictObject({
   schema_version: z.literal(1),
   pending_in_git: z.boolean().default(true),
   confidence_thresholds: z
@@ -469,13 +474,18 @@ export const ConfigSchema = z.object({
     })
     .optional(),
   /**
-   * Objects whose rows are only ever added (ADR-0074, preview): the TypeScript generators emit no
-   * update and no delete for them. Absent or empty, no generated output changes. Read by every
-   * port's config reader: a port that does not honour it refuses to generate a listed object.
+   * Call timing in generated code. `generate: true` emits timer hooks in generated routes,
+   * services and queries; absent or `false` leaves generated code byte-identical.
    */
-  appendOnly: z
-    .array(z.string({ error: APPEND_ONLY_NAME }).min(1, { error: APPEND_ONLY_NAME }), {
-      error: `"${CONFIG_KEY_APPEND_ONLY}" must be a list of objects' full names`,
+  timers: z
+    .strictObject({
+      generate: z.boolean({
+        error: `"${CONFIG_KEY_TIMERS}.${TIMERS_KEY_GENERATE}" must be a boolean`,
+      }).optional(),
+    }, {
+      error: (iss) => iss.code === "unrecognized_keys"
+        ? `"${CONFIG_KEY_TIMERS}" has an unknown key "${iss.keys[0]}" (expected "${TIMERS_KEY_GENERATE}")`
+        : iss.code === "invalid_type" ? `"${CONFIG_KEY_TIMERS}" must be an object` : undefined,
     })
     .optional(),
   /**
@@ -532,7 +542,12 @@ export const ConfigSchema = z.object({
       type: z.string().min(1),
     })).optional(),
   }).optional(),
-}).strict();
+}, {
+  error: (iss) =>
+    iss.code === "unrecognized_keys" && iss.keys.includes(REMOVED_APPEND_ONLY_CONFIG_KEY)
+      ? REMOVED_APPEND_ONLY_CONFIG_MESSAGE
+      : undefined,
+});
 
 export type Config = z.infer<typeof ConfigSchema>;
 
@@ -573,9 +588,9 @@ export function tenancyFromConfig(cfg: Pick<Config, "tenancy">): TenancySettings
   return { tenant: t.tenant, shared: t.shared ?? [], ownedBy: t.ownedBy ?? {}, sharedDefaults: t.sharedDefaults ?? [] };
 }
 
-/** The append-only objects a config lists (`appendOnly`, ADR-0074); undefined when it lists none. */
-export function appendOnlyFromConfig(cfg: Pick<Config, "appendOnly">): readonly string[] | undefined {
-  return cfg.appendOnly === undefined || cfg.appendOnly.length === 0 ? undefined : cfg.appendOnly;
+/** The timers setting a config declares (`timers`); undefined when absent. */
+export function timersFromConfig(cfg: Pick<Config, "timers">): TimersConfig | undefined {
+  return cfg.timers === undefined ? undefined : { generate: cfg.timers.generate === true };
 }
 
 /** The keys a config declares global across tenants (`verify.tenancy.globalKeys`); none when absent. */
@@ -637,6 +652,9 @@ export async function loadConfig(metaRoot: string): Promise<Config> {
   const path = join(metaRoot, CONFIG_FILE);
   const raw = await readFile(path, "utf8");
   const doc: unknown = JSON.parse(raw);
+  if (typeof doc === "object" && doc !== null && !Array.isArray(doc) && Object.prototype.hasOwnProperty.call(doc, REMOVED_APPEND_ONLY_CONFIG_KEY)) {
+    throw new Error(`${path} is not a valid MetaObjects config:\n  ${REMOVED_APPEND_ONLY_CONFIG_KEY}: ${REMOVED_APPEND_ONLY_CONFIG_MESSAGE}`);
+  }
   const { known, unknownKeys } = splitUnknownTopLevelKeys(doc);
   const result = ConfigSchema.safeParse(known);
   if (!result.success) throw new Error(describeConfigError(path, result.error));

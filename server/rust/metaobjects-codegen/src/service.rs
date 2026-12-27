@@ -446,7 +446,7 @@ pub fn lib_file(s: &ServicePackage) -> String {
                     },
                     Vec::new(),
                 ));
-                if e.store.key.is_none() {
+                if e.store.key.is_none() || e.store.append_only {
                     continue;
                 }
                 let fields = if after {
@@ -1107,7 +1107,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
     let mut aliases = vec![("Row".to_string(), st.row.clone())];
     if e.writable() {
         aliases.push(("Create".to_string(), st.create.clone()));
-        if st.key.is_some() {
+        if st.key.is_some() && !st.append_only {
             aliases.push(("Patch".to_string(), st.patch.clone()));
         }
     }
@@ -1248,6 +1248,9 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             return;
         }
         create(w, s, e, &n);
+        if st.append_only {
+            return;
+        }
         let managed: Vec<&ServiceLifecycle> = e.lifecycles.iter().filter(|l| l.patch).collect();
         let updated: Vec<&ServiceStamp> =
             e.stamps.iter().filter(|t| t.on_update && t.patch).collect();

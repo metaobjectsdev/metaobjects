@@ -304,6 +304,11 @@ export {
   CREDENTIAL_BY_VIEW_RULE_ID,
   credentialByViewRule,
 } from "./core/field/credential-by-view-rule.js";
+export {
+  WARN_APPEND_ONLY_CASCADE_DELETE,
+  APPEND_ONLY_CASCADE_DELETE_RULE_ID,
+  appendOnlyCascadeDeleteRule,
+} from "./core/object/append-only-cascade-delete-rule.js";
 export type { AttrSchema, ChildRule, TypeDefinition } from "./registry.js";
 export { registerCoreTypes, coreTypesProvider, coreProviders } from "./core-types.js";
 // The vocabulary packs in the default bundle, by id, so an embedder can leave one out:
@@ -573,8 +578,8 @@ export {
 } from "./tenancy.js";
 export type { TenancySettings, TenantClass, TenantClassification, TenantScopedClass } from "./tenancy.js";
 
-// Append-only objects (ADR-0074, preview): the `appendOnly` list of .metaobjects/config.json.
-export { CONFIG_KEY_APPEND_ONLY, AppendOnlyError, appendOnlyOf, isAppendOnly } from "./append-only.js";
+// Append-only objects (ADR-0074): `@appendOnly: true` on an `object.entity`.
+export { isAppendOnly } from "./append-only.js";
 
 // Wire format (ADR-0019 Amendment 2): the `wire` block of .metaobjects/config.json.
 export {
@@ -697,3 +702,12 @@ export type { OldName, RenamedFromEntry } from "./core/renames/renamed-from.js";
 
 // The docs view: the port-neutral facts every documentation page reads (docs/features/docs-view.md).
 export * from "./docs-view/index.js";
+
+// Generated-code timers setting (`timers` in `.metaobjects/config.json`).
+export {
+  CONFIG_KEY_TIMERS,
+  TIMERS_KEY_GENERATE,
+  DEFAULT_TIMERS_CONFIG,
+  timersGenerateOf,
+  type TimersConfig,
+} from "./timers-config.js";

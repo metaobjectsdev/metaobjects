@@ -25,6 +25,12 @@ export interface EmitOptions {
    * back to this shape; D1 also builds its actual-and-expected FK graph from it.
    */
   actualSchema?: SchemaSnapshot;
+  /**
+   * Append-only tables (`@appendOnly: true`, ADR-0074), keyed `${schema}\0${table}` (Postgres).
+   * When a migration creates one, UPDATE, DELETE and TRUNCATE are revoked from PUBLIC and every
+   * non-owner grantee (stripping what schema-wide ALTER DEFAULT PRIVILEGES would otherwise grant).
+   */
+  appendOnlyTables?: ReadonlySet<string>;
 }
 
 export function emit(changes: Change[], opts: EmitOptions): EmitResult {
@@ -32,7 +38,7 @@ export function emit(changes: Change[], opts: EmitOptions): EmitResult {
   if (blocked.length > 0) throw new BlockedChangesError(blocked, changes);
 
   switch (opts.dialect) {
-    case "postgres": return renderPostgres(changes);
+    case "postgres": return renderPostgres(changes, opts.appendOnlyTables);
     case "sqlite":   return renderSqlite(changes, opts.expectedSchema, opts.actualMeta, opts.actualSchema);
     case "d1":       return renderD1(changes, opts.expectedSchema, opts.actualMeta, opts.actualSchema);
   }

@@ -293,10 +293,27 @@ export const purchaseList: ListSpec = {
   filterable: true,
   defaultSort: { field: "purchasedAt", order: "desc" },
   keyFields: ["id"],
-  create: { "place": "Purchase.create" },
-  view: { "place": "Purchase.view" },
+  create: { "place": "Purchase.create", "permission": "acme::learn.Purchase.create" },
+  view: { "place": "Purchase.view", "permission": "acme::learn.Purchase.get" },
   actions: [
-    { name: "update", word: "Purchase.update", on: "row", place: "Purchase.update" },
+    {
+      name: "update",
+      word: "Purchase.update",
+      title: "Edit",
+      on: "row",
+      place: "Purchase.update",
+      permission: "acme::learn.Purchase.update",
+    },
+    {
+      name: "complete",
+      word: "Purchase.complete",
+      title: "Mark as completed",
+      on: "row",
+      method: "POST",
+      path: "/purchases/:key/complete",
+      permission: "acme::learn.Purchase.complete",
+      when: { "field": "status", "in": ["pending"] },
+    },
     {
       name: "refundPurchase",
       word: "Purchase.refundPurchase",
@@ -306,6 +323,9 @@ export const purchaseList: ListSpec = {
       keyField: "purchaseId",
       permission: "acme::learn.refundPurchase",
       confirm: true,
+      when: { "field": "status", "in": ["completed"] },
+      showResult: true,
+      money: { "refundedCents": { "currency": "USD", "locale": "en-US" } },
       form: RefundPurchaseInputForm,
     },
     {
@@ -325,6 +345,7 @@ export const purchaseList: ListSpec = {
       path: "/purchases/:key",
       confirm: true,
       danger: true,
+      permission: "acme::learn.Purchase.delete",
     },
     {
       name: "importPurchases",

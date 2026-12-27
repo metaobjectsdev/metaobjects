@@ -26,7 +26,6 @@ import com.metaobjects.generator.GeneratorException
 import com.metaobjects.generator.util.GeneratedFileWriter
 import com.metaobjects.`object`.MetaObject
 import java.nio.file.Path
-import java.util.Properties
 
 /**
  * The lenient extraction mirror of a value object, and the source-emission helpers the FR-010
@@ -347,14 +346,14 @@ object KotlinExtractSchemaEmitter {
     // -------------------------------------------------------------------------
 
     /**
-     * Emit a `mapOf(k to v, ...)` literal from a [Properties]. Entries are sorted by key
-     * for deterministic output. Kotlin's `mapOf` has no arity cap (unlike `java.util.Map.of`).
-     * Shared with [KotlinOutputFormatSpecEmitter].
+     * Emit a `mapOf(k to v, ...)` literal from a [Map] (including [java.util.Properties]).
+     * Entries are sorted by key for deterministic output. Kotlin's `mapOf` has no arity
+     * cap (unlike `java.util.Map.of`). Shared with [KotlinOutputFormatSpecEmitter].
      */
-    fun buildMapOfLiteral(props: Properties): String {
-        val keys = props.keys.map { it.toString() }.sorted()
+    fun buildMapOfLiteral(props: Map<*, *>): String {
+        val keys = props.keys.filterNotNull().map { it.toString() }.sorted()
         val entries = keys.joinToString(", ") { k ->
-            val v = props.getProperty(k)
+            val v = props[k]?.toString() ?: ""
             "\"${kotlinStringLiteral(k)}\" to \"${kotlinStringLiteral(v)}\""
         }
         return "mapOf($entries)"

@@ -358,14 +358,16 @@ class PythonApiModelBuilder:
                 )
             )
 
-        # The router registers GET list, GET item, POST, PATCH item, PUT item,
-        # DELETE item (PATCH + PUT share a handler but are two registered routes).
+        from metaobjects.meta.core.object.append_only import is_append_only
+
+        # The router registers GET list, GET item, POST, and (when mutable) PATCH/PUT/DELETE item.
         add("GET " + base_path, "list with pagination / sort / filters")
         add("GET " + item, "fetch one by id")
         add("POST " + base_path, "create")
-        add("PATCH " + item, "update")
-        add("PUT " + item, "update (PUT alias)")
-        add("DELETE " + item, "delete")
+        if not is_append_only(entity, root):
+            add("PATCH " + item, "update")
+            add("PUT " + item, "update (PUT alias)")
+            add("DELETE " + item, "delete")
 
         # M:N traversal — GET /<source-plural>/{id}/<relation>. `docs` has no
         # `GenConfig`/`--column-naming` of its own (see `cli.py`'s docs handler) and
@@ -536,10 +538,15 @@ def _view_group_lines(obj: MetaObject) -> list[str]:
         if g.name in (GROUP_NAME_CREATE, GROUP_NAME_UPDATE):
             mode = "create" if g.name == GROUP_NAME_CREATE else "update"
             discriminator = obj.get_meta_attr("discriminator")
+            from metaobjects.meta.core.object.append_only import is_append_only
+
+            append_only = is_append_only(obj)
             accepted: list[str] = []
             seen: set[str] = set()
             for e in entries:
                 if e.field is None or e.field.name in seen:
+                    continue
+                if mode == "update" and append_only:
                     continue
                 if mode == "update" and isinstance(discriminator, str) and discriminator == e.field.name:
                     continue

@@ -271,8 +271,6 @@ interface Corpus {
   files: string[];
   /** Copied to `<project>/templates`, where render-helper's gen-time drift gate reads. */
   templates?: string;
-  /** The project's `appendOnly` setting. */
-  appendOnly?: string[];
 }
 
 function inputs(...segments: string[]): string[] {
@@ -302,7 +300,6 @@ const CORPORA: Corpus[] = [
       ...["model.yaml", "db.yaml"].map((f) => join(FIXTURES, "..", "library", "audit", f)),
       join(FIXTURES, "codegen-noop", "rules", "with", "meta.purchasing.json"),
     ],
-    appendOnly: [AUDIT_ENTRY],
   },
   // The same model over the `iam` library's tables, which `iam-policy` reads.
   {
@@ -389,7 +386,6 @@ async function emit(
 ): Promise<Record<string, string>> {
   const loaded = await new MetaDataLoader().load(corpus.files.map((f) => new FileSource(f)));
   expect(loaded.errors, corpus.label).toEqual([]);
-  if (corpus.appendOnly !== undefined) loaded.root.appendOnly = corpus.appendOnly;
   const settings = {
     outDir, extStyle: "none", dbImport: "../db",
     dialect: SQLITE_ONLY.has(generator.name) ? "sqlite" : "postgres",

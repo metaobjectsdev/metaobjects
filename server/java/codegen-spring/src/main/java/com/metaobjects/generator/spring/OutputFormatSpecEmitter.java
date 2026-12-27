@@ -19,7 +19,7 @@ import com.metaobjects.template.TemplateConstants;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Properties;
+import java.util.Map;
 
 /**
  * Pure helper that turns a value-object (VO) {@link MetaObject} + its responding
@@ -184,11 +184,11 @@ public final class OutputFormatSpecEmitter {
         // @enumDoc — optional; null when absent or empty.
         // ADR-0039: @enumDoc is an effective property — resolve (default
         // includeParentData=true), consistent with @values above which resolves.
-        Properties enumDoc = null;
+        Map<?, ?> enumDoc = null;
         if (field.hasMetaAttr(EnumField.ATTR_ENUM_DOC)) {
             Object v = field.getMetaAttr(EnumField.ATTR_ENUM_DOC).getValue();
-            if (v instanceof Properties p && !p.isEmpty()) {
-                enumDoc = p;
+            if (v instanceof Map<?, ?> m && !m.isEmpty()) {
+                enumDoc = m;
             }
         }
         String enumDocLit = enumDoc != null ? buildMapOfEntriesLiteral(enumDoc) : "null";
@@ -250,22 +250,25 @@ public final class OutputFormatSpecEmitter {
 
     /**
      * Emit a {@code java.util.Map.ofEntries(java.util.Map.entry(k, v), ...)} literal
-     * from a {@link Properties}. Entries are sorted by key for deterministic output.
+     * from a {@link Map}. Entries are sorted by key for deterministic output.
      * Values are escaped via {@link #javaStringLiteral(String)}.
      *
      * <p>{@code java.util.Map.of} only has overloads up to 10 key-value pairs; using
      * {@code Map.ofEntries} removes that arity cap and allows any number of entries.</p>
      */
-    private static String buildMapOfEntriesLiteral(Properties props) {
+    private static String buildMapOfEntriesLiteral(Map<?, ?> props) {
         List<String> keys = new ArrayList<>();
-        for (Object k : props.keySet()) keys.add(k.toString());
+        for (Object k : props.keySet()) {
+            if (k != null) keys.add(k.toString());
+        }
         keys.sort(String::compareTo);
 
         StringBuilder sb = new StringBuilder("java.util.Map.ofEntries(");
         for (int i = 0; i < keys.size(); i++) {
             if (i > 0) sb.append(", ");
             String k = keys.get(i);
-            String v = props.getProperty(k);
+            Object rawVal = props.get(k);
+            String v = rawVal == null ? "" : String.valueOf(rawVal);
             sb.append("java.util.Map.entry(\"")
               .append(javaStringLiteral(k)).append("\", \"")
               .append(javaStringLiteral(v)).append("\")");

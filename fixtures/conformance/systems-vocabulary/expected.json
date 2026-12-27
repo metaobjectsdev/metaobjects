@@ -148,6 +148,7 @@
                 "name": "manifestExport",
                 "@runsAs": "acme::parcels::Parcels.exporter",
                 "@schedule": "0 2 * * *",
+                "@timeZone": "America/New_York",
                 "children": [
                   {
                     "build.image": {

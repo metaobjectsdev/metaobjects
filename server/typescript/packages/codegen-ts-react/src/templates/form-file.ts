@@ -111,6 +111,7 @@ import {
   collectWholeViewValidatorChecks,
   extractDependentFieldRules,
   extractModelDefaults,
+  isMovedByActions,
   extractReferencePickers,
   findLockField,
   flattenLayoutFields,
@@ -2066,7 +2067,12 @@ function writeWholeFormFile(
   const refinedTph = tphPin !== undefined && hasInsertRefinements(entity);
   const shown = new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name));
   if (tphPin !== undefined) shown.add(tphPin.fieldName);
-  const notShown = insertSchemaFields(entity).filter((f) => !f.optional && !shown.has(f.name)).map((f) => f.name);
+  // A state its actions move stays out of what a create sends, also when it has a default.
+  const moved = new Set(flatSurfaceFields(entity).filter((f) => isMovedByActions(f, "create", entity)).map((f) => f.name));
+  const notShown = insertSchemaFields(entity)
+    .filter((f) => !shown.has(f.name) && (!f.optional || moved.has(f.name)))
+    .map((f) => f.name);
+  const toAdd = notShown.filter((name) => !moved.has(name));
   const shownRules = crossFieldRefinement(entity, shown);
   const ownCreateSchema = hasInsertRefinements(entity)
     && (notShown.length > 0 || shownRules.rules.length < crossFieldRefinement(entity).rules.length);
@@ -2123,9 +2129,14 @@ function writeWholeFormFile(
   if (editable && updateViewChecks.length > 0) writeWholeViewValidatedSchema(w, UPDATE_VIEW_SCHEMA, baseUpdateSchema, updateViewChecks);
 
   // Per joined-section update schemas (picked to the target group's editable fields + view checks).
-  const joinedSchemaConstNames: string[] = [];
+  // An append-only record is only shown, so its section has none.
+  const joinedSchemaConstNames: (string | undefined)[] = [];
   for (let i = 0; i < joinedSections.length; i += 1) {
     const sec = joinedSections[i]!;
+    if (!sec.editable) {
+      joinedSchemaConstNames.push(undefined);
+      continue;
+    }
     const targetSpec = entityModuleSpecifier(
       ctx.selfTarget,
       ctx.entityModuleTarget,
@@ -2209,7 +2220,8 @@ function writeWholeFormFile(
             w.line(`title: ${str(sec.title)},`);
             w.line(`editableFields: ${JSON.stringify(sec.editableFields)},`);
             w.line(`blankFields: ${JSON.stringify(sec.blankFields)},`);
-            w.line(`updateSchema: ${joinedSchemaConstNames[i]!},`);
+            const schemaConst = joinedSchemaConstNames[i];
+            if (schemaConst !== undefined) w.line(`updateSchema: ${schemaConst},`);
             w.line(`fieldLabels: ${JSON.stringify(secLabels)},`);
             if (sec.dependentRules.length > 0) w.line(`dependentRules: ${JSON.stringify(sec.dependentRules)},`);
           }, "},");
@@ -2344,9 +2356,9 @@ function writeWholeFormFile(
   w.doc(
     `Generated React form for ${entityName}. Delegates state, validation, drafts,`,
     `joined sections, and \`If-Match\` saves to \`use${entityName}Form\`.`,
-    ...(notShown.length === 0 ? [] : [
+    ...(toAdd.length === 0 ? [] : [
       "",
-      `Not shown here, but required to create a ${entityName}: ${notShown.join(", ")}.`,
+      `Not shown here, but required to create a ${entityName}: ${toAdd.join(", ")}.`,
       "The server refuses a create without them, so add them in `onSubmit` or `initialValues`.",
     ]),
   );

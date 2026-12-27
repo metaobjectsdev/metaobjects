@@ -31,6 +31,9 @@ emits code in each language from it, and the drift gates check everything agains
   the type its writer already declares. The canonical-form table below covers common cases.
 - **A relationship's subtype sets the default delete action, and the FK-owning (child) side
   governs.** Modeling every link as `composition` arms cascades nobody asked for.
+- **Records that may only be added take `@appendOnly: true`** on `object.entity` (inherited via
+  `extends`): generated code has no update, delete or transition (HTTP answers `405`), runtime
+  `ObjectManager`s refuse them, and database rights leave out `UPDATE`, `DELETE`, `TRUNCATE`.
 - **In YAML, quote any scalar that looks like a boolean, number, date or null.**
 
 Metadata lives in files under the project's metadata directory (`metaobjects/` unless the
@@ -144,8 +147,7 @@ metadata:
 
 ## Reserved structural keys vs. attributes
 
-There is one closed set of **reserved structural keys**. Everything else is an
-attribute.
+There is one closed set of **reserved structural keys**. Everything else is an attribute.
 
 ```
 name   package   extends   abstract   overlay   isArray   children   value
@@ -153,8 +155,7 @@ name   package   extends   abstract   overlay   isArray   children   value
 
 - In **canonical JSON**: reserved keys are bare (`"name"`, `"extends"`); every
   other key is `@`-prefixed (`"@required"`, `"@maxLength"`, `"@table"`).
-- In **YAML**: reserved keys are bare AND attributes are bare too — the desugar
-  re-adds the `@` when lowering.
+- In **YAML**: reserved keys and attributes are both bare; the desugar re-adds the `@`.
 - `@`-prefixing a reserved word (e.g. `"@isArray": true`) is invalid and fails the
   load with `ERR_RESERVED_ATTR`. Use the bare `isArray: true` (YAML) or the `[]`
   key-suffix sugar (`field.long[]: weekIds`).
@@ -200,6 +201,7 @@ accepted, and read models never enforce it, so reading an existing row containin
 not throw. To say "must be provided, but may be empty", author a `validator.length` with
 `@min: 0`: an authored `@min` always wins over the implicit non-empty floor. Dropping
 `@required` is not the way to say it, because that makes the field optional.
+On an array field `@required` is presence only.
 
 ```jsonc
 // must be provided; empty string allowed
@@ -207,8 +209,6 @@ not throw. To say "must be provided, but may be empty", author a `validator.leng
   { "validator.length": { "name": "noteLen", "@min": 0 } }
 ]}}
 ```
-
-Arrays are unaffected: `@required` on an array field is presence only.
 
 ### Canonical form for common field needs
 

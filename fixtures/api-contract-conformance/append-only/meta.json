@@ -1,0 +1,53 @@
+{
+  "metadata.root": {
+    "package": "acme::audit",
+    "children": [
+      {
+        "object.entity": {
+          "name": "AuditEntry",
+          "@appendOnly": true,
+          "children": [
+            { "source.rdb": { "@table": "audit_entries" } },
+            { "field.long": { "name": "id", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "actor", "@required": true, "@maxLength": 80, "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "message", "@required": true, "@maxLength": 200 } },
+            { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "BaseLog",
+          "abstract": true,
+          "@appendOnly": true,
+          "children": [
+            { "field.long": { "name": "id", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "origin", "@required": true, "@maxLength": 60, "@filterable": true } },
+            { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "InheritedEntry",
+          "extends": "BaseLog",
+          "children": [
+            { "source.rdb": { "@table": "inherited_entries" } },
+            { "field.string": { "name": "detail", "@required": true, "@maxLength": 200 } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Note",
+          "children": [
+            { "source.rdb": { "@table": "notes" } },
+            { "field.long": { "name": "id", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "body", "@required": true, "@maxLength": 200 } },
+            { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+          ]
+        }
+      }
+    ]
+  }
+}

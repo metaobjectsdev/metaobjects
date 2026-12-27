@@ -6,7 +6,6 @@
 
 import {
   classifyTenancy,
-  CONFIG_KEY_APPEND_ONLY,
   CONFIG_KEY_TENANCY,
   AUTO_SET_ON_UPDATE,
   FIELD_ATTR_AUTO_SET,
@@ -162,8 +161,8 @@ function auditEntryOf(root: MetaRoot, covered: GenContext["entityModuleCovers"])
   }
   if (!isAppendOnlyObject(entry)) {
     fail(
-      `${AUDIT_ENTRY} is not listed as append-only, so generated code could change an audit row. ` +
-        `Add it to .metaobjects/config.json: "${CONFIG_KEY_APPEND_ONLY}": ["${AUDIT_ENTRY}"]`,
+      `${AUDIT_ENTRY} is not marked @appendOnly: true, so generated code could change an audit row. ` +
+        `Mark ${AUDIT_ENTRY} with \`appendOnly: true\` (the shipped \`audit\` library sets it by default).`,
     );
   }
   requireOwned(entry, root);

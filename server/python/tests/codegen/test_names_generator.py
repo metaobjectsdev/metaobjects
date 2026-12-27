@@ -541,3 +541,59 @@ def test_an_author_supplied_field_name_with_a_quote_is_escaped_in_columns_by_fie
         if isinstance(k, ast.Constant) and isinstance(k.value, str)
     ]
     assert 'zz"quoted' in keys, keys
+
+
+def test_scheduled_jobs_emit_system_jobs_module(tmp_path: Path) -> None:
+    model = {
+        "metadata.root": {
+            "package": "acme::parcels",
+            "children": [
+                {
+                    "system.software": {
+                        "name": "Parcels",
+                        "children": [
+                            {
+                                "app.job": {
+                                    "name": "manifestExport",
+                                    "@schedule": "30 17 * * *",
+                                    "@timeZone": "America/New_York",
+                                }
+                            },
+                            {"app.job": {"name": "nightlyCleanup", "@schedule": "0 3 * * *"}},
+                            {"app.job": {"name": "manualBackfill"}},
+                        ],
+                    }
+                }
+            ],
+        }
+    }
+    loader = MetaDataLoader()
+    result = loader.load(
+        [InMemoryStringSource(json.dumps(model), format=MetaDataFormat.JSON, id="parcels.json")]
+    )
+    assert [str(e) for e in result.errors] == []
+    out = tmp_path / "gen"
+    run_gen(
+        GenConfig(out_dir=str(out), column_naming="snake_case"),
+        result.root,
+        generators=[names_generator()],
+    )
+    jobs_file = out / "parcels_jobs.py"
+    assert jobs_file.exists()
+    src = jobs_file.read_text()
+    assert "MANUAL_BACKFILL" not in src
+    ns: dict[str, object] = {}
+    exec(compile(ast.parse(src), str(jobs_file), "exec"), ns)
+    manifest = ns["MANIFEST_EXPORT"]
+    cleanup = ns["NIGHTLY_CLEANUP"]
+    assert (manifest.name, manifest.schedule, manifest.time_zone) == (
+        "manifestExport",
+        "30 17 * * *",
+        "America/New_York",
+    )
+    assert (cleanup.name, cleanup.schedule, cleanup.time_zone) == (
+        "nightlyCleanup",
+        "0 3 * * *",
+        "UTC",
+    )
+    assert ns["PARCELS_JOBS"] == (manifest, cleanup)

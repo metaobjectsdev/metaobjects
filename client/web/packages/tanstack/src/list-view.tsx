@@ -8,10 +8,20 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
+  actionFormError,
+  actionDone, actionLabel,
+  actionRefusal,
+  actionResultLines,
   createWords,
   encodeRecordKey,
+  isActionOffered,
   lookupWordOverride,
-  partStateFromError,
+  openAfterAction,
+  readAgainOnConflict,
+  recordKeyOf,
+  recordsChanged,
+  sendAction,
+  type ActionOpensSpec,
   type AnyWordsTable,
   type DrawRenderer,
   type GridExportFormat,
@@ -20,6 +30,7 @@ import {
   type GridStateAdapter,
   type OpenFn,
   type RecordKey,
+  type ScreenActionSpec,
   type ScreenDraw,
   type ScreensConfig,
   type UiActionProps,
@@ -32,7 +43,7 @@ import {
 import { useResolvedGridFetcher } from "./reference-batch.js";
 import { useOptionalScreens } from "./screens-context.js";
 import { defaultDataGrid } from "./ui-data-grid.js";
-import { rowKeyOf, useEntityListData, type ListTextSort, type UseEntityListDataResult } from "./use-entity-list.js";
+import { useEntityListData, type ListTextSort, type UseEntityListDataResult } from "./use-entity-list.js";
 
 /** What an action's generated input form needs from the list that shows it. */
 export interface ListActionFormProps {
@@ -43,45 +54,11 @@ export interface ListActionFormProps {
   readonly submitLabel?: string | undefined;
 }
 
-/** Where an action goes once it succeeded. A place that takes no key names no fields. */
-export interface ListOpensSpec {
-  readonly place: string;
-  readonly from?: "result" | "row" | undefined;
-  readonly key?: readonly string[] | undefined;
-}
+/** Where an action goes once it succeeded. */
+export type ListOpensSpec = ActionOpensSpec;
 
 /** One operation a list offers. */
-export interface ListActionSpec {
-  readonly name: string;
-  /** What `words` files it under: `"Purchase.refund"`. */
-  readonly word: string;
-  /** The model's title, used as the label when `words` has none. */
-  readonly title?: string | undefined;
-  /** On each row, on the list as a whole, or on the selected rows. */
-  readonly on: "row" | "list" | "selection";
-  /** Absent, with `path`, when `place` runs it. */
-  readonly method?: string | undefined;
-  /** The route, with `:key` where a row's key goes. */
-  readonly path?: string | undefined;
-  /** The input's field that names the row; the path carries it, so the body does not. */
-  readonly keyField?: string | undefined;
-  /** The input's field that carries the selected rows' keys. */
-  readonly keysField?: string | undefined;
-  readonly permission?: string | undefined;
-  /** Ask before running it. */
-  readonly confirm?: boolean | undefined;
-  readonly danger?: boolean | undefined;
-  /** Offered only while the row's `field` holds one of these states. */
-  readonly when?: { readonly field: string; readonly in: readonly string[] } | undefined;
-  /** The form for what the action asks the person. */
-  readonly form?: ComponentType<ListActionFormProps> | undefined;
-  /** A place opened instead of running anything here: an edit form, or a page a group names. */
-  readonly place?: string | undefined;
-  /** The place to go to once it succeeded, and which fields of the answer or the row are its key. */
-  readonly opens?: ListOpensSpec | undefined;
-  /** Its answer is something of its own (a code, a count) and is shown until dismissed. */
-  readonly showResult?: boolean | undefined;
-}
+export type ListActionSpec = ScreenActionSpec<ComponentType<ListActionFormProps>>;
 
 /** A place a list opens, and the permission it needs. */
 export interface ListPlaceSpec {
@@ -109,6 +86,8 @@ export interface ListSpec {
   readonly view?: ListPlaceSpec | undefined;
   /** Groups that name an action: they offer exactly those, `create` among them. */
   readonly groupActions?: Readonly<Record<string, readonly string[]>> | undefined;
+  /** The API refuses what no permission allows: without `can`, nothing that needs one is offered. */
+  readonly guarded?: boolean | undefined;
 }
 
 /** What the `toolbar` and `footer` hooks get. */
@@ -255,33 +234,14 @@ const PLAIN_PARTS: ListParts = {
   Panel: PlainPanel,
 };
 
-function refusalSentence(
-  raw: unknown,
-  word: string,
-  words: AnyWordsTable | undefined,
-  t: (key: string, record?: unknown) => string,
-  record: unknown,
-): string {
-  const state = partStateFromError(raw);
-  const own = state.code !== undefined ? lookupWordOverride(words, `${word}.${state.code}`, record) : undefined;
-  if (own !== undefined) return own;
-  if (state.status === "refused" && state.reason === "unauthenticated") return "Sign in to do this.";
-  if (state.status === "refused" && state.reason === "forbidden") return "You are not allowed to do this.";
-  // A sentence the server wrote says more than its code; a client's "HTTP 409" says less.
-  const body = (raw as { body?: { message?: unknown } | null } | null)?.body;
-  if (typeof body?.message === "string" && body.message !== "") return body.message;
-  if (state.code !== undefined) return t(`${word}.${state.code}`, record);
-  return state.message || "This could not be done.";
-}
-
-function ResultBody({ value }: { value: unknown }): ReactElement {
+function ResultBody({ value, money }: { value: unknown; money?: ListActionSpec["money"] }): ReactElement {
   if (typeof value !== "object" || value === null) return <span>{String(value)}</span>;
   return (
     <dl>
-      {Object.entries(value).map(([name, v]) => (
+      {actionResultLines(value, money).map(([name, text]) => (
         <Fragment key={name}>
-          <dt>{name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase())}</dt>
-          <dd>{typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? "—")}</dd>
+          <dt>{name}</dt>
+          <dd>{text}</dd>
         </Fragment>
       ))}
     </dl>
@@ -295,6 +255,12 @@ interface ActionTarget {
   readonly row?: object | undefined;
 }
 
+interface RowRefusal {
+  readonly action: string;
+  readonly key: string;
+  readonly message: string;
+}
+
 interface ActionRunner {
   readonly parts: ListParts;
   readonly screens: ScreensConfig<any> | undefined;
@@ -303,12 +269,10 @@ interface ActionRunner {
   readonly selection: readonly RecordKey[];
   /** Send it, with what the person entered. */
   readonly send: (target: ActionTarget, values?: Readonly<Record<string, unknown>>) => Promise<void>;
+  /** Keep a refusal with its record: the list reads again and may take the button away. */
+  readonly refused: (refusal: RowRefusal | undefined) => void;
   /** Show its form. */
   readonly ask: (target: ActionTarget) => void;
-}
-
-function pathKey(key: RecordKey): string {
-  return (typeof key === "object" ? Object.values(key) : [key]).map((k) => encodeURIComponent(String(k))).join("/");
 }
 
 function confirmSentence(target: ActionTarget, runner: ActionRunner): string | undefined {
@@ -326,18 +290,23 @@ function ListAction({ runner, ...target }: ActionTarget & { readonly runner: Act
   const open = runner.screens?.open as OpenFn<any, any> | undefined;
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string>();
-  const label = lookupWordOverride(words, `${spec.word}.label`, row) ?? spec.title ?? t(`${spec.word}.label`, row);
+  const label = actionLabel(spec, words, t, row);
   if (spec.place !== undefined && open === undefined) return null;
 
   const run = async (): Promise<void> => {
     setRefusal(undefined);
+    runner.refused(undefined);
     if (spec.place !== undefined) return open?.(spec.place, recordKey);
     if (spec.form !== undefined) return runner.ask(target);
     setPending(true);
     try {
       await runner.send(target);
     } catch (raw) {
-      setRefusal(refusalSentence(raw, spec.word, words, t, row));
+      const message = actionRefusal(raw, spec.word, words, t, row);
+      setRefusal(message);
+      if (readAgainOnConflict(raw) && recordKey !== undefined) {
+        runner.refused({ action: spec.name, key: encodeRecordKey(recordKey), message });
+      }
     } finally {
       setPending(false);
     }
@@ -377,7 +346,7 @@ function ExportAction(props: { word: string; runner: ActionRunner; download: () 
         try {
           await download();
         } catch (raw) {
-          setRefusal(refusalSentence(raw, word, words, t, undefined));
+          setRefusal(actionRefusal(raw, word, words, t, undefined));
         } finally {
           setPending(false);
         }
@@ -392,7 +361,7 @@ function ActionPanel(props: { target: ActionTarget; runner: ActionRunner; onClos
   const { target, runner, onClose } = props;
   const { spec, row } = target;
   const { parts, words, t } = runner;
-  const label = lookupWordOverride(words, `${spec.word}.label`, row) ?? spec.title ?? t(`${spec.word}.label`, row);
+  const label = actionLabel(spec, words, t, row);
   const question = confirmSentence(target, runner);
   const Form = spec.form!;
   const given = {
@@ -421,27 +390,16 @@ function ActionPanel(props: { target: ActionTarget; runner: ActionRunner; onClos
             try {
               await runner.send(target, values);
             } catch (raw) {
+              readAgainOnConflict(raw);
               // The form shows the refusal; it gets the action's own sentence, and the issues
               // that name its fields.
-              const state = partStateFromError(raw);
-              const issues = state.status === "refused" ? state.issues : undefined;
-              throw Object.assign(new Error(refusalSentence(raw, spec.word, words, t, row)), {
-                ...("httpStatus" in state ? { status: state.httpStatus } : {}),
-                ...(state.code !== undefined ? { code: state.code } : {}),
-                ...(issues !== undefined ? { issues } : {}),
-              });
+              throw actionFormError(raw, actionRefusal(raw, spec.word, words, t, row));
             }
           }}
         />
       </parts.Panel>
     </div>
   );
-}
-
-function isOffered(when: ListActionSpec["when"], row: object): boolean {
-  if (when === undefined) return true;
-  const state = (row as Record<string, unknown>)[when.field];
-  return typeof state === "string" && when.in.includes(state);
 }
 
 /** The actions a group offers: exactly those it names, else what the screens file asks for. */
@@ -505,7 +463,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     });
   }, [props.baseColumns, spec.object, words]);
   const allowed = (permission: string | undefined): boolean =>
-    permission === undefined || can === undefined || can(permission);
+    permission === undefined || (can !== undefined ? can(permission) : spec.guarded !== true);
 
   const actions = offeredActions(spec, group, screens?.grid?.rowActions ?? "declared", allowed);
   const rowActions = actions.filter((a) => a.on === "row");
@@ -529,8 +487,9 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     screens,
   });
   const fetcher = useResolvedGridFetcher(screens);
-  const [done, setDone] = useState<{ word: string; row?: unknown; result?: unknown }>();
+  const [done, setDone] = useState<{ action: ListActionSpec; row?: unknown; result?: unknown }>();
   const [asked, setAsked] = useState<ActionTarget>();
+  const [rowRefusal, setRowRefusal] = useState<RowRefusal>();
   const section = useRef<HTMLElement>(null);
   const acted = useRef(false);
   // A finished action often takes its own button away (the row is gone, nothing is selected any
@@ -544,46 +503,21 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
 
   const send: ActionRunner["send"] = async ({ spec: action, recordKey, row }, values) => {
     if (fetcher === undefined) throw new Error("No fetcher is configured to run this action.");
-    if (action.path === undefined) return;
-    let path = recordKey === undefined ? action.path : action.path.replace(":key", pathKey(recordKey));
-    const body: Record<string, unknown> = {
-      ...values,
-      ...(action.keysField !== undefined ? { [action.keysField]: list.selection } : {}),
-    };
-    if (action.keyField !== undefined) delete body[action.keyField];
-    // A DELETE carries no body: its input travels in the address, as in the generated client.
-    const inQuery = action.method === "DELETE";
-    if (inQuery) {
-      const qs = new URLSearchParams();
-      for (const [name, value] of Object.entries(body)) {
-        for (const v of Array.isArray(value) ? value : [value]) {
-          if (v !== undefined && v !== null) qs.append(name, typeof v === "object" ? JSON.stringify(v) : String(v));
-        }
-      }
-      if (qs.toString() !== "") path += `?${qs}`;
-    }
-    const hasBody = !inQuery && (values !== undefined || action.keysField !== undefined);
-    const result = await fetcher<unknown>(path, {
-      method: action.method ?? "POST",
-      ...(hasBody ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
-    });
+    const result = await sendAction(fetcher, action, { recordKey, values, selection: list.selection });
     acted.current = true;
     setAsked(undefined);
     setDone({
-      word: action.word,
+      action,
       ...(row !== undefined ? { row } : {}),
       ...(action.showResult === true && result !== undefined && result !== null ? { result } : {}),
     });
     // A row the action may have taken away must not stay selected.
     if (row === undefined) list.controls.selection?.clear();
     else list.controls.selection?.setSelected([row as Row], false);
-    list.refetch();
+    // This list, and every other list and record on the page.
+    recordsChanged();
     props.onDone?.(action.name, result);
-    if (action.opens !== undefined && open !== undefined) {
-      const { place, from, key } = action.opens;
-      const source = from === "result" ? result : row;
-      open(place, from !== undefined && typeof source === "object" && source !== null ? rowKeyOf(source, key) : undefined);
-    }
+    openAfterAction(action.opens, open, result, row);
   };
 
   const { Notice, DataGrid, Action } = parts;
@@ -599,7 +533,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     return <div data-state={partState.status}><Notice tone="warning" message={message} /></div>;
   }
 
-  const runner: ActionRunner = { parts, screens, words, t, selection: list.selection, send, ask: setAsked };
+  const runner: ActionRunner = { parts, screens, words, t, selection: list.selection, send, ask: setAsked, refused: setRowRefusal };
   const named = spec.groupActions?.[group];
   const create = spec.create;
   const offersNew = create !== undefined && open !== undefined && allowed(create.permission)
@@ -633,11 +567,20 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
   const footer = typeof props.footer === "function" ? props.footer({ ...slot, defaults: null }) : props.footer;
 
   const rowActionsOf = (row: Row): ReactNode => {
-    const key = rowKeyOf(row, spec.keyFields);
-    const shown = key === undefined ? [] : rowActions.filter((a) => isOffered(a.when, row));
-    const defaults = shown.length === 0
+    const key = recordKeyOf(row, spec.keyFields);
+    const shown = key === undefined ? [] : rowActions.filter((a) => isActionOffered(a.when, row));
+    const refused = key !== undefined && rowRefusal?.key === encodeRecordKey(key)
+      && !shown.some((a) => a.name === rowRefusal.action) ? rowRefusal : undefined;
+    const defaults = shown.length === 0 && refused === undefined
       ? null
-      : shown.map((a) => <ListAction key={a.name} spec={a} row={row} recordKey={key} runner={runner} />);
+      : (
+        <>
+          {shown.map((a) => <ListAction key={a.name} spec={a} row={row} recordKey={key} runner={runner} />)}
+          {refused !== undefined && (
+            <Notice tone="error" message={refused.message} onDismiss={() => setRowRefusal(undefined)} />
+          )}
+        </>
+      );
     const drawn = props.rowActions !== undefined ? props.rowActions(row, { refresh: list.refetch, key, defaults }) : defaults;
     // The grid keys rows by place; a question or a refusal belongs to the record.
     return <Fragment key={key === undefined ? undefined : encodeRecordKey(key)}>{drawn}</Fragment>;
@@ -646,7 +589,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
   const view = spec.view;
   const openRow = view !== undefined && open !== undefined && allowed(view.permission)
     ? (row: Row) => {
-        const key = rowKeyOf(row, spec.keyFields);
+        const key = recordKeyOf(row, spec.keyFields);
         if (key !== undefined) open(view.place, key);
       }
     : undefined;
@@ -667,8 +610,8 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
         <div className="metaobjects-list-toolbar" role="group" aria-label="List actions">{toolbar}</div>
       )}
       {done !== undefined && (
-        <Notice tone="success" message={t(`${done.word}.done`, done.row)} onDismiss={() => setDone(undefined)}>
-          {done.result !== undefined ? <ResultBody value={done.result} /> : undefined}
+        <Notice tone="success" message={actionDone(done.action, words, t, done.row)} onDismiss={() => setDone(undefined)}>
+          {done.result !== undefined ? <ResultBody value={done.result} money={done.action.money} /> : undefined}
         </Notice>
       )}
       {failed && (

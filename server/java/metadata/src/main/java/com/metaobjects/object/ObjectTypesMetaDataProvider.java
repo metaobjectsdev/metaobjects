@@ -19,6 +19,8 @@ public class ObjectTypesMetaDataProvider implements MetaDataTypeProvider {
         // Semantic subtypes (ADR-0005): object.entity / object.value, each backed by a dedicated
         // impl class. The registry constructs them directly — no per-node representation resolver.
         MetaObject.registerEntityValueTypes(registry);
+
+        registry.registerModelRule(AppendOnlyCascadeDeleteRule.INSTANCE, AppendOnlyCascadeDeleteRule.PROVIDER_ID);
     }
 
     @Override

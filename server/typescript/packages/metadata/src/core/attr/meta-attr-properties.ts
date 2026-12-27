@@ -8,6 +8,8 @@ import { registerAttrClass } from "../../attr-class-map.js";
 import { ATTR_SUBTYPE_PROPERTIES } from "./attr-constants.js";
 import { ATTR_RENAMED_FROM } from "../renames/renames-constants.js";
 
+const PROPERTIES_SCALAR_HINT = "each value must be a single text, number or true/false";
+
 export class PropertiesAttr extends MetaAttr {
   override get dataType(): DataType {
     return DATA_TYPE_OBJECT;
@@ -25,9 +27,14 @@ export class PropertiesAttr extends MetaAttr {
     if (this.name === ATTR_RENAMED_FROM) return [];
     const errors: ValueError[] = [];
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-      if (Array.isArray(entry)) {
+      const kind = Array.isArray(entry)
+        ? "a list"
+        : typeof entry === "object" && entry !== null
+          ? "an object"
+          : undefined;
+      if (kind !== undefined) {
         errors.push({
-          message: `attribute '@${this.name}' key '${key}' cannot be a list; each value must be a single text, number or true/false`,
+          message: `attribute '@${this.name}' key '${key}' cannot be ${kind}; ${PROPERTIES_SCALAR_HINT}`,
         });
       }
     }

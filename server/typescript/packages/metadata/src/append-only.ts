@@ -1,59 +1,95 @@
-// Append-only objects (ADR-0074, preview): the `appendOnly` setting in .metaobjects/config.json,
-// carried on the loaded root beside the other project settings. A listed object keeps its insert
-// path and loses every generated update and delete, a lifecycle transition included, because a
-// transition is an update.
+// Append-only objects (ADR-0074): an `object.entity` marked `@appendOnly: true`.
 //
-// The refusals here are generator errors, never loader errors: a model is valid with or without
-// the setting, and a project that lists nothing never reaches this module's checks.
+// An append-only entity keeps its reads and its insert path, and loses every generated update,
+// delete, upsert-that-updates and lifecycle transition. `@appendOnly` is inherited via `extends`
+// like any attribute (ADR-0039 resolving accessor), and objects that share one table (a TPH
+// hierarchy or two entities mapping to the same primary `source.rdb` table) are append-only
+// together.
 
-import type { MetaData } from "./shared/meta-data.js";
-import type { MetaRoot } from "./shared/meta-root.js";
 import type { MetaObject } from "./core/object/meta-object.js";
+import type { MetaRoot } from "./shared/meta-root.js";
+import { OBJECT_ATTR_APPEND_ONLY, OBJECT_ATTR_DISCRIMINATOR, OBJECT_SUBTYPE_ENTITY } from "./core/object/object-constants.js";
+import { TYPE_SOURCE } from "./shared/base-types.js";
+import {
+  SOURCE_ATTR_KIND,
+  SOURCE_ATTR_RESOURCE,
+  SOURCE_ATTR_ROLE,
+  SOURCE_KIND_TABLE,
+  SOURCE_ROLE_PRIMARY,
+  SOURCE_SUBTYPE_RDB,
+} from "./persistence/source/source-constants.js";
+import { resolveTableName, resolveTableSchema } from "./naming.js";
 import { storageLevel } from "./tenancy.js";
 
-/** The `appendOnly` list of `.metaobjects/config.json`: objects by full name. */
-export const CONFIG_KEY_APPEND_ONLY = "appendOnly";
-
-/** The setting cannot be applied to this model. A generator turns it into its own error. */
-export class AppendOnlyError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "AppendOnlyError";
-  }
+interface AppendOnlyIndex {
+  /** TPH storage roots that have at least one append-only member. */
+  readonly tphLevels: ReadonlySet<MetaObject>;
+  /** Physical primary table keys (`resource\0schema\0table`) of append-only entities. */
+  readonly tables: ReadonlySet<string>;
 }
 
-/** The append-only list of the tree `node` belongs to; empty when the project lists none. */
-export function appendOnlyOf(node: MetaData): readonly string[] {
-  return (node.root() as { appendOnly?: readonly string[] | undefined }).appendOnly ?? [];
+const INDEX_CACHE = new WeakMap<MetaRoot, AppendOnlyIndex>();
+
+function primaryTableKey(obj: MetaObject): string | undefined {
+  // ADR-0039: resolving — children() walks the extends chain.
+  const rdb = obj.children().find((s) => {
+    if (s.type !== TYPE_SOURCE || s.subType !== SOURCE_SUBTYPE_RDB) return false;
+    const role = s.attr(SOURCE_ATTR_ROLE);
+    if (role !== undefined && role !== SOURCE_ROLE_PRIMARY) return false;
+    const kind = s.attr(SOURCE_ATTR_KIND);
+    return kind === undefined || kind === SOURCE_KIND_TABLE;
+  });
+  if (rdb === undefined) return undefined;
+  const resource = rdb.attr(SOURCE_ATTR_RESOURCE);
+  const schema = resolveTableSchema(obj) ?? "";
+  const table = resolveTableName(obj);
+  return `${typeof resource === "string" ? resource : ""}\u0000${schema}\u0000${table}`;
 }
 
-const bindings = new WeakMap<readonly string[], { root: MetaRoot; levels: ReadonlySet<MetaObject> }>();
+function isTphLevel(obj: MetaObject): boolean {
+  const level = storageLevel(obj);
+  const disc = level.ownAttr(OBJECT_ATTR_DISCRIMINATOR);
+  return typeof disc === "string" && disc !== "";
+}
 
-/** The listed objects, each at the level of its hierarchy that owns the table. */
-function listedLevels(root: MetaRoot): ReadonlySet<MetaObject> {
-  const names = appendOnlyOf(root);
-  const cached = bindings.get(names);
-  if (cached !== undefined && cached.root === root) return cached.levels;
-  const levels = new Set<MetaObject>();
-  for (const name of names) {
-    const obj = root.findObject(name);
-    if (obj === undefined) {
-      throw new AppendOnlyError(
-        `${CONFIG_KEY_APPEND_ONLY} names '${name}', which is no object in the model. ` +
-          `Use its full name, for example "acme::ledger::Entry".`,
-      );
+function buildIndex(root: MetaRoot): AppendOnlyIndex {
+  const cached = INDEX_CACHE.get(root);
+  if (cached !== undefined) return cached;
+  const tphLevels = new Set<MetaObject>();
+  const tables = new Set<string>();
+  for (const obj of root.objects()) {
+    if (obj.subType !== OBJECT_SUBTYPE_ENTITY) continue;
+    // ADR-0039: resolving — inherited @appendOnly: true counts.
+    if (obj.attr(OBJECT_ATTR_APPEND_ONLY) !== true) continue;
+    if (isTphLevel(obj)) tphLevels.add(storageLevel(obj));
+    if (!obj.isAbstract) {
+      const key = primaryTableKey(obj);
+      if (key !== undefined) tables.add(key);
     }
-    levels.add(storageLevel(obj));
   }
-  bindings.set(names, { root, levels });
-  return levels;
+  const index: AppendOnlyIndex = { tphLevels, tables };
+  INDEX_CACHE.set(root, index);
+  return index;
 }
 
 /**
- * Whether the project lists `obj` as append-only. Types that share one table are append-only
- * together: listing one of them lists the table, since a row is reachable through each.
+ * Whether `obj` is append-only (ADR-0074).
+ *
+ * True for an `object.entity` that carries `@appendOnly: true` (directly or inherited via
+ * `extends`), or shares a table with one (either in the same TPH discriminator hierarchy or
+ * mapping to the same primary `source.rdb` table).
  */
-export function isAppendOnly(obj: MetaObject, root: MetaRoot): boolean {
-  if (appendOnlyOf(root).length === 0) return false;
-  return listedLevels(root).has(storageLevel(obj));
+export function isAppendOnly(obj: MetaObject, root: MetaRoot = obj.root() as MetaRoot): boolean {
+  if (obj.subType !== OBJECT_SUBTYPE_ENTITY) return false;
+  // ADR-0039: resolving — inherited @appendOnly: true counts.
+  if (obj.attr(OBJECT_ATTR_APPEND_ONLY) === true) return true;
+  const index = buildIndex(root);
+  if (index.tphLevels.size > 0 && isTphLevel(obj) && index.tphLevels.has(storageLevel(obj))) {
+    return true;
+  }
+  if (index.tables.size > 0 && !obj.isAbstract) {
+    const key = primaryTableKey(obj);
+    if (key !== undefined && index.tables.has(key)) return true;
+  }
+  return false;
 }

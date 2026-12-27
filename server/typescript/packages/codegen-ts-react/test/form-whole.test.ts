@@ -651,6 +651,42 @@ describe("whole generated TypeScript forms (build 12)", () => {
     expect("refundReason" in submitted!).toBe(false);
   });
 
+  test("a lifecycle's state is left out on create and read on update; the rules follow the record's state", async () => {
+    const model = structuredClone(WHOLE_SHOP_MODEL) as any[];
+    const status = model[1]["object.entity"].children.find((c: any) => c["field.enum"]?.name === "status")["field.enum"];
+    status.children = [{ "transition.action": { name: "ship", "@from": ["pending"], "@to": "shipped" } }];
+    const { load, outDir } = await generateShop(model);
+    // Nobody has to add the state by hand, so the file does not ask for it.
+    expect(readFileSync(join(outDir, "Order.form.tsx"), "utf8")).not.toContain("required to create a Order: status");
+    const OrderForm = load("Order.form").OrderForm as any;
+    let created: Json | undefined;
+    const fresh = render(React.createElement(OrderForm, { onSubmit: (v: Json) => { created = v; } })).container;
+    expect(fresh.querySelector('[data-entry="status"]')).toBeNull();
+    // It starts as pending, so its note is required and its refund reason is not there.
+    expect(fresh.querySelector('[data-entry="promoNote"]')?.getAttribute("data-required")).toBe("true");
+    expect(fresh.querySelector('[name="refundReason"]')).toBeNull();
+    fireEvent.input(fresh.querySelector('[name="orderNumber"]')!, { target: { value: "ORD-1" } });
+    fireEvent.input(fresh.querySelector('[name="promoNote"]')!, { target: { value: "hello" } });
+    fireEvent.click(fresh.querySelector("button[type=submit]")!);
+    await waitFor(() => expect(created).toBeDefined());
+    expect("status" in created!).toBe(false);
+    cleanup();
+
+    let updated: Json | undefined;
+    const record = { id: 5, orderNumber: "ORD-5", status: "refunded", refundReason: "late", updatedAt: "2026-01-01T00:00:00Z" };
+    const edit = render(React.createElement(OrderForm, {
+      mode: "update", defaultValues: record, onSubmit: (v: Json) => { updated = v; },
+    })).container;
+    expect(edit.querySelector('[name="status"]')).toBeNull();
+    expect(edit.querySelector('[data-entry="status"]')?.textContent).toContain("refunded");
+    expect(edit.querySelector('[data-entry="promoNote"]')?.getAttribute("data-required")).not.toBe("true");
+    fireEvent.input(edit.querySelector('[name="refundReason"]')!, { target: { value: "too late" } });
+    fireEvent.click(edit.querySelector("button[type=submit]")!);
+    await waitFor(() => expect(updated).toBeDefined());
+    expect(updated).toMatchObject({ refundReason: "too late" });
+    expect("status" in updated!).toBe(false);
+  });
+
   test("reference picker queries target list route with search=<typed>&limit=20, draws choice, and selects via keyboard", async () => {
     const { load } = await generateShop();
     const OrderForm = load("Order.form").OrderForm as any;
@@ -1038,6 +1074,35 @@ const JOINED_RULES_MODEL: Json[] = [
     },
   },
 ];
+
+describe("a joined section on an @appendOnly record", () => {
+  const model = (on: boolean): Json[] => {
+    const customer = JOINED_RULES_MODEL[1]!["object.entity"] as Json;
+    return [JOINED_RULES_MODEL[0]!, { "object.entity": { ...customer, ...(on ? { "@appendOnly": true } : {}) } }, JOINED_RULES_MODEL[2]!];
+  };
+
+  test("is only shown: no input, no update schema, and it compiles", async () => {
+    const off = await generateShop(model(false));
+    expect(readFileSync(join(off.outDir, "Order.form.tsx"), "utf8")).toContain("CustomerUpdateSchema");
+
+    const on = await generateShop(model(true));
+    const text = readFileSync(join(on.outDir, "Order.form.tsx"), "utf8");
+    expect(text).not.toContain("CustomerUpdateSchema");
+    expect(text).not.toContain("updateSchema:");
+    expect(text).toContain("editableFields: []");
+    expect(compile(on.outDir, ["Order.form.tsx"])).toEqual([]);
+
+    const OrderForm = on.load("Order.form").OrderForm as any;
+    const view = render(React.createElement(OrderForm, {
+      defaultValues: { id: 42, orderNumber: "ORD-042", customerId: 7 },
+      joinedValues: { "customer.contact": { id: 7, name: "Acme Corp", kind: "person" } },
+      onSubmit: () => {},
+    }));
+    const section = view.container.querySelector('[data-section="customer.contact"]')!;
+    expect(section.textContent).toContain("Acme Corp");
+    expect(section.querySelectorAll("input, select, textarea").length).toBe(0);
+  });
+});
 
 const ORDER_ROW = {
   id: 42,

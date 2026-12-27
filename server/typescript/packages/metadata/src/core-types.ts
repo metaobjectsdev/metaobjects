@@ -13,6 +13,7 @@ import { systemsCoreProvider } from "./core/systems/systems-provider.js";
 import { screensProvider } from "./presentation/screens/screens-provider.js";
 import { renamesProvider } from "./core/renames/renames-provider.js";
 import { credentialByViewRule } from "./core/field/credential-by-view-rule.js";
+import { appendOnlyCascadeDeleteRule } from "./core/object/append-only-cascade-delete-rule.js";
 import { requirementsProvider } from "./core/requirement/requirements-provider.js";
 import { type DataType } from "./data-type.js";
 import type { MetaData } from "./shared/meta-data.js";
@@ -511,6 +512,7 @@ function registerCoreTypeDefs(registry: TypeRegistry): void {
   registry.setDefaultSubType(TYPE_METADATA, SUBTYPE_ROOT);
   registry.setDefaultSubType(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY);
   registry.registerModelRule(credentialByViewRule);
+  registry.registerModelRule(appendOnlyCascadeDeleteRule);
 }
 
 /**

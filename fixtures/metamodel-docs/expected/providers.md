@@ -31,7 +31,7 @@ Core metaobjects metamodel types and subtypes.
 - `identity.secondary`: `@fields`
 - `index.lookup`: `@fields`
 - `object.base`: `@object`, `@objectAdapter`
-- `object.entity`: `@collectionName`, `@discriminator`, `@discriminatorValue`
+- `object.entity`: `@appendOnly`, `@collectionName`, `@discriminator`, `@discriminatorValue`
 - `object.projection`: `@collectionName`, `@filter`
 - `object.value`: `@provided`
 - `origin.aggregate`: `@agg`, `@distinct`, `@filter`, `@of`, `@orderBy`, `@via`
@@ -206,7 +206,7 @@ Systems (ADR-0070, experimental): organization, system.software, app (service, c
 
 - `app.base`: `@runsAs`
 - `app.client`: `@shell`
-- `app.job`: `@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`
+- `app.job`: `@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`, `@timeZone`
 - `app.service`: `@provides`, `@public`
 - `build.image`: `@repository`
 - `credential.base`: `@issuerOrganization`, `@issuerSystem`, `@maxAge`

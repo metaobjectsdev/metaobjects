@@ -789,7 +789,7 @@ The API corpora run too, with no ledger in the list-query one:
 |---|---|
 | `persistence-conformance` | 58 of 62 query scenarios (4 on the ledger), through the generated `repository` crates (see [`repository`](#repository-data-access-on-sqlx)) |
 | `list-query-conformance` | all 126 cases, through the list parser `meta_http` ships, with the allowlist derived from the fixture's model as the generator derives it (`tests/list_query_conformance.rs`) |
-| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite (and real Postgres with `en-x-icu` for `text-sort-case`) and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `groups` 5, `secret-fields` 3, `list-query` 31, `text-sort-case` 7, `key-types` 12, `guarded` 12, `operations` 10 of 12, `rules` 16 and one in each of its three settings variants: 149 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
+| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite (and real Postgres with `en-x-icu` for `text-sort-case`) and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `groups` 5, `secret-fields` 3, `list-query` 31, `text-sort-case` 7, `key-types` 12, `guarded` 12, `append-only` 2, `operations` 10 of 12, `rules` 16 and one in each of its three settings variants: 151 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
 
 ### Load benchmark
 
@@ -809,7 +809,7 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   client or commands yet, and a template over a sourceless `object.projection` payload gets no
   render function.
 - **The rest of the API-contract corpus.** The transport passes `core`, `declared-sort`, `request-key-filters`, `write-through`, `extended`,
-  `secret-fields`, `list-query`, `text-sort-case`, `key-types`, `guarded`, `operations` and `rules` with its
+  `secret-fields`, `list-query`, `text-sort-case`, `key-types`, `guarded`, `append-only`, `operations` and `rules` with its
   settings variants. Two `operations` scenarios are on the runner's own list: an operation's input drops an
   undeclared key and stops at the first missing member, and a query bound to `GET` reads its input
   from the body, not from the query string.
@@ -866,7 +866,7 @@ UPDATE_GEN_LOCK=1 cargo test -p metaobjects-codegen
 mv metaobjects-codegen/tests/gen-check.lock.new metaobjects-codegen/tests/gen-check.lock
 ```
 
-The repository's one pre-PR script runs the same steps, plus the `load_bench` and `gen_bench` tables
+The repository's CI script runs the same steps, plus the `load_bench` and `gen_bench` tables
 (printed, never gated on a number):
 
 ```bash

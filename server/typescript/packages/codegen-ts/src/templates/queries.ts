@@ -7,6 +7,7 @@ import {
   isMetaObject,
   refTarget,
   stripPackage,
+  timersGenerateOf,
 } from "@metaobjectsdev/metadata";
 import type { RenderContext } from "../render-context.js";
 import { getPkInfo, pkInfoOf, subTypeToTsType } from "../pk-resolver.js";
@@ -23,11 +24,34 @@ import {
   reverseFinderInFnName,
   singleRowVarName,
 } from "../naming.js";
-import { TsWriter } from "../writer/ts-writer.js";
+import { str, TsWriter } from "../writer/ts-writer.js";
 import { finderTenant, isTenantOwnerField, type FinderTenant } from "./finder-tenant.js";
 import { entityModuleSpecifier } from "../import-path.js";
 import { effectivePackage } from "../docs-paths.js";
+import { httpRuntimeSpecifier } from "../owned-runtime.js";
 import { createTakesNull, hasAutoSetFields } from "./zod-validators.js";
+
+/**
+ * Emit a query function block: bare `w.block(sig, body)` when `timers.generate` is off (byte-identical),
+ * or wrapped in `return timed("<fqn>", "<op>", async () => { ... });` when `timers.generate` is true.
+ */
+export function writeQueryBlock(
+  w: TsWriter,
+  ctx: RenderContext,
+  entity: MetaObject,
+  op: string,
+  signature: string,
+  body: () => void,
+): void {
+  if (!timersGenerateOf(ctx.loadedRoot)) {
+    w.block(signature, body);
+    return;
+  }
+  const timed = w.use("timed", httpRuntimeSpecifier("timers", ctx, effectivePackage(entity)));
+  w.block(signature, () => {
+    w.block(`return ${timed}(${str(entity.resolutionKey())}, ${str(op)}, async () => {`, body, "});");
+  });
+}
 
 // #214 — a write-through entity read-view routes READS to its replica view; the read
 // renderers below accept an optional `readVar` (the collection to SELECT from). Absent,
@@ -44,7 +68,7 @@ export function writeFindByIdFn(w: TsWriter, entity: MetaObject, ctx: RenderCont
   const { fieldName: pkField, tsType: pkType } = getPkInfo(entity, ctx);
   const eq = w.use("eq", "drizzle-orm");
   const tenant = finderTenant(w, entity, ctx, pkField);
-  w.block(`export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${entityName} | null> {`, () => {
+  writeQueryBlock(w, ctx, entity, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${entityName} | null> {`, () => {
     w.line(`const [${singularVar}] = await db.select().from(${varName}).where(${tenant.and(`${eq}(${varName}.${pkField}, ${pkField})`, varName, "read")}).limit(1);`);
     w.line(`return ${singularVar} ?? null;`);
   });
@@ -55,7 +79,7 @@ export function writeListFn(w: TsWriter, entity: MetaObject, ctx: RenderContext,
   // Pluralize the PascalCase entity name, preserving capitalization
   // (e.g., "Category" -> "Categories", not "Categorys").
   const tenant = finderTenant(w, entity, ctx);
-  w.block(`export async function ${listFnName(entity)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${entity.name}[]> {`, () => {
+  writeQueryBlock(w, ctx, entity, "list", `export async function ${listFnName(entity)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${entity.name}[]> {`, () => {
     writePagedSelect(w, `db.select().from(${varName})${tenant.where(varName, "read")}.$dynamic()`);
     w.line("return q;");
   });
@@ -119,7 +143,7 @@ export function useCreateSchemas(w: TsWriter, entity: MetaObject, ctx: RenderCon
 }
 
 /** A create function over `schemaName`: parse, insert, return the row (read back where there is no `RETURNING`). */
-function writeInsertFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, fnName: string, schemaName: string): void {
+function writeInsertFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, fnName: string, schemaName: string, op: string): void {
   const varName = ctx.collectionName(entity);
   const entityName = entity.name;
   const tenant = finderTenant(w, entity, ctx, "data");
@@ -127,7 +151,7 @@ function writeInsertFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, fnNa
   // create takes one) so a renamed/misspelt field is a compile error at the call site, as
   // `<Entity>Patch` is for update. The schema still parses at runtime (a caller holding
   // `unknown` casts). Spelled via the schema, not the alias — see useSchemaInputType.
-  w.block(`export async function ${fnName}(db: Db, ${tenant.insertParam}data: ${useSchemaInputType(w, schemaName)}): Promise<${entityName}> {`, () => {
+  writeQueryBlock(w, ctx, entity, op, `export async function ${fnName}(db: Db, ${tenant.insertParam}data: ${useSchemaInputType(w, schemaName)}): Promise<${entityName}> {`, () => {
     w.line(`const validated = ${schemaName}.parse(data);`);
     tenant.checkInsert();
     if (!supportsReturning(ctx.dialect)) {
@@ -141,7 +165,7 @@ function writeInsertFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, fnNa
 }
 
 export function writeCreateFn(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
-  writeInsertFn(w, entity, ctx, createFnName(entity.name), useCreateSchemas(w, entity, ctx).create);
+  writeInsertFn(w, entity, ctx, createFnName(entity.name), useCreateSchemas(w, entity, ctx).create, "create");
 }
 
 /**
@@ -154,7 +178,7 @@ export function writeCreateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
  * columns carry no transform); the normal `create<Entity>` always stamps now().
  */
 export function writeInsertPreservingFn(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
-  writeInsertFn(w, entity, ctx, insertPreservingFnName(entity.name), useCreateSchemas(w, entity, ctx).preserving ?? `${entity.name}InsertPreservingSchema`);
+  writeInsertFn(w, entity, ctx, insertPreservingFnName(entity.name), useCreateSchemas(w, entity, ctx).preserving ?? `${entity.name}InsertPreservingSchema`, "insertPreserving");
 }
 
 export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
@@ -172,7 +196,7 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const eq = w.use("eq", "drizzle-orm");
   const tenant = finderTenant(w, entity, ctx, pkField, "patch");
   const where = `.where(${tenant.and(`${eq}(${varName}.${pkField}, ${pkField})`, varName, "write")})`;
-  w.block(`export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
+  writeQueryBlock(w, ctx, entity, "update", `export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
     w.line(`const validated = ${entityName}UpdateSchema.parse(patch);`);
     w.line("// PATCH-5: an empty patch is a no-op — return the current row rather than let");
     w.line("// Drizzle throw on an empty SET clause.");
@@ -209,7 +233,7 @@ export function writeDeleteByIdFn(w: TsWriter, entity: MetaObject, ctx: RenderCo
   const eq = w.use("eq", "drizzle-orm");
   const tenant = finderTenant(w, entity, ctx, pkField);
   const where = `.where(${tenant.and(`${eq}(${varName}.${pkField}, ${pkField})`, varName, "write")})`;
-  w.block(`export async function ${deleteByIdFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<boolean> {`, () => {
+  writeQueryBlock(w, ctx, entity, "delete", `export async function ${deleteByIdFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<boolean> {`, () => {
     if (!supportsReturning(ctx.dialect)) {
       w.line("// No RETURNING on this dialect, and the affected-row count's shape is driver-specific:");
       w.line("// report whether the row existed, then delete it.");
@@ -282,11 +306,12 @@ export function writeReverseFinderFns(w: TsWriter, entity: MetaObject, fk: Rever
   const eq = w.use("eq", "drizzle-orm");
   const inArray = w.use("inArray", "drizzle-orm");
   const col = `${varName}.${fk.fkField}`;
-  w.block(`export async function ${reverseFinderFnName(entity, fk.fkField)}(db: Db, ${tenant.param}${fk.fkField}: ${valueType}): Promise<${entityName}[]> {`, () => {
+  const finderOp = `findBy${fk.fkField.charAt(0).toUpperCase()}${fk.fkField.slice(1)}`;
+  writeQueryBlock(w, ctx, entity, finderOp, `export async function ${reverseFinderFnName(entity, fk.fkField)}(db: Db, ${tenant.param}${fk.fkField}: ${valueType}): Promise<${entityName}[]> {`, () => {
     w.line(`return db.select().from(${varName}).where(${tenant.and(`${eq}(${col}, ${fk.fkField})`, varName, "read")});`);
   });
   w.blank();
-  w.block(`export async function ${reverseFinderInFnName(entity, fk.fkField)}(db: Db, ${tenant.param}${fk.fkField}s: ${valueType}[]): Promise<${entityName}[]> {`, () => {
+  writeQueryBlock(w, ctx, entity, `${finderOp}In`, `export async function ${reverseFinderInFnName(entity, fk.fkField)}(db: Db, ${tenant.param}${fk.fkField}s: ${valueType}[]): Promise<${entityName}[]> {`, () => {
     writeIf(w, `${fk.fkField}s.length === 0`, "return [];");
     w.line(`return db.select().from(${varName}).where(${tenant.and(`${inArray}(${col}, ${fk.fkField}s)`, varName, "read")});`);
   });

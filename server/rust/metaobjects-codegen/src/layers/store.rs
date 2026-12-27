@@ -109,6 +109,7 @@ pub struct StoredEntity {
     /// The key's member on the row type, with `key`.
     pub key_ident: Option<String>,
     pub read_only: bool,
+    pub append_only: bool,
     pub discriminator: Option<(String, String)>,
     pub lifecycles: Vec<LifecyclePlan>,
     /// Its many-to-many relationships, for an entity with a key.
@@ -392,6 +393,7 @@ fn stored_entity(
         key_field,
         identity,
         read_only: route.read_only,
+        append_only: route.append_only,
         discriminator: discriminator(tree, s.node),
         lifecycles: cycles,
         traversals: Vec::new(),

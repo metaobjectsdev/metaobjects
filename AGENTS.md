@@ -72,7 +72,7 @@ PyPI has had no product change since `0.25.0` — nothing is broken.
 - **Kotlin** — `codegen-kotlin` (laid out by `KotlinWriter`, ADR-0063, on the JVM): entity + Exposed table + Spring controller + payload + relations + filter allowlist + validator + stored-proc + output-parser generators. `integration-tests-kotlin` runs the persistence-conformance corpus through Exposed against Testcontainers Postgres.
 
 **Cross-port conformance corpora** (every port runs the shared corpus):
-- Metamodel: `fixtures/conformance/` (702 fixtures; 59 shared corpora in total — per-corpus counts + the corpus x port matrix live in `docs/CONFORMANCE.md`). TS / C# / Java / Python all green.
+- Metamodel: `fixtures/conformance/` (708 fixtures; 59 shared corpora in total — per-corpus counts + the corpus x port matrix live in `docs/CONFORMANCE.md`). TS / C# / Java / Python all green.
 - Render: `fixtures/render-conformance/`. TS / Java / Kotlin / Python / C# / Rust byte-identical; the C# and Rust drift ledgers are empty (`docs/CONFORMANCE.md`).
 - Persistence: `fixtures/persistence-conformance/`. **Query** scenarios run on every port (TS / C# / Java / Kotlin / Python; `op: guardedUpdate` is TS-only until each port's 1.3.0 guarded update lands), each provisioning its test DB by executing the committed, TS-produced `canonical/schema.postgres.sql` (Postgres only — Derby dropped for the cross-port query corpus, ADR-0015; the FR-044 `report-*` scenarios also run on SQLite, MySQL and D1 where a port has the engine, see [docs/CONFORMANCE.md](docs/CONFORMANCE.md)). The **migration** scenarios are exercised by **TS only** (the Node reference helper writes them; a native tool is equally first-class, ADR-0015 Amendment 2). **The corpus now gates WRITES, not just reads (SP-H):** an `op: roundtrip` scenario type INSERTs through each port's runtime/ORM write codec (NOT raw SQL), reads the row back, and asserts the wire-normalized value. The `AllTypes` entity (`roundtrip-all-types.yaml`) carries one field of **every** persistable `field.*` subtype — string/int/long/double/float/decimal/boolean/date/time/timestamp(+tz)/currency/enum/uuid/object — plus an **array-of-VO** `field.object @isArray @storage:jsonb` column (`labels`, written as 2-element / empty-`[]` / single-element arrays across the three rows) — so every subtype write+read (incl. the array-of-value-object jsonb codec) round-trips through every port against Testcontainers PG. (`field.byte`/`field.short`/`field.class` were cut as non-functional registration-only stubs — the matrix tracks only genuinely-supported subtypes; see `fixtures/registry-conformance/README.md` → "Per-subtype write-round-trip matrix".)
 - API-contract: `fixtures/api-contract-conformance/`. TS / C# / Java / Kotlin / Python all green — each port runs **two lanes**: a hand-rolled reference server AND its **generated** API artifact booted over HTTP (the deployed controller/routes; TS+C# full-stack vs Testcontainers PG, Java/Kotlin/Python generated controller + in-memory repo behind the consumer seam). The generated fan-out found 10 real deployment bugs golden snapshots missed. Three sub-corpora run the **generated lane only, on all five ports** — `write-through/`, `projection/` (F22: a view-only `object.projection` serves GET list + GET by id and answers every write verb with `405 {"error": "method_not_allowed"}`) and `report/` (FR-044: a view-backed `object.report` serves GET list, answers `POST` with that same `405`, and mounts no `/{id}` route). That is deliberate, not a gap: what is under test is whether a port's GENERATOR emits those routes, and a hand-rolled reference server would answer every scenario by construction. The `m2m/` sub-corpus also gates **TPH x M:N together** (base-declared, subtype-declared, abstract-mid-declared, a non-subtype source onto a subtype TARGET, and the cross-subtype source id answering `200 []`) — the two corpora were originally built disjoint (`tph/` had no relationships, `m2m/` no discriminators), which is precisely how that defect class survived.
@@ -127,17 +127,20 @@ Central from `publish-java.yml` or a local deploy (see `docs/RELEASING.md`). `pu
 (To toggle it: `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=true` — `-F`
 for a TYPED boolean, since `-f` sends the string `"true"` and 422s.)
 
-**`scripts/ci-local.sh` is still the pre-PR gate**, and it is the single definition of the
-hosted checks — every check workflow in `.github/workflows/` is a thin wrapper that calls it.
-`--quick` covers `hygiene.yml` in full plus the TypeScript half of `conformance.yml`, and the
-flagless full run
-adds the C#/Java/Kotlin/Python conformance lanes, the Java reactor, the `packs` lane (ADR-0069) and
-`integration-tests.yml`'s Testcontainers matrix. Run `--quick` before opening a PR and the full script before a tag;
-`MO_CI_LIST_ONLY=1 scripts/ci-local.sh [flags]` prints what a selection would run without
-running it. The no-mistakes validation gate — see `.no-mistakes.yaml` — has a `test` command that
-builds the TypeScript workspace and runs `--affected` (the suites of every language the branch changed, side by
-side, no docker) and a `lint` command that runs `--only gates`. `pr-ci.yml` runs the tests again on the pull
-request, adding the docker suites and, for a shared path, every language; a failure there blocks the merge. That file is read from the **default branch**, so it does nothing until it is merged to `main`.
+**`pr-ci` on GitHub is the full test and is required to merge**, while `scripts/ci-local.sh`
+is the single definition of the hosted checks — every check workflow in `.github/workflows/` is a
+thin wrapper that calls it. Before a pull request, run the narrow tests of the changed files, the
+type check, and `scripts/ci-local.sh --only gates`. `--quick` (`hygiene.yml` in full plus the
+TypeScript half of `conformance.yml`), `--affected` (the affected language suites without docker)
+and the flagless full run (adding the C#/Java/Kotlin/Python conformance lanes, the Java reactor,
+the `packs` lane per ADR-0069 and `integration-tests.yml`'s Testcontainers matrix — used before a
+tag) stay available as local options; `MO_CI_LIST_ONLY=1 scripts/ci-local.sh [flags]` prints what
+a selection would run without running it. The no-mistakes validation gate — see `.no-mistakes.yaml`
+— has a `test` command that builds the TypeScript workspace (`bun install && bun run build`, no
+language test suites) and a `lint` command that runs `--only gates`. `pr-ci.yml` runs the full
+suites on the pull request, with docker and, for a shared path, every language; branch protection
+requires it to merge. That file is read from the **default branch**, so it does nothing until it is
+merged to `main`.
 
 **`leak-scan` is hosted again.** The protection on `main` and `release/1.3` requires it and `pr-ci`, and `hygiene.yml`
 is the only thing that publishes `leak-scan` — so while Actions was off, nothing could merge. Rather than
@@ -530,7 +533,8 @@ task. A database you mean to keep gets the label `dev.keep=true`.
 run (not once per file), and verify drift in memory rather than by rendering everything to a temp
 directory.
 - **Run the narrowest tests that prove the change** while iterating (one module, the affected test
-classes); run the full suite once, before the PR.
+classes); before a PR, run the narrow tests of the changed files, the type check, and
+`scripts/ci-local.sh --only gates` — `pr-ci` on GitHub runs the full suite once.
 - **No background processes outlive the task.** Kill test watchers, dev servers and sandboxes you
 started before you finish.
 

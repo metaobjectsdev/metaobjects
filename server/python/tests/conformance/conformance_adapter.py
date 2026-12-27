@@ -92,7 +92,10 @@ def _example_custom_vocabulary_provider() -> Provider:
             type="layout",
             sub_type="picker",
             factory=MetaLayout,
-            attrs=[AttrSchema("displayField", "string", required=False)],
+            attrs=[
+                AttrSchema("displayField", "string", required=False),
+                AttrSchema("optionNotes", "properties", required=False),
+            ],
             child_rules=[ChildRule(TYPE_ATTR, "*")],
         )
     )

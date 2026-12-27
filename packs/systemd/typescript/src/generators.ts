@@ -5,11 +5,13 @@ import { projectDirFrom } from "@metaobjectsdev/pack-delivery";
 import { DEFAULT_METAOBJECTS_DIR, loadSettings, type Settings } from "@metaobjectsdev/sdk";
 import { join } from "node:path";
 import { systemdTree } from "./systemd.js";
-import { SETTINGS_INPUT, SYSTEMD_SETTINGS_KEYS } from "./constants.js";
+import { SETTINGS_INPUT, SYSTEMD_SETTINGS_KEYS, type SystemdWriteMode } from "./constants.js";
 
 export interface SystemdGeneratorOptions {
   /** The directory the tree is written under, relative to the output directory. Default: none. */
   readonly dir?: string;
+  /** `tree` (the default) writes everything. `job-units` writes only each scheduled job's .service and .timer, for a project that deploys itself. */
+  readonly write?: SystemdWriteMode;
 }
 
 async function load(ctx: GenContext): Promise<Settings | undefined> {
@@ -32,7 +34,13 @@ export function systemdFiles(options: SystemdGeneratorOptions = {}): Generator {
     async generate(ctx) {
       const settings = await load(ctx);
       if (settings === undefined) return [];
-      return systemdTree(ctx.loadedRoot, settings, modelHashTree(ctx.loadedRoot).model, projectDirFrom(ctx, dir)).map((f) => ({ path: `${dir}${f.path}`, content: f.content }));
+      return systemdTree(
+        ctx.loadedRoot,
+        settings,
+        modelHashTree(ctx.loadedRoot).model,
+        projectDirFrom(ctx, dir),
+        options.write === undefined ? {} : { write: options.write },
+      ).map((f) => ({ path: `${dir}${f.path}`, content: f.content }));
     },
   };
 }

@@ -10,6 +10,17 @@ The tables, columns and keys this model declares. Read it before writing a query
 
 ## Tables
 
+### `audit_notes`
+
+Declared by `acme::shop::AuditNote`.
+
+> An append-only record: its update group shows values and accepts none.
+
+| Column | Field | Declared | Null | Key |
+|---|---|---|---|---|
+| `id` | `id` | `field.long` | no | PK |
+| `message` | `message` | `field.string` | no |  |
+
 ### `customers`
 
 Declared by `acme::shop::Customer`.
@@ -112,3 +123,5 @@ Declared or inherited `group.views` (unwritten defaults omitted). `create` and `
 - `acme::shop::PriorityOrder.update` · views: `email.entry`, `expediteCode` · accepts: `email` · view validators: `email.entry` (`looksLikeEmail` `validator.regex`)
 - `acme::shop::PriorityOrder.brief` · views: `id`, `id.link`, `orderNumber`, `email` · view validators: `email.entry` (`looksLikeEmail` `validator.regex`)
 - `acme::shop::OrderSummary.list` · views: `id`, `id.link`, `orderNumber`
+- `acme::shop::AuditNote.create` · views: `message` · accepts: `message`
+- `acme::shop::AuditNote.update` · views: `message` · accepts: none

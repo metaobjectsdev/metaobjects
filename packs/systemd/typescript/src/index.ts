@@ -13,7 +13,7 @@ import { SYSTEMD_PROVIDER_ID } from "./constants.js";
 
 export * from "./constants.js";
 export { onCalendar, type Calendar } from "./schedule.js";
-export { SystemdError, systemdTree, type HostFile, type SystemdProblem } from "./systemd.js";
+export { SystemdError, systemdTree, type HostFile, type SystemdProblem, type SystemdTreeOptions } from "./systemd.js";
 export { systemdFiles, type SystemdGeneratorOptions } from "./generators.js";
 
 export const provider: MetaDataTypeProvider = {

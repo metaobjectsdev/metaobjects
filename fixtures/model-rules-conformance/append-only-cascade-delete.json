@@ -1,0 +1,630 @@
+{
+  "model": {
+    "metadata.root": {
+      "package": "acme",
+      "children": [
+        {
+          "object.entity": {
+            "name": "Snapshot",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "relationship.composition": {
+                  "name": "detail",
+                  "@objectRef": "SnapshotDetail",
+                  "@cardinality": "one"
+                }
+              }
+            ],
+            "@appendOnly": true
+          }
+        },
+        {
+          "object.entity": {
+            "name": "SnapshotDetail",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "snapshotId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "snapshotRef",
+                  "@fields": "snapshotId",
+                  "@references": "Snapshot"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "object.entity": {
+            "name": "Event",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              }
+            ],
+            "@appendOnly": true
+          }
+        },
+        {
+          "object.entity": {
+            "name": "EventNote",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "eventId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "eventRef",
+                  "@fields": "eventId",
+                  "@references": "Event"
+                }
+              },
+              {
+                "relationship.composition": {
+                  "name": "event",
+                  "@objectRef": "Event",
+                  "@cardinality": "one"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "object.entity": {
+            "name": "Label",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "relationship.composition": {
+                  "name": "events",
+                  "@objectRef": "Event",
+                  "@cardinality": "many",
+                  "@through": "EventLabel"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "object.entity": {
+            "name": "EventLabel",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "labelId",
+                  "@required": true
+                }
+              },
+              {
+                "field.long": {
+                  "name": "eventId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "labelRef",
+                  "@fields": "labelId",
+                  "@references": "Label"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "eventRef",
+                  "@fields": "eventId",
+                  "@references": "Event"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "object.entity": {
+            "name": "Account",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "relationship.composition": {
+                  "name": "entries",
+                  "@objectRef": "Entry",
+                  "@cardinality": "many"
+                }
+              },
+              {
+                "relationship.composition": {
+                  "name": "receipts",
+                  "@objectRef": "Receipt",
+                  "@cardinality": "many"
+                }
+              },
+              {
+                "relationship.composition": {
+                  "name": "protectedLogs",
+                  "@objectRef": "ProtectedLog",
+                  "@cardinality": "many"
+                }
+              },
+              {
+                "relationship.composition": {
+                  "name": "restrictedLogs",
+                  "@objectRef": "RestrictedLog",
+                  "@cardinality": "many"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "object.entity": {
+            "name": "Entry",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "accountId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "accountRef",
+                  "@fields": "accountId",
+                  "@references": "Account"
+                }
+              }
+            ],
+            "@appendOnly": true
+          }
+        },
+        {
+          "object.entity": {
+            "name": "Receipt",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "accountId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "accountRef",
+                  "@fields": "accountId",
+                  "@references": "Account.id",
+                  "@onDelete": "restrict"
+                }
+              }
+            ],
+            "@appendOnly": true
+          }
+        },
+        {
+          "object.entity": {
+            "name": "Visit",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "accountId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "accountRef",
+                  "@fields": "accountId",
+                  "@references": "Account"
+                }
+              },
+              {
+                "relationship.association": {
+                  "name": "account",
+                  "@objectRef": "Account",
+                  "@cardinality": "one",
+                  "@onDelete": "cascade"
+                }
+              }
+            ],
+            "@appendOnly": true
+          }
+        },
+        {
+          "object.entity": {
+            "name": "Trace",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "accountId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "accountRef",
+                  "@fields": "accountId",
+                  "@references": "Account",
+                  "@enforce": false,
+                  "@onDelete": "cascade"
+                }
+              }
+            ],
+            "@appendOnly": true
+          }
+        },
+        {
+          "object.entity": {
+            "name": "Charge",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "accountId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "accountRef",
+                  "@fields": "accountId",
+                  "@references": "Account",
+                  "@onDelete": "cascade"
+                }
+              }
+            ],
+            "@appendOnly": true
+          }
+        },
+        {
+          "object.entity": {
+            "name": "ProtectedLog",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "accountId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "accountRef",
+                  "@fields": "accountId",
+                  "@references": "Account"
+                }
+              },
+              {
+                "relationship.association": {
+                  "name": "account",
+                  "@objectRef": "Account",
+                  "@cardinality": "one"
+                }
+              }
+            ],
+            "@appendOnly": true
+          }
+        },
+        {
+          "object.entity": {
+            "name": "RestrictedLog",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "accountId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "accountRef",
+                  "@fields": "accountId",
+                  "@references": "Account"
+                }
+              },
+              {
+                "relationship.composition": {
+                  "name": "account",
+                  "@objectRef": "Account",
+                  "@cardinality": "one",
+                  "@onDelete": "restrict"
+                }
+              }
+            ],
+            "@appendOnly": true
+          }
+        },
+        {
+          "object.entity": {
+            "name": "Actor",
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "object.entity": {
+            "name": "BaseEntry",
+            "abstract": true,
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "actorId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "actorRef",
+                  "@fields": "actorId",
+                  "@references": "Actor",
+                  "@onDelete": "cascade"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "object.entity": {
+            "name": "InheritedRefEntry",
+            "extends": "BaseEntry",
+            "@appendOnly": true
+          }
+        },
+        {
+          "object.entity": {
+            "name": "MutableRefEntry",
+            "extends": "BaseEntry"
+          }
+        },
+        {
+          "object.entity": {
+            "name": "BaseRelEntry",
+            "abstract": true,
+            "children": [
+              {
+                "field.long": {
+                  "name": "id"
+                }
+              },
+              {
+                "field.long": {
+                  "name": "actorId",
+                  "@required": true
+                }
+              },
+              {
+                "identity.primary": {
+                  "name": "pk",
+                  "@fields": "id",
+                  "@generation": "increment"
+                }
+              },
+              {
+                "identity.reference": {
+                  "name": "actorRef",
+                  "@fields": "actorId",
+                  "@references": "Actor"
+                }
+              },
+              {
+                "relationship.composition": {
+                  "name": "actor",
+                  "@objectRef": "Actor",
+                  "@cardinality": "one"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "object.entity": {
+            "name": "InheritedRelEntry",
+            "extends": "BaseRelEntry",
+            "@appendOnly": true
+          }
+        },
+        {
+          "object.entity": {
+            "name": "MutableRelEntry",
+            "extends": "BaseRelEntry"
+          }
+        }
+      ]
+    }
+  },
+  "findings": [
+    "Account.entries",
+    "Charge.accountRef",
+    "InheritedRefEntry.actorRef",
+    "InheritedRelEntry.actor",
+    "Visit.account"
+  ]
+}

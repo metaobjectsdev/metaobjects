@@ -67,7 +67,6 @@ async function load(children: unknown[] = SHOP, opts: { libraries?: string[]; ov
     ...(opts.overlay === undefined ? [] : [source("metaobjects::audit", opts.overlay)]),
   ]);
   expect(errors.map((e) => e.message)).toEqual([]);
-  root.appendOnly = [AUDIT_ENTRY];
   return root;
 }
 
@@ -154,16 +153,14 @@ describe("what it refuses", () => {
     return "";
   };
 
-  test("an audit table that is not append-only, with the entry to add", async () => {
-    const root = await load();
-    root.appendOnly = undefined;
-    expect(await refused(root, [...SERVICES(), auditEvents()])).toContain('"appendOnly": ["metaobjects::audit::AuditEntry"]');
+  test("an audit table overridden to appendOnly: false is refused, naming @appendOnly", async () => {
+    const root = await load(SHOP, { overlay: [{ "object.entity": { name: "AuditEntry", overlay: true, "@appendOnly": false } }] });
+    expect(await refused(root, [...SERVICES(), auditEvents()])).toContain("@appendOnly: true");
   });
 
   test("a model without the table", async () => {
     for (const libraries of [[], ["audit"]]) {
       const root = await load(SHOP, { libraries });
-      if (libraries.length === 0) root.appendOnly = undefined;
       expect(await refused(root, [...SERVICES(), auditEvents()])).toContain('Add "audit/db" to "libraries"');
     }
   });

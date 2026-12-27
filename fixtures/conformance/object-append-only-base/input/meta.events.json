@@ -1,0 +1,30 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Event",
+          "@discriminator": "kind",
+          "@appendOnly": true,
+          "children": [
+            { "source.rdb": { "@table": "events" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "kind", "@required": true } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "LoginEvent",
+          "extends": "Event",
+          "@discriminatorValue": "LOGIN",
+          "children": [
+            { "field.string": { "name": "actor", "@required": true } }
+          ]
+        }
+      }
+    ]
+  }
+}

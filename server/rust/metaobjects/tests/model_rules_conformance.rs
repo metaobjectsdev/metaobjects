@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use metaobjects::append_only::append_only_cascade_delete_rule;
 use metaobjects::loader::Loader;
 use metaobjects::model_rules::{
     FindingAt, ModelRule, ModelRuleContext, ModelRuleFinding, ModelRulesCheckResult, ModelView,
@@ -249,6 +250,7 @@ fn the_bundled_providers_register_their_rules_in_order() {
         ids,
         [
             ("credential-by-view", core),
+            ("append-only-cascade-delete", core),
             ("default-is-expression", Some("metaobjects-db")),
             ("apis", systems),
             ("extracts", systems),
@@ -381,4 +383,41 @@ fn credential_by_view_rule_advises_on_view_password_without_secret() {
             .message
             .contains("view.password without @secret: true")
     );
+}
+
+#[test]
+fn the_append_only_cascade_delete_rule_flags_exactly_the_shared_cases() {
+    let shared: Value = serde_json::from_str(
+        &std::fs::read_to_string(corpus().join("append-only-cascade-delete.json")).unwrap(),
+    )
+    .unwrap();
+    let registry = compose_registry(&core_providers()).unwrap();
+    let loaded = Loader::new(&registry).strict(true).load_sources(&[(
+        "meta.append-only.json".to_string(),
+        shared["model"].to_string(),
+    )]);
+    assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+    let none = BTreeSet::new();
+    let view = ModelView {
+        tree: &loaded.tree,
+        root: loaded.root,
+        imported_packages: &none,
+        reference_nodes: &none,
+    };
+    let mut got: Vec<String> = append_only_cascade_delete_rule()
+        .check(&view, &ModelRuleContext::default())
+        .unwrap()
+        .into_iter()
+        .map(|f| match &f.at {
+            FindingAt::Node(id) => {
+                let node = loaded.tree.node(*id);
+                let owner = loaded.tree.node(node.parent.unwrap());
+                format!("{}.{}", owner.name, node.name)
+            }
+            FindingAt::Path(p) => p.rsplit("::").next().unwrap_or(p).to_string(),
+            FindingAt::Nothing => panic!("the finding has neither node nor path"),
+        })
+        .collect();
+    got.sort();
+    assert_eq!(json!(got), shared["findings"]);
 }

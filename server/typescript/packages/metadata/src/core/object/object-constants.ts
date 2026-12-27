@@ -44,6 +44,8 @@ export const OBJECT_ATTR_DISCRIMINATOR = "discriminator";
 export const OBJECT_ATTR_DISCRIMINATOR_VALUE = "discriminatorValue";
 /** rc.19 (R57) — an object's collection name (DbSet, REST segment, TS exports, reverse hop). */
 export const OBJECT_ATTR_COLLECTION_NAME = "collectionName";
+/** ADR-0074 — rows of this entity are only ever added, never updated or deleted. */
+export const OBJECT_ATTR_APPEND_ONLY = "appendOnly";
 
 /** ADR-0026: marks an object.value as externally provided — codegen references the outside type
  *  (resolved via per-port codegen config bound to the declaring metadata package) instead of

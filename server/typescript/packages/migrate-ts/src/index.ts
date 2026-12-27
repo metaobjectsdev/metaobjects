@@ -8,7 +8,7 @@
 // See docs/specs/2026-05-11-v0.2-sp4-migrate-ts-design.md.
 
 // Pipeline functions
-export { buildExpectedSchema, buildExpectedSchemaWithProvenance, foreignKeyIndexName, uncoveredForeignKeyColumns, storedTablesOf, type StoredField, type StoredTable } from "./expected-schema.js";
+export { buildExpectedSchema, buildExpectedSchemaWithProvenance, foreignKeyIndexName, subtypeUniqueIndexesOf, uncoveredForeignKeyColumns, storedTablesOf, type StoredField, type StoredTable, type SubtypeUniqueIndex } from "./expected-schema.js";
 export {
   findReferentialActionConflict,
   describeReferentialActionConflict,
@@ -54,6 +54,12 @@ export {
   parseSnapshot,
   SNAPSHOT_FORMAT_VERSION,
 } from "./snapshot/serialize.js";
+// Fixed rows: the `rows/` files beside the model, as a script and as a check.
+export { isRowsFileError, planRowsMigration, readRows, RowsFileError, verifyRows } from "./rows/index.js";
+export type {
+  ReadRowsArgs, RecordValue, RowsFile, RowsMigration, RowsMigrationArgs, RowsPlan, RowsQuery,
+  RowsRecord, RowsRecords, RowsVerifyResult, VerifyRowsArgs,
+} from "./rows/index.js";
 export { snapshotChecksum } from "./snapshot/checksum.js";
 export { snapshotPath, readSnapshot, writeSnapshot } from "./snapshot/store.js";
 export { planOffline, baselineFromMetadata } from "./snapshot/plan.js";
@@ -94,6 +100,7 @@ export type { MigrationOwner, MigrationOwnerErrorCode, MigrationOwnerOptions } f
 // `meta verify --db` compares the database's roles, grants, schema owners and MAINTAIN with the model (design slice 12).
 export {
   ERR_VERIFY_ROLES_RESOURCES_MIXED,
+  appendOnlyTablesOf,
   checkRoleDrift,
   expectedRoleEstate,
   roleDriftEstate,
