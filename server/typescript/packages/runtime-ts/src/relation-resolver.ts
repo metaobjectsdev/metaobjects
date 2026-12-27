@@ -1,4 +1,4 @@
-import type { ColumnNamingStrategy, MetaData, MetaObject } from "@metaobjectsdev/metadata";
+import type { ColumnNamingStrategy, MetaData, MetaObject, MetaReferenceIdentity, ReferenceKeyPair } from "@metaobjectsdev/metadata";
 import {
   TYPE_OBJECT, TYPE_RELATIONSHIP,
   RELATIONSHIP_ATTR_CARDINALITY, RELATIONSHIP_ATTR_OBJECT_REF,
@@ -10,7 +10,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import { MetadataError } from "./errors.js";
 import {
-  buildSelectSpec, resolvePkFields,
+  buildSelectSpec, resolvePkFields, type Filter,
 } from "./query-builder.js";
 import type { Dialect, SelectSpec, PrimitiveValue, Row } from "./persistence-driver.js";
 
@@ -23,23 +23,60 @@ export interface RelationDescriptor {
   sourceField: string;
   /** Field on the target table to filter by (one-side: target PK; many-side: back-pointing FK). */
   targetField: string;
+  /** The other field pairs of a composite key; a lookup matches on all of them. */
+  moreFields?: readonly KeyFieldPair[];
+}
+
+export interface KeyFieldPair {
+  readonly sourceField: string;
+  readonly targetField: string;
+}
+
+/** Every field pair a relation looks its rows up by. */
+export function keyFieldsOf(desc: RelationDescriptor): readonly KeyFieldPair[] {
+  return [desc, ...(desc.moreFields ?? [])];
+}
+
+/** The key `record` holds in `fields`, comparable between records; null when a part is missing. */
+export function keyOf(record: Row, fields: readonly string[]): unknown {
+  const values = fields.map((f) => record[f]);
+  if (values.some((v) => v === null || v === undefined)) return null;
+  return values.length === 1 ? values[0] : JSON.stringify(values.map(String));
 }
 
 /**
- * The FK field a `@cardinality: one` relationship navigates through.
+ * The reference a `@cardinality: one` relationship navigates through.
  * #368: an entity may declare several identity.reference nodes onto the same
  * target, so the target alone is not enough — resolve through the shared ladder.
  */
-function findReferenceFkField(
+function findReference(
   holder: MetaData,
   targetName: MetaData,
   relationshipName: string,
   sourceRefField?: string,
-): string | undefined {
+): MetaReferenceIdentity | undefined {
   const ref = resolveRelationshipReference(
     holder as unknown as MetaObject, relationshipName, targetName, sourceRefField,
   );
-  return ref?.fields[0];
+  return ref?.fields[0] === undefined ? undefined : ref;
+}
+
+/** Every pair of a composite reference (a one-column one keeps `targetPk`), the holder's field first. */
+export function referenceKeyPairs(holder: MetaData, ref: MetaReferenceIdentity, targetPk: string): readonly ReferenceKeyPair[] {
+  if (ref.fields.length < 2) return [{ field: ref.fields[0]!, targetField: targetPk }];
+  const pairs = ref.keyPairs();
+  if (pairs === undefined) {
+    throw new MetadataError(
+      `Reference '${ref.name}' on '${holder.name}': its @fields do not match the key of '${ref.referencesRaw}' one for one`,
+      { entity: holder.name },
+    );
+  }
+  return pairs;
+}
+
+function fieldPairs(pairs: readonly KeyFieldPair[]): Pick<RelationDescriptor, "sourceField" | "targetField" | "moreFields"> {
+  const [first, ...more] = pairs;
+  return { ...first!, ...(more.length > 0 ? { moreFields: more } : {}) };
 }
 
 /**
@@ -79,8 +116,8 @@ export function resolveRelationDescriptor(
     }
     // ADR-0039: resolving — @sourceRefField may be inherited via extends.
     const declaredRefField = child.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD) as string | undefined;
-    const fkField = findReferenceFkField(sourceEntity, target, child.name, declaredRefField);
-    if (!fkField) {
+    const ref = findReference(sourceEntity, target, child.name, declaredRefField);
+    if (!ref) {
       throw new MetadataError(
         `Relationship '${relationName}' on '${sourceEntity.name}' has no identity.reference targeting '${targetEntityName}'`,
         { entity: sourceEntity.name },
@@ -89,8 +126,8 @@ export function resolveRelationDescriptor(
     return {
       cardinality: "one",
       targetEntityName: target.name,
-      sourceField: fkField,
-      targetField: resolvePkFields(target)[0]!,
+      ...fieldPairs(referenceKeyPairs(sourceEntity, ref, resolvePkFields(target)[0]!)
+        .map((p) => ({ sourceField: p.field, targetField: p.targetField }))),
     };
   }
 
@@ -112,8 +149,8 @@ export function resolveRelationDescriptor(
       // FK lives on `other` and belongs to `other`'s own relationship `child` —
       // not to anything declared on sourceEntity (see #368 module comment).
       const declaredRefField = child.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD) as string | undefined;
-      const fkField = findReferenceFkField(other, sourceEntity, child.name, declaredRefField);
-      if (!fkField) {
+      const ref = findReference(other, sourceEntity, child.name, declaredRefField);
+      if (!ref) {
         throw new MetadataError(
           `Inverse relationship for '${relationName}' on '${sourceEntity.name}': entity '${other.name}' has no identity.reference targeting '${sourceEntity.name}'`,
           { entity: sourceEntity.name },
@@ -122,8 +159,8 @@ export function resolveRelationDescriptor(
       return {
         cardinality: "many",
         targetEntityName: other.name,
-        sourceField: resolvePkFields(sourceEntity)[0]!,
-        targetField: fkField,
+        ...fieldPairs(referenceKeyPairs(other, ref, resolvePkFields(sourceEntity)[0]!)
+          .map((p) => ({ sourceField: p.targetField, targetField: p.field }))),
       };
     }
   }
@@ -142,6 +179,13 @@ function inversePluralName(entityName: string): string {
   return camel + "s";
 }
 
+/** The target rows `record` relates to, matched on the whole key; null when a part of it is missing. */
+function keyFilter(desc: RelationDescriptor, record: Row): Filter | null {
+  const pairs = keyFieldsOf(desc);
+  if (keyOf(record, pairs.map((k) => k.sourceField)) === null) return null;
+  return Object.fromEntries(pairs.map((k) => [k.targetField, record[k.sourceField] as PrimitiveValue]));
+}
+
 /** Returns null when the source-side lookup value is null — caller returns null/[]. */
 export function buildLazyRelateSpec(
   desc: RelationDescriptor,
@@ -150,10 +194,10 @@ export function buildLazyRelateSpec(
   strategy: ColumnNamingStrategy = DEFAULT_COLUMN_NAMING_STRATEGY,
   dialect?: Dialect,
 ): SelectSpec | null {
-  const lookup = sourceRecord[desc.sourceField];
-  if (lookup === null || lookup === undefined) return null;
+  const filter = keyFilter(desc, sourceRecord);
+  if (filter === null) return null;
   const target = mustGetEntity(root, desc.targetEntityName);
-  return buildSelectSpec(target, { [desc.targetField]: lookup as PrimitiveValue }, {}, undefined, strategy, dialect);
+  return buildSelectSpec(target, filter, {}, undefined, strategy, dialect);
 }
 
 /** Builds one batched IN(...) lookup. Returns null when there are no non-null source values. */
@@ -164,6 +208,16 @@ export function buildIncludeBatchSpec(
   strategy: ColumnNamingStrategy = DEFAULT_COLUMN_NAMING_STRATEGY,
   dialect?: Dialect,
 ): SelectSpec | null {
+  if (desc.moreFields !== undefined) {
+    const byKey = new Map<unknown, Filter>();
+    for (const rec of sourceRecords) {
+      const filter = keyFilter(desc, rec);
+      if (filter !== null) byKey.set(keyOf(rec, keyFieldsOf(desc).map((k) => k.sourceField)), filter);
+    }
+    if (byKey.size === 0) return null;
+    const target = mustGetEntity(root, desc.targetEntityName);
+    return buildSelectSpec(target, { $or: [...byKey.values()] }, {}, undefined, strategy, dialect);
+  }
   const seen = new Set<PrimitiveValue>();
   for (const rec of sourceRecords) {
     const v = rec[desc.sourceField];

@@ -37,10 +37,10 @@ import {
 } from "./view.js";
 import type { ValidationResult } from "./validator-runner.js";
 import {
-  resolveRelationDescriptor, buildLazyRelateSpec, buildIncludeBatchSpec,
+  resolveRelationDescriptor, buildLazyRelateSpec, buildIncludeBatchSpec, keyFieldsOf, keyOf,
 } from "./relation-resolver.js";
 import {
-  resolveN2mDescriptor, buildN2mLazySpecs, buildN2mBatchSpecs,
+  resolveN2mDescriptor, buildN2mLazySpecs, buildN2mBatchSpecs, keyText,
   resolveJoinColumnName,
 } from "./n2m-resolver.js";
 import { MetadataError, UnsafeNameError, ValidationError, NotFoundError, InvalidKeyError } from "./errors.js";
@@ -545,17 +545,18 @@ export class ObjectManager {
         const targetSpec = makeTargetSpec(joinRows);
         const targetRows = targetSpec === null ? [] : (await driver.selectMany(targetSpec)).map((r) => this.toJsRow(target, r));
 
-        const sourcePk = resolvePkFields(entity)[0]!;
         const joinEntity = this.requireEntity(n2m.joinEntityName);
-        const sourceJoinDbCol = resolveJoinColumnName(joinEntity, n2m.sourceJoinField, this.columnNamingStrategy);
-        const targetJoinDbCol = resolveJoinColumnName(joinEntity, n2m.targetJoinField, this.columnNamingStrategy);
-        const targetPk = resolvePkFields(target)[0]!;
-        // Key everything by String(): the join rows are raw (a BIGINT FK arrives
+        const joinCols = (key: typeof n2m.sourceKey): string[] =>
+          key.map((p) => resolveJoinColumnName(joinEntity, p.field, this.columnNamingStrategy));
+        const sourceJoinDbCols = joinCols(n2m.sourceKey);
+        const targetJoinDbCols = joinCols(n2m.targetKey);
+        const sourcePk = n2m.sourceKey.map((p) => p.targetField);
+        const targetPk = n2m.targetKey.map((p) => p.targetField);
+        // Key everything as text over the whole key: the join rows are raw (a BIGINT FK arrives
         // as a string from the driver) while the JS rows' keys are coerced, so a
         // number↔string mismatch would silently drop matches.
-        const key = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
-        const targetById = new Map(targetRows.map((r) => [key(r[targetPk]), r]));
-        const sourceKeys = new Set(records.map((r) => key(r[sourcePk])));
+        const targetById = new Map(targetRows.map((r) => [keyText(r, targetPk), r]));
+        const sourceKeys = new Set(records.map((r) => keyText(r, sourcePk)));
         const grouped = new Map<string, Row[]>();
         const attach = (ownerKey: string | null, relatedKey: string | null): void => {
           if (ownerKey === null) return;
@@ -565,8 +566,8 @@ export class ObjectManager {
           grouped.get(ownerKey)!.push(t);
         };
         for (const j of joinRows) {
-          const a = key(j[sourceJoinDbCol]);
-          const b = key(j[targetJoinDbCol]);
+          const a = keyText(j, sourceJoinDbCols);
+          const b = keyText(j, targetJoinDbCols);
           if (n2m.symmetric) {
             // Union-on-read: a row (a,b) relates a↔b. Attach to whichever
             // endpoint(s) are in this batch; the related id is the OTHER one.
@@ -576,7 +577,7 @@ export class ObjectManager {
             attach(a, b);
           }
         }
-        for (const r of records) r[inc] = grouped.get(key(r[sourcePk]) ?? "\0") ?? [];
+        for (const r of records) r[inc] = grouped.get(keyText(r, sourcePk) ?? "\0") ?? [];
         continue;
       }
 
@@ -585,17 +586,19 @@ export class ObjectManager {
       const spec = buildIncludeBatchSpec(desc, records, this.metadata, this.columnNamingStrategy, driver.dialect);
       const targetRows = spec === null ? [] : (await driver.selectMany(spec)).map((r) => this.toJsRow(target, r));
 
+      const sourceFields = keyFieldsOf(desc).map((k) => k.sourceField);
+      const targetFields = keyFieldsOf(desc).map((k) => k.targetField);
       if (desc.cardinality === "one") {
-        const byKey = new Map(targetRows.map((r) => [r[desc.targetField], r]));
-        for (const r of records) r[inc] = byKey.get(r[desc.sourceField]) ?? null;
+        const byKey = new Map(targetRows.map((r) => [keyOf(r, targetFields), r]));
+        for (const r of records) r[inc] = byKey.get(keyOf(r, sourceFields)) ?? null;
       } else {
         const grouped = new Map<unknown, Row[]>();
         for (const t of targetRows) {
-          const k = t[desc.targetField];
+          const k = keyOf(t, targetFields);
           if (!grouped.has(k)) grouped.set(k, []);
           grouped.get(k)!.push(t);
         }
-        for (const r of records) r[inc] = grouped.get(r[desc.sourceField]) ?? [];
+        for (const r of records) r[inc] = grouped.get(keyOf(r, sourceFields)) ?? [];
       }
     }
   }
