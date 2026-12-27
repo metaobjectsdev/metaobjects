@@ -13,3 +13,8 @@
   base route refuses a key that only a relationship to a subtype justifies. Pinned across all six ports by the new
   `fixtures/api-contract-conformance/request-key-filters/` sub-corpus. Generated-output change —
   regenerate to pick it up; three-way merge preserves hand edits.
+
+  Upgrading: `id` (the single-field primary key of any `object.entity`) is now filterable (`eq` and
+  `in`) on every entity with a single key — including entities where no field was marked
+  `@filterable`. Regenerate routes, filter allowlists, client filter types, and OpenAPI docs to pick
+  up the added primary-key filter.

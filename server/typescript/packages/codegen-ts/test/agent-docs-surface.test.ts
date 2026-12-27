@@ -32,12 +32,12 @@ async function load(model: unknown): Promise<MetaRoot> {
 // `includeUiTier` defaults TRUE here because every model below describes a project whose
 // suite emits forms and hooks; the page is gated on the RUN, not on the metadata, so the
 // helper has to state which run it is. The false case is its own test.
-function makeCtx(root: MetaRoot, apiPrefix = "", includeUiTier = true): GenContext {
+function makeCtx(root: MetaRoot, apiPrefix = "", includeUiTier = true, includeEntityModule = true): GenContext {
   return {
     entities: root.objects(),
     loadedRoot: root,
     matches: () => true,
-    config: { outDir: "/tmp", extStyle: "none", dbImport: "~/db", dialect: "sqlite", includeUiTier } as never,
+    config: { outDir: "/tmp", extStyle: "none", dbImport: "~/db", dialect: "sqlite", includeUiTier, includeEntityModule } as never,
     renderContext: makeRenderContext({
       dialect: "sqlite",
       loadedRoot: root,
@@ -56,8 +56,9 @@ async function emit(
   opts?: Parameters<typeof agentDocsFile>[0],
   apiPrefix = "",
   includeUiTier = true,
+  includeEntityModule = true,
 ): Promise<Map<string, string>> {
-  const files = await agentDocsFile(opts).generate(makeCtx(root, apiPrefix, includeUiTier));
+  const files = await agentDocsFile(opts).generate(makeCtx(root, apiPrefix, includeUiTier, includeEntityModule));
   return new Map(files.map((f) => [f.path, f.content]));
 }
 
@@ -618,6 +619,82 @@ describe("agent/schema.md — the claims it makes about the model", () => {
       expect(page).toContain("| `acme::fleet::Owner.tier` | `standard`, `fleet` | string-backed | `OwnerTierEnum` |");
       expect(page).toContain("`<Constant>.enum.<member>`");
     }
+  });
+
+  test("the Enums section leaves out the Constant column and sentence when the run has no entity generator", async () => {
+    const root = await load(SHAPES);
+    for (const opts of [{ schema: fleetSchema() }, undefined]) {
+      const page = (await emit(root, opts, "", true, false)).get("agent/schema.md") ?? "";
+      expect(page).toContain("| Field | Members | Storage |\n|---|---|---|\n");
+      expect(page).toContain("| `acme::fleet::Owner.tier` | `standard`, `fleet` | string-backed |");
+      expect(page).not.toContain("| Constant |");
+      expect(page).not.toContain("`<Constant>.enum.<member>`");
+    }
+  });
+
+  test("an inherited TPH discriminator enum is listed once, on its base", async () => {
+    const tph = await load({
+      "metadata.root": {
+        package: "acme::pay",
+        children: [
+          {
+            "object.entity": {
+              name: "Payment",
+              "@discriminator": "kind",
+              children: [
+                { "source.rdb": { "@table": "payments" } },
+                { "field.long": { name: "id", "@required": true } },
+                { "field.enum": { name: "kind", "@values": ["card", "bank"] } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "CardPayment",
+              extends: "Payment",
+              "@discriminatorValue": "card",
+              children: [{ "field.string": { name: "last4" } }],
+            },
+          },
+          {
+            "object.entity": {
+              name: "BankPayment",
+              extends: "Payment",
+              "@discriminatorValue": "bank",
+              children: [{ "field.string": { name: "routing" } }],
+            },
+          },
+        ],
+      },
+    });
+    const paySchema: AgentSchemaInput = {
+      dialect: "sqlite",
+      migrate: true,
+      tables: [
+        {
+          name: "payments",
+          columns: [
+            { name: "id", logicalType: "long", nullable: false },
+            { name: "kind", logicalType: "enum", nullable: false },
+            { name: "last4", logicalType: "string", nullable: true },
+            { name: "routing", logicalType: "string", nullable: true },
+          ],
+          primaryKey: ["id"],
+          foreignKeys: [],
+          indexes: [],
+          checks: [],
+        },
+      ],
+      views: [],
+      provenance: new Map([["payments", "acme::pay::Payment"]]),
+      qualify: (t) => t.name,
+      columnType: (c) => c.logicalType.toUpperCase(),
+    };
+    const page = (await emit(tph, { schema: paySchema })).get("agent/schema.md") ?? "";
+    expect(page).toContain("| `acme::pay::Payment.kind` | `card`, `bank` | string-backed | `PaymentKindEnum` |");
+    expect(page).not.toContain("CardPayment.kind");
+    expect(page).not.toContain("BankPayment.kind");
   });
 
   test("the Enums section does not promise a CHECK the database may not carry", async () => {

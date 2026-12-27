@@ -106,7 +106,9 @@ fn validate_value(sub_type: &str, name: &str, value: &Value) -> Vec<String> {
                 return errors;
             }
             for (key, entry) in map {
-                let kind = if entry.is_array() {
+                let kind = if entry.is_null() {
+                    Some("empty (null)")
+                } else if entry.is_array() {
                     Some("a list")
                 } else if entry.is_object() {
                     Some("an object")
@@ -371,7 +373,7 @@ fn check_enum(tree: &Tree, id: NodeId, out: &mut Findings) {
             }
             let mut seen: Vec<(&str, &str)> = Vec::new();
             for (member, value) in map {
-                if value.is_array() || value.is_object() {
+                if value.is_null() || value.is_array() || value.is_object() {
                     continue;
                 }
                 match value.as_str().filter(|s| !s.is_empty()) {

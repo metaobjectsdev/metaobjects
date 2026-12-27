@@ -2880,6 +2880,7 @@ public static partial class ValidationPasses
                 {
                     string? kind = entry switch
                     {
+                        null => "empty (null)",
                         IReadOnlyList<object?> or IReadOnlyList<string> => "a list",
                         IReadOnlyDictionary<string, object?> => "an object",
                         _ => null,
@@ -4035,7 +4036,7 @@ public static partial class ValidationPasses
                     var seen = new Dictionary<string, string>(StringComparer.Ordinal);
                     foreach (var (member, value) in stringMap)
                     {
-                        if (value is IReadOnlyList<object?> or IReadOnlyList<string> or IReadOnlyDictionary<string, object?>) continue;
+                        if (value is null or IReadOnlyList<object?> or IReadOnlyList<string> or IReadOnlyDictionary<string, object?>) continue;
                         if (value is not string { Length: > 0 } stored)
                         {
                             Bad($"member '{member}' must map to a non-empty string.");

@@ -477,6 +477,67 @@ describe("retyped generated names", () => {
     expect(cleanup(await json(root, RENDER)).filter((r) => r.rule === "retyped-generated-name")).toEqual([]);
   });
 
+  test("string literals in type positions are not flagged", async () => {
+    const root = project();
+    await capture(() => genCommand([], root));
+    writeFileSync(
+      join(root, "src", "types.ts"),
+      [
+        `export interface WorkOrderRow { work_orders: string; customer_ref: string; other: number }`,
+        `export type Summary = Pick<WorkOrderRow, "customer_ref" | "work_orders">;`,
+        `export type Narrow = Omit<WorkOrderRow, "customer_ref">;`,
+        `export type Mapped = Record<"customer_ref" | "work_orders", string>;`,
+        `export type Direct = WorkOrderRow["customer_ref"];`,
+        `export function format(row: Pick<WorkOrderRow, "customer_ref">): Pick<WorkOrderRow, "customer_ref"> {`,
+        `  const subset = row as Pick<WorkOrderRow, "customer_ref">;`,
+        `  return subset;`,
+        `}`,
+        `export const set = new Set<"customer_ref" | "other">();`,
+      ].join("\n") + "\n",
+    );
+    expect(cleanup(await json(root, RENDER)).filter((r) => r.rule === "retyped-generated-name")).toEqual([]);
+  });
+
+  test("members of an unrelated union and comparisons/assignments of that union are not flagged, while a query literal in the same file still is", async () => {
+    const root = project();
+    await capture(() => genCommand([], root));
+    writeFileSync(
+      join(root, "src", "proofs.ts"),
+      [
+        `export type ProofKind = "cleanup_log" | "customer_ref";`,
+        `export interface Proof { kind: ProofKind; detail: string }`,
+        `export type TaggedProof =`,
+        `  | { tag: "cleanup_log"; path: string }`,
+        `  | { tag: "work_orders"; count: number };`,
+        `export function describeKind(kind: ProofKind): string {`,
+        `  if (kind === "customer_ref") return "ref";`,
+        `  switch (kind) {`,
+        `    case "customer_ref": return "ref";`,
+        `    default: return "log";`,
+        `  }`,
+        `}`,
+        `export function defaultKind(flag: boolean): ProofKind {`,
+        `  const chosen: ProofKind = flag ? "customer_ref" : "cleanup_log";`,
+        `  return flag ? "customer_ref" : chosen;`,
+        `}`,
+        `export function makeProof(proof: Proof): Proof {`,
+        `  let k: ProofKind = "cleanup_log";`,
+        `  k = "customer_ref";`,
+        `  if (proof.kind !== "customer_ref") return { kind: "customer_ref", detail: k };`,
+        `  return proof;`,
+        `}`,
+        `export const list: ProofKind[] = ["cleanup_log", "customer_ref"];`,
+        `export const tagged: TaggedProof = { tag: "work_orders", count: 1 };`,
+        `// A really retyped column name in a query value position must still be caught:`,
+        `export const query = (db: { select: (c: string) => unknown }) => db.select("customer_ref");`,
+      ].join("\n") + "\n",
+    );
+    const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "retyped-generated-name");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.construct).toBe("customer_ref");
+    expect(rows[0]!.file).toBe("src/proofs.ts");
+  });
+
   test("the names reader collects physical names, and skips lowercase single words", () => {
     const text = `export const WorkOrderNames = {
   type: "object",

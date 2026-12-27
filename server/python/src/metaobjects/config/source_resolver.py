@@ -270,7 +270,7 @@ def resolve_collection_full(root: Path) -> Collection:
             raise ParseError(
                 f'no metadata sources declared in {root} and no default '
                 f'"{DEFAULT_METADATA_DIR}" directory found. Declare "sources" in '
-                f".metaobjects/config.json, or run 'meta init' to scaffold.",
+                f".metaobjects/config.json, or run 'metaobjects init' to scaffold.",
                 code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
             )
         specs = [{"path": DEFAULT_METADATA_DIR}]

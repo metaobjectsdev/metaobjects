@@ -45,6 +45,7 @@ import { looksBundled } from "./authored-source.js";
 import { relPosix } from "./rel-posix.js";
 
 import { RULE_RETYPED_GENERATED_NAME, RULE_STOCK_GENERATOR_COPY, RULE_UNCONSUMED_GENERATOR } from "./advisory.js";
+import { valueStringLiterals } from "./retyped-name-scan.js";
 
 /** `rules.names.ts`, the per-package module the `rules-names` generator writes. */
 const RULES_NAMES_MODULE = /(?:^|[\\/])rules\.names\./;
@@ -680,6 +681,22 @@ function isDistinctive(value: string): boolean {
   return value.length >= 4 && !/^[a-z]+$/.test(value);
 }
 
+function walkExportedNames(
+  text: string,
+  rulesModule: boolean,
+  onName: (value: string, access: string) => void,
+): void {
+  const re = /export const (\w+)\s*=\s*/g;
+  for (const m of text.matchAll(re)) {
+    const start = (m.index ?? 0) + m[0].length;
+    walkLiteral(text, start, [m[1]!], (value, path) => {
+      const key = path[path.length - 1] ?? "";
+      if (rulesModule ? path.some((p) => RULES_SKIP_KEYS.has(p)) : !PHYSICAL_KEYS.has(key)) return;
+      onName(value, path.join(".").replace(/\.(\d+)(?=\.|$)/g, "[$1]"));
+    });
+  }
+}
+
 /**
  * The string values a generated names module exports, each with the access path of one place
  * it is defined (`WorkOrderNames.sources.primary.table`). A small reader for the emitter's own
@@ -687,15 +704,9 @@ function isDistinctive(value: string): boolean {
  */
 export function exportedNameStrings(text: string, rulesModule: boolean): { value: string; path: string }[] {
   const out: { value: string; path: string }[] = [];
-  const re = /export const (\w+)\s*=\s*/g;
-  for (const m of text.matchAll(re)) {
-    const start = (m.index ?? 0) + m[0].length;
-    walkLiteral(text, start, [m[1]!], (value, path) => {
-      const key = path[path.length - 1] ?? "";
-      if (rulesModule ? path.some((p) => RULES_SKIP_KEYS.has(p)) : !PHYSICAL_KEYS.has(key)) return;
-      if (isDistinctive(value)) out.push({ value, path: path.join(".").replace(/\.(\d+)(?=\.|$)/g, "[$1]") });
-    });
-  }
+  walkExportedNames(text, rulesModule, (value, path) => {
+    if (isDistinctive(value)) out.push({ value, path });
+  });
   return out;
 }
 
@@ -772,6 +783,8 @@ export function scanRetypedGeneratedNames(opts: RetypedScanOptions): CleanupFind
   const paths = listGeneratedPaths(genStateDir);
   /** value → the modules defining it, and the first access path */
   const defined = new Map<string, { modules: Set<string>; path: string; module: string }>();
+  /** Every exported physical/rule name (short lowercase words included) to tell unrelated unions apart. */
+  const allExportedNames = new Set<string>();
   // A names module is known by its file name: `<Entity>.names.ts` from `names`, and
   // `rules.names.ts` from `rules-names`. The per-package one is recorded with no provenance,
   // so the name is the reliable mark.
@@ -786,11 +799,13 @@ export function scanRetypedGeneratedNames(opts: RetypedScanOptions): CleanupFind
       continue;
     }
     const rules = RULES_NAMES_MODULE.test(path);
-    for (const { value, path: access } of exportedNameStrings(text, rules)) {
+    walkExportedNames(text, rules, (value, access) => {
+      allExportedNames.add(value);
+      if (!isDistinctive(value)) return;
       const d = defined.get(value);
       if (d === undefined) defined.set(value, { modules: new Set([abs]), path: access, module: abs });
       else d.modules.add(abs);
-    }
+    });
   }
   if (defined.size === 0) return [];
   const generated = new Set(paths.map((p) => resolve(opts.projectRoot, p)));
@@ -808,7 +823,7 @@ export function scanRetypedGeneratedNames(opts: RetypedScanOptions): CleanupFind
     const rel = relPosix(reportRoot, file.abs);
     if (file.json || isExcludedSource(rel, ignore)) continue;
     let imported: Set<string> | undefined;
-    for (const { value, line } of stringLiterals(file.text)) {
+    for (const { value, line } of valueStringLiterals(file.text, allExportedNames)) {
       const d = defined.get(value);
       if (d === undefined) continue;
       imported ??= referencedFiles(file, moduleIndex, opts.projectRoot).hits;

@@ -1856,7 +1856,7 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
         "each value must be a single text, number or true/false";
 
     /**
-     * Refuses list and nested-object values inside declared {@code properties} map
+     * Refuses null, list, and nested-object values inside declared {@code properties} map
      * attributes (such as {@code @enumDoc}, {@code @enumAlias}, {@code @stringValueMap},
      * or any provider-declared {@code properties} attribute), whether authored inline
      * or as an {@code attr.properties} child, in JSON or YAML. Checked here while the
@@ -1880,7 +1880,7 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
         List<MetaDataException> badErrors = new ArrayList<>();
         for (Map.Entry<String, JsonElement> entry : valueEl.getAsJsonObject().entrySet()) {
             JsonElement val = entry.getValue();
-            String kind = val == null ? null
+            String kind = (val == null || val.isJsonNull()) ? "empty (null)"
                 : val.isJsonArray() ? "a list"
                 : val.isJsonObject() ? "an object"
                 : null;
