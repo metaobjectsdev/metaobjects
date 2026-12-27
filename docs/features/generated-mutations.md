@@ -168,6 +168,13 @@ repository. The contract (cross-port):
 { "field.timestamp": { "name": "updatedAt", "@autoSet": "onUpdate" }}
 ```
 
+The runtime `ObjectManager` in Java (`om`, `omdb`), TypeScript (`runtime-ts`) and Python
+(`metaobjects.runtime`) applies the same `onCreate` and `onUpdate` rules to single and bulk
+writes. Create stamps both columns and overrides caller values. Update stamps `onUpdate`
+and does not write `onCreate`. C#, Kotlin and Rust stamp these times in the generated
+service or web layer, not in their persistence layer; that gap is recorded on each port's
+conformance ledger (see [CONFORMANCE.md](../CONFORMANCE.md)).
+
 ## Optimistic concurrency (adopter-owned)
 
 Optimistic concurrency means an update succeeds only if the row has not changed since
