@@ -75,6 +75,7 @@ interface Done {
   readonly message: string;
   readonly result?: unknown;
 }
+  readonly money?: RecordActionSpec["money"];
 
 /** The form of an action. The focus goes into it, and back to where it was when it closes. */
 function ActionForm(props: {
@@ -149,7 +150,7 @@ export function useRecordActions(
     setAsked(undefined);
     setDone({
       message: actionDone(action, words, t, record),
-      ...(action.showResult === true && result !== undefined && result !== null ? { result } : {}),
+      ...(action.showResult === true && result !== undefined && result !== null ? { result, money: action.money } : {}),
     });
     options.onDone?.(action.name, result);
     // Leave first: a deleted record must not be read again on the way out.
@@ -207,7 +208,7 @@ export function useRecordActions(
       {done !== undefined && (
         <div ref={notice} tabIndex={-1}>
           <parts.Notice tone="success" message={done.message} onDismiss={() => setDone(undefined)}>
-            {done.result !== undefined && <ActionResult value={done.result} />}
+            {done.result !== undefined && <ActionResult value={done.result} money={done.money} />}
           </parts.Notice>
         </div>
       )}
@@ -238,11 +239,11 @@ export function useRecordActions(
   return { buttons, panel };
 }
 
-function ActionResult({ value }: { readonly value: unknown }): ReactElement {
+function ActionResult({ value, money }: Pick<Done, "money"> & { readonly value: unknown }): ReactElement {
   if (typeof value !== "object" || value === null) return <span>{String(value)}</span>;
   return (
     <dl>
-      {actionResultLines(value).map(([name, text]) => (
+      {actionResultLines(value, money).map(([name, text]) => (
         <Fragment key={name}>
           <dt>{name}</dt>
           <dd>{text}</dd>

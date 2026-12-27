@@ -1404,6 +1404,27 @@ export const badKey = (f: EntityFetcher) => cancelOrder(f, 5, { reason: "late", 
     expect(compile(outDir, ["hand.ts"])).toEqual([]);
   });
 
+  test("the money an answer carries is written as on a record", async () => {
+    const model = lifecycle() as any[];
+    model.push({ "object.value": { name: "CancelReceipt", children: [{ "field.currency": { name: "backCents", "@currency": "EUR" } }] } });
+    for (const node of model) {
+      for (const c of node["api.operational"]?.children ?? []) {
+        if (c["operation.command"]?.name === "cancelOrder") c["operation.command"]["@outputRef"] = "CancelReceipt";
+      }
+    }
+    const { load } = await generate(model);
+    const cancel = (load("Order.record") as any).orderActions.actions.find((a: any) => a.name === "cancelOrder");
+    expect(cancel).toMatchObject({ showResult: true, money: { backCents: { currency: "EUR", locale: "en-US" } } });
+  });
+
+  test("the create, update and delete hooks tell the lists and records on the page", async () => {
+    const { outDir } = await generate(lifecycle());
+    const hooks = readFileSync(join(outDir, "Order.hooks.ts"), "utf8");
+    for (const verb of ["Create", "Update", "Delete"]) {
+      expect(hooks.split(`export function use${verb}Order(`)[1]!.split("\n}\n")[0]).toContain("recordsChanged();");
+    }
+  });
+
   test("a model without view groups gets neither", async () => {
     const model = lifecycle() as any[];
     for (const node of model) {
@@ -1412,7 +1433,7 @@ export const badKey = (f: EntityFetcher) => cancelOrder(f, 5, { reason: "late", 
     }
     const { outDir } = await generate(model);
     expect(readFileSync(join(outDir, "Order.record.tsx"), "utf8")).not.toContain("orderActions");
-    expect(readFileSync(join(outDir, "Order.hooks.ts"), "utf8")).not.toContain("cancelOrder");
+    expect(readFileSync(join(outDir, "Order.hooks.ts"), "utf8")).not.toMatch(/cancelOrder|recordsChanged/);
   });
 });
 

@@ -5,6 +5,7 @@
 // The generated list, the generated record and the generated functions for hand pages all use this.
 
 import type { EntityFetcher } from "../fetcher.js";
+import { formatFieldValue, type FormatFieldValueOptions } from "../format-value.js";
 import type { OpenFn, KeyPrimitive, RecordKey } from "./place.js";
 import { lookupWordOverride, type AnyWordsTable } from "./form-helpers.js";
 import { partStateFromError } from "./part-state.js";
@@ -50,6 +51,8 @@ export interface ScreenActionSpec<Form = unknown> {
   readonly opens?: ActionOpensSpec | undefined;
   /** Its answer is something of its own (a code, a count) and is shown until dismissed. */
   readonly showResult?: boolean | undefined;
+  /** How the money in the answer is written, by the answer's field. */
+  readonly money?: Readonly<Record<string, FormatFieldValueOptions>> | undefined;
 }
 
 /** What one run of an action sends. */
@@ -175,10 +178,17 @@ export function actionFormError(raw: unknown, sentence: string): Error {
 }
 
 /** An action's answer as lines to read: each member's name and its value. */
-export function actionResultLines(result: object): readonly (readonly [name: string, value: string])[] {
+export function actionResultLines(
+  result: object,
+  money: ScreenActionSpec["money"] = {},
+): readonly (readonly [name: string, value: string])[] {
   return Object.entries(result).map(([name, v]) => [
     humanizeWord(name),
-    typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? "—"),
+    v === null || v === undefined
+      ? "—"
+      : money[name] !== undefined
+        ? formatFieldValue("currency", v, money[name]).text
+        : typeof v === "object" ? JSON.stringify(v) : String(v),
   ]);
 }
 

@@ -3,6 +3,7 @@ import {
   actionDone,
   actionLabel,
   actionRefusal,
+  actionResultLines,
   isActionOffered,
   onRecordsChanged,
   openAfterAction,
@@ -82,6 +83,28 @@ describe("screen actions", () => {
   });
 
   test("tells its listeners until they stop", () => {
+  test("writes the money of an answer as a record does, and a missing value as a dash", () => {
+    const money = { refundedCents: { currency: "USD", locale: "en-US" }, feeCents: { currency: "USD", locale: "en-US" } };
+    expect(actionResultLines({ refundedCents: 4500, feeCents: null, count: 4500 }, money).map(([, value]) => value))
+      .toEqual(["$45.00", "—", "4500"]);
+  });
+
+  test("tells its listeners until they stop", () => {
+  test("writes the money of an answer as a record does, and a missing value as a dash", () => {
+    const money = { refundedCents: { currency: "USD", locale: "en-US" }, feeCents: { currency: "USD", locale: "en-US" } };
+    expect(actionResultLines({ refundedCents: 4500, feeCents: null, count: 4500 }, money).map(([, value]) => value))
+      .toEqual(["$45.00", "—", "4500"]);
+  });
+
+  test("a conflict makes the page read again; another refusal does not", () => {
+    let told = 0;
+    const stop = onRecordsChanged(() => { told += 1; });
+    expect(readAgainOnConflict(Object.assign(new Error("HTTP 409"), { status: 409, body: { error: "no_stock" } }))).toBe(true);
+    expect(readAgainOnConflict(Object.assign(new Error("HTTP 403"), { status: 403, body: { error: "forbidden" } }))).toBe(false);
+    stop();
+    expect(told).toBe(1);
+  });
+
     let told = 0;
     const stop = onRecordsChanged(() => { told += 1; });
     recordsChanged();

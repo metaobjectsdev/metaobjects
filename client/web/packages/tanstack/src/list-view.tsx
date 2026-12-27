@@ -230,11 +230,11 @@ const PLAIN_PARTS: ListParts = {
   Panel: PlainPanel,
 };
 
-function ResultBody({ value }: { value: unknown }): ReactElement {
+function ResultBody({ value, money }: { value: unknown; money?: ListActionSpec["money"] }): ReactElement {
   if (typeof value !== "object" || value === null) return <span>{String(value)}</span>;
   return (
     <dl>
-      {actionResultLines(value).map(([name, text]) => (
+      {actionResultLines(value, money).map(([name, text]) => (
         <Fragment key={name}>
           <dt>{name}</dt>
           <dd>{text}</dd>
@@ -443,7 +443,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     screens,
   });
   const fetcher = useResolvedGridFetcher(screens);
-  const [done, setDone] = useState<{ message: string; result?: unknown }>();
+  const [done, setDone] = useState<{ message: string; result?: unknown; money?: ListActionSpec["money"] }>();
   const [asked, setAsked] = useState<ActionTarget>();
   const section = useRef<HTMLElement>(null);
   const acted = useRef(false);
@@ -463,7 +463,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     setAsked(undefined);
     setDone({
       message: actionDone(action, words, t, row),
-      ...(action.showResult === true && result !== undefined && result !== null ? { result } : {}),
+      ...(action.showResult === true && result !== undefined && result !== null ? { result, money: action.money } : {}),
     });
     // A row the action may have taken away must not stay selected.
     if (row === undefined) list.controls.selection?.clear();
@@ -556,7 +556,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
       )}
       {done !== undefined && (
         <Notice tone="success" message={done.message} onDismiss={() => setDone(undefined)}>
-          {done.result !== undefined ? <ResultBody value={done.result} /> : undefined}
+          {done.result !== undefined ? <ResultBody value={done.result} money={done.money} /> : undefined}
         </Notice>
       )}
       {failed && (

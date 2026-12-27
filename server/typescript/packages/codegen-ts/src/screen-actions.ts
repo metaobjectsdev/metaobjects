@@ -34,6 +34,8 @@ import {
 import { crossEntitySpecifier } from "./import-path.js";
 import { effectivePackage } from "./docs-paths.js";
 import { flatKeyOfPath, flatSurfaceFields } from "./flattened.js";
+import { currencyMetaFor } from "./templates/field-meta.js";
+import { VIEW_CONTEXT_RECORD } from "./view-context.js";
 import type { GenContext } from "./generator.js";
 import type { RenderContext } from "./render-context.js";
 import {
@@ -124,6 +126,8 @@ export interface ScreenActionEntry {
   place?: string;
   opens?: ScreenActionOpens;
   showResult?: true;
+  /** How the money in the answer is written, by the answer's field. */
+  money?: Record<string, { currency: string; locale: string }>;
 }
 
 /** Whether this run generates the form of a command's input beside the screens that offer it. */
@@ -198,6 +202,15 @@ function opensOf(
   );
 }
 
+/** The currency and locale of each money field of a command's answer, as a record writes them. */
+function moneyOf(answer: MetaObject): { money?: Record<string, { currency: string; locale: string }> } {
+  const money = answer.fields().flatMap((f) => {
+    const meta = currencyMetaFor(f, VIEW_CONTEXT_RECORD, answer);
+    return meta === null ? [] : [[f.name, { currency: meta.currency, locale: meta.locale }] as const];
+  });
+  return money.length === 0 ? {} : { money: Object.fromEntries(money) };
+}
+
 function commandAction(
   op: ServiceOperation,
   node: MetaData,
@@ -233,7 +246,9 @@ function commandAction(
     ...(fields.size === 1 && from.length > 0 ? { when: { field: [...fields][0]!, in: from } } : {}),
     ...(asked.length > 0 ? { form: op.input! } : {}),
     ...(opens !== undefined ? { opens } : {}),
-    ...(op.output !== undefined && op.output !== entity && opens === undefined ? { showResult: true as const } : {}),
+    ...(op.output !== undefined && op.output !== entity && opens === undefined
+      ? { showResult: true as const, ...moneyOf(op.output) }
+      : {}),
   };
 }
 
