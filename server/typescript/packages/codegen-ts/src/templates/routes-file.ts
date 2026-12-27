@@ -42,6 +42,7 @@ import {
   writeDeniedColumnsMembers,
   idColumnMembers,
   listExportOption,
+  timerNameMembers,
 } from "../api-surface.js";
 import { pkInfoOf } from "../pk-resolver.js";
 import type { RelationEntry } from "../relation-resolver.js";
@@ -170,6 +171,7 @@ export function writeRoutesFile(
         `dialect: ${str(ctx.dialect)},`,
         ...readOnlyMountMembers(entity, ctx.loadedRoot, { reportMaxRows, exportRef }),
         ...(guarded ? guardMembers("opts", entity, readOnlyVerbs) : []),
+        ...timerNameMembers(entity, ctx.loadedRoot),
       ]);
     });
     return;
@@ -244,6 +246,7 @@ export function writeRoutesFile(
       ...paginationMembers(entity, ctx.loadedRoot),
       ...exposeMembers(expose),
       ...(guarded ? guardMembers("opts", entity, mountedVerbs) : []),
+      ...timerNameMembers(entity, ctx.loadedRoot),
     ]);
     // Under an apiPrefix the mounts live inside the register-block (`instance`); otherwise
     // they bind directly to `fastify`.
@@ -354,6 +357,8 @@ function writeM2mMounts(
  * to a vanilla entity's.
  */
 interface TphM2mSource {
+  /** The subtype entity this M:N route belongs to (used for its timer name when timers are on). */
+  entity: MetaObject;
   /** Appended to the base entity's `$path`, e.g. `"/bridge"`. */
   pathSuffix: string;
   /** The base table const this subtype's rows live in. */
@@ -461,6 +466,7 @@ function writeM2mMount(
     ...(guarded
       ? [`guard: { policy: opts.policy, getActor: opts.getActor, permission: ${str(crudPermission(entry.target, "list"))} },`]
       : []),
+    ...timerNameMembers(tphSource?.entity ?? source, ctx.loadedRoot),
   ]);
 }
 
@@ -613,6 +619,7 @@ function writeTphRoutesFile(
       ...paginationMembers(base, ctx.loadedRoot),
       ...exposeMembers(baseVerbs),
       ...(guarded ? guardMembers("opts", base, baseVerbs) : []),
+      ...timerNameMembers(base, ctx.loadedRoot),
     ]);
     writeM2mMounts(w, baseM2m, base, ctx, fastify, { separate: true, guarded });
 
@@ -655,6 +662,7 @@ function writeTphRoutesFile(
         `discriminator: { column: ${str(discField)}, value: ${str(value)} },`,
         ...exposeMembers(expose),
         ...(guarded ? guardMembers("opts", sub, subVerbs) : []),
+        ...timerNameMembers(sub, ctx.loadedRoot),
       ]);
       // This subtype's own M:N navigations, mounted beneath its segment and gated on the
       // discriminator so a sibling's id yields [] instead of the sibling's relations.
@@ -670,7 +678,7 @@ function writeTphRoutesFile(
       // assertion, which is exactly what sourceDiscriminator enforces below.
       writeM2mMounts(w, m2mEntriesOf(ctx, sub.name), base, ctx, fastify, {
         separate: true,
-        tphSource: { pathSuffix: `/${segment}`, table, pkColumn: basePkColumn, discriminatorColumn: baseDiscColumn, value },
+        tphSource: { entity: sub, pathSuffix: `/${segment}`, table, pkColumn: basePkColumn, discriminatorColumn: baseDiscColumn, value },
         guarded,
       });
     }

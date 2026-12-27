@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest, RouteShorthandOptions } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest, RouteShorthandOptions } from "fastify";
 import { parseListQueryString } from "./list-query.js";
 import { REPORT_MAX_ROWS, ReportTooLargeError, FilterParseError, type PageSize } from "./filter-parser.js";
 import { ReportExportError, type ReportExportSpec } from "./report-export.js";
@@ -12,6 +12,7 @@ import { withWire, type WireOptions } from "../wire-format.js";
 import { withContractErrorHandler } from "./route-error-handler.js";
 import { InvalidIdError, readOnlyGet, readOnlyList, rawViewName, type ReadOnlySpec } from "../read-only-read.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
+import { timed } from "../timers.js";
 
 /** Per-verb permission guard for Fastify read-only mounts (ADR-0066 Amendment 1). */
 export interface FastifyReadOnlyGuard<P extends string = string, A = unknown> {
@@ -95,6 +96,8 @@ export interface MountReadOnlyOptions extends WireOptions {
    */
   // biome-ignore lint/suspicious/noExplicitAny: accepts any narrowed RoutePolicy<P, A> from generated routes
   readonly guard?: FastifyReadOnlyGuard<any, any>;
+  /** Full model name (`pkg::Entity`) when `timers.generate` is true; absent disables timing. */
+  readonly timerName?: string;
 }
 
 const rejectMutation = (resource: string) => async (
@@ -136,7 +139,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
 
   // ── List ──────────────────────────────────────────────────────────────────
   const listPerm = opts.guard ? requireVerbPermission(opts.guard.permissions, "list") : undefined;
-  fastify.get(path, ro, async (req, reply) => {
+  const listHandler = async (req: FastifyRequest, reply: FastifyReply) => {
     if (opts.guard && listPerm !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, listPerm, await opts.guard.getActor(req));
       if (denied !== undefined) return reply.code(denied.status).send(denied.body);
@@ -165,14 +168,19 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
       }
       throw err;
     }
-  });
+  };
+  fastify.get(
+    path,
+    ro,
+    opts.timerName === undefined ? listHandler : (req, reply) => timed(opts.timerName!, "list", () => listHandler(req, reply)),
+  );
 
   // A keyless object (`itemRoutes: false`) has nothing to address by id: no `/:id` route
   // of any verb, so the framework's own 404 answers.
   if (itemRoutes) {
     // ── Get by ID ─────────────────────────────────────────────────────────────
     const getPerm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
-    fastify.get(`${path}/:id`, ro, async (req, reply) => {
+    const getHandler = async (req: FastifyRequest, reply: FastifyReply) => {
       if (opts.guard && getPerm !== undefined) {
         const denied = await evaluateRouteGuard(opts.guard.policy, getPerm, await opts.guard.getActor(req));
         if (denied !== undefined) return reply.code(denied.status).send(denied.body);
@@ -185,7 +193,12 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
         if (err instanceof InvalidIdError) return reply.code(400).send({ error: "invalid_id" });
         throw err;
       }
-    });
+    };
+    fastify.get(
+      `${path}/:id`,
+      ro,
+      opts.timerName === undefined ? getHandler : (req, reply) => timed(opts.timerName!, "get", () => getHandler(req, reply)),
+    );
   }
 
   // ── Mutations explicitly rejected (405) ───────────────────────────────────

@@ -679,3 +679,12 @@ export { screensProvider } from "./presentation/screens/screens-provider.js";
 
 // The docs view: the port-neutral facts every documentation page reads (docs/features/docs-view.md).
 export * from "./docs-view/index.js";
+
+// Generated-code timers setting (`timers` in `.metaobjects/config.json`).
+export {
+  CONFIG_KEY_TIMERS,
+  TIMERS_KEY_GENERATE,
+  DEFAULT_TIMERS_CONFIG,
+  timersGenerateOf,
+  type TimersConfig,
+} from "./timers-config.js";

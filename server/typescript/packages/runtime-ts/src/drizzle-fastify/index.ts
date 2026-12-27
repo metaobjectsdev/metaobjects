@@ -35,6 +35,7 @@ import { timestampWire } from "../timestamp-wire.js";
 import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWire, type WireOptions } from "../wire-format.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
 import { withContractErrorHandler } from "./route-error-handler.js";
+import { timed } from "../timers.js";
 import { validationErrorBody } from "../route-errors.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
 export type { RoutePolicy } from "../route-guard-policy.js";
@@ -168,6 +169,8 @@ export interface CrudRoutesOptions extends WireOptions {
    */
   // biome-ignore lint/suspicious/noExplicitAny: accepts any narrowed RoutePolicy<P, A> from generated routes
   guard?: FastifyCrudGuard<any, any>;
+  /** Full model name (`pkg::Entity`) when `timers.generate` is true; absent disables timing. */
+  timerName?: string;
 }
 
 const ALL_VERBS: readonly CrudVerb[] = ["list", "get", "create", "update", "delete"];
@@ -251,10 +254,19 @@ function routeOpts(opts: VerbOptions): RouteShorthandOptions {
   return withContractErrorHandler(opts.routeOptions);
 }
 
+function timedHandler<Req, Reply, Res>(
+  timerName: string | undefined,
+  op: string,
+  fn: (req: Req, reply: Reply) => Promise<Res>,
+): (req: Req, reply: Reply) => Promise<Res> {
+  if (timerName === undefined) return fn;
+  return (req, reply) => timed(timerName, op, () => fn(req, reply));
+}
+
 export function mountListRoute(opts: VerbOptions): void {
   const toWire = readWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "list") : undefined;
-  opts.fastify.get(opts.path, routeOpts(opts), async (req, reply) => {
+  opts.fastify.get(opts.path, routeOpts(opts), timedHandler(opts.timerName, "list", async (req, reply) => {
     if (opts.guard && perm !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(req));
       if (denied !== undefined) return reply.code(denied.status).send(denied.body);
@@ -283,13 +295,13 @@ export function mountListRoute(opts: VerbOptions): void {
       if (err instanceof ReportExportError) return reply.code(err.status).send(err.body);
       throw err;
     }
-  });
+  }));
 }
 
 export function mountGetRoute(opts: VerbOptions): void {
   const toWire = readWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
-  opts.fastify.get(`${opts.path}/:id`, routeOpts(opts), async (req, reply) => {
+  opts.fastify.get(`${opts.path}/:id`, routeOpts(opts), timedHandler(opts.timerName, "get", async (req, reply) => {
     if (opts.guard && perm !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(req));
       if (denied !== undefined) return reply.code(denied.status).send(denied.body);
@@ -307,13 +319,13 @@ export function mountGetRoute(opts: VerbOptions): void {
     const idCond = eq(src[pkOf(opts)], idValue);
     const row = await firstRow(opts.db, src, discCond ? and(idCond, discCond) : idCond);
     return row ? toWire(row) : reply.code(404).send({ error: "not_found" });
-  });
+  }));
 }
 
 export function mountCreateRoute(opts: VerbOptions): void {
   const toWire = echoWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "create") : undefined;
-  opts.fastify.post(opts.path, routeOpts(opts), async (req, reply) => {
+  opts.fastify.post(opts.path, routeOpts(opts), timedHandler(opts.timerName, "create", async (req, reply) => {
     if (opts.guard && perm !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(req));
       if (denied !== undefined) return reply.code(denied.status).send(denied.body);
@@ -354,7 +366,7 @@ export function mountCreateRoute(opts: VerbOptions): void {
     // #214 — read-your-writes: re-read through the replica view so the response
     // carries derived (origin.passthrough) columns the base table excludes.
     return reply.code(201).send(toWire(await reReadThroughView(opts, row)));
-  });
+  }));
 }
 
 export function mountUpdateRoute(opts: VerbOptions): void {
@@ -438,7 +450,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
   // the generated TS routes match. `updateMethod` remains an explicit
   // single-verb override for a consumer that wants to restrict the surface.
   // biome-ignore lint/suspicious/noExplicitAny: handler signature is generic
-  const h = handler as any;
+  const h = timedHandler(opts.timerName, "update", handler) as any;
   if (opts.updateMethod === "put") {
     opts.fastify.put(path, ro, h);
   } else if (opts.updateMethod === "patch") {
@@ -451,7 +463,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
 
 export function mountDeleteRoute(opts: VerbOptions): void {
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "delete") : undefined;
-  opts.fastify.delete(`${opts.path}/:id`, routeOpts(opts), async (req, reply) => {
+  opts.fastify.delete(`${opts.path}/:id`, routeOpts(opts), timedHandler(opts.timerName, "delete", async (req, reply) => {
     if (opts.guard && perm !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(req));
       if (denied !== undefined) return reply.code(denied.status).send(denied.body);
@@ -482,7 +494,7 @@ export function mountDeleteRoute(opts: VerbOptions): void {
     return affected > 0
       ? reply.code(204).send()
       : reply.code(404).send({ error: "not_found" });
-  });
+  }));
 }
 
 export { mountReadOnlyCrudRoutes, type FastifyReadOnlyGuard, type MountReadOnlyOptions } from "./mount-read-only.js";

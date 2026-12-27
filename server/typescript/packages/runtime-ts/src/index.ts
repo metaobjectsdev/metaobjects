@@ -64,3 +64,21 @@ export {
 } from "./drizzle-fastify/list-query.js";
 export { FilterParseError, parsePageBound, pageLimit, type PageSize } from "./drizzle-fastify/list-params.js";
 export type { FilterAllowlist, FilterFieldRule, FilterSubType, FilterValueFormat, SortAllowlist, SortFieldRule } from "./drizzle-fastify/filter-allowlist.js";
+
+// In-process call timers (`timers.generate` in `.metaobjects/config.json`, or direct via `timed`).
+export {
+  MAX_TIMER_NAMES,
+  OVERFLOW_TIMER_NAME,
+  OVERFLOW_TIMER_KIND,
+  TIMER_BUCKET_COUNT,
+  TimerRegistry,
+  defaultTimers,
+  timed,
+  getTimerSnapshot,
+  recordTiming,
+  percentileFromBuckets,
+  type TimerTarget,
+  type TimerLabel,
+  type TimerSnapshotRow,
+  type TimerRegistryOptions,
+} from "./timers.js";

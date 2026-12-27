@@ -587,6 +587,37 @@ that writes data access leaves out their update, delete and transitions, and `ro
 each change in the `audit` library's table, in the transaction of the change. It needs `entity` and
 `service`, and the table listed under `appendOnly`. See [audit history](../features/audit.md).
 
+### Call timers: the `timers` block
+
+Off by default. Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits call
+timers into generated TypeScript routes (`routesFile()`, `routesFileHono()`), services
+(`serviceFile()`) and queries (`queriesFile()`), at the shared mount, scope and query helpers they
+already call. Absent or `false` leaves generated code byte-identical. Nothing about timers is
+metadata.
+
+```json
+{
+  "timers": { "generate": true }
+}
+```
+
+Timers live in `@metaobjectsdev/runtime-ts` (and the zero-dependency subpath
+`@metaobjectsdev/runtime-ts/timers`). Each `(name, kind)` pair keeps one fixed-size record — calls,
+failures, total, fastest, slowest and 100 logarithmic buckets for `p50Ms`, `p95Ms` and `p99Ms` —
+capped at 10,000 distinct names per process with a single overflow row for any beyond the cap.
+A failing or throwing call is counted and its error passes through unchanged; timer internals never
+cause a call to fail. Reading via `getTimerSnapshot()` never resets counters.
+
+Hand-written code can time any sync or async step in one line, whether `timers.generate` is on or
+off:
+
+```ts
+import { timed } from "@metaobjectsdev/runtime-ts";
+import { Shipment } from "./generated/Shipment.js";
+
+const quote = await timed(Shipment, "priceCheck", () => priceOrder(order));
+```
+
 ### Decimals and null members on the wire
 
 What the generated routes write is the project setting `wire` in `.metaobjects/config.json`

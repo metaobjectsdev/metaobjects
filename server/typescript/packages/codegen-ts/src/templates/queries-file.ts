@@ -20,6 +20,7 @@ import {
   writeDeleteByIdFn,
   writeReverseFinderFns,
   writePagedSelect,
+  writeQueryBlock,
   writeIf,
   reverseFksFor,
   useSchemaInputType,
@@ -184,7 +185,7 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
       const { fieldName: pkField, tsType: pkType } = getPkInfo(obj, ctx);
       const eq = w.use("eq", "drizzle-orm");
       const tenant = finderTenant(w, obj, ctx, pkField);
-      w.block(`export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${entityName} | null> {`, () => {
+      writeQueryBlock(w, ctx, obj, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${entityName} | null> {`, () => {
         w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(`${eq}(${viewVar}.${pkField}, ${pkField})`, viewVar, "read")}).limit(1);`);
         w.line("return row ?? null;");
       });
@@ -192,7 +193,7 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
   }
   sections.push(() => {
     const tenant = finderTenant(w, obj, ctx);
-    w.block(`export async function ${listFnName(obj)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${entityName}[]> {`, () => {
+    writeQueryBlock(w, ctx, obj, "list", `export async function ${listFnName(obj)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${entityName}[]> {`, () => {
       writePagedSelect(w, `db.select().from(${viewVar})${tenant.where(viewVar, "read")}.$dynamic()`);
       w.line("return q;");
     });
@@ -247,11 +248,11 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   // Without RETURNING (MySQL) the written key is the validated row's assigned key columns
   // plus whatever `$returningId()` reports (AUTO_INCREMENT / `$defaultFn`).
   const returning = supportsReturning(ctx.dialect);
-  const insertReturningView = (fnName: string, schemaName: string) => () => {
+  const insertReturningView = (fnName: string, schemaName: string, op: string) => () => {
     const tenant = finderTenant(w, obj, ctx, "data");
     // The tenant's own create takes no tenant, so its new row is read back by key alone.
     const readBack = (cond: string) => (tenant.insertParam === "" ? cond : tenant.and(cond, viewVar, "write"));
-    w.block(`export async function ${fnName}(db: Db, ${tenant.insertParam}data: ${useSchemaInputType(w, schemaName)}): Promise<${entityName}> {`, () => {
+    writeQueryBlock(w, ctx, obj, op, `export async function ${fnName}(db: Db, ${tenant.insertParam}data: ${useSchemaInputType(w, schemaName)}): Promise<${entityName}> {`, () => {
       w.line(`const validated = ${schemaName}.parse(data);`);
       tenant.checkInsert();
       if (returning) {
@@ -270,7 +271,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   const updateFn = () => {
     const eq = w.use("eq", "drizzle-orm");
     const tenant = finderTenant(w, obj, ctx, pkField, "patch");
-    w.block(`export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
+    writeQueryBlock(w, ctx, obj, "update", `export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
       w.line(`const validated = ${entityName}UpdateSchema.parse(patch);`);
       w.line("// PATCH-5: an empty patch is a no-op — return the current (view) row.");
       const readWritable = () => {
@@ -299,8 +300,8 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
     () => writeFindByIdFn(w, obj, ctx, viewVar),
     () => writeListFn(w, obj, ctx, viewVar),
     // Writes target the table (create/update re-read through the view; delete is boolean).
-    insertReturningView(createFnName(entityName), schemas.create),
-    ...(schemas.preserving !== undefined ? [insertReturningView(insertPreservingFnName(entityName), schemas.preserving)] : []),
+    insertReturningView(createFnName(entityName), schemas.create, "create"),
+    ...(schemas.preserving !== undefined ? [insertReturningView(insertPreservingFnName(entityName), schemas.preserving, "insertPreserving")] : []),
     ...(changes ? [updateFn, () => writeDeleteByIdFn(w, obj, ctx)] : []),
   ];
   // Reverse finders are reads → route to the view.
@@ -340,11 +341,11 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
 
   // --- Polymorphic base reads ---
   const sections: Array<() => void> = [
-    () => w.block(`export async function find${baseName}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${baseType} | null> {`, () => {
+    () => writeQueryBlock(w, ctx, base, "findById", `export async function find${baseName}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${baseType} | null> {`, () => {
       w.line(`const [row] = await db.select().from(${table}).where(${baseByPk}).limit(1);`);
       w.line(`return row ? ${parse}(row) : null;`);
     }),
-    () => w.block(`export async function ${listFnName(base)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${baseType}[]> {`, () => {
+    () => writeQueryBlock(w, ctx, base, "list", `export async function ${listFnName(base)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${baseType}[]> {`, () => {
       writePagedSelect(w, `db.select().from(${table})${tenant.where(table, "read")}.$dynamic()`);
       w.line("const rows = await q;");
       w.line(`return rows.map((r) => ${parse}(r));`);
@@ -406,19 +407,19 @@ function writeTphSubtypeFns(
   const scoped = `.where(${inReach("write")})`;
   const returning = supportsReturning(ctx.dialect);
 
-  w.block(`export async function ${listFnName(sub)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${subType}[]> {`, () => {
+  writeQueryBlock(w, ctx, sub, "list", `export async function ${listFnName(sub)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${subType}[]> {`, () => {
     writePagedSelect(w, `db.select().from(${table}).where(${tenant.and(byDisc, table, "read")}).$dynamic()`);
     w.line("const rows = await q;");
     w.line(`return rows.map((r) => ${parseRow("r", subSchema)});`);
   });
   w.blank();
-  w.block(`export async function find${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${subType} | null> {`, () => {
+  writeQueryBlock(w, ctx, sub, "findById", `export async function find${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${subType} | null> {`, () => {
     w.line(`const [row] = await db.select().from(${table})${readable}.limit(1);`);
     w.line(`return row ? ${parseRow("row", subSchema)} : null;`);
   });
   w.blank();
   if (!returning) w.line("// No RETURNING on this dialect: each write reads the row back by key.");
-  w.block(`export async function create${sub.name}(db: Db, ${tenant.insertParam}data: ${subCreate}): Promise<${subType}> {`, () => {
+  writeQueryBlock(w, ctx, sub, "create", `export async function create${sub.name}(db: Db, ${tenant.insertParam}data: ${subCreate}): Promise<${subType}> {`, () => {
     w.line(`const validated = ${subInsert}.parse(data);`);
     tenant.checkInsert();
     let valuesExpr = `{ ...validated${tenant.stamp}, ${discField}: ${valueLit} }`;
@@ -441,7 +442,7 @@ function writeTphSubtypeFns(
   });
   if (!changes) return;
   w.blank();
-  w.block(`export async function update${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}, data: Partial<${subCreate}>): Promise<${subType} | null> {`, () => {
+  writeQueryBlock(w, ctx, sub, "update", `export async function update${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}, data: Partial<${subCreate}>): Promise<${subType} | null> {`, () => {
     w.line(`const validated = ${subShape}.partial().parse(data) as Record<string, unknown>;`);
     tenant.checkUpdate(pkField, true);
     w.line(`// The discriminator is immutable — a ${sub.name} can never become another subtype.`);
@@ -469,7 +470,7 @@ function writeTphSubtypeFns(
     w.line(`return find${sub.name}ById(db, ${tenant.arg}${pkField});`);
   });
   w.blank();
-  w.block(`export async function delete${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<boolean> {`, () => {
+  writeQueryBlock(w, ctx, sub, "delete", `export async function delete${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<boolean> {`, () => {
     if (returning) {
       w.line(`const deleted = await db.delete(${table})${scoped}.returning();`);
       w.line("return deleted.length > 0;");
