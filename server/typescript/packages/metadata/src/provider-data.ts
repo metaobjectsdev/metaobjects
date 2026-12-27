@@ -18,7 +18,7 @@ import type { AttrValue, MetaData } from "./shared/meta-data.js";
 import type { DataType } from "./data-type.js";
 import { CHILD_RULE_WILDCARD } from "./shared/structural.js";
 import { SUBTYPE_BASE } from "./shared/base-types.js";
-import type { NodeValidator, ReferenceFacet } from "./validation-types.js";
+import type { NameFacet, NodeValidator, ReferenceFacet } from "./validation-types.js";
 import { ATTR_SUBTYPE_STRING } from "./core/attr/attr-constants.js";
 
 /**
@@ -76,6 +76,8 @@ export interface ChildDef {
   implementedIn?: readonly string[];
   /** The reference facet: what a reference attr's value may name (spec/metamodel-definitions.md). */
   ref?: ReferenceFacet;
+  /** The name facet: the attr holds a name of its own item (spec/metamodel-definitions.md). */
+  names?: NameFacet;
 }
 
 /**
@@ -500,6 +502,7 @@ function toAttrSchema(provider: string, typeKey: string, child: ChildDef): AttrS
     ...(child.ports !== undefined ? { ports: child.ports } : {}),
     ...(child.implementedIn !== undefined ? { implementedIn: child.implementedIn } : {}),
     ...(child.ref !== undefined ? { ref: toReferenceFacet(provider, typeKey, child) } : {}),
+    ...(child.names !== undefined ? { names: toNameFacet(provider, typeKey, child) } : {}),
     description: child.description ?? "",
     ...(child.rules !== undefined ? { rules: child.rules } : {}),
     ...(child.example !== undefined ? { example: child.example } : {}),
@@ -577,12 +580,41 @@ function toReferenceFacet(provider: string, typeKey: string, child: ChildDef): R
   };
 }
 
+/** A name facet's form: labels joined by dots. */
+const NAME_FORM = /^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$/;
+
+/**
+ * Read an attr entry's name facet, refusing one the format does not allow
+ * (spec/metamodel-definitions.md, "The name facet"; the JSON schema states the same rules).
+ */
+function toNameFacet(provider: string, typeKey: string, child: ChildDef): NameFacet {
+  const names = child.names as unknown;
+  const fail = (why: string): never => {
+    throw new Error(`defineProviderFromData(${provider}): attr "${child.name}" on "${typeKey}" has an invalid name facet: ${why}.`);
+  };
+  if (typeof names !== "object" || names === null || Array.isArray(names)) return fail("names must be an object");
+  for (const key of Object.keys(names)) if (key !== "form") fail(`unknown key "${key}"`);
+  if (child.subType !== ATTR_SUBTYPE_STRING || child.isArray === true) fail("only a single-valued string attr may hold a name");
+  if (child.ref !== undefined) fail("an attr is a name or a reference, never both");
+  const { form } = names as Record<string, unknown>;
+  if (typeof form !== "string" || !NAME_FORM.test(form)) {
+    return fail(`form must be labels joined by dots, like "schema.table.column"`);
+  }
+  return { form };
+}
+
 /** A structural (`type !== "attr"`) child entry IS a `ChildRule`. */
 function toChildRule(provider: string, typeKey: string, child: ChildDef): ChildRule {
   if (child.ref !== undefined) {
     throw new Error(
       `defineProviderFromData(${provider}): child "${child.name}" on "${typeKey}" has an invalid reference facet: ` +
         `only an attr may be a reference.`,
+    );
+  }
+  if (child.names !== undefined) {
+    throw new Error(
+      `defineProviderFromData(${provider}): child "${child.name}" on "${typeKey}" has an invalid name facet: ` +
+        `only a single-valued string attr may hold a name.`,
     );
   }
   return {

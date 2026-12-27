@@ -44,6 +44,7 @@ import {
   resolveClaimTarget,
   resolveMember,
   didYouMeanHint,
+  formerNameHints,
   isWritableSource,
   type MetaAttr,
   type MetaData,
@@ -791,6 +792,7 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
   }
   if (addressed.length === 0) return out; // opt-in by declaration — no requirements, nothing more to say
 
+  const formerNameHint = formerNameHints(root);
   for (const { node: req, path: reqPath } of addressed) {
     const report = (d: Diagnostic): void => { diagnosticRequirement.set(d, req); out.push(d); };
     const architectural = req.subType === REQUIREMENT_SUBTYPE_ARCHITECTURAL;
@@ -887,7 +889,10 @@ export function checkRequirements(root: MetaData, scan: RequirementScan = scanRe
           // The did-you-mean hint answers an OBJECT that failed to resolve. When the object
           // resolved and only the member is gone, it listed that same object back and said
           // to qualify it: name the member instead.
-          const hint = node === undefined ? didYouMeanHint(root, owner) : missingMemberHint(node, path);
+          // A name the model says was renamed has one answer, so it replaces the guesses.
+          const renamed = formerNameHint(`'${ref}'.`);
+          const hint = renamed !== "" ? renamed
+            : node === undefined ? didYouMeanHint(root, owner) : missingMemberHint(node, path);
           report({
             severity: "error", code: ERR_REQUIREMENT_DANGLING_REF, path: reqPath,
             message: `'${ref}' does not resolve in the loaded model (status '${String(req.status())}' — ` +

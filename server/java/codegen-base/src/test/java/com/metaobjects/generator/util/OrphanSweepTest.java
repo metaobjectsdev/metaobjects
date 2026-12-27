@@ -1,5 +1,10 @@
 package com.metaobjects.generator.util;
 
+import com.metaobjects.MetaData;
+import com.metaobjects.loader.InMemoryStringSource;
+import com.metaobjects.loader.LoaderOptions;
+import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.loader.MetaDataSource;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -343,5 +348,59 @@ public class OrphanSweepTest {
         String msg = OrphanSweep.overwrittenOrphanMessage("gen/Telemetry.java");
         assertTrue(msg.contains("gen/Telemetry.java"));
         assertTrue(msg.contains("handEdits: overwrite"));
+    }
+
+    // === refused files and a renamed object (ADR-0076) =======================
+
+    private static final String CLIENT_NOTE = " 'acme::crm::Customer' was renamed to 'acme::crm::Client': "
+        + "its files are now generated under that name.";
+    private static final String ORDER_NOTE = " 'acme::shop::CustomerOrder' was renamed to 'acme::crm::SalesOrder': "
+        + "its files are now generated under that name.";
+
+    private static MetaData renamedModel() {
+        String json = """
+            {"metadata.root": {"package": "acme::crm", "children": [
+              {"object.value": {"name": "Client", "@renamedFrom": {"name": "acme::crm::Customer"},
+                "children": [{"field.string": {"name": "label"}}]}},
+              {"object.value": {"name": "SalesOrder", "@renamedFrom": {"name": "acme::shop::CustomerOrder"},
+                "children": [{"field.string": {"name": "label"}}]}},
+              {"object.value": {"name": "Label", "children": [{"field.string": {"name": "label"}}]}}
+            ]}}""";
+        MetaDataLoader loader = new MetaDataLoader(LoaderOptions.create(false, false, true),
+            MetaDataLoader.SUBTYPE_MANUAL, "orphan_renames");
+        loader.init();
+        loader.load(List.of(new InMemoryStringSource(json, "meta.crm.json", MetaDataSource.MetaDataFormat.JSON)));
+        return loader.getRoot();
+    }
+
+    private static String refused(MetaData root, String... paths) {
+        return OrphanSweep.refusedMessage(List.of(paths), "g", root);
+    }
+
+    private static String plain(String... paths) {
+        return OrphanSweep.refusedMessage(List.of(paths), "g");
+    }
+
+    @Test
+    public void aFileWithTheOldNameInItIsToldTheNewOne() {
+        MetaData root = renamedModel();
+        for (String file : List.of("crm/Customer.queries.ts", "crm/customer_queries.py", "useCustomers/CustomerApi.java")) {
+            assertEquals(plain(file) + CLIENT_NOTE, refused(root, file));
+        }
+    }
+
+    @Test
+    public void theMoreExactOldNameWinsAndEachObjectIsNamedOnce() {
+        MetaData root = renamedModel();
+        String[] one = {"CustomerOrder.ts", "CustomerOrder.routes.ts"};
+        assertEquals(plain(one) + ORDER_NOTE, refused(root, one));
+        String[] two = {"Customer.ts", "CustomerOrder.ts"};
+        assertEquals(plain(two) + CLIENT_NOTE + ORDER_NOTE, refused(root, two));
+    }
+
+    @Test
+    public void aFileWithNoOldNameInItGetsNoNote() {
+        String[] paths = {"Customer/Label.ts", "Customerless.ts"};
+        assertEquals(plain(paths), refused(renamedModel(), paths));
     }
 }

@@ -6,7 +6,8 @@
 import type { Dialect } from "./kysely.js";
 import { toonEncode } from "./format.js";
 import { advisoryHelpLines, skippedSection, type AdvisoryFindingRow, type AdvisorySection } from "./advisory.js";
-import { ambiguousHintLines, blockedHintLines } from "./allow.js";
+import { blockedHintLines } from "./allow.js";
+import { forgottenRenameText, type ForgottenRename } from "./forgotten-renames.js";
 
 export interface FormatOptions {
   isTTY: boolean;
@@ -191,6 +192,8 @@ export type BlockedEntry = {
   kind: string;
   description: string;
   allowFlag: string;
+  /** Set when a `@renamedFrom` keeps the data; it takes the place of every hint below. */
+  rename?: ForgottenRename;
 } & (
   | (NoRenameHint & { renameTo?: never })
   /** `renameTo` is the target table or `table.column` the dropped object may have been renamed to. */
@@ -198,26 +201,11 @@ export type BlockedEntry = {
   | (Extract<RenameHint, { renameChoices: string }> & { renameTo?: never })
 );
 
-export type AmbiguousEntry = {
-  kind: string;
-  description: string;
-  hint: string;
-} & (
-  | (NoRenameHint & { dropAllowFlag?: never; allowOnAmbiguousRename?: never })
-  | (RenameHint & {
-    /** `--allow` token needed when resolving as `--on-ambiguous drop-add`. */
-    dropAllowFlag: string;
-    /** False when `--on-ambiguous rename` alone would not resolve paired column renames too. */
-    allowOnAmbiguousRename?: boolean;
-  })
-);
-
 export interface MigrateResultShape {
   dialect: Dialect;
   displayUrl: string;
   changeCounts: Record<string, number>;
   blocked: BlockedEntry[];
-  ambiguous: AmbiguousEntry[];
   writtenPaths: string[];
   dryRun: boolean;
   /** Names of migrations actually applied to the DB this run (empty unless --apply ran and succeeded). */
@@ -251,7 +239,7 @@ export function formatMigrateResult(result: MigrateResultShape, _opts: FormatOpt
   const lines: string[] = [header, ""];
 
   const changeEntries = Object.entries(result.changeCounts).filter(([, v]) => v > 0);
-  if (changeEntries.length === 0 && result.blocked.length === 0 && result.ambiguous.length === 0) {
+  if (changeEntries.length === 0 && result.blocked.length === 0) {
     const noteLines = (result.notes ?? []).map((n) => `  Note: ${n}\n`).join("");
     return `${header}\n\n  No schema changes.\n${noteLines}`;
   }
@@ -267,32 +255,20 @@ export function formatMigrateResult(result: MigrateResultShape, _opts: FormatOpt
     lines.push("");
   }
 
-  if (result.blocked.length > 0) {
-    const anyChoice = result.blocked.some((b) => b.renameChoices !== undefined);
-    const anyFlag = result.blocked.some((b) => b.renameFlag !== undefined);
+  const renames = result.blocked.flatMap((b) => b.rename ?? []);
+  const blocked = result.blocked.filter((b) => b.rename === undefined);
+  if (renames.length > 0) lines.push(forgottenRenameText(renames), "");
+  if (blocked.length > 0) {
+    const anyChoice = blocked.some((b) => b.renameChoices !== undefined);
+    const anyFlag = blocked.some((b) => b.renameFlag !== undefined);
     lines.push(anyChoice
       ? "  Blocked (choose the rename, or re-run as shown):"
       : anyFlag ? "  Blocked (re-run with the flag shown):" : "  Blocked (re-run with --allow):");
-    for (const b of result.blocked) {
+    for (const b of blocked) {
       if (b.renameFlag === undefined && b.renameChoices === undefined) {
         lines.push(`    ${b.kind}  ${b.description}  (--allow ${b.allowFlag})`);
       } else {
         for (const l of blockedHintLines(b)) lines.push(`    ${l}`);
-      }
-    }
-    lines.push("");
-  }
-
-  if (result.ambiguous.length > 0) {
-    const anyRename = result.ambiguous.some((a) => a.renameFlag !== undefined || a.renameChoices !== undefined);
-    lines.push(anyRename
-      ? "  Ambiguous (re-run with the rename flag or --on-ambiguous):"
-      : "  Ambiguous (re-run with --on-ambiguous):");
-    for (const a of result.ambiguous) {
-      if (a.renameFlag === undefined && a.renameChoices === undefined) {
-        lines.push(`    ${a.kind}  ${a.description}  (${a.hint})`);
-      } else {
-        for (const l of ambiguousHintLines(a)) lines.push(`    ${l}`);
       }
     }
     lines.push("");
@@ -304,7 +280,7 @@ export function formatMigrateResult(result: MigrateResultShape, _opts: FormatOpt
       lines.push(`    ${p}`);
     }
     lines.push("");
-  } else if (result.blocked.length > 0 || result.ambiguous.length > 0) {
+  } else if (blocked.length > 0) {
     lines.push("  No migration written. Resolve flags and re-run.", "");
   }
 
@@ -388,11 +364,14 @@ export function migrateResultToData(result: MigrateResultShape): {
   warnings?: string[];
   notes?: string[];
   sql?: { up: string; down: string };
+  /** Drops that may be a rename: the line to add to each item, and the flag that deletes the data. */
+  renames?: ForgottenRename[];
 } {
   const changeEntries = Object.entries(result.changeCounts).filter(([, v]) => v > 0);
   const changes = changeEntries.map(([kind, count]) => ({ kind, count }));
 
-  const isBlocked = result.blocked.length > 0 || result.ambiguous.length > 0;
+  const isBlocked = result.blocked.length > 0;
+  const forgotten = result.blocked.flatMap((b) => b.rename ?? []);
   const changeSummary = changeEntries.map(([k, v]) => `${v} ${k}`).join(", ");
   const applied = result.applied ?? [];
   const applyFailed = result.applyFailed ?? false;
@@ -402,7 +381,7 @@ export function migrateResultToData(result: MigrateResultShape): {
   const prefix = changeSummary.length > 0 ? `${changeSummary}; ` : "";
 
   // Summary + help reflect what ACTUALLY happened, computed from the real signals
-  // (dry-run, blocked/ambiguous, files written, files applied) rather than
+  // (dry-run, blocked, files written, files applied) rather than
   // short-circuiting on the presence of a fresh diff: a dry-run wrote nothing, a
   // generate-only run wrote files but applied nothing, and `--apply` can apply a
   // pending ledger file even with no new diff. The `--rollback` hint appears only
@@ -412,14 +391,13 @@ export function migrateResultToData(result: MigrateResultShape): {
   if (isBlocked) {
     summary = `${changeSummary}; not applied`;
     // A drop that may be a rename leads: its `--allow` would delete the data the rename keeps.
-    const renames = result.blocked.filter((b) => b.renameFlag !== undefined || b.renameChoices !== undefined);
-    const others = result.blocked.filter((b) => b.renameFlag === undefined && b.renameChoices === undefined);
+    const unedited = result.blocked.filter((b) => b.rename === undefined);
+    const renames = unedited.filter((b) => b.renameFlag !== undefined || b.renameChoices !== undefined);
+    const others = unedited.filter((b) => b.renameFlag === undefined && b.renameChoices === undefined);
     help = [
+      ...(forgotten.length > 0 ? [forgottenRenameText(forgotten)] : []),
       ...renames.map((b) => hintSentence(blockedHintLines(b))),
       ...others.map((b) => `re-run with --allow ${b.allowFlag} to apply: ${b.description}`),
-      ...result.ambiguous.map((a) => a.renameFlag === undefined && a.renameChoices === undefined
-        ? `re-run with --on-ambiguous to resolve: ${a.description} (${a.hint})`
-        : hintSentence(ambiguousHintLines(a))),
     ];
   } else if (result.dryRun) {
     summary = hasChanges ? `${changeSummary}; preview only (nothing written)` : "no schema changes";
@@ -455,6 +433,7 @@ export function migrateResultToData(result: MigrateResultShape): {
     ...(warnings.length > 0 ? { warnings } : {}),
     ...((result.notes ?? []).length > 0 ? { notes: result.notes } : {}),
     ...(result.sql !== undefined ? { sql: result.sql } : {}),
+    ...(forgotten.length > 0 ? { renames: forgotten } : {}),
   };
 }
 

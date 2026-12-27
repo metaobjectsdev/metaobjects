@@ -5,6 +5,10 @@ import type { SchemaAdvisory } from "@metaobjectsdev/migrate-ts";
 /** One sentence per advisory, each naming the column and what to do about it. */
 export function schemaAdvisoryLines(advisories: readonly SchemaAdvisory[] | undefined): string[] {
   return (advisories ?? []).map((a) => {
+    if (a.kind === "old-name-not-found") {
+      return `${a.item} is added as ${a.added}: the database has ${a.oldNames.length > 1 ? "none of its old names" : "no"} `
+        + `${a.oldNames.join(", ")}, so there is nothing to rename.`;
+    }
     const t = a.schema !== undefined ? `${a.schema}.${a.table}` : a.table;
     switch (a.kind) {
       case "interval-as-string":

@@ -82,7 +82,7 @@ export async function planOffline(args: PlanOfflineArgs): Promise<PlanOfflineRes
   const scoped = scopeExpectedSchema(
     built,
     args.inScope,
-    args.imported !== undefined ? { imported: args.imported } : undefined,
+    { prior: args.snapshot, ...(args.imported !== undefined ? { imported: args.imported } : {}) },
   );
   // The DIFF runs against the narrowed side; the SNAPSHOT keeps what this run
   // excluded. Committing the narrowed schema would delete every out-of-scope entry

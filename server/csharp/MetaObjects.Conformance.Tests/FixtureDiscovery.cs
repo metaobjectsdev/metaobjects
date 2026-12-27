@@ -102,6 +102,7 @@ public static class FixtureDiscovery
             "metaobjects-requirements",
             "metaobjects-systems-core",
             "metaobjects-screens",
+            "metaobjects-renames",
         };
 
     /// <summary>

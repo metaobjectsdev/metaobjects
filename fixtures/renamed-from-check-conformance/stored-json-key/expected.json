@@ -1,0 +1,16 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_RENAMED_FROM_STORED_JSON",
+      "path": "acme::crm::Address.postcode",
+      "message": "acme::crm::Address.postcode was renamed from \"zip\" to \"postcode\". What is already stored keeps the old key, in: sales.clients.home_address, sales.clients.others, sales.clients.by_label. MetaObjects does not rewrite stored data; rewrite those keys yourself."
+    },
+    {
+      "severity": "warn",
+      "code": "WARN_RENAMED_FROM_STORED_JSON",
+      "path": "acme::crm::Geo.latitude",
+      "message": "acme::crm::Geo.latitude was renamed from \"lat\" to \"latitude\". What is already stored keeps the old key, in: sales.clients.home_address, sales.clients.others, sales.clients.by_label. MetaObjects does not rewrite stored data; rewrite those keys yourself."
+    }
+  ]
+}

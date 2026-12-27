@@ -24,6 +24,15 @@ REF_WRONG_KIND_CODE = "ERR_REF_WRONG_KIND"
 
 
 @dataclass(frozen=True)
+class NameFacet:
+    """The name facet (spec/metamodel-definitions.md): the attribute holds a name of the item
+    it is written on, so ``@renamedFrom`` may carry an old value of it. ``form`` is the full form
+    of an old name, labels joined by dots. Mirrors the TS ``NameFacet``."""
+
+    form: str
+
+
+@dataclass(frozen=True)
 class ReferenceFacet:
     """The reference facet (``spec/metamodel-definitions.md``, "The reference facet"): what a
     reference attribute may point at. A provider definition carries it as ``ref`` on a

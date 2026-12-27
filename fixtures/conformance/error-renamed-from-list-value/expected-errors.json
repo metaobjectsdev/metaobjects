@@ -1,0 +1,18 @@
+{
+  "errors": [
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "messageIncludes": [
+        "'@renamedFrom' key 'name' must be one non-empty string. Write several old names in that string, separated by commas."
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.crm.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[3]['field.string']"
+      }
+    }
+  ],
+  "warnings": []
+}

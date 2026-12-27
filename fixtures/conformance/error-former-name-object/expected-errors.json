@@ -1,0 +1,18 @@
+{
+  "errors": [
+    {
+      "code": "ERR_INVALID_REFERENCE",
+      "messageIncludes": [
+        " 'Customer' is an old name: it was renamed to 'acme::crm::Client'."
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.crm.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[4]['identity.reference']"
+      }
+    }
+  ],
+  "warnings": []
+}

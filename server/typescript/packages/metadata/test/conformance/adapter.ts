@@ -5,6 +5,8 @@
 
 import { systemsCoreProvider } from "../../src/core/systems/systems-provider.js";
 import { screensProvider } from "../../src/presentation/screens/screens-provider.js";
+import { renamesProvider } from "../../src/core/renames/renames-provider.js";
+import { MetaSource } from "../../src/persistence/source/meta-source.js";
 import { MetaData as MetaDataBase } from "../../src/shared/meta-data.js";
 import type {
   ConformanceAdapter,
@@ -34,7 +36,7 @@ import { canonicalSerialize, canonicalSerializeEffective } from "../../src/seria
 import { ParseError } from "../../src/errors.js";
 import { TypeId } from "../../src/registry.js";
 import { MetaTemplate } from "../../src/template/meta-template.js";
-import { TYPE_TEMPLATE, TYPE_ATTR, TYPE_FIELD, TYPE_LAYOUT, TYPE_OBJECT, TYPE_GROUP } from "../../src/shared/base-types.js";
+import { TYPE_TEMPLATE, TYPE_ATTR, TYPE_FIELD, TYPE_LAYOUT, TYPE_OBJECT, TYPE_GROUP, TYPE_SOURCE } from "../../src/shared/base-types.js";
 import { CHILD_RULE_WILDCARD } from "../../src/shared/structural.js";
 import { ATTR_SUBTYPE_BOOLEAN, ATTR_SUBTYPE_STRING } from "../../src/core/attr/attr-constants.js";
 import { MetaLayout } from "../../src/presentation/layout/meta-layout.js";
@@ -164,6 +166,29 @@ const exampleAppOwnGroupsProvider: MetaDataTypeProvider = {
   },
 };
 
+/**
+ * A project's own provider that marks an attribute as a name (ADR-0076,
+ * renamed-from-provider-marked-attr): `source.topic` with `@topic`, whose `names`
+ * facet makes `topic` a legal `@renamedFrom` key. Every port carries the same
+ * provider, written in its own language.
+ */
+const exampleMarkedNameProvider: MetaDataTypeProvider = {
+  id: "example-marked-name",
+  dependencies: ["metaobjects-core-types"],
+  description: "Test-only — a project's own source.topic, whose @topic holds a name.",
+  registerTypes(registry) {
+    registry.register({
+      typeId: new TypeId(TYPE_SOURCE, "topic"),
+      description: "A message topic an object is read from — test-only.",
+      factory: (typeId, name) => new MetaSource(typeId, name),
+      childRules: [],
+      attributes: [
+        { name: "topic", valueType: ATTR_SUBTYPE_STRING, required: true, names: { form: "topic" }, description: "The topic's name." },
+      ],
+    });
+  },
+};
+
 /** Two providers that name each other as a dependency — surfaces ERR_PROVIDER_DEPENDENCY_CYCLE. */
 const cycleAProvider: MetaDataTypeProvider = {
   id: "cycle-a",
@@ -219,10 +244,12 @@ export const PROVIDERS: Readonly<Record<string, MetaDataTypeProvider>> = {
   [requirementsProvider.id]: requirementsProvider, // "metaobjects-requirements" (requirement.*)
   [systemsCoreProvider.id]: systemsCoreProvider, // "metaobjects-systems-core" (organization/system/app/build/resource/role)
   [screensProvider.id]: screensProvider, // "metaobjects-screens" (group.views and validators under view.*)
+  [renamesProvider.id]: renamesProvider, // "metaobjects-renames" (@renamedFrom)
   // Test-only — provider-extension-* fixtures.
   "example-template-briefing": exampleTemplateBriefingProvider,
   "example-custom-vocabulary": exampleCustomVocabularyProvider,
   "example-app-own-groups": exampleAppOwnGroupsProvider,
+  "example-marked-name": exampleMarkedNameProvider,
   "cycle-a": cycleAProvider,
   "cycle-b": cycleBProvider,
   "depends-on-missing": dependsOnMissingProvider,

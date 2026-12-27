@@ -63,6 +63,19 @@ describe("parseMigrateArgs", () => {
     expect(parseMigrateArgs(["--allow", "drop-column"]).allow).toEqual(["drop-column"]);
   });
 
+  test("--allow with a full name permits one drop; an absent schema is public", () => {
+    expect(parseMigrateArgs(["--allow", "drop-column:public.customers.email,drop-column:customers.fax,drop-table:crm.old"]).allow)
+      .toEqual(["drop-column:public.customers.email", "drop-column:public.customers.fax", "drop-table:crm.old"]);
+  });
+
+  test("--allow with a name that is not complete, or on a token that takes none, throws", () => {
+    expect(() => parseMigrateArgs(["--allow", "drop-column:email"])).toThrow("expected drop-column:schema.table.column");
+    expect(() => parseMigrateArgs(["--allow", "drop-table:"])).toThrow("expected drop-table:schema.table");
+    expect(() => parseMigrateArgs(["--allow", "drop-column:public.customers.email.old"])).toThrow("expected drop-column:schema.table.column");
+    expect(() => parseMigrateArgs(["--allow", "drop-table:public.customers.email"])).toThrow("expected drop-table:schema.table");
+    expect(() => parseMigrateArgs(["--allow", "drop-index:public.customers.ix"])).toThrow(/invalid --allow token/);
+  });
+
   test("--allow invalid token throws", () => {
     expect(() => parseMigrateArgs(["--allow", "drop-column,burn-everything"])).toThrow(/allow.*burn-everything/i);
   });

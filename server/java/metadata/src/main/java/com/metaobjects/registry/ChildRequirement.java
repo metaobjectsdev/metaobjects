@@ -76,6 +76,13 @@ public class ChildRequirement {
     private com.metaobjects.validation.ReferenceFacet ref;
 
     /**
+     * The name facet of an attr requirement ({@code spec/metamodel-definitions.md}); null for an
+     * attr that does not hold a name and for every non-attr requirement. Set only through
+     * {@link #withNames} on a fresh copy.
+     */
+    private com.metaobjects.validation.NameFacet names;
+
+    /**
      * Create a basic child requirement with pattern matching only
      *
      * @param name Expected child name or "*" for any name
@@ -458,6 +465,7 @@ public class ChildRequirement {
                 parentMatcher, childMatcher, valueValidator, constraintId, validationDescription,
                 docDescription, min, max, maxIsNull, named, allowedValues);
         copy.ref = ref;
+        copy.names = names;
         return copy;
     }
 
@@ -476,6 +484,7 @@ public class ChildRequirement {
                 parentMatcher, childMatcher, valueValidator, constraintId, validationDescription,
                 docDescription, min, max, maxIsNull, named, allowedValues);
         copy.ref = ref;
+        copy.names = names;
         return copy;
     }
 
@@ -492,7 +501,32 @@ public class ChildRequirement {
                 parentMatcher, childMatcher, valueValidator, constraintId, validationDescription,
                 docDescription, min, max, maxIsNull, named, allowedValues);
         copy.ref = ref;
+        copy.names = names;
         return copy;
+    }
+
+    /**
+     * A copy of this requirement carrying the given name facet, with every other facet preserved.
+     *
+     * @param names the name facet (null clears it)
+     * @return a new ChildRequirement identical apart from the name facet
+     */
+    public ChildRequirement withNames(com.metaobjects.validation.NameFacet names) {
+        ChildRequirement copy = new ChildRequirement(name, expectedType, expectedSubType, required,
+                parentMatcher, childMatcher, valueValidator, constraintId, validationDescription,
+                docDescription, min, max, maxIsNull, named, allowedValues);
+        copy.ref = ref;
+        copy.names = names;
+        return copy;
+    }
+
+    /**
+     * The name facet of this attr requirement, or {@code null} when the attr does not hold a name.
+     *
+     * @return the name facet, or null
+     */
+    public com.metaobjects.validation.NameFacet getNames() {
+        return names;
     }
 
     /**

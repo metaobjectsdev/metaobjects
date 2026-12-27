@@ -1,0 +1,10 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_RENAMED_FROM_NOT_APPLIED",
+      "path": "acme::crm::OrderEvents",
+      "message": "acme::crm::OrderEvents @topic was renamed from \"orders\" or \"orders.v1\" to \"orders.v2\". MetaObjects has no tool that renames a source.topic @topic. Nothing was changed."
+    }
+  ]
+}

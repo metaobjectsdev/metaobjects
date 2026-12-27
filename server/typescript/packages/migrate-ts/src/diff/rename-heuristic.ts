@@ -262,9 +262,9 @@ export async function detectColumnRenames(
   const consumedDrops = new Set<string>();
   const consumedAdds = new Set<string>();
 
-  // Declared renames first, as for tables. The pair must differ ONLY by name: the emitter
-  // runs column alterations (stage 2) before renames (stage 3) and keys them by the new
-  // name, so a type/nullability/default change cannot ride along in the same migration.
+  // Declared renames first, as for tables. The pair must differ ONLY by name: a flag says
+  // nothing about the shape, so a type/nullability/default change is refused here. A rename the
+  // model records (`model-renames.ts`) carries such a change under its own permission.
   for (const d of declared ?? []) {
     if (d.kind !== "column") continue;
     const k = keyOf(d.table, d.schema);

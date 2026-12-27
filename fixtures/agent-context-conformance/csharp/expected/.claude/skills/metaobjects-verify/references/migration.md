@@ -112,8 +112,8 @@ meta migrate baseline --from-db --db postgresql://... --dialect postgres
 2. **Review the SQL.** Read the emitted `up.sql` (forward) and `down.sql`
    (rollback) before applying. Destructive changes (drop column / drop table) are
    opt-in — the engine refuses them until you allow each kind by name (`--allow`,
-   below), and an ambiguous rename-vs-drop+add aborts unless you declare the rename
-   or choose with `--on-ambiguous`. It never guesses.
+   below). A drop beside an add stops the run until the model records the rename or
+   you allow that drop. It never guesses.
 
 3. **Apply** the pending migrations against the DB; migration history is tracked in
    a ledger table:
@@ -130,38 +130,38 @@ meta migrate baseline --from-db --db postgresql://... --dialect postgres
 ## Renames and destructive changes
 
 A renamed field or object is a renamed column or table, and the diff cannot tell that
-from a drop plus an add unless the names are close. Declare the rename and the data is
-kept:
+from a drop plus an add. Record the old name on the item itself, and the data is kept:
 
-```bash
-meta migrate --dialect postgres --slug rename-origin --rename-column shipment.origin_city=origin_port
-meta migrate --dialect postgres --slug rename-stop   --rename-table stop=port_call
+```yaml
+- field.string:
+    name: originPort
+    "@renamedFrom": { name: "acme::shipping::Shipment.originCity" }
 ```
 
-- `--rename-column [schema.]table.old_column=new_column` and
-  `--rename-table [schema.]old_table=new_table` take database table and column names (not
-  metadata object or field names) and are repeatable. For a column, `table` is the target
-  database table name, so pass `--rename-table` before `--rename-column` and write
-  `--rename-column` with the **new** database table name when both change in the same run.
-  A declared rename needs no `--allow drop-column`, and one that does not apply is refused
-  rather than falling back to drop and add: it prints the single replacement flag when a
-  new-side model name (or an old table name paired with `--rename-table`) uniquely matches
-  a pending rename, lists the dropped and added names of that table (or the run's dropped
-  and added tables, when `--rename-table` is missing) without guessing pairs otherwise,
-  refuses a duplicate flag, or asks for a two-step migration when the column's type,
-  nullability, default or identity also changed. Change a column's shape in a later run,
-  not in the rename's.
+- The value is the item's old full name: `pkg::Object` or `pkg::Object.member`. When the
+  model declares the physical name and that is what changed, the key is `column`
+  (`"public.shipments.origin_city"`), `table` or `view` (`"public.stops"`), always with the
+  schema, `public` when the model names none.
+- Several old names go in one string, separated by commas.
+- **If you forget it, `meta migrate` writes nothing and prints the line to add.** Paste it into
+  the item it names, at the indent of that item's other keys, and run the same command again.
+- Leave the line in place. It is used only where a database still has the old name;
+  `meta verify --db <url>` says which databases do. Delete it only when the old name is in use
+  again (`ERR_RENAMED_FROM_IN_USE`).
+- Change a column's type, nullability or default in a later run, not in the rename's.
+- `verify` lists what a rename leaves for you to do (`WARN_RENAMED_FROM_*`): a topic or
+  collection, keys in stored JSON, a derived permission name. These never fail a build.
+- `--rename-column`, `--rename-table` and `--on-ambiguous` are deprecated: they fix one database
+  and leave the next one to lose its data.
 - `--allow <csv>` permits a destructive change by kind. A refusal names the token it
   needs. The tokens: `drop-column`, `drop-table`, `type-change`, `drop-index`, `drop-fk`,
   `drop-check`, `drop-view`, `drop-view-cascade`, `drop-column-read-by-view`,
   `adopt-view`, `nullable-to-not-null`, `drop-identity-default`, `drop-comment`,
-  `drop-unmanaged`. Changing an enum's values replaces its CHECK, so it needs
+  `drop-unmanaged`. `drop-column:<schema.table.column>` and `drop-table:<schema.table>`
+  permit one named drop. Changing an enum's values replaces its CHECK, so it needs
   `--allow drop-check`. `drop-column` deletes the column's data: for a rename use
-  `--rename-column`, never `--allow drop-column`.
-- `--on-ambiguous abort|rename|drop-add` (default `abort`) decides a pair the
-  heuristic offers as a possible rename. Declaring the rename is clearer than `rename`.
-- `migrate.allow` and `migrate.onAmbiguous` in `.metaobjects/config.json` set the same
-  things for every run. Prefer the flag: a standing allowance hides the next destructive
+  `@renamedFrom`, never `--allow drop-column`.
+- `migrate.allow` in `.metaobjects/config.json` sets the same thing for every run. Prefer the flag: a standing allowance hides the next destructive
   change from review.
 
 `docs/features/migrations-and-drift.md`, "Renames and populated tables", covers what a

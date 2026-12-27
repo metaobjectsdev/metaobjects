@@ -207,6 +207,7 @@ public class YamlConformanceTests
             MetaObjects.Core.Reporting.ReportingMetaDataProvider.Instance,
             MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
             MetaObjects.Presentation.Screens.ScreensMetaDataProvider.Instance,
+            MetaObjects.Core.Renames.RenamesMetaDataProvider.Instance,
         ]);
         var parseOpts = new ParseOptions(registry)
         {

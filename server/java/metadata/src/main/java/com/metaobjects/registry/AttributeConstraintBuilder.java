@@ -5,6 +5,7 @@ import com.metaobjects.attr.MetaAttribute;
 import com.metaobjects.attr.StringAttribute;
 import com.metaobjects.constraint.PlacementConstraint;
 import com.metaobjects.constraint.CustomConstraint;
+import com.metaobjects.validation.NameFacet;
 import com.metaobjects.validation.ReferenceFacet;
 
 import java.util.Arrays;
@@ -76,6 +77,7 @@ public class AttributeConstraintBuilder {
         private final String attributeSubType;
         private final boolean required;
         private ReferenceFacet ref;
+        private NameFacet names;
 
         /**
          * Create an attribute type builder
@@ -125,8 +127,39 @@ public class AttributeConstraintBuilder {
                 throw new IllegalStateException("only a string attr may be a reference (@" + attributeName
                     + " is \"" + attributeSubType + "\")");
             }
+            if (names != null) {
+                throw new IllegalStateException(nameRefusal("an attr is a name or a reference, never both"));
+            }
             this.ref = facet;
             return this;
+        }
+
+        /**
+         * Say that this attribute holds a name of the item it is written on, so
+         * {@code @renamedFrom} may carry an old value of it (ADR-0076). For example:
+         * {@code def.optionalAttributeWithConstraints("topic").ofType("string").names("topic").asSingle();}
+         *
+         * @param form The full form of an old name: labels joined by dots ({@code schema.table.column})
+         * @return This builder, for the cardinality method that registers the attribute
+         * @throws IllegalStateException if the attribute is not a string, is a reference, or the form
+         *         is not labels joined by dots
+         */
+        public AttributeTypeBuilder names(String form) {
+            if (!StringAttribute.SUBTYPE_STRING.equals(attributeSubType)) {
+                throw new IllegalStateException(nameRefusal("only a single-valued string attr may hold a name"));
+            }
+            if (ref != null) {
+                throw new IllegalStateException(nameRefusal("an attr is a name or a reference, never both"));
+            }
+            if (!NameFacet.isForm(form)) {
+                throw new IllegalStateException(nameRefusal(NameFacet.FORM_RULE));
+            }
+            this.names = new NameFacet(form);
+            return this;
+        }
+
+        private String nameRefusal(String why) {
+            return "@" + attributeName + " has an invalid name facet: " + why + ".";
         }
 
         // ==================== CARDINALITY SPECIFICATION ====================
@@ -219,6 +252,10 @@ public class AttributeConstraintBuilder {
          * Internal method to register the attribute with specified cardinality constraints
          */
         private TypeDefinitionBuilder registerAttributeWithConstraints(boolean isArray, boolean isSet, boolean isMap) {
+            if (names != null && (isArray || isSet || isMap)) {
+                throw new IllegalStateException(nameRefusal("only a single-valued string attr may hold a name"));
+            }
+
             // 1. Register basic child requirement
             if (required) {
                 parent.requiredChild(MetaAttribute.TYPE_ATTR, attributeSubType, attributeName);
@@ -228,6 +265,9 @@ public class AttributeConstraintBuilder {
 
             if (ref != null) {
                 parent.attrRef(attributeName, ref);
+            }
+            if (names != null) {
+                parent.attrNames(attributeName, names);
             }
 
             // 2. Generate cardinality constraints

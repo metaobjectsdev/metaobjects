@@ -21,6 +21,7 @@ from pathlib import Path
 
 from ..core_types import core_providers
 from ..errors import ErrorCode, MetaError, ParseError
+from ..meta.core.renames.renamed_from import former_name_hints
 from ..meta.meta_data import MetaData
 from ..meta.meta_root import MetaRoot
 from ..parser import ParseResult, parse_document
@@ -189,6 +190,11 @@ class MetaDataLoader:
             # ADR-0059 R5 -- after the last validation pass, before freeze: resolve every
             # reference once, record its target and rewrite it to its canonical spelling.
             resolve_references(result.root, self._registry)
+            # ADR-0076 -- an error that quotes a former name says what the item is called now.
+            if result.errors:
+                hint = former_name_hints(result.root)
+                for e in result.errors:
+                    e.message += hint(e.message)
         # The registry's model rules ride on the root, for verify's model-rules gate to run.
         if isinstance(result.root, MetaRoot):
             result.root.model_rules = self._registry.model_rules()
