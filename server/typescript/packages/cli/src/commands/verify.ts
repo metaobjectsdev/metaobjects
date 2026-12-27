@@ -1414,13 +1414,20 @@ export async function verifyCommand(
     // Advisory only — never fails the build.
     let unreachablePlaces: ScreenPlaceAdvisoryFinding[] = [];
     let unboundWrittenPlaces: ScreenPlaceAdvisoryFinding[] = [];
+    const screensFallbackDir = sourceRootsOf(collection)[0];
     try {
-      unreachablePlaces = scanForUnreachablePlaces(root, { skip: collection.imported });
+      unreachablePlaces = scanForUnreachablePlaces(root, {
+        skip: collection.imported,
+        fallbackFile: screensFallbackDir,
+      });
     } catch {
       // advisory only — never breaks verify.
     }
     try {
-      unboundWrittenPlaces = scanForUnboundWrittenPlaces(root, projectRoot, { skip: collection.imported });
+      unboundWrittenPlaces = scanForUnboundWrittenPlaces(root, projectRoot, {
+        skip: collection.imported,
+        fallbackFile: screensFallbackDir,
+      });
     } catch {
       // advisory only — never breaks verify.
     }

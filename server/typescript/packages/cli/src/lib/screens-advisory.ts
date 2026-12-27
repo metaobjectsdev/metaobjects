@@ -38,14 +38,16 @@ export interface ScreenPlaceAdvisoryFinding {
 export interface ScreenPlaceAdvisoryOpts {
   /** Imported top-level node predicate or key set (`collection.imported`) to skip. */
   readonly skip?: ((fqn: string) => boolean) | ReadonlySet<string> | undefined;
+  /** Resolved metadata directory fallback when a node carries no source path. */
+  readonly fallbackFile?: string | undefined;
 }
 
-function sourceFileOf(node: MetaData | undefined): string {
+function sourceFileOf(node: MetaData | undefined, fallbackFile = ""): string {
   const src = node?.source;
-  if (src === undefined) return "metaobjects";
+  if (src === undefined) return fallbackFile;
   if ("file" in src && typeof src.file === "string" && src.file.length > 0) return src.file;
   if ("files" in src && Array.isArray(src.files) && typeof src.files[0] === "string") return src.files[0];
-  return "metaobjects";
+  return fallbackFile;
 }
 
 function isSkipped(
@@ -84,7 +86,7 @@ export function scanForUnreachablePlaces(
     if (isSkipped(node, opts.skip)) continue;
     out.push({
       rule: WARN_PLACE_UNREACHABLE,
-      file: sourceFileOf(node),
+      file: sourceFileOf(node, opts.fallbackFile),
       construct: p.name,
       message:
         `${WARN_PLACE_UNREACHABLE}: place "${p.name}" is not reached by any arrow from a frame ` +
@@ -131,7 +133,7 @@ export function scanForUnboundWrittenPlaces(
     if (menuSections.has(p.name) && !incomingNonFrame.has(p.name)) continue;
     out.push({
       rule: WARN_PLACE_NO_COMPONENT,
-      file: sourceFileOf(node),
+      file: sourceFileOf(node, opts.fallbackFile),
       construct: p.name,
       message:
         `${WARN_PLACE_NO_COMPONENT}: written place "${p.name}" has no component bound in ` +

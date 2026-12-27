@@ -1113,7 +1113,7 @@ rows:
     requirements: [placePage]
     section: client
     types: [place.page]
-    generators: [screens-routes]
+    generators: [screens-routes, screen-map]
     aliases: [screens routes, screen map, places]
     hunt: |-
       **Screens places, menus and routes** (`place.page` with `@opens`, `app.client @shell`) —

@@ -208,6 +208,7 @@ export const screens = defineScreens({
     const place = (name: string) => ({
       name, label: name, kind: "page" as const, isFrame: false,
       parent: null, object: null, group: null, reachable: true,
+      nodeId: null, whoMayOpen: "anyone", arrowsIn: [], arrowsOut: [],
     });
     const scoped = filterScreenMapScope(
       {

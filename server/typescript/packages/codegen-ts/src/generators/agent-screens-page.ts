@@ -10,6 +10,7 @@
 import type { MetaRoot } from "@metaobjectsdev/metadata";
 import { GENERATED_HEADER } from "../constants.js";
 import { buildScreensDocData, hasScreensPlaces } from "../screens-places-walk.js";
+import { TsWriter } from "../writer/ts-writer.js";
 
 const GENERATED_MARKER = `<!-- ${GENERATED_HEADER} — DO NOT EDIT. -->`;
 
@@ -35,36 +36,36 @@ export function renderAgentScreensPage(root: MetaRoot, projectRoot?: string): st
   });
   if (data.places.length === 0) return "";
 
-  const out: string[] = [];
-  out.push(GENERATED_MARKER);
-  out.push("");
-  out.push("# Screens");
-  out.push("");
-  out.push(
+  const w = new TsWriter();
+  w.line(GENERATED_MARKER);
+  w.blank();
+  w.line("# Screens");
+  w.blank();
+  w.line(
     "Every screen place and move declared or derived from the model. Read this before adding a " +
       "page, changing `@opens`, or wiring `defineScreens({ pages })`.",
   );
-  out.push("");
-  out.push(
+  w.blank();
+  w.line(
     `- **Places:** ${data.places.length} · **Arrows:** ${data.arrows.length} ` +
       `(${data.arrows.filter((a) => a.kind === "free").length} free, ` +
       `${data.arrows.filter((a) => a.kind === "written").length} written)`,
   );
 
   if (data.frames.length > 0) {
-    out.push("");
-    out.push("## Frames");
-    out.push("");
+    w.blank();
+    w.line("## Frames");
+    w.blank();
     for (const f of data.frames) {
-      out.push(`- \`${mdCell(f.name)}\` (${mdCell(f.label)}): ${f.places.length} reachable place(s)`);
+      w.line(`- \`${mdCell(f.name)}\` (${mdCell(f.label)}): ${f.places.length} reachable place(s)`);
     }
   }
 
-  out.push("");
-  out.push("## Places");
-  out.push("");
-  out.push("| Place | Label | Kind | Address | Who may open | Component | Arrows in | Arrows out |");
-  out.push("|---|---|---|---|---|---|---|---|");
+  w.blank();
+  w.line("## Places");
+  w.blank();
+  w.line("| Place | Label | Kind | Address | Who may open | Component | Arrows in | Arrows out |");
+  w.line("|---|---|---|---|---|---|---|---|");
 
   for (const p of data.places) {
     const placeFlags: string[] = [];
@@ -78,10 +79,10 @@ export function renderAgentScreensPage(root: MetaRoot, projectRoot?: string): st
     const arrowsIn = formatArrowList(p.arrowsIn.map((a) => ({ target: a.from, kind: a.kind })));
     const arrowsOut = formatArrowList(p.arrowsOut.map((a) => ({ target: a.to, kind: a.kind })));
 
-    out.push(
+    w.line(
       `| ${placeCell} | ${mdCell(p.label)} | \`${mdCell(kindCell)}\` | ${addressCell} | ${mdCell(p.whoMayOpen)} | ${componentCell} | ${arrowsIn} | ${arrowsOut} |`,
     );
   }
 
-  return `${out.join("\n")}\n`;
+  return w.toString();
 }
