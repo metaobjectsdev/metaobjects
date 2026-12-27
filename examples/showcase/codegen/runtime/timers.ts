@@ -29,7 +29,7 @@ for (let i = 1; i < LAST_BUCKET; i++) {
 BUCKET_MIDPOINTS[LAST_BUCKET] = BUCKET_MIN_MS * Math.pow(BUCKET_RATIO, LAST_BUCKET - 1);
 
 /** Target accepted by {@link timed}: a model name string or a generated entity constant. */
-export type TimerTarget = string | { readonly $fqn?: string; readonly $entity: string };
+export type TimerTarget = string | { readonly $entity: string };
 
 /** Model name and operation kind passed by generated service operations. */
 export interface TimerLabel {
@@ -92,7 +92,7 @@ function bucketIndex(ms: number): number {
 }
 
 /** Compute quantile `q` (in (0, 1]) from histogram bucket counts, clamped to `[minMs, maxMs]`. */
-export function percentileFromBuckets(
+function percentileFromBuckets(
   buckets: ArrayLike<number>,
   total: number,
   q: number,
@@ -135,7 +135,6 @@ function resolveTargetName(target: TimerTarget): string {
   try {
     if (typeof target === "string") return target;
     if (target !== null && typeof target === "object") {
-      if (typeof target.$fqn === "string" && target.$fqn.length > 0) return target.$fqn;
       if (typeof target.$entity === "string" && target.$entity.length > 0) return target.$entity;
     }
     return "unknown";
@@ -263,7 +262,7 @@ export const defaultTimers: TimerRegistry = (shared[DEFAULT_TIMERS_KEY] ??= new 
 
 /**
  * Time one call in application code (sync or async), whether `timers.generate` is on or off:
- *   await timed(Shipment, "priceCheck", () => price(order));
+ *   await timed("acme::shipping::Shipment", "priceCheck", () => price(order));
  */
 export function timed<T>(target: TimerTarget, op: string, fn: () => T): T {
   return defaultTimers.timed(target, op, fn);
@@ -272,9 +271,4 @@ export function timed<T>(target: TimerTarget, op: string, fn: () => T): T {
 /** Read a cumulative snapshot from {@link defaultTimers} without resetting counters. */
 export function getTimerSnapshot(): readonly TimerSnapshotRow[] {
   return defaultTimers.snapshot();
-}
-
-/** Record an externally measured duration (in ms) into {@link defaultTimers}. */
-export function recordTiming(target: TimerTarget, op: string, durationMs: number, failed = false): void {
-  defaultTimers.record(resolveTargetName(target), typeof op === "string" ? op : "unknown", durationMs, failed);
 }

@@ -75,8 +75,6 @@ export {
   defaultTimers,
   timed,
   getTimerSnapshot,
-  recordTiming,
-  percentileFromBuckets,
   type TimerTarget,
   type TimerLabel,
   type TimerSnapshotRow,
