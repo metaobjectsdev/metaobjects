@@ -627,8 +627,7 @@ fn field_accepts_save_from_view(node: &Value, field: &Value, mode: &str) -> bool
     if s(node, "subType") == "projection" {
         return false;
     }
-    if mode == "update"
-        && attr_value(arr(node, "attrs"), "appendOnly") == Some(&Value::Bool(true))
+    if mode == "update" && attr_value(arr(node, "attrs"), "appendOnly") == Some(&Value::Bool(true))
     {
         return false;
     }
