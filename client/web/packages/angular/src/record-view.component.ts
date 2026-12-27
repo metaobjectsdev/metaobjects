@@ -156,7 +156,7 @@ export function collectRecordFieldDescriptors(layout: EntityRecordLayout): reado
 
       <div *ngIf="notice() as n" [attr.role]="controller.state().status === 'reading' ? 'status' : 'alert'" class="metaobjects-record-notice">
         <span>{{ n.message }}</span>
-        <button *ngIf="controller.state().status === 'failed'" type="button" data-action="retry" (click)="controller.reload()">Try again</button>
+        <button *ngIf="controller.state().status === 'failed'" type="button" data-action="retry" (click)="controller.refetch()">Try again</button>
       </div>
 
       <ng-container *ngIf="controller.record() as rec">

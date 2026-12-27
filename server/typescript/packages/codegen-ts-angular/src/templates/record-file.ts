@@ -221,7 +221,7 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
     });
     w.block("private syncRecord(): void {", () => {
       w.line("if (this.record !== undefined) { this.controller.setInitialRecord(this.record); }");
-      if (pk) w.line("else if (this.id !== undefined) { void this.controller.load(this.id); }");
+      w.line(`else { void this.controller.load(${pk ? "this.id" : "undefined"}); }`);
     });
     w.block("ngOnInit(): void {", () => {
       w.line("this.syncRecord();");

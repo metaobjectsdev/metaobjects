@@ -540,3 +540,134 @@ describe("Rendered Angular List (<mo-entity-list>) — search, column filters, e
     ctrl.destroy();
   });
 });
+
+describe("Rendered Angular screens: retry, filter rules, record switching, clearing", () => {
+  test("Try again on a failed record read fetches it again", async () => {
+    let reads = 0;
+    const fetcher: EntityFetcher = async <T,>(): Promise<T> => {
+      reads += 1;
+      if (reads === 1) throw new Error("offline");
+      return { id: 1, name: "Second try" } as T;
+    };
+    const ctrl = new RecordController("/orders", { fetcher });
+    await ctrl.load(1);
+    TestBed.configureTestingModule({ imports: [EntityRecordViewComponent] });
+    const fixture = TestBed.createComponent(EntityRecordViewComponent);
+    fixture.componentInstance.layout = { entity: "Order", path: "/orders", pkField: "id", leadingFields: [{ key: "name", field: "name", label: "Name", view: "text" }], blocks: [] };
+    fixture.componentInstance.controller = ctrl;
+    fixture.componentInstance.references = new ReferenceBatchController({ fetcher });
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('[data-action="retry"]')!.click();
+    await settle(fixture);
+    expect(root.querySelector('[data-field-value="name"]')?.textContent?.trim()).toBe("Second try");
+    ctrl.destroy();
+  });
+
+  test("a record id given after a record object is read, and the record object outlasts an older read", async () => {
+    const fetcher: EntityFetcher = async <T,>(path: string): Promise<T> => ({ id: Number(path.split("/").pop()) }) as T;
+    const ctrl = new RecordController<{ id: number }>("/orders", { fetcher });
+    ctrl.setInitialRecord({ id: 1 });
+    await ctrl.load(2);
+    expect(ctrl.record()).toEqual({ id: 2 });
+    const older = ctrl.load(3);
+    ctrl.setInitialRecord({ id: 4 });
+    await older;
+    expect(ctrl.record()).toEqual({ id: 4 });
+    await ctrl.load(undefined);
+    expect(ctrl.state().status).toBe("failed");
+    ctrl.destroy();
+  });
+
+  test("column filter controls offer between, is empty and a multiple choice", async () => {
+    const calls: string[] = [];
+    const fetcher: EntityFetcher = async <T,>(path: string): Promise<T> => {
+      calls.push(decodeURIComponent(path));
+      return { rows: [], total: 0 } as T;
+    };
+    const ctrl = new EntityListController({
+      spec: { object: "Order", path: "/orders", keyFields: ["id"], pageSize: 2, filterable: true },
+      group: "list",
+      baseColumns: [
+        { id: "qty", accessorKey: "qty", header: "Qty", meta: { view: "number", filter: { field: "qty", kind: "number", ops: ["eq", "gte", "lte", "isNull"] } } },
+        { id: "status", accessorKey: "status", header: "Status", meta: { view: "text", filter: { field: "status", kind: "choice", ops: ["eq", "in"], options: [{ value: "open", label: "Open" }, { value: "paid", label: "Paid" }] } } },
+      ],
+      screens: defineScreens({ fetcher } as never),
+    });
+    await ctrl.load();
+    TestBed.configureTestingModule({ imports: [EntityListViewComponent] });
+    const fixture = TestBed.createComponent(EntityListViewComponent);
+    fixture.componentInstance.controller = ctrl;
+    fixture.componentInstance.gridConfig = { name: "list", pageSize: 2, filterable: true };
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    const within = <E extends Element>(field: string, selector: string) => root.querySelectorAll<E>(`[data-filter-field="${field}"] ${selector}`);
+    const pickRule = (field: string, rule: string) => {
+      const select = within<HTMLSelectElement>(field, "select")[0]!;
+      select.value = rule;
+      fireDomEvent(select, "change");
+      fixture.detectChanges();
+    };
+    const apply = async (field: string) => {
+      within<HTMLButtonElement>(field, '[data-action="apply-filter"]')[0]!.click();
+      await settle(fixture);
+    };
+
+    pickRule("qty", "between");
+    const bounds = within<HTMLInputElement>("qty", "input");
+    setInputValue(bounds[0]!, "2");
+    setInputValue(bounds[1]!, "5");
+    await apply("qty");
+    expect(calls.at(-1)).toContain("filter[qty][gte]=2");
+    expect(calls.at(-1)).toContain("filter[qty][lte]=5");
+
+    pickRule("qty", "empty");
+    expect(within("qty", "input").length).toBe(0);
+    await apply("qty");
+    expect(calls.at(-1)).toContain("filter[qty][isNull]=true");
+
+    pickRule("status", "in");
+    const values = within<HTMLSelectElement>("status", "select[multiple]")[0]!;
+    for (const option of Array.from(values.options)) option.selected = true;
+    fireDomEvent(values, "change");
+    await apply("status");
+    expect(calls.at(-1)).toContain("filter[status][in][0]=open&filter[status][in][1]=paid");
+    ctrl.destroy();
+  });
+
+  test("clearing an optional yes/no and an optional choice on update sends null", async () => {
+    const patches: unknown[] = [];
+    const record = { id: 1, rush: true, status: "open" };
+    const fetcher: EntityFetcher = async <T,>(_path: string, init?: RequestInit): Promise<T> => {
+      if (init?.method === "PATCH") patches.push(JSON.parse(String(init.body)));
+      return record as T;
+    };
+    const desc: WholeFormDescriptor = {
+      entityName: "Order", entityPath: "/orders", pkField: "id", editable: true,
+      fieldTypes: { rush: "boolean" }, modelDefaults: {},
+      createEditableFields: ["rush", "status"], updateEditableFields: ["rush", "status"],
+      createBlankFields: ["status"], updateBlankFields: ["status"],
+      createChecks: [], updateChecks: [],
+    };
+    const ctrl = new WholeFormController(desc, { mode: "update", id: 1, fetcher });
+    TestBed.configureTestingModule({ imports: [WholeFormViewComponent] });
+    const fixture = TestBed.createComponent(WholeFormViewComponent);
+    fixture.componentInstance.entityName = "Order";
+    fixture.componentInstance.controller = ctrl;
+    fixture.componentInstance.layout = {
+      create: [],
+      update: [
+        { kind: "field", key: "rush", field: "rush", mode: "input", view: "checkbox", label: "Rush", fieldType: "boolean" },
+        { kind: "field", key: "status", field: "status", mode: "input", view: "select", label: "Status", fieldType: "enum", options: ["open", "paid"] },
+      ],
+    };
+    await settle(fixture);
+    for (const select of Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLSelectElement>("select"))) {
+      select.value = "";
+      fireDomEvent(select, "change");
+    }
+    await ctrl.submit();
+    expect(patches).toEqual([{ rush: null, status: null }]);
+    ctrl.destroy();
+  });
+});

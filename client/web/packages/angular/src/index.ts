@@ -59,5 +59,5 @@ export {
   formatCurrency, parseCurrency, minorUnitsFor, buildFilterQs, defineScreens,
   createWords, webOpen, sessionDraft, sendAction, recordsChanged, onRecordsChanged,
   createGridState, addressState, localStorageState, orderGridColumns,
-  draftToFilter, readDraft, escapeLikeLiteral, manySeparator, saveExport,
+  draftToFilter, readDraft, escapeLikeLiteral, manySeparator, rulesFor, saveExport,
 } from "@metaobjectsdev/runtime-web";

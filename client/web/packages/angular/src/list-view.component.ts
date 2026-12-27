@@ -3,6 +3,7 @@ import { Component, Input, signal, type Type } from "@angular/core";
 import {
   type Draft,
   type DrawRenderer,
+  rulesFor,
   type GridConfig,
   type Rule,
   type ScreenDraw,
@@ -89,18 +90,23 @@ import { EntityListController, type ListActionSpec } from "./list.controller.js"
         <div *ngFor="let col of filterColumns()" class="metaobjects-column-filter" [attr.data-filter-field]="col.meta!.filter!.field">
           <label>{{ col.header }}</label>
           <select [attr.aria-label]="col.header + ' rule'"
-                  [value]="draftFor(col).rule"
                   (change)="setDraftRule(col, $event)">
-            <option *ngFor="let op of col.meta!.filter!.ops" [value]="op">{{ op }}</option>
+            <option *ngFor="let rule of rulesFor(col)" [value]="rule" [selected]="rule === draftFor(col).rule">{{ rule }}</option>
           </select>
 
-          <ng-container *ngIf="draftFor(col).rule !== 'isNull'">
-            <select *ngIf="col.meta!.filter!.kind === 'choice'"
+          <ng-container *ngIf="draftFor(col).rule !== 'empty' && draftFor(col).rule !== 'filled'">
+            <select *ngIf="col.meta!.filter!.kind === 'choice' && draftFor(col).rule !== 'in'"
                     [attr.aria-label]="col.header + ' value'"
-                    [value]="draftFor(col).from"
                     (change)="setDraftFrom(col, $event)">
               <option value="">—</option>
-              <option *ngFor="let opt of col.meta!.filter!.options ?? []" [value]="opt.value">{{ opt.label }}</option>
+              <option *ngFor="let opt of col.meta!.filter!.options ?? []" [value]="opt.value" [selected]="opt.value === draftFor(col).from">{{ opt.label }}</option>
+            </select>
+
+            <select *ngIf="col.meta!.filter!.kind === 'choice' && draftFor(col).rule === 'in'"
+                    multiple
+                    [attr.aria-label]="col.header + ' values'"
+                    (change)="setDraftMany(col, $event)">
+              <option *ngFor="let opt of col.meta!.filter!.options ?? []" [value]="opt.value" [selected]="draftFor(col).many.includes(opt.value)">{{ opt.label }}</option>
             </select>
 
             <select *ngIf="col.meta!.filter!.kind === 'boolean'"
@@ -114,15 +120,17 @@ import { EntityListController, type ListActionSpec } from "./list.controller.js"
 
             <input *ngIf="col.meta!.filter!.kind !== 'choice' && col.meta!.filter!.kind !== 'boolean'"
                    [attr.aria-label]="col.header + ' value'"
-                   [attr.type]="col.meta!.filter!.kind === 'date' ? 'date' : 'text'"
+                   [attr.type]="filterInputType(col)"
                    [value]="draftFor(col).from"
-                   (input)="setDraftFrom(col, $event)" />
+                   (input)="setDraftFrom(col, $event)"
+                   (blur)="setDraftFrom(col, $event)" />
 
             <input *ngIf="draftFor(col).rule === 'between'"
                    [attr.aria-label]="col.header + ' to'"
-                   [attr.type]="col.meta!.filter!.kind === 'date' ? 'date' : 'text'"
+                   [attr.type]="filterInputType(col)"
                    [value]="draftFor(col).to"
-                   (input)="setDraftTo(col, $event)" />
+                   (input)="setDraftTo(col, $event)"
+                   (blur)="setDraftTo(col, $event)" />
           </ng-container>
 
           <button type="button" data-action="apply-filter" (click)="applyFilter(col)">Apply</button>
@@ -232,7 +240,15 @@ export class EntityListViewComponent {
   }
 
   filterColumns(): readonly EntityGridColumn[] {
-    return this.controller.visibleColumns().filter((c) => c.meta?.filter !== undefined);
+    return this.controller.visibleColumns().filter((c) => c.meta?.filter !== undefined && rulesFor(c.meta.filter).length > 0);
+  }
+
+  rulesFor(col: EntityGridColumn): readonly Rule[] {
+    return rulesFor(col.meta!.filter!);
+  }
+
+  filterInputType(col: EntityGridColumn): string {
+    return col.meta!.filter!.kind === "date" && this.draftFor(col).rule !== "in" ? "date" : "text";
   }
 
   hasActiveFilters(): boolean {
@@ -243,27 +259,29 @@ export class EntityListViewComponent {
     const spec = col.meta!.filter!;
     const existing = this.drafts.get(spec.field);
     if (existing !== undefined) return existing;
-    const initial = this.controller.readFilterDraft(spec, (spec.ops[0] ?? "eq") as Rule);
+    const initial = this.controller.readFilterDraft(spec, rulesFor(spec)[0]!);
     this.drafts.set(spec.field, initial);
     return initial;
   }
 
   setDraftRule(col: EntityGridColumn, event: Event): void {
-    const spec = col.meta!.filter!;
-    const rule = ((event.target as HTMLSelectElement | null)?.value ?? spec.ops[0] ?? "eq") as Rule;
-    this.drafts.set(spec.field, { ...this.draftFor(col), rule });
+    const rule = (event.target as HTMLSelectElement).value as Rule;
+    this.drafts.set(col.meta!.filter!.field, { ...this.draftFor(col), rule });
   }
 
   setDraftFrom(col: EntityGridColumn, event: Event): void {
-    const spec = col.meta!.filter!;
-    const from = (event.target as HTMLInputElement | HTMLSelectElement | null)?.value ?? "";
-    this.drafts.set(spec.field, { ...this.draftFor(col), from });
+    const el = event.target as HTMLInputElement;
+    this.drafts.set(col.meta!.filter!.field, { ...this.draftFor(col), from: el.value, badFrom: el.validity?.badInput === true });
   }
 
   setDraftTo(col: EntityGridColumn, event: Event): void {
-    const spec = col.meta!.filter!;
-    const to = (event.target as HTMLInputElement | null)?.value ?? "";
-    this.drafts.set(spec.field, { ...this.draftFor(col), to });
+    const el = event.target as HTMLInputElement;
+    this.drafts.set(col.meta!.filter!.field, { ...this.draftFor(col), to: el.value, badTo: el.validity?.badInput === true });
+  }
+
+  setDraftMany(col: EntityGridColumn, event: Event): void {
+    const many = Array.from((event.target as HTMLSelectElement).selectedOptions, (o) => o.value);
+    this.drafts.set(col.meta!.filter!.field, { ...this.draftFor(col), many });
   }
 
   applyFilter(col: EntityGridColumn): void {

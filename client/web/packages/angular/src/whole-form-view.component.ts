@@ -439,18 +439,20 @@ export class WholeFormViewComponent implements OnChanges {
     return Boolean((event.target as HTMLInputElement | null)?.checked);
   }
 
-  readSelectValue(event: Event): string | undefined {
+  readSelectValue(event: Event): string | null | undefined {
     const val = (event.target as HTMLSelectElement | null)?.value ?? "";
-    return val === "" ? undefined : val;
+    if (val === "") return this.controller.isEdit() ? null : undefined;
+    return val;
   }
 
   tristateValue(value: unknown): string {
     return value === true ? "true" : value === false ? "false" : "";
   }
 
-  parseTristate(event: Event): boolean | undefined {
+  parseTristate(event: Event): boolean | null | undefined {
     const raw = (event.target as HTMLSelectElement | null)?.value ?? "";
-    return raw === "true" ? true : raw === "false" ? false : undefined;
+    if (raw === "") return this.controller.isEdit() ? null : undefined;
+    return raw === "true";
   }
 
   readInputValue(node: WholeFormFieldNode, event: Event): unknown {

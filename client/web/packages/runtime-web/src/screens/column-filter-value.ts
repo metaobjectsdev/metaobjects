@@ -28,6 +28,20 @@ interface Span {
   readonly end?: string | undefined;
 }
 
+const RULE_ORDER: readonly Rule[] = ["like", "eq", "ne", "gte", "lte", "gt", "lt", "between", "in", "empty", "filled"];
+
+/** The rules a column's controls offer, from the operators the server takes for the field. */
+export function rulesFor(spec: UiColumnFilterSpec): Rule[] {
+  const has = (op: string): boolean => spec.ops.includes(op);
+  return RULE_ORDER.filter((rule) => {
+    if (rule === "between") return has("gte") && has("lte");
+    if (rule === "empty" || rule === "filled") return has("isNull");
+    // A closed list of values has no beginning to match on.
+    if (rule === "like" && spec.kind === "choice") return false;
+    return has(rule);
+  });
+}
+
 const SPAN_KINDS: ReadonlySet<UiColumnFilterKind> = new Set(["datetime", "instant", "time"]);
 /** An amount is written with commas in it, and a name may hold one. */
 const COMMA_KINDS: ReadonlySet<UiColumnFilterKind> = new Set(["number", "date", "datetime", "instant", "time"]);

@@ -43,12 +43,18 @@ export class RecordController<Row = Record<string, unknown>> {
     this.unsub = onRecordsChanged(() => { void this.refetch(); });
   }
 
-  setInitialRecord(row: Row): void { this.initialRecord = row; this.state.set({ status: "ready", data: row }); }
+  setInitialRecord(row: Row): void {
+    this.token += 1;
+    this.loadedAddress = "";
+    this.initialRecord = row;
+    this.state.set({ status: "ready", data: row });
+  }
 
   async load(id: RecordKey | null | undefined): Promise<void> {
     const key = id === null || id === "" ? undefined : id;
     this.currentId = key;
-    if (this.initialRecord !== undefined) { this.state.set({ status: "ready", data: this.initialRecord }); return; }
+    this.initialRecord = undefined;
+    const seq = ++this.token;
     if (key === undefined) {
       this.state.set(this.opts.allowMissing
         ? { status: "gone", code: "not_found", message: "None." }
@@ -60,7 +66,6 @@ export class RecordController<Row = Record<string, unknown>> {
       return;
     }
     const address = `${this.path}/${encodeRecordKey(key)}`;
-    const seq = ++this.token;
     if (!(this.loadedAddress === address && this.state().status === "ready")) this.state.set({ status: "reading" });
     try {
       const data = await this.fetcher<Row>(address);
