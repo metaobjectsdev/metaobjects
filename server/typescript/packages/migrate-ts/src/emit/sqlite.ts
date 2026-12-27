@@ -5,6 +5,8 @@ import type {
 import type { SqlType } from "../sql-type.js";
 import { isParenthesizedSql } from "@metaobjectsdev/metadata";
 import { SQLITE_NUMERIC_LITERAL } from "../introspect/sqlite-shared.js";
+import { buildFkEdges, topoOrder } from "./fk-graph.js";
+import { indexNameMoves, type IndexNameMoves } from "./index-name-moves.js";
 
 export interface CarryColumns { insertCols: string[]; selectCols: string[]; }
 
@@ -79,6 +81,42 @@ export function renderSqlite(
    */
   actualSchema?: SchemaSnapshot,
 ): EmitResult {
+  const moves = indexNameMoves(changes);
+  return frameIndexNameMoves(renderSqlitePart(changes, moves, expectedSchema, actualMeta, actualSchema), moves);
+}
+
+/**
+ * Put the statements that free moved index names around a whole migration (see
+ * {@link IndexNameMoves}). `body` is everything else, rendered with the same `moves`.
+ */
+export function frameIndexNameMoves(body: EmitResult, moves: IndexNameMoves): EmitResult {
+  if (moves.none) return body;
+  // With an index dropped ahead of the rebuilds, a foreign key that relied on it has no key
+  // until ITS table is rebuilt too, so the check runs once, over the finished schema.
+  const check = body.recreatedTables.size > 0 ? [FOREIGN_KEY_CHECK] : [];
+  const givenBack: string[] = [];
+  for (const c of moves.restorableFirst) {
+    // A rebuilt old holder gets its index back from its own reverse rebuild.
+    if (c.restore !== undefined && !body.recreatedTables.has(c.table)) {
+      givenBack.push(renderCreateIndex(c.table, c.restore));
+    }
+  }
+  const join = (parts: readonly string[]): string => parts.filter((s) => s.length > 0).join("\n\n");
+  return {
+    up: join([...moves.oldNames.map((n) => `DROP INDEX IF EXISTS ${quote(n)};`), body.up, ...check]),
+    down: join([...moves.newNames.map((n) => `DROP INDEX ${quote(n)};`), ...givenBack, body.down, ...check]),
+    recreatedTables: body.recreatedTables,
+  };
+}
+
+/** `changes` without the statements {@link frameIndexNameMoves} adds; they may be part of a larger migration. */
+export function renderSqlitePart(
+  changes: readonly Change[],
+  moves: IndexNameMoves,
+  expectedSchema?: SchemaSnapshot,
+  actualMeta?: SnapshotMeta,
+  actualSchema?: SchemaSnapshot,
+): EmitResult {
   const version = parseVersion(actualMeta?.sqliteVersion);
   const SUPPORTS_DROP = compareVersions(version, [3, 35, 0]) >= 0;
   const SUPPORTS_RENAME = compareVersions(version, [3, 25, 0]) >= 0;
@@ -113,33 +151,96 @@ export function renderSqlite(
     throw new Error("expectedSchema required for SQLite recreate-and-copy (pass via emit() options)");
   }
 
+  // Tables gaining columns or indexes in this migration: a recreated child referencing
+  // any of them must rebuild AFTER stage 4 (add-index) so parent unique indexes exist
+  // before the child's INSERT...SELECT and PRAGMA foreign_key_check run.
+  const tablesWithNewIndexOrCol = new Set<string>();
+  for (const c of sorted) {
+    if (c.kind === "create-table" || c.kind === "add-column" || c.kind === "rename-column" || c.kind === "add-index") {
+      const tbl = changeTable(c);
+      if (tbl !== undefined) tablesWithNewIndexOrCol.add(tbl);
+    }
+  }
+
+  // Partition recreated tables into early (stage 1, only for a drop-fk with no add-fk and
+  // no dependency on a parent's new column/index — preserves #255 drop-fk before
+  // drop-column) vs late (stage 5, AFTER stage 4 add-index, ordered parents-first).
+  const earlyRecreateTables = new Set<string>();
+  const lateRecreateTables = new Set<string>();
+  for (const t of recreateTables) {
+    const tChanges = sorted.filter((x) => changeTable(x) === t);
+    const hasAddFk = tChanges.some((x) => x.kind === "add-fk");
+    const hasDropFk = tChanges.some((x) => x.kind === "drop-fk");
+    const desc = expectedSchema!.tables.find((tt) => tt.name === t);
+    const refsChangedParent =
+      desc?.foreignKeys.some((fk) => fk.refTable !== t && tablesWithNewIndexOrCol.has(fk.refTable)) === true;
+    if (hasDropFk && !hasAddFk && !refsChangedParent) {
+      earlyRecreateTables.add(t);
+    } else {
+      lateRecreateTables.add(t);
+    }
+  }
+
+  // Order late recreated tables parents-first when multiple tables rebuild together.
+  const lateTopo = lateRecreateTables.size > 1
+    ? topoOrder(lateRecreateTables, buildFkEdges(expectedSchema!))
+    : { order: [...lateRecreateTables], cycle: null };
+  const orderedLateRecreates = lateTopo.cycle === null ? lateTopo.order : [...lateRecreateTables];
+
+  const emitRecreate = (t: string): { up: string; down: string } => {
+    const tableChanges = sorted.filter((x) => changeTable(x) === t);
+    const newTable = expectedSchema!.tables.find((tt) => tt.name === t);
+    if (!newTable) throw new Error(`expectedSchema missing table "${t}" needed for recreate`);
+    const oldTable = previousTableShape(t, sorted, actualSchema);
+    return renderRecreate(t, tableChanges, newTable, oldTable, moves.none);
+  };
+
   // For each recreate table, gather every change targeting it; render the recipe once.
-  // Other changes pass through native rendering.
+  // Early recreates emit at their first change (stage 1); late recreates emit at stage 5
+  // (after all stage-4 add-index statements, before stage-6 drop-table).
   const upStmts: string[] = [];
   const downStmts: string[] = [];
   const handledRecreate = new Set<string>();
+  let emittedLateRecreates = false;
 
-  for (const c of sorted) {
-    const t = changeTable(c);
-    if (t && recreateTables.has(t)) {
-      if (handledRecreate.has(t)) continue;        // already bundled at first triggering change
-      const tableChanges = sorted.filter((x) => changeTable(x) === t);
-      const newTable = expectedSchema!.tables.find((tt) => tt.name === t);
-      if (!newTable) throw new Error(`expectedSchema missing table "${t}" needed for recreate`);
-      const oldTable = previousTableShape(t, sorted, actualSchema);
-      const { up, down } = renderRecreate(t, tableChanges, newTable, oldTable);
+  const flushLateRecreates = (): void => {
+    if (emittedLateRecreates) return;
+    emittedLateRecreates = true;
+    for (const t of orderedLateRecreates) {
+      if (handledRecreate.has(t)) continue;
+      const { up, down } = emitRecreate(t);
       upStmts.push(up);
       downStmts.push(down);
       handledRecreate.add(t);
+    }
+  };
+
+  for (const c of sorted) {
+    if (!emittedLateRecreates && STAGE_ORDER[c.kind] >= 5) {
+      flushLateRecreates();
+    }
+    const t = changeTable(c);
+    if (t && recreateTables.has(t)) {
+      if (earlyRecreateTables.has(t) && !handledRecreate.has(t)) {
+        const { up, down } = emitRecreate(t);
+        upStmts.push(up);
+        downStmts.push(down);
+        handledRecreate.add(t);
+      }
       continue;
     }
     // add-fk / drop-fk targeting a newly-created table: FK is already in CREATE TABLE DDL — skip.
     if ((c.kind === "add-fk" || c.kind === "drop-fk") && t && newlyCreatedTables.has(t)) {
       continue;
     }
-    upStmts.push(renderUpNative(c));
-    downStmts.push(renderDownNative(c));
+    if (c.kind === "drop-index" && moves.isDrop(c) && c.restore !== undefined) {
+      if (!moves.restorableFirst.has(c)) downStmts.push(renderCreateIndex(c.table, c.restore));
+      continue;
+    }
+    if (!moves.isDrop(c)) upStmts.push(renderUpNative(c));
+    if (!moves.isAdd(c)) downStmts.push(renderDownNative(c));
   }
+  flushLateRecreates();
 
   return {
     up: upStmts.join("\n\n"),
@@ -202,6 +303,8 @@ function previousTableShape(
   return actualSchema.tables.find((t) => t.name === oldName);
 }
 
+const FOREIGN_KEY_CHECK = "PRAGMA foreign_key_check;";
+
 /** The temp-table prefix of the FORWARD rebuild (the new shape being built). */
 const NEW_TABLE_PREFIX = "__new_";
 /** The temp-table prefix of the REVERSE rebuild (the previous shape being restored). */
@@ -217,6 +320,7 @@ function renderRebuild(
   target: TableDescriptor,
   tempPrefix: string,
   carry: CarryColumns,
+  checksForeignKeys: boolean,
 ): string {
   const tmp = `${tempPrefix}${table}`;
   const lines: string[] = [];
@@ -236,7 +340,7 @@ function renderRebuild(
   lines.push("");
   lines.push("COMMIT;");
   lines.push("PRAGMA foreign_keys = ON;");
-  lines.push("PRAGMA foreign_key_check;");
+  if (checksForeignKeys) lines.push(FOREIGN_KEY_CHECK);
   return lines.join("\n");
 }
 
@@ -245,11 +349,14 @@ function renderRecreate(
   tableChanges: Change[],
   newTable: TableDescriptor,
   oldTable: TableDescriptor | undefined,
+  checksForeignKeys: boolean,
 ): { up: string; down: string } {
-  const up = renderRebuild(table, newTable, NEW_TABLE_PREFIX, computeCarryColumns(tableChanges, newTable));
+  const up = renderRebuild(
+    table, newTable, NEW_TABLE_PREFIX, computeCarryColumns(tableChanges, newTable), checksForeignKeys,
+  );
   const down = oldTable === undefined
     ? renderUnreversibleRebuildDown(table, tableChanges)
-    : renderReverseRebuild(table, tableChanges, newTable, oldTable);
+    : renderReverseRebuild(table, tableChanges, newTable, oldTable, checksForeignKeys);
   return { up, down };
 }
 
@@ -263,7 +370,25 @@ function renderReverseRebuild(
   tableChanges: Change[],
   newTable: TableDescriptor,
   oldTable: TableDescriptor,
+  checksForeignKeys: boolean,
 ): string {
+  const { carry, notes } = planReverseCopy(table, tableChanges, newTable, oldTable);
+  const header = [`-- Reverses the rebuild of ${quote(table)}: restores its previous shape and copies the rows back.`];
+  for (const n of notes) header.push(`-- NOTE: ${n}`);
+  const recipe = renderRebuild(table, { ...oldTable, name: table }, OLD_TABLE_PREFIX, carry, checksForeignKeys);
+  return `${header.join("\n")}\n${recipe}`;
+}
+
+/**
+ * How the rows of a rebuilt table copy back into its previous shape, and what that cannot
+ * give back. Exported for the D1 FK-cascade emitter (read-only).
+ */
+export function planReverseCopy(
+  table: string,
+  tableChanges: readonly Change[],
+  newTable: TableDescriptor,
+  oldTable: TableDescriptor,
+): { carry: CarryColumns; notes: string[] } {
   // Old column name → the column that holds its values now.
   const renamedTo = new Map<string, string>();
   for (const c of tableChanges) if (c.kind === "rename-column") renamedTo.set(c.from, c.to);
@@ -330,10 +455,7 @@ function renderReverseRebuild(
     }
   }
 
-  const header = [`-- Reverses the rebuild of ${quote(table)}: restores its previous shape and copies the rows back.`];
-  for (const n of notes) header.push(`-- NOTE: ${n}`);
-  const recipe = renderRebuild(table, { ...oldTable, name: table }, OLD_TABLE_PREFIX, { insertCols, selectCols });
-  return `${header.join("\n")}\n${recipe}`;
+  return { carry: { insertCols, selectCols }, notes };
 }
 
 /**
@@ -512,12 +634,13 @@ function renderDownNative(c: Change): string {
   }
 }
 
-function hasViewBody(v: ViewDescriptor): boolean {
+/** Exported, with {@link renderRestoreView}, for the D1 FK-cascade emitter (read-only). */
+export function hasViewBody(v: ViewDescriptor): boolean {
   return v.sql !== undefined && v.sql.trim().length > 0;
 }
 
 /** SQLite introspection captures the whole `CREATE VIEW … AS …` statement; the expected side a bare body. */
-function renderRestoreView(v: ViewDescriptor): string {
+export function renderRestoreView(v: ViewDescriptor): string {
   const body = (v.sql ?? "").trim().replace(/;\s*$/, "");
   return /^CREATE\s/i.test(body) ? `${body};` : renderCreateView(v);
 }

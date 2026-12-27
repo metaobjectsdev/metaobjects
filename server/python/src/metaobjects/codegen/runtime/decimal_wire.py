@@ -109,6 +109,10 @@ def decimal_from_double15(value: float | str) -> Decimal:
     return Decimal(f"{as_float:.15g}")
 
 
+class InvalidJson(ValueError):
+    """The request body is not JSON."""
+
+
 def parse_json_object(body: bytes | str) -> dict[str, Any]:
     """A request body as a JSON object, every non-integer number as an exact ``Decimal``.
 
@@ -116,7 +120,7 @@ def parse_json_object(body: bytes | str) -> dict[str, Any]:
     try:
         parsed = json.loads(body, parse_float=Decimal)
     except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
-        raise ValueError("invalid JSON") from exc
+        raise InvalidJson("invalid JSON") from exc
     if not isinstance(parsed, dict):
         raise ValueError("a JSON object is required")
     return parsed
@@ -318,6 +322,12 @@ def _render(value: Any, decimal: Callable[[Decimal], str], duration: DurationFor
     dump = getattr(value, "model_dump", None)
     if callable(dump):
         return _render(dump(), decimal, duration)
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return _render(
+            {f.name: getattr(value, f.name) for f in dataclasses.fields(value)},
+            decimal,
+            duration,
+        )
     return value
 
 
@@ -401,6 +411,8 @@ def _shape_members(value: Any, wire: WireOutput) -> Any:
 def _shape_vo(value: Any, shape: dict[str, Any], mode: str) -> Any:
     if isinstance(value, list):
         return [_shape_vo(v, shape, mode) for v in value]
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        value = {f.name: getattr(value, f.name) for f in dataclasses.fields(value)}
     if not isinstance(value, dict):
         return value
     if "m" in shape:

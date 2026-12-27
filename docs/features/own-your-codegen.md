@@ -454,9 +454,16 @@ diff -u node_modules/@metaobjectsdev/codegen-ts/src/templates/zod-validators.ts 
 
 This is the one statement of the hand-edit guard. The other docs point here.
 
-Whatever you own, hand-edits inside a generated file survive regeneration — but *how* they
-survive depends on what the toolchain can see, and it is worth knowing which case you
-are in:
+**Change the model and run `gen`.** When the output has the wrong shape, change the generator
+instead. Do not plan on editing a generated file: an edit is a second copy of a rule the model
+owns, and `verify --codegen` fails on it. In TypeScript a project can allow hand edits
+(`verify.handEdits` set to `"notice"`, or not set; `meta init` writes `"fail"`), except in a
+`*.names.ts` file, where one always fails. In every other port any hand edit fails. The note at
+the top of each generated file says this for its own language, and an opt-in
+[end-of-turn check](end-of-turn-check.md) says it to a coding agent.
+
+`gen` still never destroys an edit it finds. What it does with one depends on what the
+toolchain can see:
 
 - **On the machine that generated the file**, `.metaobjects/.gen-state/` holds a full
   snapshot of what was last written, and the TypeScript `meta gen` does a real three-way merge (C#, Python, Java and Kotlin do not merge; see below): your
@@ -491,8 +498,9 @@ refused when:
 
 - there is no git repository or no commit yet;
 - the generators or the config differ from HEAD: `metaobjects.config.ts` and what it imports,
-  `codegen/`, `templates/`, `.metaobjects/config.json`, `package.json`, the lockfile, or a file
-  a generator declares in `inputs`. An untracked file in one of those directories counts;
+  `codegen/`, `templates/`, `.metaobjects/config.json`, or a file a generator declares in
+  `inputs`. An untracked file in one of those directories counts. A changed `package.json` or
+  lockfile does not, so an upgrade can run before it is committed;
 - the rebuilt text does not hash to the committed record. Metadata committed without
   regenerating does this, and so does an upgrade that changed what a generator writes.
 
@@ -947,12 +955,15 @@ const view = viewForContext(field, "grid"); // "form", "grid", or your own surfa
 first-declared one wins, so reordering two lines of JSON silently changes generated
 output — and, because more than one generator reads the same list, one declaration ends
 up driving unrelated surfaces at once. `viewForContext` returns the single view when a
-field declares only one (so simple models are unaffected whatever that view is named),
-and throws — naming the field, its views and the surface — when several are declared and
-none is named for yours.
+field declares only one (so simple models are unaffected whatever that view is named).
+When several are declared and one is named for yours, it returns that one. On an object
+that declares `group.views` where every view is named by role (such as `plain` and `link`
+on an abstract base's `id`), it returns the first declared view as the default. On any
+object without view groups, or when any view is unnamed, it throws — naming the field,
+its views and the surface — so surface typos never pass silently.
 
-The packaged generators use `form` and `grid`; an owned generator rendering a third
-surface passes its own name and tells its authors what to name.
+The packaged generators use `form`, `grid` and `record`; an owned generator rendering a
+fourth surface passes its own name and tells its authors what to name.
 
 ## Custom types (custom providers)
 
@@ -974,9 +985,11 @@ provider class** in each language: a JSON file could express the declarative sur
 | **Python** | `metaobjects gen \| verify --provider module:symbol` (repeatable). The symbol resolves to a `Provider` (or a list, or a zero-arg factory returning one) and is composed **on top of** the core providers — parity with TS `config.providers`. E.g. `metaobjects gen --provider myapp.providers:view_provider`. A declarative `metaobjects.config.yaml` `providers:` list is also supported (resolved config-relative, no `PYTHONPATH=` — mirroring TS's config-file providers); see [`cli.md`](cli.md). |
 | **Java / Kotlin** | Name the class in the `metaobjects-maven-plugin` `<providers>` list (or `-Dmeta.providers`), or declare it as a Spring `MetaDataTypeProvider` bean. Nothing is discovered from the classpath: a `META-INF/services` entry does not add the provider to the loader. See [`extending-with-providers.md`](extending-with-providers.md#java). |
 | **C#** | Name the built assembly and type under `csharp.providers: [{ assembly, type }]` in `.metaobjects/config.json`; `dotnet meta gen`, `verify`, `fmt` load it. See [`extending-with-providers.md`](extending-with-providers.md#c). |
+| **Rust** | `cargo meta eject --provider` writes `codegen/providers.rs` in the crate the project owns, and `cargo meta gen` and `verify` build that crate and load every model with it. See [`extending-with-providers.md`](extending-with-providers.md#rust). |
 
 This split follows each ecosystem's norms — interpreted ports (TS / Python) name or
-import the provider module; compiled ports (JVM, C#) name the provider class in their build config —
+import the provider module; compiled ports (JVM, C#) name the provider class in their build config, and Rust compiles it into
+the owned crate —
 the same "idiomatic per port" principle as generator ownership ([Per port](#per-port)).
 
 ## Removed at 1.0, restored in 1.1
@@ -1362,8 +1375,8 @@ generators lay their output out with (`CodeWriter`, `JavaWriter`, `WriterOptions
 `SpringJavaWriter` for Spring source), the code writer the Kotlin generators lay their output
 out with (`KotlinWriter`, on the same `CodeWriter`), and the Kotlin
 `Fr019SharedEnum`. Anything that returns emitted text is handed over; a table or a model
-question is not. The Kotlin `Fr019SharedEnum` writes no output. It answers where a shared or
-`@provided` enum lives, and the type mapper and the generator utilities take its
+question is not. The Kotlin `Fr019SharedEnum` writes no output. It answers where a shared enum or
+`@provided` enum or value object lives, and the type mapper and the generator utilities take its
 `ProvidedEnumConfig` as an argument, so it is the same kind of thing as a type-mapping table.
 The Java `Fr019SharedEnum` is different: it also writes the enum files, so it is handed over.
 

@@ -255,14 +255,13 @@ your repo or a store is a helper. Every port can eject: `meta eject` (TypeScript
 
 Each pillar says what ships, in which ports, at what maturity — not how new it is. Codegen,
 drift detection and prompt construction ship per-language in all six ports, and runtime
-metadata ships in TypeScript, Java, Kotlin and Python (roadmap for C#, not planned for Rust),
+metadata ships in TypeScript, Java, Kotlin and Python (roadmap for C#, not built yet for Rust),
 gated by the cross-port conformance corpora, though they are not uniformly deep. See the
 [capability matrix](#capability-matrix) for per-port coverage; in field materialization the
 ranking is **drift > codegen > prompts > runtime metadata** (the youngest of the four). The
 prompt pillar's library-side building blocks are complete in all six ports; MCP exposure of
 declared prompts/tools is the one remaining roadmap item. The fifth ships its vocabulary in
-all six ports and its `verify` gate and `requirement-tests` generator in five (Rust is
-planned), dogfooded on maintainer-owned projects only; the sixth ships three libraries across
+all six ports and its `verify` gate and `requirement-tests` generator in all six, dogfooded on maintainer-owned projects only; the sixth ships three libraries across
 all six ports at their own stability labels:
 
 1. **Codegen** *(generators you write and own, in every port)* — on the core, you build
@@ -290,7 +289,7 @@ all six ports at their own stability labels:
    time, conformance-gated cross-language). See
    [`docs/features/templates-and-payloads.md`](docs/features/templates-and-payloads.md).
 5. **Requirements and testing** *(vocabulary in all six ports; the `verify` checks and a `requirement-tests`
-   generator in TypeScript, Java, Kotlin, C# and Python, planned for Rust; the authoring lint is TypeScript-only; dogfooded on
+   generator in all six ports; the authoring lint is TypeScript-only; dogfooded on
    maintainer-owned projects, no outside adopter yet)* —
    declare what the software is supposed to *do* in the same model as the entities. The
    other four pillars keep the code honest about the model; this one asks whether a

@@ -1,6 +1,7 @@
 package com.metaobjects.generator.kotlin
 
 import com.metaobjects.generator.EmitsPhysicalNameConstants
+import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.MetaData
 import com.metaobjects.field.DateField
 import com.metaobjects.field.MetaField
@@ -143,17 +144,17 @@ public object KotlinGenUtil {
     fun hasRdbSource(obj: MetaObject): Boolean = firstRdbSource(obj) != null
 
     /**
-     * The OWN writable-kind `source.rdb` of [obj] (a `@kind: table`) — the WRITE target of a
-     * write-through entity read-view (FR-024 §7, #214). Own-only + role-agnostic:
-     * `getSources(false)` reads only this object's declared sources, and partitioning on
+     * The writable-kind `source.rdb` of [obj] (a `@kind: table`) — the WRITE target of a
+     * write-through entity read-view (FR-024 §7, #214). Role-agnostic; an entity may inherit it
+     * (own sources come first), any other object declares its own (ADR-0039). Partitioning on
      * `isWritable` is declaration-order-independent (unlike [firstRdbSource], which returns the
      * FIRST-declared source and so can't safely pick table-vs-view for a two-source entity).
      * NOTE: a replica view carries `@role: replica`, so the role-scoped
      * `MetaObject.findPrimaryReadOnlySource()` cannot be used to find its counterpart — hence
-     * these role-agnostic selectors. Null when [obj] declares no own writable rdb source.
+     * these role-agnostic selectors. Null when [obj] has no writable rdb source.
      */
     fun writableRdbSource(obj: MetaObject): RdbSource? =
-        obj.getSources(false).filterIsInstance<RdbSource>().firstOrNull { it.isWritable }
+        obj.getSources(obj.subType == MetaObject.SUBTYPE_ENTITY).filterIsInstance<RdbSource>().firstOrNull { it.isWritable }
 
     /**
      * The OWN read-only-kind `source.rdb` of [obj] (a `@kind: view` / materializedView / …) —
@@ -174,7 +175,7 @@ public object KotlinGenUtil {
     // carrying a copy ([SourceResolution] here, `primaryRdbSource` in TS,
     // `MetaObjects.Meta.SourceResolution` in C#).
     // Neither [firstRdbSource] (role-blind, first-declared) nor [writableRdbSource] /
-    // [readOnlyRdbSource] (own-only, role-agnostic) is the right selector here — this
+    // [readOnlyRdbSource] (role-agnostic) is the right selector here — this
     // is a DIFFERENT question ("what does this object's PRIMARY source resolve to?"),
     // not "does a table exist to bind to?" or "what is this write-through entity's own
     // read/write pair?".
@@ -196,10 +197,10 @@ public object KotlinGenUtil {
      * `@role: primary`, never two OWN sources of the same writability with only one
      * marked primary), in either declaration order. [firstRdbSource] picks whichever was
      * declared FIRST; this picks whichever resolves `role == primary` — a DIFFERENT node
-     * when the primary one is declared second. A write-through entity read-view (own
+     * when the primary one is declared second. A write-through entity read-view (a
      * writable table + own read-only view, [MetaObject.isWriteThrough]) never reaches
      * here — [KotlinExposedTableGenerator.emitWriteThrough] classifies and dispatches it
-     * BEFORE this selector would run, via the own-only role-agnostic
+     * BEFORE this selector would run, via the role-agnostic
      * [writableRdbSource]/[readOnlyRdbSource] pair.
      *
      * Returns null when no source in the resolving chain has `role == primary` — i.e.
@@ -1077,5 +1078,122 @@ public object KotlinGenUtil {
             sb.append(c.lowercaseChar())
         }
         return sb.toString()
+    }
+
+    /**
+     * The sortable fields of [entity], in declaration order: `@sortable: true`, or no `@sortable`
+     * and `@filterable: true`. Never a credential, an array, or a field with no scalar column.
+     * Lives on [KotlinGenUtil] (engine surface) so both the filter-allowlist and controller
+     * generators read one rule without an ejected controller depending on another generator.
+     */
+    fun sortableFields(entity: MetaObject, credentials: Collection<String>): List<MetaField<*>> =
+        columnFields(entity).filter { f ->
+            f !is ObjectField && f !is com.metaobjects.field.MapField && !f.isArrayType &&
+                !KotlinTypeMapper.isJsonbOpenBag(f) && f.name !in credentials &&
+                (boolAttr(f, MetaField.ATTR_SORTABLE) ?: (boolAttr(f, "filterable") == true))
+        }
+
+    /** [field]'s `@sortable.defaultOrder` when it is `asc` or `desc`. */
+    fun sortDefaultOrder(field: MetaField<*>): String? {
+        if (!field.hasMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true)) return null
+        return field.getMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER, true).valueAsString.takeIf { it == "asc" || it == "desc" }
+    }
+
+    /** The emitted `ListSortRule(...)` expression for [field]; [entityTextCases] applies to text columns only. */
+    fun sortRuleExpr(field: MetaField<*>, entityTextCases: List<String>): String {
+        val order = sortDefaultOrder(field)
+        val casesArg = if (entityTextCases.isNotEmpty() && RestSurfaceGate.isTextSortField(field)) {
+            "textSortCases = setOf(${entityTextCases.joinToString(", ") { "\"$it\"" }})"
+        } else null
+        return when {
+            order == null && casesArg == null -> "ListSortRule()"
+            casesArg == null -> "ListSortRule(\"$order\")"
+            order == null -> "ListSortRule($casesArg)"
+            else -> "ListSortRule(\"$order\", $casesArg)"
+        }
+    }
+
+    private fun boolAttr(field: MetaField<*>, attr: String): Boolean? {
+        if (!field.hasMetaAttr(attr, true)) return null
+        return when (val raw = runCatching { field.getMetaAttr(attr, true).value }.getOrNull()) {
+            is Boolean -> raw
+            is String -> raw.equals("true", ignoreCase = true)
+            else -> false
+        }
+    }
+
+    /**
+     * ADR-0075: resolved reserved write-group ("create" or "update") for an entity.
+     * [explicit] is true iff an effective `group.views` named [verb] exists (own or inherited).
+     * [allowedFields] is non-null iff [explicit] is true (distinct field names from the group).
+     * [viewValidatorsByField] collects validators under each resolved view (first entry wins
+     * when a field appears more than once in the group).
+     */
+    data class WriteGroupResolution(
+        val explicit: Boolean,
+        val allowedFields: Set<String>?,
+        val viewValidatorsByField: Map<String, List<com.metaobjects.validator.MetaValidator>>,
+    ) {
+        fun hasViewValidators(): Boolean = viewValidatorsByField.isNotEmpty()
+    }
+
+    /** Resolve the reserved `"create"` or `"update"` view group on [entity] (ADR-0075). */
+    fun resolveWriteGroup(entity: MetaObject, verb: String): WriteGroupResolution {
+        val explicit = com.metaobjects.screens.MetaGroups.group(entity, verb) != null
+        val allowed = if (explicit) LinkedHashSet<String>() else null
+        val viewValidators = LinkedHashMap<String, List<com.metaobjects.validator.MetaValidator>>()
+        val seenFields = HashSet<String>()
+        for (entry in com.metaobjects.screens.MetaGroups.groupViews(entity, verb)) {
+            val fieldNode = entry.field() ?: continue
+            val fn = fieldNode.shortName
+            if (!seenFields.add(fn)) continue // §3.3: first entry wins
+            allowed?.add(fn)
+            val viewNode = entry.view() ?: continue
+            val vals = com.metaobjects.screens.MetaGroups.effectiveChildrenInOrder(viewNode)
+                .filterIsInstance<com.metaobjects.validator.MetaValidator>()
+            if (vals.isNotEmpty()) viewValidators[fn] = vals
+        }
+        return WriteGroupResolution(explicit, allowed, viewValidators)
+    }
+
+    /** True when [validators] contains a `validator.required`. */
+    fun hasRequiredValidator(validators: List<com.metaobjects.validator.MetaValidator>?): Boolean =
+        validators?.any { it is com.metaobjects.validator.RequiredValidator } == true
+
+    /**
+     * ADR-0075 §7.3: when a concrete writable entity declares an explicit `"create"` group,
+     * refuse at codegen if any required caller-supplied field is omitted with no default or
+     * generated value.
+     */
+    fun checkCreateGroupRequiredFields(
+        entity: MetaObject,
+        createGroup: WriteGroupResolution,
+        discriminatorField: String? = null,
+    ) {
+        val allowed = createGroup.allowedFields ?: return
+        if (!createGroup.explicit) return
+        if (isAbstractEntity(entity)) return
+        if (!com.metaobjects.generator.util.RestSurfaceGate.isWritable(entity)) return
+        val pk = entity.primaryIdentity
+        val generatedPks = if (pk != null && pk.isAutoGenerated) pk.fields.toSet() else emptySet()
+        for (f in entity.metaFields) {
+            if (f.name in allowed) continue
+            if (f.name in generatedPks) continue
+            if (discriminatorField != null && f.name == discriminatorField) continue
+            if (isAutoSetField(f)) continue
+            if (isReadOnlyMutability(f)) continue
+            if (isDerivedField(f)) continue
+            if (isApiWriteDenied(f)) continue
+            if (DatabaseDefault.hasStartingValue(f)) continue
+            val hasReqVal = com.metaobjects.screens.MetaGroups.effectiveChildrenInOrder(f)
+                .any { it is com.metaobjects.validator.RequiredValidator }
+            val required = isRequiredField(f) || hasReqVal || isAssignedPrimaryKeyField(f)
+            if (required) {
+                throw GeneratorException(
+                    "Entity \"${entity.shortName}\" omits required field \"${f.name}\" from its \"create\" group " +
+                        "with no default or generated value."
+                )
+            }
+        }
     }
 }

@@ -1,0 +1,39 @@
+{
+  "cases": [
+    { "object": "Customer", "field": "id", "create": false, "update": false },
+    { "object": "Customer", "field": "name", "create": true, "update": true },
+    { "object": "Customer", "field": "status", "create": true, "update": true },
+    { "object": "Customer", "field": "externalRef", "create": false, "update": false },
+    { "object": "Customer", "field": "code", "create": true, "update": false },
+    { "object": "Customer", "field": "createdAt", "create": false, "update": false },
+    { "object": "Customer", "field": "updatedAt", "create": false, "update": false },
+    { "object": "Customer", "field": "note", "create": true, "update": true },
+    { "object": "Customer", "field": "stampedAt", "create": true, "update": true },
+    { "object": "Customer", "field": "internalTag", "create": true, "update": true },
+
+    { "object": "UuidItem", "field": "id", "create": false, "update": false },
+    { "object": "UuidItem", "field": "title", "create": true, "update": true },
+
+    { "object": "AssignedItem", "field": "code", "create": true, "update": false },
+    { "object": "AssignedItem", "field": "title", "create": true, "update": true },
+
+    { "object": "ImplicitAssignedItem", "field": "slug", "create": true, "update": false },
+    { "object": "ImplicitAssignedItem", "field": "title", "create": true, "update": true },
+
+    { "object": "OrderExtended", "field": "id", "create": false, "update": false },
+    { "object": "OrderExtended", "field": "customerId", "create": true, "update": true },
+    { "object": "OrderExtended", "field": "orderNumber", "create": true, "update": false },
+    { "object": "OrderExtended", "field": "externalId", "create": false, "update": false },
+    { "object": "OrderExtended", "field": "createdAt", "create": false, "update": false },
+    { "object": "OrderExtended", "field": "updatedAt", "create": false, "update": false },
+    { "object": "OrderExtended", "field": "memo", "create": true, "update": true },
+    { "object": "OrderExtended", "field": "customerName", "create": false, "update": false },
+
+    { "object": "CustomerSummary", "field": "id", "create": false, "update": false },
+    { "object": "CustomerSummary", "field": "name", "create": false, "update": false },
+
+    { "object": "CommandInput", "field": "note", "create": true, "update": true },
+    { "object": "CommandInput", "field": "tag", "create": true, "update": false },
+    { "object": "CommandInput", "field": "computed", "create": false, "update": false }
+  ]
+}

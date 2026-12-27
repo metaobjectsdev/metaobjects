@@ -1,4 +1,5 @@
 import { describe, it, expect } from "bun:test";
+import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { makeRenderContext } from "../src/render-context.js";
 import type { ResolvedTarget } from "../src/import-path.js";
 import { metaRoot } from "./_meta-build.js";
@@ -32,6 +33,25 @@ describe("makeRenderContext — collectionName resolver", () => {
   it("defaults to always-pluralize when the knobs are omitted", () => {
     const ctx = makeRenderContext(baseInput);
     expect(ctx.collectionName("AgentConfig")).toBe("agentConfigs");
+  });
+
+  it("gives an extended object its base's variable, and a same-named object in another package its own", async () => {
+    const table = (name: string) => ({ "source.rdb": { "@table": name } });
+    const id = [{ "field.long": { name: "id" } }, { "identity.primary": { name: "id", "@fields": "id" } }];
+    const docs = [
+      { package: "a", children: [
+        { "object.entity": { name: "Order", children: [table("orders"), ...id] } },
+        { "object.entity": { name: "OrderListing", extends: "Order", children: [
+          { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        ] } },
+      ] },
+      { package: "b", children: [{ "object.entity": { name: "OrderListing", children: [table("order_listings"), ...id] } }] },
+    ].map((doc) => new InMemoryStringSource(JSON.stringify({ "metadata.root": doc })));
+    const { root: loaded, errors } = await new MetaDataLoader().load(docs);
+    expect(errors).toEqual([]);
+    const ctx = makeRenderContext({ ...baseInput, loadedRoot: loaded });
+    const listings = loaded.objects().filter((o) => o.name === "OrderListing");
+    expect(listings.map((o) => ctx.collectionName(o))).toEqual(["orders", "orderListings"]);
   });
 
   it("honors pluralizeCollections:false", () => {

@@ -22,12 +22,15 @@
 import type { FastifyInstance, FastifyRequest, RouteShorthandOptions } from "fastify";
 import { classifyConstraintError, RedactedDatabaseError, logAndRedact } from "../constraint-errors.js";
 import type { ZodTypeAny } from "zod";
-import { eq, count, and, asc } from "drizzle-orm";
-import { parseListQueryString } from "./list-query.js";
+import { eq, and } from "drizzle-orm";
+import { parseListQueryString, rawQueryOf } from "./list-query.js";
+import { identityOf, listBody, readListPage } from "../list-read.js";
+import { ReportExportError, type ReportExportSpec } from "./report-export.js";
+import { sendExport } from "./send-export.js";
 import type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
 export type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
-import { parseFilterParams, parsePageBound, pageLimit, FilterParseError, type PageSize } from "./filter-parser.js";
-import { isTruthyFlag, contractErrorCode, coerceIdForColumn, firstRow, extractRowCount } from "./util.js";
+import { FilterParseError, type PageSize } from "./filter-parser.js";
+import { contractErrorCode, coerceIdForColumn, firstRow, extractRowCount } from "./util.js";
 import { timestampWire } from "../timestamp-wire.js";
 import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWire, type WireOptions } from "../wire-format.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
@@ -35,6 +38,8 @@ import { withContractErrorHandler } from "./route-error-handler.js";
 import { validationErrorBody } from "../route-errors.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
 export type { RoutePolicy } from "../route-guard-policy.js";
+import { fromTableRow, toTableRow, type ColumnMap } from "../column-map.js";
+export type { ColumnMap, SubtypeColumnMap, PolymorphicColumnMap } from "../column-map.js";
 export { isTruthyFlag, contractErrorCode, parseId, coerceIdForColumn } from "./util.js";
 export { pageLimit, ERROR_CODE_LIMIT_TOO_LARGE, type PageSize } from "./list-params.js";
 export {
@@ -89,6 +94,13 @@ export interface CrudRoutesOptions extends WireOptions {
    * name (a natural key such as `code`, or `rank`).
    */
   idColumn?: string;
+  /**
+   * Every field of a composite primary key, as the table's column properties: they end a list's
+   * sort, so a page never overlaps the next. Default `[idColumn]`.
+   */
+  keyColumns?: readonly string[];
+  /** The list's CSV writer (the `report-export` generator): `?format=` answers the rows as a file. */
+  export?: ReportExportSpec;
   /** Zod schema for create payloads (typically `<Entity>InsertSchema`). */
   insertSchema: ZodTypeAny;
   /** Zod schema for update payloads (typically `<Entity>UpdateSchema`). */
@@ -138,6 +150,11 @@ export interface CrudRoutesOptions extends WireOptions {
    */
   discriminator?: { column: string; value: string };
   /**
+   * Logical-field -> Drizzle-table-property mapping for TPH hierarchies where sibling subtypes
+   * map the same logical field to different physical columns.
+   */
+  columnMap?: ColumnMap;
+  /**
    * The list page size (`api.pagination` in `.metaobjects/config.json`): a list with no `limit`
    * returns `defaultLimit` rows, and a `limit` above `maxLimit` answers
    * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, a list with no `limit` returns 50 rows (`DEFAULT_PAGE_LIMIT`) and a `limit` above 1000 (`DEFAULT_MAX_PAGE_LIMIT`) is refused with `400 limit_too_large`.
@@ -181,7 +198,9 @@ function readSource(opts: VerbOptions): AnyTable {
  * non-timestamp of the same name.
  */
 function readWire(opts: VerbOptions): (row: unknown) => unknown {
-  return withWire(timestampWire(readSource(opts)), opts);
+  const ts = timestampWire(readSource(opts));
+  const base = opts.columnMap === undefined ? ts : (row: unknown) => fromTableRow(ts(row), opts.columnMap);
+  return withWire(base, opts);
 }
 
 /**
@@ -190,7 +209,9 @@ function readWire(opts: VerbOptions): (row: unknown) => unknown {
  * against the union of both sources.
  */
 function echoWire(opts: VerbOptions): (row: unknown) => unknown {
-  return withWire(timestampWire(opts.table, opts.readView), opts);
+  const ts = timestampWire(opts.table, opts.readView);
+  const base = opts.columnMap === undefined ? ts : (row: unknown) => fromTableRow(ts(row), opts.columnMap);
+  return withWire(base, opts);
 }
 
 /** #214 — after a write to the base table, re-read the row THROUGH the replica
@@ -241,73 +262,25 @@ export function mountListRoute(opts: VerbOptions): void {
     try {
       // #214 — a write-through entity reads through its replica view.
       const src = readSource(opts);
-      let q = opts.db.select().from(src).$dynamic();
-      // Re-parse the raw URL with qs so bracketed filter notation and the
-      // top-level withCount flag are available.
-      const rawSearch = req.raw.url?.includes("?")
-        ? req.raw.url.slice(req.raw.url.indexOf("?") + 1)
-        : "";
-      const qsParsed = parseListQueryString(rawSearch);
-      const withCount = isTruthyFlag(qsParsed.withCount);
-
-      // FR-017 TPH: when subtype-scoped, AND the discriminator predicate into
-      // every list query (combined with any allowlist filters).
-      const discCond = discriminatorCond(opts);
-
-      let where: ReturnType<typeof parseFilterParams>["where"];
-      if (opts.filterAllowlist && opts.sortAllowlist) {
-        const parsed = parseFilterParams({
-          query: qsParsed,
-          table: src,
-          allowlist: opts.filterAllowlist,
-          sortAllowlist: opts.sortAllowlist,
-          dialect: opts.dialect ?? "sqlite",
-        });
-        const filterWhere = parsed.where && parsed.searchWhere
-          ? and(parsed.where, parsed.searchWhere)
-          : (parsed.where ?? parsed.searchWhere);
-        const combinedWhere = filterWhere && discCond
-          ? and(filterWhere, discCond)
-          : (filterWhere ?? discCond);
-        if (combinedWhere) { q = q.where(combinedWhere); where = combinedWhere; }
-        // Default to stable id-ascending order when the caller specifies no
-        // sort — the cross-port contract asserts deterministic ordering for
-        // pagination + filter scenarios (Postgres otherwise returns rows in an
-        // unspecified order).
-        if (parsed.orderBy) q = q.orderBy(...parsed.orderBy);
-        else if (src[pkOf(opts)] !== undefined) q = q.orderBy(asc(src[pkOf(opts)]));
-        const limit = pageLimit(parsed.limit, opts.pagination);
-        q = q.limit(limit);
-        if (parsed.offset !== undefined) q = q.offset(parsed.offset);
-      } else {
-        // Legacy path — no allowlists configured. Only limit/offset (+ the TPH
-        // discriminator predicate when subtype-scoped).
-        const limit = pageLimit(parsePageBound(qsParsed, "limit"), opts.pagination);
-        const offset = parsePageBound(qsParsed, "offset");
-        if (discCond) { q = q.where(discCond); where = discCond; }
-        if (src[pkOf(opts)] !== undefined) q = q.orderBy(asc(src[pkOf(opts)]));
-        q = q.limit(limit);
-        if (offset !== undefined) q = q.offset(offset);
-      }
-
-      // Await the query directly rather than calling `.all()`: the
-      // drizzle-orm node-postgres query builder is thenable but has no `.all()`
-      // method (that is a libsql/better-sqlite3-only API). Awaiting works on
-      // both dialects and is what makes this helper genuinely Postgres-capable.
-      const rows = (await q as unknown[]).map(toWire);
-
-      if (!withCount) return rows;
-
-      // Count query: same WHERE, no limit/offset/orderBy.
-      let cq = opts.db.select({ c: count() }).from(src).$dynamic();
-      if (where) cq = cq.where(where);
-      const countRow = (await cq)[0] as { c: number } | undefined;
-      const total = countRow?.c ?? 0;
-      return { rows, total };
+      const page = await readListPage(opts.db, src, parseListQueryString(rawQueryOf(req.raw.url)), {
+        filterAllowlist: opts.filterAllowlist,
+        sortAllowlist: opts.sortAllowlist,
+        dialect: opts.dialect ?? "sqlite",
+        identity: identityOf(src, opts.keyColumns ?? [pkOf(opts)]),
+        pagination: opts.pagination,
+        // FR-017 TPH: a subtype-scoped list answers its own rows only.
+        scope: discriminatorCond(opts),
+        export: opts.export,
+        ...(opts.columnMap === undefined ? {} : { columnMap: opts.columnMap }),
+      });
+      const rows = page.rows.map(toWire);
+      if (opts.export !== undefined && page.format !== undefined) return sendExport(reply, opts.export, page.format, rows, page.total, opts.path, page.more);
+      return listBody(page, rows);
     } catch (err) {
       if (err instanceof FilterParseError) {
         return reply.code(400).send({ error: contractErrorCode(err.code), ...(err.details ?? {}) });
       }
+      if (err instanceof ReportExportError) return reply.code(err.status).send(err.body);
       throw err;
     }
   });
@@ -353,9 +326,12 @@ export function mountCreateRoute(opts: VerbOptions): void {
     }
     // FR-017 TPH: the body omits the discriminator (the URL names the subtype);
     // inject it server-side so the row lands tagged with the right subtype.
-    const values = opts.discriminator
-      ? { ...(parsed.data as Record<string, unknown>), [opts.discriminator.column]: opts.discriminator.value }
-      : parsed.data;
+    const values = toTableRow(
+      (opts.discriminator
+        ? { ...(parsed.data as Record<string, unknown>), [opts.discriminator.column]: opts.discriminator.value }
+        : parsed.data) as Record<string, unknown>,
+      opts.columnMap,
+    );
     // A constraint the DB enforces (a foreign key from identity.reference, a unique
     // index) must not surface as a 500 echoing the SQL and its bound parameters.
     let row: unknown;
@@ -435,13 +411,14 @@ export function mountUpdateRoute(opts: VerbOptions): void {
     }
     const idCond = eq(opts.table[pkOf(opts)], idValue);
     const cond = discCond ? and(idCond, discCond) : idCond;
+    const tableData = toTableRow(data, opts.columnMap);
     let row: unknown;
     try {
       if (supportsReturning(opts.dialect)) {
-        row = ((await opts.db.update(opts.table).set(data).where(cond).returning()) as unknown[])[0];
+        row = ((await opts.db.update(opts.table).set(tableData).where(cond).returning()) as unknown[])[0];
       } else {
         // MySQL has no RETURNING: update, then read the row back (absent → 404).
-        await opts.db.update(opts.table).set(data).where(cond);
+        await opts.db.update(opts.table).set(tableData).where(cond);
         row = await firstRow(opts.db, opts.table, cond);
       }
     } catch (e) {

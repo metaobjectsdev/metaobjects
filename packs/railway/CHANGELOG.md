@@ -4,6 +4,18 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **An app's volume is mounted.** A `grant.volume` on the role an app runs as declares the volume in `railway.ts`,
+  mounts it on the app's service at `/mnt/<volume>` and sets `<VOLUME>_PATH`. `mountPath` changes the path, `sizeMB`
+  the size and `name` the volume's name. Two apps on one volume, two volumes on one app and several copies of an app
+  with a volume are refused (`ERR_RAILWAY_VOLUME`), because Railway has no form for them. Read-only access and backup
+  schedules are listed in `unexpressed.md`. **If you made the volume by hand, set `name` and `mountPath` to what
+  `railway config pull` shows before you apply**, or the plan replaces it with an empty one
+  ([volumes](README.md#volumes)). A volume with no grant is still only listed, in new words. Tested against the types and the code
+  of the pinned SDK; Railway itself was not contacted.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
+- **`runtime.process @healthCommand` and job triggers (`@onMessages`, `@onEvents`, `@onFiles`) are listed in `unexpressed.md`.**
+
 - **`control.sh pause` and `resume` say that Railway cannot hold a pause**, change nothing and exit 2.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 

@@ -3,6 +3,7 @@ package com.metaobjects.generator.apidocs;
 import com.metaobjects.MetaData;
 import com.metaobjects.field.EnumField;
 import com.metaobjects.field.MetaField;
+import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.SpringDtoGenerator;
 import com.metaobjects.generator.spring.SpringGeneratorSupport;
 import com.metaobjects.generator.spring.SpringNaming;
@@ -60,9 +61,15 @@ public final class JavaFieldShapes {
      * drift from the record (a @required VO column shows @NotNull → required).
      */
     public static List<FieldShape> dtoFields(MetaObject entity) {
+        return dtoFields(entity, new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of()));
+    }
+
+    /** FR-019 / ADR-0026-aware {@link #dtoFields(MetaObject)}. */
+    public static List<FieldShape> dtoFields(MetaObject entity, Fr019SharedEnum.ProvidedEnumConfig cfg) {
         List<FieldShape> out = new ArrayList<>();
         for (MetaField field : SpringGeneratorSupport.dtoComponentFields(entity)) {
-            String type = SpringGeneratorSupport.componentType(field, entity);
+            String fr019 = Fr019SharedEnum.fr019ComponentTypeOrNull(field, entity, cfg);
+            String type = fr019 != null ? fr019 : SpringGeneratorSupport.componentType(field, entity);
             String annotations = SpringGeneratorSupport.validationAnnotations(field);
             // Required iff the DTO component carries @NotNull or @NotBlank — read
             // straight from the generator's own annotation string (drift-proof).
@@ -80,10 +87,17 @@ public final class JavaFieldShapes {
      * the docs cannot drift from the record.
      */
     public static List<FieldShape> payloadFieldsOf(MetaObject vo, MetaDataLoader loader) {
+        return payloadFieldsOf(vo, loader, new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of()));
+    }
+
+    /** FR-019 / ADR-0026-aware {@link #payloadFieldsOf(MetaObject, MetaDataLoader)}. */
+    public static List<FieldShape> payloadFieldsOf(
+            MetaObject vo, MetaDataLoader loader, Fr019SharedEnum.ProvidedEnumConfig cfg) {
         if (vo == null) return List.of();
         List<FieldShape> out = new ArrayList<>();
         for (MetaField field : vo.getMetaFields()) {
-            String type = SpringGeneratorSupport.componentType(field, vo);
+            String fr019 = Fr019SharedEnum.fr019ComponentTypeOrNull(field, vo, cfg);
+            String type = fr019 != null ? fr019 : SpringGeneratorSupport.componentType(field, vo);
             String annotations = SpringGeneratorSupport.validationAnnotations(field);
             boolean required = annotations.contains("@NotNull") || annotations.contains("@NotBlank");
             out.add(new FieldShape(field.getName(), type, !required, enumNote(field)));

@@ -18,15 +18,62 @@
         ],
         "parameters": [
           {
-            "name": "sort",
+            "name": "filter[id]",
+            "in": "query",
+            "description": "Sugar for the eq operator.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][eq]",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][in]",
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "description": "Comma-separated values."
+            }
+          },
+          {
+            "name": "filter[or]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ORed together: filter[or][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "filter[and]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ANDed together: filter[and][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -51,12 +98,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -200,15 +277,62 @@
         ],
         "parameters": [
           {
-            "name": "sort",
+            "name": "filter[id]",
+            "in": "query",
+            "description": "Sugar for the eq operator.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][eq]",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][in]",
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "description": "Comma-separated values."
+            }
+          },
+          {
+            "name": "filter[or]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ORed together: filter[or][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "filter[and]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ANDed together: filter[and][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -233,12 +357,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -690,15 +844,62 @@
         ],
         "parameters": [
           {
-            "name": "sort",
+            "name": "filter[id]",
+            "in": "query",
+            "description": "Sugar for the eq operator.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][eq]",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][in]",
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "description": "Comma-separated values."
+            }
+          },
+          {
+            "name": "filter[or]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ORed together: filter[or][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "filter[and]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ANDed together: filter[and][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -723,12 +924,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1405,19 +1636,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: category, items, totalPriceCents.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "category",
-                "category:asc",
-                "category:desc",
-                "items",
-                "items:asc",
-                "items:desc",
-                "totalPriceCents",
-                "totalPriceCents:asc",
-                "totalPriceCents:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -1439,7 +1660,18 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
@@ -1512,15 +1744,62 @@
         ],
         "parameters": [
           {
-            "name": "sort",
+            "name": "filter[id]",
+            "in": "query",
+            "description": "Sugar for the eq operator.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][eq]",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][in]",
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "description": "Comma-separated values."
+            }
+          },
+          {
+            "name": "filter[or]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ORed together: filter[or][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "filter[and]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ANDed together: filter[and][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1545,12 +1824,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2094,13 +2403,9 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
             "schema": {
-              "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "type": "string"
             }
           },
           {
@@ -2125,12 +2430,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2296,12 +2631,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -2753,15 +3118,62 @@
         ],
         "parameters": [
           {
-            "name": "sort",
+            "name": "filter[id]",
+            "in": "query",
+            "description": "Sugar for the eq operator.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][eq]",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][in]",
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "id",
-                "id:asc",
-                "id:desc"
-              ]
+              "description": "Comma-separated values."
+            }
+          },
+          {
+            "name": "filter[or]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ORed together: filter[or][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "filter[and]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ANDed together: filter[and][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Comma-separated sort keys (<field> or <field>:asc|desc), up to 3 keys, no repeated field. Allowed fields: id.",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -2786,12 +3198,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -3328,9 +3770,10 @@
         "title": "AssetPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -3340,6 +3783,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3400,9 +3852,10 @@
         "title": "BookAssetPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -3412,6 +3865,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3467,9 +3929,10 @@
         "title": "CategoryTotalsPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -3479,6 +3942,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3546,9 +4018,10 @@
         "title": "ItemPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -3558,6 +4031,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3595,9 +4077,10 @@
         "title": "ItemSummaryPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -3607,6 +4090,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3657,9 +4149,10 @@
         "title": "ItemTagPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -3669,6 +4162,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3740,9 +4242,10 @@
         "title": "TagPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -3752,6 +4255,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3823,9 +4335,10 @@
         "title": "VideoAssetPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -3835,6 +4348,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

@@ -9,6 +9,9 @@
 //! They are laid out for the `rustfmt.toml` a generated crate carries, not for this
 //! workspace's, so `cargo fmt` skips them here and the compile gate checks them there.
 
+/// The header sentence every generated file opens with, for a generator to stamp.
+pub use crate::generated_header;
+
 #[rustfmt::skip]
 pub mod list_query;
 #[rustfmt::skip]
@@ -17,6 +20,12 @@ pub mod pattern;
 pub mod validation;
 #[rustfmt::skip]
 pub mod wire;
+pub mod text_sort_case;
+
+pub use text_sort_case::{
+    declared_entity_text_sort_cases, http_rs, is_text_sort_field, list_query_rs,
+    model_has_text_sort_case, service_rs, store_rs,
+};
 
 /// The text of `meta_http/src/list_query.rs`, the list-query parser of the `service-routes`
 /// generator's crates.

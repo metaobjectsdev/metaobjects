@@ -1,0 +1,4293 @@
+{
+  "format": "metaobjects-docs-view/1",
+  "sources": {
+    "requirements": false,
+    "files": false,
+    "routes": false
+  },
+  "counts": {
+    "nodes": 6,
+    "packages": 1,
+    "requirements": 0,
+    "functional": 0,
+    "architectural": 0,
+    "byStatus": [
+      {
+        "status": "planned",
+        "count": 0
+      },
+      {
+        "status": "live",
+        "count": 0
+      },
+      {
+        "status": "partial",
+        "count": 0
+      },
+      {
+        "status": "retired",
+        "count": 0
+      }
+    ],
+    "claims": 0,
+    "files": 0,
+    "routes": 0,
+    "undecided": 0,
+    "coverageMeasured": false,
+    "entitiesClaimed": 0,
+    "entitiesTotal": 0
+  },
+  "packages": [
+    {
+      "name": "acme::shop",
+      "count": 6,
+      "groups": [
+        {
+          "type": "object",
+          "subType": "entity",
+          "count": 5,
+          "nodes": [
+            {
+              "label": "Customer",
+              "id": "acme::shop::Customer",
+              "path": "model/acme/shop/Customer.html",
+              "kind": "object.entity",
+              "unresolved": false
+            },
+            {
+              "label": "Order",
+              "id": "acme::shop::Order",
+              "path": "model/acme/shop/Order.html",
+              "kind": "object.entity",
+              "unresolved": false
+            },
+            {
+              "label": "OrderExtended",
+              "id": "acme::shop::OrderExtended",
+              "path": "model/acme/shop/OrderExtended.html",
+              "kind": "object.entity",
+              "unresolved": false
+            },
+            {
+              "label": "Tag",
+              "id": "acme::shop::Tag",
+              "path": "model/acme/shop/Tag.html",
+              "kind": "object.entity",
+              "unresolved": false
+            },
+            {
+              "label": "Tracked",
+              "id": "acme::shop::Tracked",
+              "path": "model/acme/shop/Tracked.html",
+              "kind": "object.entity",
+              "unresolved": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "subType": "projection",
+          "count": 1,
+          "nodes": [
+            {
+              "label": "OrderSummary",
+              "id": "acme::shop::OrderSummary",
+              "path": "model/acme/shop/OrderSummary.html",
+              "kind": "object.projection",
+              "unresolved": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "acme::shop::Customer",
+      "name": "Customer",
+      "package": "acme::shop",
+      "type": "object",
+      "subType": "entity",
+      "order": 1,
+      "path": "model/acme/shop/Customer.html",
+      "title": "",
+      "description": "A customer who places orders.",
+      "summary": "",
+      "abstract": false,
+      "extends": {
+        "label": "Tracked",
+        "id": "acme::shop::Tracked",
+        "path": "model/acme/shop/Tracked.html",
+        "kind": "object.entity",
+        "unresolved": false
+      },
+      "attrs": [
+        {
+          "name": "description",
+          "value": "A customer who places orders.",
+          "values": [
+            {
+              "text": "A customer who places orders.",
+              "link": null
+            }
+          ]
+        }
+      ],
+      "memberGroups": [
+        {
+          "type": "field",
+          "count": 4,
+          "members": [
+            {
+              "id": "acme::shop::Customer.id",
+              "name": "id",
+              "type": "field",
+              "subType": "long",
+              "order": 0,
+              "anchor": "m-id",
+              "path": "model/acme/shop/Customer.html#m-id",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "view",
+                  "count": 2,
+                  "members": [
+                    {
+                      "id": "acme::shop::Customer.id.plain",
+                      "name": "plain",
+                      "type": "view",
+                      "subType": "text",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/acme/shop/Customer.html#m-id",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": []
+                    },
+                    {
+                      "id": "acme::shop::Customer.id.link",
+                      "name": "link",
+                      "type": "view",
+                      "subType": "hotlink",
+                      "order": 1,
+                      "anchor": "",
+                      "path": "model/acme/shop/Customer.html#m-id",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "acme::shop::Customer.createdAt",
+              "name": "createdAt",
+              "type": "field",
+              "subType": "timestamp",
+              "order": 2,
+              "anchor": "m-createdAt",
+              "path": "model/acme/shop/Customer.html#m-createdAt",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "autoSet",
+                  "value": "onCreate",
+                  "values": [
+                    {
+                      "text": "onCreate",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Customer.updatedAt",
+              "name": "updatedAt",
+              "type": "field",
+              "subType": "timestamp",
+              "order": 3,
+              "anchor": "m-updatedAt",
+              "path": "model/acme/shop/Customer.html#m-updatedAt",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "autoSet",
+                  "value": "onUpdate",
+                  "values": [
+                    {
+                      "text": "onUpdate",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Customer.name",
+              "name": "name",
+              "type": "field",
+              "subType": "string",
+              "order": 7,
+              "anchor": "m-name",
+              "path": "model/acme/shop/Customer.html#m-name",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "identity",
+          "count": 1,
+          "members": [
+            {
+              "id": "acme::shop::Customer.pk",
+              "name": "pk",
+              "type": "identity",
+              "subType": "primary",
+              "order": 1,
+              "anchor": "m-identity-pk",
+              "path": "model/acme/shop/Customer.html#m-identity-pk",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "fields",
+                  "value": [
+                    "id"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "generation",
+                  "value": "increment",
+                  "values": [
+                    {
+                      "text": "increment",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "count": 2,
+          "members": [
+            {
+              "id": "acme::shop::Customer.stamps",
+              "name": "stamps",
+              "type": "group",
+              "subType": "views",
+              "order": 4,
+              "anchor": "m-group-stamps",
+              "path": "model/acme/shop/Customer.html#m-group-stamps",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "title",
+                  "value": "Timestamps",
+                  "values": [
+                    {
+                      "text": "Timestamps",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "views",
+                  "value": [
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "values": [
+                    {
+                      "text": "createdAt",
+                      "link": null
+                    },
+                    {
+                      "text": "updatedAt",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Customer.list",
+              "name": "list",
+              "type": "group",
+              "subType": "views",
+              "order": 5,
+              "anchor": "m-group-list",
+              "path": "model/acme/shop/Customer.html#m-group-list",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "views",
+                  "value": [
+                    "id"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "source",
+          "count": 1,
+          "members": [
+            {
+              "id": "acme::shop::Customer.primary",
+              "name": "primary",
+              "type": "source",
+              "subType": "rdb",
+              "order": 6,
+              "anchor": "m-source-primary",
+              "path": "model/acme/shop/Customer.html#m-source-primary",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "kind",
+                  "value": "table",
+                  "values": [
+                    {
+                      "text": "table",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "role",
+                  "value": "primary",
+                  "values": [
+                    {
+                      "text": "primary",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "table",
+                  "value": "customers",
+                  "values": [
+                    {
+                      "text": "customers",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "attr": "extends",
+          "via": null,
+          "target": {
+            "label": "Tracked",
+            "id": "acme::shop::Tracked",
+            "path": "model/acme/shop/Tracked.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        }
+      ],
+      "referencedBy": [
+        {
+          "attr": "objectRef",
+          "from": {
+            "label": "Order",
+            "id": "acme::shop::Order",
+            "path": "model/acme/shop/Order.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          "via": {
+            "label": "Order.customer",
+            "id": "acme::shop::Order.customer",
+            "path": "model/acme/shop/Order.html#m-relationship-customer",
+            "kind": "relationship.association",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Customer",
+            "id": "acme::shop::Customer",
+            "path": "model/acme/shop/Customer.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "references",
+          "from": {
+            "label": "Order",
+            "id": "acme::shop::Order",
+            "path": "model/acme/shop/Order.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          "via": {
+            "label": "Order.customerRef",
+            "id": "acme::shop::Order.customerRef",
+            "path": "model/acme/shop/Order.html#m-identity-customerRef",
+            "kind": "identity.reference",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Customer",
+            "id": "acme::shop::Customer",
+            "path": "model/acme/shop/Customer.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "from",
+          "from": {
+            "label": "OrderExtended",
+            "id": "acme::shop::OrderExtended",
+            "path": "model/acme/shop/OrderExtended.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          "via": {
+            "label": "OrderExtended.customerName.fromCustomer",
+            "id": "acme::shop::OrderExtended.customerName.fromCustomer",
+            "path": "model/acme/shop/OrderExtended.html#m-customerName",
+            "kind": "origin.passthrough",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Customer.name",
+            "id": "acme::shop::Customer.name",
+            "path": "model/acme/shop/Customer.html#m-name",
+            "kind": "field.string",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "objectRef",
+          "from": {
+            "label": "OrderExtended",
+            "id": "acme::shop::OrderExtended",
+            "path": "model/acme/shop/OrderExtended.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          "via": {
+            "label": "OrderExtended.customer",
+            "id": "acme::shop::OrderExtended.customer",
+            "path": "model/acme/shop/OrderExtended.html#m-relationship-customer",
+            "kind": "relationship.association",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Customer",
+            "id": "acme::shop::Customer",
+            "path": "model/acme/shop/Customer.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "references",
+          "from": {
+            "label": "OrderExtended",
+            "id": "acme::shop::OrderExtended",
+            "path": "model/acme/shop/OrderExtended.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          "via": {
+            "label": "OrderExtended.customerRef",
+            "id": "acme::shop::OrderExtended.customerRef",
+            "path": "model/acme/shop/OrderExtended.html#m-identity-customerRef",
+            "kind": "identity.reference",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Customer",
+            "id": "acme::shop::Customer",
+            "path": "model/acme/shop/Customer.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        }
+      ],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 8,
+        "refs": 1,
+        "referencedBy": 5,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    },
+    {
+      "id": "acme::shop::Order",
+      "name": "Order",
+      "package": "acme::shop",
+      "type": "object",
+      "subType": "entity",
+      "order": 2,
+      "path": "model/acme/shop/Order.html",
+      "title": "",
+      "description": "A customer order.",
+      "summary": "",
+      "abstract": false,
+      "extends": {
+        "label": "Tracked",
+        "id": "acme::shop::Tracked",
+        "path": "model/acme/shop/Tracked.html",
+        "kind": "object.entity",
+        "unresolved": false
+      },
+      "attrs": [
+        {
+          "name": "description",
+          "value": "A customer order.",
+          "values": [
+            {
+              "text": "A customer order.",
+              "link": null
+            }
+          ]
+        }
+      ],
+      "memberGroups": [
+        {
+          "type": "field",
+          "count": 8,
+          "members": [
+            {
+              "id": "acme::shop::Order.id",
+              "name": "id",
+              "type": "field",
+              "subType": "long",
+              "order": 0,
+              "anchor": "m-id",
+              "path": "model/acme/shop/Order.html#m-id",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "view",
+                  "count": 2,
+                  "members": [
+                    {
+                      "id": "acme::shop::Order.id.plain",
+                      "name": "plain",
+                      "type": "view",
+                      "subType": "text",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/acme/shop/Order.html#m-id",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": []
+                    },
+                    {
+                      "id": "acme::shop::Order.id.link",
+                      "name": "link",
+                      "type": "view",
+                      "subType": "hotlink",
+                      "order": 1,
+                      "anchor": "",
+                      "path": "model/acme/shop/Order.html#m-id",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "acme::shop::Order.createdAt",
+              "name": "createdAt",
+              "type": "field",
+              "subType": "timestamp",
+              "order": 2,
+              "anchor": "m-createdAt",
+              "path": "model/acme/shop/Order.html#m-createdAt",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "autoSet",
+                  "value": "onCreate",
+                  "values": [
+                    {
+                      "text": "onCreate",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Order.updatedAt",
+              "name": "updatedAt",
+              "type": "field",
+              "subType": "timestamp",
+              "order": 3,
+              "anchor": "m-updatedAt",
+              "path": "model/acme/shop/Order.html#m-updatedAt",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "autoSet",
+                  "value": "onUpdate",
+                  "values": [
+                    {
+                      "text": "onUpdate",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Order.customerId",
+              "name": "customerId",
+              "type": "field",
+              "subType": "long",
+              "order": 7,
+              "anchor": "m-customerId",
+              "path": "model/acme/shop/Order.html#m-customerId",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Order.orderNumber",
+              "name": "orderNumber",
+              "type": "field",
+              "subType": "string",
+              "order": 10,
+              "anchor": "m-orderNumber",
+              "path": "model/acme/shop/Order.html#m-orderNumber",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "mutability",
+                  "value": "writeOnce",
+                  "values": [
+                    {
+                      "text": "writeOnce",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Order.email",
+              "name": "email",
+              "type": "field",
+              "subType": "string",
+              "order": 11,
+              "anchor": "m-email",
+              "path": "model/acme/shop/Order.html#m-email",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "view",
+                  "count": 1,
+                  "members": [
+                    {
+                      "id": "acme::shop::Order.email.entry",
+                      "name": "entry",
+                      "type": "view",
+                      "subType": "text",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/acme/shop/Order.html#m-email",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": [
+                        {
+                          "type": "validator",
+                          "count": 1,
+                          "members": [
+                            {
+                              "id": "acme::shop::Order.email.entry.looksLikeEmail",
+                              "name": "looksLikeEmail",
+                              "type": "validator",
+                              "subType": "regex",
+                              "order": 0,
+                              "anchor": "",
+                              "path": "model/acme/shop/Order.html#m-email",
+                              "abstract": false,
+                              "isArray": false,
+                              "extends": null,
+                              "declaredOn": null,
+                              "attrs": [
+                                {
+                                  "name": "pattern",
+                                  "value": "^[^@ ]+@[^@ ]+$",
+                                  "values": [
+                                    {
+                                      "text": "^[^@ ]+@[^@ ]+$",
+                                      "link": null
+                                    }
+                                  ]
+                                }
+                              ],
+                              "refs": [],
+                              "claims": [],
+                              "memberGroups": []
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "acme::shop::Order.notes",
+              "name": "notes",
+              "type": "field",
+              "subType": "string",
+              "order": 12,
+              "anchor": "m-notes",
+              "path": "model/acme/shop/Order.html#m-notes",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "formExclude",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Order.secretToken",
+              "name": "secretToken",
+              "type": "field",
+              "subType": "string",
+              "order": 13,
+              "anchor": "m-secretToken",
+              "path": "model/acme/shop/Order.html#m-secretToken",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "secret",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "identity",
+          "count": 2,
+          "members": [
+            {
+              "id": "acme::shop::Order.pk",
+              "name": "pk",
+              "type": "identity",
+              "subType": "primary",
+              "order": 1,
+              "anchor": "m-identity-pk",
+              "path": "model/acme/shop/Order.html#m-identity-pk",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "fields",
+                  "value": [
+                    "id"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "generation",
+                  "value": "increment",
+                  "values": [
+                    {
+                      "text": "increment",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Order.customerRef",
+              "name": "customerRef",
+              "type": "identity",
+              "subType": "reference",
+              "order": 8,
+              "anchor": "m-identity-customerRef",
+              "path": "model/acme/shop/Order.html#m-identity-customerRef",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "fields",
+                  "value": [
+                    "customerId"
+                  ],
+                  "values": [
+                    {
+                      "text": "customerId",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "references",
+                  "value": "acme::shop::Customer",
+                  "values": [
+                    {
+                      "text": "acme::shop::Customer",
+                      "link": {
+                        "label": "Customer",
+                        "id": "acme::shop::Customer",
+                        "path": "model/acme/shop/Customer.html",
+                        "kind": "object.entity",
+                        "unresolved": false
+                      }
+                    }
+                  ]
+                }
+              ],
+              "refs": [
+                {
+                  "attr": "references",
+                  "via": {
+                    "label": "Order.customerRef",
+                    "id": "acme::shop::Order.customerRef",
+                    "path": "model/acme/shop/Order.html#m-identity-customerRef",
+                    "kind": "identity.reference",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "Customer",
+                    "id": "acme::shop::Customer",
+                    "path": "model/acme/shop/Customer.html",
+                    "kind": "object.entity",
+                    "unresolved": false
+                  }
+                }
+              ],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "count": 4,
+          "members": [
+            {
+              "id": "acme::shop::Order.stamps",
+              "name": "stamps",
+              "type": "group",
+              "subType": "views",
+              "order": 4,
+              "anchor": "m-group-stamps",
+              "path": "model/acme/shop/Order.html#m-group-stamps",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "title",
+                  "value": "Timestamps",
+                  "values": [
+                    {
+                      "text": "Timestamps",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "views",
+                  "value": [
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "values": [
+                    {
+                      "text": "createdAt",
+                      "link": null
+                    },
+                    {
+                      "text": "updatedAt",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Order.list",
+              "name": "list",
+              "type": "group",
+              "subType": "views",
+              "order": 5,
+              "anchor": "m-group-list",
+              "path": "model/acme/shop/Order.html#m-group-list",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "views",
+                  "value": [
+                    "id",
+                    "id.link",
+                    "orderNumber",
+                    "email"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    },
+                    {
+                      "text": "id.link",
+                      "link": null
+                    },
+                    {
+                      "text": "orderNumber",
+                      "link": null
+                    },
+                    {
+                      "text": "email",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Order.create",
+              "name": "create",
+              "type": "group",
+              "subType": "views",
+              "order": 14,
+              "anchor": "m-group-create",
+              "path": "model/acme/shop/Order.html#m-group-create",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "views",
+                  "value": [
+                    "id",
+                    "orderNumber",
+                    "customerId",
+                    "email.entry",
+                    "notes",
+                    "secretToken"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    },
+                    {
+                      "text": "orderNumber",
+                      "link": null
+                    },
+                    {
+                      "text": "customerId",
+                      "link": null
+                    },
+                    {
+                      "text": "email.entry",
+                      "link": null
+                    },
+                    {
+                      "text": "notes",
+                      "link": null
+                    },
+                    {
+                      "text": "secretToken",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Order.update",
+              "name": "update",
+              "type": "group",
+              "subType": "views",
+              "order": 15,
+              "anchor": "m-group-update",
+              "path": "model/acme/shop/Order.html#m-group-update",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "views",
+                  "value": [
+                    "orderNumber",
+                    "email.entry",
+                    "updatedAt"
+                  ],
+                  "values": [
+                    {
+                      "text": "orderNumber",
+                      "link": null
+                    },
+                    {
+                      "text": "email.entry",
+                      "link": null
+                    },
+                    {
+                      "text": "updatedAt",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "source",
+          "count": 1,
+          "members": [
+            {
+              "id": "acme::shop::Order.primary",
+              "name": "primary",
+              "type": "source",
+              "subType": "rdb",
+              "order": 6,
+              "anchor": "m-source-primary",
+              "path": "model/acme/shop/Order.html#m-source-primary",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "kind",
+                  "value": "table",
+                  "values": [
+                    {
+                      "text": "table",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "role",
+                  "value": "primary",
+                  "values": [
+                    {
+                      "text": "primary",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "table",
+                  "value": "orders",
+                  "values": [
+                    {
+                      "text": "orders",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "relationship",
+          "count": 1,
+          "members": [
+            {
+              "id": "acme::shop::Order.customer",
+              "name": "customer",
+              "type": "relationship",
+              "subType": "association",
+              "order": 9,
+              "anchor": "m-relationship-customer",
+              "path": "model/acme/shop/Order.html#m-relationship-customer",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "cardinality",
+                  "value": "one",
+                  "values": [
+                    {
+                      "text": "one",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "objectRef",
+                  "value": "acme::shop::Customer",
+                  "values": [
+                    {
+                      "text": "acme::shop::Customer",
+                      "link": {
+                        "label": "Customer",
+                        "id": "acme::shop::Customer",
+                        "path": "model/acme/shop/Customer.html",
+                        "kind": "object.entity",
+                        "unresolved": false
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "sourceRefField",
+                  "value": "customerId",
+                  "values": [
+                    {
+                      "text": "customerId",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [
+                {
+                  "attr": "objectRef",
+                  "via": {
+                    "label": "Order.customer",
+                    "id": "acme::shop::Order.customer",
+                    "path": "model/acme/shop/Order.html#m-relationship-customer",
+                    "kind": "relationship.association",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "Customer",
+                    "id": "acme::shop::Customer",
+                    "path": "model/acme/shop/Customer.html",
+                    "kind": "object.entity",
+                    "unresolved": false
+                  }
+                }
+              ],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "attr": "extends",
+          "via": null,
+          "target": {
+            "label": "Tracked",
+            "id": "acme::shop::Tracked",
+            "path": "model/acme/shop/Tracked.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "references",
+          "via": {
+            "label": "Order.customerRef",
+            "id": "acme::shop::Order.customerRef",
+            "path": "model/acme/shop/Order.html#m-identity-customerRef",
+            "kind": "identity.reference",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Customer",
+            "id": "acme::shop::Customer",
+            "path": "model/acme/shop/Customer.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "objectRef",
+          "via": {
+            "label": "Order.customer",
+            "id": "acme::shop::Order.customer",
+            "path": "model/acme/shop/Order.html#m-relationship-customer",
+            "kind": "relationship.association",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Customer",
+            "id": "acme::shop::Customer",
+            "path": "model/acme/shop/Customer.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        }
+      ],
+      "referencedBy": [
+        {
+          "attr": "extends",
+          "from": {
+            "label": "OrderExtended",
+            "id": "acme::shop::OrderExtended",
+            "path": "model/acme/shop/OrderExtended.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          "via": null,
+          "target": {
+            "label": "Order",
+            "id": "acme::shop::Order",
+            "path": "model/acme/shop/Order.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "extends",
+          "from": {
+            "label": "OrderExtended",
+            "id": "acme::shop::OrderExtended",
+            "path": "model/acme/shop/OrderExtended.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          "via": {
+            "label": "OrderExtended.brief",
+            "id": "acme::shop::OrderExtended.brief",
+            "path": "model/acme/shop/OrderExtended.html#m-group-brief",
+            "kind": "group.views",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Order.list",
+            "id": "acme::shop::Order.list",
+            "path": "model/acme/shop/Order.html#m-group-list",
+            "kind": "group.views",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "via",
+          "from": {
+            "label": "OrderExtended",
+            "id": "acme::shop::OrderExtended",
+            "path": "model/acme/shop/OrderExtended.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          "via": {
+            "label": "OrderExtended.customerName.fromCustomer",
+            "id": "acme::shop::OrderExtended.customerName.fromCustomer",
+            "path": "model/acme/shop/OrderExtended.html#m-customerName",
+            "kind": "origin.passthrough",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Order.customer",
+            "id": "acme::shop::Order.customer",
+            "path": "model/acme/shop/Order.html#m-relationship-customer",
+            "kind": "relationship.association",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "from",
+          "from": {
+            "label": "OrderSummary",
+            "id": "acme::shop::OrderSummary",
+            "path": "model/acme/shop/OrderSummary.html",
+            "kind": "object.projection",
+            "unresolved": false
+          },
+          "via": {
+            "label": "OrderSummary.id.fromId",
+            "id": "acme::shop::OrderSummary.id.fromId",
+            "path": "model/acme/shop/OrderSummary.html#m-id",
+            "kind": "origin.passthrough",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Order.id",
+            "id": "acme::shop::Order.id",
+            "path": "model/acme/shop/Order.html#m-id",
+            "kind": "field.long",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "from",
+          "from": {
+            "label": "OrderSummary",
+            "id": "acme::shop::OrderSummary",
+            "path": "model/acme/shop/OrderSummary.html",
+            "kind": "object.projection",
+            "unresolved": false
+          },
+          "via": {
+            "label": "OrderSummary.orderNumber.fromOrderNumber",
+            "id": "acme::shop::OrderSummary.orderNumber.fromOrderNumber",
+            "path": "model/acme/shop/OrderSummary.html#m-orderNumber",
+            "kind": "origin.passthrough",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Order.orderNumber",
+            "id": "acme::shop::Order.orderNumber",
+            "path": "model/acme/shop/Order.html#m-orderNumber",
+            "kind": "field.string",
+            "unresolved": false
+          }
+        }
+      ],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 16,
+        "refs": 3,
+        "referencedBy": 5,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    },
+    {
+      "id": "acme::shop::OrderExtended",
+      "name": "OrderExtended",
+      "package": "acme::shop",
+      "type": "object",
+      "subType": "entity",
+      "order": 3,
+      "path": "model/acme/shop/OrderExtended.html",
+      "title": "",
+      "description": "Order enriched with customer name from the read view.",
+      "summary": "",
+      "abstract": false,
+      "extends": {
+        "label": "Order",
+        "id": "acme::shop::Order",
+        "path": "model/acme/shop/Order.html",
+        "kind": "object.entity",
+        "unresolved": false
+      },
+      "attrs": [
+        {
+          "name": "description",
+          "value": "Order enriched with customer name from the read view.",
+          "values": [
+            {
+              "text": "Order enriched with customer name from the read view.",
+              "link": null
+            }
+          ]
+        }
+      ],
+      "memberGroups": [
+        {
+          "type": "field",
+          "count": 9,
+          "members": [
+            {
+              "id": "acme::shop::OrderExtended.id",
+              "name": "id",
+              "type": "field",
+              "subType": "long",
+              "order": 0,
+              "anchor": "m-id",
+              "path": "model/acme/shop/OrderExtended.html#m-id",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "view",
+                  "count": 2,
+                  "members": [
+                    {
+                      "id": "acme::shop::OrderExtended.id.plain",
+                      "name": "plain",
+                      "type": "view",
+                      "subType": "text",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/acme/shop/OrderExtended.html#m-id",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": []
+                    },
+                    {
+                      "id": "acme::shop::OrderExtended.id.link",
+                      "name": "link",
+                      "type": "view",
+                      "subType": "hotlink",
+                      "order": 1,
+                      "anchor": "",
+                      "path": "model/acme/shop/OrderExtended.html#m-id",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "acme::shop::OrderExtended.createdAt",
+              "name": "createdAt",
+              "type": "field",
+              "subType": "timestamp",
+              "order": 2,
+              "anchor": "m-createdAt",
+              "path": "model/acme/shop/OrderExtended.html#m-createdAt",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "autoSet",
+                  "value": "onCreate",
+                  "values": [
+                    {
+                      "text": "onCreate",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.updatedAt",
+              "name": "updatedAt",
+              "type": "field",
+              "subType": "timestamp",
+              "order": 3,
+              "anchor": "m-updatedAt",
+              "path": "model/acme/shop/OrderExtended.html#m-updatedAt",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "autoSet",
+                  "value": "onUpdate",
+                  "values": [
+                    {
+                      "text": "onUpdate",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.customerId",
+              "name": "customerId",
+              "type": "field",
+              "subType": "long",
+              "order": 7,
+              "anchor": "m-customerId",
+              "path": "model/acme/shop/OrderExtended.html#m-customerId",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Order",
+                "id": "acme::shop::Order",
+                "path": "model/acme/shop/Order.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.orderNumber",
+              "name": "orderNumber",
+              "type": "field",
+              "subType": "string",
+              "order": 10,
+              "anchor": "m-orderNumber",
+              "path": "model/acme/shop/OrderExtended.html#m-orderNumber",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Order",
+                "id": "acme::shop::Order",
+                "path": "model/acme/shop/Order.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "mutability",
+                  "value": "writeOnce",
+                  "values": [
+                    {
+                      "text": "writeOnce",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.email",
+              "name": "email",
+              "type": "field",
+              "subType": "string",
+              "order": 11,
+              "anchor": "m-email",
+              "path": "model/acme/shop/OrderExtended.html#m-email",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Order",
+                "id": "acme::shop::Order",
+                "path": "model/acme/shop/Order.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "view",
+                  "count": 1,
+                  "members": [
+                    {
+                      "id": "acme::shop::OrderExtended.email.entry",
+                      "name": "entry",
+                      "type": "view",
+                      "subType": "text",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/acme/shop/OrderExtended.html#m-email",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": [
+                        {
+                          "type": "validator",
+                          "count": 1,
+                          "members": [
+                            {
+                              "id": "acme::shop::OrderExtended.email.entry.looksLikeEmail",
+                              "name": "looksLikeEmail",
+                              "type": "validator",
+                              "subType": "regex",
+                              "order": 0,
+                              "anchor": "",
+                              "path": "model/acme/shop/OrderExtended.html#m-email",
+                              "abstract": false,
+                              "isArray": false,
+                              "extends": null,
+                              "declaredOn": null,
+                              "attrs": [
+                                {
+                                  "name": "pattern",
+                                  "value": "^[^@ ]+@[^@ ]+$",
+                                  "values": [
+                                    {
+                                      "text": "^[^@ ]+@[^@ ]+$",
+                                      "link": null
+                                    }
+                                  ]
+                                }
+                              ],
+                              "refs": [],
+                              "claims": [],
+                              "memberGroups": []
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "acme::shop::OrderExtended.notes",
+              "name": "notes",
+              "type": "field",
+              "subType": "string",
+              "order": 12,
+              "anchor": "m-notes",
+              "path": "model/acme/shop/OrderExtended.html#m-notes",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Order",
+                "id": "acme::shop::Order",
+                "path": "model/acme/shop/Order.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "formExclude",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.secretToken",
+              "name": "secretToken",
+              "type": "field",
+              "subType": "string",
+              "order": 13,
+              "anchor": "m-secretToken",
+              "path": "model/acme/shop/OrderExtended.html#m-secretToken",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Order",
+                "id": "acme::shop::Order",
+                "path": "model/acme/shop/Order.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "secret",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.customerName",
+              "name": "customerName",
+              "type": "field",
+              "subType": "string",
+              "order": 17,
+              "anchor": "m-customerName",
+              "path": "model/acme/shop/OrderExtended.html#m-customerName",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "origin",
+                  "count": 1,
+                  "members": [
+                    {
+                      "id": "acme::shop::OrderExtended.customerName.fromCustomer",
+                      "name": "fromCustomer",
+                      "type": "origin",
+                      "subType": "passthrough",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/acme/shop/OrderExtended.html#m-customerName",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [
+                        {
+                          "name": "from",
+                          "value": "acme::shop::Customer.name",
+                          "values": [
+                            {
+                              "text": "acme::shop::Customer.name",
+                              "link": {
+                                "label": "Customer.name",
+                                "id": "acme::shop::Customer.name",
+                                "path": "model/acme/shop/Customer.html#m-name",
+                                "kind": "field.string",
+                                "unresolved": false
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "name": "via",
+                          "value": "acme::shop::Order.customer",
+                          "values": [
+                            {
+                              "text": "acme::shop::Order.customer",
+                              "link": {
+                                "label": "Order.customer",
+                                "id": "acme::shop::Order.customer",
+                                "path": "model/acme/shop/Order.html#m-relationship-customer",
+                                "kind": "relationship.association",
+                                "unresolved": false
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "refs": [
+                        {
+                          "attr": "from",
+                          "via": {
+                            "label": "OrderExtended.customerName.fromCustomer",
+                            "id": "acme::shop::OrderExtended.customerName.fromCustomer",
+                            "path": "model/acme/shop/OrderExtended.html#m-customerName",
+                            "kind": "origin.passthrough",
+                            "unresolved": false
+                          },
+                          "target": {
+                            "label": "Customer.name",
+                            "id": "acme::shop::Customer.name",
+                            "path": "model/acme/shop/Customer.html#m-name",
+                            "kind": "field.string",
+                            "unresolved": false
+                          }
+                        },
+                        {
+                          "attr": "via",
+                          "via": {
+                            "label": "OrderExtended.customerName.fromCustomer",
+                            "id": "acme::shop::OrderExtended.customerName.fromCustomer",
+                            "path": "model/acme/shop/OrderExtended.html#m-customerName",
+                            "kind": "origin.passthrough",
+                            "unresolved": false
+                          },
+                          "target": {
+                            "label": "Order.customer",
+                            "id": "acme::shop::Order.customer",
+                            "path": "model/acme/shop/Order.html#m-relationship-customer",
+                            "kind": "relationship.association",
+                            "unresolved": false
+                          }
+                        }
+                      ],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "identity",
+          "count": 2,
+          "members": [
+            {
+              "id": "acme::shop::OrderExtended.pk",
+              "name": "pk",
+              "type": "identity",
+              "subType": "primary",
+              "order": 1,
+              "anchor": "m-identity-pk",
+              "path": "model/acme/shop/OrderExtended.html#m-identity-pk",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "fields",
+                  "value": [
+                    "id"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "generation",
+                  "value": "increment",
+                  "values": [
+                    {
+                      "text": "increment",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.customerRef",
+              "name": "customerRef",
+              "type": "identity",
+              "subType": "reference",
+              "order": 8,
+              "anchor": "m-identity-customerRef",
+              "path": "model/acme/shop/OrderExtended.html#m-identity-customerRef",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Order",
+                "id": "acme::shop::Order",
+                "path": "model/acme/shop/Order.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "fields",
+                  "value": [
+                    "customerId"
+                  ],
+                  "values": [
+                    {
+                      "text": "customerId",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "references",
+                  "value": "acme::shop::Customer",
+                  "values": [
+                    {
+                      "text": "acme::shop::Customer",
+                      "link": {
+                        "label": "Customer",
+                        "id": "acme::shop::Customer",
+                        "path": "model/acme/shop/Customer.html",
+                        "kind": "object.entity",
+                        "unresolved": false
+                      }
+                    }
+                  ]
+                }
+              ],
+              "refs": [
+                {
+                  "attr": "references",
+                  "via": {
+                    "label": "OrderExtended.customerRef",
+                    "id": "acme::shop::OrderExtended.customerRef",
+                    "path": "model/acme/shop/OrderExtended.html#m-identity-customerRef",
+                    "kind": "identity.reference",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "Customer",
+                    "id": "acme::shop::Customer",
+                    "path": "model/acme/shop/Customer.html",
+                    "kind": "object.entity",
+                    "unresolved": false
+                  }
+                }
+              ],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "count": 5,
+          "members": [
+            {
+              "id": "acme::shop::OrderExtended.stamps",
+              "name": "stamps",
+              "type": "group",
+              "subType": "views",
+              "order": 4,
+              "anchor": "m-group-stamps",
+              "path": "model/acme/shop/OrderExtended.html#m-group-stamps",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Tracked",
+                "id": "acme::shop::Tracked",
+                "path": "model/acme/shop/Tracked.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "title",
+                  "value": "Timestamps",
+                  "values": [
+                    {
+                      "text": "Timestamps",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "views",
+                  "value": [
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "values": [
+                    {
+                      "text": "createdAt",
+                      "link": null
+                    },
+                    {
+                      "text": "updatedAt",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.list",
+              "name": "list",
+              "type": "group",
+              "subType": "views",
+              "order": 5,
+              "anchor": "m-group-list",
+              "path": "model/acme/shop/OrderExtended.html#m-group-list",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Order",
+                "id": "acme::shop::Order",
+                "path": "model/acme/shop/Order.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "views",
+                  "value": [
+                    "id",
+                    "id.link",
+                    "orderNumber",
+                    "email"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    },
+                    {
+                      "text": "id.link",
+                      "link": null
+                    },
+                    {
+                      "text": "orderNumber",
+                      "link": null
+                    },
+                    {
+                      "text": "email",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.create",
+              "name": "create",
+              "type": "group",
+              "subType": "views",
+              "order": 14,
+              "anchor": "m-group-create",
+              "path": "model/acme/shop/OrderExtended.html#m-group-create",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Order",
+                "id": "acme::shop::Order",
+                "path": "model/acme/shop/Order.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "views",
+                  "value": [
+                    "id",
+                    "orderNumber",
+                    "customerId",
+                    "email.entry",
+                    "notes",
+                    "secretToken"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    },
+                    {
+                      "text": "orderNumber",
+                      "link": null
+                    },
+                    {
+                      "text": "customerId",
+                      "link": null
+                    },
+                    {
+                      "text": "email.entry",
+                      "link": null
+                    },
+                    {
+                      "text": "notes",
+                      "link": null
+                    },
+                    {
+                      "text": "secretToken",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.update",
+              "name": "update",
+              "type": "group",
+              "subType": "views",
+              "order": 15,
+              "anchor": "m-group-update",
+              "path": "model/acme/shop/OrderExtended.html#m-group-update",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "views",
+                  "value": [
+                    "email.entry",
+                    "customerName"
+                  ],
+                  "values": [
+                    {
+                      "text": "email.entry",
+                      "link": null
+                    },
+                    {
+                      "text": "customerName",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.brief",
+              "name": "brief",
+              "type": "group",
+              "subType": "views",
+              "order": 18,
+              "anchor": "m-group-brief",
+              "path": "model/acme/shop/OrderExtended.html#m-group-brief",
+              "abstract": false,
+              "isArray": false,
+              "extends": {
+                "label": "Order.list",
+                "id": "acme::shop::Order.list",
+                "path": "model/acme/shop/Order.html#m-group-list",
+                "kind": "group.views",
+                "unresolved": false
+              },
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "views",
+                  "value": [
+                    "id",
+                    "id.link",
+                    "orderNumber",
+                    "email"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    },
+                    {
+                      "text": "id.link",
+                      "link": null
+                    },
+                    {
+                      "text": "orderNumber",
+                      "link": null
+                    },
+                    {
+                      "text": "email",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [
+                {
+                  "attr": "extends",
+                  "via": {
+                    "label": "OrderExtended.brief",
+                    "id": "acme::shop::OrderExtended.brief",
+                    "path": "model/acme/shop/OrderExtended.html#m-group-brief",
+                    "kind": "group.views",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "Order.list",
+                    "id": "acme::shop::Order.list",
+                    "path": "model/acme/shop/Order.html#m-group-list",
+                    "kind": "group.views",
+                    "unresolved": false
+                  }
+                }
+              ],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "source",
+          "count": 2,
+          "members": [
+            {
+              "id": "acme::shop::OrderExtended.primary",
+              "name": "primary",
+              "type": "source",
+              "subType": "rdb",
+              "order": 6,
+              "anchor": "m-source-primary",
+              "path": "model/acme/shop/OrderExtended.html#m-source-primary",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Order",
+                "id": "acme::shop::Order",
+                "path": "model/acme/shop/Order.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "kind",
+                  "value": "table",
+                  "values": [
+                    {
+                      "text": "table",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "role",
+                  "value": "primary",
+                  "values": [
+                    {
+                      "text": "primary",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "table",
+                  "value": "orders",
+                  "values": [
+                    {
+                      "text": "orders",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::OrderExtended.readView",
+              "name": "readView",
+              "type": "source",
+              "subType": "rdb",
+              "order": 16,
+              "anchor": "m-source-readView",
+              "path": "model/acme/shop/OrderExtended.html#m-source-readView",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "kind",
+                  "value": "view",
+                  "values": [
+                    {
+                      "text": "view",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "role",
+                  "value": "replica",
+                  "values": [
+                    {
+                      "text": "replica",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "table",
+                  "value": "v_order_extended",
+                  "values": [
+                    {
+                      "text": "v_order_extended",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "relationship",
+          "count": 1,
+          "members": [
+            {
+              "id": "acme::shop::OrderExtended.customer",
+              "name": "customer",
+              "type": "relationship",
+              "subType": "association",
+              "order": 9,
+              "anchor": "m-relationship-customer",
+              "path": "model/acme/shop/OrderExtended.html#m-relationship-customer",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": {
+                "label": "Order",
+                "id": "acme::shop::Order",
+                "path": "model/acme/shop/Order.html",
+                "kind": "object.entity",
+                "unresolved": false
+              },
+              "attrs": [
+                {
+                  "name": "cardinality",
+                  "value": "one",
+                  "values": [
+                    {
+                      "text": "one",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "objectRef",
+                  "value": "acme::shop::Customer",
+                  "values": [
+                    {
+                      "text": "acme::shop::Customer",
+                      "link": {
+                        "label": "Customer",
+                        "id": "acme::shop::Customer",
+                        "path": "model/acme/shop/Customer.html",
+                        "kind": "object.entity",
+                        "unresolved": false
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "sourceRefField",
+                  "value": "customerId",
+                  "values": [
+                    {
+                      "text": "customerId",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [
+                {
+                  "attr": "objectRef",
+                  "via": {
+                    "label": "OrderExtended.customer",
+                    "id": "acme::shop::OrderExtended.customer",
+                    "path": "model/acme/shop/OrderExtended.html#m-relationship-customer",
+                    "kind": "relationship.association",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "Customer",
+                    "id": "acme::shop::Customer",
+                    "path": "model/acme/shop/Customer.html",
+                    "kind": "object.entity",
+                    "unresolved": false
+                  }
+                }
+              ],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "attr": "extends",
+          "via": null,
+          "target": {
+            "label": "Order",
+            "id": "acme::shop::Order",
+            "path": "model/acme/shop/Order.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "references",
+          "via": {
+            "label": "OrderExtended.customerRef",
+            "id": "acme::shop::OrderExtended.customerRef",
+            "path": "model/acme/shop/OrderExtended.html#m-identity-customerRef",
+            "kind": "identity.reference",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Customer",
+            "id": "acme::shop::Customer",
+            "path": "model/acme/shop/Customer.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "objectRef",
+          "via": {
+            "label": "OrderExtended.customer",
+            "id": "acme::shop::OrderExtended.customer",
+            "path": "model/acme/shop/OrderExtended.html#m-relationship-customer",
+            "kind": "relationship.association",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Customer",
+            "id": "acme::shop::Customer",
+            "path": "model/acme/shop/Customer.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "from",
+          "via": {
+            "label": "OrderExtended.customerName.fromCustomer",
+            "id": "acme::shop::OrderExtended.customerName.fromCustomer",
+            "path": "model/acme/shop/OrderExtended.html#m-customerName",
+            "kind": "origin.passthrough",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Customer.name",
+            "id": "acme::shop::Customer.name",
+            "path": "model/acme/shop/Customer.html#m-name",
+            "kind": "field.string",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "via",
+          "via": {
+            "label": "OrderExtended.customerName.fromCustomer",
+            "id": "acme::shop::OrderExtended.customerName.fromCustomer",
+            "path": "model/acme/shop/OrderExtended.html#m-customerName",
+            "kind": "origin.passthrough",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Order.customer",
+            "id": "acme::shop::Order.customer",
+            "path": "model/acme/shop/Order.html#m-relationship-customer",
+            "kind": "relationship.association",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "extends",
+          "via": {
+            "label": "OrderExtended.brief",
+            "id": "acme::shop::OrderExtended.brief",
+            "path": "model/acme/shop/OrderExtended.html#m-group-brief",
+            "kind": "group.views",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Order.list",
+            "id": "acme::shop::Order.list",
+            "path": "model/acme/shop/Order.html#m-group-list",
+            "kind": "group.views",
+            "unresolved": false
+          }
+        }
+      ],
+      "referencedBy": [],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 19,
+        "refs": 6,
+        "referencedBy": 0,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    },
+    {
+      "id": "acme::shop::OrderSummary",
+      "name": "OrderSummary",
+      "package": "acme::shop",
+      "type": "object",
+      "subType": "projection",
+      "order": 4,
+      "path": "model/acme/shop/OrderSummary.html",
+      "title": "",
+      "description": "",
+      "summary": "",
+      "abstract": false,
+      "extends": null,
+      "attrs": [],
+      "memberGroups": [
+        {
+          "type": "source",
+          "count": 1,
+          "members": [
+            {
+              "id": "acme::shop::OrderSummary.primary",
+              "name": "primary",
+              "type": "source",
+              "subType": "rdb",
+              "order": 0,
+              "anchor": "m-source-primary",
+              "path": "model/acme/shop/OrderSummary.html#m-source-primary",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "kind",
+                  "value": "view",
+                  "values": [
+                    {
+                      "text": "view",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "role",
+                  "value": "primary",
+                  "values": [
+                    {
+                      "text": "primary",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "table",
+                  "value": "v_order_summary",
+                  "values": [
+                    {
+                      "text": "v_order_summary",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "field",
+          "count": 2,
+          "members": [
+            {
+              "id": "acme::shop::OrderSummary.id",
+              "name": "id",
+              "type": "field",
+              "subType": "long",
+              "order": 1,
+              "anchor": "m-id",
+              "path": "model/acme/shop/OrderSummary.html#m-id",
+              "abstract": false,
+              "isArray": false,
+              "extends": {
+                "label": "Tracked.id",
+                "id": "acme::shop::Tracked.id",
+                "path": "model/acme/shop/Tracked.html#m-id",
+                "kind": "field.long",
+                "unresolved": false
+              },
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [
+                {
+                  "attr": "extends",
+                  "via": {
+                    "label": "OrderSummary.id",
+                    "id": "acme::shop::OrderSummary.id",
+                    "path": "model/acme/shop/OrderSummary.html#m-id",
+                    "kind": "field.long",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "Tracked.id",
+                    "id": "acme::shop::Tracked.id",
+                    "path": "model/acme/shop/Tracked.html#m-id",
+                    "kind": "field.long",
+                    "unresolved": false
+                  }
+                }
+              ],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "view",
+                  "count": 2,
+                  "members": [
+                    {
+                      "id": "acme::shop::OrderSummary.id.plain",
+                      "name": "plain",
+                      "type": "view",
+                      "subType": "text",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/acme/shop/OrderSummary.html#m-id",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": {
+                        "label": "Tracked.id",
+                        "id": "acme::shop::Tracked.id",
+                        "path": "model/acme/shop/Tracked.html#m-id",
+                        "kind": "field.long",
+                        "unresolved": false
+                      },
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": []
+                    },
+                    {
+                      "id": "acme::shop::OrderSummary.id.link",
+                      "name": "link",
+                      "type": "view",
+                      "subType": "hotlink",
+                      "order": 1,
+                      "anchor": "",
+                      "path": "model/acme/shop/OrderSummary.html#m-id",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": {
+                        "label": "Tracked.id",
+                        "id": "acme::shop::Tracked.id",
+                        "path": "model/acme/shop/Tracked.html#m-id",
+                        "kind": "field.long",
+                        "unresolved": false
+                      },
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                },
+                {
+                  "type": "origin",
+                  "count": 1,
+                  "members": [
+                    {
+                      "id": "acme::shop::OrderSummary.id.fromId",
+                      "name": "fromId",
+                      "type": "origin",
+                      "subType": "passthrough",
+                      "order": 2,
+                      "anchor": "",
+                      "path": "model/acme/shop/OrderSummary.html#m-id",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [
+                        {
+                          "name": "from",
+                          "value": "acme::shop::Order.id",
+                          "values": [
+                            {
+                              "text": "acme::shop::Order.id",
+                              "link": {
+                                "label": "Order.id",
+                                "id": "acme::shop::Order.id",
+                                "path": "model/acme/shop/Order.html#m-id",
+                                "kind": "field.long",
+                                "unresolved": false
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "refs": [
+                        {
+                          "attr": "from",
+                          "via": {
+                            "label": "OrderSummary.id.fromId",
+                            "id": "acme::shop::OrderSummary.id.fromId",
+                            "path": "model/acme/shop/OrderSummary.html#m-id",
+                            "kind": "origin.passthrough",
+                            "unresolved": false
+                          },
+                          "target": {
+                            "label": "Order.id",
+                            "id": "acme::shop::Order.id",
+                            "path": "model/acme/shop/Order.html#m-id",
+                            "kind": "field.long",
+                            "unresolved": false
+                          }
+                        }
+                      ],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "acme::shop::OrderSummary.orderNumber",
+              "name": "orderNumber",
+              "type": "field",
+              "subType": "string",
+              "order": 3,
+              "anchor": "m-orderNumber",
+              "path": "model/acme/shop/OrderSummary.html#m-orderNumber",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "origin",
+                  "count": 1,
+                  "members": [
+                    {
+                      "id": "acme::shop::OrderSummary.orderNumber.fromOrderNumber",
+                      "name": "fromOrderNumber",
+                      "type": "origin",
+                      "subType": "passthrough",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/acme/shop/OrderSummary.html#m-orderNumber",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [
+                        {
+                          "name": "from",
+                          "value": "acme::shop::Order.orderNumber",
+                          "values": [
+                            {
+                              "text": "acme::shop::Order.orderNumber",
+                              "link": {
+                                "label": "Order.orderNumber",
+                                "id": "acme::shop::Order.orderNumber",
+                                "path": "model/acme/shop/Order.html#m-orderNumber",
+                                "kind": "field.string",
+                                "unresolved": false
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "refs": [
+                        {
+                          "attr": "from",
+                          "via": {
+                            "label": "OrderSummary.orderNumber.fromOrderNumber",
+                            "id": "acme::shop::OrderSummary.orderNumber.fromOrderNumber",
+                            "path": "model/acme/shop/OrderSummary.html#m-orderNumber",
+                            "kind": "origin.passthrough",
+                            "unresolved": false
+                          },
+                          "target": {
+                            "label": "Order.orderNumber",
+                            "id": "acme::shop::Order.orderNumber",
+                            "path": "model/acme/shop/Order.html#m-orderNumber",
+                            "kind": "field.string",
+                            "unresolved": false
+                          }
+                        }
+                      ],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "identity",
+          "count": 1,
+          "members": [
+            {
+              "id": "acme::shop::OrderSummary.pk",
+              "name": "pk",
+              "type": "identity",
+              "subType": "primary",
+              "order": 2,
+              "anchor": "m-identity-pk",
+              "path": "model/acme/shop/OrderSummary.html#m-identity-pk",
+              "abstract": false,
+              "isArray": false,
+              "extends": {
+                "label": "Tracked.pk",
+                "id": "acme::shop::Tracked.pk",
+                "path": "model/acme/shop/Tracked.html#m-identity-pk",
+                "kind": "identity.primary",
+                "unresolved": false
+              },
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "fields",
+                  "value": [
+                    "id"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "generation",
+                  "value": "increment",
+                  "values": [
+                    {
+                      "text": "increment",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [
+                {
+                  "attr": "extends",
+                  "via": {
+                    "label": "OrderSummary.pk",
+                    "id": "acme::shop::OrderSummary.pk",
+                    "path": "model/acme/shop/OrderSummary.html#m-identity-pk",
+                    "kind": "identity.primary",
+                    "unresolved": false
+                  },
+                  "target": {
+                    "label": "Tracked.pk",
+                    "id": "acme::shop::Tracked.pk",
+                    "path": "model/acme/shop/Tracked.html#m-identity-pk",
+                    "kind": "identity.primary",
+                    "unresolved": false
+                  }
+                }
+              ],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "count": 1,
+          "members": [
+            {
+              "id": "acme::shop::OrderSummary.list",
+              "name": "list",
+              "type": "group",
+              "subType": "views",
+              "order": 4,
+              "anchor": "m-group-list",
+              "path": "model/acme/shop/OrderSummary.html#m-group-list",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "views",
+                  "value": [
+                    "id",
+                    "id.link",
+                    "orderNumber"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    },
+                    {
+                      "text": "id.link",
+                      "link": null
+                    },
+                    {
+                      "text": "orderNumber",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        }
+      ],
+      "refs": [
+        {
+          "attr": "extends",
+          "via": {
+            "label": "OrderSummary.id",
+            "id": "acme::shop::OrderSummary.id",
+            "path": "model/acme/shop/OrderSummary.html#m-id",
+            "kind": "field.long",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Tracked.id",
+            "id": "acme::shop::Tracked.id",
+            "path": "model/acme/shop/Tracked.html#m-id",
+            "kind": "field.long",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "from",
+          "via": {
+            "label": "OrderSummary.id.fromId",
+            "id": "acme::shop::OrderSummary.id.fromId",
+            "path": "model/acme/shop/OrderSummary.html#m-id",
+            "kind": "origin.passthrough",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Order.id",
+            "id": "acme::shop::Order.id",
+            "path": "model/acme/shop/Order.html#m-id",
+            "kind": "field.long",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "extends",
+          "via": {
+            "label": "OrderSummary.pk",
+            "id": "acme::shop::OrderSummary.pk",
+            "path": "model/acme/shop/OrderSummary.html#m-identity-pk",
+            "kind": "identity.primary",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Tracked.pk",
+            "id": "acme::shop::Tracked.pk",
+            "path": "model/acme/shop/Tracked.html#m-identity-pk",
+            "kind": "identity.primary",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "from",
+          "via": {
+            "label": "OrderSummary.orderNumber.fromOrderNumber",
+            "id": "acme::shop::OrderSummary.orderNumber.fromOrderNumber",
+            "path": "model/acme/shop/OrderSummary.html#m-orderNumber",
+            "kind": "origin.passthrough",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Order.orderNumber",
+            "id": "acme::shop::Order.orderNumber",
+            "path": "model/acme/shop/Order.html#m-orderNumber",
+            "kind": "field.string",
+            "unresolved": false
+          }
+        }
+      ],
+      "referencedBy": [],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 5,
+        "refs": 4,
+        "referencedBy": 0,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    },
+    {
+      "id": "acme::shop::Tag",
+      "name": "Tag",
+      "package": "acme::shop",
+      "type": "object",
+      "subType": "entity",
+      "order": 5,
+      "path": "model/acme/shop/Tag.html",
+      "title": "",
+      "description": "Control entity with no view groups.",
+      "summary": "",
+      "abstract": false,
+      "extends": null,
+      "attrs": [
+        {
+          "name": "description",
+          "value": "Control entity with no view groups.",
+          "values": [
+            {
+              "text": "Control entity with no view groups.",
+              "link": null
+            }
+          ]
+        }
+      ],
+      "memberGroups": [
+        {
+          "type": "source",
+          "count": 1,
+          "members": [
+            {
+              "id": "acme::shop::Tag.primary",
+              "name": "primary",
+              "type": "source",
+              "subType": "rdb",
+              "order": 0,
+              "anchor": "m-source-primary",
+              "path": "model/acme/shop/Tag.html#m-source-primary",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "kind",
+                  "value": "table",
+                  "values": [
+                    {
+                      "text": "table",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "role",
+                  "value": "primary",
+                  "values": [
+                    {
+                      "text": "primary",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "table",
+                  "value": "tags",
+                  "values": [
+                    {
+                      "text": "tags",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "field",
+          "count": 2,
+          "members": [
+            {
+              "id": "acme::shop::Tag.id",
+              "name": "id",
+              "type": "field",
+              "subType": "long",
+              "order": 1,
+              "anchor": "m-id",
+              "path": "model/acme/shop/Tag.html#m-id",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Tag.label",
+              "name": "label",
+              "type": "field",
+              "subType": "string",
+              "order": 3,
+              "anchor": "m-label",
+              "path": "model/acme/shop/Tag.html#m-label",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "required",
+                  "value": true,
+                  "values": [
+                    {
+                      "text": "true",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "identity",
+          "count": 1,
+          "members": [
+            {
+              "id": "acme::shop::Tag.pk",
+              "name": "pk",
+              "type": "identity",
+              "subType": "primary",
+              "order": 2,
+              "anchor": "m-identity-pk",
+              "path": "model/acme/shop/Tag.html#m-identity-pk",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "fields",
+                  "value": [
+                    "id"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "generation",
+                  "value": "increment",
+                  "values": [
+                    {
+                      "text": "increment",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        }
+      ],
+      "refs": [],
+      "referencedBy": [],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 4,
+        "refs": 0,
+        "referencedBy": 0,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    },
+    {
+      "id": "acme::shop::Tracked",
+      "name": "Tracked",
+      "package": "acme::shop",
+      "type": "object",
+      "subType": "entity",
+      "order": 0,
+      "path": "model/acme/shop/Tracked.html",
+      "title": "",
+      "description": "",
+      "summary": "",
+      "abstract": true,
+      "extends": null,
+      "attrs": [],
+      "memberGroups": [
+        {
+          "type": "field",
+          "count": 3,
+          "members": [
+            {
+              "id": "acme::shop::Tracked.id",
+              "name": "id",
+              "type": "field",
+              "subType": "long",
+              "order": 0,
+              "anchor": "m-id",
+              "path": "model/acme/shop/Tracked.html#m-id",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [],
+              "refs": [],
+              "claims": [],
+              "memberGroups": [
+                {
+                  "type": "view",
+                  "count": 2,
+                  "members": [
+                    {
+                      "id": "acme::shop::Tracked.id.plain",
+                      "name": "plain",
+                      "type": "view",
+                      "subType": "text",
+                      "order": 0,
+                      "anchor": "",
+                      "path": "model/acme/shop/Tracked.html#m-id",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": []
+                    },
+                    {
+                      "id": "acme::shop::Tracked.id.link",
+                      "name": "link",
+                      "type": "view",
+                      "subType": "hotlink",
+                      "order": 1,
+                      "anchor": "",
+                      "path": "model/acme/shop/Tracked.html#m-id",
+                      "abstract": false,
+                      "isArray": false,
+                      "extends": null,
+                      "declaredOn": null,
+                      "attrs": [],
+                      "refs": [],
+                      "claims": [],
+                      "memberGroups": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "acme::shop::Tracked.createdAt",
+              "name": "createdAt",
+              "type": "field",
+              "subType": "timestamp",
+              "order": 2,
+              "anchor": "m-createdAt",
+              "path": "model/acme/shop/Tracked.html#m-createdAt",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "autoSet",
+                  "value": "onCreate",
+                  "values": [
+                    {
+                      "text": "onCreate",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Tracked.updatedAt",
+              "name": "updatedAt",
+              "type": "field",
+              "subType": "timestamp",
+              "order": 3,
+              "anchor": "m-updatedAt",
+              "path": "model/acme/shop/Tracked.html#m-updatedAt",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "autoSet",
+                  "value": "onUpdate",
+                  "values": [
+                    {
+                      "text": "onUpdate",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "identity",
+          "count": 1,
+          "members": [
+            {
+              "id": "acme::shop::Tracked.pk",
+              "name": "pk",
+              "type": "identity",
+              "subType": "primary",
+              "order": 1,
+              "anchor": "m-identity-pk",
+              "path": "model/acme/shop/Tracked.html#m-identity-pk",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "fields",
+                  "value": [
+                    "id"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "generation",
+                  "value": "increment",
+                  "values": [
+                    {
+                      "text": "increment",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "count": 2,
+          "members": [
+            {
+              "id": "acme::shop::Tracked.stamps",
+              "name": "stamps",
+              "type": "group",
+              "subType": "views",
+              "order": 4,
+              "anchor": "m-group-stamps",
+              "path": "model/acme/shop/Tracked.html#m-group-stamps",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "title",
+                  "value": "Timestamps",
+                  "values": [
+                    {
+                      "text": "Timestamps",
+                      "link": null
+                    }
+                  ]
+                },
+                {
+                  "name": "views",
+                  "value": [
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "values": [
+                    {
+                      "text": "createdAt",
+                      "link": null
+                    },
+                    {
+                      "text": "updatedAt",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            },
+            {
+              "id": "acme::shop::Tracked.list",
+              "name": "list",
+              "type": "group",
+              "subType": "views",
+              "order": 5,
+              "anchor": "m-group-list",
+              "path": "model/acme/shop/Tracked.html#m-group-list",
+              "abstract": false,
+              "isArray": false,
+              "extends": null,
+              "declaredOn": null,
+              "attrs": [
+                {
+                  "name": "views",
+                  "value": [
+                    "id"
+                  ],
+                  "values": [
+                    {
+                      "text": "id",
+                      "link": null
+                    }
+                  ]
+                }
+              ],
+              "refs": [],
+              "claims": [],
+              "memberGroups": []
+            }
+          ]
+        }
+      ],
+      "refs": [],
+      "referencedBy": [
+        {
+          "attr": "extends",
+          "from": {
+            "label": "Customer",
+            "id": "acme::shop::Customer",
+            "path": "model/acme/shop/Customer.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          "via": null,
+          "target": {
+            "label": "Tracked",
+            "id": "acme::shop::Tracked",
+            "path": "model/acme/shop/Tracked.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "extends",
+          "from": {
+            "label": "Order",
+            "id": "acme::shop::Order",
+            "path": "model/acme/shop/Order.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          "via": null,
+          "target": {
+            "label": "Tracked",
+            "id": "acme::shop::Tracked",
+            "path": "model/acme/shop/Tracked.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "extends",
+          "from": {
+            "label": "OrderSummary",
+            "id": "acme::shop::OrderSummary",
+            "path": "model/acme/shop/OrderSummary.html",
+            "kind": "object.projection",
+            "unresolved": false
+          },
+          "via": {
+            "label": "OrderSummary.id",
+            "id": "acme::shop::OrderSummary.id",
+            "path": "model/acme/shop/OrderSummary.html#m-id",
+            "kind": "field.long",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Tracked.id",
+            "id": "acme::shop::Tracked.id",
+            "path": "model/acme/shop/Tracked.html#m-id",
+            "kind": "field.long",
+            "unresolved": false
+          }
+        },
+        {
+          "attr": "extends",
+          "from": {
+            "label": "OrderSummary",
+            "id": "acme::shop::OrderSummary",
+            "path": "model/acme/shop/OrderSummary.html",
+            "kind": "object.projection",
+            "unresolved": false
+          },
+          "via": {
+            "label": "OrderSummary.pk",
+            "id": "acme::shop::OrderSummary.pk",
+            "path": "model/acme/shop/OrderSummary.html#m-identity-pk",
+            "kind": "identity.primary",
+            "unresolved": false
+          },
+          "target": {
+            "label": "Tracked.pk",
+            "id": "acme::shop::Tracked.pk",
+            "path": "model/acme/shop/Tracked.html#m-identity-pk",
+            "kind": "identity.primary",
+            "unresolved": false
+          }
+        }
+      ],
+      "claims": [],
+      "files": [],
+      "routes": [],
+      "unclaimed": false,
+      "counts": {
+        "members": 6,
+        "refs": 0,
+        "referencedBy": 4,
+        "claims": 0,
+        "files": 0,
+        "routes": 0
+      }
+    }
+  ],
+  "requirements": [],
+  "advisories": [],
+  "slices": [
+    {
+      "id": "package:acme::shop",
+      "kind": "package",
+      "anchor": "acme::shop",
+      "nodes": [
+        "acme::shop::Customer",
+        "acme::shop::Order",
+        "acme::shop::OrderExtended",
+        "acme::shop::OrderSummary",
+        "acme::shop::Tag",
+        "acme::shop::Tracked"
+      ]
+    }
+  ],
+  "storage": {
+    "physical": false,
+    "dialect": "",
+    "tables": [
+      {
+        "name": "customers",
+        "schema": "",
+        "declaredBy": {
+          "label": "Customer",
+          "id": "acme::shop::Customer",
+          "path": "model/acme/shop/Customer.html",
+          "kind": "object.entity",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "Customer",
+            "id": "acme::shop::Customer",
+            "path": "model/acme/shop/Customer.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        ],
+        "description": "A customer who places orders.",
+        "primaryKey": [
+          "id"
+        ],
+        "columns": [
+          {
+            "name": "id",
+            "field": {
+              "label": "Customer.id",
+              "id": "acme::shop::Customer.id",
+              "path": "model/acme/shop/Customer.html#m-id",
+              "kind": "field.long",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "increment",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "field": {
+              "label": "Customer.createdAt",
+              "id": "acme::shop::Customer.createdAt",
+              "path": "model/acme/shop/Customer.html#m-createdAt",
+              "kind": "field.timestamp",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "field": {
+              "label": "Customer.updatedAt",
+              "id": "acme::shop::Customer.updatedAt",
+              "path": "model/acme/shop/Customer.html#m-updatedAt",
+              "kind": "field.timestamp",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "name",
+            "field": {
+              "label": "Customer.name",
+              "id": "acme::shop::Customer.name",
+              "path": "model/acme/shop/Customer.html#m-name",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          }
+        ],
+        "foreignKeys": [],
+        "indexes": null,
+        "checks": null
+      },
+      {
+        "name": "orders",
+        "schema": "",
+        "declaredBy": {
+          "label": "Order",
+          "id": "acme::shop::Order",
+          "path": "model/acme/shop/Order.html",
+          "kind": "object.entity",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "Order",
+            "id": "acme::shop::Order",
+            "path": "model/acme/shop/Order.html",
+            "kind": "object.entity",
+            "unresolved": false
+          },
+          {
+            "label": "OrderExtended",
+            "id": "acme::shop::OrderExtended",
+            "path": "model/acme/shop/OrderExtended.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        ],
+        "description": "A customer order.",
+        "primaryKey": [
+          "id"
+        ],
+        "columns": [
+          {
+            "name": "id",
+            "field": {
+              "label": "Order.id",
+              "id": "acme::shop::Order.id",
+              "path": "model/acme/shop/Order.html#m-id",
+              "kind": "field.long",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "increment",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "field": {
+              "label": "Order.createdAt",
+              "id": "acme::shop::Order.createdAt",
+              "path": "model/acme/shop/Order.html#m-createdAt",
+              "kind": "field.timestamp",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "field": {
+              "label": "Order.updatedAt",
+              "id": "acme::shop::Order.updatedAt",
+              "path": "model/acme/shop/Order.html#m-updatedAt",
+              "kind": "field.timestamp",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "customer_id",
+            "field": {
+              "label": "Order.customerId",
+              "id": "acme::shop::Order.customerId",
+              "path": "model/acme/shop/Order.html#m-customerId",
+              "kind": "field.long",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "order_number",
+            "field": {
+              "label": "Order.orderNumber",
+              "id": "acme::shop::Order.orderNumber",
+              "path": "model/acme/shop/Order.html#m-orderNumber",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "email",
+            "field": {
+              "label": "Order.email",
+              "id": "acme::shop::Order.email",
+              "path": "model/acme/shop/Order.html#m-email",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "notes",
+            "field": {
+              "label": "Order.notes",
+              "id": "acme::shop::Order.notes",
+              "path": "model/acme/shop/Order.html#m-notes",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "secret_token",
+            "field": {
+              "label": "Order.secretToken",
+              "id": "acme::shop::Order.secretToken",
+              "path": "model/acme/shop/Order.html#m-secretToken",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": true,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "columns": [
+              "customer_id"
+            ],
+            "refTable": "customers",
+            "refColumns": [
+              "id"
+            ],
+            "name": null,
+            "onDelete": null,
+            "onUpdate": null
+          }
+        ],
+        "indexes": null,
+        "checks": null
+      },
+      {
+        "name": "tags",
+        "schema": "",
+        "declaredBy": {
+          "label": "Tag",
+          "id": "acme::shop::Tag",
+          "path": "model/acme/shop/Tag.html",
+          "kind": "object.entity",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "Tag",
+            "id": "acme::shop::Tag",
+            "path": "model/acme/shop/Tag.html",
+            "kind": "object.entity",
+            "unresolved": false
+          }
+        ],
+        "description": "Control entity with no view groups.",
+        "primaryKey": [
+          "id"
+        ],
+        "columns": [
+          {
+            "name": "id",
+            "field": {
+              "label": "Tag.id",
+              "id": "acme::shop::Tag.id",
+              "path": "model/acme/shop/Tag.html#m-id",
+              "kind": "field.long",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "increment",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          },
+          {
+            "name": "label",
+            "field": {
+              "label": "Tag.label",
+              "id": "acme::shop::Tag.label",
+              "path": "model/acme/shop/Tag.html#m-label",
+              "kind": "field.string",
+              "unresolved": false
+            },
+            "nullable": false,
+            "identity": "",
+            "description": "",
+            "sqlType": null,
+            "default": null
+          }
+        ],
+        "foreignKeys": [],
+        "indexes": null,
+        "checks": null
+      }
+    ],
+    "views": [
+      {
+        "name": "v_order_summary",
+        "schema": "",
+        "declaredBy": {
+          "label": "OrderSummary",
+          "id": "acme::shop::OrderSummary",
+          "path": "model/acme/shop/OrderSummary.html",
+          "kind": "object.projection",
+          "unresolved": false
+        },
+        "objects": [
+          {
+            "label": "OrderSummary",
+            "id": "acme::shop::OrderSummary",
+            "path": "model/acme/shop/OrderSummary.html",
+            "kind": "object.projection",
+            "unresolved": false
+          }
+        ],
+        "columns": [
+          {
+            "name": "id",
+            "field": {
+              "label": "OrderSummary.id",
+              "id": "acme::shop::OrderSummary.id",
+              "path": "model/acme/shop/OrderSummary.html#m-id",
+              "kind": "field.long",
+              "unresolved": false
+            }
+          },
+          {
+            "name": "order_number",
+            "field": {
+              "label": "OrderSummary.orderNumber",
+              "id": "acme::shop::OrderSummary.orderNumber",
+              "path": "model/acme/shop/OrderSummary.html#m-orderNumber",
+              "kind": "field.string",
+              "unresolved": false
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

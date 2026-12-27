@@ -13,6 +13,57 @@
         ],
         "parameters": [
           {
+            "name": "filter[id]",
+            "in": "query",
+            "description": "Sugar for the eq operator.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][eq]",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][in]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated values."
+            }
+          },
+          {
+            "name": "filter[or]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ORed together: filter[or][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "filter[and]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ANDed together: filter[and][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
@@ -34,12 +85,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -341,6 +422,57 @@
         ],
         "parameters": [
           {
+            "name": "filter[id]",
+            "in": "query",
+            "description": "Sugar for the eq operator.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][eq]",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "filter[id][in]",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated values."
+            }
+          },
+          {
+            "name": "filter[or]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ORed together: filter[or][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "name": "filter[and]",
+            "in": "query",
+            "style": "deepObject",
+            "explode": true,
+            "description": "Branches ANDed together: filter[and][N][<field>][<op>]=<value>, each branch a filter of its own that may nest filter[or] and filter[and]. Branches are taken in index order. 5 levels are served; the next answers 400 filter.nesting_too_deep.",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Rows per page. Absent, the server answers 50; above 1000 it answers 400 limit_too_large.",
@@ -362,12 +494,42 @@
           {
             "name": "withCount",
             "in": "query",
-            "description": "Answer { rows, total } instead of the array.",
+            "description": "Answer { rows, total } instead of the array; may combine with withMore and withNext.",
             "schema": {
               "type": "integer",
               "enum": [
                 1
               ]
+            }
+          },
+          {
+            "name": "withMore",
+            "in": "query",
+            "description": "Answer { rows, more } instead of the array; may combine with withCount and withNext.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "withNext",
+            "in": "query",
+            "description": "Answer { rows, next } with an opaque marker for the next page (null on the last page).",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Opaque marker from a previous response's next; cannot combine with offset or a different sort.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -770,6 +932,92 @@
         }
       }
     },
+    "/api/purchase-requests/decisions": {
+      "post": {
+        "operationId": "decideMany",
+        "tags": [
+          "Purchasing"
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A top-level key the input does not declare is refused with 400 unknown_fields.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideManyInputCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was refused: an id the key column cannot hold answers error \"invalid_id\"; an input key the input does not declare answers error \"unknown_fields\", and an input that fails validation error \"validation\" with an issue for every problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No actor was supplied: error \"unauthenticated\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The policy refused the permission purchasing.decide: error \"forbidden\".",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused, and nothing is written. Error \"constraint_violation\" when the database refuses a write, or the code a hook refuses with. The codes the model declares: invalid_transition, transition_condition_failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "invalid_transition": {
+                    "value": {
+                      "error": "invalid_transition"
+                    }
+                  },
+                  "transition_condition_failed": {
+                    "value": {
+                      "error": "transition_condition_failed"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/purchase_requests/requestTotals": {
       "get": {
         "operationId": "requestTotals",
@@ -913,9 +1161,10 @@
         "title": "AuditEntryPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -925,6 +1174,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -943,6 +1201,46 @@
             "maxLength": 200
           }
         }
+      },
+      "DecideManyInput": {
+        "title": "DecideManyInput",
+        "type": "object",
+        "properties": {
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "approve": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requestIds",
+          "approve"
+        ]
+      },
+      "DecideManyInputCreate": {
+        "title": "DecideManyInputCreate",
+        "type": "object",
+        "properties": {
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "approve": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requestIds",
+          "approve"
+        ]
       },
       "DecideRequest": {
         "title": "DecideRequest",
@@ -1103,9 +1401,10 @@
         "title": "PurchaseRequestPage",
         "type": "object",
         "required": [
-          "rows",
-          "total"
+          "rows"
         ],
+        "minProperties": 2,
+        "additionalProperties": false,
         "properties": {
           "rows": {
             "type": "array",
@@ -1115,6 +1414,15 @@
           },
           "total": {
             "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

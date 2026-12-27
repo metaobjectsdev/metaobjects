@@ -15,7 +15,7 @@ use metaobjects_codegen::emitted::list_query::{
 use metaobjects_codegen::generator::GenContext;
 use metaobjects_codegen::plan::Plan;
 use metaobjects_codegen::project::load_project;
-use metaobjects_codegen::service_routes::list_spec;
+use metaobjects_codegen::service_routes::list_spec_for_entity;
 use serde_json::{Map, Value, json};
 
 fn fixture(name: &str) -> String {
@@ -61,6 +61,8 @@ fn ticket_spec() -> ListSpec {
         collection: &loaded.collection,
         reference_nodes: &loaded.reference_nodes,
         generated_files: None,
+        provided_packages: None,
+        registry: &loaded.registry,
     };
     let plan = Plan::of(&ctx).expect("the model plans");
     let ticket = plan
@@ -68,7 +70,7 @@ fn ticket_spec() -> ListSpec {
         .iter()
         .find(|s| s.name == "Ticket")
         .expect("Ticket");
-    let p = list_spec(&loaded.result.tree, &ticket.fields);
+    let p = list_spec_for_entity(&loaded.result.tree, Some(ticket.node), &ticket.fields);
     ListSpec {
         filters: leak(
             p.filters
@@ -87,9 +89,11 @@ fn ticket_spec() -> ListSpec {
         sorts: leak(
             p.sorts
                 .iter()
-                .map(|(field, descending)| SortRule {
+                .enumerate()
+                .map(|(idx, (field, descending))| SortRule {
                     field: text(field),
                     descending: *descending,
+                    text_sort_cases: leak(p.sort_text_cases.get(idx).cloned().unwrap_or_default()),
                 })
                 .collect(),
         ),
@@ -117,15 +121,39 @@ fn neutral(q: &ListQuery) -> Value {
             json!({ "term": s.term, "fields": s.fields }),
         );
     }
-    if let Some(s) = &q.sort {
-        let order = if s.descending { "desc" } else { "asc" };
-        out.insert("sort".into(), json!({ "field": s.field, "order": order }));
+    if !q.sorts.is_empty() {
+        let sort_obj = |s: &metaobjects_codegen::emitted::list_query::Sort| {
+            let mut m = Map::new();
+            m.insert("field".into(), json!(s.field));
+            m.insert(
+                "order".into(),
+                json!(if s.descending { "desc" } else { "asc" }),
+            );
+            if let Some(tc) = &s.text_case {
+                m.insert("textCase".into(), json!(tc));
+            }
+            Value::Object(m)
+        };
+        out.insert("sort".into(), sort_obj(&q.sorts[0]));
+        if q.sorts.len() > 1 {
+            let then_by: Vec<Value> = q.sorts[1..].iter().map(sort_obj).collect();
+            out.insert("thenBy".into(), Value::Array(then_by));
+        }
     }
     if let Some(l) = q.limit {
         out.insert("limit".into(), json!(l));
     }
     if let Some(o) = q.offset {
         out.insert("offset".into(), json!(o));
+    }
+    if q.with_more {
+        out.insert("withMore".into(), json!(true));
+    }
+    if q.with_next {
+        out.insert("withNext".into(), json!(true));
+    }
+    if let Some(a) = &q.after {
+        out.insert("after".into(), json!(a));
     }
     Value::Object(out)
 }
@@ -137,7 +165,7 @@ fn every_shared_list_query_case_parses_as_pinned() {
     let cases = cases["cases"].as_array().unwrap();
     assert_eq!(
         cases.len(),
-        95,
+        126,
         "the corpus changed size: review the new cases"
     );
     let mut faults = Vec::new();

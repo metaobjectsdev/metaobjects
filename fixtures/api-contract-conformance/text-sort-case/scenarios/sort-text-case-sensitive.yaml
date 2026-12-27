@@ -1,0 +1,26 @@
+name: sort-text-case-sensitive
+description: >
+  :sensitive orders by code point independently of database collation: Apricot, Banana, apple,
+  banana, both ascending and descending, on plain strings and string-backed enums.
+requests:
+  - id: r1
+    method: GET
+    path: "/api/items?sort=name:asc:sensitive"
+    expect:
+      status: 200
+      body:
+        ids: [2, 3, 4, 1]
+  - id: r2
+    method: GET
+    path: "/api/items?sort=name:desc:sensitive"
+    expect:
+      status: 200
+      body:
+        ids: [1, 4, 3, 2]
+  - id: r3
+    method: GET
+    path: "/api/items?sort=grade:asc:sensitive"
+    expect:
+      status: 200
+      body:
+        ids: [2, 3, 1, 4]

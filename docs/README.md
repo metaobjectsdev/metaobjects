@@ -48,7 +48,8 @@ docs/
 │   ├── semantic-modelling.md        # how to shape vocabulary of your own: type, subtype, generator and configuration
 │   ├── generated-mutations.md       # generated POST/PATCH mutation surface
 │   ├── image-upload.md              # view.image form control (TS-web)
-│   ├── ui-catalog.md                # UI catalog v0, component maps, the record-admin screen (TS-web)
+│   ├── ui-catalog.md                # UI catalog, component maps, the record-admin screen (TS-web)
+│   ├── screens-shared-file.md       # Shared screen file (`defineScreens`, `Place`, `webOpen`, `GridState`, `PartState`, `words`; TS-web)
 │   ├── metadata-sources.md          # where metadata comes from: sources, scope, discovery
 │   ├── metadata-dependencies.md     # building on a metadata model published elsewhere (FR-023)
 │   ├── tenancy.md                   # keeping each customer's rows apart: the `tenancy` setting (TypeScript, ADR-0072)
@@ -65,6 +66,7 @@ docs/
 │   ├── metadata-driven-runtime.md   # one grid, one form and one route mount for every entity, read from the loaded metadata (TypeScript example, measured)
 │   ├── target-naming.md             # per-target field naming (@column, @fileKey, @envName) and file value formats (@fileFormat, @fileListFormat)
 │   ├── own-your-codegen.md          # scaffold-and-own generator ownership (ADR-0034)
+│   ├── end-of-turn-check.md         # Claude Code runs verify --codegen when it finishes (opt-in, every port)
 │   └── stability-labels.md          # which pieces are stable, preview or experimental today (a list of facts, no promise)
 └── ports/                       # one file per language/framework port
     ├── typescript.md
@@ -96,6 +98,7 @@ this tree is documentation, not the source of truth.
 | Let someone act on one record and refuse them another (`api.rowCheck`, TypeScript) | [`features/api-contract.md`](features/api-contract.md#one-record-at-a-time-apirowcheck-adr-0073) |
 | Record who changed what, with the values before and after (the `audit` library, preview) | [`features/audit.md`](features/audit.md) |
 | Record what the system is supposed to do, and stop agents reviving retired features | [`features/requirements.md`](features/requirements.md) |
+| Link requirements to your own concepts (rule numbers, tools, jobs, policies) and prove each with a test | [`recipes/link-requirements-to-your-own-concepts.md`](recipes/link-requirements-to-your-own-concepts.md) |
 | Declare what the application does: named commands and queries, who may run them, and the allowed moves of a status field (`api.operational`, `operation.*`, `transition.action`; load-time checked, with a rules gate in `verify`) | [`features/business-rules.md`](features/business-rules.md) |
 | Declare what a dashboard groups by and counts (`dimension`, `measure`, `segment`, `object.report`; load-time checked; a view-backed report becomes a SQL view served by a generated read-only list route and a TypeScript list hook) | [`features/reporting.md`](features/reporting.md) |
 | Download a report as CSV, JSON or XML (`?format=`, the `report-export` generator, its cap and null forms) | [`features/reporting.md`](features/reporting.md#exporting-a-report) |
@@ -105,6 +108,7 @@ this tree is documentation, not the source of truth.
 | Map one logical field name to different database, file, env, or wire names (`@column`, `@fileKey`, `@fileFormat`, `@fileListFormat`) | [`features/target-naming.md`](features/target-naming.md) |
 | Generate zero-dependency TypeScript codecs for local JSON, JSON Lines, and `key=value` files and wire Node file I/O + Bash/`jq` validation | [`recipes/read-and-write-record-files.md`](recipes/read-and-write-record-files.md) |
 | Restyle the generated forms and grids with your own components, or generate a list, create and edit screen per entity (`componentMap`, `recordAdmin()`; TypeScript) | [`features/ui-catalog.md`](features/ui-catalog.md) |
+| Configure a web app's shared screen file (`defineScreens`, `Place`, `webOpen`, `GridState`, `PartState`, `words`, catalog v1 parts; TypeScript) | [`features/screens-shared-file.md`](features/screens-shared-file.md) |
 | Order events, history replacement, live updates, and browser tests for hand-written screens around generated lists and forms | [`recipes/screen-events.md`](recipes/screen-events.md) |
 | Export the reporting vocabulary to Cube (`cube-model`: cubes, joins, rollups; the `cube` lane that checks it against a real Cube) | [`features/cube-export.md`](features/cube-export.md) |
 | Build the data a model explorer reads (the docs view, `explorer.json`, from the loaded model, `meta verify --format json`, the generated-file manifest and the routes) | [`features/docs-view.md`](features/docs-view.md), [`features/explorer-data.md`](features/explorer-data.md) |

@@ -37,8 +37,10 @@
     }
   ],
   "exitCode": 0,
-  "summary": "3 gate(s) ran, all clean; 2 requirement diagnostic(s)",
-  "help": [],
+  "summary": "3 gate(s) ran, all clean; 2 requirement diagnostic(s); 1 field authoring finding(s)",
+  "help": [
+    "1 field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, a field name declared twice in one children list, an unlinked copy of another field, or differing @maxLength for one field name"
+  ],
   "antiPatterns": {
     "status": "ran",
     "total": 0,
@@ -54,7 +56,7 @@
         "node": "",
         "severity": "warn",
         "source": "gate",
-        "message": "is 'live' but neither it nor anything nested under it names an implementing node. A functional requirement's check is existence — a subtree that claims nothing is a capability nobody built."
+        "message": "is 'live' but neither it nor anything nested under it has a typed link. A functional requirement's check is existence — a subtree with no typed link is connected to nothing in the model."
       },
       {
         "code": "WARN_REQUIREMENT_OBJECT_UNCLAIMED",
@@ -83,8 +85,16 @@
   },
   "fields": {
     "status": "ran",
-    "total": 0,
-    "rows": []
+    "total": 1,
+    "rows": [
+      {
+        "code": "WARN_UNLINKED_FIELD_COPY",
+        "path": "acme::shop::OrderNoteRequest.reference",
+        "severity": "warn",
+        "source": "lint",
+        "message": "a template reads OrderNoteRequest, and its field \"reference\" has the name of Order.reference with no link to it. If it carries that value, declare extends: \"Order.reference\", so its type, length and members follow the entity. If the caller computes it, leave it."
+      }
+    ]
   },
   "modelRules": {
     "status": "ran",
@@ -92,8 +102,8 @@
     "rows": []
   },
   "modelRulesCounts": {
-    "rules": 7,
-    "providers": 3
+    "rules": 9,
+    "providers": 4
   },
   "requirementCounts": {
     "total": 9,
@@ -114,6 +124,9 @@
       }
     ],
     "undecided": 1,
+    "liveLinked": 4,
+    "verificationMeasured": false,
+    "untouchedStubs": 0,
     "entitiesClaimed": 2,
     "entitiesTotal": 3,
     "metadataFiles": 1
@@ -263,7 +276,7 @@
           "code": "WARN_REQUIREMENT_NOTHING_IMPLEMENTS",
           "severity": "warn",
           "source": "gate",
-          "message": "is 'live' but neither it nor anything nested under it names an implementing node. A functional requirement's check is existence — a subtree that claims nothing is a capability nobody built."
+          "message": "is 'live' but neither it nor anything nested under it has a typed link. A functional requirement's check is existence — a subtree with no typed link is connected to nothing in the model."
         }
       ],
       "verdict": "warn"

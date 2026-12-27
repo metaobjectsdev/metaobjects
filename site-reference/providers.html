@@ -70,6 +70,7 @@ provider owns. This is the ownership lens over the same vocabulary
 <li><code>object.base</code>: <code>@object</code>, <code>@objectAdapter</code></li>
 <li><code>object.entity</code>: <code>@appendOnly</code>, <code>@collectionName</code>, <code>@discriminator</code>, <code>@discriminatorValue</code></li>
 <li><code>object.projection</code>: <code>@collectionName</code>, <code>@filter</code></li>
+<li><code>object.value</code>: <code>@provided</code></li>
 <li><code>origin.aggregate</code>: <code>@agg</code>, <code>@distinct</code>, <code>@filter</code>, <code>@of</code>, <code>@orderBy</code>, <code>@via</code></li>
 <li><code>origin.computed</code>: <code>@expr</code></li>
 <li><code>origin.first</code>: <code>@filter</code>, <code>@of</code>, <code>@orderBy</code>, <code>@via</code></li>
@@ -196,14 +197,25 @@ provider owns. This is the ownership lens over the same vocabulary
 <li><code>transition.action</code>: <code>@condition</code>, <code>@from</code>, <code>@to</code></li>
 <li><code>transition.base</code>: <code>@permission</code>, <code>@public</code></li>
 </ul>
+<h2>metaobjects-screens</h2>
+<p>Screens (ADR-0075): named view groups (<code>group.views</code>) on objects, validators under views, places (<code>place.page</code>) at root or nested as steps, <code>@opens</code> on places, links and actions, and <code>@confirm</code> on actions.</p>
+<p><strong>Owns (registers):</strong> <code>group.views</code>, <code>place.page</code></p>
+<p><strong>Contributes attributes:</strong></p>
+<ul>
+<li><code>group.views</code>: <code>@views</code></li>
+<li><code>operation.command</code>: <code>@confirm</code>, <code>@opens</code></li>
+<li><code>place.page</code>: <code>@opens</code></li>
+<li><code>transition.action</code>: <code>@confirm</code>, <code>@opens</code></li>
+<li><code>view.hotlink</code>: <code>@opens</code></li>
+</ul>
 <h2>metaobjects-systems-core</h2>
 <p>Systems (ADR-0070, experimental): organization, system.software, app (service, client, job), build.image, resource, role, grant and credential, and the resource reference on source.rdb, source.document and source.search.</p>
-<p><strong>Owns (registers):</strong> <code>app.base</code>, <code>app.client</code>, <code>app.job</code>, <code>app.service</code>, <code>build.base</code>, <code>build.image</code>, <code>credential.base</code>, <code>credential.secret</code>, <code>grant.api</code>, <code>grant.base</code>, <code>grant.document</code>, <code>grant.keyValue</code>, <code>grant.objectStore</code>, <code>grant.queue</code>, <code>grant.rdb</code>, <code>grant.search</code>, <code>grant.stream</code>, <code>organization.base</code>, <code>organization.company</code>, <code>organization.unit</code>, <code>resource.base</code>, <code>resource.document</code>, <code>resource.keyValue</code>, <code>resource.objectStore</code>, <code>resource.queue</code>, <code>resource.rdb</code>, <code>resource.search</code>, <code>resource.stream</code>, <code>resource.volume</code>, <code>role.base</code>, <code>role.group</code>, <code>role.service</code>, <code>role.token</code>, <code>role.user</code>, <code>source.document</code>, <code>source.search</code>, <code>system.base</code>, <code>system.software</code></p>
+<p><strong>Owns (registers):</strong> <code>app.base</code>, <code>app.client</code>, <code>app.job</code>, <code>app.service</code>, <code>build.base</code>, <code>build.image</code>, <code>credential.base</code>, <code>credential.secret</code>, <code>grant.api</code>, <code>grant.base</code>, <code>grant.document</code>, <code>grant.keyValue</code>, <code>grant.objectStore</code>, <code>grant.queue</code>, <code>grant.rdb</code>, <code>grant.search</code>, <code>grant.stream</code>, <code>grant.volume</code>, <code>organization.base</code>, <code>organization.company</code>, <code>organization.unit</code>, <code>resource.base</code>, <code>resource.document</code>, <code>resource.keyValue</code>, <code>resource.objectStore</code>, <code>resource.queue</code>, <code>resource.rdb</code>, <code>resource.search</code>, <code>resource.stream</code>, <code>resource.volume</code>, <code>role.base</code>, <code>role.group</code>, <code>role.service</code>, <code>role.token</code>, <code>role.user</code>, <code>source.document</code>, <code>source.search</code>, <code>system.base</code>, <code>system.software</code></p>
 <p><strong>Contributes attributes:</strong></p>
 <ul>
 <li><code>app.base</code>: <code>@runsAs</code></li>
 <li><code>app.client</code>: <code>@shell</code></li>
-<li><code>app.job</code>: <code>@extracts</code>, <code>@provides</code>, <code>@schedule</code></li>
+<li><code>app.job</code>: <code>@extracts</code>, <code>@onEvents</code>, <code>@onFiles</code>, <code>@onMessages</code>, <code>@provides</code>, <code>@schedule</code></li>
 <li><code>app.service</code>: <code>@provides</code>, <code>@public</code></li>
 <li><code>build.image</code>: <code>@repository</code></li>
 <li><code>credential.base</code>: <code>@issuerOrganization</code>, <code>@issuerSystem</code>, <code>@maxAge</code></li>
@@ -215,6 +227,7 @@ provider owns. This is the ownership lens over the same vocabulary
 <li><code>grant.rdb</code>: <code>@access</code>, <code>@maintain</code>, <code>@resource</code>, <code>@schema</code></li>
 <li><code>grant.search</code>: <code>@access</code>, <code>@index</code>, <code>@resource</code></li>
 <li><code>grant.stream</code>: <code>@access</code>, <code>@resource</code></li>
+<li><code>grant.volume</code>: <code>@access</code>, <code>@resource</code></li>
 <li><code>resource.base</code>: <code>@residency</code></li>
 <li><code>resource.keyValue</code>: <code>@volatile</code></li>
 <li><code>resource.objectStore</code>: <code>@carries</code>, <code>@publicRead</code></li>
@@ -222,6 +235,7 @@ provider owns. This is the ownership lens over the same vocabulary
 <li><code>resource.rdb</code>: <code>@schemas</code></li>
 <li><code>resource.stream</code>: <code>@carries</code></li>
 <li><code>role.base</code>: <code>@credential</code>, <code>@memberOf</code></li>
+<li><code>role.service</code>: <code>@holds</code></li>
 <li><code>role.token</code>: <code>@heldBy</code></li>
 <li><code>source.document</code>: <code>@collection</code>, <code>@resource</code></li>
 <li><code>source.rdb</code>: <code>@resource</code></li>
@@ -251,7 +265,7 @@ provider owns. This is the ownership lens over the same vocabulary
 <li><code>field.timestamp</code>: <code>@filterable</code>, <code>@formExclude</code>, <code>@sortable</code>, <code>@sortableDefaultOrder</code></li>
 <li><code>field.uri</code>: <code>@filterable</code>, <code>@formExclude</code>, <code>@sortable</code>, <code>@sortableDefaultOrder</code></li>
 <li><code>field.uuid</code>: <code>@filterable</code>, <code>@formExclude</code>, <code>@sortable</code>, <code>@sortableDefaultOrder</code></li>
-<li><code>layout.dataGrid</code>: <code>@columns</code>, <code>@defaultSortField</code>, <code>@defaultSortOrder</code>, <code>@filter</code>, <code>@filterable</code>, <code>@pageSize</code></li>
+<li><code>layout.dataGrid</code>: <code>@columns</code>, <code>@defaultSortField</code>, <code>@defaultSortOrder</code>, <code>@filter</code>, <code>@filterable</code>, <code>@pageSize</code>, <code>@textSortCase</code></li>
 <li><code>view.currency</code>: <code>@locale</code></li>
 </ul>
 <h2>metaobjects-ui-web</h2>

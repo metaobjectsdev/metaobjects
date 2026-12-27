@@ -1,6 +1,18 @@
-import type { AllowOptions, Change, ChangeKind } from "./types.js";
+import type { AllowOptions, Change, ChangeKind, DeclaredRename, RenameChoices } from "./types.js";
 import { dropsAutoSequenceDefault } from "./pg-identity-default.js";
-import { suggestColumnRenames, type ColumnRenameSuggestion } from "./diff/rename-suggestions.js";
+import {
+  columnRenameChoices,
+  columnRenameDecl,
+  describeRenameChoices,
+  renameConditionText,
+  renameShapeNote,
+  suggestColumnRenames,
+  suggestTableRenames,
+  tableRenameChoices,
+  tableRenameDecls,
+  type ColumnRenameSuggestion,
+  type TableRenameSuggestion,
+} from "./diff/rename-suggestions.js";
 
 // ---------------------------------------------------------------------------
 // SetNullNotNullableError — surfaced by buildExpectedSchema
@@ -64,7 +76,7 @@ export class FkTargetNotUniqueError extends Error {
       const head = `Entity "${v.entityName}": reference "${v.referenceName}" targets [${fieldList}] on "${v.targetEntityName}", ` +
         `which is not a unique key of its table (its primary key, an identity.secondary without @where/@expr, or a @unique field). `;
       return v.storedIn !== undefined
-        ? head + `"${v.targetEntityName}" is stored in the table of "${v.storedIn}", and a key declared on a TPH subtype is not emitted: ` +
+        ? head + `"${v.targetEntityName}" is stored in the table of "${v.storedIn}", and a key declared on a TPH subtype is emitted as a filtered (partial) unique index, which a foreign key cannot reference: ` +
           `declare it on "${v.storedIn}" (an identity.secondary with @fields [${fieldList}]).`
         : head + `Fix: declare an identity.secondary on "${v.targetEntityName}" with @fields [${fieldList}], or reference its whole primary key.`;
     });
@@ -156,14 +168,57 @@ function renameFor(
   return renames.find((r) => r.from === c.column && r.table === c.table && r.schema === c.schema);
 }
 
-function renameHint(c: Extract<Change, { kind: "drop-column" }>, r: ColumnRenameSuggestion): string {
+function tableRenameFor(
+  renames: readonly TableRenameSuggestion[],
+  c: Extract<Change, { kind: "drop-table" }>,
+): TableRenameSuggestion | undefined {
+  return renames.find((r) => r.from === c.table && r.schema === c.schema);
+}
+
+/** `r` as it is written in the `renames` option. */
+function declLiteral(r: DeclaredRename): string {
   const schema = r.schema !== undefined ? `, schema: "${r.schema}"` : "";
-  const declared = `{ kind: "column", table: "${r.table}"${schema}, from: "${r.from}", to: "${r.to}" }`;
-  const shape = r.shapeChange !== undefined
-    ? ` (its ${r.shapeChange} also changes: declare the rename with the old shape first, then change the shape in a second migration)`
+  const table = r.kind === "column" ? `, table: "${r.table}"` : "";
+  return `{ kind: "${r.kind}"${table}${schema}, from: "${r.from}", to: "${r.to}" }`;
+}
+
+function renameHint(c: Extract<Change, { kind: "drop-column" }>, r: ColumnRenameSuggestion): string {
+  const decl = columnRenameDecl(r);
+  const note = renameShapeNote(r.table, [r]);
+  return `drop-column on ${changeLocator(c)}: ${renameConditionText([decl])}, declare `
+    + `renames: [${declLiteral(decl)}]${note !== undefined ? ` (${note})` : ""}; `
+    + `pass allow.dropColumn only to DELETE the column and its data`;
+}
+
+function tableRenameHint(c: Extract<Change, { kind: "drop-table" }>, r: TableRenameSuggestion): string {
+  const decls = tableRenameDecls(r);
+  const note = renameShapeNote(r.to, r.columnRenames);
+  const choices = r.unpairedColumns !== undefined
+    ? ` ${describeRenameChoices("column", r.unpairedColumns, `Declare ${declLiteral({
+      kind: "column", table: r.to, ...(r.schema !== undefined ? { schema: r.schema } : {}), from: "<old>", to: "<new>",
+    })} for each renamed column`)}`
     : "";
-  return `drop-column on ${changeLocator(c)}: if it was renamed to ${r.table}.${r.to}, keep its data by `
-    + `declaring renames: [${declared}]${shape}; pass allow.dropColumn only to DELETE the column and its data`;
+  const head = `drop-table on ${changeLocator(c)}: ${renameConditionText(decls)}, declare `
+    + `renames: [${decls.map(declLiteral).join(", ")}]${note !== undefined ? ` (${note})` : ""}`;
+  return choices.length > 0
+    ? `${head}.${choices} Pass allow.dropTable only to DELETE the table and its data`
+    : `${head}; pass allow.dropTable only to DELETE the table and its data`;
+}
+
+/** The hint for a drop that may be a rename, where the author has to choose the pair. */
+function choiceHint(
+  c: Extract<Change, { kind: "drop-column" | "drop-table" }>,
+  choices: RenameChoices,
+): string {
+  const noun = c.kind === "drop-column" ? "column" : "table";
+  const decl = declLiteral({
+    ...(c.kind === "drop-column" ? { kind: "column" as const, table: c.table } : { kind: "table" as const }),
+    ...(c.schema !== undefined ? { schema: c.schema } : {}),
+    from: "<old>",
+    to: "<new>",
+  });
+  return `${c.kind} on ${changeLocator(c)}: ${describeRenameChoices(noun, choices, `Declare renames: [${decl}]`)} `
+    + `Pass allow.${allowOptionFor(c)} only to DELETE the ${noun} and its data`;
 }
 
 export class BlockedChangesError extends Error {
@@ -173,16 +228,25 @@ export class BlockedChangesError extends Error {
 
   /**
    * @param changes the whole change list the blocked ones came from. With it, a blocked
-   *   drop-column that pairs with an add-column in the same table is hinted as the rename
-   *   it may be — the declared rename FIRST, and `allow.dropColumn` named as what deletes
-   *   the data — instead of offering only the permission that loses it.
+   *   drop-column that pairs with an add-column in the same table (or a blocked drop-table
+   *   that pairs with a create-table in the same schema) is hinted as the rename it may be
+   *   — the declared rename FIRST, and `allow.dropColumn`/`allow.dropTable` named as what
+   *   deletes the data — instead of offering only the permission that loses it.
    */
   constructor(blocked: Change[], changes: readonly Change[] = blocked) {
-    const renames = suggestColumnRenames(changes);
+    const columnRenames = suggestColumnRenames(changes);
+    const tableRenames = suggestTableRenames(changes);
     const hints = blocked.map((c) => {
       if (c.kind === "drop-column") {
-        const rename = renameFor(renames, c);
+        const rename = renameFor(columnRenames, c);
         if (rename !== undefined) return renameHint(c, rename);
+        const choices = columnRenameChoices(changes, c.table, c.schema);
+        if (choices?.dropped.includes(c.column)) return choiceHint(c, choices);
+      } else if (c.kind === "drop-table") {
+        const rename = tableRenameFor(tableRenames, c);
+        if (rename !== undefined) return tableRenameHint(c, rename);
+        const choices = tableRenameChoices(changes, c.schema);
+        if (choices?.dropped.includes(c.table)) return choiceHint(c, choices);
       }
       const option = allowOptionFor(c);
       const flag = option === undefined ? "(no flag enables this)" : `allow.${option}`;
@@ -242,6 +306,16 @@ export class PrimaryKeyChangeError extends Error {
  */
 export class DeclaredRenameError extends Error {
   override readonly name = "DeclaredRenameError";
+  /**
+   * Working CLI flag text when the refusal can prove the exact replacement flag (for example,
+   * when a new-side metadata field or object name uniquely resolves to one database name).
+   */
+  readonly suggestedFlag?: string;
+
+  constructor(message: string, suggestedFlag?: string) {
+    super(message);
+    if (suggestedFlag !== undefined) this.suggestedFlag = suggestedFlag;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -256,11 +330,16 @@ export interface SqlNameCollision {
   owners: string[];
   /** At least one owner is an index — the fix is a different rename. */
   involvesIndex: boolean;
+  /** The owners are foreign keys on one table — the fix is `@constraintName`. */
+  involvesForeignKey?: boolean;
+  /** Why an owner that extends the other cannot share its table, one line per difference. */
+  storageDifferences?: string[];
 }
 
 /**
  * Thrown while building the expected schema when distinct declarations generate the same
- * database name: the DB would reject the second CREATE, so no migration is emitted.
+ * database name: the DB would reject the second CREATE, or one constraint would silently
+ * overwrite another, so no migration is emitted.
  *
  * Index names are NOT prefixed with their table. An `identity.secondary` / `index.lookup`
  * name is the index's database name verbatim, and a database name is global — per
@@ -268,16 +347,24 @@ export interface SqlNameCollision {
  * and views). So two entities each declaring `byEmail` collide although each reads fine
  * on its own. The derived names are deliberately left as they are (changing them would
  * propose an index rename to every adopter); the fix is to rename one declaration.
+ *
+ * Foreign key names are table-scoped, derived by default as `<table>_<firstColumn>_fk`, so
+ * two foreign keys on one table that share their leading column collide unless one declares
+ * an explicit `@constraintName`.
  */
 export class DuplicateSqlNameError extends Error {
   override readonly name = "DuplicateSqlNameError";
   readonly collisions: readonly SqlNameCollision[];
 
   constructor(collisions: readonly SqlNameCollision[]) {
-    const lines = collisions.map((c) =>
-      `  ${c.involvesIndex ? "index name" : "name"} "${c.name}" is generated by ${c.owners.join(" AND ")}`);
+    const lines = collisions.map((c) => {
+      const kind = c.involvesIndex ? "index name" : c.involvesForeignKey ? "foreign key name" : "name";
+      return `  ${kind} "${c.name}" is generated by ${c.owners.join(" AND ")}` +
+        (c.storageDifferences ?? []).map((d) => `\n    ${d}`).join("");
+    });
     const anyIndex = collisions.some((c) => c.involvesIndex);
-    const anyOther = collisions.some((c) => !c.involvesIndex);
+    const anyFk = collisions.some((c) => c.involvesForeignKey === true);
+    const anyOther = collisions.some((c) => !c.involvesIndex && c.involvesForeignKey !== true);
     const fixes: string[] = [];
     if (anyIndex) {
       fixes.push(
@@ -287,11 +374,25 @@ export class DuplicateSqlNameError extends Error {
           "(e.g. `ownersByEmail`).",
       );
     }
+    if (anyFk) {
+      fixes.push(
+        "Each foreign key on a table must have its own constraint name (default conventions derive " +
+          "`<table>_<firstColumn>_fk`, so two foreign keys sharing their first column collide). " +
+          "Give one of the colliding identity.reference declarations an explicit @constraintName.",
+      );
+    }
     if (collisions.some((c) => c.owners.some((o) => o.includes("@sequenceName")))) {
       fixes.push(
         "A declared sequence name (identity.primary @sequenceName) is a relation in the same namespace: give each " +
           "table's sequence its own name. An @sequenceName on an abstract base's identity is inherited by every " +
           "entity that extends it, so declare it on each concrete entity instead.",
+      );
+    }
+    if (collisions.some((c) => (c.storageDifferences ?? []).length > 0)) {
+      fixes.push(
+        "An entity that extends another and adds its own read-only view shares that entity's table only while it " +
+          "stores nothing differently. Declare the storage on the extended entity, and redeclare a field here with " +
+          "`extends` (e.g. `extends: \"Order.note\"`) so it keeps the rest; or give this entity a table of its own.",
       );
     }
     if (anyOther) {

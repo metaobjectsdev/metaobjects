@@ -59,7 +59,7 @@ the day it does. No repository depends on it; the case `the-stub-gives-way` adds
 | Several organizations, units | `quillhaven-common/metaobjects/meta.org.yaml`; Larkspur and Corvid in their own repositories |
 | A system known only by its contract | `tidewell::Brokerage`, a stub in `meta.tidewell.yaml` |
 | An outside party with no system | Osprey: `role.token ospreyOrders` in Parcels, `ospreyFinance` in Ledger, each `heldBy` |
-| Every resource kind | Parcels; `resource.document` with `source.document`, `resource.search` with `source.search`; `resource.volume roadGraph` in Wayfinder |
+| Every resource kind | Parcels; `resource.document` with `source.document`, `resource.search` with `source.search`; `resource.volume roadGraph` in Wayfinder, which only `nightlySolve` mounts (`grant.volume` on its role) |
 | Web, event and file APIs | `meta.parcels.api.yaml`: `api.operational`, `api.eventing` (Kafka), `api.batch` over SFTP and an object store, in and out |
 | A file API we deliver to | `tidewell::CustomsFilingIntake`, PGP, adopted key `credential.secret tidewellSftp`, issued by Tidewell |
 | A job extracting a materialized view | Parcels `manifestExport` (`DailyManifestLine`), Ledger `settlementExport` (`WeeklySettlement`), with `maintain: true` grants |
@@ -86,10 +86,11 @@ advisories are pinned) and the `"stage": "verify"` cases of `cases.json`.
 | An eventing or batch API an app provides is carried by one resource of its system | `ERR_API_NOT_CARRIED` | `an-event-api-no-resource-carries`, `an-event-api-two-resources-carry` |
 | The extract chain | `ERR_EXTRACT_NOT_GRANTED`, `WARN_MATVIEW_NEVER_REFRESHED` (the design's `ADV_`), `ERR_EXTRACT_SHAPE_MISMATCH` | `an-extract-from-an-ungranted-resource`, `an-extract-from-an-ungranted-schema`, `a-materialized-view-never-refreshed`, `an-extract-missing-a-promised-field` |
 | A job's schedule keeps its batch API's promise | `ERR_SCHEDULE_BREAKS_PROMISE` | `a-schedule-after-the-promised-time`, `a-schedule-rarer-than-the-promise`, `an-import-scheduled-rarer-than-its-files` |
-| A client app holds no backing-store grant | `ERR_CLIENT_STORE_GRANT` | `a-client-app-with-a-store-grant`, `a-client-app-with-only-an-api-grant` |
+| A client app holds no backing-store grant | `ERR_CLIENT_STORE_GRANT` | `a-client-app-with-a-store-grant`, `a-client-app-with-a-volume-grant`, `a-client-app-with-only-an-api-grant` |
 | A running service does not own a database schema (advice) | `WARN_SERVICE_RUNS_AS_OWNER` | `a-service-running-as-schema-owner`, `a-job-running-as-schema-owner` |
 | One declared credential is not shared by two roles (advice) | `WARN_CREDENTIAL_SHARED` | `a-credential-shared-by-two-roles`, `a-credential-held-by-one-role` |
 | A `grant.api` over a multi-operation API names its operations (advice) | `WARN_GRANT_ALL_OPERATIONS` | `a-grant-of-all-operations-on-a-multi-operation-api`, `a-grant-scoped-to-named-operations` |
+| A job's `@onMessages`, `@onEvents` and `@onFiles` triggers are backed by grants on its `@runsAs` role | `ERR_TRIGGER_NOT_GRANTED` | `a-job-triggered-by-a-queue-without-consume-grant`, `a-job-triggered-by-an-event-without-api-grant`, `a-job-triggered-by-an-event-excluded-from-api-grant`, `a-job-triggered-by-a-file-without-read-grant` |
 
 The provider rule runs over the repository's own sources only. Ledger imports Parcels' contract
 package and not its system, so in Ledger's repository `ShipmentEvents` has no provider in sight,

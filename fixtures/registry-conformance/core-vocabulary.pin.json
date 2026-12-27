@@ -223,7 +223,9 @@
       "children": []
     },
     "object.value": {
-      "attrs": [],
+      "attrs": [
+        "provided"
+      ],
       "children": [
         "relationship.*:*"
       ]

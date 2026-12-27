@@ -3,6 +3,7 @@
 // (`walkViaPath` / `pathsToJoins`), so hop resolution, ambiguity errors and the
 // LEFT OUTER join are one implementation. The renderer (report-ddl-emit) turns the spec to SQL.
 
+import { CodegenError } from "../errors.js";
 import {
   AGG_SUM,
   FIELD_SUBTYPE_BOOLEAN,
@@ -145,20 +146,20 @@ function spinePathOf(
     if (entity === undefined) {
       // The walk resolved this hop, so it should be in the root. Skipping it would skip the no-table
       // and TPH refusals below for that entity, so fail closed instead.
-      throw new Error(
+      throw new CodegenError(
         `${where} @spine '${spine}' reaches '${step.targetEntity}', which is not an entity in the model, so ` +
           `its table cannot be checked. Fix the @spine path or declare the entity.`,
       );
     }
     const head = `${where} @spine '${spine}' reaches '${entity.name}'`;
     if (entity.isAbstract || !hasWritableRdbSource(entity)) {
-      throw new Error(
+      throw new CodegenError(
         `${head}, which has no table (it is abstract or declares no writable source.rdb), so its rows cannot ` +
           `be the report's rows. Give '${entity.name}' a source, or end @spine at an entity that has one.`,
       );
     }
     if (isTphSubtype(entity)) {
-      throw new Error(
+      throw new CodegenError(
         `${head}, a TPH subtype: it shares the table of '${tphDiscriminatorBase(entity)?.name ?? ""}' with every ` +
           `other subtype, so the report would have a row for each row of all of them. End @spine at an entity ` +
           `with a table of its own.`,
@@ -173,7 +174,7 @@ export function extractReportSpec(report: MetaObject, root: MetaRoot, ctx: Extra
   const from = shape.from;
   // A view over a table that does not exist: refuse, naming both, rather than emit SQL that fails at apply.
   if (from.isAbstract || !hasWritableRdbSource(from)) {
-    throw new Error(
+    throw new CodegenError(
       `report '${report.name}': @from '${from.name}' has no table (it is abstract or declares no writable ` +
         `source.rdb), so no view can be derived. Give '${from.name}' a source, or remove the report's source.`,
     );
@@ -184,7 +185,7 @@ export function extractReportSpec(report: MetaObject, root: MetaRoot, ctx: Extra
   if (isTphSubtype(from)) {
     const base = tphDiscriminatorBase(from);
     const pin = tphDiscriminatorPin(from);
-    throw new Error(
+    throw new CodegenError(
       `report '${report.name}': @from '${from.name}' is a TPH subtype: it shares the table of ` +
         `'${base?.name ?? ""}' with every other subtype, so a view derived from it would aggregate all of ` +
         `their rows. Declare the report @from '${base?.name ?? ""}' with an @filter on the discriminator ` +
@@ -202,7 +203,7 @@ export function extractReportSpec(report: MetaObject, root: MetaRoot, ctx: Extra
   // Rule R9, which the loader enforces: under @spine every listed dimension is reached through it.
   // A tree built past the loader is refused here rather than given a join the view cannot place.
   const notThroughSpine = (where: string, why: string): Error =>
-    new Error(`${where} is not reached through @spine '${authoredText(report, OBJECT_REPORT_ATTR_SPINE) ?? reportSpine(report) ?? ""}': ${why}.`);
+    new CodegenError(`${where} is not reached through @spine '${authoredText(report, OBJECT_REPORT_ATTR_SPINE) ?? reportSpine(report) ?? ""}': ${why}.`);
 
   // One path per LISTED dimension that has @via (Table F); an unlisted dimension adds no join.
   const pathOf = new Map<ReportField, Path>();
@@ -247,7 +248,7 @@ export function extractReportSpec(report: MetaObject, root: MetaRoot, ctx: Extra
       const dim = f.dimension;
       // Resolved by reportShape's rule; a member of a flattened value object reads its own column.
       const of = dim === undefined ? undefined : resolveDimensionOf(dim, from, root);
-      if (of === undefined) throw new Error(`report '${report.name}': dimension '${f.name}' @of does not resolve.`);
+      if (of === undefined) throw new CodegenError(`report '${report.name}': dimension '${f.name}' @of does not resolve.`);
       const path = pathOf.get(f);
       const alias = path === undefined ? baseAlias : aliasAtEndOf(path, joins);
       const ref = `${alias}.${reportColumnName(of, ctx)}`;
@@ -276,7 +277,7 @@ export function extractReportSpec(report: MetaObject, root: MetaRoot, ctx: Extra
     if (measure.isDerived()) {
       const where = `report '${report.name}': measure '${f.name}'`;
       const expr = measure.expr();
-      if (expr === undefined) throw new Error(`${where}: @expr is not an arithmetic expression.`);
+      if (expr === undefined) throw new CodegenError(`${where}: @expr is not an arithmetic expression.`);
       const term = (node: DerivedExprNode): ReportDerivedTerm => {
         if ("value" in node) return { kind: "value", value: node.value };
         if ("fn" in node) return { kind: "op", fn: node.fn, left: term(node.args[0]), right: term(node.args[1]) };
@@ -286,11 +287,11 @@ export function extractReportSpec(report: MetaObject, root: MetaRoot, ctx: Extra
           if (operand.subType === MEASURE_SUBTYPE_AGGREGATE) {
             return { kind: "aggregate", aggregate: aggregateOf(operand, report, from, baseAlias, root, ctx) };
           }
-          throw new Error(`${where}: @expr names '${node.field}', a measure.${operand.subType}.`);
+          throw new CodegenError(`${where}: @expr names '${node.field}', a measure.${operand.subType}.`);
         }
         const ref = dimensionRefs.get(node.field);
         if (ref === undefined) {
-          throw new Error(`${where}: @expr names '${node.field}', which is no measure of '${from.name}' and no dimension the report lists.`);
+          throw new CodegenError(`${where}: @expr names '${node.field}', which is no measure of '${from.name}' and no dimension the report lists.`);
         }
         return { kind: "ref", ref };
       };

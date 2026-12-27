@@ -4,7 +4,7 @@
 // service gave it, and a delete answers 204 with no body.
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { readBody, sendOpResult } from "../src/service/hono.js";
+import { readBody, sendListPage, sendOpResult } from "../src/service/hono.js";
 
 function echoApp(): Hono {
   const app = new Hono();
@@ -63,5 +63,19 @@ describe("service/hono — sendOpResult", () => {
     const res = await app.request("/gone");
     expect(res.status).toBe(204);
     expect(await res.text()).toBe("");
+  });
+});
+
+describe("service/hono — sendListPage", () => {
+  test("a JSON export of a withMore page says there is more", async () => {
+    const app = new Hono();
+    app.get("/items", (c) =>
+      sendListPage(c, { ok: true, value: { rows: [{ id: 1 }, { id: 2 }], more: true, format: "json" } }, (row) => row, {
+        spec: { maxRows: 10, json: false },
+        path: "/items",
+      }),
+    );
+    const res = await app.request("/items?format=json&withMore=1&limit=2");
+    expect(await res.json()).toEqual({ rows: [{ id: 1 }, { id: 2 }], more: true });
   });
 });

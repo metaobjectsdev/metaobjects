@@ -121,6 +121,12 @@
                       "@access": "readWrite",
                       "@resource": "corvid::wayfinder::Wayfinder.db"
                     }
+                  },
+                  {
+                    "grant.volume": {
+                      "@access": "readWrite",
+                      "@resource": "corvid::wayfinder::Wayfinder.roadGraph"
+                    }
                   }
                 ]
               }

@@ -18,6 +18,9 @@ public static class VehicleTagRoutes
         ["TagId"] = new SortFieldRule(property: "TagId"),
     };
 
+    private static readonly string[] IdentityProps = new string[] { "VehicleId", "TagId" };
+    private static readonly global::System.Collections.Generic.HashSet<string> NonNullProps = new(global::System.StringComparer.OrdinalIgnoreCase) { "VehicleId", "TagId" };
+
     /// <summary>Maps <c>VehicleTag</c> REST routes. Unauthenticated — see remarks.</summary>
     /// <remarks>
     /// These endpoints are unauthenticated. Guard them by setting <c>"api": { "guard": "required" }</c>
@@ -36,50 +39,50 @@ public static class VehicleTagRoutes
             var qs = http.Request.Query;
             IQueryable<VehicleTag> q = db.VehicleTags.AsNoTracking();
 
-            // ?filter[...] (or/and groups), ?search, ?sort and the page bounds, against the allowlist.
+            // ?filter[...] (or/and groups), ?search, ?sort (up to 3 keys), ?after and page bounds, against the allowlist.
             var __parsed = ListQueryParser.Parse(http.Request.QueryString.Value, VehicleTagFilterAllowlist.Rules, SortRules, VehicleTagFilterAllowlist.FieldNames);
             if (__parsed.Error is { } __refused) return Results.BadRequest(__refused.Body());
             var listQuery = __parsed.Query!;
             if (EfCoreFilterDispatch.Validate<VehicleTag>(listQuery) is { } __invalid) return Results.BadRequest(__invalid.Body());
+            var __effectiveSort = ListQueryParser.EffectiveSort(listQuery.EffectiveSorts, IdentityProps, SortRules);
             q = EfCoreFilterDispatch.Apply(q, listQuery, VehicleTagFilterAllowlist.Rules);
-            if (listQuery.Sort is { } __sort && SortRules[__sort.Field].Property is { } __sortProp)
+            if (listQuery.After is not null)
             {
-                var desc = __sort.Descending;
-                q = ApplySortVehicleTag(q, __sortProp, desc);
+                if (!ListMarker.TryDecode(listQuery.After, __effectiveSort, NonNullProps, out var __afterValues, out var __markerErr))
+                    return Results.BadRequest(__markerErr!.Body());
+                if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, NonNullProps, listQuery.After, out q, out var __keysetErr, model: db.Model))
+                    return Results.BadRequest(__keysetErr!.Body());
             }
+            q = ApplySortVehicleTag(q, __effectiveSort);
 
-            // Pagination: ?offset=N first (skip), then ?limit=N (take).
+            // Pagination: ?offset=N first (skip), then ?limit=N (take), +1 when withMore or withNext is asked.
             if (listQuery.Offset is { } __offset && __offset > 0)
                 q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
-            // No api.pagination: no limit takes the default page of 50; a limit above 1000 is refused.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
                 if (__limit > 1000) return RouteErrors.LimitTooLarge(1000);
                 __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
-            q = q.Take(__take);
+            var __wantNext = listQuery.WithNext || listQuery.After is not null;
+            var __needMore = listQuery.WithMore || __wantNext;
+            var __fetch = __needMore ? __take + 1 : __take;
+            var rows = await q.Take(__fetch).ToListAsync();
+            var __hasMore = __needMore && rows.Count > __take;
+            if (__hasMore) rows.RemoveAt(rows.Count - 1);
 
-            var rows = await q.ToListAsync();
-
-            // withCount=1 → { rows, total } envelope; otherwise bare row array.
+            // withCount=1 / withMore=1 / withNext=1 / after=... → additive envelope; otherwise bare row array.
             var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", global::System.StringComparison.OrdinalIgnoreCase));
-            if (!withCount) return Results.Ok(rows);
-            var totalQ = EfCoreFilterDispatch.Apply(db.VehicleTags.AsNoTracking(), listQuery, VehicleTagFilterAllowlist.Rules);
-            var total = await totalQ.CountAsync();
-            return Results.Ok(new { rows, total });
+            if (!withCount && !listQuery.WithMore && !__wantNext) return Results.Ok(rows);
+            long? __total = withCount ? await EfCoreFilterDispatch.Apply(db.VehicleTags.AsNoTracking(), listQuery, VehicleTagFilterAllowlist.Rules).CountAsync() : null;
+            string? __next = __wantNext ? (__hasMore && rows.Count > 0 ? ListMarker.Encode(rows[^1], __effectiveSort) : null) : null;
+            var __pageBody = ListMarker.PageBody(rows, __total, listQuery.WithMore ? __hasMore : null, __wantNext, __next);
+            return Results.Ok(__pageBody);
         });
 
         return mount;
     }
 
-    private static IOrderedQueryable<VehicleTag> ApplySortVehicleTag(IQueryable<VehicleTag> q, string field, bool desc)
-    {
-        return field switch
-        {
-            "VehicleId" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "VehicleId") == null).ThenByDescending(x => EF.Property<object>(x!, "VehicleId")) : q.OrderBy(x => EF.Property<object>(x!, "VehicleId") == null).ThenBy(x => EF.Property<object>(x!, "VehicleId")),
-            "TagId" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "TagId") == null).ThenByDescending(x => EF.Property<object>(x!, "TagId")) : q.OrderBy(x => EF.Property<object>(x!, "TagId") == null).ThenBy(x => EF.Property<object>(x!, "TagId")),
-            _ => (IOrderedQueryable<VehicleTag>)q.OrderBy(x => 0),
-        };
-    }
+    private static IQueryable<VehicleTag> ApplySortVehicleTag(IQueryable<VehicleTag> q, global::System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort) =>
+        EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps);
 }

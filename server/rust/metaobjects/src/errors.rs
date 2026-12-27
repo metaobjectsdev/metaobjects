@@ -78,6 +78,22 @@ pub const ERR_RUNSAS_OTHER_SYSTEM: &str = "ERR_RUNSAS_OTHER_SYSTEM";
 pub const ERR_CREDENTIAL_OTHER_SYSTEM: &str = "ERR_CREDENTIAL_OTHER_SYSTEM";
 /// ADR-0070: a `grant.api @operations` entry is not an operation of the API in `@api`.
 pub const ERR_GRANT_OPERATION_UNKNOWN: &str = "ERR_GRANT_OPERATION_UNKNOWN";
+/// ADR-0075: a `group.views @views` entry does not resolve to an effective field or `field.view`.
+pub const ERR_GROUP_VIEW_UNRESOLVED: &str = "ERR_GROUP_VIEW_UNRESOLVED";
+/// ADR-0075: a `group.views @views` entry matches more than one target on the owning object.
+pub const ERR_GROUP_VIEW_AMBIGUOUS: &str = "ERR_GROUP_VIEW_AMBIGUOUS";
+/// ADR-0075: a `group.views` extends a node that is not a group.
+pub const ERR_GROUP_EXTENDS_NOT_GROUP: &str = "ERR_GROUP_EXTENDS_NOT_GROUP";
+/// ADR-0075: a `group.views` has an extends cycle.
+pub const ERR_GROUP_EXTENDS_CYCLE: &str = "ERR_GROUP_EXTENDS_CYCLE";
+/// ADR-0070 Amendment 9: an `app.job`'s `@onMessages` or `@onFiles` names another system's resource.
+pub const ERR_TRIGGER_OTHER_SYSTEM: &str = "ERR_TRIGGER_OTHER_SYSTEM";
+/// ADR-0070 Amendment 9: a `role.service`'s `@holds` names a token whose `@heldBy` does not name its system.
+pub const ERR_TOKEN_NOT_HELD_BY_SYSTEM: &str = "ERR_TOKEN_NOT_HELD_BY_SYSTEM";
+/// ADR-0075: section entries in `group.views @views` form a nesting cycle.
+pub const ERR_GROUP_NESTING_CYCLE: &str = "ERR_GROUP_NESTING_CYCLE";
+/// Screens flows: an `@opens` attribute names no place, or a place of an object that is not drawn.
+pub const ERR_PLACE_UNRESOLVED: &str = "ERR_PLACE_UNRESOLVED";
 
 /// The code reported for a failure that carries none (a programming error in a
 /// provider definition, say).
@@ -129,6 +145,14 @@ pub const ALL_CODES: &[&str] = &[
     ERR_RUNSAS_OTHER_SYSTEM,
     ERR_CREDENTIAL_OTHER_SYSTEM,
     ERR_GRANT_OPERATION_UNKNOWN,
+    ERR_GROUP_VIEW_UNRESOLVED,
+    ERR_GROUP_VIEW_AMBIGUOUS,
+    ERR_GROUP_EXTENDS_NOT_GROUP,
+    ERR_GROUP_EXTENDS_CYCLE,
+    ERR_TRIGGER_OTHER_SYSTEM,
+    ERR_TOKEN_NOT_HELD_BY_SYSTEM,
+    ERR_GROUP_NESTING_CYCLE,
+    ERR_PLACE_UNRESOLVED,
     ERR_UNKNOWN,
 ];
 

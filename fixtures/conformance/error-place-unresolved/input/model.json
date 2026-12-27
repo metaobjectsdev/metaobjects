@@ -1,0 +1,128 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Tracked",
+          "abstract": true,
+          "children": [
+            {
+              "field.long": {
+                "name": "id",
+                "children": [
+                  { "view.hotlink": { "name": "inheritedShort", "@opens": "create" } }
+                ]
+              }
+            },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Unstored",
+          "children": [
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.string": { "name": "label" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "extends": "Tracked",
+          "children": [
+            { "source.rdb": { "@table": "orders" } },
+            {
+              "field.string": {
+                "name": "code",
+                "children": [
+                  { "view.hotlink": { "name": "brokenLink", "@opens": "missingLinkTarget" } }
+                ]
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@values": ["draft", "closed"],
+                "@default": "draft",
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "close",
+                      "@from": ["draft"],
+                      "@to": "closed",
+                      "@opens": "missingTransitionTarget"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "stamps",
+                "@views": ["id"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "OrderSummary",
+          "children": [
+            { "source.rdb": { "@kind": "view", "@view": "v_order_summary" } },
+            { "field.long": { "name": "id", "extends": "Order.id" } },
+            { "identity.primary": { "name": "pk", "extends": "Order.pk" } },
+            {
+              "field.string": {
+                "name": "code",
+                "extends": "Order.code",
+                "children": [
+                  { "view.hotlink": { "name": "badProjShort", "@opens": "update" } }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "DemoApi",
+          "children": [
+            {
+              "operation.command": {
+                "name": "archive",
+                "@objectRef": "Order",
+                "@opens": "missingCommandTarget"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "place.page": {
+          "name": "today",
+          "@title": "Today",
+          "@opens": [
+            "missingPage",
+            "Tracked.list",
+            "Unstored.list",
+            "OrderSummary.update",
+            "Order.stamps"
+          ],
+          "children": [
+            {
+              "place.page": {
+                "name": "stepOne",
+                "@opens": ["missingStep"]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

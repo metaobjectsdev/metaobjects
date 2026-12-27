@@ -51,15 +51,17 @@ chooses what is set up for it:
 
 | Setting | Means |
 |---|---|
-| `product` | For a `resource.rdb`: `postgres`, a database in the PostgreSQL cluster already on the host, or `sqlite`, a file. Any other product is listed as unexpressed, to set up by hand. A `resource.volume` is a directory and needs none |
+| `product` | For a `resource.rdb`: `postgres`, a database in the PostgreSQL cluster already on the host, or `sqlite`, a file. Any other product is listed as unexpressed, to set up by hand. A `resource.volume` is a directory and takes none: one that states a product is refused |
 | `name` | Physical database or SQLite file name in this environment, overriding the default from `names.json` |
 | `provision` | `"create"` (default) or `"existing"`. When `"existing"`, this pack creates no directory, `provision.sh`, `backup.sh` or backup timer and skips pre-migration dumps, while still wiring the app's physical name and `app.env` connection variables |
+| `hostPath` | For a volume with `"provision": "existing"`: the absolute path of the directory that is already there. Needed once an app uses the volume |
+| `mountPath` | For a volume an image uses: its path in the container, `/mnt/<volume>` unless set. A command runs on the host's own files, so there it has no effect |
 | `version` | For `postgres`: below 16 the database is unexpressed, since its provisioning script grants `WITH INHERIT, SET` |
 | `port` | For `postgres`: the port the cluster listens on, 5432 unless set. A host may run several clusters |
 | `admin` | For `postgres`: the account psql runs as, and the role it connects as, over the local socket; `postgres` unless set |
 | `backupSchedule` | For a file or a volume: when its timer backs it up, a five-field cron expression in UTC; `0 3 * * *` unless set (replaces `backup`) |
 | `backupDays` | How many days backups are kept: 7 unless set, `0` turns backups off (replaces `keepBackups`) |
-| `user` | For a file or a volume on system units: the account that owns its `data/` directory |
+| `user` | For a file or a volume on system units: the account that owns its `data/` directory. For a volume an app writes, that app's own account unless set |
 
 A resource is kept on a target when an app deployed there uses it (a `grant.*`), or when a
 `provision.resource` places it there.
@@ -70,8 +72,8 @@ A resource is kept on a target when an app deployed there uses it (a `grant.*`),
 |---|---|
 | What runs on each target | the delivery pack's placement (`estateTargets`) |
 | Every variable and key name | the names contract (`namesContract`), and the settings' `variables` for the app's own |
-| The build, start command, port, health path, time limits and restart rule | the model's `build.command` or `build.image`, and `runtime.process` |
-| The schedule | `app.job @schedule` |
+| The build, start command, port, health path or command, time limits and restart rule | the model's `build.command` or `build.image`, and `runtime.process` |
+| The schedule | `app.job @schedule` (a job's `@onMessages`, `@onEvents` and `@onFiles` triggers are listed in `unexpressed.md`) |
 | The store each key is read from | the settings' secret stores, and a declared credential's own (`credentials`) |
 | A database's roles, schemas and grants | the delivery pack's provisioning script (`provisioningSql`), copied byte for byte |
 | Version, commit, commit time and repository of a release | git, read by `deploy/stamp.sh`; for an image, its `org.opencontainers.image.version` (else its tag), `.revision`, `.created` and `.source` labels |
@@ -87,7 +89,7 @@ deploy/<platform>/
     ├── host.sh                                  their half on the host, sent over ssh
     ├── README.md                                the steps, every variable with its store, the checks
     └── release/                                 goes into each release as .release/
-        ├── health                               what each service has to answer, and by when
+        ├── health                               what each service has to answer or pass (a page or a command), and by when
         ├── processes                            each process with its unit and stop time, for control.sh
         ├── pausable                             the units control.sh pause holds, where a process is marked
         ├── migrate.names                        for a build.image that migrates: the variables Docker passes on
@@ -218,9 +220,22 @@ which may serve other apps' databases; the shared cluster is the case it is buil
 - **A SQLite file or a volume gets a directory and a backup timer.** `provision.sh` creates `data/`
   (owned by `user` on system units) and `backups/`, installs the timer and starts it. A SQLite file is
   backed up with SQLite's own `.backup`, safe while it is in use, and on system units as the account that
-  owns the file, so that what SQLite leaves beside it stays the app's; a volume as a tar archive. The model
-  does not say which app uses a volume or where a file is, so its path is given to the app by hand, as
-  `unexpressed.md` says.
+  owns the file, so that what SQLite leaves beside it stays the app's; a volume as a tar archive. No variable
+  carries a SQLite file's path, so it is given to the app by hand, as `unexpressed.md` says.
+- **An app gets the volumes its role is granted** (`grant.volume`), in each of its processes and in its
+  migration, and reads the path from `<VOLUME>_PATH`. A `build.command` runs on the host's own files, so the
+  variable holds the directory itself. A `build.image` has the directory mounted at `mountPath`.
+- **`access: read` is enforced by Docker for an image and by systemd for a system unit** (`ReadOnlyPaths=`).
+  User units all run as one account and get no such line, so there the files' own permissions decide. The
+  same is true where systemd itself runs in a container that may not mount anything: it ignores the line.
+- **An app does not start while a volume's directory is missing** (`AssertPathIsDirectory=`), so it never
+  writes into an empty one by mistake. Run the volume's `provision.sh` before the first deployment.
+- **A volume has one owner.** The app that writes it needs a `user` on system units, because the account
+  `DynamicUser=` makes owns no directory. Two writers with different accounts, or a volume whose own `user`
+  is not its writer's, are refused (`ERR_SYSTEMD_SETTING`). An image's process has the account the image
+  sets: when that is not root, give it the directory by hand with `chown`.
+- **A volume is on one host.** Apps on two targets that share one copy of it are refused by `meta verify`
+  (`ERR_VOLUME_SPLIT`).
 
 ## Not yet
 
@@ -239,7 +254,8 @@ systemd's own calendar, and runs `systemd-analyze verify` and shellcheck on ever
 `deploy.sh` that sends the metadata snapshot to a server that answers and to one that is down.
 It refuses names that would run a command.
 `scripts/ci-local.sh --only estate` also runs every word of `control.sh` in a container of its own, over a
-reboot with the app running, one with it stopped and one with a part paused, and deploys the golden apps for real, to a throwaway container
+reboot with the app running, one with it stopped and one with a part paused, has one app write a volume that
+another reads and cannot write, over a restart and a reboot, and deploys the golden apps for real, to a throwaway container
 whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer and user units. The container
 runs a PostgreSQL 18 cluster on a tmpfs that already serves another app's database: the resources'
 `provision.sh` scripts add the estate's database to it, and a SQLite file and a volume beside the
@@ -247,6 +263,6 @@ apps, each run twice. The second run changes nothing, and the other database is 
 writes and reads its database as its own role, with a password only `app.env` holds, and every
 migration is dumped first. The
 container gets no privilege and no mount from the machine; it needs Docker's
-`writable-cgroups` option (Docker 28 or later). Two things are not run there: `DynamicUser=`, which
-needs a privilege the container is not given, and a real image, for which a script stands in for Docker.
+`writable-cgroups` option (Docker 28 or later). Three things are not run there: `DynamicUser=` and
+`ReadOnlyPaths=`, which need a privilege the container is not given (the test's reader is refused by the files' owner), and a real image, for which a script stands in for Docker.
 The generated `--env-file` arguments of an image's migration are tried on the machine's own Docker.

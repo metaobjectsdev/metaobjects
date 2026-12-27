@@ -35,15 +35,24 @@ import { isReport } from "@metaobjectsdev/codegen-ts/engine";
 import {
   decimalColumnsMembers,
   itemRouteField,
+  keyColumnsMembers,
   knownFieldsMembers,
   paginationMembers,
   readOnlyMountMembers,
   writeDeniedColumnsMembers,
   idColumnMembers,
+  listExportOption,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { pkInfoOf } from "@metaobjectsdev/codegen-ts/engine";
 import type { RelationEntry } from "@metaobjectsdev/codegen-ts/engine";
-import { isTphDiscriminatorBase, tphPlan } from "./tph-discriminator.js";
+import {
+  formatPolymorphicColumnMap,
+  formatSubtypeColumnMap,
+  isTphDiscriminatorBase,
+  tphColumnPlan,
+  formatTargetColumnMap,
+  tphPlan,
+} from "./tph-discriminator.js";
 import { createBodySchema } from "./zod-validators.js";
 import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers, intersectExpose, TPH_POLYMORPHIC_VERBS } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
@@ -133,14 +142,13 @@ export function writeRoutesFile(
     const sortRef = fromEntity(`${entityName}SortAllowlist`);
     // The report-export generator is wired for this target: mount its `?format=` branch with the
     // module it emitted beside this file. Absent, the file is byte-identical to before export existed.
-    const exportRef = report && ctx.includeReportExport
-      ? w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle))
-      : undefined;
+    const exportRef = listExportOption(ctx, entity, () => w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle)));
     const mount = w.use("mountReadOnlyCrudRoutes", runtimeSpec);
     const readOnlyVerbs: readonly CrudVerb[] = keyed ? ["list", "get"] : ["list"];
     const optsType = guarded
       ? writeGuardedOptions(w, entityName, readOnlyVerbs.map((v) => crudPermission(entity, v)), runtimeSpec)
       : undefined;
+
     w.doc(
       `Mount read-only REST endpoints for ${entityName} (${noun} — view-backed, no writes).`,
       "",
@@ -174,12 +182,17 @@ export function writeRoutesFile(
   // The entity file already exports `<camel>View` as an `.existing()` Drizzle view;
   // import it and pass it as `readView` to mountCrudRoutes. A vanilla entity omits both.
   const constRef = fromEntity(entityName);
-  const tableRef = fromEntity(ctx.collectionName(entityName));
+  // An extended object writes the table of the entity it extends, from that entity's module.
+  const storage = tphStorageObject(entity);
+  const tableRef = w.use(ctx.collectionName(entity), entityModuleSpecifier(
+    ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(storage), storage.name, ctx.extStyle,
+  ));
   const readView = isWriteThrough(entity) ? [`readView: ${fromEntity(`${camelName}View`)},`] : [];
   const insertRef = createBodySchema(entity, fromEntity, ctx.entityCreateBody);
   const updateRef = fromEntity(`${entityName}UpdateSchema`);
   const filterRef = fromEntity(`${entityName}FilterAllowlist`);
   const sortRef = fromEntity(`${entityName}SortAllowlist`);
+  const exportRef = listExportOption(ctx, entity, () => w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle)));
   const mount = w.use("mountCrudRoutes", runtimeSpec);
 
   // FR-018 M:N traversal: for each many-to-many navigation declared on this
@@ -217,12 +230,14 @@ export function writeRoutesFile(
       "db,",
       `table: ${tableRef},`,
       ...idColumnMembers(entity),
+      ...keyColumnsMembers(entity),
       ...readView,
       `insertSchema: ${insertRef},`,
       `updateSchema: ${updateRef},`,
       `filterAllowlist: ${filterRef},`,
       `sortAllowlist: ${sortRef},`,
       `dialect: ${str(ctx.dialect)},`,
+      ...(exportRef !== undefined ? [`export: ${exportRef},`] : []),
       ...decimalColumnsMembers(entity, ctx.loadedRoot),
       ...writeDeniedColumnsMembers(entity),
       ...knownFieldsMembers(entity, ctx.loadedRoot),
@@ -381,7 +396,7 @@ function writeM2mMount(
   // SOURCE's package rather than the junction/target entity's own).
   const sourcePkg = effectivePackage(source);
   const junctionTable = w.use(
-    ctx.collectionName(entry.junctionEntity),
+    ctx.collectionName(entry.junction),
     crossEntitySpecifier(ctx.outputLayout, sourcePkg, effectivePackage(entry.junction), entry.junctionEntity, ctx.extStyle),
   );
   // An M:N onto a TPH subtype traverses into its discriminator BASE's table — the
@@ -393,10 +408,10 @@ function writeM2mMount(
   // A self-join's target table IS the source table, which this file already imports from
   // the entity module; a second import of the same binding is TS2300, and a SyntaxError
   // when Node loads the module.
-  const targetTable = target === source
-    ? ctx.collectionName(source.name)
+  const targetTable = target === tphStorageObject(source)
+    ? ctx.collectionName(source)
     : w.use(
-      ctx.collectionName(target.name),
+      ctx.collectionName(target),
       crossEntitySpecifier(ctx.outputLayout, sourcePkg, effectivePackage(target), target.name, ctx.extStyle),
     );
   const mount = w.use("mountM2mRoute", httpRuntimeSpecifier("drizzle-fastify", ctx, sourcePkg));
@@ -415,6 +430,8 @@ function writeM2mMount(
   // A subtype-declared M:N hangs under the subtype's segment; everything else hangs at
   // the source entity's own path. `$path` is read from the BASE const either way — a TPH
   // subtype's module exports no entity const of its own.
+  const targetObjects = m2mTargetObjects(entry.target, ctx);
+  const columnMap = formatTargetColumnMap(target, targetObjects, pin !== undefined, ctx.loadedRoot, ctx.columnNamingStrategy);
   const path = tphSource === undefined
     ? `${source.name}.$path`
     : `${source.name}.$path + ${str(tphSource.pathSuffix)}`;
@@ -429,8 +446,9 @@ function writeM2mMount(
     ["targetColumn: ", targetColumn, ","],
     ["targetPkColumn: ", targetPkColumn, ","],
     `symmetric: ${entry.symmetric ? "true" : "false"},`,
-    ...decimalColumnsMembers(m2mTargetObjects(entry.target, ctx), ctx.loadedRoot),
+    ...decimalColumnsMembers(targetObjects, ctx.loadedRoot),
     ...paginationMembers(source, ctx.loadedRoot),
+    ...(columnMap === undefined ? [] : [`columnMap: ${columnMap},`]),
     ...(pin !== undefined
       ? [["targetDiscriminator: { column: ", resolveJunctionColumn(target, pin.fieldName, ctx, sourcePkg), `, value: ${str(pin.value)} },`]]
       : []),
@@ -560,6 +578,10 @@ function writeTphRoutesFile(
     )
     : undefined;
 
+  const baseExportRef = listExportOption(ctx, base, () => w.use(`${baseName}Export`, siblingSpecifier(ctx.selfTarget, basePkg, `${baseName}.export`, ctx.extStyle)));
+  const colPlan = tphColumnPlan(base, ctx.loadedRoot, ctx.columnNamingStrategy);
+  const baseColMap = formatPolymorphicColumnMap(colPlan);
+
   w.doc(
     `Mount polymorphic + per-subtype REST endpoints for the ${baseName} TPH hierarchy.`,
     "",
@@ -579,11 +601,14 @@ function writeTphRoutesFile(
       `db: ${db},`,
       `table: ${table},`,
       ...idColumnMembers(base),
+      ...keyColumnsMembers(base),
       `insertSchema: ${fromBase(`${baseName}InsertSchema`)},`,
       `updateSchema: ${fromBase(`${baseName}UpdateSchema`)},`,
       `filterAllowlist: ${fromBase(`${baseName}FilterAllowlist`)},`,
       `sortAllowlist: ${fromBase(`${baseName}SortAllowlist`)},`,
       dialect,
+      ...(baseExportRef !== undefined ? [`export: ${baseExportRef},`] : []),
+      ...(baseColMap !== undefined ? [`columnMap: ${baseColMap},`] : []),
       ...decimalColumnsMembers(hierarchy, ctx.loadedRoot),
       ...paginationMembers(base, ctx.loadedRoot),
       ...exposeMembers(baseVerbs),
@@ -597,6 +622,8 @@ function writeTphRoutesFile(
       );
       const fromSub = (name: string): string => w.use(name, subFileSpec);
       const insertBody = createBodySchema(sub, fromSub, ctx.entityCreateBody);
+      const subExportRef = listExportOption(ctx, sub, () => w.use(`${sub.name}Export`, crossEntitySpecifier(ctx.outputLayout, basePkg, effectivePackage(sub), `${sub.name}.export`, ctx.extStyle)));
+      const subColMap = formatSubtypeColumnMap(colPlan, sub);
       // FR-036 Program B: the per-subtype UPDATE must carry the FR-035 present-key
       // tristate (a non-@required subtype column accepts an explicit null → clears;
       // a @required column's explicit null is rejected). The subtype's own
@@ -613,11 +640,14 @@ function writeTphRoutesFile(
         `db: ${db},`,
         `table: ${table},`,
         ...idColumnMembers(base),
+        ...keyColumnsMembers(base),
         `insertSchema: ${insertBody},`,
         `updateSchema: ${fromSub(`${sub.name}UpdateSchema`)},`,
         `filterAllowlist: ${fromSub(`${sub.name}FilterAllowlist`)},`,
         `sortAllowlist: ${fromSub(`${sub.name}SortAllowlist`)},`,
         dialect,
+        ...(subExportRef !== undefined ? [`export: ${subExportRef},`] : []),
+        ...(subColMap !== undefined ? [`columnMap: ${subColMap},`] : []),
         ...decimalColumnsMembers(sub, ctx.loadedRoot, hierarchy),
         ...writeDeniedColumnsMembers(sub, hierarchy),
         ...knownFieldsMembers(sub, ctx.loadedRoot, hierarchy),

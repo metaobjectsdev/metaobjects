@@ -87,6 +87,7 @@ describe("logical provider vocabulary", () => {
       "metaobjects-reporting",
       "metaobjects-requirements",
       "metaobjects-rules",
+      "metaobjects-screens",
       "metaobjects-systems-core",
       "metaobjects-view-expressions",
     ]);

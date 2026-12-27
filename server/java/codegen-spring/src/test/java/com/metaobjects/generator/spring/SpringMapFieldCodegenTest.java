@@ -152,8 +152,11 @@ public class SpringMapFieldCodegenTest extends SharedRegistryTestBase {
         // evaporate the day the allowlist stops being emitted, gating nothing.
         assertTrue("expected the filter allowlist at " + allowlist, Files.exists(allowlist));
         String src = Files.readString(allowlist);
-        assertFalse("a field.map must not be filterable; saw:\n" + src, src.contains("\"labels\""));
-        assertFalse("a field.map must not be filterable; saw:\n" + src, src.contains("\"addresses\""));
+        String fieldsLine = src.lines().filter(l -> l.contains("FIELDS = Set.of")).findFirst().orElse("");
+        assertFalse("a field.map must not be filterable; saw:\n" + src,
+                fieldsLine.contains("\"labels\"") || src.contains(".filter(\"labels\""));
+        assertFalse("a field.map must not be filterable; saw:\n" + src,
+                fieldsLine.contains("\"addresses\"") || src.contains(".filter(\"addresses\""));
     }
 
     // === review round: surfaces a map newly REACHES, now that codegen no longer throws ===
@@ -167,8 +170,8 @@ public class SpringMapFieldCodegenTest extends SharedRegistryTestBase {
         Path gen = generateAll("sort");
         String controller = Files.readString(gen.resolve("acme/crm/CustomerController.java"));
 
-        int start = controller.indexOf("SORT_ALLOWLIST");
-        assertTrue("expected a SORT_ALLOWLIST in the controller", start >= 0);
+        int start = controller.indexOf("LIST_RULES =");
+        assertTrue("expected a LIST_RULES in the controller", start >= 0);
         String allowlist = controller.substring(start, controller.indexOf(';', start));
         assertFalse("a scalar-valued map must not be sortable; saw:\n" + allowlist,
                 allowlist.contains("\"labels\""));

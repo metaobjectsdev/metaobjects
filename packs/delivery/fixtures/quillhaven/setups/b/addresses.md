@@ -13,6 +13,7 @@ A borrowed API is one this model deploys in another environment.
 | API | Kind | Called by | Address variable | Credential variable | Key | In settings |
 |---|---|---|---|---|---|---|
 | `quillhaven::ledger::api::LedgerApi` | borrowed | `quillhaven::parcels::Parcels.api` | `LEDGER_API_ADDRESS` | `LEDGER_API_CREDENTIAL` | `PARCELS_API_LEDGER_API_CREDENTIAL` (generated) | not set |
+| `corvid::wayfinder::RouteApi` | borrowed | `quillhaven::parcels::Parcels.labelBatch` | `ROUTE_API_ADDRESS` | `ROUTE_API_CREDENTIAL` | `PARCELS_WAYFINDER_API_KEY` (adopted) | not set |
 | `corvid::wayfinder::RouteApi` | borrowed | `quillhaven::parcels::Parcels.labelWorker` | `ROUTE_API_ADDRESS` | `ROUTE_API_CREDENTIAL` | `PARCELS_WAYFINDER_API_KEY` (adopted) | not set |
 | `tidewell::CustomsFilingIntake` | adopted | `quillhaven::parcels::Parcels.manifestExport` | `CUSTOMS_FILING_INTAKE_ADDRESS` | `CUSTOMS_FILING_INTAKE_CREDENTIAL` | `PARCELS_TIDEWELL_SFTP` (adopted) | not set |
 
@@ -22,6 +23,7 @@ A borrowed API is one this model deploys in another environment.
 |---|---|---|---|---|---|---|
 | `quillhaven::ledger::api::LedgerApi` | borrowed | `quillhaven::parcels::Parcels.api` | `LEDGER_API_ADDRESS` | `LEDGER_API_CREDENTIAL` | `PARCELS_API_LEDGER_API_CREDENTIAL` (generated) | not set |
 | `quillhaven::rates::api::RateApi` | borrowed | `quillhaven::parcels::Parcels.api` | `RATE_API_ADDRESS` | `RATE_API_CREDENTIAL` | `PARCELS_API_RATE_API_CREDENTIAL` (generated) | not set |
+| `corvid::wayfinder::RouteApi` | borrowed | `quillhaven::parcels::Parcels.labelBatch` | `ROUTE_API_ADDRESS` | `ROUTE_API_CREDENTIAL` | `PARCELS_WAYFINDER_API_KEY` (adopted) | not set |
 | `corvid::wayfinder::RouteApi` | borrowed | `quillhaven::parcels::Parcels.labelWorker` | `ROUTE_API_ADDRESS` | `ROUTE_API_CREDENTIAL` | `PARCELS_WAYFINDER_API_KEY` (adopted) | not set |
 | `tidewell::CustomsFilingIntake` | adopted | `quillhaven::parcels::Parcels.manifestExport` | `CUSTOMS_FILING_INTAKE_ADDRESS` | `CUSTOMS_FILING_INTAKE_CREDENTIAL` | `PARCELS_TIDEWELL_SFTP` (adopted) | not set |
 

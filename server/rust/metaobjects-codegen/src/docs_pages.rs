@@ -623,6 +623,201 @@ fn cardinality_phrase(cardinality: Option<&Value>, through: bool) -> &'static st
     }
 }
 
+fn field_accepts_save_from_view(node: &Value, field: &Value, mode: &str) -> bool {
+    if s(node, "subType") == "projection" {
+        return false;
+    }
+    if mode == "update"
+        && attr_value(arr(node, "attrs"), "appendOnly") == Some(&Value::Bool(true))
+    {
+        return false;
+    }
+    if !direct_members(field, "origin").is_empty() {
+        return false;
+    }
+    let attrs = arr(field, "attrs");
+    if matches!(
+        attr_value(attrs, "autoSet").and_then(Value::as_str),
+        Some("onCreate" | "onUpdate")
+    ) {
+        return false;
+    }
+    if let Some(mutability) = attr_value(attrs, "mutability").and_then(Value::as_str)
+        && (mutability == "readOnly" || (mode == "update" && mutability == "writeOnce"))
+    {
+        return false;
+    }
+    if attr_value(attrs, "formExclude") == Some(&Value::Bool(true)) {
+        return false;
+    }
+    if attr_value(attrs, "secret") == Some(&Value::Bool(true)) {
+        return false;
+    }
+    if direct_members(field, "view")
+        .iter()
+        .any(|v| s(v, "subType") == "password")
+    {
+        return false;
+    }
+    if mode == "update"
+        && attr_value(arr(node, "attrs"), "discriminator").and_then(Value::as_str)
+            == Some(s(field, "name"))
+    {
+        return false;
+    }
+    if let Some(primary) = direct_members(node, "identity")
+        .iter()
+        .find(|i| s(i, "subType") == "primary")
+    {
+        let pattrs = arr(primary, "attrs");
+        let pk_fields: Vec<String> = match attr_value(pattrs, "fields") {
+            Some(Value::Array(items)) => items.iter().map(metaobjects::json::js_display).collect(),
+            Some(Value::String(one)) => vec![one.clone()],
+            _ => Vec::new(),
+        };
+        if pk_fields.iter().any(|f| f == s(field, "name")) {
+            if matches!(
+                attr_value(pattrs, "generation").and_then(Value::as_str),
+                Some("increment" | "uuid")
+            ) {
+                return false;
+            }
+            if mode == "update" {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn view_group_lines_for_node(node: &Value) -> Vec<String> {
+    let groups: Vec<&Value> = direct_members(node, "group")
+        .iter()
+        .filter(|g| s(g, "subType") == "views")
+        .collect();
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    let field_map: std::collections::HashMap<&str, &Value> = direct_members(node, "field")
+        .iter()
+        .map(|f| (s(f, "name"), f))
+        .collect();
+    let mut out = Vec::new();
+
+    for g in groups {
+        let group_name = s(g, "name");
+        let gattrs = arr(g, "attrs");
+        let texts: Vec<&str> = match attr_value(gattrs, "views") {
+            Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).collect(),
+            _ => Vec::new(),
+        };
+        let entries: Vec<(&str, Option<&Value>, Option<&Value>)> = texts
+            .into_iter()
+            .map(|text| match text.find('.') {
+                None => {
+                    let field = field_map.get(text).copied();
+                    let view = field.and_then(|f| direct_members(f, "view").first());
+                    (text, field, view)
+                }
+                Some(dot) => {
+                    let fname = &text[..dot];
+                    let vname = &text[dot + 1..];
+                    if fname.is_empty() || vname.is_empty() || vname.contains('.') {
+                        (text, None, None)
+                    } else {
+                        let field = field_map.get(fname).copied();
+                        let view = field.and_then(|f| {
+                            direct_members(f, "view")
+                                .iter()
+                                .find(|v| s(v, "name") == vname)
+                        });
+                        (text, field, view)
+                    }
+                }
+            })
+            .collect();
+
+        let views_part = if entries.is_empty() {
+            "none".to_string()
+        } else {
+            entries
+                .iter()
+                .map(|(text, _, _)| format!("`{text}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let mut parts = vec![
+            format!("`{}.{group_name}`", s(node, "id")),
+            format!("views: {views_part}"),
+        ];
+
+        if group_name == "create" || group_name == "update" {
+            let mut accepted: Vec<&str> = Vec::new();
+            let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+            for (_, field, _) in &entries {
+                let Some(f) = field else { continue };
+                let fname = s(f, "name");
+                if seen.contains(fname) {
+                    continue;
+                }
+                if field_accepts_save_from_view(node, f, group_name) {
+                    seen.insert(fname);
+                    accepted.push(fname);
+                }
+            }
+            let accepted_part = if accepted.is_empty() {
+                "none".to_string()
+            } else {
+                accepted
+                    .iter()
+                    .map(|f| format!("`{f}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            parts.push(format!("accepts: {accepted_part}"));
+        }
+
+        let mut validator_items: Vec<String> = Vec::new();
+        let mut seen_views: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for (text, field, view) in &entries {
+            let Some(v) = view else { continue };
+            let vname = s(v, "name");
+            let view_ref = match field {
+                Some(f) if !vname.is_empty() => format!("{}.{vname}", s(f, "name")),
+                _ => (*text).to_string(),
+            };
+            if seen_views.contains(&view_ref) {
+                continue;
+            }
+            let validators = direct_members(v, "validator");
+            if validators.is_empty() {
+                continue;
+            }
+            seen_views.insert(view_ref.clone());
+            let v_list = validators
+                .iter()
+                .map(|val| {
+                    let vn = s(val, "name");
+                    let sub = s(val, "subType");
+                    if vn.is_empty() {
+                        format!("`validator.{sub}`")
+                    } else {
+                        format!("`{vn}` `validator.{sub}`")
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            validator_items.push(format!("`{view_ref}` ({v_list})"));
+        }
+        if !validator_items.is_empty() {
+            parts.push(format!("view validators: {}", validator_items.join(", ")));
+        }
+
+        out.push(parts.join(" \u{b7} "));
+    }
+    out
+}
+
 /// The data `agent/schema.md.mustache` renders for the model-only page, built from the view
 /// alone. `has_migrate`: the project chose a `meta migrate` dialect (`migrate.dialect` in
 /// `.metaobjects/config.json`). `None` when the model declares no table and no view: no page.
@@ -806,28 +1001,53 @@ pub fn agent_schema_page_data(
         }
     }
 
+    let mut view_groups: Vec<String> = Vec::new();
+    for n in &by_order {
+        if s(n, "type") != "object"
+            || n["abstract"] == Value::Bool(true)
+            || not_own.contains(s(n, "id"))
+        {
+            continue;
+        }
+        view_groups.extend(view_group_lines_for_node(n));
+    }
+
     let any_description = tables.iter().any(|t| {
         !s(t, "description").is_empty()
             || arr(t, "columns")
                 .iter()
                 .any(|c| !s(c, "description").is_empty())
     });
-    Some(json!({
-        "generatedMarker": GENERATED_MARKER,
-        "physical": false,
-        "dialect": "",
-        "hasMigrate": has_migrate,
-        "descriptionNudge": !any_description && !tables.is_empty(),
-        "hasTables": !table_data.is_empty(),
-        "tables": table_data,
-        "hasViews": !view_data.is_empty(),
-        "hasReportView": views.iter().any(|v| arr(v, "objects").iter().any(|o| s(o, "kind") == "object.report")),
-        "views": view_data,
-        "hasRelationships": !relationships.is_empty(),
-        "relationships": relationships,
-        "hasEnums": !enums.is_empty(),
-        "enums": enums,
-    }))
+    let mut data = Map::new();
+    data.insert("generatedMarker".into(), json!(GENERATED_MARKER));
+    data.insert("physical".into(), json!(false));
+    data.insert("dialect".into(), json!(""));
+    data.insert("hasMigrate".into(), json!(has_migrate));
+    data.insert(
+        "descriptionNudge".into(),
+        json!(!any_description && !tables.is_empty()),
+    );
+    data.insert("hasTables".into(), json!(!table_data.is_empty()));
+    data.insert("tables".into(), json!(table_data));
+    data.insert("hasViews".into(), json!(!view_data.is_empty()));
+    data.insert(
+        "hasReportView".into(),
+        json!(views.iter().any(|v| {
+            arr(v, "objects")
+                .iter()
+                .any(|o| s(o, "kind") == "object.report")
+        })),
+    );
+    data.insert("views".into(), json!(view_data));
+    data.insert("hasRelationships".into(), json!(!relationships.is_empty()));
+    data.insert("relationships".into(), json!(relationships));
+    data.insert("hasEnums".into(), json!(!enums.is_empty()));
+    data.insert("enums".into(), json!(enums));
+    if !view_groups.is_empty() {
+        data.insert("hasViewGroups".into(), json!(true));
+        data.insert("viewGroups".into(), json!(view_groups));
+    }
+    Some(Value::Object(data))
 }
 
 /// A page ends with exactly one of its own line breaks (the templates end with one, so a page

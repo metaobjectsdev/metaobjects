@@ -132,6 +132,12 @@ class GeneratedOperationsHarness(
                     return digest(renamed)
                 }
 
+                override fun pinNotes(input: PinNotesInput, ctx: BodyContext<Actor?>): NoteCount {
+                    val named = input.noteIds.map { notes[it] ?: ctx.notFound() }
+                    input.noteIds.zip(named) { id, note -> notes[id] = note.copy(pinned = true) }
+                    return noteCount(ctx)
+                }
+
                 override fun noteDigest(input: NoteRef, ctx: BodyContext<Actor?>): NoteDigest {
                     val note = notes[input.noteId] ?: ctx.notFound()
                     return digest(note)

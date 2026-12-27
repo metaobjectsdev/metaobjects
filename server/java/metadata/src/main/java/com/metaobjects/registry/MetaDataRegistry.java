@@ -596,6 +596,18 @@ public class MetaDataRegistry {
         register(builder.build());
     }
 
+    /**
+     * Admit a structural child rule on an already-registered {@code (type, subType)} and
+     * preserve it across {@link #applyStrictStructuralChildren}. For providers that register
+     * new child types allowed under a core type.
+     */
+    public void extendStructuralChild(String type, String subType, String childType, String childSubType) {
+        checkNotSealed("extendStructuralChild");
+        applyExtendsChildren(type, subType, List.of(
+            new com.metaobjects.registry.spec.SpecMetamodelReader.StructChild(
+                childType, childSubType, "*", 0, null, true, null)));
+    }
+
     /** Structural child rules provider {@code extends} directives added, by target type. */
     private final Map<MetaDataTypeId, Map<String, ChildRequirement>> providerStructuralChildren =
             new LinkedHashMap<>();

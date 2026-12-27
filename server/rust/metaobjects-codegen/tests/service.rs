@@ -93,6 +93,10 @@ fn decision(approve: bool, note: Option<&str>) -> acme_purchasing_contract::oper
     serde_json::from_value(json!({ "approve": approve, "note": note })).unwrap()
 }
 
+fn decisions(ids: &[i64], approve: bool) -> acme_purchasing_contract::operations::DecideManyInput {
+    serde_json::from_value(json!({ "requestIds": ids, "approve": approve })).unwrap()
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let ann_submit = || actor("ann", &["acme::purchasing.PurchaseRequest.submit"]);
@@ -123,6 +127,21 @@ async fn main() {
     show("decide-no-note", s.decide(Some(&rita()), 2, decision(false, None)).await, row);
     status(&s, "decide-no-note-after", 2).await;
     show("decide-approved", s.decide(Some(&rita()), 5, decision(true, None)).await, row);
+
+    // key-list-transitions
+    let s = fresh().await;
+    show("many-reject", s.decide_many(Some(&rita()), decisions(&[3, 2, 3], false)).await, &[]);
+    show("many-none", s.decide_many(Some(&rita()), decisions(&[], false)).await, &[]);
+    audit(&s, "many-audit").await;
+
+    // key-list-refused-whole
+    let s = fresh().await;
+    show("many-missing", s.decide_many(Some(&rita()), decisions(&[2, 99], true)).await, &[]);
+    show("many-state", s.decide_many(Some(&rita()), decisions(&[2, 1], true)).await, &[]);
+    show("many-condition", s.decide_many(Some(&rita()), decisions(&[2, 3], true)).await, &[]);
+    show("many-no-actor", s.decide_many(None, decisions(&[2], true)).await, &[]);
+    status(&s, "many-refused-after", 2).await;
+    audit(&s, "many-refused-audit").await;
 
     // declared-permission-is-asked
     let s = fresh().await;
@@ -227,6 +246,15 @@ decide-audit ["transition:PurchaseRequest 2 approve submitted->approved by rita"
 decide-no-note 409 note_required
 decide-no-note-after ok {"id":2,"status":"submitted","title":"Desk"}
 decide-approved 409 invalid_transition
+many-reject ok {}
+many-none ok {}
+many-audit ["transition:PurchaseRequest 2 reject submitted->rejected by rita", "transition:PurchaseRequest 3 reject submitted->rejected by rita"]
+many-missing 404 not_found
+many-state 409 invalid_transition
+many-condition 409 transition_condition_failed
+many-no-actor 401 unauthenticated
+many-refused-after ok {"id":2,"status":"submitted","title":"Desk"}
+many-refused-audit []
 reopen-derived 403 forbidden
 reopen-declared ok {"id":4,"status":"draft"}
 submit-other-grant 403 forbidden

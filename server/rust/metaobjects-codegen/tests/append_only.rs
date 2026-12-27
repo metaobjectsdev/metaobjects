@@ -229,3 +229,37 @@ fn shared_table_tph_and_cascade_delete_rule() {
     assert_eq!(findings[0].severity, Severity::Warn);
     assert_eq!(findings[0].code, WARN_APPEND_ONLY_CASCADE_DELETE);
 }
+
+#[test]
+fn an_extension_with_only_a_replica_view_shares_its_bases_table() {
+    let registry = compose_registry(&core_providers()).unwrap();
+    let word = r#""@appendOnly": true, "#;
+    for table in [r#""@table": "orders", "#, ""] {
+        for on_base in [true, false] {
+            let (base, extension) = if on_base { (word, "") } else { ("", word) };
+            let model = format!(
+                r#"{{ "metadata.root": {{ "package": "acme", "children": [
+                {{ "object.entity": {{ "name": "Order", {base}"children": [
+                  {{ "source.rdb": {{ {table}"name": "store" }} }},
+                  {{ "field.long": {{ "name": "id" }} }},
+                  {{ "identity.primary": {{ "name": "pk", "@fields": ["id"], "@generation": "increment" }} }}
+                ] }} }},
+                {{ "object.entity": {{ "name": "OrderListing", "extends": "Order", {extension}"children": [
+                  {{ "source.rdb": {{ "name": "listing", "@role": "replica", "@kind": "view", "@view": "v_order_listing" }} }}
+                ] }} }}
+              ] }} }}"#
+            );
+            let loaded = Loader::new(&registry)
+                .strict(true)
+                .load_sources(&[("meta.orders.json".to_string(), model)]);
+            assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+            for &id in loaded.tree.own_children(loaded.root) {
+                assert!(
+                    is_append_only(&loaded.tree, loaded.root, id),
+                    "{} (word on the base: {on_base}, table: {table:?})",
+                    loaded.tree.node(id).name
+                );
+            }
+        }
+    }
+}

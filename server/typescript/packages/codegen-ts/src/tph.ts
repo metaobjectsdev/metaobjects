@@ -7,7 +7,8 @@
 // Zod emitter for one lookup; that module still re-exports them for callers of its subpath.
 
 import type { MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
-import { OBJECT_ATTR_DISCRIMINATOR, OBJECT_ATTR_DISCRIMINATOR_VALUE } from "@metaobjectsdev/metadata";
+import { OBJECT_ATTR_DISCRIMINATOR, OBJECT_ATTR_DISCRIMINATOR_VALUE, sharedTableBase } from "@metaobjectsdev/metadata";
+import { isWriteThrough } from "./projection/projection-detector.js";
 
 /**
  * FR-017 Tier 1 — when this object is a TPH subtype (@discriminatorValue set
@@ -42,7 +43,8 @@ export function tphDiscriminatorBase(obj: MetaObject): MetaObject | undefined {
 
 /**
  * The object whose TABLE stores `obj`'s rows: the discriminator base for anything beneath
- * a TPH base — a concrete subtype or an abstract level in between — otherwise `obj`.
+ * a TPH base — a concrete subtype or an abstract level in between —, the entity an
+ * extended object extends ({@link extendedTableOwner}), otherwise `obj`.
  *
  * Neither a subtype's module nor an abstract level's emits a table const, so anything
  * that binds to "the other side" of a reference or relationship — an FK's `.references()`,
@@ -52,7 +54,16 @@ export function tphDiscriminatorBase(obj: MetaObject): MetaObject | undefined {
  */
 export function tphStorageObject(obj: MetaObject): MetaObject {
   if (declaresTphDiscriminator(obj)) return obj;
-  return tphDiscriminatorBase(obj) ?? obj;
+  return tphDiscriminatorBase(obj) ?? extendedTableOwner(obj) ?? obj;
+}
+
+/**
+ * The entity that owns the table of an EXTENDED object: one that extends a stored entity and
+ * adds a read-only view, so it writes the base's table and reads its own view. Undefined for
+ * every other object. Its module declares no table; it re-exports the base's.
+ */
+export function extendedTableOwner(obj: MetaObject): MetaObject | undefined {
+  return isWriteThrough(obj) ? sharedTableBase(obj) : undefined;
 }
 
 /** {@link tphStorageObject} by entity name, for the name-keyed relation map. A name the

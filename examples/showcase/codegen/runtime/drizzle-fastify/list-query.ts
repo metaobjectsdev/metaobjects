@@ -10,16 +10,24 @@
  */
 
 import qs from "qs";
-import { FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DURATION, FIELD_SUBTYPE_TIMESTAMP } from "@metaobjectsdev/metadata";
+import {
+  FIELD_SUBTYPE_DECIMAL,
+  FIELD_SUBTYPE_DURATION,
+  FIELD_SUBTYPE_TIMESTAMP,
+  TEXT_SORT_CASE_INSENSITIVE,
+  TEXT_SORT_CASE_SENSITIVE,
+  type TextSortCaseValue,
+} from "@metaobjectsdev/metadata";
 import type { FilterAllowlist, FilterFieldRule, FilterOp, SortAllowlist } from "./filter-allowlist.js";
 import { sortOrderSpec } from "./filter-allowlist.js";
-import { FilterParseError, parsePageBound, SORT_EXPECTED } from "./list-params.js";
+import { AFTER_EXPECTED, FilterParseError, isPagingFlag, MARKER_LIMIT_EXPECTED, parsePageBound, SORT_EXPECTED, SORT_REPEATED_EXPECTED } from "./list-params.js";
 import {
   ANY_TEMPORAL_EXPECTED, FORMAT_EXPECTED, PLUS_OFFSET_HINT,
   looksLikeUnencodedPlusOffset, matchesAnyTemporal, matchesFormat, utcIsoIfZoned, utcIsoInstant,
 } from "./filter-value-format.js";
 import { canonicalDecimal } from "../decimal-wire.js";
 import { DURATION_MICROS_MAX, DURATION_MICROS_MIN, parseDurationLiteral } from "../duration-wire.js";
+import type { SqlDialect } from "../sql-dialect.js";
 
 /** A scalar operand after its checks: a number or boolean as that type, everything else text. */
 export type FilterScalar = string | number | boolean;
@@ -44,14 +52,42 @@ export interface ListSearch {
 export interface ListSort {
   readonly field: string;
   readonly order: "asc" | "desc";
+  /** Optional text case mode (`"insensitive"` or `"sensitive"`), only when sent and declared. */
+  readonly textCase?: TextSortCaseValue;
+}
+
+const ASCII_UPPER = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+
+/**
+ * The SQL text before and after a text sort operand. `insensitive` folds A to Z only (PostgreSQL
+ * LOWER under the C collation, SQLite LOWER, nested REPLACE on MySQL), so every database orders
+ * alike; both modes then compare in binary order.
+ */
+export function textSortSql(textCase: TextSortCaseValue, dialect: SqlDialect | undefined): readonly [string, string] {
+  const fold = textCase === TEXT_SORT_CASE_INSENSITIVE;
+  if (dialect === "postgres") return fold ? ["LOWER(", ' COLLATE "C")'] : ["", ' COLLATE "C"'];
+  if (dialect === "mysql") {
+    if (!fold) return ["", " COLLATE utf8mb4_bin"];
+    const replacements = ASCII_UPPER.map((c) => `, '${c}', '${c.toLowerCase()}')`).join("");
+    return ["REPLACE(".repeat(ASCII_UPPER.length), `${replacements} COLLATE utf8mb4_bin`];
+  }
+  return fold ? ["LOWER(", ") COLLATE BINARY"] : ["", " COLLATE BINARY"];
 }
 
 export interface ListQuery {
   readonly filter?: FilterNode;
   readonly search?: ListSearch;
+  /** The first sort key, and `thenBy` the further ones, in the order they were sent. */
   readonly sort?: ListSort;
+  readonly thenBy?: readonly ListSort[];
   readonly limit?: number;
   readonly offset?: number;
+  /** `withMore=1`: say whether another row follows the page. */
+  readonly withMore?: true;
+  /** `withNext=1`: answer the marker of the next page. */
+  readonly withNext?: true;
+  /** `after=<marker>`: the page behind the row a marker names, still as sent. */
+  readonly after?: string;
 }
 
 export interface ParseListQueryOpts {
@@ -79,6 +115,8 @@ export interface ParseListQueryOpts {
 export const DEFAULT_MAX_NESTING = 5;
 /** The most elements an `in` list may carry; one more is `filter.in_too_large`. */
 export const DEFAULT_MAX_IN_LIST = 100;
+/** The most keys `?sort` may carry; one more is `sort.too_many_keys`. */
+export const MAX_SORT_KEYS = 3;
 
 /**
  * Parse a raw query string (no leading `?`) into the bracketed tree the list routes read.
@@ -105,13 +143,14 @@ export function rawQueryOf(url: string | undefined): string {
  *  filterable field that happens to share one of these names is addressed only through
  *  `filter[<name>]`, so the bare-field check below never claims them. */
 export const RESERVED_LIST_PARAMS: ReadonlySet<string> = new Set([
-  "filter", "sort", "limit", "offset", "search", "withCount",
+  "filter", "sort", "limit", "offset", "search", "withCount", "withMore", "withNext", "after",
 ]);
 
 /**
  * Parse and check a list query. The checks run in a fixed order, which is part of the
  * contract when a request carries more than one fault: bare field parameters, `limit`,
- * `offset`, the filter (depth-first, in the order its keys were sent), `sort`, `search`.
+ * `offset`, the filter (depth-first, in the order its keys were sent), `sort`, `search`,
+ * `after`.
  */
 export function parseListQuery(opts: ParseListQueryOpts): ListQuery {
   rejectBareFieldParams(opts.query, opts.allowlist, opts.isField);
@@ -127,13 +166,44 @@ export function parseListQuery(opts: ParseListQueryOpts): ListQuery {
     if (filter) out.filter = filter;
   }
 
-  if (typeof opts.query.sort === "string") out.sort = parseSort(opts.query.sort, opts.sortAllowlist);
+  if (typeof opts.query.sort === "string") {
+    const [first, ...rest] = parseSort(opts.query.sort, opts.sortAllowlist);
+    if (first !== undefined) out.sort = first;
+    if (rest.length > 0) out.thenBy = rest;
+  }
 
   if (typeof opts.query.search === "string" && opts.query.search !== "") {
     const fields = searchFields(opts.allowlist);
     if (fields.length > 0) out.search = { term: opts.query.search, fields };
   }
+
+  if (isPagingFlag(opts.query.withMore)) out.withMore = true;
+  if (isPagingFlag(opts.query.withNext)) out.withNext = true;
+  const after = opts.query.after;
+  if (out.withNext || after !== undefined) {
+    // A page of no rows has no last row for the next page to start behind.
+    if (limit === 0) {
+      throw new FilterParseError(
+        "pagination.invalid_value",
+        `?limit= must be ${MARKER_LIMIT_EXPECTED}, got "0".`,
+        { param: "limit", value: "0", expected: MARKER_LIMIT_EXPECTED },
+      );
+    }
+  }
+  if (after !== undefined) {
+    if (offset !== undefined) {
+      throw new FilterParseError("pagination.after_with_offset", "?after= names where the page starts, so it cannot be combined with ?offset=.");
+    }
+    if (typeof after !== "string" || after === "") throw brokenMarkerError(after);
+    out.after = after;
+  }
   return out;
+}
+
+/** The refusal of an `after` that is no marker of this list under this sort. */
+export function brokenMarkerError(after: unknown): FilterParseError {
+  const value = typeof after === "string" ? after : "<value>";
+  return new FilterParseError("pagination.invalid_value", `?after= must be ${AFTER_EXPECTED}.`, { param: "after", value, expected: AFTER_EXPECTED });
 }
 
 /**
@@ -254,10 +324,12 @@ function leaf(field: string, rule: FilterFieldRule, op: string, operand: unknown
     }
     case "like": {
       const s = String(operand);
+      // Index 0 cannot be escaped, so a leading `%` here is always an unescaped leading wildcard;
+      // an escaped leading `\%` starts with `\` and passes through.
       if (s.startsWith("%") && !rule.leadingWildcard) {
         throw new FilterParseError("filter.leading_wildcard_disallowed", `Leading wildcard not allowed for field "${field}".`, { field });
       }
-      // `like` is case-SENSITIVE SQL LIKE (ADR-0049): the pattern is kept verbatim.
+      // `like` is case-SENSITIVE SQL LIKE (ADR-0049): the parse keeps the pattern, escapes included.
       return { field, op: filterOp, value: s };
     }
     case "isNull":
@@ -338,9 +410,30 @@ function asBoolean(value: unknown, field: string, op: string): boolean {
   throw new FilterParseError("filter.invalid_value", `Field "${field}" op "${op}" requires boolean, got "${s}".`, { field, op, expected: "boolean" });
 }
 
-function parseSort(spec: string, sortAllowlist: SortAllowlist): ListSort {
-  const colonIdx = spec.indexOf(":");
-  const field = colonIdx === -1 ? spec : spec.slice(0, colonIdx);
+/** `a:asc,b:desc`: at most {@link MAX_SORT_KEYS} keys, no field twice, each read by {@link parseSortKey}. */
+function parseSort(spec: string, sortAllowlist: SortAllowlist): ListSort[] {
+  const specs = spec.split(",");
+  if (specs.length > MAX_SORT_KEYS) {
+    throw new FilterParseError("sort.too_many_keys", `A list sorts on at most ${MAX_SORT_KEYS} fields.`, { limit: MAX_SORT_KEYS });
+  }
+  const keys: ListSort[] = [];
+  for (const one of specs) {
+    const key = parseSortKey(one, sortAllowlist);
+    if (keys.some((k) => k.field === key.field)) {
+      throw new FilterParseError(
+        "sort.repeated_field",
+        `Sort field "${key.field}" is given twice.`,
+        { field: key.field, expected: SORT_REPEATED_EXPECTED, allowed: Object.keys(sortAllowlist) },
+      );
+    }
+    keys.push(key);
+  }
+  return keys;
+}
+
+function parseSortKey(spec: string, sortAllowlist: SortAllowlist): ListSort {
+  const parts = spec.split(":");
+  const field = parts[0] ?? "";
   if (!Object.hasOwn(sortAllowlist, field)) {
     throw new FilterParseError(
       "sort.unknown_field",
@@ -348,10 +441,17 @@ function parseSort(spec: string, sortAllowlist: SortAllowlist): ListSort {
       { field, expected: SORT_EXPECTED, allowed: Object.keys(sortAllowlist) },
     );
   }
+  if (parts.length > 3) {
+    throw new FilterParseError(
+      "sort.invalid_order",
+      `Invalid sort key "${spec}". The syntax is ${SORT_EXPECTED}.`,
+      { field, expected: SORT_EXPECTED, allowed: Object.keys(sortAllowlist) },
+    );
+  }
   // `?sort=field` with no `:order` takes the field's DECLARED `@sortableDefaultOrder`.
   // Applying it when `?sort` is absent entirely would give every endpoint an ordering it
   // does not have: the declaration says which way a column runs, not which column to sort by.
-  const orderRaw = sortOrderSpec(sortAllowlist, field, colonIdx === -1 ? undefined : spec.slice(colonIdx + 1));
+  const orderRaw = sortOrderSpec(sortAllowlist, field, parts.length === 1 ? undefined : parts[1]);
   const order = orderRaw.toLowerCase();
   if (order !== "asc" && order !== "desc") {
     throw new FilterParseError(
@@ -360,21 +460,73 @@ function parseSort(spec: string, sortAllowlist: SortAllowlist): ListSort {
       { field, expected: SORT_EXPECTED, allowed: Object.keys(sortAllowlist) },
     );
   }
+  if (parts.length === 3) {
+    const caseRaw = parts[2] ?? "";
+    const allowedCases = sortAllowlist[field]?.textSortCases;
+    if (
+      (caseRaw !== TEXT_SORT_CASE_INSENSITIVE && caseRaw !== TEXT_SORT_CASE_SENSITIVE) ||
+      allowedCases === undefined ||
+      !allowedCases.includes(caseRaw)
+    ) {
+      throw new FilterParseError(
+        "sort.invalid_order",
+        `Sort text case "${caseRaw}" is not allowed for field "${field}". The syntax is ${SORT_EXPECTED}.`,
+        { field, expected: SORT_EXPECTED, allowed: Object.keys(sortAllowlist) },
+      );
+    }
+    return { field, order, textCase: caseRaw };
+  }
   return { field, order };
 }
 
 /**
+ * Prepare a contract `like` pattern for SQL `LIKE ... ESCAPE '\'`.
+ *
+ * In the contract, a backslash escapes only `%`, `_`, or `\`; a backslash before any other
+ * character or at the end of the pattern is a plain backslash. SQL engines treat `\` before a
+ * plain character as escaping it (dropping the `\`) and Postgres rejects a trailing `\`, so
+ * every non-escaping backslash is doubled to `\\` before binding.
+ */
+export function normalizeLikePattern(pattern: string): string {
+  let out = "";
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    if (ch === "\\") {
+      const next = pattern[i + 1];
+      if (next === "%" || next === "_" || next === "\\") {
+        out += "\\" + next;
+        i += 1;
+      } else {
+        out += "\\\\";
+      }
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+/**
  * Translate a SQL LIKE pattern into an equivalent SQLite GLOB pattern:
- * `%` → `*`, `_` → `?`, and GLOB's own metacharacters (`*`, `?`, `[`) are
- * wrapped in single-character classes so they match literally. `]` is only
- * special inside a class, so it passes through. GLOB is case-sensitive,
- * which is why the sqlite `like` branch uses it (ADR-0049) — SQLite's
+ * `\%` → `%`, `\_` → `_`, `\\` → `\`, any other `\` stays a plain `\`; unescaped `%` → `*`
+ * and `_` → `?`; GLOB's own metacharacters (`*`, `?`, `[`) are wrapped in single-character
+ * classes so they match literally. `]` is only special inside a class, so it passes through.
+ * GLOB is case-sensitive, which is why the sqlite `like` branch uses it (ADR-0049) — SQLite's
  * native LIKE folds ASCII case by default.
  */
 export function likePatternToGlob(pattern: string): string {
   let out = "";
-  for (const ch of pattern) {
-    if (ch === "%") out += "*";
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    if (ch === "\\") {
+      const next = pattern[i + 1];
+      if (next === "%" || next === "_" || next === "\\") {
+        out += next;
+        i += 1;
+      } else {
+        out += "\\";
+      }
+    } else if (ch === "%") out += "*";
     else if (ch === "_") out += "?";
     else if (ch === "*") out += "[*]";
     else if (ch === "?") out += "[?]";

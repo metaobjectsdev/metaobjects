@@ -1,0 +1,52 @@
+{
+  "metadata.root": {
+    "package": "acme::ledger",
+    "children": [
+      {
+        "object.value": {
+          "name": "ChargeSettled",
+          "children": [
+            {
+              "field.string": {
+                "name": "entryId"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.eventing": {
+          "name": "ChargeEvents",
+          "children": [
+            {
+              "operation.event": {
+                "name": "chargeSettled",
+                "@outputRef": "ChargeSettled"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "Ledger",
+          "children": [
+            {
+              "role.token": {
+                "name": "parcelsClient",
+                "@heldBy": "acme::parcels::Parcels",
+                "children": [
+                  {
+                    "grant.api": {
+                      "@api": "ChargeEvents"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

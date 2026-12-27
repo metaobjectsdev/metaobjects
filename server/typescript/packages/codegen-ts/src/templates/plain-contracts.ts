@@ -42,6 +42,7 @@ import {
   isMetaObject,
   type MetaField,
   type MetaObject,
+  type MetaValidator,
   wireFormatOf,
 } from "@metaobjectsdev/metadata";
 import { isRequired, mapColumnType } from "../column-mapper.js";
@@ -52,7 +53,12 @@ import {
   contractSpecifier,
   plainContractPath,
 } from "../contract-walk.js";
-import { providedEnumImportSpecifier } from "../enum-import.js";
+import {
+  isProvidedValueObject,
+  providedEnumImportSpecifier,
+  providedValueObjectImportSpecifier,
+} from "../enum-import.js";
+import { effectivePackage } from "../docs-paths.js";
 import { enumValues } from "../enum-meta.js";
 import { sharedEnumForField, type SharedEnum } from "../enum-shared.js";
 import { entityTypeNames } from "../entity-type-names.js";
@@ -87,6 +93,8 @@ import {
   insertSchemaFields,
   isTphReadNullTolerant,
   primaryIdentityFieldNames,
+  requiredByView,
+  resolveWriteGroup,
   updateSchemaFields,
   writeRefinementBody,
   type SchemaFieldShape,
@@ -142,6 +150,13 @@ class PlainContractModule {
   private readonly c: string;
   /** The enums this module declares, by type name. */
   private readonly enums = new Map<string, readonly string[]>();
+  /** True when at least one text field carries more than one regex pattern (field + view). */
+  private usesExtraPatterns = false;
+  /** Local readers for `@provided` value objects referenced by this module, keyed by `fqn\0mode`. */
+  private readonly providedReaders = new Map<
+    string,
+    { readonly name: string; readonly type: string; readonly obj: MetaObject; readonly mode: "write" | "document" }
+  >();
 
   constructor(
     private readonly obj: MetaObject,
@@ -201,7 +216,25 @@ class PlainContractModule {
       );
     }
     for (const [name, values] of this.enums) writeEnum(this.w, name, values);
+    if (this.usesExtraPatterns) {
+      this.w.blank().text(`
+        function withPatterns(read: ${this.c}.Read<string>, patterns: readonly string[]): ${this.c}.Read<string> {
+          const compiled = patterns.map((p) => [p, new RegExp(p)] as const);
+          return (value, path, problems) => {
+            const before = problems.length;
+            const out = read(value, path, problems);
+            if (problems.length === before) {
+              for (const [src, re] of compiled) {
+                if (!re.test(out)) problems.push({ path, message: \`must match \${src}\` });
+              }
+            }
+            return out;
+          };
+        }
+      `);
+    }
     for (const s of shapes) this.shape(s.name, s.members, s.crossField, s.doc);
+    this.emitProvidedReaders();
     return this.w.toString();
   }
 
@@ -244,14 +277,17 @@ class PlainContractModule {
   }
 
   private sentMembers(fields: readonly SchemaFieldShape[], withNulls = false): Member[] {
+    const viewVals = resolveWriteGroup(this.obj, "create").viewValidatorsByField;
     return this.fieldsOf(fields).map(([f, s]) =>
-      this.pinned(f) ?? this.member(f, s.autoSet ? this.stamp() : this.value(f, "write"), s.optional, withNulls && s.nullable));
+      this.pinned(f) ?? this.member(f, s.autoSet ? this.stamp() : this.value(f, "write", this.obj, viewVals.get(f.name)), s.optional, withNulls && s.nullable));
   }
 
   private patchMembers(): Member[] {
+    const viewVals = resolveWriteGroup(this.obj, "update").viewValidatorsByField;
     return this.fieldsOf(updateSchemaFields(this.obj)).map(([f, s]) => {
-      const v = s.autoSet ? this.stamp() : this.value(f, "write");
-      const clears = !s.autoSet && !isRequired(f);
+      const extra = viewVals.get(f.name);
+      const v = s.autoSet ? this.stamp() : this.value(f, "write", this.obj, extra);
+      const clears = !s.autoSet && !isRequired(f) && !requiredByView(extra);
       return { field: f, optional: true, ...this.optional(clears ? this.nullable(v) : v) };
     });
   }
@@ -288,10 +324,15 @@ class PlainContractModule {
       : { type: "string", read: `${this.c}.text()` };
   }
 
-  private value(field: MetaField, rules: Rules): Value {
-    const item = this.element(field, rules);
+  private value(
+    field: MetaField,
+    rules: Rules,
+    owner: MetaObject = this.obj,
+    extraValidators?: readonly MetaValidator[],
+  ): Value {
+    const item = this.element(field, rules, owner, extraValidators);
     if (!field.resolvedIsArray()) return item;
-    const b = fieldBounds(field);
+    const b = fieldBounds(field, extraValidators);
     const bounds = rules === "view" ? "" : options({ min: b.arrMin, max: b.arrMax });
     return {
       type: /^[\w.]+$/.test(item.type) ? `${item.type}[]` : `(${item.type})[]`,
@@ -300,15 +341,27 @@ class PlainContractModule {
   }
 
   /** One value of `field`: the whole of a scalar, an element of an array. */
-  private element(field: MetaField, rules: Rules): Value {
+  private element(
+    field: MetaField,
+    rules: Rules,
+    owner: MetaObject = this.obj,
+    extraValidators?: readonly MetaValidator[],
+  ): Value {
     const { c } = this;
     const unknown: Value = { type: "unknown", read: `${c}.unknown()` };
     const checked = rules === "write" || rules === "document";
-    const b = fieldBounds(field);
-    const text = (format?: string): Value => ({
-      type: "string",
-      read: `${c}.text(${rules === "view" ? options({ format }) : options({ format, min: b.minLen, max: b.maxLen, pattern: b.pattern })})`,
-    });
+    const b = fieldBounds(field, extraValidators);
+    const text = (format?: string): Value => {
+      const baseRead = `${c}.text(${rules === "view" ? options({ format }) : options({ format, min: b.minLen, max: b.maxLen, pattern: b.pattern })})`;
+      if (rules !== "view" && b.patterns.length > 1) {
+        this.usesExtraPatterns = true;
+        return {
+          type: "string",
+          read: `withPatterns(${baseRead}, [${b.patterns.slice(1).map(str).join(", ")}])`,
+        };
+      }
+      return { type: "string", read: baseRead };
+    };
     if (field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB) return unknown;
 
     switch (field.subType) {
@@ -332,18 +385,18 @@ class PlainContractModule {
         return text(checked ? "date" : undefined);
       case FIELD_SUBTYPE_TIME: {
         // A MySQL TIME column refuses an offset; a value object's member is JSON, which does not.
-        const column = this.ctx.dialect === "mysql" && this.obj.subType !== OBJECT_SUBTYPE_VALUE;
+        const column = this.ctx.dialect === "mysql" && owner.subType !== OBJECT_SUBTYPE_VALUE;
         return text(!checked ? undefined : column ? "timeNoOffset" : "time");
       }
       case FIELD_SUBTYPE_TIMESTAMP:
-        if (this.ctx.timestampMode === "date" && this.obj.subType !== OBJECT_SUBTYPE_VALUE) {
+        if (this.ctx.timestampMode === "date" && owner.subType !== OBJECT_SUBTYPE_VALUE) {
           return { type: "Date", read: `${c}.instantDate()` };
         }
         if (!checked) return text();
         // A wall clock (@localTime) is kept as written; an instant is rewritten to UTC.
         return field.attr(FIELD_ATTR_LOCAL_TIME) === true ? text("timestamp") : { type: "string", read: `${c}.instant()` };
       case FIELD_SUBTYPE_ENUM:
-        return this.enumValue(field) ?? text();
+        return this.enumValue(field, owner) ?? text();
       case FIELD_SUBTYPE_URI:
         return text(field.attr(FIELD_ATTR_LENIENT) === true ? undefined : "url");
       case FIELD_SUBTYPE_INET:
@@ -395,6 +448,18 @@ class PlainContractModule {
     if (typeof field.attr(FIELD_ATTR_OBJECT_REF) !== "string") return undefined;
     const target = this.ctx.resolveValueObject(field);
     if (target === undefined || !isMetaObject(target)) return undefined;
+    if (isProvidedValueObject(target)) {
+      const from = providedValueObjectImportSpecifier(this.ctx, target, effectivePackage(this.obj));
+      const local = this.ctx.resolveValueObjectName(field);
+      const type = this.w.useType(target.name, from, local);
+      const mode: "write" | "document" = rules === "write" ? "write" : "document";
+      const readerName = mode === "write" ? `read${local}Write` : `read${local}`;
+      const cacheKey = `${target.resolutionKey()}\0${mode}`;
+      if (!this.providedReaders.has(cacheKey)) {
+        this.providedReaders.set(cacheKey, { name: readerName, type, obj: target, mode });
+      }
+      return { type, read: readerName };
+    }
     const sent = (name: string): string => target.subType === OBJECT_SUBTYPE_VALUE && rules !== "write" ? name : `${name}Create`;
     if (target === this.obj) return { type: sent(target.name), read: `read${sent(target.name)}` };
     const from = this.specifier(plainContractPath(this.ctx.outputLayout, target));
@@ -405,7 +470,47 @@ class PlainContractModule {
     };
   }
 
-  private enumValue(field: MetaField): Value | undefined {
+  private emitProvidedReaders(): void {
+    const emitted = new Set<string>();
+    const { w, c } = this;
+    while (true) {
+      const next = [...this.providedReaders.entries()].find(([k]) => !emitted.has(k));
+      if (next === undefined) break;
+      const [cacheKey, { name, type, obj: target, mode }] = next;
+      emitted.add(cacheKey);
+      const members: Member[] = mode === "write"
+        ? insertSchemaFields(target).map((s) => {
+            const f = flatSurfaceFields(target).find((x) => x.name === s.name)!;
+            return this.member(f, s.autoSet ? this.stamp() : this.value(f, "write", target), s.optional, false);
+          })
+        : flatSurfaceFields(target).map((f) => {
+            const v = this.value(f, "document", target);
+            if (isRequired(f)) return this.member(f, v, false);
+            const { nullMembers } = wireFormatOf(target);
+            return this.member(f, v, nullMembers !== WIRE_NULL_MEMBERS_EMIT, nullMembers !== WIRE_NULL_MEMBERS_OMIT);
+          });
+      w.blank();
+      w.block(`const ${name}Members: Record<string, ${c}.Read<unknown>> = {`, () => {
+        for (const m of members) w.line(`${key(m.field.name)}: ${m.read},`);
+      }, "};");
+      const refinement = crossFieldRefinement(target);
+      w.blank();
+      w.block(`function ${name}(value: unknown, path: ${c}.Path, problems: ${c}.Problem[]): ${type} {`, () => {
+        if (refinement.rules.length === 0) {
+          w.line(`return ${c}.object<${type}>(value, path, problems, ${name}Members as ${c}.Members<${type}>);`);
+          return;
+        }
+        w.line(`const result = ${c}.object<${type}>(value, path, problems, ${name}Members as ${c}.Members<${type}>);`);
+        w.line("if (result === undefined) return result;");
+        w.line("const row = result as unknown as Record<string, unknown>;");
+        w.line(`const ctx = ${c}.issues(path, problems);`);
+        writeRefinementBody(w, refinement);
+        w.line("return result;");
+      });
+    }
+  }
+
+  private enumValue(field: MetaField, owner: MetaObject = this.obj): Value | undefined {
     const values = enumValues(field);
     if (values === undefined) return undefined;
     const { c } = this;
@@ -413,12 +518,18 @@ class PlainContractModule {
     const shared = sharedEnumForField(field);
     if (shared !== undefined) {
       if (shared.provided) {
-        const type = this.w.useType(shared.name, providedEnumImportSpecifier(this.ctx, shared.name));
+        const type = this.w.useType(
+          shared.name,
+          providedEnumImportSpecifier(this.ctx, shared.name, shared.package),
+        );
         return { type, read: `${c}.oneOf<${type}>(${list})` };
       }
       const from = this.specifier(PLAIN_CONTRACT_ENUMS_FILE);
       const type = this.w.useType(shared.name, from);
       return { type, read: `${c}.oneOf(${this.w.use(sharedEnumZodConstName(shared.name), from)})` };
+    }
+    if (owner !== this.obj) {
+      return { type: enumUnionString(values), read: `${c}.oneOf(${list})` };
     }
     const type = enumUnionAliasName(this.obj.name, field);
     const declared = this.enums.get(type);

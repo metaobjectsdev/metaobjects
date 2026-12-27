@@ -203,11 +203,11 @@ public static class QueryScenarioRunner
     {
         // For `op:count` the expected is logically an integer; parse the scalar so
         // the comparison is number-vs-number, not string-vs-number.
-        if (op == "count")
+        if (op is "count" or "updateMany" or "deleteMany")
         {
             var raw = (expect as YamlScalarNode)?.Value;
             if (raw is null || !long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
-                throw new InvalidOperationException($"op:count expects an integer, got: {raw ?? "null"}");
+                throw new InvalidOperationException($"op:{op} expects an integer, got: {raw ?? "null"}");
             return n.ToString(CultureInfo.InvariantCulture);
         }
         // `delete` returns a boolean outcome (true = a row was deleted); the `expect:`

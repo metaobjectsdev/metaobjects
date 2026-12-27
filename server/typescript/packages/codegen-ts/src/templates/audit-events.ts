@@ -28,7 +28,7 @@ export function renderAuditEntry(model: AuditEventsModel, ctx: RenderContext): s
   const w = new TsWriter();
   header(w, `${model.entry.resolutionKey()} — how an audit row is written`);
   const entityFile = contractValuePath(ctx.outputLayout, model.entry);
-  const table = w.use(ctx.collectionName(model.entry.name), contractSpecifier(AUDIT_ENTRY_PATH, entityFile, ctx.extStyle));
+  const table = w.use(ctx.collectionName(model.entry), contractSpecifier(AUDIT_ENTRY_PATH, entityFile, ctx.extStyle));
   const event = w.useType("WriteEvent", runtimeSpecifierFrom(AUDIT_ENTRY_PATH, "service", ctx));
 
   w.doc("The connection of the write, with its transaction open.");

@@ -11,7 +11,8 @@
           { "field.string":       { "name": "sku", "@required": true, "@maxLength": 20, "@filterable": true } },
           { "field.enum":         { "name": "category", "@values": ["tool", "part", "kit"], "@required": true, "@filterable": true } },
           { "field.int":          { "name": "stock", "@required": true, "@filterable": true } },
-          { "field.string":       { "name": "notes", "@maxLength": 200 } },
+          { "field.string":       { "name": "notes", "@maxLength": 200, "@sortable": true } },
+          { "field.enum":         { "name": "priority", "@values": ["low", "medium", "high"], "@intValueMap": { "low": 10, "medium": 20, "high": 30 }, "@filterable": true } },
           { "identity.primary":   { "name": "id", "@fields": "id", "@generation": "increment" } },
           { "identity.secondary": { "name": "skuKey", "@fields": "sku" } }
         ]

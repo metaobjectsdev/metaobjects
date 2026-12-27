@@ -272,7 +272,7 @@ public class ModelRulesConformanceTest {
         for (RegisteredModelRule r : loader.getRoot().getModelRules()) got.add(r.rule().id() + "@" + r.providerId());
         String c = com.metaobjects.field.CredentialByViewRule.PROVIDER_ID;
         String p = SystemsTypesMetaDataProvider.LOGICAL_ID;
-        assertEquals(List.of("append-only-cascade-delete@" + c, "credential-by-view@" + c, "default-is-expression@metaobjects-db", "apis@" + p, "extracts@" + p, "schedules@" + p, "security@" + p), got);
+        assertEquals(List.of("append-only-cascade-delete@" + c, "credential-by-view@" + c, "default-is-expression@metaobjects-db", "apis@" + p, "extracts@" + p, "schedules@" + p, "security@" + p, "triggers@" + p), got);
     }
 
     @Test

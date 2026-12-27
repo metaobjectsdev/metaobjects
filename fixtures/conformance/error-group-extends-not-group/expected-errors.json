@@ -1,0 +1,15 @@
+{
+  "errors": [
+    {
+      "code": "ERR_GROUP_EXTENDS_NOT_GROUP",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[1]['object.entity'].children[3]['group.views']"
+      }
+    }
+  ],
+  "warnings": []
+}

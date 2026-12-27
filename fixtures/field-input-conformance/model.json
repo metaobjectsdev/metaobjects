@@ -1,0 +1,131 @@
+{
+  "metadata.root": {
+    "package": "acme",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Customer",
+          "children": [
+            { "source.rdb": { "@table": "customers" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "name", "@required": true, "@maxLength": 80 } },
+            { "field.string": { "name": "status", "@mutability": "readWrite" } },
+            { "field.string": { "name": "externalRef", "@mutability": "readOnly" } },
+            { "field.string": { "name": "code", "@mutability": "writeOnce" } },
+            { "field.timestamp": { "name": "createdAt", "@autoSet": "onCreate" } },
+            { "field.timestamp": { "name": "updatedAt", "@autoSet": "onUpdate" } },
+            { "field.string": { "name": "note", "@default": "none" } },
+            { "field.timestamp": { "name": "stampedAt", "@dbDefault": "now()" } },
+            { "field.string": { "name": "internalTag", "@formExclude": true } },
+            { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "UuidItem",
+          "children": [
+            { "source.rdb": { "@table": "uuid_items" } },
+            { "field.uuid": { "name": "id" } },
+            { "field.string": { "name": "title", "@required": true } },
+            { "identity.primary": { "name": "id", "@fields": "id", "@generation": "uuid" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "AssignedItem",
+          "children": [
+            { "source.rdb": { "@table": "assigned_items" } },
+            { "field.string": { "name": "code", "@maxLength": 40 } },
+            { "field.string": { "name": "title", "@required": true } },
+            { "identity.primary": { "name": "pk", "@fields": "code", "@generation": "assigned" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "ImplicitAssignedItem",
+          "children": [
+            { "source.rdb": { "@table": "implicit_assigned_items" } },
+            { "field.string": { "name": "slug", "@maxLength": 40 } },
+            { "field.string": { "name": "title", "@required": true } },
+            { "identity.primary": { "name": "pk", "@fields": "slug" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "OrderBase",
+          "abstract": true,
+          "children": [
+            { "field.long": { "name": "id" } },
+            { "field.long": { "name": "customerId", "@required": true } },
+            { "field.string": { "name": "orderNumber", "@mutability": "writeOnce" } },
+            { "field.string": { "name": "externalId", "@mutability": "readOnly" } },
+            { "field.timestamp": { "name": "createdAt", "@autoSet": "onCreate" } },
+            { "field.timestamp": { "name": "updatedAt", "@autoSet": "onUpdate" } },
+            { "field.string": { "name": "memo" } },
+            { "relationship.association": { "name": "customer", "@objectRef": "Customer", "@cardinality": "one" } },
+            { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } },
+            { "identity.reference": { "name": "fkCustomer", "@fields": "customerId", "@references": "Customer" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "OrderExtended",
+          "extends": "OrderBase",
+          "children": [
+            { "source.rdb": { "@role": "primary", "@table": "orders" } },
+            { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_extended" } },
+            {
+              "field.string": {
+                "name": "customerName",
+                "children": [
+                  { "origin.passthrough": { "@from": "Customer.name", "@via": "OrderExtended.customer" } }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "CustomerSummary",
+          "children": [
+            { "source.rdb": { "@kind": "view", "@view": "v_customer_summary" } },
+            {
+              "field.long": {
+                "name": "id",
+                "extends": "Customer.id",
+                "children": [
+                  { "origin.passthrough": { "@from": "Customer.id" } }
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "children": [
+                  { "origin.passthrough": { "@from": "Customer.name" } }
+                ]
+              }
+            },
+            { "identity.primary": { "name": "id", "extends": "Customer.id", "@fields": "id" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "CommandInput",
+          "children": [
+            { "field.string": { "name": "note", "@required": true } },
+            { "field.string": { "name": "tag", "@mutability": "writeOnce" } },
+            { "field.string": { "name": "computed", "@mutability": "readOnly" } }
+          ]
+        }
+      }
+    ]
+  }
+}

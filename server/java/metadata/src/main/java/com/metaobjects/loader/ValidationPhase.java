@@ -214,6 +214,22 @@ public final class ValidationPhase {
         pass(collected, () -> collected.addAll(RulesValidation.validate(root)));
         // ADR-0070 Amendment 3 — a credential has one issuer; its @maxAge is a duration.
         pass(collected, () -> collected.addAll(CredentialValidation.validate(root)));
+        // ADR-0075 — view groups (`group.views`). Keyed by message because one group's @views
+        // can hold several distinct unresolved entries sharing the group's code + envelope.
+        pass(collected, () -> {
+            List<MetaDataException> groupErrors = GroupsValidation.validate(root);
+            keyedByMessage.addAll(groupErrors);
+            collected.addAll(groupErrors);
+        });
+        // ADR-0070 Amendment 9 — a role.service @holds a token only when its @heldBy names that role's system.
+        pass(collected, () -> collected.addAll(CredentialValidation.validateTokenHolds(root)));
+        // Screens flows — places (`place.page`) and `@opens`. Keyed by message because one
+        // place's @opens list can hold several unresolved entries sharing the place's envelope.
+        pass(collected, () -> {
+            List<MetaDataException> placeErrors = PlacesValidation.validate(root);
+            keyedByMessage.addAll(placeErrors);
+            collected.addAll(placeErrors);
+        });
         pass(collected, () -> validateOnePrimarySource(root));
         // #208 — DDL-ownership escape valves (@sql/@unmanaged on source.rdb).
         // Sibling of the source-role pass above; must run after it.
@@ -1579,7 +1595,9 @@ public final class ValidationPhase {
             .filter(s -> MetaSource.ROLE_PRIMARY.equals(s.getRole()))
             .count();
 
-        if (primaryCount == 0) {
+        // ADR-0039: resolving - an entity that adds only a read-only source keeps the table it
+        // inherits as its writable primary.
+        if (primaryCount == 0 && !inheritsWritablePrimary(obj)) {
             throw new MetaDataException(
                 ErrorMessageConstants.ERR_SOURCE_NO_PRIMARY
                     + ": object '" + obj.getName()
@@ -2134,14 +2152,18 @@ public final class ValidationPhase {
     // Widening past that set would fail builds codegen never had a problem with.
     // =========================================================================
 
+    private static boolean inheritsWritablePrimary(MetaObject obj) {
+        return MetaObject.SUBTYPE_ENTITY.equals(obj.getSubType())
+            && obj.getSources(true).stream()
+                .anyMatch(s -> MetaSource.ROLE_PRIMARY.equals(s.getRole()) && s.isWritable());
+    }
+
     /**
      * codegen-ts's isProjection, reproduced here (that module is not reachable from
-     * the loader): true when the object declares its OWN read-only source and no
-     * OWN writable source. ADR-0039: own-only — projection-ness is the entity's OWN
-     * declared source @kind; {@link MetaObject#findPrimaryReadOnlySource()} is
-     * already own-only for this reason, so the writable check below mirrors it with
-     * {@code getSources(false)} rather than the extends-walking
-     * {@link MetaObject#findPrimaryWritableSource()}.
+     * the loader): true when the object declares its OWN read-only source and has no
+     * writable source. ADR-0039: own-only — projection-ness is the object's OWN
+     * declared source @kind — except that an entity's writable table may be the one it
+     * inherits.
      */
     private static boolean isProjectionObject(MetaObject obj) {
         boolean hasOwnReadOnly = false;
@@ -2150,7 +2172,7 @@ public final class ValidationPhase {
             if (src.isReadOnly()) hasOwnReadOnly = true;
             if (src.isWritable()) hasOwnWritable = true;
         }
-        return hasOwnReadOnly && !hasOwnWritable;
+        return hasOwnReadOnly && !hasOwnWritable && !obj.isWriteThrough();
     }
 
     static List<MetaDataException> validateM2MJunctionPairing(MetaRoot root) {

@@ -1266,6 +1266,9 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
 
         JsonElement valueEl = body.get(KEY_VALUE);
 
+        rejectListInDeclaredProperties(parent, attrName, valueEl,
+            parent.getSource() != null ? parent.getSource() : currentSourceEnvelope());
+
         // Step 1: Resolve the subtype — honour the declared subType from the fused key.
         // If (TYPE_ATTR, subType) is registered, use it; otherwise fall back to SUBTYPE_BASE
         // (the polymorphic/unconstrained marker). This mirrors parseAttrChild in parser-core.ts.
@@ -1448,6 +1451,7 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
                         ErrorCode.ERR_BAD_ATTR_VALUE, currentSourceEnvelope());
                 }
             }
+            rejectListInDeclaredProperties(md, attrName, rawValue, currentSourceEnvelope());
             String stringValue;
             // Set when a bare string is wrapped for an array attr and carries a comma: the
             // comma-delimited array path would split it, so it is re-set whole below.
@@ -1788,5 +1792,58 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
      */
     private boolean isExemptPropertiesAttr(JsonElement rawValue) {
         return rawValue != null && rawValue.isJsonObject();
+    }
+
+    /**
+     * Returns true when {@code attrName} is declared in the registry on {@code md}
+     * (direct, inherited, global, or common attribute) with expected subtype
+     * {@code attr.properties}. Undeclared {@code attr.properties} escape-hatch bags
+     * return false so they remain free-form.
+     */
+    private boolean isDeclaredPropertiesAttribute(MetaData md, String attrName) {
+        com.metaobjects.registry.ChildRequirement req =
+            getTypeRegistry().getChildRequirement(md.getType(), md.getSubType(), attrName);
+        if (req != null && MetaAttribute.TYPE_ATTR.equals(req.getExpectedType())) {
+            return com.metaobjects.attr.PropertiesAttribute.SUBTYPE_PROPERTIES.equals(req.getExpectedSubType());
+        }
+        com.metaobjects.registry.CommonAttributeDef common = getTypeRegistry().getCommonAttribute(attrName);
+        return common != null
+            && com.metaobjects.attr.PropertiesAttribute.SUBTYPE_PROPERTIES.equals(common.valueType());
+    }
+
+    /**
+     * Refuses list values inside declared {@code properties} map attributes (such as
+     * {@code @enumDoc}, {@code @enumAlias}, {@code @stringValueMap}), whether authored
+     * inline or as an {@code attr.properties} child, in JSON or YAML. Checked here while
+     * the raw JSON element and declared schema are both known — never in
+     * {@link com.metaobjects.attr.PropertiesAttribute} itself, so undeclared
+     * {@code attr.properties} bags remain untouched.
+     */
+    private void rejectListInDeclaredProperties(MetaData owner, String attrName, JsonElement valueEl,
+                                                ErrorSource envelope) {
+        if (valueEl == null || !valueEl.isJsonObject()) {
+            return;
+        }
+        if (!isDeclaredPropertiesAttribute(owner, attrName)) {
+            return;
+        }
+        String head = owner.getType() + "." + owner.getSubType();
+        String ownerName = owner.getName();
+        String label = (ownerName != null && !ownerName.isEmpty()) ? head + " '" + ownerName + "'" : head;
+        List<MetaDataException> listErrors = new ArrayList<>();
+        for (Map.Entry<String, JsonElement> entry : valueEl.getAsJsonObject().entrySet()) {
+            if (entry.getValue() != null && entry.getValue().isJsonArray()) {
+                listErrors.add(new MetaDataException(
+                    label + " attribute '" + JSON_ATTR_PREFIX + attrName + "' key '" + entry.getKey()
+                        + "' cannot be a list; each value must be a single text, number or true/false",
+                    ErrorCode.ERR_BAD_ATTR_VALUE, envelope));
+            }
+        }
+        if (!listErrors.isEmpty()) {
+            for (int i = 0; i < listErrors.size() - 1; i++) {
+                getLoader().addError(listErrors.get(i));
+            }
+            throw listErrors.get(listErrors.size() - 1);
+        }
     }
 }

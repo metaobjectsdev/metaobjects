@@ -8,9 +8,10 @@ import { entityFile } from "./codegen/generators/entity";
 import { queriesFile } from "./codegen/generators/queries";
 import { routesFile } from "./codegen/generators/routes";
 import { barrel } from "./codegen/generators/barrel";
-// React form codegen (PATTERN 2 — entity views: the generated form dispatches
-// per view.* control, incl. <ImageUpload> for view.image).
-import { formFile } from "@metaobjectsdev/codegen-ts-react";
+// React form, record and typed screens-model codegen (PATTERN 2 — entity views and
+// PATTERN 5 — app-owned `view.badge` drawn from `src/screens.tsx`).
+import { formFile, recordFile, screensModelFile } from "@metaobjectsdev/codegen-ts-react";
+import { tanstackGrid } from "@metaobjectsdev/codegen-ts-tanstack";
 // Template/payload codegen (PATTERN 4 — LLM/document payloads).
 import {
   promptRender,
@@ -18,25 +19,15 @@ import {
   extractor,
   outputPrompt,
   renderHelper,
+  reportExport,
 } from "@metaobjectsdev/codegen-ts/generators";
-import { TYPE_SOURCE, type MetaObject } from "@metaobjectsdev/metadata";
+import { catalogViewsProvider } from "./src/views-provider";
 
-// `entityFile`/`queriesFile`/`routesFile` derive DB participation from a
-// declared/inherited `source.*` child (the #248 persistability contract), so
-// the sourceless shapes here need no filter for them: `entityFile` renders a
-// sourceless shape as SHAPE-ONLY output (interface + Zod, no Drizzle table —
-// see ProgramDescriptionPayload.ts in src/generated/), while `queriesFile`/
-// `routesFile` skip it outright. The sourceless shapes: the pure
-// `object.value`s (SyllabusSection / InstructorProfile — a value can never
-// declare a source, loader-enforced) and the SOURCELESS `object.projection`
-// payload (ProgramDescriptionPayload, #210 — assembly origins live on
-// projections; a template payloadRef may target a sourceless projection).
-// `formFile` is the one generator that does NOT yet make that distinction —
-// it assumes every passing entity is form-submittable — so it alone needs the
-// config-level `filter` (the option exists for exactly this): only a PERSISTED
-// object is form-submitted in this domain.
-const isPersisted = (e: MetaObject): boolean =>
-  e.children().some((c) => c.type === TYPE_SOURCE);
+// `entityFile`/`queriesFile`/`routesFile`/`formFile` derive participation from the
+// model: pure non-input value objects (`SyllabusSection`, `InstructorProfile`) and
+// sourceless projections (`ProgramDescriptionPayload`) emit shape-only types in
+// `entityFile` and are skipped by `queriesFile`/`routesFile`/`formFile`, while an
+// operation's `@inputRef` (`RefundPurchaseInput`) emits a form automatically.
 
 export default defineConfig({
   outDir: "src/generated",
@@ -47,11 +38,17 @@ export default defineConfig({
   dbImport: "../db",
   dialect: "postgres",
   apiPrefix: "/api",
+  providers: [catalogViewsProvider],
   generators: [
     entityFile(),
     queriesFile(),
+    // Answers `?format=csv` on the purchase list, for a list drawn with `exports={["csv"]}`.
+    reportExport({ filter: (e) => e.name === "Purchase" }),
     routesFile(),
-    formFile({ filter: isPersisted }),
+    screensModelFile(),
+    formFile({ screens: "../screens" }),
+    tanstackGrid({ screens: "../screens" }),
+    recordFile({ filter: (e) => e.name === "Purchase", screens: "../screens" }),
     promptRender(),
     outputParser(),
     extractor(),

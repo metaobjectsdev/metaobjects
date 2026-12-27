@@ -2867,6 +2867,23 @@ public static partial class ValidationPasses
                 // Skip allowedValues check when type is already wrong.
                 continue;
             }
+            if (effectiveValueType == ATTR_SUBTYPE_PROPERTIES
+                && value is IReadOnlyDictionary<string, object?> propsMap)
+            {
+                bool hasListEntry = false;
+                foreach (var (key, entry) in propsMap)
+                {
+                    if (entry is IReadOnlyList<object?> or IReadOnlyList<string>)
+                    {
+                        errors.Add(new MetaError(
+                            $"{NodeLabel(node)} attribute '@{attrName}' key '{key}' cannot be a list; each value must be a single text, number or true/false",
+                            ErrorCode.ERR_BAD_ATTR_VALUE,
+                            Envelope: node.Source));
+                        hasListEntry = true;
+                    }
+                }
+                if (hasListEntry) continue;
+            }
 
             // Check 3: allowedValues membership.
             //
@@ -3419,12 +3436,12 @@ public static partial class ValidationPasses
     //   relational primary.
     //     0 sources           → OK (object is not persisted; no rule to enforce).
     //     1+ sources, 1 primary → OK
-    //     1+ sources, 0 primary → ERR_SOURCE_NO_PRIMARY
+    //     1+ sources, 0 primary → OK for an entity that inherits a writable primary
+    //                             (its table is the base's), else ERR_SOURCE_NO_PRIMARY
     //     1+ sources, 2+ primary → ERR_SOURCE_MULTIPLE_PRIMARY
     //
-    //   Own-only: only direct MetaSource children of the object are counted —
-    //   inheriting "primary" status across extends would silently disable the
-    //   author's ability to introduce a write-through projection.
+    //   Counting is own-only: an object that restates its base's table declares one primary,
+    //   not two. Only the missing-primary answer looks through extends (ADR-0039).
     //
     //   Ported from typescript/packages/metadata/src/persistence/source/validate-source-roles.ts
     //   and Java loader/ValidationPhase#validateOnePrimarySource.
@@ -3466,7 +3483,12 @@ public static partial class ValidationPasses
             if (s.Role == SOURCE_ROLE_PRIMARY) primaryCount++;
         }
 
-        if (primaryCount == 0)
+        // ADR-0039: resolving — an extending entity that adds only a read-only view writes to the
+        // table it inherits. A projection never writes, so an inherited table says nothing for it.
+        bool inheritsTable = obj.IsEntity()
+            && obj.Sources().Any(s => s.Role == SOURCE_ROLE_PRIMARY && s.IsWritable());
+
+        if (primaryCount == 0 && !inheritsTable)
         {
             errors.Add(new MetaError(
                 $"object '{obj.Name}' declares {sources.Count} source(s) but none has role \"{SOURCE_ROLE_PRIMARY}\"",
@@ -4002,6 +4024,7 @@ public static partial class ValidationPasses
                     var seen = new Dictionary<string, string>(StringComparer.Ordinal);
                     foreach (var (member, value) in stringMap)
                     {
+                        if (value is IReadOnlyList<object?> or IReadOnlyList<string>) continue;
                         if (value is not string { Length: > 0 } stored)
                         {
                             Bad($"member '{member}' must map to a non-empty string.");
@@ -4706,7 +4729,7 @@ public static partial class ValidationPasses
     //     an abstract base's FK reaches a table only through a concrete descendant,
     //     whose own walk reaches this same relationship.
     //   * read-only projections are skipped because they never emit a navigation
-    //     collection (IsReadOnlyProjection — own read-only source, no own writable
+    //     collection (IsReadOnlyProjection — own read-only source, no writable
     //     source; mirrors TS codegen-ts's isProjection, which the loader package
     //     cannot reach and so reproduces by source-kind rather than subType).
     // Widening past that set would fail builds codegen never had a problem with.

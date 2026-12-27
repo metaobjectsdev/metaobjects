@@ -327,6 +327,12 @@ public class ObjectManagerXML extends ObjectManager
         postPersistence( c, mc, obj, CREATE );
     }
 
+  /** Refuses {@code op} on an {@code @appendOnly} object, whose stored rows never change (ADR-0074). */
+  private static void refuseAppendOnly( MetaObject mc, String op ) {
+    if ( com.metaobjects.object.AppendOnly.isAppendOnly( mc ))
+      throw new MetaDataException( op + " refused: [" + mc.getName() + "] is @appendOnly" );
+  }
+
   /**
    * Update the specified object in the datastore
    */
@@ -334,6 +340,7 @@ public class ObjectManagerXML extends ObjectManager
     throws MetaDataException
   {
     MetaObject mc = MetaDataUtil.findMetaObject( obj, this );
+    refuseAppendOnly( mc, "updateObject" );
     List<Object> list = getObjectsFromTable( c, mc );
 
     int i = list.indexOf( obj );
@@ -343,6 +350,7 @@ public class ObjectManagerXML extends ObjectManager
     if ( !isUpdateableClass( mc ))
       throw new MetaDataException( "Object of class [" + mc + "] is not persistable" );
 
+    keepStoredOnCreate( mc, list.get( i ), obj );
     prePersistence( c, mc, obj, UPDATE );
 
     list.set( i, obj );
@@ -357,6 +365,7 @@ public class ObjectManagerXML extends ObjectManager
     throws MetaDataException
   {
     MetaObject mc = MetaDataUtil.findMetaObject( obj, this );
+    refuseAppendOnly( mc, "deleteObject" );
     List<Object> list = getObjectsFromTable( c, mc );
 
     int i = list.indexOf( obj );

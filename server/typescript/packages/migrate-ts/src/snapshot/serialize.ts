@@ -47,7 +47,12 @@ function canonicalize(s: SchemaSnapshot): SchemaSnapshot {
     tables: sortByName(s.tables).map((t) => ({
       ...t,
       columns: sortByName(t.columns),
-      indexes: sortByName(t.indexes),
+      indexes: sortByName(t.indexes).map((ix) => {
+        if (ix.subtypeFilter === undefined) return ix;
+        const written = { ...ix };
+        delete written.subtypeFilter;
+        return written;
+      }),
       foreignKeys: sortByName(t.foreignKeys),
       checks: sortByName(t.checks ?? []),
     })),

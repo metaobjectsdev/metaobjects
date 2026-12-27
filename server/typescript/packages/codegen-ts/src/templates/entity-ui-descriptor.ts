@@ -28,7 +28,7 @@
 // The pattern is carried RAW. Escaping it into a `/.../` literal is a TypeScript-emission
 // concern and belongs to the emitter, not to the description of the field.
 
-import type { MetaData, MetaField, MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
+import type { MetaData, MetaField, MetaObject, MetaRoot, MetaView } from "@metaobjectsdev/metadata";
 import {
   VIEW_SUBTYPE_TEXT,
   VIEW_SUBTYPE_TEXTAREA,
@@ -51,10 +51,21 @@ import {
   FIELD_ATTR_MAX_LENGTH,
   FIELD_ATTR_REQUIRED,
   collectionSegment,
+  groupViews,
 } from "@metaobjectsdev/metadata";
-import { inferViewKind, currencyMetaFor, labelFor, humanize, valueObjectFor, numericInputControl } from "./field-meta.js";
+import {
+  inferViewKind,
+  currencyMetaFor,
+  labelFor,
+  humanize,
+  valueObjectFor,
+  numericInputControl,
+  viewKindForEntry,
+  currencyMetaForEntry,
+  labelForEntry,
+} from "./field-meta.js";
 import { flatSurfaceFields } from "../flattened.js";
-import { VIEW_CONTEXT_FORM } from "../view-context.js";
+import { VIEW_CONTEXT_FORM, viewForContext } from "../view-context.js";
 import { enumValues } from "../enum-meta.js";
 // `restPath` lives HERE rather than in api-surface.ts, which is where it used to sit and
 // which now re-exports it. The descriptor is what emits `$path`, so the composition has to
@@ -107,6 +118,35 @@ export interface UiFieldDescriptor {
    * `<Entity>` const is byte-identical either way.
    */
   readonly nested?: { readonly objectRef: string; readonly isArray: boolean } | undefined;
+}
+
+export interface UiGroupEntryDescriptor {
+  /** The entry's text (`"id"`, `"id.link"`, `"orderNumber"`). */
+  readonly key: string;
+  /** The resolved field's name (`"id"`, `"orderNumber"`). */
+  readonly field: string;
+  /** The resolved view subtype (`"text"`, `"hotlink"`, `"badge"`, ...). */
+  readonly view: string;
+  /** The view's explicit name when declared (e.g. `"plain"`, `"link"`, `"entry"`). */
+  readonly viewName?: string | undefined;
+  readonly label: string;
+  readonly htmlType?: string | undefined;
+  readonly step?: string | undefined;
+  readonly inputMode?: string | undefined;
+  /** Field validators plus any validators declared under this entry's view. */
+  readonly rules: readonly UiRule[];
+  readonly currency?: { readonly currency: string; readonly locale: string } | undefined;
+  readonly options?: readonly string[] | undefined;
+}
+
+export interface UiGroupDescriptor {
+  readonly name: string;
+  readonly title?: string | undefined;
+  readonly description?: string | undefined;
+  /** Ordered entry keys as declared in the group's `@views`. */
+  readonly order: readonly string[];
+  /** Unique entries keyed by entry text, in first-appearance order. */
+  readonly entries: readonly UiGroupEntryDescriptor[];
 }
 
 export interface EntityUiDescriptor {
@@ -233,10 +273,36 @@ function stepAttrs(subType: string): { step?: string; inputMode?: string } {
  * The field-level `@required` / `@maxLength` attrs append only when no validator child
  * already supplied that rule, so the two authoring spellings never double up.
  */
-function buildFieldRules(field: MetaField): UiRule[] {
+function buildFieldRules(field: MetaField, view?: MetaView | undefined): UiRule[] {
   const rules: UiRule[] = [];
   let hasRequired = false;
   let hasMaxLength = false;
+
+  const pushValidators = (validators: ReturnType<MetaField["validators"]>): void => {
+    for (const child of validators) {
+      if (child.subType === VALIDATOR_SUBTYPE_REQUIRED) {
+        if (!hasRequired) {
+          rules.push({ kind: "required", message: `${humanize(field.name)} is required` });
+          hasRequired = true;
+        }
+      } else if (child.subType === VALIDATOR_SUBTYPE_LENGTH) {
+        const min = child.attr(VALIDATOR_ATTR_MIN);
+        const max = child.attr(VALIDATOR_ATTR_MAX);
+        if (typeof min === "number") {
+          rules.push({ kind: "minLength", value: min, message: `Must be at least ${min} characters` });
+        }
+        if (typeof max === "number") {
+          rules.push({ kind: "maxLength", value: max, message: `Must be ${max} characters or fewer` });
+          hasMaxLength = true;
+        }
+      } else if (child.subType === VALIDATOR_SUBTYPE_REGEX) {
+        const pattern = child.attr(VALIDATOR_ATTR_PATTERN);
+        if (typeof pattern === "string") {
+          rules.push({ kind: "pattern", pattern, message: "Invalid format" });
+        }
+      }
+    }
+  };
 
   // ADR-0039: resolving — a validator may inherit its config attrs (@min/@max/@pattern)
   // via extends.
@@ -246,31 +312,12 @@ function buildFieldRules(field: MetaField): UiRule[] {
   // were unreachable and the defaults below were always what shipped. A consumer wanting
   // different wording edits the emitted `rules` object in `<Entity>.meta.ts`, which is a
   // generated file whose hand edits the three-way merge preserves. See ADR-0023.
-  for (const child of field.validators()) {
-    if (child.subType === VALIDATOR_SUBTYPE_REQUIRED) {
-      rules.push({ kind: "required", message: `${humanize(field.name)} is required` });
-      hasRequired = true;
-    } else if (child.subType === VALIDATOR_SUBTYPE_LENGTH) {
-      const min = child.attr(VALIDATOR_ATTR_MIN);
-      const max = child.attr(VALIDATOR_ATTR_MAX);
-      if (typeof min === "number") {
-        rules.push({ kind: "minLength", value: min, message: `Must be at least ${min} characters` });
-      }
-      if (typeof max === "number") {
-        rules.push({ kind: "maxLength", value: max, message: `Must be ${max} characters or fewer` });
-        hasMaxLength = true;
-      }
-    } else if (child.subType === VALIDATOR_SUBTYPE_REGEX) {
-      const pattern = child.attr(VALIDATOR_ATTR_PATTERN);
-      if (typeof pattern === "string") {
-        rules.push({ kind: "pattern", pattern, message: "Invalid format" });
-      }
-    }
-  }
+  pushValidators(field.validators());
 
   // Field-level @required attr (if not already covered by validator).
   if (!hasRequired && field.attr(FIELD_ATTR_REQUIRED) === true) {
     rules.push({ kind: "required", message: `${humanize(field.name)} is required` });
+    hasRequired = true;
   }
 
   // Field-level @maxLength attr (if not already covered). On a field.enum it is the column
@@ -282,6 +329,14 @@ function buildFieldRules(field: MetaField): UiRule[] {
       value: maxLenAttr,
       message: `Must be ${maxLenAttr} characters or fewer`,
     });
+  }
+
+  // ADR-0075 (§4.2): a view may carry validator.* children that hold when the field is
+  // entered through that view. Appended after field-level rules so existing models with
+  // no view validators stay byte-for-byte identical.
+  if (view !== undefined) {
+    const viewValidators = view.validators();
+    if (viewValidators.length > 0) pushValidators(viewValidators);
   }
 
   return rules;
@@ -296,24 +351,29 @@ function buildFieldRules(field: MetaField): UiRule[] {
  * fixed signature) while the docs surface does. Passing one adds a member the const
  * emitter ignores; it never changes any member the const emits.
  */
-export function buildUiFieldDescriptor(field: MetaField, root?: MetaRoot): UiFieldDescriptor {
+export function buildUiFieldDescriptor(
+  field: MetaField,
+  root?: MetaRoot,
+  owner?: MetaObject,
+): UiFieldDescriptor {
   // `inferViewKind` IS the resolution: the view child declared for the FORM (own or
   // inherited) wins, else the field subtype's default. This module used to keep a
   // `resolveView` that returned the same string plus the view NODE, and the node existed
   // only to read `@placeholder` / `@helpText` / `@htmlType` off it — none of which any
   // provider registers, so all three reads were unreachable. With them gone the node has
   // no reader and the two functions were the same function.
-  const view = inferViewKind(field, VIEW_CONTEXT_FORM);
-  const currencyMeta = currencyMetaFor(field, VIEW_CONTEXT_FORM);
+  const formView = viewForContext(field, VIEW_CONTEXT_FORM, owner);
+  const view = inferViewKind(field, VIEW_CONTEXT_FORM, owner);
+  const currencyMeta = currencyMetaFor(field, VIEW_CONTEXT_FORM, owner);
   const vo = root === undefined ? undefined : valueObjectFor(field, root);
   return {
     name: field.name,
-    label: labelFor(field, VIEW_CONTEXT_FORM),
+    label: labelFor(field, VIEW_CONTEXT_FORM, owner),
     view,
     htmlType: htmlTypeFromView(view, field.subType),
     // Only the number view carries them: a field authored with another view has its own control.
     ...(view === VIEW_SUBTYPE_NUMBER ? stepAttrs(field.subType) : {}),
-    rules: buildFieldRules(field),
+    rules: buildFieldRules(field, formView),
     currency: currencyMeta === null
       ? undefined
       : { currency: currencyMeta.currency, locale: currencyMeta.locale },
@@ -328,6 +388,52 @@ export function buildUiFieldDescriptor(field: MetaField, root?: MetaRoot): UiFie
   };
 }
 
+/**
+ * Describe every effective `group.views` declared on (or inherited by) `obj`.
+ * Returns `[]` when the object has no view groups, so objects without groups emit nothing new.
+ */
+export function buildUiGroupDescriptors(obj: MetaObject): readonly UiGroupDescriptor[] {
+  const groups = obj.groups();
+  if (groups.length === 0) return [];
+  return groups.map((group) => {
+    const resolved = groupViews(obj, group.name);
+    const order: string[] = [];
+    const entries: UiGroupEntryDescriptor[] = [];
+    const seenKeys = new Set<string>();
+    for (const item of resolved) {
+      if (item.field === undefined) continue;
+      order.push(item.text);
+      if (seenKeys.has(item.text)) continue;
+      seenKeys.add(item.text);
+      const view = viewKindForEntry(item.field, item.view);
+      const currencyMeta = currencyMetaForEntry(item.field, item.view);
+      entries.push({
+        key: item.text,
+        field: item.field.name,
+        view,
+        viewName: item.view !== undefined && item.view.name.length > 0 ? item.view.name : undefined,
+        label: labelForEntry(item.field, item.view),
+        htmlType: htmlTypeFromView(view, item.field.subType),
+        ...(view === VIEW_SUBTYPE_NUMBER ? stepAttrs(item.field.subType) : {}),
+        rules: buildFieldRules(item.field, item.view),
+        currency: currencyMeta === null
+          ? undefined
+          : { currency: currencyMeta.currency, locale: currencyMeta.locale },
+        options: enumValues(item.field),
+      });
+    }
+    const title = group.attr("title");
+    const description = group.attr("description");
+    return {
+      name: group.name,
+      title: typeof title === "string" && title.length > 0 ? title : undefined,
+      description: typeof description === "string" && description.length > 0 ? description : undefined,
+      order,
+      entries,
+    };
+  });
+}
+
 /** Describe one object's whole form surface. See {@link buildUiFieldDescriptor} for `root`. */
 export function buildEntityUiDescriptor(obj: MetaObject, root?: MetaRoot): EntityUiDescriptor {
   return {
@@ -338,6 +444,6 @@ export function buildEntityUiDescriptor(obj: MetaObject, root?: MetaRoot): Entit
     path: restPath(obj),
     // ADR-0039: resolving `fields()` so inherited fields appear, exactly as the emitted
     // descriptor has always done.
-    fields: flatSurfaceFields(obj).map((f) => buildUiFieldDescriptor(f, root)),
+    fields: flatSurfaceFields(obj).map((f) => buildUiFieldDescriptor(f, root, obj)),
   };
 }

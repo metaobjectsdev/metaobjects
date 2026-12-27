@@ -6,7 +6,9 @@
 import type { FastifyReply } from "fastify";
 import type { OpResult, ReadOnlyPage } from "./index.js";
 import { refusedWriteBody, type RefusedWriteResource } from "./refused-write.js";
-import { EXPORT_CONTENT_TYPES, exportContentDisposition, renderExport, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
+import type { ReportExportSpec } from "../drizzle-fastify/report-export.js";
+import { sendExport } from "../drizzle-fastify/send-export.js";
+import { listBody } from "../list-read.js";
 
 export { withContractErrorHandler } from "../drizzle-fastify/route-error-handler.js";
 export { omitCredentials } from "../wire-format.js";
@@ -35,8 +37,8 @@ export function methodNotAllowed(method: string, resource: RefusedWriteResource)
 }
 
 /**
- * Send a read-only list page: the rows mapped to the wire, as a `{ rows, total }` envelope when
- * the count was asked for; with an export spec and an export format asked (`?format=`), the rows
+ * Send a list page: the rows mapped to the wire, in an envelope when the query opted into one
+ * (`withCount`, `withMore`, `withNext`); with an export spec and an export format asked (`?format=`), the rows
  * rendered in that format as a download named after `path`'s last segment.
  */
 export function sendListPage<T>(
@@ -48,14 +50,6 @@ export function sendListPage<T>(
   if (!result.ok) return reply.code(result.status).send(result.error);
   const page = result.value;
   const rows = page.rows.map(toWire);
-  if (exportOf !== undefined && page.format !== undefined) {
-    // Rendered before any header is set, so a writer that throws leaves no download headers on
-    // the 500. A Buffer, so Fastify sends the contract's content type exactly.
-    const body = Buffer.from(renderExport(exportOf.spec, page.format, rows as Record<string, unknown>[], page.total), "utf8");
-    return reply
-      .header("content-disposition", exportContentDisposition(exportOf.path, page.format))
-      .header("content-type", EXPORT_CONTENT_TYPES[page.format])
-      .send(body);
-  }
-  return reply.send(page.total === undefined ? rows : { rows, total: page.total });
+  if (exportOf !== undefined && page.format !== undefined) return sendExport(reply, exportOf.spec, page.format, rows, page.total, exportOf.path, page.more);
+  return reply.send(listBody(page, rows));
 }

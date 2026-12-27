@@ -33,7 +33,7 @@ itself:
 | What runs on each target | the delivery pack's placement (`estateTargets`), the one the settings rules check |
 | Every variable, role, database and key-store key name | the names contract (`namesContract`, `adminKey`, `roleSecretKey`) |
 | Each database's roles, schemas and grants | the delivery pack's provisioning script, copied byte for byte (`provisioningSql`) |
-| How each process starts, its port, health page, stop time and restart rule | `runtime.process`, as the delivery pack reads it (`readProcesses`) |
+| How each process starts, its port, health page or command, stop time and restart rule | `runtime.process`, as the delivery pack reads it (`readProcesses`) |
 | Product, version, tag and replicas | the settings (`resolveResource`, `resolveApp`) |
 | The store each key is read from | the settings' secret stores (`resolveGeneratedStore`, `resolveAdoptedStore`), and a declared credential's own (`resolveCredentialStore`) |
 | An API's address in an environment | `environments.<name>.addresses` in the settings |
@@ -65,8 +65,16 @@ deploy/stamp.sh, deploy/stamp.model              say which release it is, for ev
   password's SHA-256 is written into the file at each start, from the secret, so the plain password
   is on no disk and no command line. `@volatile` saves nothing; otherwise the data and the ACL
   file are on a named volume with append-only persistence.
-- **`resource.volume`**: a named volume (using the resource's `name` setting when set). No service mounts it: the model does not say which app
-  uses a volume.
+- **`resource.volume`**: a named volume (using the resource's `name` setting when set). Every service and job
+  whose role has a `grant.volume` on it mounts it, read only for `access: read`, and reads its path from
+  `<VOLUME>_PATH`. That is `/mnt/<volume in kebab case>`, or the volume's `mountPath` setting. A volume no app
+  here is granted is still declared, so its data is not orphaned. Two things to know:
+  - An image that runs as a user other than root must create the mount path, owned by that user. Docker gives a
+    new volume the owner that path has in the image, and root when the image has no such directory.
+  - With `replicas` above 1, every copy writes the same directory. The project's `README.md` says so.
+- **An existing volume** (`provision: "existing"`) is mounted and never created or removed: an `external` Docker
+  volume under its `name`, or, with `hostPath`, that directory of Docker's machine. A directory that is not
+  there stops the start; Docker does not make an empty one.
 - **Existing resources and physical names**: a resource with `provision: "existing"` (in `resources`, `environments.<Env>.resources` or `provisions`) is neither started, provisioned, backed up nor removed; its apps still receive its resolved physical `name` (`DB_NAME`, `DOCUMENTS_BUCKET`, …) and required host/port/password variables. A `name` override on a created Postgres database renames its provisioning SQL and `DB_NAME`. `backupSchedule` and `backupDays` are noted in `unexpressed.md`.
 - **Settings keys**: `composeFiles()` declares the settings keys this pack reads (`COMPOSE_SETTINGS_KEYS`) so `meta verify` reports any unread key.
 - **`app.service` and `app.job`**: the image is `build.image`'s repository with the settings'
@@ -85,7 +93,8 @@ first one missing; nothing secret is written into a file.
 
 `provision.sh` starts the project's databases and caches (`docker compose up -d --wait`), runs
 each database's script through `psql` over the container's local socket, sets each login's
-password, and creates a Valkey user per role holding a `grant.keyValue` on a cache, restricted to
+password, and creates a Valkey user per login-capable role holding a `grant.keyValue` on a cache
+(directly or through `@memberOf` groups), restricted to
 its key prefixes, with `+@read` (and `+@write` for `readWrite`), then `ACL SAVE`. Beside a prefix
 the role writes, one it only reads is `%R~<prefix>*`, so the write does not reach it. Every password
 is read from the environment and passed into the container by name, or on valkey-cli's input,
@@ -117,6 +126,7 @@ service that its image starts by itself, with `restart: unless-stopped`.
 | `@command` | `/bin/sh -c "<command>"` in the image, whose own entrypoint it replaces. Without one the image starts as it does by itself |
 | `@port` | published on 127.0.0.1 of the machine Docker runs on, under the same number. Docker picks a free one where that number cannot be had: for several copies, for an ephemeral environment, in `compose.test.yaml`, and when two services on one machine want it |
 | `@healthPath`, `@healthTimeoutSeconds` | nothing but a comment: `deploy.sh` asks the page, [as below](#when-a-process-is-healthy) |
+| `@healthCommand` | `healthcheck:` (`test: ["CMD", ...]`) on the container; `deploy.sh` and `control.sh` wait for Docker's health status to reach `healthy` |
 | `@drainSeconds` | `stop_grace_period`: how long the process has to finish its work at any stop, whether by hand, at a restart or at a deployment. Without it Docker gives 10 seconds |
 | `@restart` | `restart`: `always` is `unless-stopped`, `onFailure` is `on-failure`, `never` is `no`; absent is `unless-stopped` |
 
@@ -124,13 +134,16 @@ service that its image starts by itself, with `restart: unless-stopped`.
 the container, which is the shell. A shell that waits for your program may not pass the signal on, and the
 program is then killed when its time is up, with its work unfinished.
 
-A job runs its first process. Its command and stop time are written; its port, health page and restart rule
-mean nothing to `docker compose run` and are listed in `unexpressed.md`.
+A job runs its first process. Its command and stop time are written; its port, health page or command,
+restart rule and any declared triggers (`@onMessages`, `@onEvents`, `@onFiles`) mean nothing to
+`docker compose run` and are listed in `unexpressed.md`.
 
 #### When a process is healthy
 
 `deploy.sh` decides it as the systemd pack does. With a port and a health page, the page must answer 2xx
-within `@healthTimeoutSeconds` (60 seconds when absent). Without both, the process must stay up for 5 seconds,
+within `@healthTimeoutSeconds` (60 seconds when absent). With `@healthCommand`, Docker runs the command
+inside the container and every copy must report `healthy` within `@healthTimeoutSeconds`, and has at
+least 10 seconds, so Docker's first run comes in time. Without either, the process must stay up for 5 seconds,
 and has at least 10 to do so. With several copies, each has to pass. When a process does not in time, the script
 names the service, says what the page answered, shows the end of its log and ends with status 1:
 
@@ -275,9 +288,9 @@ the same services, variables, secrets and `provision.sh` as `compose.yaml`, with
 The project's `README.md` gives the commands, with a project name per run. Restarting a database or
 cache empties it, so run `provision.sh` again after one. A volume is memory too: containers that
 have it at the same time share it, and it is empty again once the last of them stops, a restart
-included. No service mounts it here either, so add the mount in a file of your own, and give that file
-to `docker compose down -v` as well: Compose leaves a volume alone that no service in its files mounts.
-In the standing `compose.yaml` a volume keeps its data until you remove it.
+included. Each app mounts it as in `compose.yaml`; an existing volume is replaced by an empty one in memory,
+so a test run cannot touch its files. Compose leaves a volume alone that no service in its files mounts, also
+on `docker compose down -v`. In the standing `compose.yaml` a volume keeps its data until you remove it.
 
 ## Not expressed
 
@@ -285,8 +298,7 @@ In the standing `compose.yaml` a volume keeps its data until you remove it.
 as a decision: copies of a resource on other targets (nothing copies data between them; Compose
 across sites is later work), a target's zones, an ephemeral environment's per-branch project, the
 resources this pack does not start yet (object stores, documents, search, queues and streams, and
-a database or cache on another product, or PostgreSQL older than 15), a group's key-value grant
-(Valkey has no groups, and the names contract gives its members no variables for it), a
+a database or cache on another product, or PostgreSQL older than 15), a
 volume no service mounts, and each job's schedule (a host timer that runs it is not written). For
 each process it lists what Compose keeps in part or not at all: a health page nothing asks between
 deployments, a process with no page to ask, old and new running side by side, a restart rule that is
@@ -303,6 +315,7 @@ proxy, ingress, or host in front of the published port (see
 | Code | When |
 |---|---|
 | `ERR_COMPOSE_SERVICE_CLASH` | Two services of one project would share a name (a resource and an app of one system spelled alike), two projects would share one directory, or one variable would hold two different values. Also a name that a project, service or script cannot carry, because it holds anything but letters, digits, `.`, `_` and `-`. Every case is listed |
+| `ERR_COMPOSE_VOLUME` | A volume cannot be mounted as the settings have it: they name a `product` for it (this pack makes plain Docker volumes only), or a `hostPath` that is not absolute or not marked `provision: "existing"`, or the volume is kept on another target than the app that uses it. Every case is listed |
 
 The names contract's `ERR_NAMES_CLASH` and the provisioning script's refusals reach the generator
 unchanged. A model with no object is not generated at all by `meta gen` (plan row ES1).
@@ -319,7 +332,7 @@ one missing; ShellCheck on every `deploy.sh`, `build.sh` and `provision.sh`; `de
 `docker`, also with a snapshot server that answers and one that is down; its health checks run with stand-ins for
 `docker`, `curl` and `ssh`. `MO_COMPOSE_LIVE=1` also runs the harbour project
 on Docker (the database on tmpfs, removed afterwards): `provision.sh` twice, then each login and
-cache user with its password, a cache restart, a volume whose data outlives the app's container, and `deploy.sh`: an app with no health check and a
+cache user with its password, a cache restart, a volume that one app writes and another can only read, whose data outlives the app's container, and `deploy.sh`: an app with no health check and a
 container that finishes by itself both count as deployed, and one that fails to start fails the script.
 It runs the pilot project's `deploy.sh` too, on an image with no `curl` or `wget`: both processes start and pass
 their checks, each comes back after a crash, the worker is stopped and finishes work that takes longer than
@@ -336,7 +349,7 @@ its tmpfs, ports and durability settings, and then whether the stack behaves as 
   to it), so one added later is tried too, and a role the server has and the model does not fails;
 - the export job (`fixtures/jobs/`, hand-written) refreshes that view and reads it, and a role with no
   grant there can do neither;
-- a volume is shared memory and is gone with the stack;
+- a volume is shared memory, which one app writes and another can only read, and is gone with the stack;
 - `provision.sh` run again, on a database the migrations have filled, changes no role, membership, grant,
   default privilege, owner, setting or cache user.
 

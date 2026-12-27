@@ -181,6 +181,10 @@ metadata:
                     collection: scan_events
                     access: readWrite
 
+                - grant.objectStore:
+                    resource: drops
+                    access: read
+
           - role.group:
               name: support
               children:
@@ -274,8 +278,16 @@ metadata:
               name: orderImport
               runsAs: importer
               schedule: "0 4 * * *"
+              onFiles:
+                - drops
               provides:
                 - quillhaven::parcels::api::OrderBatchIntake
+
+          - app.job:
+              name: labelBatch
+              runsAs: labelWorker
+              onMessages:
+                - labelJobs
 
     # ---- data: each source names the resource that holds it, and may only name its own kind ----
 

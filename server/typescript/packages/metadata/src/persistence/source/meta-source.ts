@@ -62,6 +62,11 @@ export class MetaSource extends MetaData {
     return typeof v === "string" && v !== "" ? v : DEFAULT_SOURCE_ROLE;
   }
 
+  /** An own source replaces an inherited one of the same name only in the same role. */
+  protected override shadowRole(): string {
+    return this.role;
+  }
+
   /**
    * FR-024/#208 — the hand-written SQL body for this source's DB object, when
    * declared via `@sql`. The tool registers + fingerprints + drift-checks this

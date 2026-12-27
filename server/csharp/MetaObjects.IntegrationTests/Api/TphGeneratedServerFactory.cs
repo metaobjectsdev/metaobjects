@@ -142,10 +142,20 @@ internal sealed class TphGeneratedServerFactory : IAsyncDisposable
             .Select(o => CSharpNaming.Pascal(o.Name))
             .ToList();
 
+        var generators = new IGenerator[]
+        {
+            new EntityGenerator(),
+            new DbContextGenerator(),
+            new FilterAllowlistGenerator(),
+            new ReportExportGenerator(),
+            new RoutesGenerator(),
+            new NamesGenerator(),
+        };
         var ctx = new GenContext
         {
             Entities = loadResult.Root.Objects(),
             Root = loadResult.Root,
+            Generators = generators,
             Config = new GenConfig
             {
                 OutDir = "/unused",
@@ -164,12 +174,7 @@ internal sealed class TphGeneratedServerFactory : IAsyncDisposable
         };
 
         // §A6 (task 4) -- the entity/DbContext output now references the names artifact.
-        var files = new EntityGenerator().Generate(ctx)
-            .Concat(new DbContextGenerator().Generate(ctx))
-            .Concat(new FilterAllowlistGenerator().Generate(ctx))
-            .Concat(new RoutesGenerator().Generate(ctx))
-            .Concat(new NamesGenerator().Generate(ctx))
-            .ToList();
+        var files = generators.SelectMany(g => g.Generate(ctx)).ToList();
 
         var trees = files
             .Select(f => CSharpSyntaxTree.ParseText(f.Content, new CSharpParseOptions(LanguageVersion.CSharp12)))

@@ -121,7 +121,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             // TODO(FR-035 Phase 2): a TPH subtype folds into its base's table — the base's
             // repository would own the polymorphic + per-subtype-scoped surface (not built yet).
             if (KotlinTphPlan.isTphSubtype(entity)) continue
-            // #214 FR-024 §7: a write-through entity read-view is writable (own table source), so it
+            // #214 FR-024 §7: a write-through entity read-view is writable (a table source), so it
             // GETS a repository — writes target the `<Short>Table`, reads (mapper / findById /
             // re-reads) route to the `<Short>View`. Detected order-independently (NEVER
             // firstRdbSource). A plain view/materializedView projection stays a Phase-2 read-only
@@ -165,10 +165,10 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
     private fun emit(entity: MetaObject, outRoot: Path, primary: MetaIdentity?, writeThrough: Boolean, appendOnly: Boolean) {
         val api = exposedApi()
         val (pkg, shortName) = PackageMapping.splitFqn(entity.name)
-        // #214: writes target the `<Short>Table`; reads (rowTo / findById / the post-insert +
+        // #214: writes target the `<Short>Table` (the base's, for an extended object); reads (rowTo / findById / the post-insert +
         // post-update re-reads) route to the `<Short>View`. For a vanilla entity both are the
         // table object, so the emitted repository is byte-identical.
-        val writeObj = KotlinNaming.tableObjectName(shortName)
+        val (tablePkg, writeObj) = KotlinNaming.writeTableObject(entity)
         val readObj = if (writeThrough) KotlinNaming.viewObjectName(shortName) else writeObj
         val repoName = KotlinNaming.repositoryBaseName(shortName)
         val pkFieldName = primary?.let { KotlinGenUtil.keyFields(entity, it).firstOrNull() } ?: DEFAULT_PK_FIELD
@@ -209,6 +209,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         val finders = if (flag(ARG_EMIT_INDEX_FINDERS)) indexFinders(entity, readScalarFields, pkFieldName) else emptyList()
 
         val w = KotlinWriter().packageName(pkg)
+        if (tablePkg != pkg) w.use(if (tablePkg.isEmpty()) writeObj else "$tablePkg.$writeObj")
 
         // The caller-supplied columns: every writable one but the key and the @autoSet ones.
         fun callerColumns(stmt: String) {
@@ -265,12 +266,12 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 w.line(readBack.format(knownKey ?: "newId"))
                 return
             }
-            // PostgreSQL answers the stored row from the INSERT itself, so an insert is one statement.
-            // Exposed's `resultedValues` is not used: it holds the values the caller SENT, not the ones
-            // the column kept.
+            // PostgreSQL and SQLite — and MariaDB under Exposed 1.x — answer the stored row from
+            // the INSERT itself, so an insert is one statement. Exposed's `resultedValues` is not
+            // used: it holds the values the caller SENT, not the ones the column kept.
             w.block("val values: $writeObj.(InsertStatement<Number>) -> Unit = {") { columns() }
-            w.line("// PostgreSQL answers the stored row from the INSERT itself; another store reads it back.")
-            w.open("if (currentDialect is PostgreSQLDialect) {")
+            w.line(ExposedImports.returningDialectComment(api))
+            w.open("if (${ExposedImports.returningDialectCheck(api)}) {")
             w.line("$writeObj.insertReturning(body = values).single().let(::rowTo$shortName)")
             w.reopen("} else {")
             if (knownKey == null) w.line("val newId = $writeObj.insert(values)[$writeObj.$pkFieldName]")
@@ -288,10 +289,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         if (!appendOnly) w.use(ExposedImports.jdbc(api, "deleteWhere"))
         w.use(ExposedImports.jdbc(api, "insert"))
         if (!writeThrough) {
-            w.use(ExposedImports.jdbc(api, "insertReturning"))
-            w.use(ExposedImports.statements(api, "InsertStatement"))
-            w.use(ExposedImports.vendors(api, "PostgreSQLDialect"))
-            w.use(ExposedImports.vendors(api, "currentDialect"))
+            for (imp in ExposedImports.returningImports(api)) w.use(imp)
         }
         w.use(ExposedImports.jdbc(api, "selectAll"))
         // The @autoSet stamping helper writes through the common insert/update supertype.
@@ -306,7 +304,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         if (uuidPk || hasUuidColumn) w.use("java.util.UUID")
 
         w.doc(
-            "GENERATED — persistence repository base for $shortName. Do not hand-edit.",
+            "GENERATED — persistence repository base for $shortName. ${GeneratorUtil.EDIT_NOTE}",
             "",
             "`open` so a consumer can subclass and override; NOT `@Repository` (a subclass",
             "would create an ambiguous bean — wiring is the consumer's, per FR-035 §8.2).",

@@ -37,6 +37,10 @@ export {
   isReadOnlyMutability,
   isWriteOnceMutability,
 } from "./core/field/validate-field-mutability.js";
+export {
+  takesInput,
+  type InputMode,
+} from "./core/field/takes-input.js";
 export * from "./core/attr/attr-constants.js";
 export * from "./core/documentation/doc-constants.js";
 export * from "./core/validator/validator-constants.js";
@@ -66,6 +70,7 @@ export {
   reachableStates,
   terminalStates,
   primaryKeyFields,
+  borrowedKeyFieldsOf,
   projectionBaseEntity,
   deriveOperationTarget,
   operationTarget,
@@ -326,6 +331,7 @@ export {
   ERR_EXTRACT_NOT_GRANTED,
   ERR_EXTRACT_SHAPE_MISMATCH,
   ERR_SCHEDULE_BREAKS_PROMISE,
+  ERR_TRIGGER_NOT_GRANTED,
   WARN_CREDENTIAL_SHARED,
   WARN_GRANT_ALL_OPERATIONS,
   WARN_MATVIEW_NEVER_REFRESHED,
@@ -334,10 +340,12 @@ export {
   SYSTEMS_RULE_EXTRACTS,
   SYSTEMS_RULE_SCHEDULES,
   SYSTEMS_RULE_SECURITY,
+  SYSTEMS_RULE_TRIGGERS,
   apisRule,
   extractsRule,
   schedulesRule,
   securityRule,
+  triggersRule,
   isOwnTopLevel,
 } from "./core/systems/systems-rules.js";
 export { requirementsProvider, REQUIREMENTS_PROVIDER_ID } from "./core/requirement/requirements-provider.js";
@@ -379,8 +387,8 @@ export { providerFromManifest, MANIFEST_PROVIDER_ID } from "./manifest-provider.
 // fixture corpora). NODE-ONLY: registry-coverage.ts statically imports node:fs
 // to scan the fixture corpora, so it must NOT be re-exported from this
 // browser-facing barrel (it would drag node:fs into the root entry, breaking
-// browser-safety.test.ts). It is a build-time tooling module — consumers (and
-// its test) import it directly by path: `@metaobjectsdev/metadata/src/registry-coverage`.
+// browser-safety.test.ts). Only this repository's tests read it, by path, so the
+// published package leaves it out (`files` in package.json).
 export { dbProvider } from "./persistence/db/db-provider.js";
 export { docProvider } from "./core/documentation/doc-provider.js";
 export { promptProvider } from "./template/prompt-provider.js";
@@ -539,6 +547,8 @@ export {
   buildNameMap,
   stripPackage, packageOfResolutionKey,
 } from "./naming.js";
+export { sharedTableBase, sharedTableDifferences } from "./persistence/source/shared-table.js";
+export { tableLookupIndexesOf, type TableLookupIndex } from "./persistence/db/table-lookup-indexes.js";
 export type {
   EntityNameMap, ColumnNamingStrategy, PhysicalNaming, TableNamingRule, NamingFunction,
   BuiltinColumnNamingStrategy, BuiltinTableNamingRule, NamingKind,
@@ -566,7 +576,7 @@ export {
 } from "./tenancy.js";
 export type { TenancySettings, TenantClass, TenantClassification, TenantScopedClass } from "./tenancy.js";
 
-// Append-only objects (ADR-0074, preview): the `appendOnly` list of .metaobjects/config.json.
+// Append-only objects (ADR-0074): `@appendOnly: true` on an `object.entity`.
 export { isAppendOnly } from "./append-only.js";
 
 // Wire format (ADR-0019 Amendment 2): the `wire` block of .metaobjects/config.json.
@@ -581,12 +591,13 @@ export type { WireFormat, WireDecimals, WireNullMembers, WireDurations } from ".
 
 // ADR-0066: the `rules` and `verify` blocks of .metaobjects/config.json.
 export {
-  RULES_PERMISSION_NAMES, RULES_LIFECYCLE_CREATE, RULES_LIFECYCLE_COMMANDS, VERIFY_LIFECYCLE_UNREACHABLE, VERIFY_REQUIREMENTS_MISSING,
+  RULES_PERMISSION_NAMES, RULES_LIFECYCLE_CREATE, RULES_LIFECYCLE_COMMANDS, VERIFY_LIFECYCLE_UNREACHABLE,
+  VERIFY_REQUIREMENTS_MISSING, VERIFY_REQUIREMENTS_VERIFIED,
   DEFAULT_RULES_SETTINGS, rulesSettingsOf, rulesSettingsOfModel,
 } from "./rules-settings.js";
 export type {
   RulesSettings, RulesConfigBlocks, RulesPermissionNames, RulesLifecycleCreate, RulesLifecycleCommands,
-  VerifyLifecycleUnreachable, VerifyRequirementsMissing,
+  VerifyLifecycleUnreachable, VerifyRequirementsMissing, VerifyRequirementsVerified,
 } from "./rules-settings.js";
 
 // Retired vocabulary: the map the loader reads to explain a retirement, and the raw-document
@@ -614,6 +625,62 @@ export { databaseDefaultClashes, jsonDeclaredNodes, rewriteDocument } from "./vo
 export { valueObjectParts } from "./credential-rewrite.js";
 export type { DeclaredNode, RewriteNotice } from "./credential-rewrite.js";
 export type { RewriteResult, RewriteChange, RewriteRefusal, RewriteOpts } from "./vocabulary-rewrite.js";
+
+// Screens vocabulary (ADR-0075): view groups (`group.views`), validators under `view.*`,
+// places (`place.page`), `@opens`, and the screen map accessor.
+export { TYPE_GROUP, TYPE_PLACE } from "./shared/base-types.js";
+export {
+  SCREENS_PROVIDER_ID,
+  GROUP_SUBTYPE_VIEWS,
+  GROUP_ATTR_VIEWS,
+  PLACE_SUBTYPE_PAGE,
+  PLACE_ATTR_OPENS,
+  ACTION_ATTR_CONFIRM,
+  GROUP_NAME_LIST,
+  GROUP_NAME_VIEW,
+  GROUP_NAME_CREATE,
+  GROUP_NAME_UPDATE,
+  GROUP_NAME_CHOICE,
+  STANDARD_GROUP_NAMES,
+  ENTITY_SCREEN_GROUP_NAMES,
+  PROJECTION_SCREEN_GROUP_NAMES,
+  BUILT_IN_GROUP_ACTIONS,
+  type BuiltInGroupAction,
+} from "./presentation/screens/screens-constants.js";
+export { MetaGroup } from "./presentation/screens/meta-group.js";
+export { MetaPlace } from "./presentation/screens/meta-place.js";
+export {
+  groupViews,
+  groupSettableFields,
+  type GroupViewEntry,
+  type GroupViewEntryKind,
+  type GroupViewActionKind,
+} from "./presentation/screens/group-views.js";
+export { validateGroups } from "./presentation/screens/validate-groups.js";
+export {
+  isDrawnObject,
+  resolveGroupPlaceEntry,
+  validatePlaces,
+  screenMap,
+  hotlinkPlaceTarget,
+  actionPlaceTarget,
+  derivedPlaceName,
+  groupPlaceName,
+  type PlaceTarget,
+  type ScreenPlaceKind,
+  type ScreenArrowKind,
+  type ScreenPlace,
+  type ScreenArrow,
+  type ScreenMap,
+} from "./presentation/screens/places.js";
+export {
+  WARN_GROUP_REPLACES_BASE,
+  WARN_GROUP_EMPTY,
+  GROUPS_RULE_ID,
+  groupsFindings,
+  groupsRule,
+} from "./presentation/screens/screens-rules.js";
+export { screensProvider } from "./presentation/screens/screens-provider.js";
 
 // The docs view: the port-neutral facts every documentation page reads (docs/features/docs-view.md).
 export * from "./docs-view/index.js";

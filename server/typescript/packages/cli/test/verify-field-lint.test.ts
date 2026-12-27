@@ -5,7 +5,9 @@ import { describe, test, expect, beforeEach, afterEach, afterAll } from "bun:tes
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
 import { run } from "../src/index.js";
+import { lintCopiedFields } from "../src/lib/copied-field-lint.js";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -14,7 +16,7 @@ afterAll(() => {
 
 /** A project whose `Item` references `Owner` through `referenceField`, and declares
  *  `label` once or twice. */
-function project(referenceField: string, duplicateLabel: boolean): string {
+function project(referenceField: string, duplicateLabel: boolean, more: readonly object[] = []): string {
   const root = mkdtempSync(join(tmpdir(), "vfl-"));
   dirs.push(root);
   mkdirSync(join(root, "metaobjects"), { recursive: true });
@@ -49,6 +51,7 @@ function project(referenceField: string, duplicateLabel: boolean): string {
             ],
           },
         },
+        ...more,
       ],
     },
   }));
@@ -122,5 +125,73 @@ describe("meta verify — the field authoring lint", () => {
       else process.env.META_NO_FIELD_LINT = prev;
     }
     expect([...out, ...err].join("\n")).not.toContain("WARN_REFERENCE_FIELD_NOT_FOUND");
+  });
+});
+
+const str = (name: string, attrs: object = {}): object => ({ "field.string": { name, ...attrs } });
+const object = (kind: "entity" | "value", name: string, ...children: object[]): object =>
+  ({ [`object.${kind}`]: { name, children } });
+const prompt = (attrs: object): object =>
+  ({ "template.prompt": { name: "Greet", "@textRef": "greet", "@format": "text", ...attrs } });
+const CUSTOMER = object("entity", "Customer",
+  str("email", { "@maxLength": 200 }), str("name"), { "field.enum": { name: "tier", "@values": ["free", "paid"] } });
+
+async function copies(...children: object[]): Promise<string[]> {
+  const r = await new MetaDataLoader().load([
+    new InMemoryStringSource(JSON.stringify({ "metadata.root": { package: "app", children } })),
+  ]);
+  expect(r.errors).toEqual([]);
+  return lintCopiedFields(r.root).map((d) => `${d.code} ${d.path}`);
+}
+
+describe("the unlinked-copy lint", () => {
+  test("a payload or reply field with an entity field's name and no link is reported", async () => {
+    const payload = object("value", "GreetPayload", str("email"), str("tier"), str("mood"));
+    const reply = object("value", "GreetReply", str("email"));
+    expect(await copies(CUSTOMER, payload, reply, prompt({
+      "@payloadRef": "GreetPayload", "@responseRef": "GreetReply", "@responseFormat": "json",
+    }))).toEqual([
+      "WARN_UNLINKED_FIELD_COPY app::GreetPayload.email",
+      "WARN_UNLINKED_FIELD_COPY app::GreetPayload.tier",
+      "WARN_UNLINKED_FIELD_COPY app::GreetReply.email",
+    ]);
+  });
+
+  test("silent on a linked field, another subtype, and an object no template reads", async () => {
+    const payload = object("value", "GreetPayload",
+      str("email", { extends: "Customer.email" }),
+      { "field.enum": { name: "tier", "@values": ["free", "paid"], children: [{ "origin.passthrough": { "@from": "Customer.tier" } }] } },
+      { "field.int": { name: "name" } });
+    expect(await copies(CUSTOMER, payload, object("value", "Loose", str("email")), prompt({ "@payloadRef": "GreetPayload" })))
+      .toEqual([]);
+  });
+
+  test("an everyday name counts only when one entity has it", async () => {
+    const rest = [object("value", "GreetPayload", str("name")), prompt({ "@payloadRef": "GreetPayload" })];
+    expect(await copies(CUSTOMER, ...rest)).toEqual(["WARN_UNLINKED_FIELD_COPY app::GreetPayload.name"]);
+    expect(await copies(CUSTOMER, object("entity", "Store", str("name")), ...rest)).toEqual([]);
+  });
+
+  test("one name on three objects with differing lengths is reported once", async () => {
+    const holds = (name: string, max: number, field = "contactEmail"): object => object("entity", name, str(field, { "@maxLength": max }));
+    expect(await copies(holds("A", 200), holds("B", 200), holds("C", 80)))
+      .toEqual(["WARN_FIELD_LENGTHS_DIFFER app::A.contactEmail"]);
+    expect(await copies(holds("A", 200), holds("B", 80))).toEqual([]);
+    expect(await copies(holds("A", 200), holds("B", 200), holds("C", 200))).toEqual([]);
+    expect(await copies(holds("A", 200, "title"), holds("B", 200, "title"), holds("C", 80, "title"))).toEqual([]);
+  });
+
+  test("meta verify prints it in the fields section, exit 0, and --no-field-lint mutes it", async () => {
+    const cwd = project("ownerId", false, [
+      object("entity", "A", str("contactEmail", { "@maxLength": 200 })),
+      object("entity", "B", str("contactEmail", { "@maxLength": 80 })),
+      object("entity", "C", str("contactEmail", { "@maxLength": 80 })),
+    ]);
+    expect(await run(["verify", "--format", "text", "--cwd", cwd])).toBe(0);
+    expect([...out, ...err].join("\n")).toContain("WARN_FIELD_LENGTHS_DIFFER [app::A.contactEmail]");
+    out = [];
+    err = [];
+    expect(await run(["verify", "--format", "text", "--cwd", cwd, "--no-field-lint"])).toBe(0);
+    expect([...out, ...err].join("\n")).not.toContain("WARN_FIELD_LENGTHS_DIFFER");
   });
 });

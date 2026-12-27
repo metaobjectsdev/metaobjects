@@ -25,6 +25,7 @@ pub mod commands;
 pub mod contract_types;
 pub mod docs_pages;
 pub mod docs_site;
+pub mod edit_note;
 pub mod eject;
 pub mod emitted;
 pub mod engine;
@@ -42,8 +43,14 @@ pub mod output_parser;
 pub mod output_prompt;
 pub mod plan;
 pub mod project;
+// The text `eject --provider` copies, compiled here so a copy that no longer builds fails
+// this crate's own tests first.
+#[cfg(test)]
+#[allow(dead_code)]
+mod provider_starter;
 pub mod render_helper;
 pub mod repository;
+pub mod requirement_tests;
 pub mod requirements_docs;
 pub mod rules_names;
 pub mod security_tests;
@@ -59,6 +66,7 @@ pub use client::ClientGenerator;
 pub use commands::CommandsGenerator;
 pub use contract_types::ContractTypesGenerator;
 pub use docs_site::DocsSiteGenerator;
+pub use edit_note::{GENERATED_EDIT_NOTE, RETIRED_EDIT_NOTES};
 pub use engine::{
     Change, ChangeKind, ExtraFile, FileCounts, Outcome, Refusal, RunError, RunOptions, RunReport,
     VerifyReport, run, verify,
@@ -73,6 +81,7 @@ pub use output_parser::OutputParserGenerator;
 pub use output_prompt::OutputPromptGenerator;
 pub use render_helper::{RenderHelperGenerator, TemplateCheck, check_templates};
 pub use repository::RepositoryGenerator;
+pub use requirement_tests::{ConfiguredRequirementTests, RequirementTestsGenerator};
 pub use requirements_docs::RequirementsGenerator;
 pub use rules_names::RulesNamesGenerator;
 pub use security_tests::{ConfiguredSecurityTests, SecurityTestsGenerator};
@@ -94,6 +103,7 @@ pub fn shipped_generators() -> Vec<Box<dyn Generator>> {
         Box::new(RenderHelperGenerator),
         Box::new(OutputParserGenerator),
         Box::new(OutputPromptGenerator),
+        Box::new(RequirementTestsGenerator),
         Box::new(SecurityTestsGenerator),
         Box::new(SharedModelGenerator),
         Box::new(MetamodelDocsGenerator),

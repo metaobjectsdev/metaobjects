@@ -32,9 +32,13 @@ export function grantOwnCredential(grant: MetaData): MetaData | undefined {
   return linked(grant, GRANT_ATTR_CREDENTIAL);
 }
 
-/** The credential a `grant.api` presents: its own `@credential`, else its role's. Undefined: the model makes the key. */
-export function grantCredential(grant: MetaData): MetaData | undefined {
-  return grantOwnCredential(grant) ?? (grant.parent === undefined ? undefined : roleCredential(grant.parent));
+/** The credential a `grant.api` presents: its own `@credential`, else its holding role's, else `owner`'s (for a grant inherited through `@memberOf`). Undefined: the model makes the key. */
+export function grantCredential(grant: MetaData, owner?: MetaData): MetaData | undefined {
+  return (
+    grantOwnCredential(grant) ??
+    (grant.parent === undefined ? undefined : roleCredential(grant.parent)) ??
+    (owner === undefined ? undefined : roleCredential(owner))
+  );
 }
 
 /** The name a credential's key is kept under when the settings give none: `<SYSTEM>_<CREDENTIAL>`. */

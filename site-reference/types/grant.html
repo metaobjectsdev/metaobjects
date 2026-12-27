@@ -431,6 +431,45 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 </tbody></table>
 <p><strong>Allowed children</strong></p>
 <p><em>No structural children.</em></p>
+<h3>grant.volume</h3>
+<p>Access to a volume of the role&#39;s own system (<code>resource.volume</code>). Every app that runs as the role has the volume mounted, and reads its path from the variable <code>&lt;VOLUME&gt;_PATH</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</p>
+<p><strong>Owning provider:</strong> metaobjects-systems-core</p>
+<p><strong>Rules:</strong> @resource names a resource.volume of the role&#39;s own system (ERR_GRANT_CROSSES_SYSTEM otherwise). The path is not in the model: each target sets it.</p>
+<p><strong>When to use:</strong> A role whose app reads or keeps files on a disk that survives a restart.</p>
+<p><strong>Attributes</strong></p>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Allowed values</th>
+<th>Provider</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@access</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td><code>readWrite</code>, <code>read</code></td>
+<td>metaobjects-systems-core</td>
+<td>readWrite: the app reads files, and creates, changes and deletes them. read: the volume is mounted read-only.</td>
+</tr>
+<tr>
+<td><code>@resource</code></td>
+<td>string</td>
+<td>yes</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The volume this grant is on, by name. A bare name is a resource of the role&#39;s own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a volume of another system is ERR_GRANT_CROSSES_SYSTEM (another system&#39;s data is reached through an API it provides, with grant.api).</td>
+</tr>
+</tbody></table>
+<p><strong>Allowed children</strong></p>
+<p><em>No structural children.</em></p>
 
   </main>
   <footer class="site-footer">

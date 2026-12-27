@@ -1,0 +1,44 @@
+name: projection-export-csv
+description: >
+  A view-only projection serves format=csv with the same writer, headers, and refusals as an
+  entity list (csv; format=json is the normal list; withCount and withMore/withNext/after refused).
+requests:
+  - id: r1
+    method: GET
+    path: "/api/invoice_summaries?format=csv&sort=amountCents:desc"
+    expect:
+      status: 200
+      headers:
+        content-type: "text/csv; charset=utf-8"
+        content-disposition: 'attachment; filename="invoice_summaries.csv"'
+      body:
+        text: "id,reference,status,amountCents\r\n1,INV-1001,PAID,125000\r\n3,INV-1003,OPEN,90500\r\n2,INV-1002,OPEN,40000\r\n4,INV-1004,VOID,0\r\n"
+  - id: r2
+    method: GET
+    path: "/api/invoice_summaries?format=json"
+    expect:
+      status: 200
+      body:
+        ids: [1, 2, 3, 4]
+  - id: r3
+    method: GET
+    path: "/api/invoice_summaries?format=csv&withCount=1"
+    expect:
+      status: 400
+      body:
+        error: "export_with_count"
+  - id: r4
+    method: GET
+    path: "/api/invoice_summaries?format=csv&withMore=1"
+    expect:
+      status: 400
+      body:
+        error: "export_with_paging"
+        param: "withMore"
+  - id: r5
+    method: GET
+    path: "/api/invoice_summaries?format=xml"
+    expect:
+      status: 400
+      body:
+        equals: { error: "invalid_format", expected: ["csv", "json"] }

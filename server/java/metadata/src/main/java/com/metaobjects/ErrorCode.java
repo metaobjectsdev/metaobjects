@@ -274,6 +274,23 @@ public enum ErrorCode {
     /** A {@code template.prompt}'s @payloadRef object reaches a credential field ({@code @secret} or {@code view.password}). */
     ERR_PROMPT_PAYLOAD_CREDENTIAL,
 
+    /** ADR-0075: an entry in a {@code group.views} {@code @views} list does not resolve to an effective field or {@code field.view}. */
+    ERR_GROUP_VIEW_UNRESOLVED,
+
+    /** ADR-0075: an entry in a {@code group.views} {@code @views} list matches more than one target on the owning object. */
+    ERR_GROUP_VIEW_AMBIGUOUS,
+
+    /** ADR-0075: a {@code group.views}'s {@code extends} resolves to a node that is not a group. */
+    ERR_GROUP_EXTENDS_NOT_GROUP,
+
+    /** ADR-0075: a {@code group.views}'s {@code extends} chain forms a cycle. */
+    ERR_GROUP_EXTENDS_CYCLE,
+
+    /** ADR-0075: section entries in {@code group.views} {@code @views} form a nesting cycle. */
+    ERR_GROUP_NESTING_CYCLE,
+
+    /** Screens flows: an {@code @opens} attribute names no place, or a place of an object that is not drawn. */
+    ERR_PLACE_UNRESOLVED,
     /** Build-time verify: a template variable references a field the payload does not declare. */
     ERR_VAR_NOT_ON_PAYLOAD,
 
@@ -362,6 +379,12 @@ public enum ErrorCode {
 
     /** ADR-0070: a {@code grant.api @operations} entry is not an operation of the API in {@code @api}. */
     ERR_GRANT_OPERATION_UNKNOWN,
+
+    /** ADR-0070 Amendment 9: an {@code app.job}'s {@code @onMessages} or {@code @onFiles} names another system's resource. */
+    ERR_TRIGGER_OTHER_SYSTEM,
+
+    /** ADR-0070 Amendment 9: a {@code role.service}'s {@code @holds} names a token whose {@code @heldBy} does not name its system. */
+    ERR_TOKEN_NOT_HELD_BY_SYSTEM,
 
     /** An object declares source nodes but none has role=primary. */
     ERR_SOURCE_NO_PRIMARY,

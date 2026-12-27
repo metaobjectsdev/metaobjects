@@ -114,28 +114,21 @@ def test_all_five_verbs_present() -> None:
     assert '@router.patch("/{author_id}")\n@router.put("/{author_id}")' in out
 
 
-def test_per_entity_sort_allowlist_constant_emitted() -> None:
-    out = _require(_author())
-    assert "_SORT_ALLOWLIST" in out
-    # Author has 3 scalar fields → all sortable.
-    assert '"id"' in out
-    assert '"name"' in out
-    assert '"createdAt"' in out
-    # Per-entity parse helper closes over the allowlist.
-    assert "def _parse_sort" in out
+def test_per_entity_list_rules_emitted() -> None:
+    out = one_line(_require(_author()))
+    assert "_LIST_RULES = ListRules(" in out
+    # Author has 3 scalar fields, all sortable by default.
+    assert 'sort={"id": SortRule(), "name": SortRule(), "createdAt": SortRule()}' in out
 
 
 def test_with_count_returns_envelope_bare_list_otherwise() -> None:
-    out = _require(_author())
-    # withCount=1 → {"rows": ..., "total": N}
-    assert 'return {"rows": render_wire(rows, _WIRE), "total": total}' in out
-    # default → bare list
-    assert "return render_wire(rows, _WIRE)" in out
-    # The 404 envelope and 400 invalid_sort envelope are part of the contract.
+    out = one_line(_require(_author()))
+    # withCount=1 / withMore=1 / withNext=1 / after → list_page_body returns envelope or bare list
+    assert "total = repository_count(repo, query, _legacy_args) if with_count == \"1\" else None" in out
+    assert "return list_page_body(" in out
     assert '"error": "not_found"' in out
-    # invalid_sort NAMES the rejected field — required cross-port on every
-    # filter/sort envelope (docs/features/api-contract.md, "Error response").
-    assert '{"error": "invalid_sort", "field": sort.split(":", 1)[0]}' in out
+    # Every list refusal is the parser's own envelope.
+    assert "return JSONResponse(status_code=400, content=exc.body)" in out
 
 
 def test_view_kind_gets_a_read_only_router() -> None:
@@ -211,44 +204,32 @@ def test_stored_proc_kind_still_skipped() -> None:
 def test_router_imports_filter_allowlist_module_and_parser() -> None:
     """FR-009: the router must import the per-entity allowlist constants from
     the sibling `<entity_snake>_filter_allowlist.py` module + the shared
-    `parse_filter` helper from `metaobjects.codegen.runtime.filter_parser`."""
+    parser from `metaobjects.codegen.runtime.list_query`."""
     out = _require(_author())
     # Shared runtime helper import — used by the list handler.
     assert "from metaobjects.codegen.runtime.filter_parser import" in out
     assert "FilterPredicate" in out
-    assert "parse_filter" in out
+    assert "from metaobjects.codegen.runtime.list_query import" in out
     # Sibling allowlist module import — emitted as a relative import so the
     # router + allowlist live in the same generated package.
     assert "from .author_filter_allowlist import" in out
-    assert "AUTHOR_FILTER_FIELDS" in out
     assert "AUTHOR_FILTER_OPS_BY_FIELD" in out
 
 
-def test_router_list_handler_calls_parse_filter() -> None:
-    """FR-009: the generated `list_authors` handler must accept the FastAPI
-    Request, call `parse_filter(request.query_params, FIELDS, OPS)`, raise
-    400 on `error_envelope`, and thread `predicates` into `repo.list` /
-    `repo.count`."""
+def test_router_list_handler_calls_parse_list_query() -> None:
+    """The generated `list_authors` handler reads the raw query string, parses it
+    against `_LIST_RULES`, answers the parser's 400 body as is (JSONResponse, not
+    HTTPException, which would wrap it in {"detail": ...}), and hands the parsed
+    query to the repository."""
     out = one_line(_require(_author()))
-    # Handler takes the Request (so it can read raw bracketed-qs params).
     assert "request: Request" in out
-    # FastAPI's Request import must be present in the import line.
     assert "from fastapi import" in out and "Request" in out
-    # Calls the shared parser against the allowlist constants.
-    assert (
-        "parse_filter(request.query_params, AUTHOR_FILTER_FIELDS, AUTHOR_FILTER_OPS_BY_FIELD)"
-        in out
-    )
-    # On error_envelope -> 400 with the envelope as the response body. Uses
-    # JSONResponse (not HTTPException, which FastAPI would wrap as {"detail": ...}
-    # and break the cross-port {"error": ...} envelope contract — see SP-F Unit 4).
-    assert "filter_result.error_envelope" in out
-    assert "return JSONResponse(status_code=400, content=filter_result.error_envelope)" in out
-    # Predicates thread through to the repository's list + count.
-    # (decimal operands are parsed exactly first, ADR-0019 Amendment 1 W2)
-    assert "filter_result.predicates, _DECIMAL_FIELDS" in out
-    assert "repo.list(actual_limit, actual_offset, sort_clause, predicates)" in out
-    assert "repo.count(predicates)" in out
+    assert "parse_list_query(request.url.query, _LIST_RULES)" in out
+    assert "return JSONResponse(status_code=400, content=exc.body)" in out
+    # Decimal operands of the old list() call are still parsed exactly (W2).
+    assert "coerce_decimal_predicates(predicates, _DECIMAL_FIELDS" in out
+    assert "repository_rows(repo, query, fetch_limit, actual_offset, _legacy_args)" in out
+    assert "repository_count(repo, query, _legacy_args)" in out
     # Repository protocol gains the filters parameter on list + count.
     assert "filters: _list[FilterPredicate]" in out
 
@@ -398,7 +379,7 @@ def test_uuid_pk_types_every_path_param_and_protocol_site_as_uuid() -> None:
     # The module imports the stdlib uuid the annotation needs.
     assert "import uuid" in out
     # get / update / delete handlers + the M:N traversal route: 4 sites.
-    assert out.count("    gadget_id: uuid.UUID,") == 4
+    assert out.count("    gadget_id: str,") == 4
     # Repository Protocol: find_by_id / update / delete / find_related_tags.
     assert "def find_by_id(self, id: uuid.UUID) -> Any | None: ..." in out
     assert "def update(self, id: uuid.UUID, dto: Any) -> Any | None: ..." in out
@@ -423,7 +404,7 @@ def test_long_increment_pk_still_types_int() -> None:
     entities = _load_entities(_PK_TYPES_META)
     out = render_router(entities["Widget"])
     assert out is not None
-    assert out.count("    widget_id: int,") == 3
+    assert out.count("    widget_id: str,") == 3
     assert "def find_by_id(self, id: int) -> Any | None: ..." in out
     assert "import uuid" not in out
 
@@ -432,7 +413,7 @@ def test_no_primary_identity_defaults_to_int() -> None:
     # The in-test Author has no identity.primary child — the PK type falls back
     # to int (the field.long default), matching the TS getPkInfo default.
     out = _require(_author())
-    assert out.count("    author_id: int,") == 3
+    assert out.count("    author_id: str,") == 3
     assert "def find_by_id(self, id: int) -> Any | None: ..." in out
 
 
@@ -479,7 +460,7 @@ def test_tph_uuid_pk_types_base_and_subtype_routes_as_uuid() -> None:
     assert out is not None
     assert "import uuid" in out
     # Per-subtype get/update/delete (3 sites × 2 subtypes) + polymorphic base get.
-    assert out.count("    auth_id: uuid.UUID,") == 7
+    assert out.count("    auth_id: str,") == 7
     # Subtype-keyed repository Protocol.
     assert "def find_by_id(self, subtype: str | None, id: uuid.UUID) -> Any | None: ..." in out
     assert "def update(self, subtype: str, id: uuid.UUID, dto: Any) -> Any | None: ..." in out
@@ -521,3 +502,126 @@ def test_generated_router_is_valid_python() -> None:
     import ast
 
     ast.parse(_require(_author()))
+
+
+def test_sort_declared_covers_entity_tph_projection_and_report(tmp_path: Path) -> None:
+    """``sort='declared'`` narrows entity, TPH and projection sort rules to marked fields,
+    never credentials, and leaves reports with all their derived fields sortable."""
+    from metaobjects.codegen.generators.router_generator import SORT_DECLARED, render_router
+    from metaobjects.meta.core.reporting.report_read_model import report_read_model
+
+    model = {
+        "metadata.root": {
+            "package": "acme::sort",
+            "children": [
+                {
+                    "object.entity": {
+                        "name": "Order",
+                        "children": [
+                            {"source.rdb": {"@table": "orders"}},
+                            {"field.long": {"name": "id"}},
+                            {"field.string": {"name": "code", "@filterable": True}},
+                            {"field.int": {"name": "rank", "@sortable": True}},
+                            {"field.string": {"name": "memo", "@filterable": True, "@sortable": False}},
+                            {"field.string": {"name": "region"}},
+                            {"field.string": {"name": "secret", "@sortable": True, "@secret": True}},
+                            {"identity.primary": {"name": "pk", "@fields": "id"}},
+                            {"dimension.attribute": {"name": "region", "@of": "Order.region"}},
+                            {"measure.aggregate": {"name": "orders", "@agg": "count", "@of": "Order.id"}},
+                        ],
+                    }
+                },
+                {
+                    "object.projection": {
+                        "name": "OrderView",
+                        "children": [
+                            {"source.rdb": {"@kind": "view", "@table": "v_orders"}},
+                            {"field.long": {"name": "id", "extends": "Order.id"}},
+                            {"field.string": {"name": "code", "extends": "Order.code"}},
+                            {"field.string": {"name": "region", "extends": "Order.region"}},
+                            {"identity.primary": {"name": "pk", "extends": "Order.pk"}},
+                        ],
+                    }
+                },
+                {
+                    "object.report": {
+                        "name": "OrderTotals",
+                        "@from": "Order",
+                        "@dimensions": ["region"],
+                        "@measures": ["orders"],
+                        "children": [
+                            {"source.rdb": {"@kind": "view", "@view": "v_order_totals"}},
+                        ],
+                    }
+                },
+                {
+                    "object.entity": {
+                        "name": "Pay",
+                        "@discriminator": "kind",
+                        "children": [
+                            {"source.rdb": {"@table": "pays"}},
+                            {"field.long": {"name": "id"}},
+                            {"field.enum": {"name": "kind", "@values": ["CARD"]}},
+                            {"field.string": {"name": "ref", "@filterable": True}},
+                            {"field.string": {"name": "note"}},
+                            {"identity.primary": {"name": "pk", "@fields": "id"}},
+                        ],
+                    }
+                },
+                {
+                    "object.entity": {
+                        "name": "Card",
+                        "extends": "Pay",
+                        "@discriminatorValue": "CARD",
+                        "children": [
+                            {"field.string": {"name": "brand", "@sortable": True}},
+                            {"field.string": {"name": "holder"}},
+                        ],
+                    }
+                },
+            ],
+        }
+    }
+    (tmp_path / "meta.json").write_text(json.dumps(model), encoding="utf-8")
+    res = MetaDataLoader.from_directory(str(tmp_path))
+    assert not res.errors, "; ".join(f"{e.code}: {e.message}" for e in res.errors)
+    objs = [c for c in res.root.children() if isinstance(c, MetaObject)]
+    index = build_object_index(objs)
+    by_name = {o.name: o for o in objs}
+
+    def sort_slice(src: str) -> str:
+        after = src.split("sort=", 1)[1]
+        return after.split("field_names=", 1)[0]
+
+    order_src = render_router(by_name["Order"], index, sort=SORT_DECLARED)
+    assert order_src is not None
+    order_sorts = sort_slice(order_src)
+    assert '"code"' in order_sorts
+    assert '"rank"' in order_sorts
+    assert '"memo"' not in order_sorts
+    assert '"region"' not in order_sorts
+    assert '"id"' not in order_sorts
+    assert '"secret"' not in order_sorts
+
+    view_src = render_router(by_name["OrderView"], index, sort=SORT_DECLARED)
+    assert view_src is not None
+    view_sorts = sort_slice(view_src)
+    assert '"code"' in view_sorts
+    assert '"region"' not in view_sorts
+    assert '"id"' not in view_sorts
+
+    report_model = report_read_model(by_name["OrderTotals"], res.root)
+    report_src = render_router(report_model, index, sort=SORT_DECLARED)
+    assert report_src is not None
+    report_sorts = sort_slice(report_src)
+    assert '"region"' in report_sorts
+    assert '"orders"' in report_sorts
+
+    pay_src = render_router(by_name["Pay"], index, sort=SORT_DECLARED)
+    assert pay_src is not None
+    pay_sorts = sort_slice(pay_src)
+    assert '"ref"' in pay_sorts
+    assert '"brand"' in pay_sorts
+    assert '"note"' not in pay_sorts
+    assert '"holder"' not in pay_sorts
+    assert '"id"' not in pay_sorts

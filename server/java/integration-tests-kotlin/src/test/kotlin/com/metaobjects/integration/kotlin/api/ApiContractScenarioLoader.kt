@@ -87,10 +87,12 @@ object ApiContractScenarioLoader {
             method = (r["method"] as? String ?: error("request: missing method")).uppercase(),
             path = r["path"] as? String ?: error("request: missing path"),
             body = r["body"],
+            rawBody = r["rawBody"] as? String,
             expectStatus = status,
             expectBody = expectBody,
             headers = (r["headers"] as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value.toString() } ?: emptyMap(),
             expectHeaders = (expect["headers"] as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value } ?: emptyMap(),
+            capture = (r["capture"] as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value.toString() } ?: emptyMap(),
         )
     }
 }

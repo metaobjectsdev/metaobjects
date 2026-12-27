@@ -68,7 +68,12 @@ public sealed record ApiUnit(
     string Node,
     string Package,
     string Kind,
-    IReadOnlyList<ApiSymbol> Symbols);
+    IReadOnlyList<ApiSymbol> Symbols,
+    IReadOnlyList<string>? ViewGroups = null)
+{
+    /// <summary>One compact line per declared or inherited <c>group.views</c> (empty when none).</summary>
+    public IReadOnlyList<string> ViewGroupList => ViewGroups ?? Array.Empty<string>();
+}
 
 /// <summary>The full per-project C# SDK api surface IR.</summary>
 public sealed record CSharpApiModel(string Project, IReadOnlyList<ApiUnit> Units);

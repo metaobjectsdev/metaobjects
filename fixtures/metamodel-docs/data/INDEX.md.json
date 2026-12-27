@@ -32,12 +32,12 @@
     },
     {
       "typeSubType": "app.job",
-      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch, or a triggered handler. It runs on a schedule (@schedule), when messages arrive (@onMessages), when events arrive (@onEvents), or when files arrive (@onFiles); a job may declare several triggers, and a schedule too. A grant never starts an app: a job with none of these and no @schedule runs only when someone runs it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "page": "types/app.md#appjob"
     },
     {
       "typeSubType": "app.service",
-      "description": "A long-running process that answers requests: a web server, an API, a socket server. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "description": "A long-running process that stays up: a web server, an API, a socket server, or a background worker with no port. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
       "page": "types/app.md#appservice"
     },
     {
@@ -286,6 +286,16 @@
       "page": "types/grant.md#grantstream"
     },
     {
+      "typeSubType": "grant.volume",
+      "description": "Access to a volume of the role's own system (`resource.volume`). Every app that runs as the role has the volume mounted, and reads its path from the variable `<VOLUME>_PATH`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "page": "types/grant.md#grantvolume"
+    },
+    {
+      "typeSubType": "group.views",
+      "description": "A named, ordered list of views for one use of an object: the columns of a list, the entries of a record, the inputs of a form, or the summary of a picker.",
+      "page": "types/group.md#groupviews"
+    },
+    {
       "typeSubType": "identity.primary",
       "description": "The primary key — one per entity; @fields names its column(s), @generation the value strategy.",
       "page": "types/identity.md#identityprimary"
@@ -434,6 +444,11 @@
       "typeSubType": "origin.passthrough",
       "description": "A cross-entity field reference: this projection field passes a source entity's value straight through (@from), optionally reached via a relationship path (@via).",
       "page": "types/origin.md#originpassthrough"
+    },
+    {
+      "typeSubType": "place.page",
+      "description": "A hand-written screen (a place a person can be) or a step, tab or pop-up inside another place.",
+      "page": "types/place.md#placepage"
     },
     {
       "typeSubType": "relationship.aggregation",

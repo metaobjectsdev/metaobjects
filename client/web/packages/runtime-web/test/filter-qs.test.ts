@@ -88,6 +88,44 @@ describe("buildFilterQs", () => {
     const result = buildFilterQs({ limit: 10 });
     expect(result).not.toMatch(/(^|&)search(=|&|$)/);
   });
+
+  test("emits multi-key sort array as comma-separated top-level sort param", () => {
+    const result = buildFilterQs({ sort: ["stock:desc", "name:asc"], limit: 10 });
+    expect(decoded(result)).toContain("sort=stock:desc,name:asc");
+    expect(decoded(result)).not.toContain("filter[sort]");
+    expect(buildFilterQs({ sort: [], limit: 10 })).not.toMatch(/(^|&)sort(=|&|$)/);
+  });
+
+  test("emits withMore, withNext, after and format as top-level params", () => {
+    const paged = buildFilterQs({ limit: 20, withMore: true, withNext: 1, after: "abc_123" }, []);
+    expect(paged).toContain("withMore=1");
+    expect(paged).toContain("withNext=1");
+    expect(paged).toContain("after=abc_123");
+    expect(decoded(paged)).not.toContain("filter[withMore]");
+    expect(decoded(paged)).not.toContain("filter[withNext]");
+    expect(decoded(paged)).not.toContain("filter[after]");
+
+    expect(buildFilterQs({ withMore: false, withNext: 0 }, [])).toBe("");
+
+    const csv = buildFilterQs({ sort: "id:asc", format: "csv" });
+    expect(csv).toContain("format=csv");
+    expect(decoded(csv)).not.toContain("filter[format]");
+  });
+
+  test("a named filter field stays a filter field when it has the name of a list option", () => {
+    const named = buildFilterQs({ format: "pdf", after: "2026-01-01", withMore: true }, ["format", "after", "withMore"]);
+    expect(decoded(named)).toBe("filter[format]=pdf&filter[after]=2026-01-01&filter[withMore]=true");
+    expect(decoded(buildFilterQs({ format: "csv" }, ["format"]))).toBe("filter[format]=csv");
+    expect(decoded(buildFilterQs({ search: "a" }, ["search"]))).toBe("filter[search]=a");
+  });
+
+  test("without field names a list option is only a value in the option's own form", () => {
+    expect(decoded(buildFilterQs({ format: "pdf" }))).toBe("filter[format]=pdf");
+    expect(decoded(buildFilterQs({ format: { eq: "csv" } }))).toBe("filter[format][eq]=csv");
+    expect(decoded(buildFilterQs({ withMore: "yes", withNext: false, after: { gte: "1" } })))
+      .toBe("filter[withMore]=yes&filter[withNext]=false&filter[after][gte]=1");
+    expect(buildFilterQs({ format: "json", withMore: true, after: "m" })).toBe("withMore=1&after=m&format=json");
+  });
 });
 
 // RFC 3986 §3.4 admits no `[` or `]` in a query component — they are gen-delims — and

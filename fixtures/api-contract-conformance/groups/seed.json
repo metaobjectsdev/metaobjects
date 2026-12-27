@@ -1,0 +1,15 @@
+{
+  "categories": [
+    { "id": 1, "name": "General" },
+    { "id": 2, "name": "News" }
+  ],
+  "contacts": [
+    { "id": 100, "name": "Ada", "email": "ada@example.com", "note": "initial note", "internalCode": "SEED-1" }
+  ],
+  "articles": [
+    { "id": 200, "categoryId": 1, "title": "Seeded", "tag": "first-post", "internalFlag": "kept", "internalNote": "private" }
+  ],
+  "plain_notes": [
+    { "id": 300, "title": "Seeded note", "body": "initial body" }
+  ]
+}

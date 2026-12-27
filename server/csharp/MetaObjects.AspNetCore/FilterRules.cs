@@ -86,4 +86,7 @@ public sealed class SortFieldRule
 
     /// <summary>The CLR property a generated route sorts on, or null when the caller resolves it.</summary>
     public string? Property { get; }
+
+    /// <summary>Text sort case modes (<c>insensitive</c>/<c>sensitive</c>) declared by a grid on this entity; null/empty when none or non-text field.</summary>
+    public IReadOnlyList<string>? TextSortCases { get; init; }
 }

@@ -19,12 +19,18 @@ internal static class CliProcess
     /// <summary>As <see cref="Run"/>, with extra environment variables set for the child process.</summary>
     internal static (int ExitCode, string Stdout, string Stderr) RunWithEnvironment(
         string workingDir, IReadOnlyDictionary<string, string> environment, params string[] args)
+        => Start(workingDir, environment, null, args);
+
+    /// <summary>As <see cref="RunWithEnvironment"/>, with <paramref name="stdin"/> written to the child.</summary>
+    internal static (int ExitCode, string Stdout, string Stderr) Start(
+        string workingDir, IReadOnlyDictionary<string, string> environment, string? stdin, params string[] args)
     {
         var psi = new ProcessStartInfo("dotnet")
         {
             WorkingDirectory = workingDir,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            RedirectStandardInput = stdin is not null,
             UseShellExecute = false,
         };
         // The child inherits the runner's environment, so a variable that changes the CLI's behaviour
@@ -37,10 +43,15 @@ internal static class CliProcess
         foreach (var a in args) psi.ArgumentList.Add(a);
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("failed to start dotnet");
+        if (stdin is not null)
+        {
+            proc.StandardInput.Write(stdin);
+            proc.StandardInput.Close();
+        }
+        var stderr = proc.StandardError.ReadToEndAsync();
         var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
         proc.WaitForExit();
-        return (proc.ExitCode, stdout, stderr);
+        return (proc.ExitCode, stdout, stderr.GetAwaiter().GetResult());
     }
 
     /// <summary>Locates the MetaObjects.Cli build output next to this test

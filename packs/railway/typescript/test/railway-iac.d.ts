@@ -12,6 +12,9 @@ declare module "railway/iac" {
   interface ResourceNode {
     readonly resourceNode: unique symbol;
   }
+  interface VolumeNode extends ResourceNode {
+    type: "volume";
+  }
   interface ServiceConfig {
     source?: SourceConfig;
     build?: {
@@ -30,6 +33,7 @@ declare module "railway/iac" {
     };
     domains?: (string | { domain: string; port?: number })[];
     replicas?: number | Record<string, number>;
+    volumeMounts?: Record<string, VolumeNode>;
     env?: Record<string, string | VariableValue>;
   }
   type Database<V extends string> = ResourceNode & { readonly env: { readonly [K in V]: VariableValue } };
@@ -44,5 +48,6 @@ declare module "railway/iac" {
   export function image(name: string): SourceConfig;
   export function postgres(name: string, config?: { region?: string }): Database<"PGHOST" | "PGPORT" | "PGUSER" | "PGPASSWORD" | "PGDATABASE">;
   export function redis(name: string, config?: { region?: string }): Database<"REDISHOST" | "REDISPORT" | "REDISUSER" | "REDISPASSWORD">;
+  export function volume(name: string, config?: { sizeMB?: number | null; region?: string | null }): VolumeNode;
   export function preserve(): VariableValue;
 }

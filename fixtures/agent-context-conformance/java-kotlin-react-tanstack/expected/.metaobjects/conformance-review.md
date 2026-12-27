@@ -283,6 +283,10 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   generated from the same model and call any port's generated routes.
 - *Layers: client.* **Record admin** — hunt hand-assembled list / create / edit admin screens per entity that
   the generated form and grid compose through the app's UI component map.
+- *Layers: client.* **Screens places, menus and routes** (`place.page` with `@opens`, `app.client @shell`) —
+  hunt manually assembled client route tables, navigation menus, and raw path strings linking
+  between screens when the model declares its places and frame; `screens-routes` emits typed
+  places, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.
 - *Layers: api, service.* **Authorization typed into a handler (`handwritten-authorization-check`)** — hunt
   permission or role checks (`if (user.role !== …)`, `requirePermission(…)`) written inside a
   route or controller, and hand-coded API handlers added for owner-scoped or permissioned

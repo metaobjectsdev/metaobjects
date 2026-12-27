@@ -34,10 +34,14 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { extractRowCount } from "../drizzle-fastify/util.js";
-import { likePatternToGlob } from "../drizzle-fastify/list-query.js";
+import type { TextSortCaseValue } from "@metaobjectsdev/metadata";
+import { sortKeyExpr } from "../drizzle-fastify/filter-parser.js";
+import { likePatternToGlob, normalizeLikePattern } from "../drizzle-fastify/list-query.js";
+import { isIntegerMarkerKind, readMarkerAsText, type MarkerKind } from "../drizzle-fastify/list-marker.js";
 import type {
   PersistenceDriver,
   SelectSpec,
+  ExactColumn,
   CountSpec,
   InsertSpec,
   InsertManySpec,
@@ -210,9 +214,10 @@ function makeDrizzleDriver(
     const exprs = orderBy.flatMap((ob): SQL[] => {
       const c = cols.get(ob.column);
       if (!c) return [];
+      const key = sortKeyExpr(c, ob.textCase, dialect);
       const dir = ob.direction === "desc" ? drzDesc : drzAsc;
-      if (dialect === "mysql") return [dir(sql`(${c} IS NULL)`), dir(c)];
-      return [ob.direction === "desc" ? sql`${c} DESC NULLS FIRST` : sql`${c} ASC NULLS LAST`];
+      if (dialect === "mysql") return [dir(sql`(${c} IS NULL)`), dir(key)];
+      return [ob.direction === "desc" ? sql`${key} DESC NULLS FIRST` : sql`${key} ASC NULLS LAST`];
     });
     return exprs.length > 0 ? qb.orderBy(...exprs) : qb;
   }
@@ -251,7 +256,7 @@ function makeDrizzleDriver(
 
     async selectOne(spec: SelectSpec): Promise<Row | null> {
       const table = requireTable(spec.table, spec.schema);
-      const selectArg = buildSelectMap(table, spec.columns);
+      const selectArg = buildSelectMap(table, spec.columns, spec.exact, dialect);
       let q = db.select(selectArg).from(table);
       const w = applyWhere(table, spec.where, table);
       if (w !== undefined) q = q.where(w);
@@ -264,7 +269,7 @@ function makeDrizzleDriver(
 
     async selectMany(spec: SelectSpec): Promise<Row[]> {
       const table = requireTable(spec.table, spec.schema);
-      const selectArg = buildSelectMap(table, spec.columns);
+      const selectArg = buildSelectMap(table, spec.columns, spec.exact, dialect);
       let q = db.select(selectArg).from(table);
       const w = applyWhere(table, spec.where, table);
       if (w !== undefined) q = q.where(w);
@@ -407,7 +412,12 @@ function makeDrizzleDriver(
  * we use the DB column name as the alias key so result rows are easy to
  * normalize back to a DB-keyed shape.
  */
-function buildSelectMap(table: AnyTable, dbColumnNames: string[]): Record<string, AnyColumn> {
+function buildSelectMap(
+  table: AnyTable,
+  dbColumnNames: string[],
+  exact?: readonly ExactColumn[],
+  dialect?: "sqlite" | "postgres" | "mysql",
+): Record<string, AnyColumn> {
   const allCols = getTableColumns(table) as Record<string, AnyColumn>;
   const dbToCol = new Map<string, AnyColumn>();
   for (const col of Object.values(allCols)) {
@@ -418,6 +428,15 @@ function buildSelectMap(table: AnyTable, dbColumnNames: string[]): Record<string
   for (const dbName of dbColumnNames) {
     const c = dbToCol.get(dbName);
     if (c) out[dbName] = c;
+  }
+  if (exact && dialect) {
+    for (const ex of exact) {
+      const c = dbToCol.get(ex.column);
+      if (!c) continue;
+      if (dialect === "mysql" && ex.kind === "float") out[ex.alias] = sql`CAST(${c} AS DOUBLE)`;
+      else if (!readMarkerAsText(ex.kind, dialect)) out[ex.alias] = c;
+      else out[ex.alias] = dialect === "postgres" ? sql`${c}::text` : dialect === "mysql" ? sql`CAST(${c} AS CHAR)` : sql`CAST(${c} AS TEXT)`;
+    }
   }
   return out;
 }
@@ -434,10 +453,33 @@ function jsKeyedFromSelect(row: Row, _selectMap: Record<string, AnyColumn>): Row
 
 const DRIZZLE_COMPARE = { eq: "=", ne: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" } as const satisfies Record<CompareOp, string>;
 
-function drizzleOperand(o: Operand, cols: Map<string, AnyColumn>): SQL | AnyColumn {
-  if ("column" in o) return cols.get(o.column);
-  if ("value" in o) return sql`${o.value}`;
-  return sql`COALESCE(${sql.join(o.coalesce.map((x) => sql`${drizzleOperand(x, cols)}`), sql`, `)})`;
+function drizzleValue(value: unknown, exact: MarkerKind | undefined, dialect: "sqlite" | "postgres" | "mysql", textCase?: TextSortCaseValue): SQL {
+  if (textCase !== undefined && value !== null) {
+    return sortKeyExpr(dialect === "postgres" ? sql`CAST(${value} AS TEXT)` : sql`${value}`, textCase, dialect) as SQL;
+  }
+  if (exact === undefined || value === null) return sql`${value}`;
+  if (exact === "boolean" && dialect !== "sqlite") {
+    const on = value === "true" || value === "1" || value === true;
+    return sql`${dialect === "mysql" ? Number(on) : on}`;
+  }
+  if (isIntegerMarkerKind(exact)) {
+    if (dialect === "sqlite") return sql`CAST(${value} AS INTEGER)`;
+    if (dialect === "mysql") return sql`CAST(${value} AS SIGNED)`;
+  }
+  if (dialect === "mysql") {
+    if (exact === "decimal") return sql`CAST(${value} AS DECIMAL(65,30))`;
+    if (exact === "float") return sql`CAST(${value} AS DOUBLE)`;
+  }
+  return sql`${value}`;
+}
+
+function drizzleOperand(o: Operand, cols: Map<string, AnyColumn>, dialect: "sqlite" | "postgres" | "mysql"): SQL | AnyColumn {
+  if ("column" in o) {
+    const c = cols.get(o.column);
+    return o.textCase !== undefined ? sortKeyExpr(c, o.textCase, dialect) : c;
+  }
+  if ("value" in o) return drizzleValue(o.value, o.exact, dialect, o.textCase);
+  return sql`COALESCE(${sql.join(o.coalesce.map((x) => sql`${drizzleOperand(x, cols, dialect)}`), sql`, `)})`;
 }
 
 function buildExpression(w: WhereClause, cols: Map<string, AnyColumn>, dialect: "sqlite" | "postgres" | "mysql"): unknown {
@@ -460,8 +502,8 @@ function buildExpression(w: WhereClause, cols: Map<string, AnyColumn>, dialect: 
     case "like": {
       const c = cols.get(w.column);
       if (dialect === "sqlite") return sql`${c} GLOB ${likePatternToGlob(w.pattern)}`;
-      if (dialect === "mysql") return sql`${c} LIKE ${w.pattern} COLLATE utf8mb4_bin`;
-      return drzLike(c, w.pattern);
+      if (dialect === "mysql") return sql`${c} LIKE ${normalizeLikePattern(w.pattern)} COLLATE utf8mb4_bin ESCAPE '\\\\'`;
+      return sql`${c} LIKE ${normalizeLikePattern(w.pattern)} ESCAPE '\\'`;
     }
     // Case-insensitive: Postgres ILIKE, SQLite's native LIKE, MySQL with both sides folded.
     case "ilike": {
@@ -484,8 +526,8 @@ function buildExpression(w: WhereClause, cols: Map<string, AnyColumn>, dialect: 
     }
     case "not": return drzNot(buildExpression(w.clause, cols, dialect) as SQL);
     case "compare":
-      return sql`${drizzleOperand(w.left, cols)} ${sql.raw(DRIZZLE_COMPARE[w.op])} ${drizzleOperand(w.right, cols)}`;
-    case "nullTest": return sql`${drizzleOperand(w.operand, cols)} ${sql.raw(w.not ? "IS NOT NULL" : "IS NULL")}`;
+      return sql`${drizzleOperand(w.left, cols, dialect)} ${sql.raw(DRIZZLE_COMPARE[w.op])} ${drizzleOperand(w.right, cols, dialect)}`;
+    case "nullTest": return sql`${drizzleOperand(w.operand, cols, dialect)} ${sql.raw(w.not ? "IS NOT NULL" : "IS NULL")}`;
     default: {
       const exhaustive: never = w;
       throw new Error(`Unhandled WhereClause kind: ${JSON.stringify(exhaustive)}`);

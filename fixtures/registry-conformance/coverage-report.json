@@ -1,6 +1,6 @@
 {
-  "registeredSubTypeCount": 106,
-  "exercisedSubTypeCount": 98,
+  "registeredSubTypeCount": 127,
+  "exercisedSubTypeCount": 119,
   "untestedSubTypes": [
     "attr.boolean",
     "attr.class",
@@ -250,7 +250,6 @@
       "untestedAttrs": [
         "db.indexed",
         "dbColumnType",
-        "default",
         "example",
         "formExclude",
         "instruction",
@@ -374,12 +373,6 @@
       "untestedAttrs": [
         "credential",
         "memberOf"
-      ]
-    },
-    {
-      "key": "role.service",
-      "untestedAttrs": [
-        "credential"
       ]
     },
     {

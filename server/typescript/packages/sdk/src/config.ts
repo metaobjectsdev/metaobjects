@@ -28,6 +28,7 @@ import {
   RULES_LIFECYCLE_COMMANDS,
   VERIFY_LIFECYCLE_UNREACHABLE,
   VERIFY_REQUIREMENTS_MISSING,
+  VERIFY_REQUIREMENTS_VERIFIED,
   rulesSettingsOf,
   type RulesSettings,
   API_KEY_PAGINATION,
@@ -300,6 +301,7 @@ export const ConfigSchema = z.strictObject({
       }).optional(),
       requirements: z.strictObject({
         missing: z.enum(VERIFY_REQUIREMENTS_MISSING).optional(),
+        verified: z.enum(VERIFY_REQUIREMENTS_VERIFIED).optional(),
       }).optional(),
       tenancy: z.strictObject({
         globalKeys: z.array(z.string().min(1)).optional(),

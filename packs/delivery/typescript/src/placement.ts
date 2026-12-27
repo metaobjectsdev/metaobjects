@@ -25,9 +25,12 @@
 //        A witness of a provision over several regions is in a region
 //        that holds no copy.                                               ERR_WITNESS_NOT_SEPARATE
 //
-// What an app uses: every resource its @runsAs role holds a grant on (grant.api names an
-// API, not a resource), and every resource of its own system that carries an API it
-// provides, since the provider writes to whatever carries its API.
+// What an app uses here (`usesOf`): every resource of its own system it has a grant on
+// (through its own @runsAs role or a token of its own system), and every resource of its own
+// system that carries an API it provides, since the provider writes to whatever carries its API.
+// Grants of held tokens on another system's resources are NOT in usesOf (the owner creates and
+// places its own resources); residency, unused-provision/single-writer advice, the address list
+// and held-token variable names read them through appGrants().
 //
 // The residency rules (P7, P8), the active-active advisory (P10), the unused-provision and
 // single-region-mode advisories and the address list read the same placements: residency.ts.
@@ -41,6 +44,9 @@ import {
   GRANT_ATTR_RESOURCE,
   GRANT_SUBTYPE_API,
   RESOURCE_ATTR_CARRIES,
+  ROLE_ATTR_HOLDS,
+  ROLE_ATTR_MEMBER_OF,
+  ROLE_SUBTYPE_TOKEN,
   TYPE_API,
   TYPE_APP,
   TYPE_GRANT,
@@ -119,7 +125,7 @@ export interface Provision {
 export interface Placement {
   readonly app: MetaData;
   readonly deployment: Deployment;
-  /** The deployment's regions, less those an app-level deployment of this app takes over (P2). */
+  /** The deployment's regions the app runs in: less those an app-level deployment of this app takes over (P2), and only the first for a job P9 narrows. */
   readonly regions: readonly MetaData[];
 }
 
@@ -201,6 +207,15 @@ export function regionNames(regions: readonly MetaData[]): string {
   return regions.map(nodeAddress).join(", ");
 }
 
+/** Rule P9: a job in an active-active `deployment.system` runs at the deployment's first location only. */
+export function runsAtFirstLocationOnly(app: MetaData, d: Deployment): boolean {
+  return (
+    d.system !== undefined &&
+    app.subType === APP_SUBTYPE_JOB &&
+    stringAttr(d.node, DEPLOYMENT_ATTR_MODE) === MODE_ACTIVE_ACTIVE
+  );
+}
+
 /** Everything the placement rules read, resolved once. The settings rules read it too. */
 export class Estate {
   readonly deployments: Deployment[] = [];
@@ -258,7 +273,8 @@ export class Estate {
   /**
    * Every (app, deployment) pair, with the regions the app holds through it (P2). An
    * app-level deployment replaces its system's deployment for that app in the regions they
-   * share; a system deployment left with no region for an app places it nowhere.
+   * share; a system deployment left with no region for an app places it nowhere. A job that
+   * {@link runsAtFirstLocationOnly} holds at most the first location's region (P9).
    */
   placements(): Placement[] {
     const out: Placement[] = [];
@@ -273,12 +289,58 @@ export class Estate {
         const taken = new Set(
           appLevel.filter((a) => a.app === app && a.environment === d.environment).flatMap((a) => a.regions),
         );
-        const regions = d.regions.filter((r) => !taken.has(r));
+        const runs = runsAtFirstLocationOnly(app, d) ? d.regions.slice(0, 1) : d.regions;
+        const regions = runs.filter((r) => !taken.has(r));
         if (regions.length > 0) out.push({ app, deployment: d, regions });
       }
     }
     return out;
   }
+}
+
+/** One grant an app holds: on its `@runsAs` role (directly or via `@memberOf`), or on a `role.token` that role `@holds` (directly or via `@memberOf`). */
+export interface AppGrant {
+  readonly grant: MetaData;
+  /** The signing-in role holding the grant: the app's `@runsAs` role, or the held `role.token` (never a `role.group`). */
+  readonly owner: MetaData;
+  /** True when the grant comes through `role.service @holds` rather than the app's own role. */
+  readonly held: boolean;
+}
+
+/** `role` and every group it belongs to (`@memberOf`), directly or through other groups, each once. */
+export function rolesHeldBy(role: MetaData, seen: MetaData[] = []): MetaData[] {
+  if (seen.includes(role)) return seen;
+  seen.push(role);
+  for (const raw of refList(role, ROLE_ATTR_MEMBER_OF)) {
+    const group = resolveIn(role, ROLE_ATTR_MEMBER_OF, raw, [TYPE_ROLE]);
+    if (group?.type === TYPE_ROLE) rolesHeldBy(group, seen);
+  }
+  return seen;
+}
+
+/**
+ * Every grant an app effectively holds in delivery: its `@runsAs` role's grants (directly or
+ * through `@memberOf` groups), followed by the grants of every `role.token` that role `@holds`
+ * (and any `@memberOf` groups of that token).
+ */
+export function appGrants(app: MetaData): AppGrant[] {
+  const role = roleOf(app);
+  if (role === undefined) return [];
+  const out: AppGrant[] = [];
+  // ADR-0039: resolving, the grants the role (and its @memberOf groups) and its held tokens effectively hold.
+  for (const r of rolesHeldBy(role)) {
+    for (const grant of r.children()) {
+      if (grant.type === TYPE_GRANT) out.push({ grant, owner: role, held: false });
+    }
+  }
+  for (const token of heldTokens(role)) {
+    for (const r of rolesHeldBy(token)) {
+      for (const grant of r.children()) {
+        if (grant.type === TYPE_GRANT) out.push({ grant, owner: token, held: true });
+      }
+    }
+  }
+  return out;
 }
 
 /** One resource an app uses, and whether it writes to it. */
@@ -288,23 +350,18 @@ export interface Use {
   readonly writes: boolean;
 }
 
-/** The resources an app uses: its role's grants, and what carries an API it provides, each once, in that order. */
+/** The resources an app uses here: every resource of its own system it has a grant on (through its own role, its `@memberOf` groups, or a token of its own system), and what carries an API it provides, each once, in that order. Grants on another system's resources are excluded — the owner creates and places its own resources. */
 export function usesOf(app: MetaData): Use[] {
   const used = new Map<MetaData, boolean>();
   const add = (r: MetaData, writes: boolean): void => {
     used.set(r, (used.get(r) ?? false) || writes);
   };
-  const roleRef = refList(app, APP_ATTR_RUNS_AS)[0];
-  const role = roleRef === undefined ? undefined : resolveIn(app, APP_ATTR_RUNS_AS, roleRef, [TYPE_ROLE]);
-  if (role?.type === TYPE_ROLE) {
-    // ADR-0039: resolving, the grants the role effectively holds.
-    for (const grant of role.children()) {
-      if (grant.type !== TYPE_GRANT || grant.subType === GRANT_SUBTYPE_API) continue;
-      const raw = refList(grant, GRANT_ATTR_RESOURCE)[0];
-      const r = raw === undefined ? undefined : resolveIn(grant, GRANT_ATTR_RESOURCE, raw, [TYPE_RESOURCE]);
-      const access = grant.attr(GRANT_ATTR_ACCESS);
-      if (r?.type === TYPE_RESOURCE) add(r, typeof access === "string" && WRITE_ACCESSES.includes(access));
-    }
+  for (const { grant } of appGrants(app)) {
+    if (grant.subType === GRANT_SUBTYPE_API) continue;
+    const r = grantResource(grant);
+    if (r === undefined || r.parent !== app.parent) continue;
+    const access = grant.attr(GRANT_ATTR_ACCESS);
+    add(r, typeof access === "string" && WRITE_ACCESSES.includes(access));
   }
   const provided = new Set(
     refList(app, APP_ATTR_PROVIDES)
@@ -328,6 +385,16 @@ export function roleOf(app: MetaData): MetaData | undefined {
   return role?.type === TYPE_ROLE ? role : undefined;
 }
 
+/** The `role.token` nodes a `role.service` presents (`@holds`), resolved, each once in order. */
+export function heldTokens(role: MetaData): MetaData[] {
+  const out: MetaData[] = [];
+  for (const raw of refList(role, ROLE_ATTR_HOLDS)) {
+    const token = resolveIn(role, ROLE_ATTR_HOLDS, raw, [TYPE_ROLE]);
+    if (token?.type === TYPE_ROLE && token.subType === ROLE_SUBTYPE_TOKEN && !out.includes(token)) out.push(token);
+  }
+  return out;
+}
+
 /** The resource a grant (other than grant.api) is on, resolved. */
 export function grantResource(grant: MetaData): MetaData | undefined {
   const raw = refList(grant, GRANT_ATTR_RESOURCE)[0];
@@ -335,11 +402,11 @@ export function grantResource(grant: MetaData): MetaData | undefined {
   return r?.type === TYPE_RESOURCE ? r : undefined;
 }
 
-/** The APIs a role holds a grant.api on, resolved, in the order written. */
+/** The APIs a role holds a grant.api on (directly or through `@memberOf`), resolved, in the order written. */
 export function grantedApis(role: MetaData): MetaData[] {
-  // ADR-0039: resolving, the grants the role effectively holds.
-  return role
-    .children()
+  // ADR-0039: resolving, the grants the role and its @memberOf groups effectively hold.
+  return rolesHeldBy(role)
+    .flatMap((r) => r.children())
     .filter((g) => g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_API)
     .flatMap((g) => refList(g, GRANT_ATTR_API).map((raw) => resolveIn(g, GRANT_ATTR_API, raw, [TYPE_API])))
     .filter((n): n is MetaData => n?.type === TYPE_API);

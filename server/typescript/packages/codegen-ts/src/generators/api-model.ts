@@ -136,16 +136,17 @@ import {
 import { getPkInfo } from "../pk-resolver.js";
 import { isAppendOnlyObject, refusedVerb } from "../append-only.js";
 import { responseShape } from "../templates/find-inbound.js";
-import { isTphSubtype } from "../tph.js";
+import { extendedTableOwner, isTphSubtype } from "../tph.js";
 import { createTakesNull } from "../templates/zod-validators.js";
 import { isTphDiscriminatorBase } from "../templates/tph-discriminator.js";
 import { isCallableEntity } from "../templates/callable-file.js";
-import { hasItemRoute, servedPath, servesReadApi } from "../api-surface.js";
+import { hasItemRoute, servedPath, servesReadApi, viewGroupLines } from "../api-surface.js";
 import { isProjection } from "../projection/projection-detector.js";
 import { buildPkMap } from "../pk-resolver.js";
 import { buildRelationMap, type RelationEntry, type RelationMap } from "../relation-resolver.js";
 import { generatableObjects } from "../source-detect.js";
 import { effectivePackage } from "../docs-paths.js";
+import { isProvidedValueObject } from "../enum-import.js";
 import { DEFAULT_OUTPUT_LAYOUT, entityOutputPath, type OutputLayout } from "../import-path.js";
 import type { RenderContext } from "../render-context.js";
 import type { GenContext } from "../generator.js";
@@ -236,6 +237,8 @@ export interface ApiUnitDoc {
   package?: string | undefined;
   nodeKind: "entity" | "template";
   symbols: ApiSymbol[];
+  /** One compact line per declared or inherited `group.views` on this unit (absent when none). */
+  viewGroups?: string[];
   /**
    * ONE worked, runnable example per unit — a concrete call site an agent (or a
    * human) can copy. ACCURATE BY CONSTRUCTION: it is composed from the SAME
@@ -350,6 +353,7 @@ export function buildApiModel(root: MetaRoot, ctx: ApiModelContext): ApiModel {
   // every symbol documents is the derived one. `generatableObjects` is the same swap
   // `runGen` hands the generators, so the units are the objects code was emitted for.
   for (const obj of generatableObjects(root.objects(), root)) {
+    if (isProvidedValueObject(obj)) continue;
     // An object whose entity module no generator in this run emits has neither that module
     // nor the query helpers built on it, so the reference must not tell readers to import
     // either (the runner skips its queries and routes for the same reason).
@@ -529,6 +533,8 @@ function buildEntityUnit(
     nodeKind: "entity",
     symbols,
   };
+  const viewGroups = viewGroupLines(obj);
+  if (viewGroups.length > 0) unit.viewGroups = viewGroups;
   // The worked example reads the row back by its REAL primary key (e.g.
   // `created.code`), not a hard-coded `id` — reuse the same getPkInfo the
   // data-access symbols were named from so the example is accurate-by-
@@ -843,6 +849,8 @@ function relationSymbol(
   entityMod: string,
   relationMap: RelationMap,
 ): ApiSymbol | undefined {
+  // An entity on another entity's table emits no relations() block of its own.
+  if (extendedTableOwner(obj) !== undefined) return undefined;
   const entries = relationMap.get(obj.name);
   if (entries === undefined || entries.length === 0) return undefined;
 

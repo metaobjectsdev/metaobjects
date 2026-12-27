@@ -310,6 +310,23 @@ public final class ErrorMessageConstants {
      */
     public static final String ERR_PROMPT_PAYLOAD_CREDENTIAL = "ERR_PROMPT_PAYLOAD_CREDENTIAL";
 
+    /** Cross-language contract: {@code ERR_GROUP_VIEW_UNRESOLVED}. */
+    public static final String ERR_GROUP_VIEW_UNRESOLVED = "ERR_GROUP_VIEW_UNRESOLVED";
+
+    /** Cross-language contract: {@code ERR_GROUP_VIEW_AMBIGUOUS}. */
+    public static final String ERR_GROUP_VIEW_AMBIGUOUS = "ERR_GROUP_VIEW_AMBIGUOUS";
+
+    /** Cross-language contract: {@code ERR_GROUP_EXTENDS_NOT_GROUP}. */
+    public static final String ERR_GROUP_EXTENDS_NOT_GROUP = "ERR_GROUP_EXTENDS_NOT_GROUP";
+
+    /** Cross-language contract: {@code ERR_GROUP_EXTENDS_CYCLE}. */
+    public static final String ERR_GROUP_EXTENDS_CYCLE = "ERR_GROUP_EXTENDS_CYCLE";
+
+    /** Cross-language contract: {@code ERR_GROUP_NESTING_CYCLE}. */
+    public static final String ERR_GROUP_NESTING_CYCLE = "ERR_GROUP_NESTING_CYCLE";
+
+    /** Cross-language contract: {@code ERR_PLACE_UNRESOLVED}. */
+    public static final String ERR_PLACE_UNRESOLVED = "ERR_PLACE_UNRESOLVED";
     /**
      * Error code emitted when an {@code index.lookup}'s {@code @fields} is empty
      * (at least one field is required) or names a field that does not exist on the

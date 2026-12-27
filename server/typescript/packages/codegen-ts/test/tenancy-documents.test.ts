@@ -32,8 +32,8 @@ beforeEach(async () => {
   root.tenancy = CONFIG.tenancy;
 });
 
-function openApi(): Document {
-  const objects = root.objects().filter((o) => !o.isAbstract && o.subType !== "value");
+function openApi(values = false): Document {
+  const objects = root.objects().filter((o) => !o.isAbstract && (values || o.subType !== "value"));
   return buildOpenApiDocument({
     root,
     objects,
@@ -81,6 +81,12 @@ describe("the OpenAPI document under tenancy", () => {
     expect(doc.paths["/roles/{id}"]!["patch"]!.responses["403"]!.description).toContain("built-in");
     expect(doc.paths["/roles/{id}"]!["get"]!.responses["403"]!.description).not.toContain("built-in");
     expect(doc.paths["/roles/{id}"]!["get"]!.responses["403"]!.description).toContain("Role.get");
+  });
+
+  test("a command over a list of keys has the many-rows address and says one key can refuse it", () => {
+    const doc = openApi(true);
+    expect(Object.keys(doc.paths).filter((p) => p.endsWith("/names"))).toEqual(["/projects/names"]);
+    expect(doc.paths["/projects/names"]!["post"]!.responses["404"]).toBeDefined();
   });
 
   test("with no tenancy the document says nothing of it", () => {

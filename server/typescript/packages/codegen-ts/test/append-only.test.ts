@@ -122,4 +122,46 @@ describe("an @appendOnly object", () => {
   test("a flat route generator refuses it and names the two ways out", async () => {
     await expect(generate([entry(true)], [entityFile(), routesFile()])).rejects.toThrow(/@appendOnly.*serviceRoutesFile\(\).*`filter`/);
   });
+
+  test("an extension that only adds a replica view shares its base's table, so either mark covers both", async () => {
+    const orders = (markOn: "base" | "extension" | "none", table: Record<string, unknown>) => [
+      {
+        "object.entity": {
+          name: "Order", ...(markOn === "base" ? { "@appendOnly": true } : {}),
+          children: [
+            { "source.rdb": { name: "store", ...table } }, { "field.long": { name: "id" } }, pk,
+            { "field.string": { name: "code", "@required": true } },
+          ],
+        },
+      },
+      {
+        "object.entity": {
+          name: "OrderListing", extends: "Order", ...(markOn === "extension" ? { "@appendOnly": true } : {}),
+          children: [{ "source.rdb": { name: "listing", "@role": "replica", "@kind": "view", "@view": "v_order_listing" } }],
+        },
+      },
+    ];
+    for (const table of [{ "@table": "orders" }, {}]) {
+      expect(await generate(orders("none", table), [entityFile(), queriesFile()])).toMatch(/function updateOrder\b/);
+      for (const markOn of ["base", "extension"] as const) {
+        const text = await generate(orders(markOn, table), [entityFile(), queriesFile()]);
+        expect(text, markOn).toMatch(/function createOrder\b/);
+        expect(text, markOn).not.toMatch(/function (?:update|delete)Order/);
+      }
+    }
+  });
+
+  test("the API reference says an update view group accepts nothing", async () => {
+    const withGroup = (on: boolean) => {
+      const e = entry(on) as { "object.entity": { children: unknown[] } };
+      const field = { "field.string": { name: "caption" } };
+      const groups = ["create", "update"].map((name) => ({ "group.views": { name, "@views": ["caption"] } }));
+      return { "object.entity": { ...e["object.entity"], children: [...e["object.entity"].children, field, ...groups] } };
+    };
+    const off = await generate([withGroup(false)], [entityFile(), apiDocsFile()]);
+    const text = await generate([withGroup(true)], [entityFile(), apiDocsFile()]);
+    expect(off).toMatch(/`update`.*accepts: `caption`/);
+    expect(text).toMatch(/`create`.*accepts: `caption`/);
+    expect(text).toMatch(/`update`.*accepts: none/);
+  });
 });

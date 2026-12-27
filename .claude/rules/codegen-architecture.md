@@ -82,7 +82,9 @@ present, else the committed `.hashes/` (hash matches what we recorded writing �
 overwrite; unrecorded ⇒ refused; edited ⇒ merged against a base rebuilt from HEAD when that
 base hashes to the record, else refused). The `@generated` header is **informational**:
 every use of it is an emitter stamping the marker into output, and the overwrite decision
-never reads it. Because the snapshot bodies are gitignored while `.hashes/` is
+never reads it. The note after it says to change the model and run `meta gen`; when you change
+that text, move the old one to `RETIRED_EDIT_NOTES` (`codegen-ts/src/constants.ts`) so `gen` and
+`verify` still recognise files that carry it. Because the snapshot bodies are gitignored while `.hashes/` is
 committed, a fresh clone or CI runner takes the second branch. `meta gen` supplies the
 rebuilt base (`cli/src/lib/head-merge-base.ts`) only when the generators and config are the
 same as at HEAD; an embedder calling `runGen()` passes `rebuildMergeBase` or gets the refusal.
@@ -164,7 +166,8 @@ origins live on `object.projection` only.
   + GET by id; every write verb answers `405 {"error":"method_not_allowed"}`),
   read-only hooks.
 - Write-through (`@role:primary` table + `@role:replica` view) → mutations target
-  the table, reads route through the view.
+  the table, reads route through the view. The table may be inherited: an entity that extends
+  a saved entity and adds only the view writes through its base's table mapping.
 - Vanilla entity → standard behavior.
 
 Gated end-to-end by `fixtures/api-contract-conformance/projection/` (view-only)

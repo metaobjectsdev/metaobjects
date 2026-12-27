@@ -25,7 +25,7 @@ across ports — a `field.currency` is integer minor units everywhere; a
 | `field.uri` | `string` | `java.net.URI` | `java.net.URI` | `Uri` | `AnyUrl` | `text` |
 | `field.inet` | `string` | `InetAddress` | `InetAddress` | `IPAddress` | `IPvAnyAddress` | `inet` |
 | `field.duration` | `string` (ISO-8601) | `java.time.Duration` | `java.time.Duration` | `TimeSpan` | `timedelta` | `interval` |
-| `field.enum` | union + `z.enum` | `Enum` | `enum class` | `enum` | `Literal` inline, `Enum` with `UPPER_CASE` members when shared by `extends` | `varchar` + `CHECK` |
+| `field.enum` | union + `z.enum` | `Enum` | `enum class` | `enum` | `Literal` inline, with an importable `<Entity><Field>Enum` beside it; an `Enum` in `enums.py` when shared by `extends`; both have `UPPER_CASE` members | `varchar` + `CHECK` |
 | `field.object` | nested type | nested class | nested data class | nested class | nested Pydantic model | per `@storage` |
 | `field.map` | `Record<string, V>` | `Map<String, V>` | `Map<String, V>` | `Dictionary<string, V>` | `dict[str, V]` | `jsonb` |
 
@@ -453,6 +453,106 @@ a `""` member beside a field of the same name. When two files both declare the s
 merge, not an `overlay`) with different prefixes, `""` included, the loader reports
 `ERR_MERGE_CONFLICT`.
 
+### Externally provided value objects (`@provided`)
+
+When your codebase or a third-party library already owns a value-object class (such as `Money` or
+`Address`), add `@provided: true` to the `object.value` declaration ([ADR-0026](../../spec/decisions/ADR-0026-shared-and-provided-named-types.md)):
+
+```json
+{
+  "metadata.root": {
+    "package": "acme::common",
+    "children": [
+      {
+        "object.value": {
+          "name": "Money",
+          "@provided": true,
+          "children": [
+            { "field.decimal": { "name": "amount", "@required": true, "@precision": 12, "@scale": 2 } },
+            { "field.string":  { "name": "currency", "@required": true, "@maxLength": 3 } }
+          ]
+        }
+      }
+    ]
+  }
+}
+```
+
+In YAML:
+
+```yaml
+metadata:
+  package: acme::common
+  children:
+    - object.value:
+        name: Money
+        provided: true
+        children:
+          - field.decimal: { name: amount, required: true, precision: 12, scale: 2 }
+          - field.string:  { name: currency, required: true, maxLength: 3 }
+```
+
+The fields stay in the model so storage (`jsonb` or `flattened`), API shapes, prompt template
+checks, and validation do not change; only class/schema/file generation for that value object is
+suppressed. `@provided` is registered on `object.value` and `field.enum` only — setting it on
+`object.entity`, `object.projection`, or `object.report` is a load error. It is read **own-only**:
+a concrete `object.value` that `extends` a `@provided` value object is materialized under its own
+name with all effective fields unless it also sets `@provided: true`.
+
+#### Where each language locates your class
+
+Per [ADR-0001](../../spec/decisions/ADR-0001-cross-language-type-binding.md), language namespaces
+never live in metadata. Bind each declaring metadata package to the outside module, namespace,
+package, or crate in your port's generator config — the same setting `@provided` enums use. If a
+`@provided` value object's declaring package is unmapped, generation stops and names both the
+value object and its package.
+
+| Language | Setting (bound to declaring metadata package) | Fallback |
+|---|---|---|
+| **TypeScript** | `providedEnumModule: { "acme::common": "../domain/money" }` in `metaobjects.config.ts` | Single module string: `providedEnumModule: "../domain/types"` |
+| **C#** | `GenConfig.PackageNamespaces["acme::common"] = "Acme.Domain"` (or `csharp.packageNamespaces` in `.metaobjects/config.json`) | `GenConfig.ProvidedEnumNamespace = "Acme.Domain"` |
+| **Java** | `<providedEnumPackages>acme::common=com.acme.domain</providedEnumPackages>` in Maven plugin `<globals>` | `<providedEnumNamespace>com.acme.domain</providedEnumNamespace>` |
+| **Kotlin** | `<providedEnumPackages>acme::common=com.acme.domain</providedEnumPackages>` in Maven plugin `<globals>` | `<providedEnumNamespace>com.acme.domain</providedEnumNamespace>` |
+| **Python** | `providedEnumPackages: { "acme::common": "my_app.domain.money" }` in `metaobjects.config.yaml` (or `GenConfig.provided_enum_packages`) | `providedEnumNamespace: "my_app.domain"` (or `GenConfig.provided_enum_namespace`) |
+| **Rust** | `"providedPackages": { "acme::common": { "crate": "acme-money", "module": "...", "path": "..." } }` in `metaobjects.config.json` (source: exactly one of `path`, `workspace: true`, or `version`) | None (every package with a `@provided` type must be listed) |
+
+In TypeScript the two marks treat a relative specifier differently. A `@provided` value object's
+relative path is read from the `outDir` root and adjusted for each importing file. A `@provided`
+enum's configured string is written as it is.
+
+#### What your hand-written class must provide
+
+Model validation always runs on `@provided` value objects — generated validators inspect the
+object's fields directly, so your class needs **no MetaObjects imports and no validation
+annotations or schemas**:
+
+- **TypeScript:** Export a plain `interface`, `type`, or data class under the declared short name
+  with public properties matching the model field names and types (no Zod schema needed).
+- **C#:** Export a `public` class in the configured namespace with the PascalCased model name, a
+  public parameterless constructor, and public PascalCase `{ get; set; }` properties matching the
+  model fields (no DataAnnotations or `[JsonPropertyName]` needed; may live in a separate
+  assembly).
+- **Java:** Export a `public` `record` or POJO in the configured package with the declared short
+  name, Jackson-serializable/deserializable for the declared field names, exposing each field via
+  a public `name()` accessor, JavaBean `getName()`/`isName()` getter, or public field `name` (no
+  Jakarta Validation annotations needed). An inline `field.enum` member may be a `String` or your
+  own enum matching the declared member names (or a `List` of either for an array), since
+  generated parsers bind through Jackson.
+- **Kotlin:** Export a `public` `data class` or `class` in the configured package with the
+  declared short name, Jackson-serializable/deserializable for the declared field names, exposing
+  each field via a public property/getter (no Jakarta Validation annotations needed). An inline
+  `field.enum` member must be a `String` (or `List<String>` for an array) so generated
+  `@responseRef` parsers (`toStrict()`) can pass the member string directly to the constructor.
+- **Python:** Export a standard-library `@dataclass` or plain Pydantic `BaseModel` under the
+  declared short name with typed attributes matching the model field names (keyword construction
+  and attribute access; no `Field(...)` constraints needed).
+- **Rust:** Export a `pub struct` at the configured crate/module path with the declared PascalCase
+  name, `pub` `snake_case` fields matching the model (an inline enum field is a `String`), and
+  `#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]` (no `validate()`
+  method or `meta_support` dependency needed). The struct must serialize under the model's field
+  names, for example with `#[serde(rename_all = "camelCase")]` or a per-field
+  `#[serde(rename = "...")]`.
+
 ## What each port generates
 
 ### TypeScript
@@ -587,9 +687,16 @@ modelBuilder.Entity<Author>()
 from __future__ import annotations
 
 import datetime
+from enum import Enum
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+
+class AuthorStatusEnum(str, Enum):
+    DRAFT = "DRAFT"
+    PUBLISHED = "PUBLISHED"
+    ARCHIVED = "ARCHIVED"
 
 
 class Author(BaseModel):
@@ -638,6 +745,8 @@ The following conformance fixtures gate this feature's behavior across ports:
 - [`fixtures/conformance/error-field-object-flattened-column-prefix-without-flattened-storage/`](../../fixtures/conformance/error-field-object-flattened-column-prefix-without-flattened-storage/) and [`…-default-storage/`](../../fixtures/conformance/error-field-object-flattened-column-prefix-default-storage/) — `@flattenedColumnPrefix` without `@storage=flattened` is illegal
 - [`fixtures/naming-conformance/physical-names/`](../../fixtures/naming-conformance/physical-names/) — flattened member columns under every column rule, with and without `@flattenedColumnPrefix`
 - [`fixtures/conformance/error-field-object-storage-no-object-ref/`](../../fixtures/conformance/error-field-object-storage-no-object-ref/) — `field.object` without `@objectRef` rejected
+- [`fixtures/conformance/object-value-provided/`](../../fixtures/conformance/object-value-provided/) — `@provided: true` on `object.value` (and rejected on `object.entity` / `object.projection`)
+- [`fixtures/codegen-conformance/provided-value-object/`](../../fixtures/codegen-conformance/provided-value-object/) — shared cross-language fixture for `@provided` value objects (fields, arrays, maps, flattened & jsonb storage, nested VOs, inheritance, projections, and prompts)
 
 Cross-port runner coverage: TS / Java / Kotlin / C# / Python all execute these
 via their respective conformance runners. See [`docs/CONFORMANCE.md`](../CONFORMANCE.md)

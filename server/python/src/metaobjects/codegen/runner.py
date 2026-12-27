@@ -36,6 +36,7 @@ from .import_path import OUTPUT_LAYOUT_PACKAGE
 from .name_claims import NameClaims, assert_importable_package_tree
 from .orphan_sweep import in_sweep_scope
 from .tenancy import refuse_data_access
+from .value_objects import is_provided_value_object
 from .instance_artifacts import is_abstract, is_served_report
 from .overwrite_policy import (
     STATUS_OVERWROTE_EDIT,
@@ -83,6 +84,16 @@ def _matcher(gen: Generator) -> Callable[[MetaObject], bool]:
         return True
 
     return _all
+
+
+def _list_export(generators: list[Generator]) -> Callable[[MetaObject], bool] | None:
+    exporter = next((g for g in generators if g.name == "report-export"), None)
+    if exporter is None:
+        return None
+    selected = _matcher(exporter)
+    # An owned generator from before `exports_list` writes modules for reports only.
+    covers: Callable[[MetaObject], bool] = getattr(exporter, "exports_list", is_served_report)
+    return lambda obj: selected(obj) and covers(obj)
 
 
 def _warn_collector(name: str, sink: list[str]) -> Callable[[str], None]:
@@ -336,6 +347,8 @@ def run_gen(
                 return
             if target.sub_type != OBJECT_SUBTYPE_VALUE:
                 return
+            if is_provided_value_object(target):
+                return
             if any(isinstance(c, MetaSource) and c.is_rdb() for c in target.children()):
                 return
             fqn = target.resolution_key()
@@ -424,6 +437,7 @@ def run_gen(
             config=config,
             warn=_warn_collector(gen.name, result.warnings),
             generators=tuple(g.name for g in generators),
+            list_export=_list_export(generators),
             in_ledger=in_ledger,
             in_scope=effective_select,
             claims=claims,

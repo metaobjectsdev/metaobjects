@@ -10,6 +10,7 @@ import { rulesProvider } from "./core/rules/rules-provider.js";
 import { viewExpressionsProvider } from "./persistence/view-expressions/view-expressions-provider.js";
 import { reportingProvider } from "./core/reporting/reporting-provider.js";
 import { systemsCoreProvider } from "./core/systems/systems-provider.js";
+import { screensProvider } from "./presentation/screens/screens-provider.js";
 import { credentialByViewRule } from "./core/field/credential-by-view-rule.js";
 import { appendOnlyCascadeDeleteRule } from "./core/object/append-only-cascade-delete-rule.js";
 import { requirementsProvider } from "./core/requirement/requirements-provider.js";
@@ -548,6 +549,7 @@ export const coreProviders: readonly MetaDataTypeProvider[] = [
   reportingProvider,
   requirementsProvider,
   systemsCoreProvider,
+  screensProvider,
 ];
 
 /**

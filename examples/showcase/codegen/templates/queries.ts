@@ -38,7 +38,7 @@ import { createTakesNull, hasAutoSetFields } from "./zod-validators.js";
 // they read the entity's own table (the vanilla path). Writes always target the table,
 // so create/update/delete take no such override.
 export function writeFindByIdFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, readVar?: string): void {
-  const varName = readVar ?? ctx.collectionName(entity.name);
+  const varName = readVar ?? ctx.collectionName(entity);
   const entityName = entity.name;
   const singularVar = singleRowVarName(entityName, varName);
   const { fieldName: pkField, tsType: pkType } = getPkInfo(entity, ctx);
@@ -51,7 +51,7 @@ export function writeFindByIdFn(w: TsWriter, entity: MetaObject, ctx: RenderCont
 }
 
 export function writeListFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, readVar?: string): void {
-  const varName = readVar ?? ctx.collectionName(entity.name);
+  const varName = readVar ?? ctx.collectionName(entity);
   // Pluralize the PascalCase entity name, preserving capitalization
   // (e.g., "Category" -> "Categories", not "Categorys").
   const tenant = finderTenant(w, entity, ctx);
@@ -120,7 +120,7 @@ export function useCreateSchemas(w: TsWriter, entity: MetaObject, ctx: RenderCon
 
 /** A create function over `schemaName`: parse, insert, return the row (read back where there is no `RETURNING`). */
 function writeInsertFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, fnName: string, schemaName: string): void {
-  const varName = ctx.collectionName(entity.name);
+  const varName = ctx.collectionName(entity);
   const entityName = entity.name;
   const tenant = finderTenant(w, entity, ctx, "data");
   // Typed with that schema's INPUT type (the entity module's `<Entity>Create`, and null where the
@@ -158,7 +158,7 @@ export function writeInsertPreservingFn(w: TsWriter, entity: MetaObject, ctx: Re
 }
 
 export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
-  const varName = ctx.collectionName(entity.name);
+  const varName = ctx.collectionName(entity);
   const entityName = entity.name;
   const singularVar = singleRowVarName(entityName, varName);
   const { fieldName: pkField, tsType: pkType } = getPkInfo(entity, ctx);
@@ -203,7 +203,7 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
 }
 
 export function writeDeleteByIdFn(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
-  const varName = ctx.collectionName(entity.name);
+  const varName = ctx.collectionName(entity);
   const entityName = entity.name;
   const { fieldName: pkField, tsType: pkType } = getPkInfo(entity, ctx);
   const eq = w.use("eq", "drizzle-orm");
@@ -266,7 +266,7 @@ export function reverseFksFor(entity: MetaObject): ReverseFk[] {
  *  `readVar` (#214) routes the SELECT to a write-through entity's replica view; absent, it
  *  reads the entity's own table (vanilla). */
 export function writeReverseFinderFns(w: TsWriter, entity: MetaObject, fk: ReverseFk, ctx: RenderContext, readVar?: string): void {
-  const varName = readVar ?? ctx.collectionName(entity.name);
+  const varName = readVar ?? ctx.collectionName(entity);
   const entityName = entity.name;
   // The owner's finder would be the list of the one tenant a caller may name, and its batched
   // sibling a read across tenants (ADR-0072): neither is written.

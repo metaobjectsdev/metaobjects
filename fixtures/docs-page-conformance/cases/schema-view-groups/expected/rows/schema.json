@@ -1,0 +1,192 @@
+{
+  "tables": [
+    {
+      "name": "audit_notes",
+      "description": "An append-only record: its update group shows values and accepts none.",
+      "primaryKey": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "identity": "increment"
+        },
+        {
+          "name": "message",
+          "nullable": false
+        }
+      ],
+      "foreignKeys": []
+    },
+    {
+      "name": "customers",
+      "description": "A customer who places orders.",
+      "primaryKey": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "identity": "increment"
+        },
+        {
+          "name": "created_at",
+          "nullable": true
+        },
+        {
+          "name": "updated_at",
+          "nullable": true
+        },
+        {
+          "name": "name",
+          "nullable": false
+        }
+      ],
+      "foreignKeys": []
+    },
+    {
+      "name": "orders",
+      "description": "A customer order.",
+      "primaryKey": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "identity": "increment"
+        },
+        {
+          "name": "created_at",
+          "nullable": true
+        },
+        {
+          "name": "updated_at",
+          "nullable": true
+        },
+        {
+          "name": "customer_id",
+          "nullable": false
+        },
+        {
+          "name": "order_number",
+          "nullable": false
+        },
+        {
+          "name": "email",
+          "nullable": true
+        },
+        {
+          "name": "notes",
+          "nullable": true
+        },
+        {
+          "name": "secret_token",
+          "nullable": true
+        }
+      ],
+      "foreignKeys": [
+        {
+          "columns": [
+            "customer_id"
+          ],
+          "refTable": "customers",
+          "refColumns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "priority_orders",
+      "description": "Priority order replacing update and extending list.",
+      "primaryKey": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "identity": "increment"
+        },
+        {
+          "name": "created_at",
+          "nullable": true
+        },
+        {
+          "name": "updated_at",
+          "nullable": true
+        },
+        {
+          "name": "customer_id",
+          "nullable": false
+        },
+        {
+          "name": "order_number",
+          "nullable": false
+        },
+        {
+          "name": "email",
+          "nullable": true
+        },
+        {
+          "name": "notes",
+          "nullable": true
+        },
+        {
+          "name": "secret_token",
+          "nullable": true
+        },
+        {
+          "name": "expedite_code",
+          "nullable": true
+        }
+      ],
+      "foreignKeys": [
+        {
+          "columns": [
+            "customer_id"
+          ],
+          "refTable": "customers",
+          "refColumns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tags",
+      "description": "Control entity with no view groups.",
+      "primaryKey": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "identity": "increment"
+        },
+        {
+          "name": "label",
+          "nullable": false
+        }
+      ],
+      "foreignKeys": []
+    }
+  ],
+  "views": [
+    {
+      "name": "v_order_summary"
+    }
+  ],
+  "declaredBy": {
+    "audit_notes": "acme::shop::AuditNote",
+    "customers": "acme::shop::Customer",
+    "orders": "acme::shop::Order",
+    "priority_orders": "acme::shop::PriorityOrder",
+    "tags": "acme::shop::Tag",
+    "v_order_summary": "acme::shop::OrderSummary"
+  }
+}

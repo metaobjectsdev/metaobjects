@@ -257,8 +257,42 @@ public class GeneratedReportExportCompileRunTest extends SharedRegistryTestBase 
         String report = "acme/sales/ExportCellsController.java";
         assertEquals(Files.readString(bare.resolve(report)), Files.readString(plain.resolve(report)));
         assertNotEquals(Files.readString(plain.resolve(report)), Files.readString(wired.resolve(report)));
-        // an entity's controller never gains the branch
+        // an entity's controller stays unchanged without report-export and gains ?format=csv with it
         String entity = "acme/sales/InvoiceController.java";
-        assertEquals(Files.readString(plain.resolve(entity)), Files.readString(wired.resolve(entity)));
+        assertEquals(Files.readString(bare.resolve(entity)), Files.readString(plain.resolve(entity)));
+        assertNotEquals(Files.readString(plain.resolve(entity)), Files.readString(wired.resolve(entity)));
+        assertTrue(Files.readString(wired.resolve(entity)).contains("exportCsv("));
+    }
+
+    @Test
+    public void listExportColumnsUsesDataGridAndExcludesCredentials() throws Exception {
+        String model = """
+            { "metadata.root": { "package": "acme::shop", "children": [
+              { "object.entity": { "name": "Item", "children": [
+                { "source.rdb": { "@table": "items" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.string": { "name": "name", "@required": true } },
+                { "field.int": { "name": "stock" } },
+                { "field.string": { "name": "apiKey", "@secret": true } },
+                { "field.string": { "name": "password", "children": [ { "view.password": { "name": "pw" } } ] } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+                { "layout.dataGrid": { "name": "grid", "@columns": ["name", "apiKey", "password", "stock"] } }
+              ] } },
+              { "object.entity": { "name": "Note", "children": [
+                { "source.rdb": { "@table": "notes" } },
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.string": { "name": "body" } },
+                { "field.string": { "name": "token", "@secret": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+              ] } }
+            ] } }
+            """;
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(tmp.newFolder().toPath(), "list-export-cols", model);
+        com.metaobjects.object.MetaObject item = loader.getMetaObjectByName("acme::shop::Item");
+        com.metaobjects.object.MetaObject note = loader.getMetaObjectByName("acme::shop::Note");
+        assertEquals(List.of("name", "stock"),
+            SpringReportExportGenerator.listExportColumns(item).stream().map(com.metaobjects.field.MetaField::getName).toList());
+        assertEquals(List.of("id", "body"),
+            SpringReportExportGenerator.listExportColumns(note).stream().map(com.metaobjects.field.MetaField::getName).toList());
     }
 }

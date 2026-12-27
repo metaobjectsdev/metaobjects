@@ -399,6 +399,58 @@ through the same hook. The rule has four codes:
 
 The rule is read-only. It adds no vocabulary and changes no `metamodelVersion`.
 
+### Amendment 9 (2026-12-25): job triggers, held tokens and the `triggers` rule
+
+Four optional attributes join the core systems vocabulary in `spec/metamodel/systems.json` across
+all six ports (TypeScript, C#, Java, Kotlin, Python, Rust), and the systems provider registers a
+fifth model rule, `triggers`, beside `apis`, `extracts`, `schedules` and `security`:
+
+- **What starts a job (`app.job`).** Beside `@schedule`, `app.job` gains `@onMessages` (list of
+  `resource.queue`, same system, `ERR_TRIGGER_OTHER_SYSTEM`), `@onEvents` (list of
+  `operation.event`, any system) and `@onFiles` (list of `resource.objectStore`, same system,
+  `ERR_TRIGGER_OTHER_SYSTEM`). A job may declare several and a schedule too. A grant never starts an
+  app; a job with none of these and no `@schedule` runs only when someone runs it. No second trigger
+  node type is added.
+- **The `triggers` model rule (`ERR_TRIGGER_NOT_GRANTED`).** For every trigger on an `app.job`,
+  `meta verify` checks that the job's `@runsAs` role (directly or through `@memberOf` groups) holds
+  the matching grant: `grant.queue` with `consume` for `@onMessages`, a `grant.api` covering the
+  event (or `grant.stream`/`grant.queue` with `consume` on a same-system carrier) for `@onEvents`,
+  and `grant.objectStore` with `read`, `readWrite` or `manage` for `@onFiles`.
+- **Who holds a token of another system (`role.service @holds`).** A list of `role.token` nodes the
+  service role presents. The loader refuses any token whose `@heldBy` does not name the service
+  role's system (`ERR_TOKEN_NOT_HELD_BY_SYSTEM`): the token's owning system still decides who holds
+  it, and `@heldBy` is never widened to accept a role.
+- **`app.service` description correction.** An `app.service` runs continuously and need not listen
+  on a network port (a queue worker is still a service).
+
+`metamodelVersion` remains `1.4` (unreleased). Delivery's `runtime.process @healthCommand` joins the
+delivery pack in parallel without changing core.
+
+### Amendment 10 (2026-12-26): an app gets a volume through a grant
+
+`resource.volume` was registered with nothing that linked it to an app, so a deploy pack could create
+the disk and no app received it. One grant subtype joins the core systems vocabulary in every port:
+**`grant.volume`**, on a role, with `@resource` (a `resource.volume` of the role's own system,
+`ERR_GRANT_CROSSES_SYSTEM` otherwise) and `@access`, `readWrite` or `read`, both required. Every app
+that runs as the role has the volume mounted. No load-error code is new: the reference and attribute
+checks already give them, and a browser app whose role holds one is `ERR_CLIENT_STORE_GRANT`.
+
+- **A grant, not a mount on the app.** A grant already means "uses this resource" to the placement,
+  residency, names and browser-app rules, so a volume joins them with no special case, and "what may
+  this app touch?" keeps one answer. A job's trigger needed its own word (Amendment 9) because
+  reading a queue and being started by it are two facts; a volume has no second fact. The cost: two
+  apps of which one must not see the disk need a role each, as they do for a database.
+- **The path is not in the model.** The app reads it from `<VOLUME>_PATH`, derived from the volume's
+  name (ADR-0037 step 0: derivable, so nothing is added). The value differs by target for one model,
+  `/mnt/uploads` in a container and a real directory for a program on a host, so each target sets it.
+  An image that insists on its own path uses the deploy setting `mountPath` on the volume.
+- **`access` has two values.** A mount is read-only or it is not, so there is no `write`, `manage` or
+  `owner`. No sub-directory attribute: no model needs one, and an optional one can be added later.
+- **A target that cannot attach a disk refuses.** The app would otherwise start without its files, so
+  this is an error of that target's generator, not a note.
+
+`metamodelVersion` remains `1.4` (unreleased).
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names

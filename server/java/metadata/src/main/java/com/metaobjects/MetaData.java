@@ -32,6 +32,7 @@ import com.metaobjects.cache.HybridCache;
 import com.metaobjects.collections.IndexedMetaDataCollection;
 import com.metaobjects.source.CodeSource;
 import com.metaobjects.source.ErrorSource;
+import com.metaobjects.source.MetaSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -1471,28 +1472,33 @@ public class MetaData implements Cloneable, Serializable {
         // every walk over a large root quadratic (1,160 objects took longer than 30 s).
         // It is needed only when there is a super node to repeat a child of this one.
         Set<String> keys = includeParentData && getSuperData() != null ? new HashSet<>() : null;
+        Set<MetaData> visited = includeParentData && getSuperData() != null
+            ? Collections.newSetFromMap(new java.util.IdentityHashMap<>()) : null;
         List<T> items = new ArrayList<>();
-        addChildren( keys, items, type, c, includeParentData, false, false );
+        addChildren( this, keys, visited, items, type, c, includeParentData, false, false );
         return items;
     }
 
     /** Add all the matching children to the map - refactored for better maintainability */
     @SuppressWarnings("unchecked")
-    private <T extends MetaData> void addChildren( Set<String> keys, List<T> items, String type, Class<T> c, boolean includeParentData, boolean isParent, boolean firstOnly ) {
-        addLocalChildren(keys, items, type, c, isParent, firstOnly);
-        addParentChildren(keys, items, type, c, includeParentData, firstOnly);
+    private <T extends MetaData> void addChildren( MetaData requester, Set<String> keys, Set<MetaData> visited, List<T> items, String type, Class<T> c, boolean includeParentData, boolean isParent, boolean firstOnly ) {
+        if (visited != null && !visited.add(this)) {
+            return;
+        }
+        addLocalChildren(requester, keys, items, type, c, isParent, firstOnly);
+        addParentChildren(requester, keys, visited, items, type, c, includeParentData, firstOnly);
     }
     
     /**
      * Adds matching local children to the results
      */
     @SuppressWarnings("unchecked")
-    private <T extends MetaData> void addLocalChildren(Set<String> keys, List<T> items, String type, Class<T> c, boolean isParent, boolean firstOnly) {
+    private <T extends MetaData> void addLocalChildren(MetaData requester, Set<String> keys, List<T> items, String type, Class<T> c, boolean isParent, boolean firstOnly) {
         for (Iterator<MetaData> it = children.stream().iterator(); it.hasNext(); ) {
             MetaData child = it.next();
             if (shouldStopEarly(firstOnly, items)) return;
             if (!matchesSearchCriteria(child, type, c)) continue;
-            if (isParent && filterWhenParentData(child)) continue;
+            if (isParent && requester.filterWhenParentData(child)) continue;
             // A node holds one child per (type, name), so a repeat only comes from the extends chain.
             if (keys == null || keys.add(createChildKey(child))) {
                 items.add((T) child);
@@ -1503,9 +1509,9 @@ public class MetaData implements Cloneable, Serializable {
     /**
      * Recursively adds children from parent metadata
      */
-    private <T extends MetaData> void addParentChildren(Set<String> keys, List<T> items, String type, Class<T> c, boolean includeParentData, boolean firstOnly) {
+    private <T extends MetaData> void addParentChildren(MetaData requester, Set<String> keys, Set<MetaData> visited, List<T> items, String type, Class<T> c, boolean includeParentData, boolean firstOnly) {
         if (getSuperData() != null && includeParentData) {
-            getSuperData().addChildren(keys, items, type, c, true, true, firstOnly);
+            getSuperData().addChildren(requester, keys, visited, items, type, c, true, true, firstOnly);
         }
     }
     
@@ -1535,10 +1541,24 @@ public class MetaData implements Cloneable, Serializable {
     }
     
     /**
-     * Creates a unique key for a child MetaData object
+     * The key an own child and an inherited one share when the own one replaces it. A source is
+     * keyed by its role too: an own read-only view beside an inherited table adds a source, it does
+     * not replace the table. A generated source name ({@code rdb1}) only counts the sources before
+     * it, so an unnamed source is keyed by its place among the unnamed sources of its role.
      */
     private String createChildKey(MetaData child) {
-        return child.getType() + "-" + child.getName();
+        if (!(child instanceof MetaSource source)) return child.getType() + "-" + child.getName();
+        String name = child.getName();
+        if (child.isAutoNamed()) {
+            int place = 0;
+            for (Iterator<MetaData> it = children.stream().iterator(); it.hasNext(); ) {
+                MetaData c = it.next();
+                if (c == child) break;
+                if (c instanceof MetaSource s && c.isAutoNamed() && s.getRole().equals(source.getRole())) place++;
+            }
+            name = "#" + place;
+        }
+        return child.getType() + "-" + source.getRole() + "-" + name;
     }
     
     /**

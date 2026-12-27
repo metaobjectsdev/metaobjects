@@ -168,7 +168,7 @@ public static class GeneratorRegistry
                 Layer = GeneratorLayer.Model,
                 Factory = _ => new EntityGenerator(),
                 SourceFileName = "EntityGenerator.cs",
-                Companions = ["Generators/ContractMembers.cs", "Generators/Fr019SharedEnum.cs", "Generators/M2MNavigation.cs", "Generators/ReverseFinders.cs", "Docs/XmlDocBuilder.cs"],
+                Companions = ["Generators/ProvidedJsonNames.cs", "Generators/ContractMembers.cs", "Generators/Fr019SharedEnum.cs", "Generators/M2MNavigation.cs", "Generators/ReverseFinders.cs", "Docs/XmlDocBuilder.cs"],
             },
             ["db-context"] = new()
             {
@@ -178,7 +178,7 @@ public static class GeneratorRegistry
                 Layer = GeneratorLayer.Persistence,
                 Factory = _ => new DbContextGenerator(),
                 SourceFileName = "DbContextGenerator.cs",
-                Companions = ["Generators/Fr019SharedEnum.cs", "Generators/M2MNavigation.cs", "Docs/XmlDocBuilder.cs"],
+                Companions = ["Generators/ProvidedJsonNames.cs", "Generators/Fr019SharedEnum.cs", "Generators/M2MNavigation.cs", "Docs/XmlDocBuilder.cs"],
                 // DbSet<Entity> for every entity class EntityGenerator emits.
                 Requires = ["entity"],
             },
@@ -191,7 +191,7 @@ public static class GeneratorRegistry
                 Factory = _ => new RoutesGenerator(),
                 Options = "Sort (AllScalars | Declared; default AllScalars): init property on the entry in codegen/Generators.cs",
                 SourceFileName = "RoutesGenerator.cs",
-                Companions = ["Generators/M2MNavigation.cs"],
+                Companions = ["Generators/ProvidedJsonNames.cs", "Generators/M2MNavigation.cs", "Generators/ProvidedValueObjectValidation.cs"],
                 // The handlers take AppDbContext, read <Entity>FilterAllowlist and bind the
                 // entity classes; without any of the three the output does not compile.
                 Requires = ["entity", "db-context", "filter-allowlist"],
@@ -205,7 +205,7 @@ public static class GeneratorRegistry
                 Factory = _ => new OutputParserGenerator(),
                 Note = "Needs `entity` in the same run: it references each value object's own POCO (ADR-0056).",
                 SourceFileName = "OutputParserGenerator.cs",
-                Companions = ["Generators/ExtractDelegateEmitter.cs", "Generators/Fr010FieldMapping.cs"],
+                Companions = ["Generators/ProvidedJsonNames.cs", "Generators/ExtractDelegateEmitter.cs", "Generators/Fr010FieldMapping.cs"],
                 // ADR-0056: the value object's own POCO, which EntityGenerator emits.
                 Requires = ["entity"],
             },
@@ -311,6 +311,7 @@ public static class GeneratorRegistry
                 Requires = ["entity", "service"],
                 Factory = _ => new ServiceRoutesGenerator(),
                 SourceFileName = "ServiceRoutesGenerator.cs",
+                Companions = ["Generators/ProvidedJsonNames.cs", "Generators/ProvidedValueObjectValidation.cs"],
             },
             // The indexes the EF model cannot carry (an @expr key), as one SQL file to apply after the
             // schema EF builds. C#-only: meta migrate writes them into its own DDL.

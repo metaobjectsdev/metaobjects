@@ -145,17 +145,23 @@ public static partial class DocsView
         // Pass 1: which objects own a table, and which are only a foreign-key target.
         var entities = new List<(MetaObject Obj, MetaSource Source)>();
         var targetOnly = new List<(MetaObject Obj, MetaSource Source)>();
-        var tphMembers = new List<(MetaObject Member, MetaData Base)>();
+        // Objects whose rows live in another object's table: TPH members and table-sharing extensions.
+        var sharers = new List<(MetaObject Member, MetaData Base)>();
         foreach (var obj in objects)
         {
             var baseObj = DiscriminatorBase(obj);
             if (baseObj is not null && (obj.IsAbstract || IsTphSubtypeOf(obj)))
             {
-                tphMembers.Add((obj, baseObj));
+                sharers.Add((obj, baseObj));
                 continue;
             }
             if (obj.IsAbstract) continue;
             if (!obj.Sources().Any(s => s.IsWritable())) continue;
+            if (SharedTable.BaseOf(obj) is { } tableOwner)
+            {
+                sharers.Add((obj, tableOwner));
+                continue;
+            }
             var source = SourceResolution.PrimaryRdbSource(obj);
             if (source is null) continue;
             // ADR-0039 sanctioned own: @unmanaged is read off the object's OWN writable source.
@@ -169,7 +175,7 @@ public static partial class DocsView
         }
         var tableOf = new Dictionary<MetaData, string>(ReferenceEqualityComparer.Instance);
         foreach (var (o, s) in entities.Concat(targetOnly)) tableOf[o] = s.PhysicalName;
-        foreach (var (member2, baseObj) in tphMembers)
+        foreach (var (member2, baseObj) in sharers)
             if (tableOf.TryGetValue(baseObj, out var name) && !tableOf.ContainsKey(member2)) tableOf[member2] = name;
 
         // Every object at each storage key, in declaration order.

@@ -247,6 +247,49 @@ public class SpringWriteThroughCompileRunTest extends SharedRegistryTestBase {
                 SpringFilterAllowlistGenerator.appliesTo(order));
     }
 
+    /** An extended object inherits its base's table and adds only a view: every write surface emits. */
+    @Test
+    public void anExtendedObjectThatAddsOnlyAViewIsWritable() throws Exception {
+        String fixture = """
+            { "metadata.root": { "package": "acme::sales", "children": [
+              { "object.entity": { "name": "Customer", "children": [
+                  { "source.rdb": { "@table": "customers" } },
+                  { "field.long":   { "name": "id" } },
+                  { "field.string": { "name": "city" } },
+                  { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+              ] } },
+              { "object.entity": { "name": "Order", "children": [
+                  { "source.rdb": { "@table": "orders" } },
+                  { "field.long":   { "name": "id" } },
+                  { "field.long":   { "name": "customerId", "@required": true } },
+                  { "relationship.association": { "name": "customer", "@objectRef": "Customer", "@cardinality": "one" } },
+                  { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+                  { "identity.reference": { "name": "ref_customer", "@fields": ["customerId"], "@references": "Customer" } }
+              ] } },
+              { "object.entity": { "name": "OrderListing", "extends": "Order", "children": [
+                  { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+                  { "field.string": { "name": "customerCity", "children": [
+                      { "origin.passthrough": { "@from": "Customer.city", "@via": "Order.customer" } } ] } }
+              ] } }
+            ] } }
+            """;
+        Path gen = tmp.newFolder("gen-ext").toPath();
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(tmp.newFolder("ws-ext").toPath(), "ext", fixture);
+
+        MetaObject listing = loader.getMetaObjectByName("acme::sales::OrderListing");
+        assertTrue(listing.isWriteThrough());
+        assertTrue(SpringGeneratorSupport.repositoryAppliesTo(listing));
+        assertTrue(SpringControllerGenerator.appliesTo(listing));
+        assertTrue(SpringFilterAllowlistGenerator.appliesTo(listing));
+
+        runGenerator(new SpringDtoGenerator(), loader, gen);
+        assertTrue(Files.readString(gen.resolve("acme/sales/OrderListingDto.java")).contains("customerCity"));
+        String patch = Files.readString(gen.resolve("acme/sales/OrderListingPatch.java"));
+        assertTrue(patch.contains("customerId"));
+        assertFalse(patch.contains("customerCity"));
+        compile(gen);
+    }
+
     /** Run one generator into {@code outDir}. */
     private static void runGenerator(
             com.metaobjects.generator.direct.MultiFileDirectGeneratorBase<?> generator,

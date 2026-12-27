@@ -308,9 +308,9 @@ class ReportingInertTest {
             "routes" to "acme/shop/StoreTotalsController.kt",
             // D7: the served report's view and derived columns get names constants too.
             "names" to "acme/shop/StoreTotalsNames.kt",
-            // report-export (opt-in, standalone): the report's export module and the one shared
-            // writer, "|"-separated. The writer names no report.
-            "report-export" to "acme/shop/StoreTotalsExport.kt|acme/shop/ReportExportWriter.kt",
+            // report-export (opt-in, standalone): the shared writer and entity exports exist in
+            // without/ already, so adding a served report adds only its own export module.
+            "report-export" to "acme/shop/StoreTotalsExport.kt",
         )
 
         /** `StoreTotals`: three measures over `Purchase` — two counts and a sum of a currency. */
@@ -320,7 +320,9 @@ class ReportingInertTest {
             |import org.jetbrains.exposed.sql.Table
             |
             |/** READ-ONLY VIEW — generated from view metadata; do not insert/update/delete directly. */
-            |/** GENERATED — do not hand-edit. Regenerated from metadata. */
+            |/**
+            | * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
+            | */
             |object StoreTotalsTable : Table("v_store_totals") {
             |    val purchases = long("purchases")
             |    val buyers = long("buyers")

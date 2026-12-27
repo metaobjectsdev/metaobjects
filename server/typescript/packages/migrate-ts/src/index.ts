@@ -14,7 +14,7 @@ export {
   describeReferentialActionConflict,
   type ReferentialActionConflict,
 } from "./referential-actions.js";
-export type { ExpectedSchemaWithProvenance, SchemaProvenance, SchemaBuildSettings } from "./expected-schema.js";
+export type { ExpectedSchemaWithProvenance, SchemaProvenance, ColumnProvenance, SchemaBuildSettings } from "./expected-schema.js";
 export { introspect, introspectPostgres, introspectSqlite } from "./introspect/index.js";
 // rc.21 part B (N2): each declared origin.function, checked against pg_proc by `meta verify --db`.
 export { checkDeclaredFunctions, DECLARED_FUNCTION_CHECK_LIMITS } from "./introspect/declared-functions.js";
@@ -98,10 +98,13 @@ export {
 } from "./role-drift.js";
 export type { ExpectedRole, ExpectedRoleEstate } from "./role-drift.js";
 
-// Drop+add pairs in one table that may be a rename — the CLI's hint text reads it so the
-// declared rename is offered ahead of the data-losing `--allow drop-column`.
-export { suggestColumnRenames } from "./diff/rename-suggestions.js";
-export type { ColumnRenameSuggestion } from "./diff/rename-suggestions.js";
+// Drop+add pairs in one table (or one schema, for tables) that may be a rename — the CLI's
+// hint text reads these so the declared rename is offered ahead of the data-losing `--allow`.
+export {
+  suggestColumnRenames, suggestTableRenames, columnRenameChoices, tableRenameChoices,
+  formatRenameFlags, columnRenameDecl, tableRenameDecls, renameConditionText, renameShapeNote, describeRenameChoices, sameSchema,
+} from "./diff/rename-suggestions.js";
+export type { ColumnRenameSuggestion, TableRenameSuggestion, ModelNames } from "./diff/rename-suggestions.js";
 
 // SqlType helpers (rarely needed but useful for advanced consumers)
 export { describeSqlType, isWidening, sqlTypeEquals } from "./sql-type.js";
@@ -113,10 +116,10 @@ export type {
   TableDescriptor, ColumnDescriptor, IndexDescriptor, FkDescriptor, CheckDescriptor, ColumnDefault,
   ViewDescriptor, ViewChangeReason, FkAction, NameChange,
   Change, ChangeKind, ChangeStatus,
-  AllowOptions, AmbiguousChange, AmbiguousResolution, AmbiguousCallback,
-  DiffResult, DataHazard, DeclaredRename, EmitResult, Dialect, ExprCanonPath, SchemaAdvisory,
+  AllowOptions, AmbiguousChange, AmbiguousTableColumnRename, AmbiguousResolution, AmbiguousCallback,
+  DiffResult, DataHazard, DeclaredRename, RenameChoices, EmitResult, Dialect, ExprCanonPath, SchemaAdvisory,
 } from "./types.js";
-export { DIALECT_POSTGRES, DIALECT_SQLITE, DIALECT_D1, DIALECTS, isSqliteFamily } from "./types.js";
+export { DIALECT_POSTGRES, DIALECT_SQLITE, DIALECT_D1, DIALECTS, isSqliteFamily, storedIdentifier } from "./types.js";
 export type { DiffArgs } from "./diff/index.js";
 export type { EmitOptions } from "./emit/index.js";
 export type { WriteMigrationOptions, WriteMigrationResult } from "./write-migration.js";
@@ -209,3 +212,10 @@ export {
 } from "./wrangler-config.js";
 export { splitSqlStatements, type SplitSqlDialect } from "./sql/split-statements.js";
 export { viewFingerprint } from "./view-fingerprint.js";
+export {
+  findUniqueIndexDuplicates,
+  formatUniqueDuplicateError,
+  UNIQUE_DUPLICATE_SAMPLE_LIMIT,
+  type UniqueIndexDuplicateViolation,
+} from "./unique-duplicates.js";
+export { splitIndexKeyExpressions, uniqueIndexDuplicateSelectSql } from "./unique-duplicate-sql.js";

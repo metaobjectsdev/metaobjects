@@ -8,8 +8,11 @@ generated per entity.
   columns, types, labels, enum members, relationships, validation limits, filter operators
   and sort.
 - One Fastify mount (`src/server/routes.ts`) serves every entity through `ObjectManager`.
-- The only generated code is what hand-written business logic is typed against: the types
-  and name constants in `src/generated/`, used by `src/server/business-rules.ts`.
+- The generated code in `src/generated/` covers what hand-written logic and navigation are
+  typed against: the entity types and name constants (used by `src/server/business-rules.ts`),
+  plus `screens.places.ts` and `screens.routes.tsx` from `screensRoutes({ derivedScreens: "custom" })`
+  so the application's menu, hand-written `Today` page, permission checks (`canOpen`), and URL
+  routes come directly from `metaobjects/meta.workshop.yaml`.
 
 The write-up, the measurement against the generated path, and the list of what this
 approach cannot do are in
@@ -57,8 +60,8 @@ object.
 ## Layout
 
 ```
-metaobjects/meta.workshop.yaml   the model: the only thing that names an entity
-src/generated/                   types and name constants (the only generated code)
+metaobjects/meta.workshop.yaml   the model: entities, app.client @shell frame, and places
+src/generated/                   types, name constants, and generated places/menu/routes
 src/server/
   app.ts                         the HTTP app: the dynamic routes under /api
   runtime.ts                     load the model, sync the scratch schema, reload
@@ -68,10 +71,11 @@ src/server/
   business-rules.ts              hand-written rules, typed against src/generated/
   seed.ts                        demo rows, written through ObjectManager
   client-bundle.ts               the browser bundle, built when the server starts
-  main.ts                        the dev server: serve, seed, watch the metadata
+  main.ts                        the dev server: serve, SPA fallback, seed, watch the metadata
 src/served.ts                    what the browser needs beyond /_meta (the collection paths)
 src/client/
   main.tsx, api.ts               mount the page; transport and error reading
+  screens.tsx, today-page.tsx    shared defineScreens config, demo roles, typed Today hand page
   model.ts                       /_meta as the grid and the form read it
   context.tsx                    the loaded model, for every component below it
   meta-grid.tsx                  <MetaGrid entity="..." />
@@ -79,7 +83,7 @@ src/client/
   controls.tsx, form-values.ts   one input per field, chosen from its metadata
   format.ts                      how a stored value is shown
   references.ts                  the row a foreign key points at
-  app.tsx                        the page: a menu of entities, a grid, a form
+  app.tsx                        the shell: generated ScreensApp + dynamic MetaGrid/MetaForm views
 scripts/measure.ts               the numbers in the write-up
 test/                            server contract tests and component tests
 ```

@@ -25,16 +25,20 @@
 import type { MetaObject } from "@metaobjectsdev/metadata";
 import {
   perEntity,
+  type GenContext,
   type Generator,
   type GeneratorFactory,
   entityOutputPath,
   servesClientTier,
   withClientDirective,
   effectivePackage,
+  VIEW_CONTEXT_GRID,
+  warnMissingAppOwnedViewDrawings,
+  assertNoProjectionWriteGroups,
+  isTphSubtype,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { hasDataGridLayout, warnMissingDataGridLayout } from "@metaobjectsdev/codegen-ts-tanstack";
-import { renderColumnsFile } from "../templates/columns-file.js";
-import { isTphSubtype } from "@metaobjectsdev/codegen-ts/engine";
+import { hasGridSurface, warnMissingDataGridLayout } from "@metaobjectsdev/codegen-ts-tanstack";
+import { gridViewSubTypes, listWarnings, renderColumnsFile } from "../templates/columns-file.js";
 
 export interface TanstackGridOpts {
   filter?: (entity: MetaObject) => boolean;
@@ -63,6 +67,12 @@ export interface TanstackGridOpts {
    * specifier is relative to the output root.
    */
   componentMap?: string;
+  /**
+   * The app's shared screens module (`defineScreens({ draw, ... })`, exporting `screens`).
+   * Set, the columns module also exports one `<Entity><Grid>DataGrid` component per grid
+   * that forwards `screens.draw`. A relative specifier is relative to the output root.
+   */
+  screens?: string;
 }
 
 /**
@@ -94,6 +104,12 @@ export const tanstackGrid = function tanstackGrid(opts?: TanstackGridOpts): Gene
     servesClientTier(e)
     && userFilter(e)
     && (!isTphSubtype(e) || tphSubtypeGrids(e));
+  // A command that asks for something is offered with the form formFile() writes for its input,
+  // which the list imports as a sibling, so both have to write to one target.
+  const inputFormsOf = (ctx: GenContext) => {
+    const forms = ctx.generators?.find((g) => g.name === "form-file" && g.target === opts?.target);
+    return (input: MetaObject): boolean => forms !== undefined && (forms.filter?.(input) ?? true);
+  };
   const emit = perEntity(async (entity: MetaObject, ctx) => {
     if (!ctx.renderContext) {
       throw new Error("tanstack-grid: renderContext is required (provided by runGen)");
@@ -101,7 +117,11 @@ export const tanstackGrid = function tanstackGrid(opts?: TanstackGridOpts): Gene
     return {
       path: entityOutputPath(ctx.renderContext.outputLayout, effectivePackage(entity), `${entity.name}.columns.tsx`),
       content: withClientDirective(
-        renderColumnsFile(entity, ctx.renderContext, { componentMap: opts?.componentMap }),
+        renderColumnsFile(entity, ctx.renderContext, {
+          componentMap: opts?.componentMap,
+          screens: opts?.screens,
+          hasInputForm: inputFormsOf(ctx),
+        }),
         ctx.renderContext.clientDirective,
       ),
     };
@@ -112,9 +132,19 @@ export const tanstackGrid = function tanstackGrid(opts?: TanstackGridOpts): Gene
     // into ctx.config.includeUiTier so `agent/ui.md` describes a tier that this run
     // actually emits, rather than one the metadata merely permits.
     provides: { uiTier: true },
-    filter: (e: MetaObject) => passesOtherGates(e) && hasDataGridLayout(e),
+    filter: (e: MetaObject) => passesOtherGates(e) && hasGridSurface(e),
     generate: async (ctx) => {
+      assertNoProjectionWriteGroups(
+        ctx.entities.filter((e) => (ctx.selected?.(e) ?? true) && userFilter(e)),
+      );
       warnMissingDataGridLayout(ctx, passesOtherGates, "<Entity>.columns.tsx");
+      const appViews = new Set<string>();
+      for (const entity of ctx.entities) {
+        if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
+        for (const subType of gridViewSubTypes(entity, ctx.loadedRoot)) appViews.add(subType);
+        for (const warning of listWarnings(entity, ctx.loadedRoot, inputFormsOf(ctx))) ctx.warn(`tanstack-grid: ${warning}`);
+      }
+      warnMissingAppOwnedViewDrawings(ctx, appViews, VIEW_CONTEXT_GRID, opts?.screens);
       return emit(ctx);
     },
   };

@@ -11,7 +11,24 @@
 import { describe, test, expect } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { MetaDataLoader, rulesSettingsOf, type VerifyRequirementsMissing } from "@metaobjectsdev/metadata";
+import {
+  ATTR_SUBTYPE_INT,
+  ATTR_SUBTYPE_STRING,
+  MetaData,
+  MetaDataLoader,
+  REQUIREMENT_SUBTYPE_ARCHITECTURAL,
+  REQUIREMENT_SUBTYPE_FUNCTIONAL,
+  TYPE_METADATA,
+  TYPE_REQUIREMENT,
+  TypeId,
+  composeRegistry,
+  coreProviders,
+  rulesSettingsOf,
+  type MetaDataTypeProvider,
+  type TypeRegistry,
+  type VerifyRequirementsMissing,
+  type VerifyRequirementsVerified,
+} from "@metaobjectsdev/metadata";
 import { ConfigSchema } from "@metaobjectsdev/sdk";
 import {
   checkRequirements,
@@ -19,8 +36,83 @@ import {
   summariseRequirements,
   type RequirementSummary,
 } from "../src/lib/requirement-check.js";
+import { readJUnitResults } from "../src/lib/requirement-results.js";
 
 const CORPUS_DIR = join(import.meta.dir, "../../../../../fixtures/requirement-check-conformance");
+
+class TestEstateNode extends MetaData {}
+
+const ESTATE_LINKS_PROVIDER: MetaDataTypeProvider = {
+  id: "estate-links",
+  registerTypes(registry: TypeRegistry) {
+    registry.register({
+      typeId: new TypeId("constant", "int"),
+      description: "Test-only integer constant node.",
+      factory: (typeId, name) => new TestEstateNode(typeId, name),
+      childRules: [],
+      attributes: [
+        { name: "literal", valueType: ATTR_SUBTYPE_INT, required: true, description: "Integer value." },
+      ],
+    });
+    registry.register({
+      typeId: new TypeId("tool", "command"),
+      description: "Test-only tool node that links onto requirements.",
+      factory: (typeId, name) => new TestEstateNode(typeId, name),
+      childRules: [],
+      attributes: [
+        {
+          name: "claims",
+          valueType: ATTR_SUBTYPE_STRING,
+          isArray: true,
+          required: false,
+          ref: { targetType: TYPE_REQUIREMENT },
+          description: "Requirements this tool links to.",
+        },
+      ],
+    });
+    registry.extend(TYPE_METADATA, "root", {
+      childRules: [
+        { childType: "constant", childSubType: "*", childName: "*" },
+        { childType: "tool", childSubType: "*", childName: "*" },
+      ],
+    });
+    registry.extend(TYPE_REQUIREMENT, REQUIREMENT_SUBTYPE_FUNCTIONAL, {
+      attributes: [
+        {
+          name: "dependsOnValue",
+          valueType: ATTR_SUBTYPE_STRING,
+          isArray: true,
+          required: false,
+          ref: { targetType: "constant" },
+          description: "Constants this requirement depends on.",
+        },
+        {
+          name: "relatesTo",
+          valueType: ATTR_SUBTYPE_STRING,
+          required: false,
+          ref: { targetType: TYPE_REQUIREMENT },
+          description: "Requirement-to-requirement link (must not count as an estate link).",
+        },
+      ],
+    });
+    registry.extend(TYPE_REQUIREMENT, REQUIREMENT_SUBTYPE_ARCHITECTURAL, {
+      attributes: [
+        {
+          name: "dependsOnValue",
+          valueType: ATTR_SUBTYPE_STRING,
+          isArray: true,
+          required: false,
+          ref: { targetType: "constant" },
+          description: "Constants this architectural requirement depends on.",
+        },
+      ],
+    });
+  },
+};
+
+const NAMED_PROVIDERS: ReadonlyMap<string, MetaDataTypeProvider> = new Map([
+  ["estate-links", ESTATE_LINKS_PROVIDER],
+]);
 
 /** `path` is absent on a diagnostic whose subject is not a requirement (object coverage). */
 interface Finding { severity: string; code: string; path?: string; message: string }
@@ -30,8 +122,16 @@ interface Expected { diagnostics: Finding[]; summary: RequirementSummary | null 
  *  refused rather than ignored: a misspelt `requireImplementers`, or one written as the
  *  string "true", would otherwise run the case without the strict switch and pin the
  *  wrong severity in every port. */
-const OPTION_KEYS = ["libraries", "requireImplementers", "verify"] as const;
-interface Options { libraries?: string[]; requireImplementers?: boolean; requirementsMissing?: VerifyRequirementsMissing }
+const OPTION_KEYS = ["libraries", "providers", "results", "requireImplementers", "requireVerified", "verify"] as const;
+interface Options {
+  libraries?: string[];
+  providers?: MetaDataTypeProvider[];
+  results?: string[];
+  requireImplementers?: boolean;
+  requireVerified?: boolean;
+  requirementsMissing?: VerifyRequirementsMissing;
+  requirementsVerified?: VerifyRequirementsVerified;
+}
 
 /** A case whose `input/` must be, file for file and byte for byte, another case's. The
  *  pair differs in `options.json` only, so the two expectations isolate what the option
@@ -39,6 +139,8 @@ interface Options { libraries?: string[]; requireImplementers?: boolean; require
 const SAME_INPUT_AS: Readonly<Record<string, string>> = {
   "require-implementers": "nothing-implements-subtree",
   "ledger-empty-off": "ledger-empty-writable-entities",
+  "results-require-verified": "results-failed-skipped-missing",
+  "results-verified-config-required": "results-failed-skipped-missing",
 };
 
 type Row = readonly [severity: string, code: string, path: string, message: string];
@@ -61,20 +163,42 @@ function readOptions(caseDir: string): Options {
   const unknown = Object.keys(options).filter((k) => !(OPTION_KEYS as readonly string[]).includes(k));
   if (unknown.length > 0) throw new Error(`${file}: unknown option(s) ${unknown.join(", ")}`);
 
-  const { libraries, requireImplementers, verify } = options;
+  const { libraries, providers, results, requireImplementers, requireVerified, verify } = options;
   if (libraries !== undefined
       && !(Array.isArray(libraries) && libraries.every((l): l is string => typeof l === "string"))) {
     throw new Error(`${file}: 'libraries' must be an array of strings`);
   }
+  if (providers !== undefined
+      && !(Array.isArray(providers) && providers.every((p): p is string => typeof p === "string"))) {
+    throw new Error(`${file}: 'providers' must be an array of strings`);
+  }
+  if (results !== undefined
+      && !(Array.isArray(results) && results.every((r): r is string => typeof r === "string"))) {
+    throw new Error(`${file}: 'results' must be an array of strings`);
+  }
   if (requireImplementers !== undefined && typeof requireImplementers !== "boolean") {
     throw new Error(`${file}: 'requireImplementers' must be a boolean`);
   }
+  if (requireVerified !== undefined && typeof requireVerified !== "boolean") {
+    throw new Error(`${file}: 'requireVerified' must be a boolean`);
+  }
+  const resolvedProviders = providers?.map((n) => {
+    const p = NAMED_PROVIDERS.get(n);
+    if (p === undefined) throw new Error(`${file}: unknown provider '${n}'`);
+    return p;
+  });
+  const parsedSettings = verify === undefined
+    ? undefined
+    : rulesSettingsOf(ConfigSchema.pick({ verify: true }).parse({ verify }));
   return {
     ...(libraries === undefined ? {} : { libraries }),
+    ...(resolvedProviders === undefined ? {} : { providers: resolvedProviders }),
+    ...(results === undefined ? {} : { results }),
     ...(requireImplementers === undefined ? {} : { requireImplementers }),
-    // The project's `verify` block, through the real config reader: a misspelt key fails.
-    ...(verify === undefined ? {} : {
-      requirementsMissing: rulesSettingsOf(ConfigSchema.pick({ verify: true }).parse({ verify })).requirementsMissing,
+    ...(requireVerified === undefined ? {} : { requireVerified }),
+    ...(parsedSettings === undefined ? {} : {
+      requirementsMissing: parsedSettings.requirementsMissing,
+      requirementsVerified: parsedSettings.requirementsVerified,
     }),
   };
 }
@@ -120,12 +244,16 @@ describe("requirement-check conformance corpus", () => {
       const result = await MetaDataLoader.fromDirectory(join(caseDir, "input"), {
         strict: true,
         ...(options.libraries === undefined ? {} : { libraries: options.libraries }),
+        ...(options.providers === undefined ? {} : { registry: composeRegistry([...coreProviders, ...options.providers]) }),
       });
       expect(result.errors.map(String)).toEqual([]);
 
+      const testResults = options.results === undefined ? undefined : readJUnitResults(options.results, caseDir);
       const scan = scanRequirements(result.root, {
         requireImplementers: options.requireImplementers ?? false,
         ...(options.requirementsMissing === undefined ? {} : { requirementsMissing: options.requirementsMissing }),
+        requireVerified: (options.requireVerified ?? false) || options.requirementsVerified === "required",
+        ...(testResults === undefined ? {} : { testResults }),
       });
       expect(multiset(checkRequirements(result.root, scan))).toEqual(multiset(expected.diagnostics));
       expect(summariseRequirements(result.root, scan) ?? null).toStrictEqual(expected.summary);

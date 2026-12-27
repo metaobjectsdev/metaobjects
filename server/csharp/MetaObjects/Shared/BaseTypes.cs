@@ -68,6 +68,9 @@ public static class BaseTypes
     public const string TYPE_ROLE = "role";
     public const string TYPE_GRANT = "grant";
     public const string TYPE_CREDENTIAL = "credential";
+    /// <summary>ADR-0075 — screens view groups (<c>group.views</c>) and places (<c>place.page</c>).</summary>
+    public const string TYPE_GROUP = "group";
+    public const string TYPE_PLACE = "place";
 
     public static readonly string[] BASE_TYPES =
     [
@@ -100,6 +103,8 @@ public static class BaseTypes
         TYPE_ROLE,
         TYPE_GRANT,
         TYPE_CREDENTIAL,
+        TYPE_GROUP,
+        TYPE_PLACE,
     ];
 
     // -----------------------------------------------------------------------

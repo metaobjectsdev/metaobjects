@@ -102,27 +102,35 @@ public class MetaObject(TypeId typeId, string name) : MetaData(typeId, name)
     });
 
     /// <summary>
-    /// True when this object is a read-only projection: it has a read-only primary
-    /// source and no writable primary source (queries target the view; nothing to
-    /// write). Write-through objects (a read-only and a writable primary) are NOT
+    /// True when this object is a read-only projection: it has an own read-only
+    /// source and no writable source (queries target the view; nothing to
+    /// write). Write-through objects (a read-only and a writable source) are NOT
     /// read-only projections — they're CQRS write-through.
     /// </summary>
     public bool IsReadOnlyProjection() =>
-        OwnSources().Any(s => s.IsReadOnly()) && !OwnSources().Any(s => s.IsWritable());
+        OwnSources().Any(s => s.IsReadOnly()) && !HasWriteTarget();
 
     /// <summary>
     /// #214 (FR-024 §7) — true when this object is a WRITE-THROUGH entity read-view: it
-    /// owns BOTH a writable-kind <c>source.rdb</c> (<c>@kind: table</c>) AND a read-only-kind
-    /// <c>source.rdb</c> (<c>@kind: view</c> / materializedView / …). Writes route to the
+    /// owns a read-only-kind <c>source.rdb</c> (<c>@kind: view</c> / materializedView / …) and
+    /// has a writable-kind one (<c>@kind: table</c>), its own or, for an entity extending a
+    /// stored entity, the inherited one. Writes route to the
     /// table; reads route to the (derived-field-carrying) replica view.
-    /// OWN-only + role-agnostic (mirrors the TS reference <c>isWriteThrough</c>): a replica
+    /// Role-agnostic (mirrors the TS reference <c>isWriteThrough</c>): a replica
     /// view carries <c>@role: replica</c>, so detection must NOT go through the primary-role
     /// <see cref="FindPrimaryWritableSource"/> / <see cref="FindPrimaryReadOnlySource"/>
-    /// accessors — it classifies this object's OWN sources by <c>@kind</c>.
+    /// accessors — it classifies the sources by <c>@kind</c>.
     /// A write-through object is therefore NOT an <see cref="IsReadOnlyProjection"/>.
     /// </summary>
     public bool IsWriteThrough() =>
-        OwnSources().Any(s => s.IsWritable()) && OwnSources().Any(s => s.IsReadOnly());
+        OwnSources().Any(s => s.IsReadOnly()) && HasWriteTarget();
+
+    /// <summary>
+    /// ADR-0039: resolving for an entity, whose table may be the one it inherits. Own-only for
+    /// every other subtype: a projection extending an entity never writes to that entity's table.
+    /// </summary>
+    private bool HasWriteTarget() =>
+        (IsEntity() ? Sources() : OwnSources()).Any(s => s.IsWritable());
 
     /// <summary>
     /// #214 (FR-024 §7) — the physical SQL name of the replica read-only source for a

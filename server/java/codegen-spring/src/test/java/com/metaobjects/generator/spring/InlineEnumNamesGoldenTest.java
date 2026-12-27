@@ -38,7 +38,8 @@ import static org.junit.Assert.assertFalse;
  * {@code ShipmentSummaryDto.Status} would become {@code ShipmentSummaryDto.ShipmentSummaryStatus}).
  * The later edits are layout only, made when the generators moved onto the code writer
  * (ADR-0063): the blank line after each class opener went, the parser's imports are sorted,
- * and a blank line now follows the parser's leading comment.
+ * and a blank line now follows the parser's leading comment. The one later text
+ * edit is the note about editing a generated file ({@code EditNote}), in comments only.
  */
 public class InlineEnumNamesGoldenTest extends SharedRegistryTestBase {
 

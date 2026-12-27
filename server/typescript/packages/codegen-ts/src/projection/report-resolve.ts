@@ -4,6 +4,7 @@
 // reference the view joins is the reference Cube joins, and both refuse the same models with
 // the same messages. Rendering the result as SQL is report-sql.ts's concern.
 
+import { CodegenError } from "../errors.js";
 import {
   MEASURE_SUBTYPE_AGGREGATE,
   IDENTITY_REFERENCE_ATTR_REFERENCES,
@@ -76,15 +77,15 @@ export function viaHopError(where: string, attr: string, via: string, hop: strin
         (c.type === TYPE_RELATIONSHIP || (c.type === TYPE_IDENTITY && c.subType === IDENTITY_SUBTYPE_REFERENCE)),
     );
   if (node === undefined) {
-    return new Error(`${head}: it names no relationship or identity.reference of that entity.`);
+    return new CodegenError(`${head}: it names no relationship or identity.reference of that entity.`);
   }
   const refAttr = node.type === TYPE_IDENTITY ? IDENTITY_REFERENCE_ATTR_REFERENCES : RELATIONSHIP_ATTR_OBJECT_REF;
   const targetRef = node.attr(refAttr);
   const target = refTarget(node, refAttr);
   if (target === undefined) {
-    return new Error(`${head}: its target '${String(targetRef ?? "")}' does not resolve to an object.`);
+    return new CodegenError(`${head}: its target '${String(targetRef ?? "")}' does not resolve to an object.`);
   }
-  return new Error(
+  return new CodegenError(
     `${head}: the model declares no foreign key for it. A view joins a hop through an identity.reference; ` +
       `declare one on '${at.name}' whose @references is '${target.name}' (with the foreign-key field in @fields).`,
   );
@@ -113,7 +114,7 @@ export function resolveDimensionViaPath(
   const viaText = authoredText(dim, REPORTING_ATTR_VIA) ?? via;
   const hops = reportingViaHops(via, reportingMemberOwner(dim, from), from, root);
   if (hops === undefined) {
-    throw new Error(
+    throw new CodegenError(
       `${where} @via '${viaText}' must be Owner.hop[.hop...], starting at @from '${from.name}' or an entity it extends.`,
     );
   }
@@ -156,13 +157,13 @@ export function resolveAggregate(
   where: string,
 ): ResolvedAggregate {
   const agg = measure.agg();
-  if (agg === undefined) throw new Error(`${where}: has no @agg.`);
+  if (agg === undefined) throw new CodegenError(`${where}: has no @agg.`);
   // The same rule as reportShape: the entity half resolves in the DECLARING entity's package,
   // and the column is read from `from` (a measure aggregates `from`'s own rows).
   const declaring = reportingMemberOwner(measure, from);
   const refs = measure.ofColumns().map((ref) => {
     const r = resolveReportingColumnRef(ref, declaring, root, from);
-    if (r === undefined) throw new Error(`${where}: @of '${ref}' does not resolve.`);
+    if (r === undefined) throw new CodegenError(`${where}: @of '${ref}' does not resolve.`);
     return r;
   });
   const fields = refs.map((r) => r.field);
@@ -186,7 +187,7 @@ export function resolveAggregate(
 export function ratioOperand(from: MetaObject, ratio: MetaMeasure, name: string | undefined, where: string): MetaMeasure {
   const m = name === undefined ? undefined : (declared(from, TYPE_MEASURE, name) as MetaMeasure | undefined);
   if (m === undefined || m.subType !== MEASURE_SUBTYPE_AGGREGATE) {
-    throw new Error(
+    throw new CodegenError(
       `${where}: ratio '${ratio.name}' operand '${name ?? ""}' is not a measure.aggregate on '${from.name}'.`,
     );
   }

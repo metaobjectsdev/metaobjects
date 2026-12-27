@@ -4,16 +4,22 @@ import {
   TYPE_OBJECT, TYPE_FIELD,
   OBJECT_SUBTYPE_REPORT,
   isAppendOnly, isMetaObject, isMetaRoot, isReadOnlySource, reportReadModel,
-  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_ENUM, FIELD_ATTR_VALUES,
+  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_ENUM, FIELD_ATTR_VALUES, FIELD_ATTR_REQUIRED,
+  FIELD_ATTR_AUTO_SET, AUTO_SET_ON_CREATE, AUTO_SET_ON_UPDATE,
   FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_DECIMAL,
+  FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_TIME,
+  FIELD_SUBTYPE_TIMESTAMP, FIELD_SUBTYPE_UUID, FIELD_SUBTYPE_DURATION,
+  resolveColumnName,
 } from "@metaobjectsdev/metadata";
 import type {
   Dialect, PersistenceDriver, Row, WhereClause,
   InsertManySpec, UpdateManySpec, DeleteManySpec,
 } from "./persistence-driver.js";
+import { toMarkerValue, type MarkerKind, type MarkerValue } from "./drizzle-fastify/list-marker.js";
 import {
   buildSelectSpec, buildCountSpec, buildInsertSpec, buildUpdateSpec, buildDeleteSpec, buildGuardedUpdateSpec,
-  resolvePkFields, compileFilter, primaryKeyColumns, tableTarget,
+  resolvePkFields, compileFilter, primaryKeyColumns, tableTarget, hasOwnReadView,
+  listWritableFieldNames, stripDerivedFields,
   type Filter, type QueryOpts, type DiscriminatorScope, type TransitionGuard,
 } from "./query-builder.js";
 import { tphSubtypeOf, type TphSubtype } from "./tph.js";
@@ -21,7 +27,7 @@ import {
   buildNameMap, physicalNamingOf, physicalNamingRemovedMessage,
   type ColumnNamingStrategy, type EntityNameMap,
 } from "@metaobjectsdev/metadata";
-import { coerceRowOnRead, coerceRowOnWrite } from "./type-coercer.js";
+import { coerceRowOnRead, coerceRowOnWrite, intValueMapOf } from "./type-coercer.js";
 import { decodeRef, encodeRef } from "./ref-codec.js";
 import { runValidators } from "./validator-runner.js";
 import { resolveIdentity, type IdentityResolution } from "./identity-strategy.js";
@@ -51,6 +57,19 @@ export interface ReadOpts extends QueryOpts {
   view?: string;
   include?: string[];
   tx?: PersistenceDriver;
+}
+
+/** Options for {@link ObjectManager.findPage}: adds an extra raw WhereClause and exact marker reads. */
+export interface PageReadOpts extends ReadOpts {
+  extraWhere?: WhereClause;
+  exactFields?: readonly { readonly field: string; readonly alias: string; readonly kind: MarkerKind }[];
+}
+
+/** Column name, exact marker kind and nullability for one field of an entity. */
+export interface MarkerFieldInfo {
+  readonly column: string;
+  readonly kind: MarkerKind;
+  readonly nullable: boolean;
 }
 
 export interface WriteOpts {
@@ -103,6 +122,18 @@ export class ObjectManager {
   }
 
   /**
+   * The predicate of a filtered write: the caller's filter, which must not be empty, then the
+   * subtype's discriminator. Emptiness is judged first, because the subtype is not a condition
+   * the caller wrote.
+   */
+  private manyWhere(entity: MetaData, filter: Filter, op: string, dialect?: Dialect): WhereClause {
+    const where = requireNonEmptyFilter(entity, filter, op, this.columnNamingStrategy, dialect);
+    const tph = tphSubtypeOf(entity);
+    if (tph === null) return where;
+    return requireNonEmptyFilter(entity, this.scopeFilter(filter, tph)!, op, this.columnNamingStrategy, dialect);
+  }
+
+  /**
    * Coerce a raw string id (typically an HTTP path param) to the PK field's
    * DECLARED type: a numeric-subtype pk gets Number(); a string/uuid pk keeps
    * the string EXACTLY — '0123' and '123' are different keys, and Number()-ing
@@ -137,15 +168,78 @@ export class ObjectManager {
   }
 
   async findMany(entityName: string, filter?: Filter, opts: ReadOpts = {}): Promise<Row[]> {
+    const { rows } = await this.findPage(entityName, filter, opts);
+    return rows;
+  }
+
+  /**
+   * Read a list page, optionally ANDing a raw {@link WhereClause} (e.g. a keyset marker condition)
+   * and selecting exact marker values through `spec.exact`. Fails loudly if a driver omits any
+   * requested exact alias.
+   */
+  async findPage(
+    entityName: string,
+    filter?: Filter,
+    opts: PageReadOpts = {},
+  ): Promise<{ rows: Row[]; exactValues: MarkerValue[][] }> {
     const entity = this.requireEntity(entityName);
     const driver = opts.tx ?? this.driver;
     const scoped = this.scopeFilter(filter, tphSubtypeOf(entity));
     const spec = buildSelectSpec(entity, scoped, opts, undefined, this.columnNamingStrategy, driver.dialect);
-    const rows = (await driver.selectMany(spec)).map((r) => this.toJsRow(entity, r));
+    if (opts.extraWhere !== undefined) {
+      spec.where = spec.where === undefined ? opts.extraWhere : { kind: "and", clauses: [spec.where, opts.extraWhere] };
+    }
+    const exactFields = opts.exactFields;
+    if (exactFields !== undefined && exactFields.length > 0) {
+      spec.exact = exactFields.map((ef) => {
+        const f = entity.children().find((c) => c.type === TYPE_FIELD && c.name === ef.field);
+        if (!f) throw new MetadataError(`Unknown field '${ef.field}' on entity '${entity.name}'`, { entity: entity.name });
+        return {
+          column: resolveColumnName(f, this.columnNamingStrategy),
+          alias: ef.alias,
+          kind: ef.kind,
+        };
+      });
+    }
+    const rawRows = await driver.selectMany(spec);
+    const exactValues: MarkerValue[][] = [];
+    if (exactFields !== undefined && exactFields.length > 0) {
+      for (const raw of rawRows) {
+        const vals: MarkerValue[] = [];
+        for (const ef of exactFields) {
+          if (!(ef.alias in raw)) {
+            throw new Error(
+              `PersistenceDriver '${driver.dialect}' did not return exact marker column '${ef.alias}' for ${entityName}.${ef.field}.`,
+            );
+          }
+          vals.push(toMarkerValue(raw[ef.alias]));
+        }
+        exactValues.push(vals);
+      }
+    }
+    const rows = rawRows.map((r) => this.toJsRow(entity, r));
     if (opts.include && opts.include.length > 0) {
       await this.attachIncludes(entity, rows, opts.include, driver);
     }
-    return rows;
+    return { rows, exactValues };
+  }
+
+  /** The persistence dialect backing this ObjectManager. */
+  get dialect(): Dialect {
+    return this.driver.dialect;
+  }
+
+  /** Physical column name, marker kind and nullability for one field of `entityName`. */
+  markerFieldInfo(entityName: string, fieldName: string): MarkerFieldInfo {
+    const entity = this.requireEntity(entityName);
+    const field = entity.children().find((c) => c.type === TYPE_FIELD && c.name === fieldName);
+    if (!field) {
+      throw new MetadataError(`Unknown field '${fieldName}' on entity '${entity.name}'`, { entity: entity.name });
+    }
+    const column = resolveColumnName(field, this.columnNamingStrategy);
+    const pkFields = entity.subType === OBJECT_SUBTYPE_REPORT ? [] : resolvePkFields(entity);
+    const nullable = !pkFields.includes(fieldName) && (tphSubtypeOf(entity) !== null || field.attr(FIELD_ATTR_REQUIRED) !== true);
+    return { column, kind: markerKindForMetaField(field, this.driver.dialect), nullable };
   }
 
   async count(entityName: string, filter?: Filter, opts: Pick<ReadOpts, "tx"> = {}): Promise<number> {
@@ -204,7 +298,7 @@ export class ObjectManager {
     const tph = tphSubtypeOf(entity);
     const restricted = tph ? { ...restricted0, [tph.field]: tph.value } : restricted0;
     const ident = resolveIdentity(entity, restricted);
-    const merged: Row = { ...restricted, ...ident.values };
+    const merged: Row = applyAutoSetOnCreate(entity, { ...restricted, ...ident.values });
 
     const validation = runValidators(entity, merged, storeFilledOpts(ident));
     if (!validation.ok) {
@@ -214,7 +308,7 @@ export class ObjectManager {
     const coerced = coerceRowOnWrite(entity, merged, driver.dialect);
     const spec = buildInsertSpec(entity, coerced, this.columnNamingStrategy);
     const dbRow = await driver.insert(spec);
-    return this.toJsRow(entity, dbRow);
+    return this.throughReadView(entity, this.toJsRow(entity, dbRow), driver);
   }
 
   async update(entityName: string, id: unknown, data: Row, opts: WriteOpts = {}): Promise<Row | null> {
@@ -230,6 +324,7 @@ export class ObjectManager {
       const { [tph.field]: _omit, ...rest } = restricted0;
       restricted = rest;
     }
+    restricted = applyAutoSetOnUpdate(entity, restricted);
 
     // Partial mode: only validate fields the caller actually passed; absent keys are untouched.
     const validation = runValidators(entity, restricted, { partial: true });
@@ -240,13 +335,16 @@ export class ObjectManager {
     const coerced = coerceRowOnWrite(entity, restricted, driver.dialect);
     // FR-017 TPH: scope the by-id update to the subtype (cross-subtype → not found).
     const spec = buildUpdateSpec(entity, coerced, this.coerceIdArg(entity, id), this.columnNamingStrategy, this.tphScope(entity));
-    const dbRow = await driver.update(spec);
+    // Nothing to write (e.g. a patch of `@autoSet: onCreate` fields only): answer as a read.
+    const dbRow = Object.keys(spec.values).length === 0
+      ? await driver.selectOne({ ...tableTarget(entity), columns: spec.returning, where: spec.where, limit: 1 })
+      : await driver.update(spec);
     if (dbRow === null) {
       const mode = opts.ifMissing ?? DEFAULT_IF_MISSING;
       if (mode === "throw") throw new NotFoundError(`${entityName} ${String(id)} not found`, { entity: entityName, id });
       return null;
     }
-    return this.toJsRow(entity, dbRow);
+    return this.throughReadView(entity, this.toJsRow(entity, dbRow), driver);
   }
 
   /**
@@ -280,7 +378,7 @@ export class ObjectManager {
         );
       }
     }
-    const write = { [guard.field]: guard.to };
+    const write = applyAutoSetOnUpdate(entity, { [guard.field]: guard.to });
     const validation = runValidators(entity, write, { partial: true });
     if (!validation.ok) {
       throw new ValidationError(formatValidationMessage(entityName, validation.errors), { entity: entityName, errors: validation.errors });
@@ -290,7 +388,7 @@ export class ObjectManager {
       entity, coerced, this.coerceIdArg(entity, id), guard, this.columnNamingStrategy, this.tphScope(entity), driver.dialect,
     );
     const dbRow = await driver.update(spec);
-    return dbRow === null ? null : this.toJsRow(entity, dbRow);
+    return dbRow === null ? null : this.throughReadView(entity, this.toJsRow(entity, dbRow), driver);
   }
 
   async delete(entityName: string, id: unknown, opts: WriteOpts = {}): Promise<boolean> {
@@ -313,10 +411,14 @@ export class ObjectManager {
 
     // Validate + identity-resolve every row before any insert so a late failure can't leave partial state.
     const validatedRows: Row[] = [];
+    // FR-017 TPH: as in `create`, a subtype writes its own discriminator value into every row.
+    const tph = tphSubtypeOf(entity);
+    const now = new Date();
     for (const data of dataArray) {
-      const restricted = this.applyViewRestriction(entity, data, opts.view);
+      const restricted0 = this.applyViewRestriction(entity, data, opts.view);
+      const restricted = tph ? { ...restricted0, [tph.field]: tph.value } : restricted0;
       const ident = resolveIdentity(entity, restricted);
-      const merged: Row = { ...restricted, ...ident.values };
+      const merged: Row = applyAutoSetOnCreate(entity, { ...restricted, ...ident.values }, now);
       const v = runValidators(entity, merged, storeFilledOpts(ident));
       if (!v.ok) {
         throw new ValidationError(formatValidationMessage(entityName, v.errors), { entity: entityName, errors: v.errors });
@@ -327,7 +429,7 @@ export class ObjectManager {
     const spec: InsertManySpec = {
       ...tableTarget(entity),
       rows: validatedRows.map((r) => this.toDbRow(entity, coerceRowOnWrite(entity, r, driver.dialect))),
-      returning: this.allDbColumns(entity),
+      returning: listWritableFieldNames(entity).map((f) => this.nameMap(entity).jsToDb.get(f)!),
       key: primaryKeyColumns(entity, this.columnNamingStrategy),
     };
     // Wrap the batch in a transaction so a driver-level constraint failure on row N
@@ -335,13 +437,22 @@ export class ObjectManager {
     const dbRows = opts.tx
       ? await driver.insertMany(spec)
       : await driver.transaction((tx) => tx.insertMany(spec));
-    return dbRows.map((r) => this.toJsRow(entity, r));
+    const created: Row[] = [];
+    for (const r of dbRows) created.push(await this.throughReadView(entity, this.toJsRow(entity, r), driver));
+    return created;
   }
 
   async updateMany(entityName: string, filter: Filter, partial: Row, opts: WriteOpts = {}): Promise<number> {
     const entity = this.requireMutable(entityName, "updateMany");
     const driver = opts.tx ?? this.driver;
-    const restricted = this.applyViewRestriction(entity, partial, opts.view);
+    let restricted = this.applyViewRestriction(entity, partial, opts.view);
+    // FR-017 TPH: the discriminator is immutable, as in `update` — strip it from the patch.
+    const tph = tphSubtypeOf(entity);
+    if (tph && tph.field in restricted) {
+      const { [tph.field]: _omit, ...rest } = restricted;
+      restricted = rest;
+    }
+    restricted = applyAutoSetOnUpdate(entity, restricted);
     const v = runValidators(entity, restricted, { partial: true });
     if (!v.ok) {
       throw new ValidationError(formatValidationMessage(entityName, v.errors), { entity: entityName, errors: v.errors });
@@ -351,8 +462,9 @@ export class ObjectManager {
     const spec: UpdateManySpec = {
       ...tableTarget(entity),
       values: this.toDbRow(entity, coerced),
-      where: requireNonEmptyFilter(entity, filter, "updateMany", this.columnNamingStrategy, driver.dialect),
+      where: this.manyWhere(entity, filter, "updateMany", driver.dialect),
     };
+    if (Object.keys(spec.values).length === 0) return 0;
     return driver.updateMany(spec);
   }
 
@@ -361,7 +473,7 @@ export class ObjectManager {
     const driver = opts.tx ?? this.driver;
     const spec: DeleteManySpec = {
       ...tableTarget(entity),
-      where: requireNonEmptyFilter(entity, filter, "deleteMany", this.columnNamingStrategy, driver.dialect),
+      where: this.manyWhere(entity, filter, "deleteMany", driver.dialect),
     };
     return driver.deleteMany(spec);
   }
@@ -498,15 +610,20 @@ export class ObjectManager {
 
   private toDbRow(entity: MetaData, jsRow: Row): Row {
     const { jsToDb } = this.nameMap(entity);
+    const writable = stripDerivedFields(entity, jsRow);
     const out: Row = {};
     for (const [jsName, dbCol] of jsToDb) {
-      if (jsName in jsRow) out[dbCol] = jsRow[jsName];
+      if (jsName in writable) out[dbCol] = writable[jsName];
     }
     return out;
   }
 
-  private allDbColumns(entity: MetaData): string[] {
-    return [...this.nameMap(entity).jsToDb.values()];
+  /** A written row as a read answers it: through the entity's own read view when it has one. */
+  private async throughReadView(entity: MetaData, written: Row, driver: PersistenceDriver): Promise<Row> {
+    if (!hasOwnReadView(entity)) return written;
+    const pkFields = resolvePkFields(entity);
+    if (pkFields.length !== 1 || written[pkFields[0]!] === undefined) return written;
+    return (await this.findById(entity.name, written[pkFields[0]!], { tx: driver })) ?? written;
   }
 
   private applyViewRestriction(entity: MetaData, data: Row, viewName: string | undefined): Row {
@@ -645,6 +762,47 @@ function storeFilledOpts(ident: IdentityResolution): { storeFilled?: readonly st
   return ident.kind === "driver-generated" ? { storeFilled: ident.fields } : {};
 }
 
+function autoSetStampValue(field: MetaData, now: Date): string {
+  const iso = now.toISOString();
+  if (field.subType === FIELD_SUBTYPE_DATE) return iso.slice(0, 10);
+  if (field.subType === FIELD_SUBTYPE_TIME) return iso.slice(11, 23);
+  return iso;
+}
+
+/** Stamp `@autoSet: onCreate` and `@autoSet: onUpdate` fields with one shared instant, overwriting caller values. */
+function applyAutoSetOnCreate(entity: MetaData, row: Row, now: Date = new Date()): Row {
+  let out: Row | null = null;
+  // ADR-0039: effective children & resolving attr — @autoSet may be inherited via extends.
+  for (const field of entity.children()) {
+    if (field.type !== TYPE_FIELD || field.resolvedIsArray()) continue;
+    const policy = field.attr(FIELD_ATTR_AUTO_SET);
+    if (policy !== AUTO_SET_ON_CREATE && policy !== AUTO_SET_ON_UPDATE) continue;
+    out ??= { ...row };
+    out[field.name] = autoSetStampValue(field, now);
+  }
+  return out ?? row;
+}
+
+/** Drop `@autoSet: onCreate` (immutable after create) and stamp `@autoSet: onUpdate` with one shared instant. */
+function applyAutoSetOnUpdate(entity: MetaData, patch: Row, now: Date = new Date()): Row {
+  let out: Row | null = null;
+  // ADR-0039: effective children & resolving attr — @autoSet may be inherited via extends.
+  for (const field of entity.children()) {
+    if (field.type !== TYPE_FIELD || field.resolvedIsArray()) continue;
+    const policy = field.attr(FIELD_ATTR_AUTO_SET);
+    if (policy === AUTO_SET_ON_CREATE) {
+      if (field.name in patch) {
+        out ??= { ...patch };
+        delete out[field.name];
+      }
+    } else if (policy === AUTO_SET_ON_UPDATE) {
+      out ??= { ...patch };
+      out[field.name] = autoSetStampValue(field, now);
+    }
+  }
+  return out ?? patch;
+}
+
 function formatValidationMessage(entityName: string, errors: { field: string; rule: string }[]): string {
   const summary = errors.map((e) => `${e.field}: ${e.rule}`).join("; ");
   return `Validation failed for ${entityName} (${summary})`;
@@ -670,4 +828,24 @@ function coercePkValue(entity: MetaData, fieldName: string, rawValue: string): s
     return Number(rawValue);
   }
   return rawValue;
+}
+
+/** Exact marker kind for a metadata field on `dialect`. */
+function markerKindForMetaField(field: MetaData, dialect: Dialect): MarkerKind {
+  switch (field.subType) {
+    case FIELD_SUBTYPE_INT:
+    case FIELD_SUBTYPE_CURRENCY: return "integer";
+    case FIELD_SUBTYPE_LONG: return "bigint";
+    case FIELD_SUBTYPE_DECIMAL: return "decimal";
+    case FIELD_SUBTYPE_FLOAT:
+    case FIELD_SUBTYPE_DOUBLE: return "float";
+    case FIELD_SUBTYPE_BOOLEAN: return "boolean";
+    case FIELD_SUBTYPE_UUID: return "uuid";
+    case FIELD_SUBTYPE_DATE: return "date";
+    case FIELD_SUBTYPE_TIME: return "time";
+    case FIELD_SUBTYPE_TIMESTAMP: return "timestamp";
+    case FIELD_SUBTYPE_DURATION: return dialect === "postgres" ? "interval" : "bigint";
+    case FIELD_SUBTYPE_ENUM: return intValueMapOf(field) !== undefined ? "integer" : "text";
+    default: return "text";
+  }
 }

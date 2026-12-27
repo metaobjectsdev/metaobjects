@@ -17,15 +17,18 @@ public static class TagFilterAllowlist
 {
     public static readonly HashSet<string> Fields = new(global::System.StringComparer.Ordinal)
     {
+        "id",
     };
 
     public static readonly Dictionary<string, HashSet<string>> OpsByField = new(global::System.StringComparer.Ordinal)
     {
+        ["id"] = new(global::System.StringComparer.Ordinal) { "eq", "in" },
     };
 
     /// <summary>Each filterable field's rule: its operators, how its values are typed and checked.</summary>
     public static readonly IReadOnlyDictionary<string, FilterFieldRule> Rules = new Dictionary<string, FilterFieldRule>(global::System.StringComparer.Ordinal)
     {
+        ["id"] = new(FilterValueKind.Number, "eq", "in") { Integer = true },
     };
 
     /// <summary>The sortable fields, each with its declared <c>@sortableDefaultOrder</c>.</summary>

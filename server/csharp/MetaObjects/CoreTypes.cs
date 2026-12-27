@@ -87,6 +87,7 @@ public static class CoreTypes
         MetaObjects.Core.Reporting.ReportingMetaDataProvider.Instance,
         MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
         MetaObjects.Core.Systems.SystemsMetaDataProvider.Instance,
+        MetaObjects.Presentation.Screens.ScreensMetaDataProvider.Instance,
     ];
 
     /// <summary>
@@ -332,6 +333,7 @@ public static class CoreTypes
             {
                 OBJECT_SUBTYPE_PROJECTION => [.. ObjectSchema.ObjectAttrs, ObjectSchema.ProjectionFilterAttr, ObjectSchema.CollectionNameAttr],
                 OBJECT_SUBTYPE_ENTITY     => [.. ObjectSchema.ObjectAttrs, ObjectSchema.CollectionNameAttr, ObjectSchema.AppendOnlyAttr],
+                OBJECT_SUBTYPE_VALUE      => [.. ObjectSchema.ObjectAttrs, ObjectSchema.ValueProvidedAttr],
                 _                         => ObjectSchema.ObjectAttrs.ToList(),
             };
 

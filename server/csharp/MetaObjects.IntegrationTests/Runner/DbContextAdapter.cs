@@ -12,6 +12,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using MetaObjects.IntegrationTests.Generated;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
 using YamlDotNet.RepresentationModel;
 
 namespace MetaObjects.IntegrationTests.Runner;
@@ -23,10 +24,13 @@ public static class DbContextAdapter
     ///   * op=list  → a List of rows (each row = property-name→value dictionary).
     ///   * op=get   → a single row dictionary or null.
     ///   * op=count → a long.
+    ///   * op=updateMany → a long, the number of rows written.
+    ///   * op=deleteMany → a long, the number of rows deleted.
     /// </summary>
     public static async Task<object?> ExecuteAsync(AppDbContext db, QuerySpec spec)
     {
-        var entityType = ResolveEntityType(spec.Entity);
+        var isRead = spec.Op is "get" or "list" or "count";
+        var entityType = isRead ? ResolveReadEntityType(spec.Entity) : ResolveEntityType(spec.Entity);
         return await (Task<object?>)typeof(DbContextAdapter)
             .GetMethod(nameof(ExecuteGeneric), BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(entityType)
@@ -45,6 +49,10 @@ public static class DbContextAdapter
             return await ExecuteUpdate<T>(db, spec);
         if (spec.Op == "delete")
             return await ExecuteDelete<T>(db, spec);
+        if (spec.Op == "updateMany")
+            return (long)await ExecuteUpdateMany<T>(db, spec);
+        if (spec.Op == "deleteMany")
+            return (long)await ExecuteDeleteMany<T>(db, spec);
 
         var queryable = (IQueryable<T>)db.Set<T>().AsNoTracking();
 
@@ -147,6 +155,39 @@ public static class DbContextAdapter
         return readBack is null ? null : EntityRow.Of(readBack);
     }
 
+    // op: updateMany — EF Core's own filtered update (ExecuteUpdate): one UPDATE ... WHERE,
+    // returning the rows written. EF will happily write a whole table, so "no filter" is
+    // refused here. The setters are built as an expression because the fields come from the
+    // scenario: s => s.SetProperty(e => e.A, a).SetProperty(e => e.B, b).
+    private static async Task<int> ExecuteUpdateMany<T>(AppDbContext db, QuerySpec spec) where T : class
+    {
+        if (spec.Filter is null || spec.Filter.Count == 0)
+            throw new InvalidOperationException($"op:updateMany '{spec.Name}' requires a non-empty `filter`");
+
+        var calls = Expression.Parameter(typeof(SetPropertyCalls<T>), "s");
+        var setProperty = typeof(SetPropertyCalls<T>).GetMethods()
+            .Single(m => m.Name == "SetProperty" && !m.GetParameters()[1].ParameterType.Name.StartsWith("Func", StringComparison.Ordinal));
+        Expression body = calls;
+        foreach (var (keyNode, valueNode) in DataMapping(spec, "updateMany").Children)
+        {
+            var prop = WriteCoercion.Property(typeof(T), ((YamlScalarNode)keyNode).Value!);
+            var row = Expression.Parameter(typeof(T), "e");
+            body = Expression.Call(body, setProperty.MakeGenericMethod(prop.PropertyType),
+                Expression.Lambda(Expression.Property(row, prop), row),
+                Expression.Constant(WriteCoercion.CoerceToProperty(valueNode, prop.PropertyType, prop), prop.PropertyType));
+        }
+        return await ApplyFilter((IQueryable<T>)db.Set<T>(), spec.Filter)
+            .ExecuteUpdateAsync(Expression.Lambda<Func<SetPropertyCalls<T>, SetPropertyCalls<T>>>(body, calls));
+    }
+
+    // op: deleteMany — EF Core's own filtered delete (ExecuteDelete), refused without a filter.
+    private static async Task<int> ExecuteDeleteMany<T>(AppDbContext db, QuerySpec spec) where T : class
+    {
+        if (spec.Filter is null || spec.Filter.Count == 0)
+            throw new InvalidOperationException($"op:deleteMany '{spec.Name}' requires a non-empty `filter`");
+        return await ApplyFilter((IQueryable<T>)db.Set<T>(), spec.Filter).ExecuteDeleteAsync();
+    }
+
     // op: delete — remove the row identified by `by` (the PK) through the EF runtime
     // write path. Returns a boolean: true = a row was deleted, false = no matching row
     // (the `expect:` is that boolean). Subtype-scoped like update — a cross-subtype id
@@ -186,6 +227,32 @@ public static class DbContextAdapter
             throwOnError: false);
         return t ?? throw new InvalidOperationException(
             $"Generated entity type for metadata name '{metadataName}' not found");
+    }
+
+    /// <summary>
+    /// Resolve the read model for <paramref name="metadataName"/>: for a write-through / extended
+    /// entity (one whose generated <c>&lt;Entity&gt;Names</c> declares its own
+    /// <c>SourceReplicaView</c>), return the generated <c>&lt;Entity&gt;View</c> class mapped to
+    /// its replica view; otherwise the entity itself. Checking <c>SourceReplicaView</c> avoids
+    /// colliding with an unrelated <c>object.projection</c> that happens to be named
+    /// <c>&lt;Entity&gt;View</c> (such as <c>ProgramView</c> beside <c>Program</c>).
+    /// </summary>
+    internal static Type ResolveReadEntityType(string metadataName)
+    {
+        var names = typeof(AppDbContext).Assembly.GetType(
+            $"MetaObjects.IntegrationTests.Generated.{metadataName}Names",
+            throwOnError: false);
+        var hasOwnReplicaView = names?.GetField(
+            "SourceReplicaView",
+            BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly) is not null;
+        if (hasOwnReplicaView)
+        {
+            var view = typeof(AppDbContext).Assembly.GetType(
+                $"MetaObjects.IntegrationTests.Generated.{metadataName}View",
+                throwOnError: false);
+            if (view is not null) return view;
+        }
+        return ResolveEntityType(metadataName);
     }
 
     // The C# property name is Pascal-cased from the metadata field name; both happen
@@ -308,9 +375,10 @@ public static class DbContextAdapter
         if (op == "like")
         {
             var likeMethod = typeof(DbFunctionsExtensions)
-                .GetMethod(nameof(DbFunctionsExtensions.Like), [typeof(DbFunctions), typeof(string), typeof(string)])!;
+                .GetMethod(nameof(DbFunctionsExtensions.Like), [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)])!;
             var functions = Expression.Constant(EF.Functions);
-            return Expression.Call(likeMethod, functions, propExpr, Expression.Constant((string)rawValue!));
+            var normalized = MetaObjects.AspNetCore.EfCoreFilterDispatch.NormalizeLikePattern((string)rawValue!);
+            return Expression.Call(likeMethod, functions, propExpr, Expression.Constant(normalized), Expression.Constant("\\"));
         }
 
         // Scalar comparison ops.

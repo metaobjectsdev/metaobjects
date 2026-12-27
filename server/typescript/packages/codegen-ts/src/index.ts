@@ -56,7 +56,7 @@ export {
   stableNameIndex,
 } from "./catalog-gates.js";
 
-export type { MetaobjectsGenConfig, NormalizedMetaobjectsGenConfig, ResolvedGenConfig, Dialect, ExtStyle, ColumnNamingStrategy, MetaDataTypeProvider, NamingStrategies, GeneratorSpec, VerifyConfig, AdvisoryIgnoreEntry, Orm } from "./metaobjects-config.js";
+export type { MetaobjectsGenConfig, NormalizedMetaobjectsGenConfig, ResolvedGenConfig, ProvidedModuleConfig, Dialect, ExtStyle, ColumnNamingStrategy, MetaDataTypeProvider, NamingStrategies, GeneratorSpec, VerifyConfig, AdvisoryIgnoreEntry, Orm } from "./metaobjects-config.js";
 export { defineConfig, normalizeConfig, resolveGenerators, removedGeneratorMessage, resolveOrm, ORMS, ORM_DRIZZLE, ORM_PRISMA, DRIZZLE_BOUND_GENERATORS } from "./metaobjects-config.js";
 // The dialect every generator falls back to when a config declares none, and where a
 // project's documentation goes when it has not chosen (`targets.docs`).
@@ -110,7 +110,8 @@ export {
 export type { GeneratedProvenance } from "./overwrite-policy.js";
 export { modelHashTree, MODEL_HASH_FORMAT, type ModelHashTree, type ModelHashNode } from "./model-hash.js";
 
-export { CodegenError } from "./errors.js";
+export { CodegenError, isModelRefusal } from "./errors.js";
+export { withCurrentEditNote, withRetiredEditNotes } from "./edit-note.js";
 export { GENERATED_HEADER, GENERATED_EDIT_NOTE, NAMES_FILE_SUFFIX, DEFAULT_OUT_DIR, RETIRED_CODEGEN_ATTRS, sidecarLine, type RetiredCodegenAttr } from "./constants.js";
 export { warnRetiredCodegenAttrs } from "./retired-codegen-attrs.js";
 
@@ -162,12 +163,35 @@ export { insertSchemaFields, updateSchemaFields } from "./templates/zod-validato
 // #356 — every emitter selects a field's view by the SURFACE it renders, never by
 // declaration position. An owned generator (FR-040) composing the render layer must
 // use this too, or it reinstates the order-dependence in its own copy.
-export { viewForContext, VIEW_CONTEXT_FORM, VIEW_CONTEXT_GRID } from "./view-context.js";
+export {
+  viewForContext,
+  VIEW_CONTEXT_FORM,
+  VIEW_CONTEXT_GRID,
+  VIEW_CONTEXT_RECORD,
+  isAppOwnedView,
+  entityAppOwnedViews,
+  modelAppOwnedViews,
+  warnMissingAppOwnedViewDrawings,
+  assertNoProjectionWriteGroup,
+  assertNoProjectionWriteGroups,
+  type ScreenSurface,
+} from "./view-context.js";
 // The shared per-field UI derivation. `valueObjectFor` is the predicate the React form
 // generator and the `agent/ui.md` docs page must both ask — it decides whether a field is
 // rendered as an input at all — and `humanize` is the one body behind every generated
 // label. Both are exported so the react tier reads them rather than keeping a copy.
-export { humanize, inferViewKind, labelFor, currencyMetaFor, valueObjectFor, numericInputControl } from "./templates/field-meta.js";
+export {
+  humanize,
+  inferViewKind,
+  defaultViewForSubType,
+  viewKindForEntry,
+  labelFor,
+  labelForEntry,
+  currencyMetaFor,
+  currencyMetaForEntry,
+  valueObjectFor,
+  numericInputControl,
+} from "./templates/field-meta.js";
 // The DB-free descriptor module the UI tier imports from (see entity-meta-file.ts).
 export { renderEntityMetaFile, entityMetaFileName, entityMetaSpecifier } from "./templates/entity-meta-file.js";
 // FR-017 TPH helpers — used by the per-framework codegen packages (tanstack,

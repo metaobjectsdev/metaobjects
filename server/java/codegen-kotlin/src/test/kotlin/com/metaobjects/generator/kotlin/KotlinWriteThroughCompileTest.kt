@@ -265,4 +265,126 @@ class KotlinWriteThroughCompileTest {
             outDir.toFile().deleteRecursively()
         }
     }
+
+    // An EXTENDED object: `OrderListing` extends the stored `Order` in another package and adds only a
+    // read-only view and a field read from `Customer`. Its rows are the rows of `Order`'s table.
+    private fun extendedFixture(repeatedTable: String = "") = """{
+      "metadata.root": { "package": "acme::commerce", "children": [
+        { "object.entity": { "name": "Customer", "children": [
+            { "field.long":   { "name": "id" } },
+            { "field.string": { "name": "name", "@required": true } },
+            { "source.rdb":   { "@table": "customers" } },
+            { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } },
+            { "relationship.composition": { "name": "orders", "@objectRef": "Order", "@cardinality": "many" } }
+        ] } },
+        { "object.entity": { "name": "Tag", "children": [
+            { "field.long": { "name": "id" } },
+            { "source.rdb": { "@table": "tags" } },
+            { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } }
+        ] } },
+        { "object.entity": { "name": "OrderTag", "children": [
+            { "field.long": { "name": "id" } },
+            { "field.long": { "name": "orderId", "@required": true } },
+            { "field.long": { "name": "tagId", "@required": true } },
+            { "source.rdb": { "@table": "order_tags" } },
+            { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } },
+            { "identity.reference": { "name": "refOrder", "@fields": "orderId", "@references": "Order" } },
+            { "identity.reference": { "name": "refTag", "@fields": "tagId", "@references": "Tag" } }
+        ] } },
+        { "object.entity": { "name": "Order", "children": [
+            { "source.rdb": { "@table": "orders" } },
+            { "field.long":   { "name": "id" } },
+            { "field.long":   { "name": "customerId", "@required": true } },
+            { "field.enum":   { "name": "status", "@values": ["OPEN", "PAID"] } },
+            { "relationship.association": { "name": "customer", "@objectRef": "Customer", "@cardinality": "one" } },
+            { "relationship.association": { "name": "tags", "@objectRef": "Tag", "@cardinality": "many", "@through": "OrderTag" } },
+            { "identity.primary":   { "name": "id", "@fields": "id", "@generation": "increment" } },
+            { "identity.reference": { "name": "refCustomer", "@fields": "customerId", "@references": "Customer" } }
+        ] } },
+        { "object.entity": { "name": "OrderListing", "package": "acme::screens", "extends": "acme::commerce::Order", "children": [
+            $repeatedTable
+            { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+            { "field.string": { "name": "customerName", "children": [
+                { "origin.passthrough": { "@from": "acme::commerce::Customer.name", "@via": "acme::commerce::Order.customer" } }
+            ] } }
+        ] } }
+      ] }
+    }""".trimIndent()
+
+    private fun generateExtended(repeatedTable: String = ""): Map<String, String> {
+        val outDir = Files.createTempDirectory("kwt-extended-")
+        try {
+            val loader = loadString("extended-object", extendedFixture(repeatedTable))
+            for (gen in listOf(
+                KotlinEntityGenerator(), KotlinExposedTableGenerator(), KotlinRelationsGenerator(),
+                KotlinFilterAllowlistGenerator(), KotlinRepositoryGenerator(), KotlinSpringControllerGenerator(),
+                KotlinValidatorGenerator(),
+            )) {
+                gen.setArgs(mapOf("outputDir" to outDir.toString(), "packageName" to "acme.commerce"))
+                gen.execute(loader)
+            }
+            return Files.walk(outDir).use { files ->
+                files.filter { it.isRegularFile() }.toList()
+                    .associate { outDir.relativize(it).toString().replace('\\', '/') to it.readText() }
+            }
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun `an extended object writes its base's table and reads its own view`() {
+        val files = generateExtended()
+
+        assertFalse("acme/screens/OrderListingTable.kt" in files, "one table must have one Exposed object; saw ${files.keys}")
+        assertEquals(1, files.values.count { ": Table(\"orders\")" in it }, "the orders table must be mapped once")
+        val view = files.getValue("acme/screens/OrderListingView.kt")
+        assertTrue("object OrderListingView : Table(\"v_order_listing\")" in view, view)
+        assertTrue("customer_name" in view, view)
+
+        for (name in listOf("OrderListingRepositoryBase", "OrderListingController")) {
+            val src = files.getValue("acme/screens/$name.kt")
+            assertTrue("import acme.commerce.OrderTable" in src, src)
+            assertTrue("OrderTable.insert {" in src, src)
+            assertTrue("OrderTable.deleteWhere" in src, src)
+            assertTrue("row[OrderListingView.customerName]" in src, src)
+            assertTrue("OrderListingView.selectAll().where { OrderListingView.id eq newId }" in src, src)
+            assertFalse("OrderListingTable" in src, src)
+        }
+        val validator = files.entries.single { "acme::commerce::OrderTag" in it.value && "Validator" in it.key }.value
+        assertFalse("OrderListing" in validator, validator)
+    }
+
+    @Test fun `an extended object's stored enum is its base's type`() {
+        val files = generateExtended()
+        assertFalse(files.values.any { "OrderListingStatus" in it },
+            "the base's column takes OrderStatus, so the extended object's property must have that type")
+        assertTrue("acme/commerce/OrderStatus.kt" in files, "saw ${files.keys}")
+        val dto = files.getValue("acme/screens/OrderListing.kt")
+        assertTrue("import acme.commerce.OrderStatus" in dto, dto)
+    }
+
+    @Test fun `an extended object's relation helpers extend its view, beside its base's`() {
+        val files = generateExtended()
+        val base = files.getValue("acme/commerce/OrderRelations.kt")
+        assertTrue("fun OrderTable.tagsQuery(sourceId: Long)" in base, base)
+        val extended = files.getValue("acme/screens/OrderListingRelations.kt")
+        assertTrue("fun OrderListingView.tagsQuery(sourceId: Long)" in extended, extended)
+        assertFalse("OrderListingTable" in extended, extended)
+        val controller = files.getValue("acme/screens/OrderListingController.kt")
+        assertTrue("OrderListingView.tagsQuery(id)" in controller, controller)
+    }
+
+    @Test fun `an extended object that repeats its base's table generates the same files`() {
+        assertEquals(generateExtended(), generateExtended("""{ "source.rdb": { "@table": "orders" } },"""))
+    }
+
+    @Test fun `the API docs of an extended object name its base's table and its own routes`() {
+        val loader = loadString("extended-object-docs", extendedFixture())
+        val unit = com.metaobjects.generator.kotlin.apidocs.KotlinApiModelBuilder().build(loader, "acme")
+            .units.single { it.node == "OrderListing" }
+        val tables = unit.symbols.filter { it.kind == com.metaobjects.generator.kotlin.apidocs.ApiSymbolKind.DATA_ACCESS }
+        assertEquals(listOf("OrderTable"), tables.map { it.name })
+        assertTrue("acme.commerce.OrderTable" in tables.single().importLine.orEmpty(), tables.toString())
+        assertTrue(unit.symbols.any { it.kind == com.metaobjects.generator.kotlin.apidocs.ApiSymbolKind.REST }, unit.toString())
+    }
 }

@@ -5,7 +5,7 @@
 //
 // The shells are generated; what an app writes by hand is supplied here, exactly as the corpus
 // README specifies it, so every port's lane implements the same behaviour: the actor resolver,
-// the policy and the eight operation bodies.
+// the policy and the nine operation bodies.
 
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -18,6 +18,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type pg from "pg";
 import type { OutputLayout } from "./output-layout.ts";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { applyNearestNaming, loadMetadataFile } from "./load-metadata.ts";
 
 export interface OperationsSeed {
@@ -48,10 +49,20 @@ interface Ctx {
   readonly actor: Actor | undefined;
   /** The target row of a keyed operation, loaded by the shell. */
   readonly row?: { id: number; title: string };
+  /** The target rows of an operation that takes a list of keys, loaded by the shell. */
+  readonly rows?: readonly { id: number }[];
   refuse(code: string, details?: Record<string, unknown>): never;
 }
 
 const exec = (tx: unknown, query: SQL) => (tx as Sqlish).execute(query);
+
+const noteCount = async (ctx: Ctx) => {
+  const r = await exec(
+    ctx.tx,
+    sql`SELECT count(*)::bigint AS "count", count(*) FILTER (WHERE "pinned")::bigint AS "pinned" FROM "notes"`,
+  );
+  return { count: Number(r.rows[0]!["count"]), pinned: Number(r.rows[0]!["pinned"]) };
+};
 
 const digest = (id: number, title: string) => ({ id, title, length: title.length });
 
@@ -110,17 +121,12 @@ export const db = drizzle(pool);
   );
 
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
   const deps = {
     // Allowed exactly when the actor holds the permission by name.
     policy: { allows: (permission: string, actor: Actor | undefined) => actor?.grants.includes(permission) ?? false },
     bodies: {
-      noteCount: async (ctx: Ctx) => {
-        const r = await exec(
-          ctx.tx,
-          sql`SELECT count(*)::bigint AS "count", count(*) FILTER (WHERE "pinned")::bigint AS "pinned" FROM "notes"`,
-        );
-        return { count: Number(r.rows[0]!["count"]), pinned: Number(r.rows[0]!["pinned"]) };
-      },
+      noteCount,
       searchNotes: async (input: { q: string }, ctx: Ctx) => {
         const r = await exec(ctx.tx, sql`SELECT count(*)::bigint AS "hits" FROM "notes" WHERE lower("title") LIKE ${`%${input.q.toLowerCase()}%`}`);
         return { hits: Number(r.rows[0]!["hits"]) };
@@ -134,6 +140,10 @@ export const db = drizzle(pool);
         if (ctx.row!.title === input.title) ctx.refuse("title_unchanged");
         await exec(ctx.tx, sql`UPDATE "notes" SET "title" = ${input.title} WHERE "id" = ${input.noteId}`);
         return digest(input.noteId, input.title);
+      },
+      pinNotes: async (_input: { noteIds: number[] }, ctx: Ctx) => {
+        for (const row of ctx.rows!) await exec(ctx.tx, sql`UPDATE "notes" SET "pinned" = true WHERE "id" = ${row.id}`);
+        return noteCount(ctx);
       },
       noteDigest: (_input: { noteId: number }, ctx: Ctx) => digest(ctx.row!.id, ctx.row!.title),
       noteRecord: (_input: { noteId: number }, ctx: Ctx) => ctx.row!,
@@ -167,7 +177,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await served.close();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };

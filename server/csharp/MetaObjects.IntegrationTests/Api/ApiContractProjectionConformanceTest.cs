@@ -33,18 +33,43 @@ public sealed class ApiContractProjectionConformanceTest
     private static async Task RunAsync(ApiScenario scenario, string baseUrl)
     {
         using var client = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        var captured = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var req in scenario.Requests)
         {
-            var request = new HttpRequestMessage(new HttpMethod(req.Method), ApiContractWire.VerbatimUri(client, req.Path));
+            var path = req.Path;
+            foreach (var (varName, varVal) in captured)
+                path = path.Replace("{{" + varName + "}}", Uri.EscapeDataString(varVal), StringComparison.Ordinal);
+            var request = new HttpRequestMessage(new HttpMethod(req.Method), ApiContractWire.VerbatimUri(client, path));
             if (req.Body is not null)
             {
                 string json = JsonSerializer.Serialize(req.Body, JsonOpts);
                 request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
             }
+            foreach (var (name, value) in req.Headers ?? new Dictionary<string, string>())
+                request.Headers.TryAddWithoutValidation(name, value);
             var response = await client.SendAsync(request);
-            string bodyText = await response.Content.ReadAsStringAsync();
+            string bodyText = System.Text.Encoding.UTF8.GetString(await response.Content.ReadAsByteArrayAsync());
+            ApiContractExportAssertions.AssertHeaders(scenario.Name, req, response);
+            if (ApiContractExportAssertions.IsRawBody(req))
+            {
+                if ((int)response.StatusCode != req.ExpectStatus)
+                    throw new Xunit.Sdk.XunitException(
+                        $"{scenario.Name} / {req.Id}: expected status {req.ExpectStatus}, got {(int)response.StatusCode}; body: {bodyText}");
+                ApiContractExportAssertions.AssertRawBody(scenario.Name, req, bodyText);
+                continue;
+            }
             object? parsed = string.IsNullOrEmpty(bodyText) ? null : ToObject(JsonNode.Parse(bodyText));
             ApiContractAssertions.AssertResponse(scenario.Name, req, (int)response.StatusCode, parsed);
+            if (req.Capture is not null && parsed is Dictionary<string, object?> map)
+            {
+                foreach (var (field, varName) in req.Capture)
+                {
+                    if (!map.TryGetValue(field, out var val) || val is not string s || s.Length == 0)
+                        throw new Xunit.Sdk.XunitException(
+                            $"{scenario.Name} / {req.Id}: capture.{field} missing or not a non-empty string in {bodyText}");
+                    captured[varName] = s;
+                }
+            }
         }
     }
 

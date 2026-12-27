@@ -302,6 +302,15 @@ refused("too many IN values", () => S.listItems(mine, { score: { in: Array.from(
 
 // Drizzle's own OFFSET without a LIMIT is a SQLite syntax error, so this has no counterpart.
 out.extra.offsetAlone = S.listItems(mine, { offset: 3 }).map((i) => i.id);
+// Backslash-escaped LIKE wildcards match literally in both node:sqlite and Drizzle.
+await call("createItem", { name: "%off_1\\x" });
+const w1Id = out.calls.at(-1).mine.value.id;
+await call("createItem", { name: "%offX1x" });
+const w2Id = out.calls.at(-1).mine.value.id;
+await items(f("name", "like", "\\%off\\_1\\x"), { name: { like: "\\%off\\_1\\x" } });
+await items(f("name", "like", "\\%off_1%"), { name: { like: "\\%off_1%" } });
+await call("deleteItemById", w1Id);
+await call("deleteItemById", w2Id);
 // The create names the subtype, whatever kind the data carries.
 out.extra.pinned = S.createCashPayment(mine, { kind: "Card", cents: 1 }).kind;
 const token = S.createToken(mine, { label: "t" });

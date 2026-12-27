@@ -1,15 +1,14 @@
 // The header on a generated CODE file must tell the truth about editing it.
 //
 // It used to say `DO NOT EDIT.` while `meta gen` deliberately three-way-merges hand edits
-// into the regenerated file and `meta verify --codegen` checks only the generated
-// contribution — so the header forbade the very workflow the tool is built around (a cold
+// into the regenerated file — so the header forbade the very workflow the tool is built around (a cold
 // external review of 1.0.9-rc.1 flagged the contradiction). This pins the wording on the
 // real emitted output of every code tier that stamps it, not on the constant alone, so a
 // site that keeps its own copy of the old string fails here.
 
 import { describe, test, expect } from "bun:test";
 import { MetaDataLoader, InMemoryStringSource, type MetaObject } from "@metaobjectsdev/metadata";
-import { GENERATED_HEADER, GENERATED_EDIT_NOTE } from "../src/constants.js";
+import { GENERATED_HEADER, GENERATED_EDIT_NOTE, NAMES_EDIT_NOTE } from "../src/constants.js";
 import { entityFile } from "../src/generators/entity-file.js";
 import { namesFile } from "../src/generators/names-file.js";
 import { queriesFile } from "../src/generators/queries-file.js";
@@ -52,8 +51,10 @@ const MODEL = {
 describe("generated code-file header wording", () => {
   test("the note states the merge + verify contract instead of forbidding edits", () => {
     expect(GENERATED_EDIT_NOTE).not.toContain("DO NOT EDIT");
-    expect(GENERATED_EDIT_NOTE).toContain("three-way merge");
-    expect(GENERATED_EDIT_NOTE).toContain("meta verify --codegen");
+    for (const note of [GENERATED_EDIT_NOTE, NAMES_EDIT_NOTE]) {
+      expect(note).toStartWith("Change the model and run meta gen.");
+      expect(note).toContain("A hand edit is merged, but meta verify --codegen");
+    }
   });
 
   test("every emitted code file carries the truthful header", async () => {
@@ -90,7 +91,8 @@ describe("generated code-file header wording", () => {
     expect(files.length).toBeGreaterThan(5);
     for (const f of files) {
       expect(f.content).not.toContain("DO NOT EDIT");
-      expect(f.content).toContain(`${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`);
+      const note = f.path.endsWith(".names.ts") ? NAMES_EDIT_NOTE : GENERATED_EDIT_NOTE;
+      expect(f.content).toContain(`${GENERATED_HEADER} — ${note}`);
     }
   });
 });

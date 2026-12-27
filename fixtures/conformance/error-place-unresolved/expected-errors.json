@@ -1,0 +1,115 @@
+{
+  "errors": [
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['place.page']"
+      }
+    },
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['place.page']"
+      }
+    },
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['place.page']"
+      }
+    },
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['place.page']"
+      }
+    },
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['place.page']"
+      }
+    },
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[5]['place.page'].children[0]['place.page']"
+      }
+    },
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[2]['object.entity'].children[1]['field.string'].children[0]['view.hotlink']"
+      }
+    },
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[2]['object.entity'].children[2]['field.enum'].children[0]['transition.action']"
+      }
+    },
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[3]['object.projection'].children[3]['field.string'].children[0]['view.hotlink']"
+      }
+    },
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[4]['api.operational'].children[0]['operation.command']"
+      }
+    },
+    {
+      "code": "ERR_PLACE_UNRESOLVED",
+      "source": {
+        "format": "json",
+        "files": [
+          "model.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[0]['field.long'].children[0]['view.hotlink']"
+      }
+    }
+  ],
+  "warnings": []
+}

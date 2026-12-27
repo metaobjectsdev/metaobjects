@@ -1798,14 +1798,14 @@
         "csharp",
         "java",
         "kotlin",
-        "python"
+        "python",
+        "rust"
       ],
       "types": [
         "requirement.functional",
         "requirement.architectural"
       ],
       "generators": [],
-      "whenMissing": "Rust's `verify` gives only the empty-ledger advisory. A Rust project's ledger is still checked when the Node `meta verify` reads the same model.",
       "notAGap": false,
       "layers": []
     },
@@ -1818,7 +1818,8 @@
         "csharp",
         "java",
         "kotlin",
-        "python"
+        "python",
+        "rust"
       ],
       "types": [
         "requirement.functional"
@@ -1826,7 +1827,6 @@
       "generators": [
         "requirement-tests"
       ],
-      "whenMissing": "A port without the generator has its claims' witnesses written by hand.",
       "notAGap": false,
       "layers": []
     },
@@ -1882,6 +1882,7 @@
         "grant.queue",
         "grant.search",
         "grant.stream",
+        "grant.volume",
         "grant.base",
         "credential.secret",
         "credential.base",
@@ -2026,7 +2027,9 @@
         "form",
         "hooks",
         "grid",
-        "grid-hook"
+        "grid-hook",
+        "record",
+        "screens-model"
       ],
       "whenMissing": "The web client generators run from the Node `meta` CLI for a project on any backend.",
       "notAGap": false,
@@ -2049,6 +2052,26 @@
       "whenMissing": "It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.",
       "notAGap": false,
       "hunt": "**Record admin** — hunt hand-assembled list / create / edit admin screens per entity that\nthe generated form and grid compose through the app's UI component map.",
+      "layers": [
+        "client"
+      ]
+    },
+    {
+      "id": "screens-routes",
+      "capability": "Screens places, menus, routes and model-typed navigation",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [
+        "place.page"
+      ],
+      "generators": [
+        "screens-routes"
+      ],
+      "whenMissing": "It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built menus and routes only where that client is in use.",
+      "notAGap": false,
+      "hunt": "**Screens places, menus and routes** (`place.page` with `@opens`, `app.client @shell`) —\nhunt manually assembled client route tables, navigation menus, and raw path strings linking\nbetween screens when the model declares its places and frame; `screens-routes` emits typed\nplaces, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.",
       "layers": [
         "client"
       ]

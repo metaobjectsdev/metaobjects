@@ -31,9 +31,17 @@ import {
   FIELD_SUBTYPE_DECIMAL,
   FIELD_SUBTYPE_MAP,
   FIELD_SUBTYPE_OBJECT,
+  GROUP_NAME_CREATE,
+  GROUP_NAME_UPDATE,
+  GROUP_SUBTYPE_VIEWS,
+  OBJECT_ATTR_DISCRIMINATOR,
   OBJECT_SUBTYPE_VALUE,
   TYPE_FIELD,
+  TYPE_GROUP,
+  TYPE_VALIDATOR,
+  groupViews,
   hasCredentialMark,
+  takesInput,
   WIRE_DECIMALS_STRING,
   WIRE_NULL_MEMBERS_NATIVE,
   isMetaObject,
@@ -48,6 +56,7 @@ import {
   type MetaObject,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
+import { isAppendOnlyObject } from "./append-only.js";
 import { flatSurfaceFields } from "./flattened.js";
 import { CodegenError } from "./errors.js";
 import { flat } from "./writer/code-writer.js";
@@ -365,6 +374,16 @@ export function idColumnMembers(entity: MetaObject): string[] {
 }
 
 /**
+ * `keyColumns: [...],` for a composite-key object so list tie-breaking and marker paging end on
+ * every component of the key. Single-key objects emit nothing (`idColumn` or `"id"` suffices).
+ */
+export function keyColumnsMembers(entity: MetaObject): string[] {
+  if (isReport(entity)) return [];
+  const fields = getPkFields(entity).filter((f) => entity.findField(f) !== undefined);
+  return fields.length > 1 ? [`keyColumns: ${jsonLiteral(fields)},`] : [];
+}
+
+/**
  * The `knownFields` option of a mount that accepts writes: present when the project refuses
  * undeclared body keys (`api.unknownFields: reject`, the default), and absent under `drop`, which
  * keeps the mount dropping them silently. `root` is the loaded root the setting is read from.
@@ -450,6 +469,19 @@ export function wireOptionMembers(
   return lines;
 }
 
+/** The `export:` option of a list no export generator covers: `?format=json` is the normal list, `?format=csv` is refused. */
+export const UNEXPORTED_LIST_SPEC = "{ maxRows: 0, json: false }";
+
+/** The source of a list's `export:` option, or undefined when the target wires no export generator. */
+export function listExportOption(
+  ctx: { readonly includeReportExport: boolean; readonly exportsList: (obj: MetaObject) => boolean },
+  obj: MetaObject,
+  moduleRef: () => string,
+): string | undefined {
+  if (!ctx.includeReportExport) return undefined;
+  return ctx.exportsList(obj) ? moduleRef() : UNEXPORTED_LIST_SPEC;
+}
+
 /**
  * The options of a read-only mount (`mountReadOnlyCrudRoutes`) past its fixed ones, as
  * `key: value,` lines, for a projection or a served report. Both route flavors take the same set.
@@ -471,12 +503,13 @@ export function readOnlyMountMembers(
   const report = isReport(entity);
   const lines: string[] = [];
   if (idField !== undefined && idField !== DEFAULT_ID_FIELD) lines.push(`idColumn: ${JSON.stringify(idField)},`);
+  if (idField !== undefined) lines.push(...keyColumnsMembers(entity));
   if (idField === undefined) lines.push("itemRoutes: false,");
   if (report) {
     lines.push(`resource: "report",`);
     if (opts.reportMaxRows !== undefined) lines.push(`reportMaxRows: ${opts.reportMaxRows},`);
-    if (opts.exportRef !== undefined) lines.push(`export: ${opts.exportRef},`);
   }
+  if (opts.exportRef !== undefined) lines.push(`export: ${opts.exportRef},`);
   lines.push(...decimalColumnsMembers(entity, root));
   if (!report) lines.push(...paginationMembers(entity, root));
   return lines;
@@ -534,6 +567,62 @@ export function hasGeneratedForm(entity: MetaObject): boolean {
   // to be a subtype.
   if (declaresTphDiscriminator(entity)) return false;
   return servesWriteApi(entity) && !isProjection(entity);
+}
+
+/** One entry of a `group.views`, as either page builder reads it. */
+export interface GroupLineEntry {
+  readonly text: string;
+  readonly field: string | undefined;
+  readonly view: string | undefined;
+  readonly validators: readonly { readonly name: string; readonly subType: string }[];
+}
+
+/**
+ * The compact line of one `group.views` (unwritten defaults omitted): its views, the distinct
+ * fields a save accepts (`accepts` is given for `create` and `update` only) and the validators
+ * its views carry.
+ */
+export function groupLine(label: string, entries: readonly GroupLineEntry[], accepts?: (field: string) => boolean): string {
+  const list = (names: readonly string[]): string => (names.length === 0 ? "none" : names.map((n) => `\`${n}\``).join(", "));
+  const parts = [`\`${label}\``, `views: ${list(entries.map((e) => e.text))}`];
+  if (accepts !== undefined) {
+    const fields = new Set(entries.flatMap((e) => (e.field === undefined ? [] : [e.field])));
+    parts.push(`accepts: ${list([...fields].filter(accepts))}`);
+  }
+  const checked = new Map<string, string>();
+  for (const e of entries) {
+    if (e.validators.length === 0) continue;
+    const ref = e.field !== undefined && e.view ? `${e.field}.${e.view}` : e.text;
+    checked.set(ref, `\`${ref}\` (${e.validators.map((v) => `${v.name && `\`${v.name}\` `}\`validator.${v.subType}\``).join(", ")})`);
+  }
+  if (checked.size > 0) parts.push(`view validators: ${[...checked.values()].join(", ")}`);
+  return parts.join(" · ");
+}
+
+/** One line per declared or inherited `group.views` on `obj`, read through the resolving accessors. */
+export function viewGroupLines(obj: MetaObject, prefix?: string): string[] {
+  const discriminator = obj.attr(OBJECT_ATTR_DISCRIMINATOR);
+  return obj
+    .children()
+    .filter((c) => c.type === TYPE_GROUP && c.subType === GROUP_SUBTYPE_VIEWS)
+    .map(({ name }) => {
+      const entries = groupViews(obj, name);
+      const accepts = (mode: "create" | "update") => (fieldName: string): boolean => {
+        if (mode === GROUP_NAME_UPDATE && isAppendOnlyObject(obj)) return false;
+        const field = entries.find((e) => e.field?.name === fieldName)!.field!;
+        return !(mode === GROUP_NAME_UPDATE && discriminator === fieldName) && takesInput(field, mode, obj) && !isApiWriteDenied(field);
+      };
+      return groupLine(
+        prefix !== undefined ? `${prefix}.${name}` : name,
+        entries.map((e) => ({
+          text: e.text,
+          field: e.field?.name,
+          view: e.view?.name,
+          validators: e.view?.children().filter((c) => c.type === TYPE_VALIDATOR) ?? [],
+        })),
+        name === GROUP_NAME_CREATE || name === GROUP_NAME_UPDATE ? accepts(name) : undefined,
+      );
+    });
 }
 
 /**

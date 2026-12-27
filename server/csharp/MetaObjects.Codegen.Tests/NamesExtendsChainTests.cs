@@ -256,7 +256,7 @@ public class NamesExtendsChainTests
             Config = new GenConfig { OutDir = "/unused", Namespace = "Acme.Generated", IncludeNames = true },
         };
 
-        var ex = Assert.Throws<InvalidOperationException>(() => new NamesGenerator().Generate(ctx).ToList());
+        var ex = Assert.Throws<ModelRefusedException>(() => new NamesGenerator().Generate(ctx).ToList());
         Assert.Contains("createdAt", ex.Message);
         Assert.Contains("CreatedAt", ex.Message);
     }

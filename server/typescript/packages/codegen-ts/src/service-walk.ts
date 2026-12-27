@@ -16,6 +16,7 @@
 // transition that derives one (ADR-0066 §2, under `rules.lifecycle.commands`), and the package's
 // declared operations that act on a covered entity or on none.
 
+import { CodegenError } from "./errors.js";
 import {
   API_GUARD_REQUIRED,
   API_SUBTYPE_OPERATIONAL,
@@ -49,17 +50,16 @@ import {
   TYPE_API,
   TYPE_BINDING,
   TYPE_CREDENTIAL,
-  TYPE_FIELD,
   TYPE_GRANT,
   TYPE_OPERATION,
   TYPE_TRANSITION,
   apiGuardOf,
+  borrowedKeyFieldsOf,
   claimedTransitions,
   commandPermission,
   crudPermission,
   derivedCommandsOf,
   effectivePackageOf,
-  entityLineage,
   isMetaObject,
   isPublicPoint,
   lifecyclesOf,
@@ -227,6 +227,11 @@ export interface ServiceOperation {
   readonly input: MetaObject | undefined;
   /** The input's field that borrows the target's key, when the operation is keyed by its input. */
   readonly inputKeyField: string | undefined;
+  /**
+   * The input's array field that borrows the target's key: the operation acts on every row it
+   * names, at the many-rows address, and the service loads and checks each of them.
+   */
+  readonly inputKeyListField: string | undefined;
   /** The `@outputRef` object. */
   readonly output: MetaObject | undefined;
   readonly many: boolean;
@@ -245,7 +250,7 @@ export interface ServiceOperation {
 /** True when a declared operation's target has rows of a tenant, so it cannot run without one. */
 export function operationNeedsTenant(op: ServiceOperation): boolean {
   const tenant = op.target?.tenant;
-  return tenant !== undefined && (op.keyed || stampsTenant(tenant));
+  return tenant !== undefined && (op.keyed || op.inputKeyListField !== undefined || stampsTenant(tenant));
 }
 
 /** One metadata package's service module. */
@@ -311,7 +316,7 @@ function shapeOf(obj: MetaObject, root: MetaRoot): Pick<ServiceEntity, "kind" | 
     // The polymorphic base is read-only by construction: the union has no single writable shape.
     return { kind: "entity", verbs: ["list", "get"], storage: obj, readView: false, path, discriminator: undefined, hierarchy: [obj, ...plan.subtypes.map((st) => st.entity)] };
   }
-  return { kind: "entity", verbs: DERIVED_OPERATIONS, storage: obj, readView: isWriteThrough(obj), path, discriminator: undefined, hierarchy: [obj] };
+  return { kind: "entity", verbs: DERIVED_OPERATIONS, storage: tphStorageObject(obj), readView: isWriteThrough(obj), path, discriminator: undefined, hierarchy: [obj] };
 }
 
 /** The many-to-many traversals `obj` resolves (the relation map's rule, the flat routes' too). */
@@ -392,7 +397,7 @@ function stringsOf(node: MetaData, attr: string): string[] {
 /** A point that asks about a derived name is refused under `rules.permissions.names: require`. */
 function requireDeclared(settings: RulesSettings, node: MetaData, what: string, derived: string | undefined): void {
   if (settings.permissionNames === "require" && needsPermissionName(node)) {
-    throw new Error(
+    throw new CodegenError(
       `service: ${what} declares no @permission and is not @public, and rules.permissions.names is "require"; declare its permission (it would derive "${derived}")`,
     );
   }
@@ -413,17 +418,6 @@ function entityRules(obj: MetaObject, claimed: ReturnType<typeof claimedTransiti
   return { lifecycles: lifecycles.map((l) => ({ field: l.field.name, initial: l.initial })), commands };
 }
 
-/** The input field that extends one of `target`'s key fields (the borrowed key, ADR-0066 §3). */
-function borrowedKeyField(input: MetaObject, target: MetaObject, keyField: string): string | undefined {
-  const lineage = entityLineage(target);
-  for (const f of input.children()) {
-    if (f.type !== TYPE_FIELD) continue;
-    const sup = f.superResolved;
-    if (sup?.name === keyField && sup.parent !== undefined && lineage.includes(sup.parent)) return f.name;
-  }
-  return undefined;
-}
-
 function asObject(node: MetaData | undefined): MetaObject | undefined {
   return node !== undefined && isMetaObject(node) ? node : undefined;
 }
@@ -433,11 +427,12 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
   requireDeclared(settings, op, `operation ${op.name}`, operationPermission(op));
   const input = asObject(refTarget(op, OPERATION_ATTR_INPUT_REF));
   const keyed = target !== undefined && operationIsKeyed(op);
+  const borrowed = target === undefined || input === undefined ? [] : borrowedKeyFieldsOf(input, target.obj);
   const lifecycles = target === undefined ? [] : lifecyclesOf(target.obj);
   const names = new Set(kind === "command" ? stringsOf(op, OPERATION_ATTR_TRANSITIONS) : []);
   const transitions = lifecycles.flatMap((l) => l.transitions.filter((t) => names.has(t.name)).map((t) => transitionOf(t, l.field.name)));
   if (target?.appendOnly === true && transitions.length > 0) {
-    throw new Error(
+    throw new CodegenError(
       `service: command ${op.name} lists @transitions, and '${target.obj.resolutionKey()}' is @appendOnly, so no generated code may move its rows`,
     );
   }
@@ -457,7 +452,8 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
     target,
     keyed,
     input,
-    inputKeyField: keyed && input !== undefined ? borrowedKeyField(input, target!.obj, target!.keyField) : undefined,
+    inputKeyField: keyed ? borrowed[0]?.name : undefined,
+    inputKeyListField: !keyed && borrowed.length === 1 && borrowed[0]!.resolvedIsArray() ? borrowed[0]!.name : undefined,
     output: asObject(refTarget(op, OPERATION_ATTR_OUTPUT_REF)),
     many: op.attr(OPERATION_ATTR_MANY) === true,
     transitions,

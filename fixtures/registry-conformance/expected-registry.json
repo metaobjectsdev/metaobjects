@@ -146,8 +146,8 @@
     {
       "type": "app",
       "subType": "job",
-      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
-      "whenToUse": "A cron job, a nightly import, a queue drain that is not a long-running service.",
+      "description": "Work that runs to completion and exits: a scheduled task, a migration, a one-off batch, or a triggered handler. It runs on a schedule (@schedule), when messages arrive (@onMessages), when events arrive (@onEvents), or when files arrive (@onFiles); a job may declare several triggers, and a schedule too. A grant never starts an app: a job with none of these and no @schedule runs only when someone runs it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "A cron job, a nightly import, a queue consumer, an event handler, or a file-arrival processor that runs to completion.",
       "attrs": [
         {
           "name": "extracts",
@@ -162,6 +162,49 @@
             ]
           },
           "description": "The entity or projection this job reads the rows of the files it writes from (`DailyManifestLine`), by name. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an object that is neither an entity nor a projection, is ERR_REF_WRONG_KIND. Absent: the job reads no declared object."
+        },
+        {
+          "name": "onEvents",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "operation",
+            "targetSubTypes": [
+              "event"
+            ]
+          },
+          "description": "The events whose arrival starts this job: `operation.event` nodes of any system's `api.eventing`, by name (`ShipmentEvents.shipmentPlaced`, `pkg::ShipmentEvents.shipmentPlaced`). A job may have several triggers, and a @schedule too. A grant never starts an app: the job's @runsAs role must hold a grant.api covering the event or a consuming grant.stream / grant.queue on a resource carrying its API (`meta verify` checks this). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or an operation that is not an event, is ERR_REF_WRONG_KIND."
+        },
+        {
+          "name": "onFiles",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "objectStore"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_TRIGGER_OTHER_SYSTEM"
+          },
+          "description": "The object stores of this system whose new files start this job: `resource.objectStore` nodes, by name (`documents`). A job may have several triggers, and a @schedule too. A grant never starts an app: the job's @runsAs role must also hold a reading grant.objectStore (read, readWrite or manage) on each store (`meta verify` checks this). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not an object store, is ERR_REF_WRONG_KIND; an object store of another system is ERR_TRIGGER_OTHER_SYSTEM."
+        },
+        {
+          "name": "onMessages",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "queue"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_TRIGGER_OTHER_SYSTEM"
+          },
+          "description": "The message queues of this system whose messages start this job: `resource.queue` nodes, by name (`labelJobs`). A job may have several triggers, and a @schedule too. A grant never starts an app: the job's @runsAs role must also hold a consuming grant.queue on each queue (`meta verify` checks this). A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a resource that is not a queue, is ERR_REF_WRONG_KIND; a queue of another system is ERR_TRIGGER_OTHER_SYSTEM."
         },
         {
           "name": "provides",
@@ -193,7 +236,7 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
-          "description": "When the job runs, as a five-field cron expression in UTC (`0 3 * * *`). Absent means it runs only when triggered."
+          "description": "When the job runs, as a five-field cron expression in UTC (`0 3 * * *`). Absent (with no @onMessages, @onEvents or @onFiles) means it runs only when someone runs it."
         }
       ],
       "children": [
@@ -209,8 +252,8 @@
     {
       "type": "app",
       "subType": "service",
-      "description": "A long-running process that answers requests: a web server, an API, a socket server. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
-      "whenToUse": "Anything that listens on a port and stays up.",
+      "description": "A long-running process that stays up: a web server, an API, a socket server, or a background worker with no port. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "whenToUse": "Anything that stays up continuously, whether it listens on a port or runs background work without one.",
       "attrs": [
         {
           "name": "provides",
@@ -4095,6 +4138,59 @@
       "children": []
     },
     {
+      "type": "grant",
+      "subType": "volume",
+      "description": "Access to a volume of the role's own system (`resource.volume`). Every app that runs as the role has the volume mounted, and reads its path from the variable `<VOLUME>_PATH`. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "rules": "@resource names a resource.volume of the role's own system (ERR_GRANT_CROSSES_SYSTEM otherwise). The path is not in the model: each target sets it.",
+      "whenToUse": "A role whose app reads or keeps files on a disk that survives a restart.",
+      "attrs": [
+        {
+          "name": "access",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "allowedValues": [
+            "readWrite",
+            "read"
+          ],
+          "description": "readWrite: the app reads files, and creates, changes and deletes them. read: the volume is mounted read-only."
+        },
+        {
+          "name": "resource",
+          "valueType": "string",
+          "isArray": false,
+          "required": true,
+          "ref": {
+            "targetType": "resource",
+            "targetSubTypes": [
+              "volume"
+            ],
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_GRANT_CROSSES_SYSTEM"
+          },
+          "description": "The volume this grant is on, by name. A bare name is a resource of the role's own system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or another kind of resource, is ERR_REF_WRONG_KIND; a volume of another system is ERR_GRANT_CROSSES_SYSTEM (another system's data is reached through an API it provides, with grant.api)."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "group",
+      "subType": "views",
+      "description": "A named, ordered list of views for one use of an object: the columns of a list, the entries of a record, the inputs of a form, or the summary of a picker.",
+      "rules": "Lives under any object.* (entity, value, projection, report). Written as `group` via the default subtype. `@views` lists entries in display order: each entry names a `field` (that field with its first declared view, else derived from its type), `field.view` (that named view on that field), a `relationship` of the object, `relationship.group` (a group of that relationship's target), another `group` of the same object (a section opened in place), an action (`transition.action` or `operation.command` of the object, or `create`, `update`, `delete`), or a written `place` (looked up only when the object has no field, relationship, group or action of that name). An entry that resolves to nothing is ERR_GROUP_VIEW_UNRESOLVED; one matching more than one target on the object is ERR_GROUP_VIEW_AMBIGUOUS; sections nested in a cycle are ERR_GROUP_NESTING_CYCLE. Extends another group by dotted name (`Base.list`, `Order.create`): `@views` is inherited whole or replaced whole, with no merge of entries. Extending a non-group is ERR_GROUP_EXTENDS_NOT_GROUP and an extends cycle is ERR_GROUP_EXTENDS_CYCLE.",
+      "whenToUse": "When a list, record, form or picker should show a chosen set of views in a chosen order — including the same field twice under different views (for example, `id` as text and `id.link` as a link) — instead of taking the object's default fields. Five names are reserved with defaults: list, view, create, update and choice; any other name is a section or an application-defined group.",
+      "attrs": [
+        {
+          "name": "views",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "description": "Ordered list of view entries for this group (`field`, `field.view`, `relationship`, `relationship.group`, nested section `group`, action, or written `place`; inherited whole or replaced whole on `extends`)."
+        }
+      ],
+      "children": []
+    },
+    {
       "type": "identity",
       "subType": "primary",
       "description": "The primary key — one per entity; @fields names its column(s), @generation the value strategy.",
@@ -4357,6 +4453,17 @@
           "isArray": false,
           "required": false,
           "description": "Number of rows per page in the generated data grid."
+        },
+        {
+          "name": "textSortCase",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "allowedValues": [
+            "insensitive",
+            "sensitive"
+          ],
+          "description": "Case handling when this grid sorts text columns: 'insensitive' folds letter case ('apple', 'Apricot', 'banana', 'Banana') and 'sensitive' orders by code point ('Apricot', 'Banana', 'apple', 'banana'), independently of the database's collation. Absent: the database's default sort order."
         }
       ],
       "children": []
@@ -4498,6 +4605,13 @@
           "max": null
         },
         {
+          "childType": "place",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
           "childType": "requirement",
           "childSubType": "*",
           "childName": "*",
@@ -4554,6 +4668,13 @@
       "children": [
         {
           "childType": "field",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "group",
           "childSubType": "*",
           "childName": "*",
           "min": 0,
@@ -4664,6 +4785,13 @@
         },
         {
           "childType": "field",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "group",
           "childSubType": "*",
           "childName": "*",
           "min": 0,
@@ -4835,6 +4963,13 @@
           "max": null
         },
         {
+          "childType": "group",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
           "childType": "identity",
           "childSubType": "*",
           "childName": "*",
@@ -4958,6 +5093,13 @@
           "max": null
         },
         {
+          "childType": "group",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
           "childType": "identity",
           "childSubType": "*",
           "childName": "*",
@@ -5034,11 +5176,25 @@
             "kotlin"
           ],
           "description": "JVM-only (ADR-0005): the fully-qualified name of an ObjectAdapter that takes over value access for this object's instances. Every port loads and type-checks it; only Java and Kotlin act on it."
+        },
+        {
+          "name": "provided",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "ADR-0026: marks this object.value as externally provided — codegen writes no class, schema type or file for it and references the outside type (resolved via per-port codegen config bound to the declaring metadata package) wherever the model uses it. Default false. The declared fields remain in metadata so validation, storage and the API contract do not change."
         }
       ],
       "children": [
         {
           "childType": "field",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        },
+        {
+          "childType": "group",
           "childSubType": "*",
           "childName": "*",
           "min": 0,
@@ -5102,6 +5258,13 @@
       "whenToUse": "A business action with its own name, input and rules: approve, cancel, transfer. A command that moves a lifecycle names the transitions it may make in @transitions; its body decides which one applies.",
       "attrs": [
         {
+          "name": "confirm",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "Whether the UI asks the person to confirm before running this command. Absent means no confirmation prompt. Delete always asks and needs no attribute."
+        },
+        {
           "name": "errors",
           "valueType": "string",
           "isArray": true,
@@ -5121,6 +5284,13 @@
           "isArray": false,
           "required": false,
           "description": "The entity this operation acts on, declared only when it cannot be derived. It is derived from the input value when its fields `extend` every primary key field of exactly one entity, each once, else from the output's base entity; an input that borrows part of a key, one key field twice, or the keys of two entities derives nothing, so declare it. Declared and derivable, the two must agree (ERR_OPERATION_TARGET_MISMATCH). It must name an `object.entity` (ERR_OPERATION_TARGET_UNRESOLVED)."
+        },
+        {
+          "name": "opens",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The place the person moves to after this command succeeds, when it is not where they started (a written place name or a derived place `<Object>.<group>`)."
         },
         {
           "name": "outputRef",
@@ -5587,6 +5757,31 @@
         }
       ],
       "children": []
+    },
+    {
+      "type": "place",
+      "subType": "page",
+      "description": "A hand-written screen (a place a person can be) or a step, tab or pop-up inside another place.",
+      "rules": "Lives at the document root or nested inside another `place.page` (a step). Written as `place` via the default subtype. `@title` (from `metaobjects-documentation`) is its label. `@opens` lists the places this place leads to (each a written place name or a derived place `<Object>.<group>`). Every entry in `@opens` must resolve to a written place or a derived place of a drawn (concrete, stored) object, else ERR_PLACE_UNRESOLVED. A nested `place` is a step of its parent; the parent opens its first step for free. Core keeps `page.*` free for applications.",
+      "whenToUse": "To put a hand-written page, board or guided step onto the application's map of screens and state which places it opens, without describing what the page draws inside.",
+      "attrs": [
+        {
+          "name": "opens",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "description": "Ordered list of places this place leads to (each a written place name or a derived place `<Object>.<group>`)."
+        }
+      ],
+      "children": [
+        {
+          "childType": "place",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "relationship",
@@ -6290,6 +6485,7 @@
       "type": "resource",
       "subType": "volume",
       "description": "A disk attached to an app that survives a restart. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).",
+      "rules": "An app reaches it through `grant.volume` on the role it runs as.",
       "whenToUse": "A file system path an app writes to and must keep.",
       "attrs": [
         {
@@ -6406,6 +6602,19 @@
             "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
           },
           "description": "The credential this role presents: a `credential` node of the role's own system, by name (`anthropicApiKey`). Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
+        },
+        {
+          "name": "holds",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "role",
+            "targetSubTypes": [
+              "token"
+            ]
+          },
+          "description": "The `role.token` nodes of other systems this service role presents, by name (`pkg::OtherSystem.token`). A token is refused unless its `@heldBy` names this role's system (ERR_TOKEN_NOT_HELD_BY_SYSTEM): the owner of the token still decides. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a token, is ERR_REF_WRONG_KIND."
         },
         {
           "name": "memberOf",
@@ -7073,11 +7282,25 @@
           "description": "A guard over the entity's own fields, in the attr.expression grammar: the same name, grammar and meaning as on the cross-field validators. The shell evaluates it against the loaded row and also puts it into the guarded update's WHERE. It cannot read the actor; that is the policy's job. A field the entity does not have, or an expression that is not boolean, is ERR_BAD_ATTR_VALUE."
         },
         {
+          "name": "confirm",
+          "valueType": "boolean",
+          "isArray": false,
+          "required": false,
+          "description": "Whether the UI asks the person to confirm before running this transition. Absent means no confirmation prompt. Delete always asks and needs no attribute."
+        },
+        {
           "name": "from",
           "valueType": "string",
           "isArray": true,
           "required": true,
           "description": "The states this move may start from: members of the parent enum's @values (ERR_TRANSITION_UNKNOWN_STATE otherwise), at least one (ERR_BAD_ATTR_VALUE when empty). The allowed moves are the business rule itself, so they cannot be computed."
+        },
+        {
+          "name": "opens",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The place the person moves to after this transition succeeds, when it is not where they started (a written place name or a derived place `<Object>.<group>`)."
         },
         {
           "name": "permission",
@@ -7541,7 +7764,15 @@
       "subType": "base",
       "description": "Abstract view base — the shared root subtype for field-level UI/render hints. A view declares how a field's value is rendered or edited; the base carries no attrs of its own. Not authored directly: a `view.base` node fails to load (ERR_ABSTRACT_SUBTYPE_AUTHORED) — this subtype is a registry anchor concrete subtypes inherit from, never a node in a document.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7551,7 +7782,15 @@
       ],
       "description": "Checkbox selection control.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7566,7 +7805,15 @@
           "description": "BCP 47 locale code controlling currency display formatting. Defaults to 'en-US' when omitted."
         }
       ],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7576,7 +7823,15 @@
       ],
       "description": "Date picker / date display.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7586,7 +7841,15 @@
       ],
       "description": "Single-select dropdown control.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7596,7 +7859,15 @@
       ],
       "description": "Not rendered; carried but not shown.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7605,8 +7876,24 @@
         "typescript"
       ],
       "description": "Renders the value as a clickable link.",
-      "attrs": [],
-      "children": []
+      "attrs": [
+        {
+          "name": "opens",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "The place this link opens, by meaning (a written place name, a derived place `<Object>.<group>`, or the short form `<group>` for a place of the owning object). Absent, derived from what the field is: key opens this record, reference or passthrough opens that record, anything else is an external address."
+        }
+      ],
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7652,7 +7939,15 @@
           "description": "Opaque storage-namespace hint passed to the upload adapter (not infrastructure)."
         }
       ],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7662,7 +7957,15 @@
       ],
       "description": "Month picker / month display.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7672,7 +7975,15 @@
       ],
       "description": "Numeric input control.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7682,7 +7993,15 @@
       ],
       "description": "Masked input for sensitive values.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7692,7 +8011,15 @@
       ],
       "description": "Radio-button selection control.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7702,7 +8029,15 @@
       ],
       "description": "Single-line text input/display.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7720,7 +8055,15 @@
           "description": "Visible row count for the generated <textarea>; the form generator defaults to 4 when absent."
         }
       ],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     },
     {
       "type": "view",
@@ -7730,7 +8073,15 @@
       ],
       "description": "Abstract base for web-rendered views.",
       "attrs": [],
-      "children": []
+      "children": [
+        {
+          "childType": "validator",
+          "childSubType": "*",
+          "childName": "*",
+          "min": 0,
+          "max": null
+        }
+      ]
     }
   ],
   "commonAttrs": [
@@ -7792,7 +8143,9 @@
     }
   ],
   "defaultSubTypes": {
+    "group": "views",
     "metadata": "root",
-    "object": "entity"
+    "object": "entity",
+    "place": "page"
   }
 }

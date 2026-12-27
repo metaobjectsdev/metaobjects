@@ -1,0 +1,93 @@
+{
+  "metadata.root": {
+    "package": "acme::groups",
+    "children": [
+      { "object.entity": {
+        "name": "Category",
+        "children": [
+          { "source.rdb":       { "@table": "categories" } },
+          { "field.long":       { "name": "id" } },
+          { "field.string":     { "name": "name", "@required": true, "@maxLength": 80 } },
+          { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "Contact",
+        "children": [
+          { "source.rdb":       { "@table": "contacts" } },
+          { "field.long":       { "name": "id" } },
+          { "field.string":     { "name": "name", "@required": true, "@maxLength": 80 } },
+          { "field.string":     { "name": "email", "@maxLength": 120, "children": [
+            { "view.text":      { "name": "plain" } },
+            { "view.text":      { "name": "entry", "children": [
+              { "validator.regex": { "name": "looksLikeEmail", "@pattern": "^[^@ ]+@[^@ ]+\\.[^@ ]+$" } }
+            ] } },
+            { "view.text":      { "name": "corpOnly", "children": [
+              { "validator.regex": { "name": "corpEmail", "@pattern": "^[^@ ]+@corp\\.example$" } }
+            ] } }
+          ] } },
+          { "field.string":     { "name": "note", "@maxLength": 200, "children": [
+            { "view.text":      { "name": "plain" } },
+            { "view.text":      { "name": "tagged", "children": [
+              { "validator.length": { "name": "minFive", "@min": 5 } }
+            ] } }
+          ] } },
+          { "field.string":     { "name": "internalCode", "@maxLength": 40 } },
+          { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } },
+          { "group.views":      { "name": "create", "@views": ["name", "email.entry", "note"] } },
+          { "group.views":      { "name": "update", "@views": ["email.entry", "note.tagged"] } },
+          { "group.views":      { "name": "review", "@views": ["name", "email.corpOnly"] } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "BaseRecord",
+        "abstract": true,
+        "children": [
+          { "field.long":       { "name": "id" } },
+          { "field.long":       { "name": "categoryId", "@required": true } },
+          { "field.string":     { "name": "title", "@required": true, "@maxLength": 80 } },
+          { "field.string":     { "name": "tag", "@maxLength": 40, "children": [
+            { "view.text":      { "name": "plain" } },
+            { "view.text":      { "name": "slug", "children": [
+              { "validator.regex": { "name": "slugFormat", "@pattern": "^[a-z0-9-]+$" } }
+            ] } }
+          ] } },
+          { "field.string":     { "name": "internalFlag", "@maxLength": 20 } },
+          { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } },
+          { "group.views":      { "name": "create", "@views": ["categoryId", "title", "tag.slug"] } },
+          { "group.views":      { "name": "update", "@views": ["tag.slug"] } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "Article",
+        "extends": "BaseRecord",
+        "children": [
+          { "source.rdb":       { "@table": "articles" } },
+          { "field.string":     { "name": "internalNote", "@maxLength": 80 } },
+          { "relationship.association": { "name": "category", "@objectRef": "Category", "@cardinality": "one" } },
+          { "identity.reference": { "name": "fkCategory", "@fields": "categoryId", "@references": "Category" } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "ArticleListing",
+        "extends": "Article",
+        "children": [
+          { "source.rdb":       { "@role": "replica", "@kind": "view", "@view": "v_article_listing" } },
+          { "field.string":     { "name": "categoryName", "children": [
+            { "origin.passthrough": { "@from": "Category.name", "@via": "Article.category" } }
+          ] } }
+        ]
+      }},
+      { "object.entity": {
+        "name": "PlainNote",
+        "children": [
+          { "source.rdb":       { "@table": "plain_notes" } },
+          { "field.long":       { "name": "id" } },
+          { "field.string":     { "name": "title", "@required": true, "@maxLength": 80 } },
+          { "field.string":     { "name": "body", "@maxLength": 200 } },
+          { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } }
+        ]
+      }}
+    ]
+  }
+}

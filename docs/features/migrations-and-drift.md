@@ -197,15 +197,29 @@ meta migrate --slug rename-origin --rename-column shipment.origin_city=origin_po
 meta migrate --slug rename-stop   --rename-table stop=port_call
 ```
 
-Both flags are repeatable and take an optional schema prefix
+Both flags take **database** table and column names (not metadata object or field names),
+are repeatable, and take an optional schema prefix
 (`ops.shipment.origin_city=origin_port`). A declared rename is resolved before the
 heuristic, without asking `--on-ambiguous`, and needs no `--allow drop-column`. For a
-column, `table` is the table's name in the metadata, so it is the **new** name when the
-table is renamed in the same run. A declared rename that finds nothing to rename is
-refused (exit 1) rather than falling back to drop+add: the old name is not in the
-database, the new name is not in the metadata, or the rename was already applied. A
-column's type, nullability and default must not change in the same run. Migrate the
-rename first, then the shape.
+column, `table` is the target database table name, so pass `--rename-table` before
+`--rename-column` and write `--rename-column` with the **new** database table name when
+both change in the same run. A declared rename that does not apply is refused (exit 1)
+rather than falling back to drop+add, in one of four forms:
+- **Replacement flag:** when a new-side metadata object or field name (or an old table
+  name paired with `--rename-table`) uniquely resolves to a pending database rename, the
+  refusal names the model node and prints the single replacement flag.
+- **Choices to pick from:** otherwise (such as an old model name already gone from the
+  model, an ambiguous field name, an out-of-scope table, a column flag whose table rename
+  was not declared yet, or a rename with nothing left to drop or add), the refusal states
+  which check failed and lists the dropped and added names of that table — or the run's
+  dropped and added tables — without guessing pairs. Declaring a column rename on a
+  renamed table without `--rename-table` lists the dropped and added tables so you add
+  `--rename-table` first (two runs if you start from the column flag alone).
+- **Already used:** if an earlier flag in the same command already uses that table or
+  column, the refusal says to remove the duplicate flag.
+- **Two-step reshape:** a column's type, nullability, default and identity must not change
+  in the same run. Migrate the rename first with the old shape declared, then change the
+  shape in a second migration.
 
 A renamed column carries the constraints named after it. CHECK and FK names derive from
 the physical column (`reviews_rating_numeric_chk`, `reviews_book_id_fk`), so the new
@@ -331,10 +345,15 @@ it drops and recreates the table — which does not happen on remote D1.
 [#226](https://github.com/metaobjectsdev/metaobjects/issues/226)'s residual
 under-refuse gap below) instead of refusing outright. When a change would rebuild a
 table that another table's foreign key references, the emitter rebuilds that table
-together with every table that transitively references it, in one pass: the affected
-tables are dropped referrers-first and recreated parents-first, under `PRAGMA
-defer_foreign_keys = ON` so every foreign-key check defers to the end of D1's implicit
-transaction instead of firing mid-rebuild. The result applies cleanly against a
+together with every table that transitively references it, in one pass: any new parent
+table, column, or unique index on a non-affected table that the cascade's foreign keys
+need runs first, then the affected tables are copied (creating a temporary unique index on
+any affected parent whose non-primary-key unique key is referenced by another affected
+table, dropped once its real index is recreated), dropped referrers-first and recreated
+parents-first, under `PRAGMA defer_foreign_keys = ON` so every foreign-key check defers
+to the end of D1's implicit transaction instead of firing mid-rebuild. When a leaf table
+rebuilds without a cascade, its rebuild runs after `add-index` so a parent's new unique
+index is already in place before rows are copied. The result applies cleanly against a
 populated production database and re-converges — a follow-up `meta verify`/`meta
 migrate` sees no drift. The cascade is built over the **union of the actual (live) and
 expected (target) schemas' foreign-key graphs**, so it also covers the case a
@@ -650,8 +669,12 @@ On Postgres an index name over the 63-byte identifier limit is created cut to it
 bytes — the name Postgres stores — whether the name is declared (`index.lookup`,
 `identity.secondary`) or derived (a `@unique` field's `<table>_<column>_unique`, and the
 [foreign-key indexes](#foreign-key-indexes-migrateforeignkeyindexes)); two names that cut to the
-same 63 bytes are refused with `ERR_DUPLICATE_SQL_NAME`. A declared CHECK name is the exception,
-refused rather than cut, so the CHECK always matches its declaration. The generated Drizzle
+same 63 bytes are refused with `ERR_DUPLICATE_SQL_NAME`. Two distinct foreign keys on one table
+whose constraint names collide — for example two references sharing their first column under the
+`default` convention's `<table>_<first column>_fk`, or two names that cut to the same 63 bytes on
+Postgres — are also refused with `ERR_DUPLICATE_SQL_NAME`, naming both references and
+`@constraintName`, rather than silently dropping the second constraint. A declared CHECK name is
+the exception, refused rather than cut, so the CHECK always matches its declaration. The generated Drizzle
 tables, EF Core context and Exposed tables declare the cut name on Postgres as well, so the
 mapping names the index the database holds; the generated names artifacts (`Names`,
 `IDENTITY_<NAME>_INDEX`) keep the declared name, which is dialect-neutral. MySQL refuses an
@@ -747,6 +770,28 @@ Kotlin mapping should make the object's `foreignKeyIndexes` match the default ru
 foreign key nothing leads with, named `<table>_<columns>_idx`) or leave the option off;
 otherwise the C# DbContext or Kotlin Exposed tables may declare an index `meta migrate` did not
 create.
+
+## Unique keys on TPH subtypes
+
+When subtypes share one table under a `@discriminator` base, an `identity.secondary` or a
+`@unique` field declared on a subtype (or on an abstract level between the base and a subtype)
+is created as a partial unique index. Its `WHERE` filters on the discriminator values of the
+declaring subtype and its concrete descendants, so rows of other subtypes never collide with it.
+A key declared on the base stays unfiltered. Postgres and SQLite create these indexes; `meta
+verify --db` reports one as missing until `meta migrate` creates it.
+
+Adding a concrete descendant subtype changes that filter. `meta migrate` replaces the index in one
+migration with no `--allow drop-index`, but only when the drop pairs with an add of the same name on
+the same table and the only difference is the discriminator value list. Any other predicate edit,
+including a hand-written `@where`, still requires `--allow drop-index`.
+
+Before a unique index is created on an existing table, `meta migrate` checks the live database for
+duplicate keys. The check is read-only, runs for every unique `add-index` (using the index's filter
+when it has one), and runs before any migration is written or applied. On a duplicate it stops and
+reports the index, the table, the filter, the number of duplicated keys, and the primary keys of up
+to 5 offending rows, with a `SELECT` that lists them all. The duplicated values are never printed.
+An offline plan (no live database) carries an `add-unique-index` data hazard instead, with a SQL
+comment. `meta migrate apply-pending` does not run this pre-check.
 
 ## A foreign key onto a non-unique target: `migrate.foreignKeyTargets`
 
@@ -868,10 +913,8 @@ Postgres's text. If the metadata does not load, the baseline is written as befor
 
 ## Drift verify commands per port
 
-A bare `verify` runs the same default gate set in every port: **codegen drift**,
-**prompt-template drift**, the **requirement ledger** and the **business-rules gate** — one
-exception: Rust has no requirement gate, so a bare `cargo meta verify` runs the codegen,
-template and business-rules gates ([the Rust port page](../ports/rust.md)). What a check does when the run has
+A bare `verify` runs the same default gate set in every port (including Rust): **codegen drift**,
+**prompt-template drift**, the **requirement ledger** and the **business-rules gate**. What a check does when the run has
 no configuration for it differs by port. TypeScript, Java and Python skip it with a one-line
 note and do not fail: TypeScript skips the codegen gate when there is no `metaobjects.config.ts`
 (and its template gate passes with a note when the model has no `template.*` nodes), Java skips

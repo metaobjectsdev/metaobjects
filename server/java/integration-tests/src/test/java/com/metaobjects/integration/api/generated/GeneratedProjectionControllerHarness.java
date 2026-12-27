@@ -5,6 +5,7 @@ import com.metaobjects.integration.api.TomcatHost;
 import com.metaobjects.generator.spring.SpringControllerGenerator;
 import com.metaobjects.generator.spring.SpringDtoGenerator;
 import com.metaobjects.generator.spring.SpringFilterAllowlistGenerator;
+import com.metaobjects.generator.spring.SpringReportExportGenerator;
 import com.metaobjects.generator.spring.SpringRepositoryGenerator;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
@@ -122,7 +123,12 @@ public final class GeneratedProjectionControllerHarness implements AutoCloseable
                 com.metaobjects.config.SourceResolver.discoverWireFormat(java.util.List.of((corpusRoot).toUri()))
                         .orElse(com.metaobjects.config.WireFormat.DEFAULT));
 
-        runGenerator(new SpringControllerGenerator(), loader, srcDir);
+        SpringControllerGenerator controllerGen = new SpringControllerGenerator();
+        SpringReportExportGenerator exportGen = new SpringReportExportGenerator();
+        controllerGen.setRun(List.of(controllerGen, exportGen));
+        runGenerator(controllerGen, loader, srcDir);
+        exportGen.setArgs(Map.of("outputDir", srcDir.toAbsolutePath().toString(), "maxRows", "60"));
+        exportGen.execute(loader);
         runGenerator(new SpringDtoGenerator(), loader, srcDir);
         runGenerator(new SpringRepositoryGenerator(), loader, srcDir);
         runGenerator(new SpringFilterAllowlistGenerator(), loader, srcDir);
@@ -188,8 +194,12 @@ public final class GeneratedProjectionControllerHarness implements AutoCloseable
     }
 
     public Response exchange(String method, String path, Object jsonBody) throws Exception {
-        TomcatHost.Response res = host.exchange(method, path, jsonBody == null ? null : mapper.writeValueAsString(jsonBody));
-        return new Response(res.status(), res.body());
+        return exchange(method, path, jsonBody, Map.of());
+    }
+
+    public Response exchange(String method, String path, Object jsonBody, Map<String, String> headers) throws Exception {
+        TomcatHost.Response res = host.exchange(method, path, jsonBody == null ? null : mapper.writeValueAsString(jsonBody), headers);
+        return new Response(res.status(), res.body(), res.headers());
     }
 
     public Object parseBody(String body) {
@@ -202,7 +212,9 @@ public final class GeneratedProjectionControllerHarness implements AutoCloseable
         classLoader.close();
     }
 
-    public record Response(int status, String body) {}
+    public record Response(int status, String body, Map<String, String> headers) {
+        public Response(int status, String body) { this(status, body, Map.of()); }
+    }
 
     // -----------------------------------------------------------------------
     // setup helpers (mirror GeneratedJsonbControllerHarness)

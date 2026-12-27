@@ -47,6 +47,11 @@ export const OBJECT_ATTR_COLLECTION_NAME = "collectionName";
 /** ADR-0074 — rows of this entity are only ever added, never updated or deleted. */
 export const OBJECT_ATTR_APPEND_ONLY = "appendOnly";
 
+/** ADR-0026: marks an object.value as externally provided — codegen references the outside type
+ *  (resolved via per-port codegen config bound to the declaring metadata package) instead of
+ *  emitting a class, schema type or file for it. Default false. */
+export const OBJECT_ATTR_PROVIDED = "provided";
+
 // ---------------------------------------------------------------------------
 // #207 — projection row-scope @filter (view-level WHERE)
 // ---------------------------------------------------------------------------

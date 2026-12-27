@@ -177,4 +177,29 @@ describe("tanstackGrid() factory", () => {
     expect(colsCapped.content).toContain("pageSize: 100");
     expect(hookCapped.content).toContain("pageSize: 100");
   });
+
+  test("a generated list carries api.pagination.maxLimit, and nothing when it is not configured", async () => {
+    const model = JSON.stringify({
+      "metadata.root": {
+        children: [{
+          "object.entity": {
+            name: "Subscriber",
+            children: [
+              { "source.rdb": { "@table": "subscribers" } },
+              { "field.long": { name: "id" } },
+              { "field.string": { name: "email" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              { "group.views": { name: "list", "@views": ["email"] } },
+            ],
+          },
+        }],
+      },
+    });
+    const { root, errors } = await new MetaDataLoader().load([new InMemoryStringSource(model)]);
+    expect(errors).toEqual([]);
+    const columnsOf = async () => (await tanstackGrid().generate(await ctxForRoot(root)))[0]!.content;
+    expect(await columnsOf()).not.toContain("maxLimit");
+    root.apiPagination = { defaultLimit: 20, maxLimit: 60 };
+    expect(await columnsOf()).toContain("maxLimit: 60");
+  });
 });

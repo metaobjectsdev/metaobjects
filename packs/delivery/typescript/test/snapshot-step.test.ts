@@ -248,10 +248,11 @@ describe("the settings", () => {
 
 describe("the scripts these tests run", () => {
   // What a stand-in that never ends looks like: a busy loop, and one more under `timeout`, which
-  // moves it to a process group of its own.
-  const spin = 'while :; do :; done';
+  // moves it to a process group of its own. It gives up after 20 seconds, so none can be left.
+  const spin = "while (( SECONDS < 20 )); do :; done";
   const own = (): string => spawnSync("pgrep", ["-f", scratchMark], { encoding: "utf8" }).stdout;
-  const scratchMark = "spin-mark-3f1c";
+  // pgrep sees the whole machine: another run of these tests must not answer for this one.
+  const scratchMark = `spin-mark-${process.pid}-`;
 
   test("one that never ends is killed with everything it started", async () => {
     const repo = checkout(new Map([["deploy.sh", `timeout 60 bash -c '${spin}' ${scratchMark} & bash -c '${spin}' ${scratchMark}\n`]]));

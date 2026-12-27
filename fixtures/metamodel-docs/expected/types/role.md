@@ -59,6 +59,7 @@ A running app or job. A generator creates a login for it and delivers the creden
 | Attribute | Type | Required | Default | Allowed values | Provider | Description |
 | --- | --- | --- | --- | --- | --- | --- |
 | `@credential` | string | no |  |  | metaobjects-systems-core | The credential this role presents: a `credential` node of the role's own system, by name (`anthropicApiKey`). Written only for a key the model cannot create: a role's credential is otherwise implied, with a derived name. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM. |
+| `@holds` | string[] | no |  |  | metaobjects-systems-core | The `role.token` nodes of other systems this service role presents, by name (`pkg::OtherSystem.token`). A token is refused unless its `@heldBy` names this role's system (ERR_TOKEN_NOT_HELD_BY_SYSTEM): the owner of the token still decides. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a token, is ERR_REF_WRONG_KIND. |
 | `@memberOf` | string[] | no |  |  | metaobjects-systems-core | The groups this role belongs to: `role.group` nodes, by name. A bare name is a role of the same system. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node, or a role that is not a group, is ERR_REF_WRONG_KIND. |
 
 **Allowed children**

@@ -21,8 +21,10 @@
 // no shared declaration on its extends chain) is UNCHANGED — it stays a per-entity
 // `<Entity><Field>` union.
 
+import { CodegenError } from "./errors.js";
 import type { MetaField, MetaRoot } from "@metaobjectsdev/metadata";
 import { FIELD_ATTR_PROVIDED, resolveSharedEnumDeclaration } from "@metaobjectsdev/metadata";
+import { effectivePackage } from "./docs-paths.js";
 import { toPascalCase } from "./naming.js";
 import { enumValues } from "./enum-meta.js";
 import { ERR_NAME_COLLISION } from "./naming/name-claims.js";
@@ -33,6 +35,8 @@ export interface SharedEnum {
   readonly name: string;
   /** The declaration's package-qualified key (`<package>::<Name>`). */
   readonly declaration: string;
+  /** The declaring metadata package (`acme::common`), or undefined at the root. */
+  readonly package: string | undefined;
   /** Member symbols (the @values SSOT), read from the declaration. */
   readonly values: string[];
   /** True when the declaration carries `@provided: true` (reference, don't materialize). */
@@ -51,6 +55,7 @@ export function sharedEnumForField(field: MetaField): SharedEnum | undefined {
   return {
     name: toPascalCase(decl.name),
     declaration: decl.resolutionKey(),
+    package: effectivePackage(decl),
     values,
     // ADR-0039 sanctioned own: @provided is a declaration-layer provenance marker
     // ("THIS type is supplied by hand-written/third-party code"), like `abstract` —
@@ -92,7 +97,7 @@ export function collectSharedEnums(
       else if (existing.declaration !== shared.declaration) {
         // One shared module holds every shared enum under its own name, so two declarations
         // with one name would keep the first and silently type the second's fields with it.
-        throw new Error(
+        throw new CodegenError(
           `${ERR_NAME_COLLISION}: "${existing.declaration}" and "${shared.declaration}" both generate the shared enum "${shared.name}" — rename one.`,
         );
       }

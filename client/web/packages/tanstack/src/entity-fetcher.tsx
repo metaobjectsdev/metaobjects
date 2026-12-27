@@ -1,7 +1,12 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { joinBaseUrl, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import { joinBaseUrl, sharedEntityFetcherContext, type EntityFetcher } from "@metaobjectsdev/runtime-web";
 
-const EntityFetcherContext = createContext<EntityFetcher | null>(null);
+const EntityFetcherContext = sharedEntityFetcherContext(() => createContext<EntityFetcher | null>(null));
+
+/** Bind `fetcher` to `baseUrl`. */
+export function bindFetcher(fetcher: EntityFetcher, baseUrl: string | undefined): EntityFetcher {
+  return <T,>(path: string, init?: RequestInit) => fetcher<T>(joinBaseUrl(baseUrl, path), init);
+}
 
 export interface EntityFetcherProviderProps {
   /**
@@ -33,9 +38,7 @@ export function EntityFetcherProvider({
   // Memoized so the wrapped identity is stable across renders. An unmemoized wrapper is
   // a new function every render, which churns everything downstream that captures it.
   const value = useMemo<EntityFetcher>(
-    () =>
-      (<T,>(path: string, init?: RequestInit) =>
-        fetcher<T>(joinBaseUrl(baseUrl, path), init)) as EntityFetcher,
+    () => bindFetcher(fetcher, baseUrl),
     [fetcher, baseUrl],
   );
   return <EntityFetcherContext.Provider value={value}>{children}</EntityFetcherContext.Provider>;
@@ -72,6 +75,11 @@ export function useEntityPathFetcher(): EntityFetcher {
     );
   }
   return fetcher;
+}
+
+/** Read the nearest `<EntityFetcherProvider>`, or `undefined` when none is mounted. */
+export function useOptionalEntityPathFetcher(): EntityFetcher | undefined {
+  return useContext(EntityFetcherContext) ?? undefined;
 }
 
 /**

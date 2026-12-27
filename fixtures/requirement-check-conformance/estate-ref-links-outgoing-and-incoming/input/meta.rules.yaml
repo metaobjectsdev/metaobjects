@@ -1,0 +1,36 @@
+metadata:
+  package: acme::rules
+  children:
+    - constant.int:
+        name: maxRetries
+        literal: 3
+    - tool.command:
+        name: listOrders
+        claims: [Rules.IncomingLinked]
+    - requirement.functional:
+        name: Rules
+        level: 3
+        status: live
+        statement: Every rule is enforced.
+        counterexample: A rule is ignored.
+        children:
+          - requirement.functional:
+              name: OutgoingLinked
+              level: 4
+              status: live
+              statement: Retries stop after maxRetries.
+              counterexample: Retries run forever.
+              dependsOnValue: [maxRetries]
+          - requirement.functional:
+              name: IncomingLinked
+              level: 4
+              status: live
+              statement: Orders can be listed.
+              counterexample: Orders cannot be listed.
+          - requirement.functional:
+              name: ReqToReqOnly
+              level: 4
+              status: live
+              statement: A requirement referencing only another requirement is not linked.
+              counterexample: A req-to-req ref silences the unlinked warning.
+              relatesTo: Rules.OutgoingLinked

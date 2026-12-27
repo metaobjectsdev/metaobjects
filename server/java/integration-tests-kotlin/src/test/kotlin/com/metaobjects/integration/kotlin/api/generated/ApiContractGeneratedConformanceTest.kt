@@ -52,6 +52,19 @@ internal class ApiContractGeneratedConformanceTest {
         }
     }
 
+    @ParameterizedTest(name = "declared-sort/{0}")
+    @MethodSource("declaredSortScenarios")
+    fun declaredSortScenario(name: String, scenario: ApiScenario) {
+        assertDoesNotThrow {
+            DECLARED_SORT_HARNESS.reset(!scenario.truncate)
+            for (req in scenario.requests) {
+                val res = DECLARED_SORT_HARNESS.exchange(req.method, req.path, req.body)
+                val parsed = DECLARED_SORT_HARNESS.parseBody(res.body)
+                ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed)
+            }
+        }
+    }
+
     companion object {
         private val MAPPER = ObjectMapper().enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
 
@@ -70,6 +83,7 @@ internal class ApiContractGeneratedConformanceTest {
          * H2 database + controller + Tomcat.
          */
         private lateinit var HARNESS: GeneratedAuthorControllerHarness
+        private lateinit var DECLARED_SORT_HARNESS: GeneratedAuthorControllerHarness
 
         @BeforeAll
         @JvmStatic
@@ -77,18 +91,28 @@ internal class ApiContractGeneratedConformanceTest {
             val corpus = ApiContractScenarioLoader.findCorpusRoot()
             val genDir = Files.createTempDirectory("sp-f-generated-kotlin-author-controller")
             HARNESS = GeneratedAuthorControllerHarness(corpus, genDir, SEED_ROWS)
+            val declaredDir = Files.createTempDirectory("sp-f-generated-kotlin-author-declared-sort")
+            DECLARED_SORT_HARNESS = GeneratedAuthorControllerHarness(corpus, declaredDir, SEED_ROWS, "declared")
         }
 
         @AfterAll
         @JvmStatic
         fun tearDown() {
             if (::HARNESS.isInitialized) HARNESS.close()
+            if (::DECLARED_SORT_HARNESS.isInitialized) DECLARED_SORT_HARNESS.close()
         }
 
         @JvmStatic
         fun scenarios(): Stream<Arguments> {
             val corpus = ApiContractScenarioLoader.findCorpusRoot()
             val scenarios = ApiContractScenarioLoader.loadScenarios(corpus.resolve("scenarios"))
+            return scenarios.stream().map { Arguments.of(it.name, it) }
+        }
+
+        @JvmStatic
+        fun declaredSortScenarios(): Stream<Arguments> {
+            val corpus = ApiContractScenarioLoader.findCorpusRoot()
+            val scenarios = ApiContractScenarioLoader.loadScenarios(corpus.resolve("declared-sort").resolve("scenarios"))
             return scenarios.stream().map { Arguments.of(it.name, it) }
         }
     }

@@ -164,4 +164,36 @@ public class SpringAppendOnlyTest extends SharedRegistryTestBase {
         assertEquals(ModelRuleFinding.WARN, findings.get(0).severity());
         assertEquals(AppendOnlyCascadeDeleteRule.WARN_APPEND_ONLY_CASCADE_DELETE, findings.get(0).code());
     }
+
+    @Test
+    public void anExtensionWithOnlyAReplicaViewSharesItsBasesTable() throws Exception {
+        String word = "\"@appendOnly\": true, ";
+        for (String table : List.of("\"@table\": \"orders\", ", "")) {
+            for (boolean onBase : new boolean[] {true, false}) {
+                String model = """
+            { "metadata.root": { "package": "acme", "children": [
+              { "object.entity": { "name": "Order", %s"children": [
+                { "source.rdb": { %s"name": "store" } },
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "code", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+              ]}},
+              { "object.entity": { "name": "OrderListing", "extends": "Order", %s"children": [
+                { "source.rdb": { "name": "listing", "@role": "replica", "@kind": "view", "@view": "v_order_listing" } }
+              ]}}
+            ]}}
+            """.formatted(onBase ? word : "", table, onBase ? "" : word);
+                MetaDataLoader loader = new MetaDataLoader(LoaderOptions.create(false, false, true),
+                    MetaDataLoader.SUBTYPE_MANUAL, "replica-append-only-" + onBase + table.isEmpty());
+                loader.init();
+                loader.load(List.of(new InMemoryStringSource(model, "meta.orders.json", MetaDataSource.MetaDataFormat.JSON)));
+                assertTrue(AppendOnly.isAppendOnly(loader.getMetaObjectByName("acme::Order")));
+                assertTrue(AppendOnly.isAppendOnly(loader.getMetaObjectByName("acme::OrderListing")));
+                String repo = generateAll(loader).get("acme/OrderRepository.java");
+                assertTrue(repo.contains("create("));
+                assertFalse(repo.contains("patch("));
+                assertFalse(repo.contains("delete("));
+            }
+        }
+    }
 }

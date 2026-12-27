@@ -1,0 +1,39 @@
+name: read-both
+description: >
+  One seeded row, read by id and in the list of each object. The base reads its table
+  and has no customerName; the extended object reads its view and has it.
+requests:
+  - id: base
+    method: GET
+    path: /api/orders/100
+    expect:
+      status: 200
+      body:
+        row:
+          id: 100
+          customerId: 2
+          note: "seeded"
+        absent:
+          - customerName
+  - id: extended
+    method: GET
+    path: /api/order_listings/100
+    expect:
+      status: 200
+      body:
+        row:
+          id: 100
+          customerId: 2
+          note: "seeded"
+          customerName: "Globex"
+  - id: extended-list
+    method: GET
+    path: /api/order_listings
+    expect:
+      status: 200
+      body:
+        equals:
+          - id: 100
+            customerId: 2
+            note: "seeded"
+            customerName: "Globex"

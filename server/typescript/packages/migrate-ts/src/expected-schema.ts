@@ -1,5 +1,6 @@
 import {
-  DuplicateSqlNameError, FkTargetNotUniqueError, InvalidCheckNameError, type CheckNameProblem, type FkTargetViolation,
+  DuplicateSqlNameError, FkTargetNotUniqueError, InvalidCheckNameError,
+  type CheckNameProblem, type FkTargetViolation, type SqlNameCollision,
 } from "./errors.js";
 import { negateExpression, renderExpressionSql } from "./check-expression.js";
 import { storedEnumValue, stringValueMapOf } from "@metaobjectsdev/metadata";
@@ -71,6 +72,9 @@ import {
   STORAGE_FLATTENED,
   DOC_ATTR_DESCRIPTION,
   applyColumnNamingStrategy, physicalNamingOf,
+  sharedTableBase,
+  sharedTableDifferences,
+  tableLookupIndexesOf,
   resolveTableName, resolveColumnName, resolveFlattenedColumnName, resolveTableSchema, resolveIndexName,
   resolveFieldPathColumn,
   resolveEnumMaxLength,
@@ -202,9 +206,19 @@ export interface ExpectedViewInput {
  */
 export type SchemaProvenance = ReadonlyMap<string, string>;
 
+/**
+ * Qualified physical column (`<qualifiedDbName(table)>.<column>`) → full model field name
+ * (`<owner.resolutionKey()>.<field>` or `<owner.resolutionKey()>.<flattenedField>.<member>`).
+ * Recorded beside {@link SchemaProvenance} during Pass 2 so rename diagnostics can resolve a
+ * field name back to its exact database column and table without guessing or re-walking the model.
+ */
+export type ColumnProvenance = ReadonlyMap<string, string>;
+
 export interface ExpectedSchemaWithProvenance {
   snapshot: SchemaSnapshot;
   provenance: SchemaProvenance;
+  /** Qualified physical column → full model field name (`pkg::Object.field`). */
+  columnProvenance?: ColumnProvenance;
   /**
    * Foreign keys whose target columns are not a unique key of the table they reference.
    * Not thrown here: `scopeExpectedSchema` refuses the ones on governed tables and returns
@@ -239,7 +253,8 @@ interface TableOwner { entity: MetaObject; tableName: string }
  * Pass 1 of the schema build: which objects own a table, and the table every object's rows
  * live in. `entities` are the tables this build emits; `fkTargetOnly` are `@unmanaged` tables
  * (no descriptor, still a table in the database); `byKey` maps every object that has rows —
- * a table owner, or a TPH member folded into its base — to that table's name.
+ * a table owner, a TPH member folded into its base, or an entity that extends a table owner
+ * and shares its table — to that table's name.
  */
 function collectTableOwners(root: MetaData): {
   entities: TableOwner[];
@@ -266,6 +281,7 @@ function collectTableOwners(root: MetaData): {
   // them outright dropped every such FK from the expected schema, and `meta verify --db`
   // diffs against this builder, so the drop was silent.
   const tphMembers: { entity: MetaObject; base: MetaData }[] = [];
+  const sharedTables: { entity: MetaObject; base: MetaData }[] = [];
   // ADR-0039: effective children — resolve rather than rely on root being unextended.
   for (const child of root.children()) {
     if (child.type !== TYPE_OBJECT) continue;
@@ -289,6 +305,13 @@ function collectTableOwners(root: MetaData): {
     // and silently drop this entity's table from the expected schema.
     const hasWritableSource = child.children().some(isWritableSource);
     if (!hasWritableSource) continue;
+    // An entity on the table of the entity it extends emits no second table; like a TPH
+    // member it stays an FK target, on the base's table.
+    const tableOwner = sharedTableBase(child);
+    if (tableOwner !== undefined) {
+      sharedTables.push({ entity: child as MetaObject, base: tableOwner });
+      continue;
+    }
     const tableName = resolveTableName(child);
     // #208 §7 — an @unmanaged writable (table) source: emit no descriptor, but keep the
     // entity in entityToTable so an inbound FK resolves the physical name. OWN-source
@@ -308,7 +331,7 @@ function collectTableOwners(root: MetaData): {
   const byKey = new Map<string, string>();
   const tableOwners = [...entities, ...fkTargetOnly];
   const baseTables = new Map(tableOwners.map((e) => [e.entity.resolutionKey(), e.tableName]));
-  const subtypeTargets = tphMembers.flatMap(({ entity, base }) => {
+  const subtypeTargets = [...tphMembers, ...sharedTables].flatMap(({ entity, base }) => {
     // A base that emits no table (itself sourceless) gives its subtypes nothing to target.
     const tableName = baseTables.get(base.resolutionKey());
     return tableName === undefined ? [] : [{ entity, tableName }];
@@ -325,6 +348,8 @@ export interface StoredField {
   field: MetaField;
   /** The `Object.field` (or `Object.field.member`) path that names it in the model. */
   label: string;
+  /** The full package-qualified path (`pkg::Object.field` or `pkg::Object.field.member`). */
+  fullLabel: string;
   /** Set for a member of a `@storage: flattened` value object: the field that holds the object. */
   flattenedIn?: MetaField;
   /**
@@ -458,7 +483,13 @@ function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNami
           stored.subtypes?.push({ object: sub, value });
           continue;
         }
-        const entry: StoredField = { column, field, label: `${sub.name}.${field.name}`, subtypes: [{ object: sub, value }] };
+        const entry: StoredField = {
+          column,
+          field,
+          label: `${sub.name}.${field.name}`,
+          fullLabel: `${sub.resolutionKey()}.${field.name}`,
+          subtypes: [{ object: sub, value }],
+        };
         byNode.set(field, entry);
         out.push(entry);
       }
@@ -474,6 +505,7 @@ function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNami
  */
 function ownerFieldEntries(owner: MetaObject, field: MetaField, strategy: ColumnNamingStrategy): StoredField[] {
   const label = `${owner.name}.${field.name}`;
+  const fullLabel = `${owner.resolutionKey()}.${field.name}`;
   if (
     field.subType === FIELD_SUBTYPE_OBJECT &&
     // ADR-0039: resolving — @storage may be inherited via extends.
@@ -488,10 +520,11 @@ function ownerFieldEntries(owner: MetaObject, field: MetaField, strategy: Column
       column: resolveFlattenedColumnName(field, nested, strategy),
       field: nested,
       label: `${label}.${nested.name}`,
+      fullLabel: `${fullLabel}.${nested.name}`,
       flattenedIn: field,
     }));
   }
-  return [{ column: resolveColumnName(field, strategy), field, label }];
+  return [{ column: resolveColumnName(field, strategy), field, label, fullLabel }];
 }
 
 /**
@@ -537,27 +570,37 @@ export function buildExpectedSchemaWithProvenance(
   // second walk (it would have to duplicate Pass 1's skip rules and would drift from
   // them — a TPH subtype, for one, shares its base's table and declares none of its own).
   const provenance = new Map<string, string>();
+  const columnProvenance = new Map<string, string>();
 
   // Pass 2: build full descriptors with FK resolution.
   // The caller's conventions (checked for every member), else migrate's default.
   const conventions = resolveSchemaConventions(opts?.conventions);
   const skipRedundantChecks = opts?.skipRedundantChecks === true;
-  const fkCtx: ForeignKeyBuildContext = { conventions, dialect, origins: new Map() };
+  const fkCtx: ForeignKeyBuildContext = { conventions, dialect, origins: new Map(), nameCollisions: [] };
+  // Name the DECLARATION each built index came from, keyed by descriptor identity so two
+  // colliding declarations on the same table (e.g. sibling TPH subtypes) both keep their own
+  // owner label rather than overwriting one map slot.
+  const indexOwnerLabels = new Map<IndexDescriptor, string>();
   // Schema is resolved here (not stored in Pass 1) to avoid exactOptionalPropertyTypes
   // issues with `string | undefined` vs `schema?: string`.
   const tables: TableDescriptor[] = entities.map(({ entity, tableName }) => {
+    const columnOrigins = new Map<string, string>();
     const t = buildTable(
-      entity, tableName, resolveTargetTable, root as MetaRoot, strategy, dialect, fkCtx, skipRedundantChecks,
-      opts?.onReferentialActionConflict,
+      entity, tableName, resolveTargetTable, root as MetaRoot, strategy, dialect, fkCtx,
+      indexOwnerLabels, skipRedundantChecks, opts?.onReferentialActionConflict, columnOrigins,
     );
     const schema = resolveTableSchema(entity);
     if (schema !== undefined) t.schema = schema;
-    provenance.set(qualifiedDbName(t), entity.resolutionKey());
+    const qualified = qualifiedDbName(t);
+    provenance.set(qualified, entity.resolutionKey());
+    for (const [colName, fullField] of columnOrigins) {
+      columnProvenance.set(`${qualified}.${colName}`, fullField);
+    }
     return t;
   });
 
-  // Checked against the BUILT tables, before the conventions add FK indexes: a key the model
-  // declares but never emits (on a TPH subtype) is no key a database can reference.
+  // Checked against the BUILT tables, before the conventions add FK indexes: a partial
+  // unique index (including one declared on a TPH subtype) is not a key a database FK can reference.
   const fkTargetViolations = collectFkTargetViolations(tables, fkCtx.origins, provenance);
   const foreignKeyIndexes = applySchemaConventions(tables, conventions, dialect, opts?.foreignKeyIndexes === true);
   checkDeclaredCheckNames(tables, dialect);
@@ -684,16 +727,10 @@ export function buildExpectedSchemaWithProvenance(
     if (list) list.push(label);
     else sqlNameOwners.set(key, [label]);
   };
-  const indexOwnerLabels = new Map<string, string>();
+  const storageDifferences = new Map<string, string[]>();
   for (const { entity, tableName } of entities) {
     addOwner(resolveTableSchema(entity), tableName, `table ${entity.resolutionKey()}`);
-    // Name the DECLARATION an index came from, so a collision says where to rename it.
-    for (const node of [...entity.secondaryIdentities(), ...entity.lookupIndexes()]) {
-      indexOwnerLabels.set(
-        `${tableName}.${storedIdentifier(resolveIndexName(node), dialect)}`,
-        `${node.type}.${node.subType} "${resolveIndexName(node)}" on ${entity.resolutionKey()} (table "${tableName}")`,
-      );
-    }
+    storageDifferences.set(`table ${entity.resolutionKey()}`, sharedTableDifferences(entity));
   }
   for (const v of views) addOwner(v.schema, v.name, `view "${v.name}"`);
   // Indexes share this namespace. On Postgres an index is a `pg_class` relation like a
@@ -707,7 +744,7 @@ export function buildExpectedSchemaWithProvenance(
   for (const t of tables) {
     for (const idx of t.indexes) {
       const label =
-        indexOwnerLabels.get(`${t.name}.${idx.name}`) ?? `index "${idx.name}" on table "${t.name}"`;
+        indexOwnerLabels.get(idx) ?? `index "${idx.name}" on table "${t.name}"`;
       indexOwners.add(label);
       addOwner(t.schema, idx.name, label);
     }
@@ -722,18 +759,23 @@ export function buildExpectedSchemaWithProvenance(
       }
     }
   }
-  const collisions = [...sqlNameOwners.entries()]
-    .filter(([, owners]) => owners.length > 1)
-    .map(([key, owners]) => ({
-      name: key.slice(key.indexOf(".") + 1),
-      owners,
-      involvesIndex: owners.some((o) => indexOwners.has(o)),
-    }));
+  const collisions: SqlNameCollision[] = [
+    ...fkCtx.nameCollisions,
+    ...[...sqlNameOwners.entries()]
+      .filter(([, owners]) => owners.length > 1)
+      .map(([key, owners]) => ({
+        name: key.slice(key.indexOf(".") + 1),
+        owners,
+        involvesIndex: owners.some((o) => indexOwners.has(o)),
+        storageDifferences: owners.flatMap((o) => storageDifferences.get(o) ?? []),
+      })),
+  ];
   if (collisions.length > 0) throw new DuplicateSqlNameError(collisions);
 
   return {
     snapshot: { tables, views },
     provenance,
+    columnProvenance,
     ...(foreignKeyIndexes.size > 0 ? { foreignKeyIndexes } : {}),
     ...(fkTargetViolations.length > 0 ? { fkTargetViolations } : {}),
     // D1 always enforces foreign keys; plain SQLite only with the pragma on.
@@ -862,8 +904,10 @@ function buildTable(
   strategy: ColumnNamingStrategy,
   dialect: Dialect | undefined,
   fkCtx: ForeignKeyBuildContext,
+  indexOwnerLabels: Map<IndexDescriptor, string>,
   skipRedundantChecks: boolean,
   onConflict?: (conflict: ReferentialActionConflict) => void,
+  columnOrigins?: Map<string, string>,
 ): TableDescriptor {
   // Use effective accessors so inherited fields/identities (from `extends:` /
   // abstract bases like BaseEntity) are included.
@@ -904,20 +948,23 @@ function buildTable(
       // per-file without typechecking, so that mistake passes the whole suite.
       delete col.default;
       columns.push(col);
+      columnOrigins?.set(col.name, stored.fullLabel);
     } else if (stored.flattenedIn !== undefined) {
       columns.push({ ...buildColumn(field, /* isPk */ false, /* pkGeneration */ undefined, strategy), name: stored.column });
+      columnOrigins?.set(stored.column, stored.fullLabel);
     } else {
       const isPk = pkJsNames.includes(field.name);
       const col = buildColumn(field, isPk, isPk ? pkGeneration : undefined, strategy);
       if (isPk && pkGeneration === "increment" && pkIdentity !== undefined) applyDeclaredSequence(col, pkIdentity);
       columns.push(col);
+      columnOrigins?.set(col.name, stored.fullLabel);
     }
   }
 
   const descriptor: TableDescriptor = {
     name: tableName,
     columns,
-    indexes: buildSecondaryIndexes(entity, tableName, strategy, dialect),
+    indexes: buildSecondaryIndexes(entity, tableName, root, strategy, dialect, indexOwnerLabels),
     foreignKeys: buildForeignKeys(entity, tableName, resolveTargetTable, root, strategy, fkCtx, onConflict),
     checks: buildChecks(entity, tableName, strategy, dialect, skipRedundantChecks, root),
     primaryKey,
@@ -939,7 +986,12 @@ function readDescription(node: { attr: (n: string) => unknown }): string | undef
 }
 
 function buildSecondaryIndexes(
-  entity: MetaObject, tableName: string, strategy: ColumnNamingStrategy, dialect: Dialect | undefined,
+  entity: MetaObject,
+  tableName: string,
+  root: MetaRoot,
+  strategy: ColumnNamingStrategy,
+  dialect: Dialect | undefined,
+  indexOwnerLabels: Map<IndexDescriptor, string>,
 ): IndexDescriptor[] {
   const indexes: IndexDescriptor[] = [];
 
@@ -977,12 +1029,13 @@ function buildSecondaryIndexes(
       const field = findField(entity, jsName);
       return field ? resolveColumnName(field, strategy) : applyColumnNamingStrategy(jsName, strategy);
     });
+    const resolvedName = resolveIndexName(identity);
     const index: IndexDescriptor = {
       // resolveIndexName, not `identity.name`: codegen's Drizzle emitter and this
       // function used to spell the same answer independently, which is how
       // `fdb4118f1` happened. One door, so the strip and the empty-name refusal
       // cannot apply to one caller and not the other.
-      name: storedIdentifier(resolveIndexName(identity), dialect),
+      name: storedIdentifier(resolvedName, dialect),
       columns: expr ? [] : cols,
       unique: true,
     };
@@ -1006,24 +1059,168 @@ function buildSecondaryIndexes(
     if (typeof whereRaw === "string" && whereRaw.trim().length > 0) {
       index.where = whereRaw.trim();
     }
+    indexOwnerLabels.set(
+      index,
+      `${identity.type}.${identity.subType} "${resolvedName}" on ${entity.resolutionKey()} (table "${tableName}")`,
+    );
     indexes.push(index);
+  }
+
+  // FR-017 TPH: unique keys (`@unique` and `identity.secondary`) declared on a subtype
+  // (direct, abstract intermediate, or deep) are emitted as discriminator-filtered
+  // (partial) unique indexes over the declaring subtype and its concrete descendants,
+  // so uniqueness is enforced for those subtypes without rejecting rows of other subtypes.
+  // Keys inherited from the base are already emitted unfiltered above and are skipped here.
+  if (entity.attr(OBJECT_ATTR_DISCRIMINATOR) !== undefined) {
+    const discField = discriminatorFieldOf(entity);
+    const concreteSubtypes = tphConcreteSubtypes(entity, root);
+    if (discField !== undefined && concreteSubtypes.length > 0) {
+      const discCol = resolveColumnName(discField, strategy);
+      const qDiscCol = quoteCheckCol(discCol);
+
+      // (a-sub) Subtype `@unique` fields — grouped by field node across concrete descendants.
+      const baseUniqueFieldNames = new Set(
+        entity.fields().filter((f) => f.attr(FIELD_ATTR_UNIQUE) === true).map((f) => f.name),
+      );
+      const uniqueFieldsReached = new Map<
+        MetaField,
+        { declarer: MetaObject; values: Set<string> }
+      >();
+      for (const sub of concreteSubtypes) {
+        const discLit = renderDiscriminatorLiteral(
+          sub.attr(OBJECT_ATTR_DISCRIMINATOR_VALUE),
+          discField,
+          dialect,
+        );
+        for (const field of sub.fields()) {
+          if (field.isDerived()) continue;
+          if (field.attr(FIELD_ATTR_UNIQUE) !== true) continue;
+          if (baseUniqueFieldNames.has(field.name)) continue;
+          const entry = uniqueFieldsReached.get(field);
+          if (entry === undefined) {
+            const declarer =
+              field.parent !== undefined && isMetaObject(field.parent) ? field.parent : sub;
+            uniqueFieldsReached.set(field, { declarer, values: new Set([discLit]) });
+          } else {
+            entry.values.add(discLit);
+          }
+        }
+      }
+      for (const [field, { declarer, values: valueSet }] of uniqueFieldsReached) {
+        const baseField = findField(entity, field.name);
+        const colName = resolveColumnName(baseField ?? field, strategy);
+        const values = [...valueSet].sort();
+        const where = formatDiscriminatorFilter(qDiscCol, values);
+        const indexName = storedIdentifier(
+          `${tableName}_${declarer.name.toLowerCase()}_${colName}_unique`,
+          dialect,
+        );
+        const index: IndexDescriptor = {
+          name: indexName,
+          columns: [colName],
+          unique: true,
+          where,
+          subtypeFilter: { column: discCol, values },
+        };
+        indexOwnerLabels.set(
+          index,
+          `field "${declarer.name}.${field.name}" @unique on ${declarer.resolutionKey()} (table "${tableName}")`,
+        );
+        indexes.push(index);
+      }
+
+      // (b-sub) Subtype `identity.secondary` — grouped by identity node across concrete descendants.
+      const baseSecondaries = new Set<MetaData>(entity.secondaryIdentities());
+      const secondariesReached = new Map<
+        MetaData,
+        { holder: MetaObject; declarer: MetaObject; values: Set<string> }
+      >();
+      for (const sub of concreteSubtypes) {
+        const discLit = renderDiscriminatorLiteral(
+          sub.attr(OBJECT_ATTR_DISCRIMINATOR_VALUE),
+          discField,
+          dialect,
+        );
+        for (const identity of sub.secondaryIdentities()) {
+          if (baseSecondaries.has(identity)) continue;
+          const entry = secondariesReached.get(identity);
+          if (entry === undefined) {
+            const declarer =
+              identity.parent !== undefined && isMetaObject(identity.parent) ? identity.parent : sub;
+            secondariesReached.set(identity, { holder: sub, declarer, values: new Set([discLit]) });
+          } else {
+            entry.values.add(discLit);
+          }
+        }
+      }
+      for (const [identity, { holder, declarer, values: valueSet }] of secondariesReached) {
+        const exprRaw = identity.attr(IDENTITY_ATTR_EXPR);
+        const expr = typeof exprRaw === "string" && exprRaw.trim().length > 0 ? exprRaw.trim() : undefined;
+        const fieldNames = readIdentityFields(identity);
+        if (fieldNames.length === 0 && expr === undefined) continue;
+        const cols = fieldNames.map((jsName) => {
+          const field = findField(entity, jsName) ?? findField(holder, jsName);
+          return field ? resolveColumnName(field, strategy) : applyColumnNamingStrategy(jsName, strategy);
+        });
+        const resolvedName = resolveIndexName(identity);
+        const values = [...valueSet].sort();
+        const discFilter = formatDiscriminatorFilter(qDiscCol, values);
+        const whereRaw = identity.attr(IDENTITY_ATTR_WHERE);
+        const userWhere = typeof whereRaw === "string" && whereRaw.trim().length > 0 ? whereRaw.trim() : undefined;
+        const where = userWhere !== undefined ? `(${discFilter}) AND (${userWhere})` : discFilter;
+        const index: IndexDescriptor = {
+          name: storedIdentifier(resolvedName, dialect),
+          columns: expr ? [] : cols,
+          unique: true,
+          where,
+          subtypeFilter: {
+            column: discCol,
+            values,
+            ...(userWhere !== undefined ? { userWhere } : {}),
+          },
+        };
+        if (expr) index.expr = expr;
+        const usingRaw = identity.attr(IDENTITY_ATTR_USING);
+        if (typeof usingRaw === "string" && usingRaw.trim().length > 0 && usingRaw.trim() !== "btree") {
+          index.using = usingRaw.trim();
+        }
+        const ordersRaw = identity.attr(IDENTITY_ATTR_ORDERS);
+        if (Array.isArray(ordersRaw)) {
+          const orders = cols.map((_, i) => (ordersRaw[i] === "desc" ? "desc" : "asc")) as (
+            "asc" | "desc"
+          )[];
+          if (orders.some((o) => o === "desc")) index.orders = orders;
+        }
+        indexOwnerLabels.set(
+          index,
+          `${identity.type}.${identity.subType} "${resolvedName}" on ${declarer.resolutionKey()} (table "${tableName}")`,
+        );
+        indexes.push(index);
+      }
+    }
   }
 
   // (c) index.lookup — always non-unique. Physical attrs @orders/@using/@where/@expr share
   // the same constant names as identity.secondary (both registered by the db provider).
-  for (const lookup of entity.lookupIndexes()) {
+  // FR-017 TPH: `tableLookupIndexesOf` folds every concrete subtype's lookup indexes (at any
+  // depth) onto the base table, emitting inherited nodes once and keeping colliding declarations
+  // separate so the collision guard names both owners.
+  for (const { lookup, declarer, holder } of tableLookupIndexesOf(entity, root)) {
     const exprRaw = lookup.attr(IDENTITY_ATTR_EXPR);
     const expr = typeof exprRaw === "string" && exprRaw.trim().length > 0 ? exprRaw.trim() : undefined;
     const fieldNames = lookup.fields(); // ADR-0039: resolving via MetaIndex.fields()
     // An expression index keys off @expr (not @fields); a plain index needs @fields.
     if (fieldNames.length === 0 && expr === undefined) continue;
+    // Resolve base columns via `entity` (which owns base column DDL) and subtype-only
+    // columns via the concrete subtype holder so subtype `@column` overrides are respected.
     const cols = fieldNames.map((jsName) => {
-      const field = findField(entity, jsName);
+      const field = findField(entity, jsName) ?? findField(holder, jsName);
       return field ? resolveColumnName(field, strategy) : applyColumnNamingStrategy(jsName, strategy);
     });
+    const resolvedName = resolveIndexName(lookup);
     const index: IndexDescriptor = {
       // See the identity.secondary site above — one resolver for both.
-      name: storedIdentifier(resolveIndexName(lookup), dialect),
+      name: storedIdentifier(resolvedName, dialect),
       columns: expr ? [] : cols,
       unique: false,
     };
@@ -1043,6 +1240,10 @@ function buildSecondaryIndexes(
     if (typeof whereRaw === "string" && whereRaw.trim().length > 0) {
       index.where = whereRaw.trim();
     }
+    indexOwnerLabels.set(
+      index,
+      `${lookup.type}.${lookup.subType} "${resolvedName}" on ${declarer.resolutionKey()} (table "${tableName}")`,
+    );
     indexes.push(index);
   }
 
@@ -1427,6 +1628,29 @@ function renderEquals(
   return `'${stored.replace(/'/g, "''")}'`;
 }
 
+/** Render a TPH `@discriminatorValue` as its stored SQL literal for partial-index predicates. */
+function renderDiscriminatorLiteral(
+  raw: unknown,
+  discField: MetaField,
+  dialect: Dialect | undefined,
+): string {
+  if (discField.subType === FIELD_SUBTYPE_ENUM) {
+    const intMap = intValueMapOf(discField);
+    if (intMap !== undefined) {
+      const mapped = intMap[String(raw)];
+      if (typeof mapped === "number") return String(mapped);
+    }
+  }
+  return renderEquals(raw, discField, dialect);
+}
+
+/** Format a discriminator filter: `col = val` for a single subtype, `col IN (...)` for several. */
+function formatDiscriminatorFilter(qDiscCol: string, values: readonly string[]): string {
+  return values.length === 1
+    ? `${qDiscCol} = ${values[0]!}`
+    : `${qDiscCol} IN (${values.join(", ")})`;
+}
+
 /** Whether a validator or field.enum opts out of its CHECK (`@dbCheck: false`; ADR-0039 resolving).
  *  `migrate.checks.skipRedundant` is independent of it: it only ever leaves more out. */
 function checkOptedOut(node: MetaData): boolean {
@@ -1618,6 +1842,17 @@ function crossFieldCheck(
   }
 }
 
+function sameFkDefinition(a: FkDescriptor, b: FkDescriptor): boolean {
+  return a.name === b.name
+    && a.refTable === b.refTable
+    && a.onDelete === b.onDelete
+    && a.onUpdate === b.onUpdate
+    && a.columns.length === b.columns.length
+    && a.columns.every((c, i) => c === b.columns[i])
+    && a.refColumns.length === b.refColumns.length
+    && a.refColumns.every((c, i) => c === b.refColumns[i]);
+}
+
 function buildForeignKeys(
   entity: MetaObject,
   tableName: string,
@@ -1628,6 +1863,7 @@ function buildForeignKeys(
   onConflict?: (conflict: ReferentialActionConflict) => void,
 ): FkDescriptor[] {
   const fks: FkDescriptor[] = [];
+  const byStoredName = new Map<string, { fk: FkDescriptor; holder: MetaObject; label: string }[]>();
   // FR-017 TPH: a discriminator base's table also carries every concrete subtype's
   // folded columns, so it carries their FKs too. Without this a reference declared
   // ON a subtype got its column and silently lost its constraint.
@@ -1709,13 +1945,40 @@ function buildForeignKeys(
     };
     if (onDelete !== undefined) fk.onDelete = onDelete;
     if (onUpdate !== undefined) fk.onUpdate = onUpdate;
-    // Two subtypes may declare the same FK column; it folds to ONE column, so ONE constraint.
-    if (fks.some((existing) => existing.name === fk.name)) continue;
+
+    const storedName = storedIdentifier(fk.name, fkCtx.dialect);
+    const truncatedNote =
+      storedName !== fk.name ? `, from "${fk.name}" truncated to ${PG_IDENTIFIER_MAX_BYTES} bytes` : "";
+    const label =
+      `identity.reference "${refChild.name}" on ${holder.resolutionKey()} ` +
+      `(table "${tableName}", columns [${fkCols.join(", ")}] -> ${refTable}(${refColumns.join(", ")})${truncatedNote})`;
+    const group = byStoredName.get(storedName);
+    if (group !== undefined) {
+      // FR-017 TPH: two sibling subtypes folding the exact same FK onto their shared base
+      // table produce ONE column and ONE constraint. Two distinct FKs sharing a name (or
+      // two declarations on the same entity) are never dropped — they are refused.
+      const isTphDuplicate =
+        holder !== entity && group.some((entry) => entry.holder !== holder && sameFkDefinition(entry.fk, fk));
+      if (isTphDuplicate) continue;
+      group.push({ fk, holder, label });
+      continue;
+    }
+    byStoredName.set(storedName, [{ fk, holder, label }]);
     fks.push(fk);
     fkCtx.origins.set(fk, {
       entityName: holder.name, referenceName: refChild.name, targetEntityName: targetObj.name,
       targetKey: targetObj.resolutionKey(), targetFields: targetFieldNames,
     });
+  }
+  for (const [storedName, entries] of byStoredName) {
+    if (entries.length > 1) {
+      fkCtx.nameCollisions.push({
+        name: storedName,
+        owners: entries.map((e) => e.label),
+        involvesIndex: false,
+        involvesForeignKey: true,
+      });
+    }
   }
   return fks;
 }
@@ -1726,6 +1989,8 @@ interface ForeignKeyBuildContext {
   dialect: Dialect | undefined;
   /** Where each built FK came from, for the target check that runs once every table is built. */
   origins: Map<FkDescriptor, FkOrigin>;
+  /** Foreign-key constraint name collisions on one table, refused at the end of schema build. */
+  nameCollisions: SqlNameCollision[];
 }
 
 interface FkOrigin {

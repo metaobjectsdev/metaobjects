@@ -4,6 +4,17 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **An app that is granted a volume is refused (`ERR_CLOUDFLARE_VOLUME`).** Cloudflare has no disk that lasts. Keep
+  the files in a `resource.objectStore` (R2), or place the app on another target.
+
+- **Breaking: queue consumers now require `app.job @onMessages` (`ERR_CLOUDFLARE_TRIGGER`).** The pack no
+  longer guesses `queues.consumers` from `grant.queue @access: consume`: an `app.job` with a consume grant
+  and no `@onMessages`, or a non-job app (such as `app.service`) whose role consumes a queue, is refused with
+  an error naming the app, the queue and how to declare it. `@onFiles`, `@onEvents` and
+  `runtime.process @healthCommand` are listed in `unexpressed.md`.
+  Upgrading: add `onMessages: [<queue>]` on any `app.job` that relied on `grant.queue consume`, or move a
+  consuming `app.service` to an `app.job` with `onMessages: [<queue>]` on the same Worker.
+
 - **New: `control.sh pause` and `resume`.** They hold and free the delivery of a queue that only `@pausable`
   parts read. A marked part that Cloudflare cannot hold, such as a Cron Trigger, is named, and `pause` does not
   exit 0. Tested with a stand-in `wrangler`; Cloudflare itself was not contacted.
@@ -41,7 +52,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   config packs only. Retired, each refused at load with an error that names its replacement and points
   here: `deployment.worker`, `deployment.pages`, `cloudflare.d1`, `.kv`, `.r2`, `.queue` and
   `.ratelimit`; the systems pack's `resource.database`, `.bucket` and `.keyvalue`, `@engine` and
-  `@managedBy` on a resource and `@needs` and `@settings` on an app (the systems pack is removed); and
+  `@managedBy` on a resource and `@needs` on an app (the systems pack is removed; `@settings` on an
+  app is now a typed link to `object.settings` registered by the config pack, with per-environment
+  values in `environments.<Env>.settings`); and
   the config pack's `vault.infisical` and `scope.env`, which only this pack read.
 
   Also removed: the six single-file generators (`wranglerConfigFile()`, `cloudflareRunnerScript()`,
@@ -132,8 +145,9 @@ a staging environment first. Nothing changes on Cloudflare before step 10.
 4. **Move the resources and the bindings.** `resource.database` is core's `resource.rdb`,
    `resource.bucket` is `resource.objectStore`, `resource.keyvalue` is `resource.keyValue`. `@needs`
    becomes a role (`@runsAs`) with a grant on each resource (`readWrite`, `publish`, `consume`, …);
-   `@settings` and `@engine` / `@managedBy` go. Each binding becomes the product and the provision's
-   settings:
+   `@engine` / `@managedBy` go, and `@settings` is now a checked link to `object.settings` in the
+   config pack with per-environment values in `environments.<Env>.settings`. Each binding becomes
+   the product and the provision's settings:
 
    | Was | `resourceDefaults.cloudflare.<kind>` | `environments.<Env>.provisions.<provision>` |
    |---|---|---|

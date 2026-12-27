@@ -14,9 +14,9 @@ import {
   FIELD_SUBTYPE_FLOAT,
   FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_ENUM,
-  opsForField,
 } from "@metaobjectsdev/metadata";
-import { credentialFieldNames, isFilterableField, isSortableField } from "./filter-shared.js";
+import { filterAllowlistRules } from "./filter-allowlist.js";
+import { credentialFieldNames, declaredEntityTextSortCases, isSortableField, isTextSortField } from "./filter-shared.js";
 import { entityTypeNames } from "./entity-type-names.js";
 import { enumValues } from "@metaobjectsdev/codegen-ts/engine";
 
@@ -54,12 +54,7 @@ function tsNameFor(field: MetaField): string {
   return "string";
 }
 
-function renderFieldUnion(field: MetaField): string {
-  // opsForField, not opsForSubType — an int-backed field.enum (@intValueMap) stores
-  // as an integer, so `like` is not in its band. The client type and the server
-  // allowlist MUST agree: offering `like` here that the allowlist 400s is a
-  // client/server mismatch of exactly the kind filter-shared.ts exists to prevent.
-  const ops = opsForField(field);
+function renderFieldUnion(field: MetaField, ops: readonly string[]): string {
   const tsName = tsNameFor(field);
   // A member union needs parentheses before `[]`; a single type name does not.
   const elementType = tsName.includes(" | ") ? `(${tsName})` : tsName;
@@ -86,10 +81,48 @@ export function renderFilterType(entity: MetaObject, exclude?: string, root?: Me
   return w.toFrag();
 }
 
-/** The list options a filter carries beside its fields. */
+/** The options every list filter carries; a field of the same name is filtered in a branch. */
 const PAGE_KEYS: ReadonlySet<string> = new Set(["limit", "offset", "sort"]);
+/** The further options, each offered unless the entity declares a filter field of its name. */
+const OPTIONAL_PAGE_MEMBERS: readonly (readonly [name: string, type: string])[] = [
+  ["search", "string"],
+  ["withCount", "boolean | 1"],
+  ["withMore", "boolean | 1"],
+  ["withNext", "boolean | 1"],
+  ["after", "string"],
+  ["format", '"csv" | "json" | "xml"'],
+];
 /** The keys that join branches; every reader takes them as that, so no field can have one. */
 const BRANCH_KEYS: ReadonlySet<string> = new Set(["or", "and"]);
+
+/**
+ * The fields `<Entity>Filter` may inspect, in order. A column a sibling subtype of the same table
+ * marks as a credential is no more filterable or sortable here than in the server allowlist
+ * (credentialFieldNames), or the client type would offer a filter the server answers 400.
+ */
+function filterSurfaceFields(entity: MetaObject, exclude?: string, root?: MetaRoot): MetaField[] {
+  // flatSurfaceFields returns effective fields, so inherited fields (from extends:/super:) are included.
+  const credentials = credentialFieldNames(entity, root);
+  return flatSurfaceFields(entity).filter((c) => c.name !== exclude && !credentials.has(c.name));
+}
+
+type FilterTypeEntry = readonly [field: MetaField, ops: readonly string[]];
+
+function declaredFilterEntries(entity: MetaObject, exclude?: string, root?: MetaRoot): FilterTypeEntry[] {
+  const byName = new Map(filterSurfaceFields(entity, exclude, root).map((f) => [f.name, f]));
+  const out: FilterTypeEntry[] = [];
+  for (const [name, rule] of filterAllowlistRules(entity, exclude, { loadedRoot: root })) {
+    if (BRANCH_KEYS.has(name) || rule.ops.length === 0) continue;
+    const field = byName.get(name);
+    if (field !== undefined) out.push([field, rule.ops]);
+  }
+  return out;
+}
+
+/** The names of the filter fields `<Entity>Filter` declares; a generated client passes them to `buildFilterQs`. */
+export function declaredFilterFieldNames(entity: MetaObject, exclude?: string, root?: MetaRoot): string[] {
+  return declaredFilterEntries(entity, exclude, root).map(([f]) => f.name);
+}
 
 /**
  * Write {@link renderFilterType}'s `<Entity>Filter` type into `w`.
@@ -99,34 +132,40 @@ const BRANCH_KEYS: ReadonlySet<string> = new Set(["or", "and"]);
  */
 export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: string, root?: MetaRoot): void {
   const filterName = entityTypeNames(entity).filter;
-  // fields() returns effective fields, so inherited fields (from extends:/super:) are included in filter types.
-  // A column a sibling subtype of the same table marks as a credential is no more filterable or
-  // sortable here than in the server allowlist (credentialFieldNames), or the client type would
-  // offer a filter the server answers 400.
-  const credentials = credentialFieldNames(entity, root);
-  const allFields = flatSurfaceFields(entity).filter((c) => c.name !== exclude && !credentials.has(c.name));
-  const filterableFieldsList = allFields.filter((f) => isFilterableField(f) && !BRANCH_KEYS.has(f.name));
-  const branchOnly = filterableFieldsList.filter((f) => PAGE_KEYS.has(f.name));
+  const allFields = filterSurfaceFields(entity, exclude, root);
+  const filterEntries = declaredFilterEntries(entity, exclude, root);
+  const branchOnly = filterEntries.filter(([f]) => PAGE_KEYS.has(f.name));
   // Sort union uses isSortableField — same predicate as renderSortAllowlist to prevent
   // client/server mismatches (@filterable: true + @sortable: false must be excluded from both).
-  const sortFieldNames = allFields.filter(isSortableField).map((f) => `"${f.name}"`);
+  const sortable = allFields.filter(isSortableField);
+  const sortFieldNames = sortable.map((f) => `"${f.name}"`);
+  const entityTextCases = declaredEntityTextSortCases(entity);
+  const textSortFieldNames = entityTextCases.length > 0 ? sortable.filter(isTextSortField).map((f) => `"${f.name}"`) : [];
 
   const sortUnion = sortFieldNames.join(" | ");
-  const sortType = sortFieldNames.length === 0
+  const textSortCaseSuffix = textSortFieldNames.length > 0
+    ? ` | \`\${${textSortFieldNames.join(" | ")}}:\${"asc" | "desc"}:\${${entityTextCases.map((c) => JSON.stringify(c)).join(" | ")}}\``
+    : "";
+  const sortKeyType = sortFieldNames.length === 0
     ? "string"
-    : `\`\${${sortUnion}}:\${"asc" | "desc"}\` | ${sortUnion}`;
+    : `\`\${${sortUnion}}:\${"asc" | "desc"}\` | ${sortUnion}${textSortCaseSuffix}`;
+  const sortType = sortFieldNames.length === 0
+    ? "string | readonly string[]"
+    : `(${sortKeyType}) | readonly (${sortKeyType})[]`;
 
-  const member = (f: MetaField): string => `${f.name}?: ${renderFieldUnion(f)};`;
+  const member = ([f, ops]: FilterTypeEntry): string => `${f.name}?: ${renderFieldUnion(f, ops)};`;
   const branch = branchOnly.length === 0
     ? filterName
-    : `(Omit<${filterName}, ${branchOnly.map((f) => `"${f.name}"`).join(" | ")}> & { ${branchOnly.map(member).join(" ")} })`;
+    : `(Omit<${filterName}, ${branchOnly.map(([f]) => `"${f.name}"`).join(" | ")}> & { ${branchOnly.map(member).join(" ")} })`;
 
   w.blank();
   w.block(`export type ${filterName} = {`, () => {
     w.line("limit?: number;");
     w.line("offset?: number;");
     w.line(`sort?: ${sortType};`);
-    for (const f of filterableFieldsList) if (!PAGE_KEYS.has(f.name)) w.line(member(f));
+    const declared = new Set(filterEntries.map(([f]) => f.name));
+    for (const [name, type] of OPTIONAL_PAGE_MEMBERS) if (!declared.has(name)) w.line(`${name}?: ${type};`);
+    for (const entry of filterEntries) if (!PAGE_KEYS.has(entry[0].name)) w.line(member(entry));
     w.line(`or?: ${branch}[];`);
     w.line(`and?: ${branch}[];`);
   }, "};");

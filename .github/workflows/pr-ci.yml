@@ -13,9 +13,9 @@ name: pr-ci
 # WHICH PORTS: `detect` maps the PR's changed paths to ports with
 # scripts/ci-affected-ports.sh, the same mapper local-ci.yml uses. A change under a
 # port's directory selects that port; a change to fixtures/, spec/, scripts/, .github/,
-# agent-context/, docs/ or anything unrecognised selects ALL ports. This is the only
-# place a pull request's language tests run: validation (.no-mistakes.yaml) builds,
-# type-checks and runs the `gates` lane, and leaves the tests to this workflow. Only
+# agent-context/, docs/ or anything unrecognised selects ALL ports. Validation
+# (.no-mistakes.yaml) runs only the languages the change touches, without docker, so a
+# break from a shared path shows up here first. Only
 # the root prose files (README.md, CHANGELOG.md, CONTRIBUTING.md, AGENTS.md, CLAUDE.md)
 # select none and run only the offline `gates` lane.
 #
@@ -32,7 +32,8 @@ name: pr-ci
 #             (#803, fixed by #806); it is a PR lane so that break goes red first.
 #   java    — java-slow: the full reactor build with tests on, which already holds the
 #             java and kotlin conformance classes, plus the java and kotlin docker
-#             integration suites
+#             integration suites. Split into parallel jobs, one per shard of
+#             scripts/lib/java-shards.sh, which together run every class once
 #   python / csharp — the port's full test suite, conformance and docker integration
 #   rust    — fmt, clippy and the crate's tests (registry + metamodel corpora); preview
 #
@@ -226,7 +227,9 @@ jobs:
       matrix:
         # java-slow = the full reactor with tests on, which already holds every java and
         # kotlin conformance class (java-fast would run the same classes a second time).
+        # One job per shard, held to scripts/lib/java-shards.sh by scripts/test-java-shards.sh.
         lane: [java-slow]
+        shard: [reactor, reactor-kotlin, integration, integration-kotlin, integration-kotlin-compile]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -246,13 +249,14 @@ jobs:
           -c "ALTER SYSTEM SET synchronous_commit = off"
           -c "ALTER SYSTEM SET full_page_writes = off"
           -c "SELECT pg_reload_conf()"
-      - name: ${{ matrix.lane }}
+      - name: ${{ matrix.lane }} (${{ matrix.shard }})
         env:
           LANE: ${{ matrix.lane }}
+          SHARD: ${{ matrix.shard }}
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
         run: |
           METAOBJECTS_CI_M2_RUN_REPO="$HOME/.m2/repository" \
-            scripts/ci-local.sh --only "$LANE" --strict-toolchains
+            scripts/ci-local.sh --only "$LANE" --java-shard "$SHARD" --strict-toolchains
 
   python:
     needs: detect

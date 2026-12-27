@@ -1,0 +1,88 @@
+{
+  "metadata.root": {
+    "package": "shop",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            {
+              "field.long": {
+                "name": "id",
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "plain"
+                    }
+                  },
+                  {
+                    "view.hotlink": {
+                      "name": "link"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.string": {
+                "name": "orderNumber"
+              }
+            },
+            {
+              "field.string": {
+                "name": "email",
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "entry",
+                      "children": [
+                        {
+                          "validator.regex": {
+                            "name": "looksLikeEmail",
+                            "@pattern": "^[^@ ]+@[^@ ]+$"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@description": "Shows id twice: as plain text and as a link.",
+                "@title": "Orders",
+                "@views": [
+                  "id",
+                  "id.link",
+                  "orderNumber",
+                  "email"
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "update",
+                "@views": [
+                  "orderNumber",
+                  "email.entry"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+

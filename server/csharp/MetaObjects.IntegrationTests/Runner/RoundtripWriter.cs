@@ -69,8 +69,10 @@ public static class RoundtripWriter
         // explicit clear.
         db.ChangeTracker.Clear();
 
-        // Read back by the single-column primary key (now a real round-trip read).
-        var readBack = await FindByKeyAsync(db, entityType, pkValue);
+        // Read back by the single-column primary key through the read model (replica view for
+        // a write-through/extended entity, else the entity itself).
+        var readType = ResolveReadEntityType(spec.Entity);
+        var readBack = await FindByKeyAsync(db, readType, pkValue);
         if (readBack is null) return null;
 
         var row = EntityRow.Of(readBack);
@@ -90,6 +92,9 @@ public static class RoundtripWriter
         typeof(AppDbContext).Assembly.GetType(
             $"MetaObjects.IntegrationTests.Generated.{metadataName}", throwOnError: false)
         ?? throw new InvalidOperationException($"Generated entity type for metadata name '{metadataName}' not found");
+
+    private static Type ResolveReadEntityType(string metadataName) =>
+        DbContextAdapter.ResolveReadEntityType(metadataName);
 
     // The single primary-key property, read from EF's model (the [Key] / fluent PK).
     private static PropertyInfo PrimaryKeyProperty(AppDbContext db, Type entityType)

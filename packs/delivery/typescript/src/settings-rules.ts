@@ -18,10 +18,14 @@
 //   outside development and test.                                           ERR_REGIONS_SHARE_TARGET
 //   A target's country is one of its location's jurisdiction's countries;
 //   `any` only for development and test.                                    ERR_TARGET_OUTSIDE_JURISDICTION
-//   Every kind of resource used on a platform has a product.                ERR_PRODUCT_UNSET
+//   Every kind of resource used on a platform has a product. A volume needs
+//   none: without one it is the target's own disk, which keeps one copy.    ERR_PRODUCT_UNSET
 //   The product can do what the provision asks (products.ts).               ERR_PRODUCT_CANNOT
 //   The product speaks the protocol a binding of an API it carries pins.    ERR_PRODUCT_PROTOCOL_MISMATCH
 //   What a product gives up to offer what it offers (advisory).             WARN_PRODUCT_LIMITATION
+//   A volume's mountPath is a path a container can mount, and two volumes
+//   of one app are on two paths.                                            ERR_SETTING_INVALID_VALUE
+//   Apps that share one copy of a volume with no product are on one target. ERR_VOLUME_SPLIT
 //   A variable the settings give an app has a name nothing else uses.        ERR_NAMES_CLASH
 //   A settings file never writes a plain value for a secret variable (a
 //   secret contract variable or a `@secret` field of an `object.settings`).  ERR_SECRET_VALUE_IN_SETTINGS
@@ -44,25 +48,37 @@
 import {
   BINDING_ATTR_PROTOCOL,
   BINDING_SUBTYPE_MESSAGING,
+  FIELD_ATTR_DEFAULT,
   RESOURCE_ATTR_CARRIES,
+  RESOURCE_SUBTYPE_VOLUME,
   TYPE_API,
   TYPE_APP,
   TYPE_BINDING,
   TYPE_CREDENTIAL,
-  TYPE_FIELD,
   TYPE_GRANT,
   TYPE_OBJECT,
   TYPE_OPERATION,
   TYPE_RESOURCE,
   TYPE_ROLE,
   TYPE_SYSTEM,
-  toSnakeCase,
+  isMetaObject,
   type MetaData,
+  type MetaField,
+  type MetaObject,
   type MetaRoot,
   type ModelRule,
   type ModelRuleContext,
   type ModelRuleFinding,
 } from "@metaobjectsdev/metadata";
+import {
+  FIELD_ATTR_SECRET,
+  OBJECT_SUBTYPE_SETTINGS,
+  appSettingsGroups,
+  readAppSettings,
+  settingEnvName,
+  validateSettingValue,
+  validateSettingsGroup,
+} from "@metaobjectsdev/pack-config";
 import {
   SETTING_BACKUP_DAYS,
   SETTING_BACKUP_SCHEDULE,
@@ -93,8 +109,11 @@ import {
   ERR_REGIONS_SHARE_TARGET,
   ERR_SECRET_STORE_UNSET,
   ERR_SECRET_VALUE_IN_SETTINGS,
+  ERR_SETTING_INVALID_VALUE,
   ERR_SETTING_NAMES_NOTHING,
+  ERR_SETTING_REQUIRED,
   ERR_TARGET_OUTSIDE_JURISDICTION,
+  ERR_VOLUME_SPLIT,
   LOCATION_ATTR_COUNTRIES,
   LOCATION_SUBTYPE_JURISDICTION,
   LOCATION_SUBTYPE_REGION,
@@ -102,8 +121,12 @@ import {
   PROVISION_ATTR_CONSISTENCY,
   PROVISION_ATTR_REPLICATION,
   PROVISION_SUBTYPE_RESOURCE,
+  RECORDED_VARIABLES,
+  RELEASE_VARIABLES,
   REPLICATION_MULTI_WRITER,
+  REPLICATION_NONE,
   REPLICATION_STANDBY,
+  SETTING_MOUNT_PATH,
   TYPE_ENVIRONMENT,
   TYPE_LOCATION,
   TYPE_PROVISION,
@@ -112,12 +135,13 @@ import {
   WARN_SETTING_UNREAD,
   WARN_TARGET_NO_ZONES,
 } from "./constants.js";
-import { Estate, nodeAddress, regionOf, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
+import { Estate, grantResource, heldTokens, nodeAddress, regionOf, rolesHeldBy, runsAtFirstLocationOnly, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
 import { variableClashes } from "./app-settings.js";
-import { contractVariables } from "./names.js";
+import { contractVariables, variableSetting } from "./names.js";
 import { readBuild } from "./readers.js";
 import { SETTING_DIGEST, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_REQUIRE_RELEASE_TAG, SETTING_TAG, isOn } from "./stamp.js";
 import { CAPABILITY_TEXT, productFacts, type ProductCapability } from "./products.js";
+import { mountPathProblem, mountPathSetting, readVolumeMounts } from "./volumes.js";
 
 /** The purpose whose images are to be pinned. */
 const PRODUCTION: SettingsPurpose = "production";
@@ -129,7 +153,7 @@ const ANY_COUNTRY_PURPOSES: readonly SettingsPurpose[] = ["development", "test"]
 /** The open settings keys the delivery pack itself reads across every platform. */
 export const DELIVERY_SETTINGS_KEYS: SettingsKeys = {
   app: [SETTING_TAG, SETTING_DIGEST, SETTING_REQUIRE_RELEASE_TAG, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_CONSUMER_GROUP],
-  resource: ["product", "version", SETTING_RESOURCE_NAME, SETTING_PROVISION, SETTING_BACKUP_SCHEDULE, SETTING_BACKUP_DAYS],
+  resource: ["product", "version", SETTING_RESOURCE_NAME, SETTING_PROVISION, SETTING_BACKUP_SCHEDULE, SETTING_BACKUP_DAYS, SETTING_MOUNT_PATH],
 };
 
 /** `context.settings` when it is the sdk's loaded settings. */
@@ -230,8 +254,26 @@ class Model {
   readonly credentials = new Names((n) => [nodeAddress(n)]);
   /** The nodes that present a declared credential: a role or a grant with `@credential`, each with the credential. */
   readonly adopting: { readonly node: MetaData; readonly credential: MetaData }[] = [];
+  /** Roles holding a token of another system (`role.service @holds`) that carries secret outputs. */
+  readonly heldTokenAdopting: { readonly role: MetaData; readonly token: MetaData }[] = [];
   /** Env-var names of `@secret: true` fields declared on non-abstract `object.settings` nodes (config pack), keyed by envName to `pkg::Group.field`. */
   readonly secretSettings = new Map<string, string>();
+  /** Non-abstract `object.settings` groups keyed by resolutionKey (`pkg::Group`). */
+  readonly settingsGroups = new Map<string, MetaObject>();
+  /** Abstract `object.settings` groups by resolutionKey, so a setting key naming one explains why it is refused. */
+  readonly abstractSettingsGroups = new Set<string>();
+  /** Every concrete setting field keyed by `pkg::Group.field`. */
+  readonly settingsFields = new Map<
+    string,
+    {
+      readonly group: MetaObject;
+      readonly field: MetaField;
+      readonly envName: string;
+      readonly secret: boolean;
+      readonly required: boolean;
+      readonly hasDefault: boolean;
+    }
+  >();
 
   constructor(
     root: MetaRoot,
@@ -239,17 +281,33 @@ class Model {
   ) {
     // ADR-0039: resolving throughout.
     for (const top of root.children()) {
-      if (top.isAbstract) continue;
+      if (top.isAbstract) {
+        if (top.type === TYPE_OBJECT && top.subType === OBJECT_SUBTYPE_SETTINGS) {
+          this.abstractSettingsGroups.add(top.resolutionKey());
+        }
+        continue;
+      }
       if (top.type === TYPE_ENVIRONMENT) {
         this.environments.add(top);
         this.environmentBlocks.add(top);
       }
       else if (top.type === TYPE_API) this.apis.add(top);
-      else if (top.type === TYPE_OBJECT && top.subType === "settings") {
-        for (const f of top.children()) {
-          if (f.type !== TYPE_FIELD || f.attr("secret") !== true) continue;
-          const envName = stringAttr(f, "envName") ?? `${toSnakeCase(top.name)}_${toSnakeCase(f.name)}`.toUpperCase();
-          this.secretSettings.set(envName, `${top.resolutionKey()}.${f.name}`);
+      else if (top.type === TYPE_OBJECT && top.subType === OBJECT_SUBTYPE_SETTINGS && isMetaObject(top)) {
+        const groupKey = top.resolutionKey();
+        this.settingsGroups.set(groupKey, top);
+        for (const f of top.fields()) {
+          const envName = settingEnvName(top, f);
+          const settingKey = `${groupKey}.${f.name}`;
+          const secret = f.attr(FIELD_ATTR_SECRET) === true;
+          this.settingsFields.set(settingKey, {
+            group: top,
+            field: f,
+            envName,
+            secret,
+            required: f.isRequired,
+            hasDefault: f.attr(FIELD_ATTR_DEFAULT) !== undefined,
+          });
+          if (secret) this.secretSettings.set(envName, settingKey);
         }
       } else if (top.type === TYPE_LOCATION && top.subType === LOCATION_SUBTYPE_JURISDICTION) {
         this.jurisdictions.add(top);
@@ -263,6 +321,19 @@ class Model {
           else if (n.type === TYPE_ROLE || n.type === TYPE_GRANT) {
             const credential = n.type === TYPE_ROLE ? roleCredential(n) : grantOwnCredential(n);
             if (credential !== undefined) this.adopting.push({ node: n, credential });
+            if (n.type === TYPE_ROLE) {
+              for (const token of heldTokens(n)) {
+                const hasSecret = rolesHeldBy(token)
+                  .flatMap((r) => r.children())
+                  .some((g) => {
+                    if (g.type !== TYPE_GRANT) return false;
+                    if (g.subType === "api") return true;
+                    const res = grantResource(g);
+                    return res !== undefined && res.subType !== "volume";
+                  });
+                if (hasSecret) this.heldTokenAdopting.push({ role: n, token });
+              }
+            }
           }
         }
       } else if (top.type === TYPE_PROVISION && top.subType === PROVISION_SUBTYPE_RESOURCE) {
@@ -326,6 +397,16 @@ function* checkNames(model: Model, settings: Settings): Iterable<ModelRuleFindin
     for (const app of Object.keys(env.paths ?? {})) {
       if (!model.apps.has(app)) yield nothing(["environments", envName, "paths", app], "an app", app);
     }
+    for (const settingKey of Object.keys(env.settings ?? {})) {
+      if (!model.settingsFields.has(settingKey)) {
+        const dot = settingKey.lastIndexOf(".");
+        const groupKey = dot > 0 ? settingKey.slice(0, dot) : settingKey;
+        const scope = model.abstractSettingsGroups.has(groupKey)
+          ? ` ("${groupKey}" is an abstract object.settings; set values on its concrete children instead)`
+          : "";
+        yield nothing(["environments", envName, "settings", settingKey], "a setting", settingKey, scope);
+      }
+    }
     for (const app of Object.keys(env.variables ?? {})) {
       if (!model.apps.has(app)) yield nothing(["environments", envName, "variables", app], "an app", app);
     }
@@ -366,6 +447,7 @@ function* checkVariables(model: Model, settings: Settings): Iterable<ModelRuleFi
       const contract = contractVariables(app);
       const secretContract = new Map(contract.filter((v) => v.secret === true).map((v) => [v.name, v]));
       const secretValueNames = new Set<string>();
+      const appSettingsByEnv = new Map(readAppSettings(app).map((s) => [s.envName, s] as const));
       for (const [name, v] of Object.entries(variables)) {
         if (typeof v === "object") continue;
         const fromContract = secretContract.get(name);
@@ -386,6 +468,13 @@ function* checkVariables(model: Model, settings: Settings): Iterable<ModelRuleFi
             `${at(name)} writes a value for @secret setting "${fromSettings}" in the settings file. Replace it with { "key": "<store key>" } so the value stays in a secret store.`,
             { path: at(name) },
           );
+          continue;
+        }
+        const appSetting = appSettingsByEnv.get(name);
+        if (appSetting !== undefined && !appSetting.secret) {
+          for (const problem of validateSettingValue(appSetting.field, v)) {
+            yield error(ERR_SETTING_INVALID_VALUE, `${at(name)} (${appSetting.setting}): ${problem}.`, { path: at(name) });
+          }
         }
       }
       for (const clash of variableClashes(settings, environment, app, contract)) {
@@ -395,6 +484,173 @@ function* checkVariables(model: Model, settings: Settings): Iterable<ModelRuleFi
       const key = Object.entries(variables).find(([, v]) => typeof v === "object")?.[0];
       if (key !== undefined && resolveAdoptedStore(settings, envName) === undefined) {
         yield error(ERR_SECRET_STORE_UNSET, `${at(key)} reads a key, and no store for adopted keys is named: add secrets.adopted or environments.${envName}.secrets.adopted.`, { path: at(key) });
+      }
+    }
+  }
+}
+
+/**
+ * `environments.<Env>.settings` and `app @settings`:
+ * - plain values on `@secret` settings are `ERR_SECRET_VALUE_IN_SETTINGS`
+ * - non-secret values are checked against the field's subtype and validators (`ERR_SETTING_INVALID_VALUE`)
+ * - two sources giving one variable name on an app (or colliding with release variables) are `ERR_NAMES_CLASH`
+ * - `@required` non-secret settings with no `@default` and no value in an environment where a consumer app is deployed are `ERR_SETTING_REQUIRED` naming the exact key to add
+ */
+function* checkEnvironmentSettings(model: Model, settings: Settings): Iterable<ModelRuleFinding> {
+  const envs = settings.data.environments ?? {};
+  const touchedGroupsByEnv = new Map<string, Map<MetaObject, Set<string>>>();
+  const touchGroup = (envName: string, group: MetaObject, appAddr?: string): void => {
+    let groups = touchedGroupsByEnv.get(envName);
+    if (groups === undefined) touchedGroupsByEnv.set(envName, (groups = new Map()));
+    let apps = groups.get(group);
+    if (apps === undefined) groups.set(group, (apps = new Set()));
+    if (appAddr !== undefined) apps.add(appAddr);
+  };
+
+  for (const [envName, env] of Object.entries(envs)) {
+    if (!model.environmentBlocks.has(envName)) continue;
+    for (const [settingKey, val] of Object.entries(env.settings ?? {})) {
+      const entry = model.settingsFields.get(settingKey);
+      if (entry === undefined) continue;
+      touchGroup(envName, entry.group);
+      const at = pointer(["environments", envName, "settings", settingKey]);
+      if (entry.secret) {
+        if (typeof val !== "object") {
+          yield error(
+            ERR_SECRET_VALUE_IN_SETTINGS,
+            `${at} writes a plain value for @secret setting "${settingKey}" in the settings file. Remove it or replace it with { "key": "<store key>" } so the value stays in a secret store.`,
+            { path: at },
+          );
+        } else if (resolveAdoptedStore(settings, envName) === undefined) {
+          yield error(
+            ERR_SECRET_STORE_UNSET,
+            `${at} reads a key, and no store for adopted keys is named: add secrets.adopted or environments.${envName}.secrets.adopted.`,
+            { path: at },
+          );
+        }
+        continue;
+      }
+      if (typeof val === "object") {
+        if (resolveAdoptedStore(settings, envName) === undefined) {
+          yield error(
+            ERR_SECRET_STORE_UNSET,
+            `${at} reads a key, and no store for adopted keys is named: add secrets.adopted or environments.${envName}.secrets.adopted.`,
+            { path: at },
+          );
+        }
+        continue;
+      }
+      for (const problem of validateSettingValue(entry.field, val)) {
+        yield error(ERR_SETTING_INVALID_VALUE, `${at} (${settingKey}): ${problem}.`, { path: at });
+      }
+    }
+  }
+
+  // Check per-app variable clashes (e.g. a setting clashing with a grant or another setting) and
+  // missing @required settings in every environment where each app is deployed.
+  const reserved = new Set<string>([...RELEASE_VARIABLES, ...RECORDED_VARIABLES]);
+  const checkedClashes = new Set<MetaData>();
+  const checkedAppEnv = new Set<string>();
+  const missingRequired = new Map<string, { envName: string; setting: string; envVar: string; apps: Set<string> }>();
+
+  for (const pl of model.estate.placements()) {
+    const app = pl.app;
+    const envName = pl.deployment.environment.name;
+    if (!checkedClashes.has(app)) {
+      checkedClashes.add(app);
+      const seen = new Map<string, string>();
+      for (const v of contractVariables(app)) {
+        const s = variableSetting(v);
+        const source = s !== undefined ? s.setting : `the ${v.output} of ${v.of}`;
+        if (reserved.has(v.name)) {
+          yield error(
+            ERR_NAMES_CLASH,
+            `app "${nodeAddress(app)}" variable "${v.name}" comes from both ${source} and what says which release is running. Give the setting another @envName.`,
+            { node: app },
+          );
+        }
+        const first = seen.get(v.name);
+        if (first === undefined) seen.set(v.name, source);
+        else {
+          yield error(
+            ERR_NAMES_CLASH,
+            `app "${nodeAddress(app)}" variable "${v.name}" comes from two sources: ${first} and ${source}. Give one of them another name.`,
+            { node: app },
+          );
+        }
+      }
+    }
+
+    const appEnvKey = `${envName}\u0000${nodeAddress(app)}`;
+    if (checkedAppEnv.has(appEnvKey)) continue;
+    checkedAppEnv.add(appEnvKey);
+
+    const appAddr = nodeAddress(app);
+    for (const group of appSettingsGroups(app)) touchGroup(envName, group, appAddr);
+    const envBlock = envs[envName];
+    for (const s of readAppSettings(app)) {
+      if (s.secret || !s.required || s.default !== undefined) continue;
+      const fromEnv = envBlock?.settings !== undefined && Object.hasOwn(envBlock.settings, s.setting) ? envBlock.settings[s.setting] : undefined;
+      const fromApp = envBlock?.variables?.[appAddr] !== undefined && Object.hasOwn(envBlock.variables[appAddr]!, s.envName) ? envBlock.variables[appAddr]![s.envName] : undefined;
+      if (fromEnv === undefined && fromApp === undefined) {
+        const key = `${envName}\u0000${s.setting}`;
+        let rec = missingRequired.get(key);
+        if (rec === undefined) {
+          rec = { envName, setting: s.setting, envVar: s.envName, apps: new Set() };
+          missingRequired.set(key, rec);
+        }
+        rec.apps.add(appAddr);
+      }
+    }
+  }
+
+  for (const { envName, setting, envVar, apps } of missingRequired.values()) {
+    const appList = [...apps].sort().map((a) => `"${a}"`).join(", ");
+    const at = pointer(["environments", envName, "settings", setting]);
+    yield error(
+      ERR_SETTING_REQUIRED,
+      `app ${appList} in environment "${envName}" requires setting "${setting}" (${envVar}), which has no @default and no value: add environments.${envName}.settings["${setting}"].`,
+      { path: at },
+    );
+  }
+
+  // Group-level cross-field validators per environment for every group touched or used there.
+  for (const [envName, groups] of touchedGroupsByEnv) {
+    const envSettings = envs[envName]?.settings ?? {};
+    for (const [group, apps] of groups) {
+      const groupKey = group.resolutionKey();
+      const reported = new Set<string>();
+      for (const appAddr of apps.size > 0 ? apps : [undefined]) {
+        const own = appAddr === undefined ? {} : (envs[envName]?.variables?.[appAddr] ?? {});
+        const effective = new Map<string, unknown>();
+        const presentSecrets = new Set<string>();
+        const unknownPresence = new Set<string>();
+        let at = ["environments", envName, "settings"];
+        for (const f of group.fields()) {
+          const settingKey = `${groupKey}.${f.name}`;
+          const secret = f.attr(FIELD_ATTR_SECRET) === true;
+          if (secret) {
+            unknownPresence.add(f.name);
+            continue;
+          }
+          const envVar = settingEnvName(group, f);
+          const fromApp = Object.hasOwn(own, envVar) ? own[envVar] : undefined;
+          if (appAddr !== undefined && fromApp !== undefined) at = ["environments", envName, "variables", appAddr];
+          const raw = fromApp ?? (Object.hasOwn(envSettings, settingKey) ? envSettings[settingKey] : undefined);
+          if (raw !== undefined) {
+            if (typeof raw === "object") presentSecrets.add(f.name);
+            else effective.set(f.name, raw);
+          } else {
+            const def = f.attr(FIELD_ATTR_DEFAULT);
+            if (def !== undefined) effective.set(f.name, def);
+          }
+        }
+        for (const problem of validateSettingsGroup(group, effective, presentSecrets, unknownPresence)) {
+          const message = `${at.join(".")} (${groupKey}): ${problem}.`;
+          if (reported.has(message)) continue;
+          reported.add(message);
+          yield error(ERR_SETTING_INVALID_VALUE, message, { path: pointer(at) });
+        }
       }
     }
   }
@@ -599,8 +855,33 @@ function checkSharedTargets(target: Map<MetaData, Map<MetaData, string>>, enviro
 // ---------------------------------------------------------------------------------------------
 
 
+/**
+ * Every app placed on a target in an environment, with the locations placed there: the placed
+ * locations of its deployment whose region is in `pl.regions`, or the first of them alone for a
+ * job that {@link runsAtFirstLocationOnly} (P9).
+ */
+function appsOnTargets(model: Model, placements: Placements): AppOnTarget[] {
+  const apps: AppOnTarget[] = [];
+  for (const pl of model.estate.placements()) {
+    const byLocation = placements.target.get(pl.deployment.node);
+    if (byLocation === undefined) continue;
+    const d = pl.deployment;
+    const byTarget = new Map<string, MetaData[]>();
+    const locations = runsAtFirstLocationOnly(pl.app, d) ? d.locations.slice(0, 1) : [...byLocation.keys()];
+    for (const location of locations) {
+      const t = byLocation.get(location);
+      if (t === undefined || !pl.regions.includes(regionOf(location))) continue;
+      byTarget.set(t, [...(byTarget.get(t) ?? []), location]);
+    }
+    for (const [target, locations] of byTarget) {
+      apps.push({ app: pl.app, environment: pl.deployment.environment, target, deployment: pl.deployment.node, locations });
+    }
+  }
+  return apps;
+}
+
 /** Every resource kept on a target: each provision's copies, and each resource an app uses where it runs. */
-function keptOf(model: Model, placements: Placements): ResourceOnTarget[] {
+function keptOf(model: Model, placements: Placements, apps: readonly AppOnTarget[] = appsOnTargets(model, placements)): ResourceOnTarget[] {
   const out = new Map<string, ResourceOnTarget>();
   const add = (u: ResourceOnTarget): void => {
     const key = `${nodeAddress(u.resource)}|${nodeAddress(u.environment)}|${u.target}`;
@@ -612,17 +893,14 @@ function keptOf(model: Model, placements: Placements): ResourceOnTarget[] {
       if (t !== undefined) add({ resource: p.resource, environment: p.environment, target: t, provision: p });
     }
   }
-  for (const pl of model.estate.placements()) {
-    const byLocation = placements.target.get(pl.deployment.node);
-    if (byLocation === undefined) continue;
-    const used = usesOf(pl.app).map((u) => u.resource);
-    for (const [location, t] of byLocation) {
-      if (!pl.regions.includes(regionOf(location))) continue;
+  for (const a of apps) {
+    const used = usesOf(a.app).map((u) => u.resource);
+    for (const location of a.locations) {
       for (const resource of used) {
         const provision = model.estate.provisions.find(
-          (v) => v.resource === resource && v.environment === pl.deployment.environment && v.regions.includes(regionOf(location)),
+          (v) => v.resource === resource && v.environment === a.environment && v.regions.includes(regionOf(location)),
         );
-        add({ resource, environment: pl.deployment.environment, target: t, ...(provision !== undefined ? { provision } : {}) });
+        add({ resource, environment: a.environment, target: a.target, ...(provision !== undefined ? { provision } : {}) });
       }
     }
   }
@@ -669,7 +947,7 @@ function pinnedProtocols(resource: MetaData): string[] {
   return out;
 }
 
-function checkProducts(model: Model, settings: Settings, placements: Placements): ModelRuleFinding[] {
+function checkProducts(model: Model, settings: Settings, placements: Placements, apps: readonly AppOnTarget[]): ModelRuleFinding[] {
   const findings: ModelRuleFinding[] = [];
   const unset = new Map<string, { platform: string; kind: string; resources: MetaData[] }>();
   const reported = new Set<string>();
@@ -680,10 +958,24 @@ function checkProducts(model: Model, settings: Settings, placements: Placements)
     if (p === undefined) pinned.set(resource, (p = pinnedProtocols(resource)));
     return p;
   };
-  for (const use of keptOf(model, placements)) {
+  for (const use of keptOf(model, placements, apps)) {
     const platform = settings.data.targets![use.target]!.platform;
     const kind = use.resource.subType;
     const product = productOf(use, settings);
+    if (product === undefined && kind === RESOURCE_SUBTYPE_VOLUME) {
+      // The target's own disk: nothing to choose, unless the provision asks more than one disk gives.
+      const asked = use.provision !== undefined ? demandOf(use.provision) : undefined;
+      if (asked !== undefined && once(`cannot|${nodeAddress(use.provision!.node)}|`)) {
+        findings.push(
+          error(
+            ERR_PRODUCT_CANNOT,
+            `${where(use.provision!.node)} asks for ${CAPABILITY_TEXT[asked]}, and on target "${use.target}" volume "${nodeAddress(use.resource)}" has no product, so it is the target's own disk, which does not replicate. Choose a product that does (resources.${nodeAddress(use.resource)}.product), or change what the model asks; a setup never falls back to less.`,
+            { node: use.provision!.node },
+          ),
+        );
+      }
+      continue;
+    }
     if (product === undefined) {
       const key = `${platform}|${kind}`;
       const entry = unset.get(key) ?? { platform, kind, resources: [] };
@@ -737,6 +1029,85 @@ function checkProducts(model: Model, settings: Settings, placements: Placements)
 }
 
 // ---------------------------------------------------------------------------------------------
+// Volumes.
+// ---------------------------------------------------------------------------------------------
+
+/** Mount paths a container cannot have, and two volumes of one app on one path, each settings key once. */
+function* checkMountPaths(model: Model, settings: Settings, placements: Placements, apps: readonly AppOnTarget[]): Iterable<ModelRuleFinding> {
+  const reported = new Set<string>();
+  const found = function* (problems: readonly { message: string; path?: readonly string[] }[], node: MetaData): Iterable<ModelRuleFinding> {
+    for (const p of problems) {
+      if (reported.has(p.message)) continue;
+      reported.add(p.message);
+      yield error(ERR_SETTING_INVALID_VALUE, `${p.message}.`, p.path === undefined ? { node } : { path: pointer(p.path) });
+    }
+  };
+  const kept = keptOf(model, placements, apps).filter((u) => u.resource.subType === RESOURCE_SUBTYPE_VOLUME);
+  // Every kept volume, so the path of one no app uses yet is checked too.
+  for (const use of kept) {
+    const setting = mountPathSetting(settings, use.resource, use.environment, use.target, use.provision?.node.name);
+    const problem = setting === undefined ? undefined : mountPathProblem(use.resource, setting);
+    if (problem !== undefined) yield* found([problem], use.resource);
+  }
+  for (const a of apps) {
+    const provisions = new Map(
+      kept.flatMap((u) =>
+        u.environment === a.environment && u.target === a.target && u.provision !== undefined ? [[nodeAddress(u.resource), u.provision.node.name] as const] : [],
+      ),
+    );
+    yield* found(readVolumeMounts({ app: a.app, environment: a.environment, target: a.target, provisions }, settings).problems, a.app);
+  }
+}
+
+/**
+ * ERR_VOLUME_SPLIT: a volume with no product is a directory of one host, so apps sharing one copy
+ * of it are on one target. A copy is one per provision, or per location a `replication: none`
+ * provision lists; without a provision, one per region the volume is used in.
+ */
+function checkVolumeSplit(model: Model, settings: Settings, placements: Placements, apps: readonly AppOnTarget[]): ModelRuleFinding[] {
+  interface Copy {
+    readonly volume: MetaData;
+    readonly environment: MetaData;
+    readonly byTarget: Map<string, Set<string>>;
+  }
+  const copies = new Map<string, Copy>();
+  for (const a of apps) {
+    for (const { resource } of usesOf(a.app)) {
+      if (resource.subType !== RESOURCE_SUBTYPE_VOLUME) continue;
+      for (const location of a.locations) {
+        const region = regionOf(location);
+        const provision = model.estate.provisions.find((v) => v.resource === resource && v.environment === a.environment && v.regions.includes(region));
+        const use: ResourceOnTarget = { resource, environment: a.environment, target: a.target, ...(provision !== undefined ? { provision } : {}) };
+        if (productOf(use, settings) !== undefined) continue;
+        // What one disk cannot do is ERR_PRODUCT_CANNOT, said already.
+        if (provision !== undefined && demandOf(provision) !== undefined) continue;
+        const replication = provision?.node.attr(PROVISION_ATTR_REPLICATION);
+        const site =
+          provision === undefined || replication === undefined
+            ? region
+            : replication === REPLICATION_NONE
+              ? (provision.locations.find((l) => l === location) ?? region)
+              : undefined;
+        const key = [a.environment, resource, provision?.node, site].map((n) => (n === undefined ? "" : nodeAddress(n))).join("|");
+        const copy = copies.get(key) ?? { volume: resource, environment: a.environment, byTarget: new Map<string, Set<string>>() };
+        copies.set(key, copy);
+        const on = copy.byTarget.get(a.target) ?? new Set<string>();
+        copy.byTarget.set(a.target, on.add(nodeAddress(a.app)));
+      }
+    }
+  }
+  return [...copies.values()]
+    .filter((c) => c.byTarget.size > 1)
+    .map(({ volume, environment, byTarget }) =>
+      error(
+        ERR_VOLUME_SPLIT,
+        `in environment "${environment.name}" the apps that share volume "${nodeAddress(volume)}" are on ${byTarget.size} targets: ${[...byTarget].map(([t, on]) => `${[...on].map((x) => `"${x}"`).join(", ")} on "${t}"`).join("; ")}. The volume has no product, so each target keeps a disk of its own and neither sees the other's files. Place the apps on one target, or, when separate copies are meant, write a provision.resource for the volume with replication: none that lists each location.`,
+        { node: volume },
+      ),
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
 // Secret stores.
 // ---------------------------------------------------------------------------------------------
 
@@ -764,7 +1135,9 @@ function checkSecrets(model: Model, settings: Settings, placements: Placements):
     (environments.length === 0 || environments.some((e) => resolveAdoptedStore(settings, e) === undefined));
   // A credential whose settings name its own store needs no store for adopted keys.
   const adopting = model.adopting.filter((a) => credentialSetting(a.credential, settings).store === undefined);
+  let reportedAdopted = false;
   if (adopting.length > 0 && adoptedUnset) {
+    reportedAdopted = true;
     const { node: first, credential } = adopting[0]!;
     findings.push(
       error(
@@ -773,6 +1146,33 @@ function checkSecrets(model: Model, settings: Settings, placements: Placements):
         { path: pointer(["secrets", "adopted"]) },
       ),
     );
+  } else if (model.heldTokenAdopting.length > 0 && adoptedUnset) {
+    reportedAdopted = true;
+    const { role, token } = model.heldTokenAdopting[0]!;
+    findings.push(
+      error(
+        ERR_SECRET_STORE_UNSET,
+        `role "${nodeAddress(role)}" holds token "${nodeAddress(token)}" (@holds), whose secret is generated by the token's owning system and copied by a person into the adopted store, and no store for adopted keys is named: add secrets.adopted, or environments.<Env>.secrets.adopted for every environment.`,
+        { path: pointer(["secrets", "adopted"]) },
+      ),
+    );
+  }
+  if (!reportedAdopted) {
+    for (const pl of model.estate.placements()) {
+      const envName = pl.deployment.environment.name;
+      if (resolveAdoptedStore(settings, envName) !== undefined) continue;
+      const secret = readAppSettings(pl.app).find((s) => s.secret);
+      if (secret !== undefined) {
+        findings.push(
+          error(
+            ERR_SECRET_STORE_UNSET,
+            `app "${nodeAddress(pl.app)}" in environment "${envName}" reads @secret setting "${secret.setting}" (${secret.envName}), and no store for adopted keys is named: add secrets.adopted or environments.${envName}.secrets.adopted.`,
+            { path: pointer(["secrets", "adopted"]) },
+          ),
+        );
+        break;
+      }
+    }
   }
   return findings;
 }
@@ -838,20 +1238,8 @@ export interface EstateTargets {
 export function estateTargets(root: MetaRoot, settings: Settings): EstateTargets {
   const model = new Model(root, new Estate(root));
   const placements = place(model, settings);
-  const apps: AppOnTarget[] = [];
-  for (const pl of model.estate.placements()) {
-    const byLocation = placements.target.get(pl.deployment.node);
-    if (byLocation === undefined) continue;
-    const byTarget = new Map<string, MetaData[]>();
-    for (const [location, t] of byLocation) {
-      if (!pl.regions.includes(regionOf(location))) continue;
-      byTarget.set(t, [...(byTarget.get(t) ?? []), location]);
-    }
-    for (const [target, locations] of byTarget) {
-      apps.push({ app: pl.app, environment: pl.deployment.environment, target, deployment: pl.deployment.node, locations });
-    }
-  }
-  return { apps, resources: keptOf(model, placements) };
+  const apps = appsOnTargets(model, placements);
+  return { apps, resources: keptOf(model, placements, apps) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -901,6 +1289,7 @@ function* checkUnreadKeys(
   settings: Settings,
   placements: Placements,
   installed: readonly SettingsKeys[],
+  apps: readonly AppOnTarget[],
 ): Iterable<ModelRuleFinding> {
   const d = settings.data;
   const emitterOfTarget = (t: string): string | undefined => {
@@ -915,27 +1304,22 @@ function* checkUnreadKeys(
   const appEmitters = new Map<MetaData, Set<string>>();
   const appEnvEmitters = new Map<string, Set<string>>();
   const purposeAppEmitters = new Map<SettingsPurpose, Set<string>>();
-  for (const pl of model.estate.placements()) {
-    const byLoc = placements.target.get(pl.deployment.node);
-    if (byLoc === undefined) continue;
-    const env = pl.deployment.environment;
+  for (const a of apps) {
+    const em = emitterOfTarget(a.target);
+    if (em === undefined) continue;
+    const env = a.environment;
     const purpose = purposeOf(env);
-    for (const [loc, t] of byLoc) {
-      if (!pl.regions.includes(regionOf(loc))) continue;
-      const em = emitterOfTarget(t);
-      if (em === undefined) continue;
-      let s = appEmitters.get(pl.app);
-      if (s === undefined) appEmitters.set(pl.app, (s = new Set()));
-      s.add(em);
-      const ek = `${env.name}\u0000${nodeAddress(pl.app)}`;
-      let se = appEnvEmitters.get(ek);
-      if (se === undefined) appEnvEmitters.set(ek, (se = new Set()));
-      se.add(em);
-      if (purpose !== undefined) {
-        let sp = purposeAppEmitters.get(purpose);
-        if (sp === undefined) purposeAppEmitters.set(purpose, (sp = new Set()));
-        sp.add(em);
-      }
+    let s = appEmitters.get(a.app);
+    if (s === undefined) appEmitters.set(a.app, (s = new Set()));
+    s.add(em);
+    const ek = `${env.name}\u0000${nodeAddress(a.app)}`;
+    let se = appEnvEmitters.get(ek);
+    if (se === undefined) appEnvEmitters.set(ek, (se = new Set()));
+    se.add(em);
+    if (purpose !== undefined) {
+      let sp = purposeAppEmitters.get(purpose);
+      if (sp === undefined) purposeAppEmitters.set(purpose, (sp = new Set()));
+      sp.add(em);
     }
   }
 
@@ -943,7 +1327,7 @@ function* checkUnreadKeys(
   const resEnvEmitters = new Map<string, Set<string>>();
   const provEmitters = new Map<string, Set<string>>();
   const purposeKindEmitters = new Map<string, Set<string>>();
-  for (const use of keptOf(model, placements)) {
+  for (const use of keptOf(model, placements, apps)) {
     const em = emitterOfTarget(use.target);
     if (em === undefined) continue;
     let sr = resEmitters.get(use.resource);
@@ -1087,14 +1471,18 @@ export function settingsFindings(
   if (settings === undefined) return [];
   const model = new Model(root, new Estate(root));
   const placements = place(model, settings);
+  const apps = appsOnTargets(model, placements);
   return [
     ...checkNames(model, settings),
     ...checkVariables(model, settings),
+    ...checkEnvironmentSettings(model, settings),
     ...placements.findings,
-    ...checkProducts(model, settings, placements),
+    ...checkProducts(model, settings, placements, apps),
+    ...checkMountPaths(model, settings, placements, apps),
+    ...checkVolumeSplit(model, settings, placements, apps),
     ...checkSecrets(model, settings, placements),
     ...checkPinned(model, settings),
-    ...(settingsKeys === undefined ? [] : checkUnreadKeys(model, settings, placements, settingsKeys)),
+    ...(settingsKeys === undefined ? [] : checkUnreadKeys(model, settings, placements, settingsKeys, apps)),
   ];
 }
 
@@ -1102,6 +1490,6 @@ export function settingsFindings(
 export const settingsRule: ModelRule = {
   id: "settings",
   description:
-    "ADR-0070's settings rules: keys that name nothing, locations with no target or two, regions sharing a target, targets outside their jurisdiction, products that are unset, cannot do what a provision asks or do not speak a pinned protocol, secret stores that are unset, production images run by a tag, and settings keys no installed generator reads.",
+    "ADR-0070's settings rules: keys that name nothing, locations with no target or two, regions sharing a target, targets outside their jurisdiction, products that are unset, cannot do what a provision asks or do not speak a pinned protocol, volumes mounted where they cannot be or split over two targets, secret stores that are unset, production images run by a tag, and settings keys no installed generator reads.",
   check: (root, context) => settingsFindings(root, settingsOf(context), settingsKeysOf(context)),
 };

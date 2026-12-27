@@ -43,7 +43,8 @@ generated):
 - Resolve the `path` argument (always starts with `apiPrefix`, e.g.
   `/api/author?...`) to a fully-qualified URL.
 - Attach auth (cookies / bearer token / API key) per the app's policy.
-- Parse the JSON response and return it typed as `T`.
+- Parse the JSON response and return it typed as `T`. Return the text of an answer that is not
+  JSON, so a list can download its CSV through the same fetcher.
 - Surface non-2xx as a thrown `Error` (hooks rely on this for React Query's
   `error` state).
 
@@ -66,7 +67,7 @@ app's job — see the policy section below.
 
 | Verb | Path | Purpose |
 |---|---|---|
-| `GET`    | `/<apiPrefix>/<entity>?filter[...][...]=...&sort=...&limit=N&offset=N&withCount=1` | List (with filter / sort / pagination) |
+| `GET`    | `/<apiPrefix>/<entity>?filter[...][...]=...&sort=...&limit=N&offset=N&withCount=1` | List (with filter / sort / pagination; the paging parameters are in [Sort + pagination](#sort--pagination), and `format=csv` is in [Entity and projection list export](#entity-and-projection-list-export-formatcsv)) |
 | `GET`    | `/<apiPrefix>/<entity>/:id` | Get by id |
 | `POST`   | `/<apiPrefix>/<entity>` | Create |
 | `PATCH`  | `/<apiPrefix>/<entity>/:id` | Update (partial) |
@@ -187,6 +188,7 @@ asks. A policy that never looks at the row answers as it did before.
 | `PATCH` and `PUT /{id}` | the row before the change, and the validated change as the input |
 | `DELETE /{id}` | the row |
 | A transition, or a declared operation that finds its target by key | the row, and the input if it has one |
+| A declared command that takes a list of the target's keys | each row in turn, and the input; one refusal refuses the whole request |
 | `POST` | no row; the validated input |
 
 - **Order.** Permission, then the row. A missing row, or one `tenancy` hides, answers `404`. An
@@ -194,8 +196,12 @@ asks. A policy that never looks at the row answers as it did before.
   `403 { "error": "forbidden" }`, before the state of a lifecycle is checked (`409`) and before any
   hook, body or write runs.
 - **One transaction.** A write reads the row under a lock and asks inside the transaction that
-  writes. With `serviceFile({ interactiveTransactions: false })` (Cloudflare D1) there is none, so the
-  row the policy saw can be out of date by one concurrent write; the generated file says so.
+  writes. When the object also declares a read-only view (an extended object or write-through
+  entity), update, delete, transitions and keyed commands lock the base table row and then read
+  the row through that read source in the same transaction, so the policy sees the joined and
+  derived fields on every verb. With `serviceFile({ interactiveTransactions: false })` (Cloudflare
+  D1) there is none, so the row the policy saw can be out of date by one concurrent write; the
+  generated file says so.
 - **Hooks.** With the setting on, a create or update body is validated before the before hook runs,
   so a hook can no longer complete a body that is invalid without it. What the hook changes is
   validated again, and the policy is not asked about it.
@@ -205,8 +211,8 @@ asks. A policy that never looks at the row answers as it did before.
 - **Use the service.** `serviceFile()` with `serviceRoutesFile()` or `serviceRoutesHonoFile()` asks
   the second question. `routesFile()` and `routesFileHono()` hand their policy no row, so with the
   setting on they refuse an object that has a route for one record.
-- **Generated tests.** `securityTests()` adds a case for each such route: a row the policy refuses
-  answers `403`. Your harness gains `rowCheck`, which names a refused and an allowed row per entity;
+- **Generated tests.** `securityTests()` adds a case for each such route that addresses one row: a
+  row the policy refuses answers `403`. A command over a list of keys gets no such case yet. Your harness gains `rowCheck`, which names a refused and an allowed row per entity;
   answer `null` for an entity your policy has no row limit for. On a derived `GET /{id}` the allowed
   row must answer `200`; on a keyed declared `GET` operation any non-`401`, non-`403`, non-`5xx`
   answer passes so a hand-written body may rightly answer `404` or `409`. For declared operations
@@ -293,17 +299,24 @@ and only these nine.
 
 **`like` is case-SENSITIVE SQL LIKE**
 ([ADR-0049](../../spec/decisions/ADR-0049-filter-like-is-case-sensitive-sql-like.md)):
-the author-supplied pattern binds verbatim — `%` (any run) and `_` (any
+in the author-supplied pattern, `%` (any run) and `_` (any
 single character) are the only wildcards, there is no `%`-wrapping and no
-case folding — identically on every port and every engine. Engines whose
+case folding — identically on every port and every engine. **Backslash
+escape:** a backslash (`\`) makes the immediately following `%`, `_`, or `\`
+a plain literal character (`\%`, `\_`, `\\`); a backslash before anything
+else, or at the end of the pattern, is a plain backslash; an unescaped `%`
+or `_` keeps its wildcard meaning. Every server passes the escape character
+to the database explicitly (or lowers to SQLite `GLOB` with the same rule)
+and in-memory drivers follow the same rule. Engines whose
 native LIKE is not case-sensitive are lowered around, not deferred to: on
 SQLite/D1 (whose built-in LIKE folds ASCII case) the TS runtime lowers
 `like` to GLOB with an exactly-translated pattern; on MySQL, whose LIKE follows the column's
-collation, it compares the binary value. Case-insensitive
+collation, the comparison names `utf8mb4_bin`. Case-insensitive
 matching is deliberately NOT in the operator vocabulary (FR-009 §7 /
 ADR-0036 reserve `ilike` as a future additive operator, gated on real
 consumer demand); until then, normalize case in the data or the pattern —
-or use `?search`, which IS case-insensitive.
+or use `?search`, which IS case-insensitive (and keeps its own unescaped
+behaviour).
 
 ### The list query: search, combinators and refusals
 
@@ -320,28 +333,50 @@ TypeScript's wire names unchanged. Two corpora hold every port to them:
 
 The decision is recorded in [ADR-0068](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md).
 
-**Conformance status:** TypeScript, C# and Rust pass both corpora (Rust over its generated axum
-transport); Java, Kotlin and Python are pending until their 1.3.0 REST-standard work lands. Each port's change flips its own entry, and its
-runner holds it to them from then on; [`docs/CONFORMANCE.md`](../CONFORMANCE.md) says which ports
-run them today.
+**Conformance status:** All six ports — TypeScript, C#, Java, Kotlin, Python and Rust — pass
+both corpora against real databases ([`docs/CONFORMANCE.md`](../CONFORMANCE.md)).
 
 | Behaviour | What it does |
 |---|---|
 | `?search=<term>` | ORs a case-INSENSITIVE substring match (`%term%`) across the entity's `@filterable` text fields whose operator band includes `like`. That is plain strings and string-backed enums; it excludes a uuid or other formatted string and an int-backed enum, whose columns have no text match. It is deliberately looser than the case-sensitive `like` operator, because it is a human search box: ILIKE on Postgres, LIKE on SQLite, `LOWER() LIKE LOWER()` on MySQL. An empty `search` is no search. With `withCount`, the total counts the rows the search and filter match |
 | `filter[or][N]` / `filter[and][N]` | Boolean combinators, nesting recursively. Branches are taken in index order, not the order sent. A combinator with one branch is that branch. Conditions side by side (`filter[a][eq]=1&filter[or][0]…`) AND together. A branch that names no field (`filter[or][0]=x`) or an `or` that is not a list → `400 { "error": "invalid_filter_value", "field": "or" }` |
 | filter nesting-depth cap | Five levels of `or`/`and` are served; the sixth → `400 { "error": "filter.nesting_too_deep", "limit": 5 }`. A query-string parser has to be able to reach the cap: `qs`'s default depth of 5 keeps the sixth bracket pair as part of the key, so before 1.3.0 an over-deep TypeScript filter answered an unknown field named `[0][a][eq]` |
-| leading-wildcard gating | A `like` pattern starting with `%` → `400 { "error": "filter.leading_wildcard_disallowed", "field": "<field>" }` |
-| bare field parameter | `?priority=low` where `priority` is in the allowlist → HTTP 400 `{ "error": "filter.bare_field", "field": "priority", "expected": "filter[priority][eq]=low" }` instead of silently returning every row. A bare parameter named after a field of the entity that is NOT filterable (a column of the table or view the mount reads, off the allowlist) → HTTP 400 `{ "error": "filter.bare_field", "field": "kind", "filterable": false, "expected": "a filterable field — \"kind\" is not @filterable", "allowed": [<the filterable fields>] }` — declare `@filterable: true` on the field to filter by it. Any other unknown parameter (a cache-buster, a tracking tag) is still ignored, and the reserved list parameters (`filter`, `sort`, `limit`, `offset`, `search`, `withCount`) are never claimed |
+| leading-wildcard gating | A `like` pattern starting with an **unescaped** `%` → `400 { "error": "filter.leading_wildcard_disallowed", "field": "<field>" }`. An escaped leading `\%` is allowed and matches rows starting with a literal `%` |
+| bare field parameter | `?priority=low` where `priority` is in the allowlist → HTTP 400 `{ "error": "filter.bare_field", "field": "priority", "expected": "filter[priority][eq]=low" }` instead of silently returning every row. A bare parameter named after a field of the entity that is NOT filterable (a column of the table or view the mount reads, off the allowlist) → HTTP 400 `{ "error": "filter.bare_field", "field": "kind", "filterable": false, "expected": "a filterable field — \"kind\" is not @filterable", "allowed": [<the filterable fields>] }` — declare `@filterable: true` on the field to filter by it. Any other unknown parameter (a cache-buster, a tracking tag) is still ignored, and the reserved list parameters (`filter`, `sort`, `limit`, `offset`, `search`, `withCount`, `withMore`, `withNext`, `after`) are never claimed |
 | filter-value format check | a comparison value (`eq`/`ne`/`gt`/`gte`/`lt`/`lte`, and every element of an `in` list) that cannot be the field's type → HTTP 400 `{ "error": "invalid_filter_value", "field": "publishedOn", "op": "gte", "expected": "date (YYYY-MM-DD)" }` instead of reaching SQL, where SQLite compared the text and silently returned `[]` and Postgres failed the cast. Checked per field: `field.date` (a real calendar day), `field.time` (`HH:MM[:SS[.fff]]`), `field.timestamp` (a date, optionally with a time and a `Z`/offset), `field.uuid` (`8-4-4-4-12` hex), `field.enum` (a declared member — the response adds `allowed`), numbers (an empty value is not `0`; on `field.int` / `field.long` / `field.currency` a fractional value such as `40.5` → `"expected": "integer (a whole number)"`) and booleans. A timestamp value whose offset arrived as a space — `…T00:00:00+00:00` sent unencoded, where `+` decodes to a space — adds `"hint"` saying to URL-encode the `+` as `%2B` or to use `Z`. A comparison value on a `field.timestamp` that is not `@localTime` is compared as an instant in the stored UTC spelling: a zoned value at its instant, a zoneless one read as UTC and a date alone as midnight UTC — the same rule the generated insert/update schemas store such a field by (`"2026-10-06"` is stored as `2026-10-06T00:00:00Z`: the canonical wire spelling, no fraction when it is zero; a value already spelled `YYYY-MM-DDTHH:MM:SS[.f]Z` is kept byte-for-byte), because SQLite and D1 compare the text; an `@localTime` value is kept as sent on both paths. The generated `<Entity>FilterAllowlist` carries the `format` / `enumValues` / `instant` / `integer` this needs; an allowlist generated before them still has a temporal value checked against all three temporal formats and an enum checked against the Drizzle column's own members. Before 1.3.0 only TypeScript refused a malformed comparison value; the other ports passed it through to the database |
 
 **Leading-wildcard gating is fail-closed with no metadata opt-in.** The
-generated filter allowlist refuses a leading `%` on every field, because an unanchored LIKE
-(`"%@example.com"`) cannot use a btree index. The runtime honours a per-field opt-in
+generated filter allowlist refuses an unescaped leading `%` on every field, because an unanchored LIKE
+(`"%@example.com"`) cannot use a btree index; an escaped leading `\%` (`"\%off%"`) is anchored on a literal `%` and is allowed. The runtime honours a per-field opt-in
 (`leadingWildcard: true` in TypeScript's `<Entity>FilterAllowlist`), but codegen never emits
-it. To opt a field in, hand-edit that field's entry in the generated allowlist; hand edits
-inside generated files survive regeneration through the three-way merge. There is
+it. To opt a field in, own the generator that writes the allowlist: `meta eject entity` copies
+it into your repo with its templates, and `codegen/templates/filter-allowlist.ts` is the one to
+change. An edit in the generated allowlist itself is merged on the next `meta gen`, but
+`meta verify --codegen` fails on it unless the project allows hand edits. There is
 deliberately no `@`-attribute for this (ADR-0037/ADR-0023): it is a property of the generated
 route, not metamodel semantics.
+
+#### Filters the generated screens send
+
+The generated screens read a referenced record with `filter[<primary key>][in]`, and filter a
+related list and its "See all" by the parent. Every port's generated filter allowlist —
+TypeScript, C#, Java, Kotlin, Python and Rust — therefore accepts, besides the `@filterable`
+fields, `eq` and `in` (and no other operator) on an `object.entity`'s:
+
+- single-field primary key (`identity.primary` with one field);
+- reference fields that a to-many relationship (`@cardinality: "many"`, without `@through`) of
+  another entity points back through.
+
+Nothing else widens. An ordinary unmarked reference field with no to-many relationship pointing
+back through it stays refused (`400 invalid_filter_field`), another operator on a request key is
+refused (`400 invalid_filter_op`), a credential (`@secret: true` or `view.password`, including a
+column a sibling single-table subtype marks as a credential) is never added, and projections and
+reports are unaffected. `?search=` and `?sort=` still read only `@filterable` and `@sortable`
+fields, permissions, row rules and tenancy apply to the request as to any other, and a
+`@filterable` field keeps all its operators.
+
+Shared scenarios: [`fixtures/api-contract-conformance/request-key-filters/`](../../fixtures/api-contract-conformance/request-key-filters/)
+(generated lane, all six ports).
 
 The **`in`-list size cap** (reject an `in` list longer than 100 → HTTP 400) is a
 safety limit, not a feature, and every port enforces it: TypeScript
@@ -379,10 +414,45 @@ each handler they register instead; an `HTTPException` is rethrown to your
 
 ### Sort + pagination
 
-- `sort=<field>:asc|desc` — single sort key (multi-sort not in the
-  default contract). Field must appear in `<Entity>SortAllowlist`.
-  C# lists sort on every scalar field unless the routes generator is set to
-  [`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on).
+- `sort=<field>[:asc|desc[:insensitive|sensitive]][,...]` — up to **3** comma-separated sort keys
+  (since 1.4.0; [ADR-0068 Amendments 1–2](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md#amendment-1-2026-12-25--140-list-additions-and-six-port-completion)).
+  A fourth key answers `400 { "error": "sort.too_many_keys", "limit": 3 }`. Each field must appear
+  in `<Entity>SortAllowlist` and may appear at most once — a repeated field answers
+  `400 { "error": "invalid_sort", "field": "<field>", "expected": "each field at most once", "allowed": [...] }`.
+  TypeScript and Rust sort only declared fields as shipped (`@sortable: true`, or
+  `@filterable: true` with no `@sortable`). C#, Java, Kotlin and Python sort every scalar field
+  that is not a credential by default, and each provides an opt-in declared-only setting
+  ([`RoutesSort.Declared`](../ports/csharp.md#which-fields-a-list-sorts-on) in C#,
+  `listSort=declared` in [Java](../ports/java.md#which-fields-a-list-sorts-on) and
+  [Kotlin](../ports/kotlin.md#which-fields-a-list-sorts-on), and `sort: declared` in
+  [Python](../ports/python.md#which-fields-a-list-sorts-on) — see
+  [keeping-lists-small.md](keeping-lists-small.md#limit-sorting-to-marked-fields)).
+- **Text sort case (`:insensitive` | `:sensitive`).** An optional third segment on a sort key
+  controls letter-case ordering independently of the database's collation
+  ([ADR-0068 Amendment 2](../../spec/decisions/ADR-0068-list-query-cross-port-contract.md#amendment-2-2026-12-26--text-sort-case-textsortcase)):
+  - `:insensitive` ignores the case of A to Z and other letters follow by code point
+    (`LOWER(col COLLATE "C")` on PostgreSQL, `LOWER(col) COLLATE BINARY` on SQLite, a `REPLACE` of
+    each of A to Z under `utf8mb4_bin` on MySQL) — `apple, Apricot, banana, Banana`, with ties
+    settled on the next sort key and finally on the primary identity ascending.
+  - `:sensitive` orders by code point (`col COLLATE "C"` / `COLLATE BINARY` / `COLLATE utf8mb4_bin`)
+    — `Apricot, Banana, apple, banana`.
+  - **Allowlist gating.** A route accepts a mode only when a `layout.dataGrid` on that entity
+    declares `@textSortCase` with that exact value AND the field is a sortable text column
+    (`field.string` without `@dbColumnType` `uuid`/`jsonb`, `field.uri`, or a string-backed
+    `field.enum`). Any undeclared mode, unknown or non-lowercase value, mode on a non-text field
+    (number, date, uuid, int-backed enum), omitted direction (`name::insensitive`), or extra
+    segment answers `400 { "error": "invalid_sort", "field": "<field>", "expected": "sort=<field>:asc|desc", "allowed": [...] }`.
+    Omitting the third segment keeps the database's default sort order unchanged.
+  - **Keyset paging (`withNext` / `after`).** The cursor comparison uses the exact same sort
+    expression as `ORDER BY`, preserves nulls-as-larger semantics, and includes each key's text
+    case mode in the marker signature so a marker cut under one mode is refused under another
+    (`400 pagination.invalid_value`).
+  - Guarded cross-port by `fixtures/list-query-conformance/` and
+    `fixtures/api-contract-conformance/text-sort-case/`.
+- **Identity tie-break.** Every keyed list (entities and keyed projections) appends its primary
+  identity field(s) last — unless already named in `sort` — ascending, whatever the direction of the
+  requested keys. A single sort key produces the same primary order as before and only settles ties
+  deterministically so pages never overlap.
 - `sort=<field>` — the `:asc|desc` half is OPTIONAL, and when omitted the
   direction comes from that field's `@sortableDefaultOrder`, defaulting to
   `asc` for a field that declares none. An order the caller DOES supply always
@@ -486,7 +556,34 @@ each handler they register instead; an `HTTPException` is rethrown to your
   see [Keeping lists and responses small](keeping-lists-small.md).
 - `withCount=1` — opt-in flag that switches the list response from
   `[<row>...]` to `{ rows: [<row>...], total: <N> }` (needed for grid
-  pagination). The grid hook always sends `withCount=1`.
+  pagination). A generated grid sends `withCount=1`
+  unless its way of paging is `more` (`withMore=1`) or `cursor` (`withNext=1`); see
+  [Lists](screens-shared-file.md#lists).
+- `withMore=1` (or `true`) — opt-in flag (since 1.4.0) that switches the list response to
+  `{ rows: [<row>...], more: <boolean> }`. The server reads `limit + 1` rows and answers
+  `more: true` when a further row exists, without paying for a `COUNT(*)`.
+- `withNext=1` (or `true`) and `after=<marker>` — opt-in keyset pagination (since 1.4.0) that answers
+  `{ rows: [<row>...], next: <string | null> }` (`next` is `null` on the last page; sending
+  `after=<marker>` without `withNext=1` also returns `{ rows, next }`). The marker is opaque and
+  built from the effective sort keys and primary identity (null values included); its bytes need
+  not match between languages, only what each port accepts and returns. Because the generated
+  predicate compares the sort keys with nulls-as-larger semantics (`ASC NULLS LAST` /
+  `DESC NULLS FIRST`) and uses a composite index on those sort keys, a row inserted or deleted
+  between pages never causes another row to appear twice or be skipped.
+  - `after` combined with `offset` → `400 { "error": "pagination.after_with_offset" }`.
+  - An empty, repeated, tampered, malformed, or wrong-sort `after` →
+    `400 { "error": "pagination.invalid_value", "param": "after", "value": "<raw>", "expected": "a marker from this list's `next`, sent with the same sort" }`.
+  - `limit=0` with `withNext=1` or `after=<marker>` →
+    `400 { "error": "pagination.invalid_value", "param": "limit", "value": "0", "expected": "an integer of 1 or more when paging with withNext or after" }`.
+  - A keyless list (a served `object.report` or a projection with no `identity.primary`) →
+    `400 { "error": "pagination.no_identity", "param": "withNext" | "after" }`.
+- **Additive page envelopes (`{ rows, total?, more?, next? }`).** `withCount=1`, `withMore=1`
+  and `withNext=1` / `after=<marker>` combine additively in one response object: only the keys
+  asked for are present, and `total` always counts the full filtered set (ignoring `after`).
+  Combining them rather than refusing `withMore` alongside `withCount` keeps every future
+  optional envelope field a pure addition without introducing a matrix of mutually-exclusive
+  flags, and lets a caller fetch a total and a cursor in one round-trip. When none of these flags
+  (and no `after`) is sent, the route answers a bare JSON array `[<row>...]` exactly as before.
 
 ### Report export
 
@@ -504,6 +601,7 @@ never consulted**: the selector is the query parameter, in every port.
 | `format=xml` | `application/xml`, shape below. |
 | any other value (`xlsx`, `pdf`, `CSV`, empty) | `400 { "error": "invalid_format", "expected": ["csv", "json", "xml"] }`. `expected` lists the formats this route wires, in that order. `xlsx` is reserved for a later generator (`report-export-xlsx`) and is refused today like any unknown value. Matching is case-sensitive. |
 | `format=csv` or `format=xml` and `withCount` truthy | `400 { "error": "export_with_count" }` (`message` is free prose). Only JSON carries the `{ rows, total }` envelope. |
+| `format=csv` or `format=xml` and `withMore`, `withNext` or `after` | `400 { "error": "export_with_paging", "param": "withMore" \| "withNext" \| "after" }`. Only JSON carries paging envelopes or markers. |
 | more rows than `maxRows` | `400 { "error": "export_too_large", "maxRows": N }` before a byte of the body is written. |
 
 - **Header comparison.** Header names are case-insensitive. A runner compares `Content-Type` with the whitespace around `;` normalized (`text/csv;charset=utf-8` equals `text/csv; charset=utf-8`), because some servers re-spell it; every other header is compared exactly.
@@ -544,6 +642,34 @@ The report-export scenarios (`report/scenarios/export-*.yaml`) use three asserti
 corpus does not: `headers` on `expect` (a map of lower-cased header name to its exact value, or `null` for
 "the header is absent"), `text` on the body (the exact body, compared as UTF-8 text), and `xml` on the body
 (compared as an XML infoset). A request may also carry `headers` (a map sent with the request).
+
+### Entity and projection list export (`?format=csv`)
+
+Since 1.4.0, entity and projection list routes also accept `?format=csv` when `report-export` is
+wired (and in Rust's generated list routes), returning the filtered and sorted rows as RFC 4180
+CSV using the same writer, escaping, formula-injection guard, `maxRows` cap and refusals as
+report export above:
+
+- **Formats:** `csv` (attachment download) and `json` (answers the normal list response). Any other
+  value (`xml`, `xlsx`, empty, `CSV`) answers
+  `400 { "error": "invalid_format", "expected": ["csv", "json"] }`.
+- **Refusals:** `withCount` truthy answers `400 export_with_count`; `withMore`, `withNext` or
+  `after` answers `400 { "error": "export_with_paging", "param": "<param>" }`; more than `maxRows`
+  rows (or an explicit `limit` above `maxRows`) answers `400 { "error": "export_too_large", "maxRows": N }`.
+  `limit=0` with `format=csv` answers `200` with the header line only.
+- **Scope:** When `report-export` is wired with a `filter`, only entities and projections covered
+  by that generator offer `format=csv` (an object outside the set refuses `format=csv` with
+  `invalid_format` and imports no export module). Tenant-scoped entities and projections are
+  excluded from list CSV export for now; tenant-scoped reports keep their existing codegen refusal.
+- **Columns:** When the entity or projection declares a `layout.dataGrid` with `@columns`, those
+  columns are exported in order; otherwise every declared field is exported. Credentials
+  (`@secret` or `view.password`) are never exported in either case. Each port keeps this column
+  selection in one helper function so a later change can add view-group column lists in one place.
+- **Client filter fields:** In the TypeScript web client, a declared filter field that shares a
+  list-option name (`format`, `after`, `withMore`, `withNext`, `search`, `withCount`) stays a
+  filter field and that matching option is not offered through the typed filter object.
+- **Headers:** `Content-Type: text/csv; charset=utf-8` and
+  `Content-Disposition: attachment; filename="<segment>.csv"`.
 
 ### Base-URL policy
 
@@ -776,9 +902,9 @@ log-only.
 |---|---|---|
 | TypeScript | shipped — `@metaobjectsdev/codegen-ts` `routesFile()` → Fastify (`@metaobjectsdev/runtime-ts/drizzle-fastify`) AND `routesFileHono()` → Hono (`@metaobjectsdev/runtime-ts/hono`) | Reference implementation; full filter/sort + `withCount` support. Both flavors emit byte-identical on-the-wire responses for the same metadata (same envelopes, same status codes, same filter operator parser), so consumers can pick the server framework that matches their runtime (Fastify for long-lived Node, Hono for Workers / Bun / edge). |
 | C# | shipped — `MetaObjects.Codegen` `RoutesGenerator` → ASP.NET Minimal API | `MapGet` / `MapPost` / `MapPut` / `MapDelete` mounted under `apiPrefix`; full CRUD. |
-| Java | shipped — `metaobjects-codegen-spring` `SpringControllerGenerator` + `SpringDtoGenerator` + `SpringRepositoryGenerator` → Spring `@RestController` (Spring Boot 3.x / Spring Web MVC) | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH + PUT / DELETE); `?sort`, `?limit/?offset`, `?withCount=1` envelope, 404 + 400 envelopes per the contract. Java 21 record DTOs for request/response; a stubbed `<Entity>Repository` interface the consumer implements against their persistence layer (JPA / jOOQ / JDBC). Filter operators (`eq/ne/gt/gte/lt/lte/in/like/isNull`) ship via the generated `<Entity>FilterAllowlist` (`SpringFilterAllowlistGenerator`) + the runtime `FilterParser`, wired directly into the list handler. |
-| Kotlin | shipped — `metaobjects-codegen-kotlin` `KotlinSpringControllerGenerator` → Spring `@RestController` | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); `?sort`, `?limit/?offset`, `?withCount=1` envelope, 404 + 400 envelopes per the contract. Filter operators ship via the generated `<Entity>FilterAllowlist` (`KotlinFilterAllowlistGenerator`) + an inline `parse<Entity>Filter` helper emitted in the controller. |
-| Python | shipped — `metaobjects.codegen.generators.router_generator` → FastAPI `APIRouter` | One router per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); `?sort`, `?limit/?offset`, `?withCount=1` envelope, 404 + 400 envelopes per the contract. Consumer wires the repository via FastAPI `app.dependency_overrides`; the generator emits a `Protocol` interface so the persistence layer (SQLAlchemy / asyncpg / etc.) is the consumer's choice. Filter operators ship via the generated `<entity>_filter_allowlist.py` (`filter_allowlist_generator.py`) + the shared `filter_parser` helper, wired into the list handler. |
+| Java | shipped — `metaobjects-codegen-spring` `SpringControllerGenerator` + `SpringDtoGenerator` + `SpringRepositoryGenerator` → Spring `@RestController` (Spring Boot 3.x / Spring Web MVC) | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH + PUT / DELETE); full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`, `?format=csv` when `report-export` is wired), 404 + 400 envelopes per the contract. Java 21 record DTOs for request/response; a `<Entity>Repository` interface the consumer implements against their persistence layer (JPA / jOOQ / JDBC). Filter and sort rules ship via the generated `<Entity>FilterAllowlist` (`SpringFilterAllowlistGenerator`) + `ListQueryParser` / `ListMarker` / `ListQuerySql`. |
+| Kotlin | shipped — `metaobjects-codegen-kotlin` `KotlinSpringControllerGenerator` → Spring `@RestController` | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`, `?format=csv` when `report-export` is wired), 404 + 400 envelopes per the contract. Filter and sort rules ship via the generated `<Entity>FilterAllowlist` (`KotlinFilterAllowlistGenerator`) + the emitted `ListQueryParser` / `ListMarker` / `ListQueryExposed`. |
+| Python | shipped — `metaobjects.codegen.generators.router_generator` → FastAPI `APIRouter` | One router per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`, `?format=csv` when `report-export` is wired), 404 + 400 envelopes per the contract. Consumer wires the repository via FastAPI `app.dependency_overrides`; the generator emits a `Protocol` interface so the persistence layer (SQLAlchemy / asyncpg / etc.) is the consumer's choice. Filter and sort rules ship via the generated `<entity>_filter_allowlist.py` (`filter_allowlist_generator.py`) + the shared `list_query` parser/marker helpers. |
 
 ## Credentials and excluded fields
 
@@ -927,6 +1053,38 @@ Libraries under your own code log for themselves, and the generated code cannot 
   production.
 - **C#.** EF Core leaves values out unless you call `EnableSensitiveDataLogging()`, and Npgsql leaves the row out
   unless you set `Include Error Detail=true`. Use neither in production.
+
+## Write groups and view validators (ADR-0075)
+
+When an entity declares (or inherits via `extends`) a reserved `group.views` named `create` or
+`update`, generated server write types and routes in all six ports follow it:
+
+- **Settable set.** `POST` accepts only the distinct settable fields named by the `create` group;
+  `PATCH` and `PUT` accept only the distinct settable fields named by the `update` group.
+  Non-settable fields (derived `origin.*`, `@autoSet`, `@mutability: readOnly`, generated primary
+  keys, `@formExclude`, credentials, and on update `@mutability: writeOnce`, primary keys and the
+  TPH discriminator) stay non-settable even if named in a group. An entity without an explicit
+  `create` or `update` group keeps the default settable fields unchanged. Projections have no
+  writes (`405 method_not_allowed`).
+- **Sent field outside the group.** A declared field of the entity that is omitted from the active
+  `create` or `update` group is still a known field: sending it (including `null` on a `@required`
+  field outside `update`) is **silently dropped**, never `400 unknown_fields`. A key the entity
+  does not declare keeps the `api.unknownFields` behaviour (`400 unknown_fields` under `reject`).
+- **Required field omitted from `create`.** When an explicit `create` group on a concrete writable
+  entity omits a required caller-supplied field (`@required`, `validator.required`, or an assigned
+  primary key) that has no `@default`, `@dbDefault`, `@autoSet`, generated key, `@mutability: readOnly`,
+  `origin.*`, TPH discriminator, `@formExclude` or credential mark, code generation **refuses**
+  with a plain message naming the entity, the field and the `create` group.
+- **View validators.** On `POST`, the server runs each accepted field's own validators together
+  with the validators attached to the view resolved by `groupViews(object, "create")`; on `PATCH`
+  and `PUT`, it runs the field's validators together with the validators attached to the view
+  resolved by `groupViews(object, "update")` (first entry wins when a field appears twice in one
+  group). **A validator attached to a view in any other group (for example, a custom `review`
+  group) is a form check only** and is never enforced by generated server routes.
+
+Gated across all six languages by
+[`fixtures/api-contract-conformance/groups/`](../../fixtures/api-contract-conformance/groups/)
+(generated lane).
 
 ## Defaults on create
 

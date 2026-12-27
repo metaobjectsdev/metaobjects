@@ -40,10 +40,10 @@ const chosen = useCustomer(selectedId ?? 0, {
 
 Two details of `like` and `search`:
 
-- `like` is case-sensitive SQL `LIKE` in every port, and a leading `%` is refused with
+- `like` is case-sensitive SQL `LIKE` in every port, and a leading unescaped `%` is refused with
   `400 filter.leading_wildcard_disallowed`. Put `%` at the end (`Ada%`, encoded as `Ada%25`)
   so the database can use an index on `name`.
-- On ports that support `?search=` (TypeScript, C# and Rust today; see
+- In every port (TypeScript, C#, Java, Kotlin, Python and Rust; see
   [api-contract.md](api-contract.md#the-list-query-search-combinators-and-refusals)),
   `GET /api/customers?search=ada&limit=20&sort=name:asc` runs a case-insensitive substring
   match across every `@filterable` text field.
@@ -207,8 +207,77 @@ Every generated list route enforces bounds across all six ports (see
 - **View-backed reports (`GET /<apiPrefix>/<report>`):** with no `limit`, returns all rows up
   to **10,000** and refuses above that with `400 report_too_large` (configurable via
   `reportMaxRows`).
-- **Filter safety caps:** a leading `%` in `like` is refused
+- **Filter safety caps:** a leading unescaped `%` in `like` is refused
   (`400 filter.leading_wildcard_disallowed`), and an `in` list caps at 100 values.
+
+## Limit sorting to marked fields
+
+Sorting a large table by an unindexed column reads the whole table. A list route can be limited to
+sorting only on the fields your metadata marks sortable: `@sortable: true`, or `@filterable: true`
+with no `@sortable`. Any other field — including an unmarked column and a field that says
+`@sortable: false` — answers `400 {"error": "invalid_sort", "field": "<field>"}`. Credentials are
+never sortable.
+
+This narrows entities, projections and single-table hierarchies; a view-backed `object.report`
+continues to sort on every derived field that has filter operators. TypeScript and Rust work this
+way as shipped. C#, Java, Kotlin and Python still sort every non-credential scalar field by default
+(until 2.0) and offer an opt-in setting on their route generator:
+
+| Language | How to enable declared-only sort |
+|---|---|
+| **TypeScript** | As shipped (no setting needed) |
+| **Rust** | As shipped (no setting needed) |
+| **C#** | `new RoutesGenerator { Sort = RoutesSort.Declared }` in `codegen/Generators.cs` |
+| **Java** | `<listSort>declared</listSort>` in `SpringControllerGenerator`'s `<args>` in `pom.xml` |
+| **Kotlin** | `<listSort>declared</listSort>` in `KotlinSpringControllerGenerator`'s `<args>` in `pom.xml` |
+| **Python** | `{ name: routes, options: { sort: declared } }` in `metaobjects.config.yaml` (or `router_generator(sort="declared")`) |
+
+**C# (`codegen/Generators.cs`):**
+
+```csharp
+new RoutesGenerator { Sort = RoutesSort.Declared }
+```
+
+**Java (`pom.xml`):**
+
+```xml
+<generator>
+  <classname>com.metaobjects.generator.spring.SpringControllerGenerator</classname>
+  <args>
+    <outputDir>${project.build.directory}/generated-sources/java</outputDir>
+    <listSort>declared</listSort>
+  </args>
+</generator>
+```
+
+**Kotlin (`pom.xml`):**
+
+```xml
+<generator>
+  <classname>com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator</classname>
+  <args>
+    <outputDir>${project.build.directory}/generated-sources/kotlin</outputDir>
+    <listSort>declared</listSort>
+  </args>
+</generator>
+```
+
+**Python (`metaobjects.config.yaml`):**
+
+```yaml
+generators:
+  - entity
+  - filter-allowlist
+  - name: routes
+    options:
+      sort: declared
+```
+
+Give each sortable field an index (an `index.lookup` starting with it). Before enabling the setting
+on a live API, check which fields its clients already sort by: a screen that sends `?sort=` on an
+unmarked column starts receiving `400 invalid_sort`. Shared contract scenarios:
+[`fixtures/api-contract-conformance/declared-sort/`](../../fixtures/api-contract-conformance/declared-sort/)
+(all six ports).
 
 ## Who compresses
 

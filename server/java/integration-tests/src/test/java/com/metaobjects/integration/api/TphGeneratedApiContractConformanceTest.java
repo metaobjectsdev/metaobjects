@@ -136,4 +136,33 @@ final class TphGeneratedApiContractConformanceTest {
         org.junit.jupiter.api.Assertions.assertEquals(List.of(1, 2),
             rows5.stream().map(r -> ((Number) r.get("id")).intValue()).toList());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void tphList14Scenario() throws Exception {
+        List<ApiScenario> listScenarios = ApiContractScenarioLoader.loadScenarios(CORPUS.resolve("tph/list-query"));
+        for (ApiScenario scenario : listScenarios) {
+            HARNESS.reset();
+            Map<String, String> captured = new java.util.HashMap<>();
+            for (ApiRequest req : scenario.requests()) {
+                String path = req.path();
+                for (var entry : captured.entrySet()) {
+                    path = path.replace("{{" + entry.getKey() + "}}",
+                        java.net.URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8));
+                }
+                var res = HARNESS.exchange(req.method(), path, req.body());
+                Object parsed = HARNESS.parseBody(res.body());
+                ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), parsed, res.body(), res.headers());
+                if (!req.capture().isEmpty() && parsed instanceof Map<?, ?> map) {
+                    for (var c : req.capture().entrySet()) {
+                        Object val = map.get(c.getKey());
+                        if (!(val instanceof String s) || s.isEmpty()) {
+                            throw new AssertionError(scenario.name() + " / " + req.id() + ": missing capture " + c.getKey());
+                        }
+                        captured.put(c.getValue(), s);
+                    }
+                }
+            }
+        }
+    }
 }

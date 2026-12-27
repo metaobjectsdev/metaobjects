@@ -150,6 +150,16 @@ export interface IndexDescriptor {
    * a live key of either kind satisfies the model.
    */
   plainIndex?: true;
+  /**
+   * EXPECTED-ONLY. Set on a TPH subtype unique index whose `where` predicate carries a
+   * generated discriminator filter. Never written to a snapshot; used by `diff()` to tell a
+   * generated discriminator-value-list update from any other predicate edit.
+   */
+  subtypeFilter?: {
+    column: string;
+    values: readonly string[];
+    userWhere?: string;
+  };
 }
 
 export interface CheckDescriptor {
@@ -354,11 +364,22 @@ export type Change =
    */
   | { kind: "change-comment"; table: string; schema?: string; column?: string;
       from?: string; to?: string; status: ChangeStatus }
-  | { kind: "add-index"; table: string; schema?: string; index: IndexDescriptor; status: ChangeStatus }
+  | {
+      kind: "add-index"; table: string; schema?: string; index: IndexDescriptor;
+      /** Carried through a `rename-column` — see `drop-check`'s `carriedByRename`. */
+      carriedByRename?: true;
+      status: ChangeStatus;
+    }
   | {
       kind: "drop-index"; table: string; schema?: string; index: string; restore?: IndexDescriptor;
       /** Carried through a `rename-column` — see `drop-check`'s `carriedByRename`. */
       carriedByRename?: true;
+      /**
+       * Paired with an `add-index` of the same name on the same table where the ONLY
+       * difference is the generated discriminator value list of a TPH subtype unique key
+       * (for example, a new concrete descendant subtype was added). Not gated on `allow.dropIndex`.
+       */
+      subtypeFilterUpdate?: true;
       status: ChangeStatus;
     }
   | { kind: "add-fk"; table: string; schema?: string; fk: FkDescriptor; status: ChangeStatus }
@@ -598,18 +619,49 @@ export interface AllowOptions {
   dropUnmanaged?: boolean;
 }
 
+export interface AmbiguousTableColumnRename {
+  from: string;
+  to: string;
+  /** Full model field name behind `to` (`pkg::Object.field`), when provenance was supplied. */
+  modelName?: string;
+  /** Set when the column's type/nullability/default/identity also differs. */
+  shapeChange?: string;
+}
+
+/** Dropped and added names that may be renames, where structure does not settle the pairs. */
+export interface RenameChoices {
+  dropped: readonly string[];
+  added: readonly { name: string; modelName?: string }[];
+}
+
 export type AmbiguousChange =
   | {
       kind: "possible-column-rename";
       table: string;
+      schema?: string;
       from: { name: string; sqlType: SqlType };
       to: { name: string; sqlType: SqlType };
+      /** Full model field name behind `to` (`pkg::Object.field`), when provenance was supplied. */
+      modelName?: string;
+      /** Set when `from` and `to` also differ in default or identity. */
+      shapeChange?: string;
+      /** Set when `from` → `to` is only a candidate: the names the author chooses between. */
+      choices?: RenameChoices;
     }
   | {
       kind: "possible-table-rename";
+      schema?: string;
       from: { name: string; columnCount: number };
       to: { name: string; columnCount: number };
       columnOverlap: number;          // 0..1 fraction
+      /** Full model object name behind `to` (`pkg::Object`), when provenance was supplied. */
+      modelName?: string;
+      /** Column renames that are certain by structure between `from` and `to`. */
+      columnRenames?: readonly AmbiguousTableColumnRename[];
+      /** Dropped and added columns of the two tables that the author has to pair. */
+      unpairedColumns?: RenameChoices;
+      /** Set when `from` → `to` is only a candidate: the names the author chooses between. */
+      choices?: RenameChoices;
     };
 
 export type AmbiguousResolution = "rename" | "drop+add" | "abort";
@@ -668,17 +720,28 @@ export type ExprCanonPath = "shadow" | "probe" | "normaliser";
  * - `set-not-null` — `SET NOT NULL` fails on any row holding NULL.
  * - `add-check` — `ADD CONSTRAINT … CHECK` fails on any row that violates it (an enum
  *   narrowed to fewer values is the common case).
+ * - `add-unique-index` — `CREATE UNIQUE INDEX` fails on any existing rows with duplicate keys.
  */
 export type DataHazard =
   | { kind: "add-required-column"; table: string; schema?: string; column: string }
   | { kind: "set-not-null"; table: string; schema?: string; column: string }
-  | { kind: "add-check"; table: string; schema?: string; check: string; expression: string };
+  | { kind: "add-check"; table: string; schema?: string; check: string; expression: string }
+  | {
+      kind: "add-unique-index";
+      table: string;
+      schema?: string;
+      index: string;
+      columns: string[];
+      expr?: string;
+      where?: string;
+    };
 
 /**
  * A rename the author declares, so the diff resolves the drop+add pair as a rename
  * whatever the rename heuristic would make of the names. CLI: `--rename-table` /
- * `--rename-column`. A column's `table` is the table's name in the METADATA — the new name
- * when the table is renamed in the same run. `schema` defaults to the dialect's default.
+ * `--rename-column`. Both use database table and column names: a column's `table` is
+ * the target database table name — the new database name when the table is renamed in
+ * the same run. `schema` defaults to the dialect's default.
  *
  * Not metadata: a rename is an event in the migration history, not a fact about the model.
  */

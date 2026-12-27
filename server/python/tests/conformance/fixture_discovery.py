@@ -30,8 +30,10 @@ _DEFAULT_PROVIDERS: tuple[str, ...] = (
     # Reporting and requirements are their own packs, in the default bundle.
     "metaobjects-reporting",
     "metaobjects-requirements",
-    # The systems vocabulary (ADR-0070) is the last pack in the default bundle.
+    # The systems vocabulary (ADR-0070) is in the default bundle.
     "metaobjects-systems-core",
+    # The screens vocabulary (ADR-0075): view groups (group.views and validators under view.*).
+    "metaobjects-screens",
 )
 
 

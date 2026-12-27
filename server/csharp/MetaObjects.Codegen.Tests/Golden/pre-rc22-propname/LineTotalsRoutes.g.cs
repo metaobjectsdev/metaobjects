@@ -18,6 +18,9 @@ public static class LineTotalsRoutes
         ["Lines"] = new SortFieldRule(property: "Lines"),
     };
 
+    private static readonly string[] IdentityProps = new string[] {  };
+    private static readonly global::System.Collections.Generic.HashSet<string> NonNullProps = new(global::System.StringComparer.OrdinalIgnoreCase) { "Lines" };
+
     /// <summary>Maps <c>LineTotals</c> REST routes. Unauthenticated — see remarks.</summary>
     /// <remarks>
     /// These read endpoints are unauthenticated. Guard them by setting <c>"api": { "guard": "required" }</c>
@@ -36,17 +39,16 @@ public static class LineTotalsRoutes
             var qs = http.Request.Query;
             IQueryable<LineTotals> q = db.LineTotals.AsNoTracking();
 
-            // ?filter[...] (or/and groups), ?search, ?sort and the page bounds, against the allowlist.
+            // ?filter[...] (or/and groups), ?search, ?sort (up to 3 keys), ?after and page bounds, against the allowlist.
             var __parsed = ListQueryParser.Parse(http.Request.QueryString.Value, LineTotalsFilterAllowlist.Rules, SortRules, LineTotalsFilterAllowlist.FieldNames);
             if (__parsed.Error is { } __refused) return Results.BadRequest(__refused.Body());
             var listQuery = __parsed.Query!;
             if (EfCoreFilterDispatch.Validate<LineTotals>(listQuery) is { } __invalid) return Results.BadRequest(__invalid.Body());
+            if (listQuery.WithNext || listQuery.After is not null)
+                return Results.BadRequest(ListQueryParser.NoIdentityError(listQuery.After is not null ? "after" : "withNext").Body());
+            var __effectiveSort = ListQueryParser.EffectiveSort(listQuery.EffectiveSorts, IdentityProps, SortRules);
             q = EfCoreFilterDispatch.Apply(q, listQuery, LineTotalsFilterAllowlist.Rules);
-            if (listQuery.Sort is { } __sort && SortRules[__sort.Field].Property is { } __sortProp)
-            {
-                var desc = __sort.Descending;
-                q = ApplySortLineTotals(q, __sortProp, desc);
-            }
+            q = ApplySortLineTotals(q, __effectiveSort);
 
             // Pagination (report): every row up to the cap, refused above it.
             const int maxRows = 10000;
@@ -57,18 +59,20 @@ public static class LineTotalsRoutes
                 return Results.BadRequest(new { error = "report_too_large", maxRows });
             if (listQuery.Offset is { } __offset && __offset > 0)
                 q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
-            q = q.Take((int)(limit ?? maxRows + 1L));
+            q = q.Take((int)((limit + (listQuery.WithMore ? 1 : 0)) ?? maxRows + 1L));
 
             var rows = await q.ToListAsync();
             if (limit is null && rows.Count > maxRows)
                 return Results.BadRequest(new { error = "report_too_large", maxRows });
+            var __hasMore = listQuery.WithMore && rows.Count > limit;
+            if (__hasMore) rows.RemoveAt(rows.Count - 1);
 
-            // withCount=1 → { rows, total } envelope; otherwise bare row array.
+            // withCount=1 / withMore=1 → additive envelope; otherwise bare row array.
             var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", global::System.StringComparison.OrdinalIgnoreCase));
-            if (!withCount) return Results.Ok(rows);
-            var totalQ = EfCoreFilterDispatch.Apply(db.LineTotals.AsNoTracking(), listQuery, LineTotalsFilterAllowlist.Rules);
-            var total = await totalQ.CountAsync();
-            return Results.Ok(new { rows, total });
+            if (!withCount && !listQuery.WithMore) return Results.Ok(rows);
+            long? __total = withCount ? await EfCoreFilterDispatch.Apply(db.LineTotals.AsNoTracking(), listQuery, LineTotalsFilterAllowlist.Rules).CountAsync() : null;
+            var __pageBody = ListMarker.PageBody(rows, __total, listQuery.WithMore ? __hasMore : null, false, null);
+            return Results.Ok(__pageBody);
         });
 
         app.MapPost(prefix + "/line_totals", () =>
@@ -77,13 +81,6 @@ public static class LineTotalsRoutes
         return mount;
     }
 
-    private static IOrderedQueryable<LineTotals> ApplySortLineTotals(IQueryable<LineTotals> q, string field, bool desc)
-    {
-        return field switch
-        {
-            "Label" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "Label") == null).ThenByDescending(x => EF.Property<object>(x!, "Label")) : q.OrderBy(x => EF.Property<object>(x!, "Label") == null).ThenBy(x => EF.Property<object>(x!, "Label")),
-            "Lines" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "Lines") == null).ThenByDescending(x => EF.Property<object>(x!, "Lines")) : q.OrderBy(x => EF.Property<object>(x!, "Lines") == null).ThenBy(x => EF.Property<object>(x!, "Lines")),
-            _ => (IOrderedQueryable<LineTotals>)q.OrderBy(x => 0),
-        };
-    }
+    private static IQueryable<LineTotals> ApplySortLineTotals(IQueryable<LineTotals> q, global::System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort) =>
+        EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps);
 }

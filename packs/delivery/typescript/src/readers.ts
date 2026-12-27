@@ -15,6 +15,7 @@ import {
   BUILD_ATTR_WATCH_INCLUDE,
   RUNTIME_ATTR_COMMAND,
   RUNTIME_ATTR_DRAIN_SECONDS,
+  RUNTIME_ATTR_HEALTH_COMMAND,
   RUNTIME_ATTR_HEALTH_PATH,
   RUNTIME_ATTR_HEALTH_TIMEOUT_SECONDS,
   RUNTIME_ATTR_PAUSABLE,
@@ -42,6 +43,7 @@ export interface Process {
   readonly command?: string;
   readonly port?: number;
   readonly healthPath?: string;
+  readonly healthCommand?: readonly string[];
   readonly healthTimeoutSeconds?: number;
   readonly drainSeconds?: number;
   /** always, onFailure or never. */
@@ -91,16 +93,18 @@ export function readProcesses(app: MetaData): Process[] {
   return app
     .children()
     .filter((c) => c.type === TYPE_RUNTIME)
-    .map((p) =>
-      defined({
+    .map((p) => {
+      const hc = refList(p, RUNTIME_ATTR_HEALTH_COMMAND);
+      return defined({
         name: p.name,
         command: text(p.attr(RUNTIME_ATTR_COMMAND)),
         port: int(p.attr(RUNTIME_ATTR_PORT)),
         healthPath: text(p.attr(RUNTIME_ATTR_HEALTH_PATH)),
+        healthCommand: hc.length > 0 ? hc : undefined,
         healthTimeoutSeconds: int(p.attr(RUNTIME_ATTR_HEALTH_TIMEOUT_SECONDS)),
         drainSeconds: int(p.attr(RUNTIME_ATTR_DRAIN_SECONDS)),
         restart: text(p.attr(RUNTIME_ATTR_RESTART)),
         pausable: p.attr(RUNTIME_ATTR_PAUSABLE) === true ? (true as const) : undefined,
-      }),
-    );
+      });
+    });
 }

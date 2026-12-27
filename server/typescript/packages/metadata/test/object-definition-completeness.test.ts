@@ -59,13 +59,18 @@ const DISCRIMINATOR: Record<string, ExpectedAttr> = {
 };
 
 // object.value carries @normalize (the object-level default normalization mode,
-// contributed by metaobjects-prompt).
-const NORMALIZE: Record<string, ExpectedAttr> = {
+// contributed by metaobjects-prompt) and @provided (ADR-0026: externally supplied
+// value object type, default false).
+const VALUE_ATTRS: Record<string, ExpectedAttr> = {
   normalize: {
     valueType: "string",
     required: false,
     default: "strip",
     allowedValues: ["none", "collapse", "strip"],
+  },
+  provided: {
+    valueType: "boolean",
+    required: false,
   },
 };
 
@@ -109,7 +114,7 @@ const APPEND_ONLY: Record<string, ExpectedAttr> = {
 
 function expectedAttrsFor(subType: string): Record<string, ExpectedAttr> {
   if (subType === OBJECT_SUBTYPE_ENTITY) return { ...DISCRIMINATOR, ...DB_SET_NAME, ...APPEND_ONLY, ...JVM_BINDING };
-  if (subType === OBJECT_SUBTYPE_VALUE) return { ...NORMALIZE, ...JVM_BINDING };
+  if (subType === OBJECT_SUBTYPE_VALUE) return { ...VALUE_ATTRS, ...JVM_BINDING };
   if (subType === OBJECT_SUBTYPE_PROJECTION) return { ...PROJECTION_FILTER, ...DB_SET_NAME, ...JVM_BINDING };
   if (subType === OBJECT_SUBTYPE_REPORT) return { ...REPORT_ATTRS, ...DB_SET_NAME, ...JVM_BINDING };
   // base carries only the JVM bindings (discriminator moved to entity only).
@@ -121,7 +126,7 @@ function expectedAttrsFor(subType: string): Record<string, ExpectedAttr> {
 // relationship (7); entity adds relationship + template (8); projection inherits
 // base only (6). NO subtype carries an `attr` wildcard rule (strict/fail-closed —
 // attrs enforce via the named AttrSchema set, ERR_UNKNOWN_ATTR).
-const BASE_RULE_TYPES = ["field", "identity", "validator", "layout", "source", "index"];
+const BASE_RULE_TYPES = ["field", "identity", "validator", "layout", "source", "index", "group"];
 const VALUE_RULE_TYPES = [...BASE_RULE_TYPES, TYPE_RELATIONSHIP];
 // FR-044: object.entity also hosts the reporting vocabulary (dimension / measure / segment).
 const ENTITY_RULE_TYPES = [
@@ -185,12 +190,12 @@ describe("object provider — strict per-subtype completeness (FR-033 S1-object)
     });
   }
 
-  test("composed childRule counts: base=6, value=7, entity=11, projection=6, report=6", () => {
-    expect(registry.find(TYPE_OBJECT, SUBTYPE_BASE)!.childRules.length).toBe(6);
-    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_VALUE)!.childRules.length).toBe(7);
-    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY)!.childRules.length).toBe(11);
-    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_PROJECTION)!.childRules.length).toBe(6);
-    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_REPORT)!.childRules.length).toBe(6);
+  test("composed childRule counts: base=7, value=8, entity=12, projection=7, report=7", () => {
+    expect(registry.find(TYPE_OBJECT, SUBTYPE_BASE)!.childRules.length).toBe(7);
+    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_VALUE)!.childRules.length).toBe(8);
+    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY)!.childRules.length).toBe(12);
+    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_PROJECTION)!.childRules.length).toBe(7);
+    expect(registry.find(TYPE_OBJECT, OBJECT_SUBTYPE_REPORT)!.childRules.length).toBe(7);
   });
 
   test("only object.entity carries the template childRule", () => {
@@ -239,6 +244,45 @@ describe("object provider — strict per-subtype completeness (FR-033 S1-object)
               name: "Money",
               "@discriminator": "kind",
               children: [{ "field.int": { name: "amount" } }],
+            },
+          },
+        ],
+      },
+    });
+    expect(errors.some((e) => (e as { code?: string }).code === "ERR_UNKNOWN_ATTR")).toBe(true);
+  });
+
+  test("@provided on object.entity → ERR_UNKNOWN_ATTR (value-only attr)", async () => {
+    const { errors } = await load({
+      "metadata.root": {
+        package: "test::strict",
+        children: [
+          {
+            "object.entity": {
+              name: "Order",
+              "@provided": true,
+              children: [
+                { "field.long": { name: "id" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(errors.some((e) => (e as { code?: string }).code === "ERR_UNKNOWN_ATTR")).toBe(true);
+  });
+
+  test("@provided on object.projection → ERR_UNKNOWN_ATTR (value-only attr)", async () => {
+    const { errors } = await load({
+      "metadata.root": {
+        package: "test::strict",
+        children: [
+          {
+            "object.projection": {
+              name: "OrderView",
+              "@provided": true,
+              children: [{ "field.long": { name: "id" } }],
             },
           },
         ],

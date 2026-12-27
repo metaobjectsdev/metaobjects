@@ -68,7 +68,7 @@ public class SourceAddressDivergenceTests
     [Fact]
     public void PrimariesAgreeingOnNameButDisagreeingOnSchemaAreRefused()
     {
-        var e = Assert.Throws<InvalidOperationException>(
+        var e = Assert.Throws<ModelRefusedException>(
             () => SourceResolution.PrimaryRdbSource(Acct(SchemaOnlyDivergence, "schema-divergence.json")));
 
         Assert.Contains("physical address", e.Message);
@@ -81,7 +81,7 @@ public class SourceAddressDivergenceTests
     [Fact]
     public void AbsentSchemaIsNotTheSameAddressAsAnExplicitOne()
     {
-        var e = Assert.Throws<InvalidOperationException>(
+        var e = Assert.Throws<ModelRefusedException>(
             () => SourceResolution.PrimaryRdbSource(Acct(AbsentVsExplicit, "absent-vs-public.json")));
 
         Assert.Contains("physical address", e.Message);

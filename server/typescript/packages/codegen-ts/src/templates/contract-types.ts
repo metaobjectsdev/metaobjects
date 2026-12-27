@@ -16,7 +16,12 @@ import type { RenderContext } from "../render-context.js";
 import { toPascalCase } from "../naming.js";
 import { isProjection } from "../projection/projection-detector.js";
 import { writeEnumTypeAliases } from "./inferred-types.js";
-import { primaryIdentityFieldNames, writeTphSubtypeReadSchema, writeZodValidators } from "./zod-validators.js";
+import {
+  primaryIdentityFieldNames,
+  writeOperationProvidedInputSchema,
+  writeTphSubtypeReadSchema,
+  writeZodValidators,
+} from "./zod-validators.js";
 import { tphConcreteSubtypes } from "./tph-discriminator.js";
 import { isTphSubtype } from "../tph.js";
 import { writeViewReadZodObject } from "./view-decl.js";
@@ -67,6 +72,8 @@ export function renderObjectContract(obj: MetaObject, ctx: RenderContext): strin
         timestampMode: ctx.timestampMode,
         voRef: (field, suffix, typeOnly) => valueObjectFieldImport(ctx, field, pkg, suffix, typeOnly),
         pkFieldNames: new Set(primaryIdentityFieldNames(obj)),
+        ctx,
+        fromPkg: pkg,
       },
       `export const ${name}Schema = `,
       ";",
@@ -162,8 +169,10 @@ export interface ContractShapeRef {
 export interface ContractOperationInput {
   readonly name: string;
   readonly kind: "command" | "query";
-  /** The `@inputRef` value object's insert schema; absent when the operation declares none. */
+  /** The `@inputRef` value object's insert schema; absent when the operation declares none or uses a `@provided` value object. */
   readonly input?: ContractShapeRef;
+  /** The `@inputRef` `@provided` value object, when declared; validated via an inline schema. */
+  readonly providedInput?: MetaObject;
   /** The `@outputRef` object's read type; absent when the operation declares none. */
   readonly output?: ContractShapeRef;
   /** `@many`: the output is a list. */
@@ -177,6 +186,8 @@ export function renderOperationsContract(
   pkg: string,
   operations: readonly ContractOperationInput[],
   errorsModule: string,
+  ctx?: RenderContext,
+  outPath?: string,
 ): string {
   const w = new TsWriter();
   w.header(
@@ -193,7 +204,9 @@ export function renderOperationsContract(
     first = false;
     const stem = toPascalCase(op.name);
     w.doc(`\`${op.name}\` (${op.kind}).`);
-    if (op.input !== undefined) {
+    if (op.providedInput !== undefined && ctx !== undefined) {
+      writeOperationProvidedInputSchema(w, stem, op.providedInput, ctx, outPath ?? "operations.contract.ts");
+    } else if (op.input !== undefined) {
       const z = w.useType("z", "zod");
       const schema = w.use(op.input.name, op.input.from);
       w.line(`export const ${stem}InputSchema = ${schema};`);

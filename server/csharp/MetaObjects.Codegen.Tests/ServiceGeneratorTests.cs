@@ -83,7 +83,7 @@ public class ServiceGeneratorTests
     }
 
     private static string Refusal(MetaRoot root) =>
-        Assert.Throws<InvalidOperationException>(() => Emit(root, new ServiceGenerator())).Message;
+        Assert.Throws<ModelRefusedException>(() => Emit(root, new ServiceGenerator())).Message;
 
     [Fact]
     public void The_corpus_model_writes_one_service_and_one_routes_file_that_compile()
@@ -119,6 +119,7 @@ public class ServiceGeneratorTests
         var file = Emit(LoadCorpus(), new ServiceRoutesGenerator()).Single().Content;
         Assert.Contains("app.MapGet(prefix + \"/noteCount\"", file);            // derived: no target
         Assert.Contains("app.MapGet(prefix + \"/notes/{id}/noteDigest\"", file); // derived: keyed
+        Assert.Contains("app.MapPost(prefix + \"/notes/pinNotes\"", file);      // derived: a list of keys is many rows
         Assert.Contains("app.MapPut(prefix + \"/notes/{id}/title\"", file);      // binding.rest
         Assert.Contains("app.MapDelete(prefix + \"/drafts\"", file);
         Assert.Contains("ServiceInput.FromQuery(http.Request.Query, SearchNotesLiterals)", file);
@@ -219,6 +220,18 @@ public class ServiceGeneratorTests
             """));
         Assert.StartsWith("operation.command \"annotate\" (acme::shop::Shop.annotate) answers its target's row (@outputRef \"Order\")", message);
         Assert.Contains("needs the C# service layer", message);
+    }
+
+    [Fact]
+    public void An_unkeyed_command_answering_its_targets_row_is_refused_without_sending_to_ts_or_rust()
+    {
+        var message = Refusal(Shop("""
+            { "operation.command": { "name": "openNext", "@outputRef": "Order", "@public": true } }
+            """));
+        Assert.Equal(
+            "operation.command \"openNext\" (acme::shop::Shop.openNext) addresses no row by key and answers one Order (@outputRef); " +
+            "answer a value object instead",
+            message);
     }
 
     [Fact]

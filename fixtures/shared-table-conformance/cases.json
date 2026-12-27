@@ -1,0 +1,107 @@
+{
+  "cases": [
+    { "name": "view-only", "shares": true, "children": [
+      { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+      { "field.string": { "name": "customerName", "children": [
+        { "origin.passthrough": { "@from": "Customer.name", "@via": "Order.customer" } } ] } }
+    ] },
+    { "name": "no-view", "shares": false, "differences": [], "children": [] },
+    { "name": "no-view-table-repeated", "shares": false, "differences": [], "children": [
+      { "source.rdb": { "@table": "orders" } }
+    ] },
+    { "name": "look-only-field", "shares": true, "children": [
+      { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+      { "field.string": { "name": "note", "extends": "Order.note", "@title": "Note", "@description": "What the customer wrote.",
+        "@filterable": true, "children": [ { "view.textarea": { "name": "form" } } ] } },
+      { "field.enum": { "name": "status", "extends": "Order.status", "children": [ { "view.dropdown": { "name": "form" } } ] } }
+    ] },
+    { "name": "look-only-field-written-in-full", "shares": true, "children": [
+      { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+      { "field.string": { "name": "note", "@maxLength": 200, "@title": "Note", "children": [
+        { "validator.length": { "name": "noteLength", "@min": 2 } },
+        { "view.textarea": { "name": "form" } } ] } }
+    ] },
+    { "name": "look-only-constraints", "shares": true, "children": [
+      { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+      { "identity.primary": { "name": "id", "@fields": ["id"], "@generation": "increment", "@description": "The order number." } },
+      { "identity.reference": { "name": "fkCustomer", "extends": "Order.fkCustomer", "@title": "Buyer" } },
+      { "relationship.association": { "name": "customer", "@objectRef": "Customer", "@cardinality": "one", "@title": "Buyer" } },
+      { "index.lookup": { "name": "ordersByStatus", "@fields": "status", "@description": "Open orders first." } }
+    ] },
+    { "name": "field-attribute", "shares": false,
+      "differences": ["field \"note\": @maxLength is 10 on acme::OrderListing and 200 on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "field.string": { "name": "note", "extends": "Order.note", "@maxLength": 10 } }
+    ] },
+    { "name": "field-attribute-left-out", "shares": false,
+      "differences": ["field \"customerId\": @required is not set on acme::OrderListing and true on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "field.long": { "name": "customerId", "@title": "Customer" } }
+    ] },
+    { "name": "field-column", "shares": false,
+      "differences": ["field \"note\": @column is \"remark\" on acme::OrderListing and not set on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "field.string": { "name": "note", "extends": "Order.note", "@column": "remark" } }
+    ] },
+    { "name": "field-type", "shares": false,
+      "differences": ["field \"customerId\" is field.int on acme::OrderListing and field.long on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "field.int": { "name": "customerId", "@required": true } }
+    ] },
+    { "name": "field-validator", "shares": false,
+      "differences": ["field \"note\" has other validators on acme::OrderListing than on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "field.string": { "name": "note", "extends": "Order.note", "children": [
+          { "validator.regex": { "name": "noteStart", "@pattern": "^[A-Z]" } } ] } }
+    ] },
+    { "name": "added-field", "shares": false,
+      "differences": ["field \"extra\" is on acme::OrderListing and not on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "field.string": { "name": "extra" } }
+    ] },
+    { "name": "added-index", "shares": false,
+      "differences": ["index \"ordersByNote\" is on acme::OrderListing and not on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "index.lookup": { "name": "ordersByNote", "@fields": "note" } }
+    ] },
+    { "name": "added-check", "shares": false,
+      "differences": ["validator \"noteWhenShipped\" is on acme::OrderListing and not on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "validator.requiredWhen": { "name": "noteWhenShipped", "@field": "note", "@when": "status", "@equals": "SHIPPED" } }
+    ] },
+    { "name": "index-fields", "shares": false,
+      "differences": ["index \"ordersByStatus\": @fields is [\"status\",\"note\"] on acme::OrderListing and [\"status\"] on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "index.lookup": { "name": "ordersByStatus", "@fields": ["status", "note"] } }
+    ] },
+    { "name": "relationship-delete-action", "shares": false,
+      "differences": ["relationship \"customer\": @onDelete is \"cascade\" on acme::OrderListing and not set on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "relationship.association": { "name": "customer", "extends": "Order.customer", "@onDelete": "cascade" } }
+    ] },
+    { "name": "relationship-type", "shares": false,
+      "differences": ["relationship \"customer\" is relationship.composition on acme::OrderListing and relationship.association on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "relationship.composition": { "name": "customer", "@objectRef": "Customer", "@cardinality": "one" } }
+    ] },
+    { "name": "stored-field-made-derived", "shares": false,
+      "differences": ["field \"note\" is derived on acme::OrderListing and stored on acme::Order"],
+      "children": [
+        { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_order_listing" } },
+        { "field.string": { "name": "note", "@maxLength": 200, "children": [
+          { "validator.length": { "name": "noteLength", "@min": 2 } },
+          { "origin.passthrough": { "@from": "Customer.name", "@via": "Order.customer" } } ] } }
+    ] }
+  ]
+}

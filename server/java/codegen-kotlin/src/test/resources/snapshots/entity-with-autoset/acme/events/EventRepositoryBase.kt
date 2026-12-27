@@ -12,10 +12,11 @@ import org.jetbrains.exposed.sql.statements.UpdateStatement
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.sql.vendors.SQLiteDialect
 import org.jetbrains.exposed.sql.vendors.currentDialect
 
 /**
- * GENERATED — persistence repository base for Event. Do not hand-edit.
+ * GENERATED — persistence repository base for Event. Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
  *
  * `open` so a consumer can subclass and override; NOT `@Repository` (a subclass
  * would create an ambiguous bean — wiring is the consumer's, per FR-035 §8.2).
@@ -63,8 +64,8 @@ open class EventRepositoryBase {
             it[EventTable.name] = dto.name
             applyAutoSetColumns(it)
         }
-        // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
-        if (currentDialect is PostgreSQLDialect) {
+        // PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back.
+        if (currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect) {
             EventTable.insertReturning(body = values).single().let(::rowToEvent)
         } else {
             val newId = EventTable.insert(values)[EventTable.id]
@@ -82,8 +83,8 @@ open class EventRepositoryBase {
             it[EventTable.name] = dto.name
             applyAutoSetColumns(it, dto, stampAutoSet = false)
         }
-        // PostgreSQL answers the stored row from the INSERT itself; another store reads it back.
-        if (currentDialect is PostgreSQLDialect) {
+        // PostgreSQL and SQLite answer the stored row from the INSERT itself; other stores (e.g. MySQL, H2, MariaDB on Exposed 0.x) read it back.
+        if (currentDialect is PostgreSQLDialect || currentDialect is SQLiteDialect) {
             EventTable.insertReturning(body = values).single().let(::rowToEvent)
         } else {
             val newId = EventTable.insert(values)[EventTable.id]

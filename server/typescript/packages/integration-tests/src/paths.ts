@@ -42,6 +42,14 @@ export const API_CONTRACT_JSONB_SCENARIOS_DIR = resolve(API_CONTRACT_JSONB_DIR, 
 // #214 write-through read-your-writes subcorpus.
 export const API_CONTRACT_WRITE_THROUGH_DIR = resolve(API_CONTRACT_DIR, "write-through");
 export const API_CONTRACT_WRITE_THROUGH_SCENARIOS_DIR = resolve(API_CONTRACT_WRITE_THROUGH_DIR, "scenarios");
+// An entity and the entity that extends it, over one table (GENERATED lane only).
+export const API_CONTRACT_EXTENDED_DIR = resolve(API_CONTRACT_DIR, "extended");
+export const API_CONTRACT_EXTENDED_SCENARIOS_DIR = resolve(API_CONTRACT_EXTENDED_DIR, "scenarios");
+export const API_CONTRACT_EXTENDED_SCHEMA_SQL_PATH = resolve(API_CONTRACT_EXTENDED_DIR, "schema.postgres.sql");
+// View groups (`group.views`) and view validators on generated create/update routes (GENERATED lane only).
+export const API_CONTRACT_GROUPS_DIR = resolve(API_CONTRACT_DIR, "groups");
+export const API_CONTRACT_GROUPS_SCENARIOS_DIR = resolve(API_CONTRACT_GROUPS_DIR, "scenarios");
+export const API_CONTRACT_GROUPS_SCHEMA_SQL_PATH = resolve(API_CONTRACT_GROUPS_DIR, "schema.postgres.sql");
 // F22 view-only projection subcorpus (GENERATED lane only, every port).
 export const API_CONTRACT_SECRET_FIELDS_DIR = resolve(API_CONTRACT_DIR, "secret-fields");
 export const API_CONTRACT_SECRET_FIELDS_SCENARIOS_DIR = resolve(API_CONTRACT_SECRET_FIELDS_DIR, "scenarios");
@@ -58,6 +66,9 @@ export const API_CONTRACT_ENUM_DEFAULT_SCENARIOS_DIR = resolve(API_CONTRACT_ENUM
 // Non-sequence primary keys (uuid, natural string, int) subcorpus (GENERATED lane only, every port).
 // The root model and seed, sorting on declared fields only.
 export const API_CONTRACT_DECLARED_SORT_SCENARIOS_DIR = resolve(API_CONTRACT_DIR, "declared-sort", "scenarios");
+// Unmarked single-field PK and to-many back-references accept eq/in only.
+export const API_CONTRACT_REQUEST_KEY_FILTERS_DIR = resolve(API_CONTRACT_DIR, "request-key-filters");
+export const API_CONTRACT_REQUEST_KEY_FILTERS_SCENARIOS_DIR = resolve(API_CONTRACT_REQUEST_KEY_FILTERS_DIR, "scenarios");
 export const API_CONTRACT_KEY_TYPES_DIR = resolve(API_CONTRACT_DIR, "key-types");
 export const API_CONTRACT_KEY_TYPES_SCENARIOS_DIR = resolve(API_CONTRACT_KEY_TYPES_DIR, "scenarios");
 export const API_CONTRACT_RULES_DIR = resolve(API_CONTRACT_DIR, "rules");
@@ -85,6 +96,8 @@ export const API_CONTRACT_API_SETTINGS_DIR = resolve(API_CONTRACT_DIR, "api-sett
 export const API_CONTRACT_API_SETTINGS_SCENARIOS_DIR = resolve(API_CONTRACT_API_SETTINGS_DIR, "scenarios");
 export const API_CONTRACT_LIST_QUERY_DIR = resolve(API_CONTRACT_DIR, "list-query");
 export const API_CONTRACT_LIST_QUERY_SCENARIOS_DIR = resolve(API_CONTRACT_LIST_QUERY_DIR, "scenarios");
+export const API_CONTRACT_TEXT_SORT_CASE_DIR = resolve(API_CONTRACT_DIR, "text-sort-case");
+export const API_CONTRACT_TEXT_SORT_CASE_SCENARIOS_DIR = resolve(API_CONTRACT_TEXT_SORT_CASE_DIR, "scenarios");
 /** The shared parse cases of the REST standard's list handling (plan R0). */
 export const LIST_QUERY_CONFORMANCE_DIR = resolve(repoRoot, "fixtures", "list-query-conformance");
 

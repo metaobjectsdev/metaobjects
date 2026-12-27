@@ -275,7 +275,10 @@ object KotlinTypeMapper {
         return if (entity == null) {
             KotlinClassName("", fieldPascal)
         } else {
-            val (pkg, entityShort) = PackageMapping.splitFqn(entity.name)
+            // An extended object writes its base's table, so a stored column has the base's enum type.
+            val owner = if (KotlinGenUtil.isDerivedField(field)) entity
+                else KotlinTphPlan.extendedTableOwner(entity) ?: entity
+            val (pkg, entityShort) = PackageMapping.splitFqn(owner.name)
             KotlinClassName(pkg, entityShort + fieldPascal)
         }
     }

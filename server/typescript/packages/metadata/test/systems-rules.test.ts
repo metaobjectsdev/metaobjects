@@ -94,13 +94,14 @@ const codes = (root: MetaRoot): string[] =>
   [apisRule, extractsRule, schedulesRule, securityRule].flatMap((r) => [...r.check(root)].map((f) => f.code));
 
 describe("systems model rules", () => {
-  it("the systems provider registers apis, extracts, schedules and security, in that order", async () => {
+  it("the systems provider registers apis, extracts, schedules, security and triggers, in that order", async () => {
     const root = await load(model());
     expect(modelRulesOf(root).filter((r) => r.providerId === SYSTEMS_CORE_PROVIDER_ID).map((r) => r.rule.id)).toEqual([
       "apis",
       "extracts",
       "schedules",
       "security",
+      "triggers",
     ]);
   });
 
@@ -275,6 +276,26 @@ metadata:
       ]);
       expect(found[0]!.message).toContain("grant.objectStore");
       expect(found[0]!.message).toContain("acme::Shop.uploads");
+    });
+
+    it("a client whose role holds a volume grant fails with ERR_CLIENT_STORE_GRANT", async () => {
+      const yaml = `
+metadata:
+  package: acme
+  children:
+    - system.software:
+        name: Shop
+        children:
+          - resource.volume: { name: photos }
+          - role.service:
+              name: browser
+              children:
+                - grant.volume: { resource: photos, access: read }
+          - app.client: { name: web, runsAs: browser }
+`;
+      const found = [...securityRule.check(await load(yaml))];
+      expect(found.map((f) => [f.severity, f.code, f.node?.name])).toEqual([["error", "ERR_CLIENT_STORE_GRANT", "web"]]);
+      expect(found[0]!.message).toContain("grant.volume");
     });
 
     it("a service running as schema owner through a @memberOf group warns with WARN_SERVICE_RUNS_AS_OWNER", async () => {

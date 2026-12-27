@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Size
 import java.math.BigDecimal
 
 /**
- * GENERATED — do not hand-edit. Regenerated from metadata.
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
  * FR-036 validation-only shape for the CouponAuth TPH subtype: the base controller's
  * per-subtype POST/PATCH validates present values against these field constraints
  * (the folded union base data class is annotation-free). Never persisted or bound.

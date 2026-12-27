@@ -17,17 +17,20 @@ public static class CarFilterAllowlist
 {
     public static readonly HashSet<string> Fields = new(global::System.StringComparer.Ordinal)
     {
+        "id",
         "plate",
     };
 
     public static readonly Dictionary<string, HashSet<string>> OpsByField = new(global::System.StringComparer.Ordinal)
     {
+        ["id"] = new(global::System.StringComparer.Ordinal) { "eq", "in" },
         ["plate"] = new(global::System.StringComparer.Ordinal) { "eq", "ne", "in", "like", "isNull" },
     };
 
     /// <summary>Each filterable field's rule: its operators, how its values are typed and checked.</summary>
     public static readonly IReadOnlyDictionary<string, FilterFieldRule> Rules = new Dictionary<string, FilterFieldRule>(global::System.StringComparer.Ordinal)
     {
+        ["id"] = new(FilterValueKind.Number, "eq", "in") { Integer = true },
         ["plate"] = new(FilterValueKind.String, "eq", "ne", "in", "like", "isNull"),
     };
 

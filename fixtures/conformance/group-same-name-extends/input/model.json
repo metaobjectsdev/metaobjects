@@ -1,0 +1,74 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Base",
+          "abstract": true,
+          "children": [
+            {
+              "field.uuid": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "uuid"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name"
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@title": "Records",
+                "@views": [
+                  "id",
+                  "name"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Client",
+          "extends": "Base",
+          "children": [
+            {
+              "field.string": {
+                "name": "site"
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "extends": "Base.list",
+                "@title": "Clients"
+              }
+            },
+            {
+              "group.views": {
+                "name": "brief",
+                "extends": "Base.list",
+                "@views": [
+                  "name",
+                  "site"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

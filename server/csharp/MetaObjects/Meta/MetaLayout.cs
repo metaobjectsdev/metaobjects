@@ -75,4 +75,17 @@ public class MetaLayout(TypeId typeId, string name) : MetaData(typeId, name)
             return c is IReadOnlyList<string> list ? list : [];
         }
     }
+
+    /// <summary>
+    /// Case handling for sorting text columns in this dataGrid layout (<c>"insensitive"</c> or
+    /// <c>"sensitive"</c>), or <see langword="null"/> when absent.
+    /// </summary>
+    public string? TextSortCase
+    {
+        get
+        {
+            var v = Attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
+            return v is "insensitive" or "sensitive" ? (string)v : null;
+        }
+    }
 }

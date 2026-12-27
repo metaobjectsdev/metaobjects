@@ -100,6 +100,8 @@ const RULES_LAYER: Record<string, string[]> = {
     "src/generated/DecisionInput.ts",
     "src/generated/acme/purchasing/operations.contract.ts",
   ],
+  // An operation's @inputRef value object gets its own input form; entity forms stay byte-identical.
+  form: ["src/generated/DecisionInput.form.tsx"],
 };
 
 /**
@@ -132,6 +134,8 @@ const SERVICE_LAYER: Record<string, { added: string[]; changed: string[] }> = {
   "api-client": { added: ["src/generated/acme/purchasing/client/PurchasingClient.ts"], changed: [] },
   // The generated HTTP security test suite covers declared operations and derived lifecycle commands.
   "security-tests": { added: [], changed: ["src/generated/security/security.test.ts"] },
+  // Screen word keys and record types cover declared commands and lifecycle transitions on drawn objects.
+  "screens-model": { added: [], changed: ["src/generated/screens-model.ts"] },
 };
 
 /**

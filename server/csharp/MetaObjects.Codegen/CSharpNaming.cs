@@ -450,13 +450,25 @@ public static class CSharpNaming
         // Refused here, the one place every generator reads it from, rather than as a compile
         // error in the generated context (or a property that hides DbContext.Database).
         if (!System.Text.RegularExpressions.Regex.IsMatch(declared, "^[A-Za-z_][A-Za-z0-9_]*$") || ReservedDbSetNames.Contains(declared))
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"{entity.ResolutionKey()}: the collection name \"{declared}\" (@collectionName) cannot be the DbSet property name — it must be a C# identifier " +
                 "(letters, digits and underscores, not starting with a digit) and not a DbContext member (Database, Model, ChangeTracker, ContextId).");
         return declared;
     }
 
     private static readonly HashSet<string> ReservedDbSetNames = new(StringComparer.Ordinal) { "Database", "Model", "ChangeTracker", "ContextId" };
+
+    /// <summary>
+    /// The entity whose class and DbSet hold <paramref name="obj"/>'s rows. EF Core maps one class
+    /// to a table, so an entity that extends a stored entity and adds only a read-only view is
+    /// written through the base's class; its own view model reads it. Every other object, and an
+    /// extension with no view of its own, is stored as itself.
+    /// </summary>
+    public static MetaObject StoredAs(MetaObject obj) =>
+        obj.IsWriteThrough() ? SharedTable.BaseOf(obj) ?? obj : obj;
+
+    /// <summary>True when <paramref name="obj"/>'s rows are held by the class of the entity it extends (<see cref="StoredAs"/>).</summary>
+    public static bool IsStoredByBase(MetaObject obj) => !ReferenceEquals(StoredAs(obj), obj);
 
     /// <summary>
     /// #214 — the view read-model class name for a write-through entity: <c>&lt;EntityPascal&gt;View</c>.
@@ -734,7 +746,7 @@ public static class CSharpNaming
             if (!outMap.TryGetValue(src.Role, out var existing)) { outMap[src.Role] = resolved; continue; }
             // Record value equality — every member compared, not just the physical name.
             if (existing != resolved)
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"{where} declares more than one source.rdb with @role: \"{src.Role}\", and they " +
                     $"disagree on the object's physical address: {existing} vs {resolved}. The names " +
                     "artifact keys sources by role, so the second has nowhere to go.");

@@ -24,7 +24,7 @@
     },
     {
       "name": "an-app-level-deployment-over-two-regions-without-a-mode",
-      "about": "P1 holds for deployment.app too. The solver job is given a second region and no mode.",
+      "about": "P1 holds for deployment.app too. The solver job is given a second region and no mode. It uses a database and a volume, and neither has a provision over both regions.",
       "stage": "verify",
       "changes": [
         {
@@ -44,6 +44,10 @@
       "expectFindings": [
         {
           "code": "ERR_DEPLOYMENT_MODE_UNDECLARED",
+          "path": "quillhaven::estate::wayfinder-solver-production-us"
+        },
+        {
+          "code": "ERR_REPLICATION_UNDECLARED",
           "path": "quillhaven::estate::wayfinder-solver-production-us"
         },
         {
@@ -200,7 +204,7 @@
     },
     {
       "name": "a-job-made-active-active-on-its-own",
-      "about": "P9. Wayfinder's solver job is given two regions and activeActive: it would run twice.",
+      "about": "P9. Wayfinder's solver job is given two regions and activeActive: it would run twice. It uses a database and a volume, and neither has a provision over both regions.",
       "stage": "verify",
       "changes": [
         {
@@ -227,6 +231,10 @@
       ],
       "expectError": "ERR_JOB_ACTIVE_ACTIVE",
       "expectFindings": [
+        {
+          "code": "ERR_REPLICATION_UNDECLARED",
+          "path": "quillhaven::estate::wayfinder-solver-production-us"
+        },
         {
           "code": "ERR_REPLICATION_UNDECLARED",
           "path": "quillhaven::estate::wayfinder-solver-production-us"
@@ -793,11 +801,6 @@
           "path": "quillhaven::estate::parcels-production-us"
         },
         {
-          "severity": "error",
-          "code": "ERR_RESIDENCY_REACHED_FROM_OUTSIDE",
-          "path": "quillhaven::estate::parcels-production-us"
-        },
-        {
           "severity": "warn",
           "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",
           "path": "quillhaven::estate::rates-production"
@@ -862,7 +865,7 @@
     },
     {
       "name": "a-provision-where-nothing-runs",
-      "about": "An unused provision. The US drop box is moved to an EU region where no Production copy of Parcels runs; the US copy, in two regions, is then left with no provision of it (P4).",
+      "about": "An unused provision. The US drop box is moved to an EU region where no Production copy of Parcels runs; only jobs use the drop box, and they run in US.UsEast alone (P9), so its copy there is derived and P4 does not apply.",
       "stage": "verify",
       "rules": [
         "placement",
@@ -883,11 +886,6 @@
       ],
       "expectError": "WARN_PROVISION_UNUSED",
       "expectFindings": [
-        {
-          "severity": "error",
-          "code": "ERR_REPLICATION_UNDECLARED",
-          "path": "quillhaven::estate::parcels-production-us"
-        },
         {
           "severity": "warn",
           "code": "WARN_ACTIVE_ACTIVE_SINGLE_WRITER",

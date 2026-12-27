@@ -22,17 +22,23 @@ use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use metaobjects::dependencies::requirement_ledger;
-use metaobjects::errors::MetaError;
+use metaobjects::config::VerifyRequirementsVerified;
+use metaobjects::errors::{ERR_UNKNOWN_ATTR, ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE, MetaError};
 use metaobjects::model_rules::{
     ModelRuleContext, ModelRulesCheckResult, ModelView, check_model_rules,
 };
-use metaobjects::requirement_check::ledger_empty_diagnostic;
+use metaobjects::providers::Provider;
+use metaobjects::requirement_check::{
+    RequirementCheckResult, RequirementScanOptions, check_requirements, scan_requirements,
+    summarise_requirements,
+};
+use metaobjects::requirement_results::read_junit_results;
 use metaobjects::rules_check::{Diagnostic, RulesCheckResult, Severity, check_rules};
 use metaobjects::sources::{CONFIG_FILE, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::LoadTimings;
 use metaobjects::validate::util::ObjectIndex;
 
+use crate::edit_note::differs_in_note_alone;
 use crate::fingerprint::{
     self, ABSENT, InputEntry, KIND_CONFIG, KIND_ENGINE, KIND_EXTRA, KIND_FLAG, KIND_GENERATOR,
     KIND_MODEL, KIND_TOOL, StoredFingerprint, build_model_tree, fold, hash_file, hash_tree,
@@ -44,7 +50,7 @@ use crate::generator::{
 };
 use crate::generator_list;
 use crate::hashes::{HASHES_DIR, HashManifest, content_hash};
-use crate::project::{LoadedProject, load_project};
+use crate::project::{LoadedProject, load_project_with};
 use crate::sha256::sha256_hex;
 
 pub const STAGE_LOAD: &str = "load";
@@ -82,6 +88,14 @@ pub struct RunOptions {
     pub entities: Vec<String>,
     /// Generator names to run; `None` runs them all.
     pub generators: Option<Vec<String>>,
+    /// Raise `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` to an error (`--require-implementers`).
+    pub require_implementers: bool,
+    /// Raise `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` to an error (`--require-verified`).
+    pub require_verified: bool,
+    /// JUnit XML test results files (`--requirement-results <file>`, repeatable).
+    pub requirement_results: Vec<PathBuf>,
+    /// The project's own metamodel providers, composed after the built-in ones for every load.
+    pub providers: Vec<Provider>,
 }
 
 impl RunOptions {
@@ -94,9 +108,47 @@ impl RunOptions {
             strict: false,
             entities: Vec::new(),
             generators: None,
+            require_implementers: false,
+            require_verified: false,
+            requirement_results: Vec::new(),
+            providers: Vec::new(),
         }
     }
+
+    /// Load the project these options name, with its own providers. With none, an unknown
+    /// word's error also says where a provider goes.
+    pub fn load(&self) -> Result<LoadedProject, Vec<MetaError>> {
+        load_project_with(
+            &self.start_dir,
+            self.project_dir.as_deref(),
+            self.strict,
+            &self.providers,
+        )
+        .map_err(|mut errors| {
+            if self.providers.is_empty() {
+                say_where_a_provider_goes(&mut errors);
+            }
+            errors
+        })
+    }
 }
+
+/// A word no provider registers is either a typo or the project's own vocabulary with nowhere
+/// to be registered. The last such error carries one more line saying where that is; its code
+/// and the rest of its message stay as they were.
+fn say_where_a_provider_goes(errors: &mut [MetaError]) {
+    let unknown_word = [ERR_UNKNOWN_TYPE, ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_ATTR];
+    if let Some(e) = errors
+        .iter_mut()
+        .rev()
+        .find(|e| unknown_word.contains(&e.code))
+    {
+        e.message.push_str(PROVIDER_HINT);
+    }
+}
+
+const PROVIDER_HINT: &str = "\n  If this word is your project's own, register it with a metamodel provider: \
+     `cargo meta eject --provider` writes codegen/providers.rs for it.";
 
 /// How the run ended, when it did not fail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -307,6 +359,8 @@ pub const OWNED_GENERATORS_DIR: &str = "codegen/generators";
 pub const OWNED_MANIFEST: &str = "codegen/Cargo.toml";
 /// The owned crate's generator list.
 pub const OWNED_MAIN: &str = "codegen/main.rs";
+/// The owned crate's metamodel providers, as `eject --provider` writes them.
+pub const OWNED_PROVIDERS: &str = "codegen/providers.rs";
 
 /// The crate directories [`ENGINE_SOURCE_HASH`] was taken over, as `build.rs` hashed them
 /// (`metaobjects-codegen` and `metaobjects`). A path dependency on one of them is the engine,
@@ -559,6 +613,7 @@ struct Prepared<'g> {
     stored: Option<StoredFingerprint>,
     warnings: Vec<String>,
     timings: LoadTimings,
+    provided_packages: generator_list::ProvidedPackages,
 }
 
 impl Prepared<'_> {
@@ -603,8 +658,7 @@ fn prepare<'g>(
 
     // load
     let start = Instant::now();
-    let loaded = load_project(&opts.start_dir, opts.project_dir.as_deref(), opts.strict)
-        .map_err(RunError::Load)?;
+    let loaded = opts.load().map_err(RunError::Load)?;
     timings.add_phase(STAGE_LOAD, start.elapsed());
     let project_root = loaded.collection.config_dir.clone();
     let mut warnings = loaded.collection.warnings.clone();
@@ -614,7 +668,10 @@ fn prepare<'g>(
     let start = Instant::now();
     // The project's own list narrows what the host offers; `--generators` narrows it again,
     // but only within the list, so a flag never runs what the project left out.
-    let entries = generator_list::read(&project_root).map_err(RunError::GeneratorList)?;
+    let project_cfg =
+        generator_list::read_config(&project_root).map_err(RunError::GeneratorList)?;
+    let entries = project_cfg.as_ref().map(|c| c.generators.clone());
+    let provided_map = project_cfg.map(|c| c.provided_packages).unwrap_or_default();
     let listed = entries.as_deref().map(generator_list::names);
     if let Some(names) = &listed {
         let available: Vec<&str> = generators.iter().map(|g| g.name()).collect();
@@ -768,6 +825,18 @@ fn prepare<'g>(
         ));
         entries.extend(path_dependency_entries(&project_root.join(OWNED_MANIFEST)));
     }
+    let dep_depth = out_rel.split('/').filter(|s| !s.is_empty()).count() + 1;
+    let provided_packages = generator_list::ProvidedPackages {
+        packages: provided_map,
+        dep_prefix: "../".repeat(dep_depth),
+    };
+    if !provided_packages.is_empty() {
+        entries.push(InputEntry::new(
+            KIND_CONFIG,
+            "provided-packages",
+            sha256_hex(provided_packages.fingerprint_text().as_bytes()),
+        ));
+    }
     let key = fold(&entries);
     let stored = fingerprint::read_stored(&gen_state);
     timings.add_phase(STAGE_PLAN, start.elapsed());
@@ -786,6 +855,7 @@ fn prepare<'g>(
         stored,
         warnings,
         timings,
+        provided_packages,
     })
 }
 
@@ -850,6 +920,8 @@ fn render(p: &mut Prepared<'_>, opts: &RunOptions) -> Result<Vec<Rendered>, RunE
         collection: &p.loaded.collection,
         reference_nodes: &p.loaded.reference_nodes,
         generated_files: None,
+        provided_packages: (!p.provided_packages.is_empty()).then_some(&p.provided_packages),
+        registry: &p.loaded.registry,
     };
     let mut emitted: Vec<Rendered> = Vec::new();
     let emit = |g: &Selected<'_>, ctx: &GenContext<'_>, out: &mut Vec<Rendered>| {
@@ -1162,6 +1234,9 @@ pub struct VerifyReport {
     pub checked: usize,
     /// Files whose bytes on disk differ from a fresh render.
     pub drifted: Vec<String>,
+    /// Files that differ from a fresh render only in the note an earlier version wrote
+    /// ([`crate::RETIRED_EDIT_NOTES`]). They fail the run like any other difference.
+    pub outdated_notes: Vec<String>,
     /// Files a fresh render emits that are not on disk.
     pub missing: Vec<String>,
     /// Recorded files no generator emits any more. Never reported for a narrowed run.
@@ -1172,9 +1247,9 @@ pub struct VerifyReport {
     /// The business-rules gate (ADR-0066) over the loaded model. It does not depend on
     /// generated files, so it is part of every `verify`, rendered or not.
     pub rules: RulesCheckResult,
-    /// The requirement advisories the port computes (only `WARN_REQUIREMENT_LEDGER_EMPTY`
-    /// until the requirement gate lands, RS-V2). A warning: it never changes the exit code.
-    pub requirements: Vec<Diagnostic>,
+    /// The requirement gate (ADR-0057 + Amendment 2) over the loaded model. Runs on every
+    /// `verify`, rendered or not.
+    pub requirements: RequirementCheckResult,
     /// Advisory emitted when `service-routes` is wired and `api.guard` is absent in
     /// `.metaobjects/config.json` (ADR-0066 Amendment 1 §1). Never changes the exit code.
     pub routes_unguarded: Option<Diagnostic>,
@@ -1188,12 +1263,20 @@ impl VerifyReport {
     /// Whether the generated files match the model. The rules gate is separate: see
     /// [`VerifyReport::rules_failed`].
     pub fn in_sync(&self) -> bool {
-        self.drifted.is_empty() && self.missing.is_empty() && self.extra.is_empty()
+        self.drifted.is_empty()
+            && self.outdated_notes.is_empty()
+            && self.missing.is_empty()
+            && self.extra.is_empty()
     }
 
     /// Whether the rules gate has an error-severity finding (a warning never fails a run).
     pub fn rules_failed(&self) -> bool {
         self.rules.errors().next().is_some()
+    }
+
+    /// Whether the requirement gate has an error-severity finding or a results-file error.
+    pub fn requirements_failed(&self) -> bool {
+        self.requirements.has_errors()
     }
 
     /// Whether the model-rules gate has an error-severity finding (a warning never fails a run).
@@ -1228,11 +1311,12 @@ pub fn verify(
                 rendered: false,
                 checked,
                 drifted: Vec::new(),
+                outdated_notes: Vec::new(),
                 missing: Vec::new(),
                 extra: Vec::new(),
                 timings: p.timings,
                 rules: rules_of(&p.loaded),
-                requirements: requirements_of(&p.loaded),
+                requirements: requirements_of(&p.loaded, opts),
                 routes_unguarded: routes_unguarded_of(&p.loaded, p.transport_wired),
                 model_rules: model_rules_of(&p.loaded),
                 warnings: p.warnings,
@@ -1244,6 +1328,7 @@ pub fn verify(
     let emitted = render(&mut p, opts)?;
     let start = Instant::now();
     let mut drifted = Vec::new();
+    let mut outdated_notes = Vec::new();
     let mut missing = Vec::new();
     let mut emitted_keys: HashSet<String> = HashSet::with_capacity(emitted.len());
     for r in &emitted {
@@ -1252,6 +1337,9 @@ pub fn verify(
         let path = p.project_root.join(&key);
         match std::fs::read(&path) {
             Ok(disk) if disk == f.content.as_bytes() => {}
+            Ok(disk) if differs_in_note_alone(&disk, &f.content) => {
+                outdated_notes.push(key.clone())
+            }
             Ok(_) => drifted.push(key.clone()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => missing.push(key.clone()),
             Err(e) => return Err(io_error("reading", &path, &e)),
@@ -1281,11 +1369,12 @@ pub fn verify(
         rendered: true,
         checked: emitted.len(),
         drifted,
+        outdated_notes,
         missing,
         extra,
         timings: p.timings,
         rules: rules_of(&p.loaded),
-        requirements: requirements_of(&p.loaded),
+        requirements: requirements_of(&p.loaded, opts),
         routes_unguarded: routes_unguarded_of(&p.loaded, p.transport_wired),
         model_rules: model_rules_of(&p.loaded),
         warnings: p.warnings,
@@ -1318,25 +1407,57 @@ pub fn model_rules_of(loaded: &LoadedProject) -> ModelRulesCheckResult {
     check_model_rules(&view, &result.model_rules, &ModelRuleContext::default())
 }
 
-/// The requirement advisories over a loaded project, under its `verify.requirements` setting.
-fn requirements_of(loaded: &LoadedProject) -> Vec<Diagnostic> {
+/// The requirement gate alone, for a `verify` that runs no codegen comparison. `opts` gives
+/// the project to load and the requirement switches.
+pub fn verify_requirements(opts: &RunOptions) -> Result<RequirementCheckResult, Vec<MetaError>> {
+    let loaded = opts.load()?;
+    Ok(requirements_of(&loaded, opts))
+}
+
+/// The requirement gate (ADR-0057 + Amendment 2) over a loaded project.
+fn requirements_of(loaded: &LoadedProject, opts: &RunOptions) -> RequirementCheckResult {
     let result = &loaded.result;
     let collection = &loaded.collection;
-    let ledger = requirement_ledger(
+    let test_results = if opts.requirement_results.is_empty() {
+        None
+    } else {
+        match read_junit_results(&opts.requirement_results, Some(&opts.start_dir)) {
+            Ok(parsed) => Some(parsed),
+            Err(err) => {
+                return RequirementCheckResult {
+                    results_error: Some(err.to_string()),
+                    ..RequirementCheckResult::default()
+                };
+            }
+        }
+    };
+    let require_verified = opts.require_verified
+        || collection.config.rules.requirements_verified == VerifyRequirementsVerified::Required;
+    let in_scope = |key: &str| collection.in_scope(key);
+    let in_ledger = |fqn: &str| collection.in_ledger(fqn);
+    let imported = |fqn: &str| collection.imported(fqn);
+    let scan = scan_requirements(
         &result.tree,
         result.root,
-        |f| collection.in_ledger(f),
-        |f| collection.imported(f),
+        &RequirementScanOptions {
+            measure_coverage: None,
+            require_implementers: opts.require_implementers,
+            requirements_missing: collection.config.rules.requirements_missing,
+            test_results: test_results.as_ref(),
+            require_verified,
+            in_ledger: Some(&in_ledger),
+            imported: Some(&imported),
+        },
     );
-    ledger_empty_diagnostic(
-        &result.tree,
-        result.root,
-        &collection.config.rules,
-        &ledger,
-        |f| collection.in_scope(f),
-    )
-    .into_iter()
-    .collect()
+    let summary = summarise_requirements(&result.tree, result.root, &scan, Some(&in_scope));
+    let diagnostics = check_requirements(&result.tree, result.root, &scan, Some(&in_scope));
+    RequirementCheckResult {
+        summary,
+        diagnostics,
+        metadata_files: collection.files.len(),
+        dependency_count: collection.dependencies.len(),
+        results_error: None,
+    }
 }
 
 /// The unguarded-routes advisory (ADR-0066 Amendment 1 §1): `Some` (always `warn`, no path)

@@ -84,6 +84,51 @@ internal sealed class ExampleCustomVocabularyProvider : IMetaDataTypeProvider
     }
 }
 
+internal sealed class ExampleAppNode(TypeId typeId, string name) : MetaData(typeId, name);
+
+// Test-only — a downstream project's own group.fields and action.delete beside metaobjects-screens.
+internal sealed class ExampleAppOwnGroupsProvider : IMetaDataTypeProvider
+{
+    public string Id => "example-app-own-groups";
+    public IReadOnlyList<string> Dependencies => new[] { "metaobjects-core-types" };
+
+    public void RegisterTypes(TypeRegistry registry)
+    {
+        registry.Register(new TypeDefinition(
+            typeId: new TypeId(BaseTypes.TYPE_GROUP, "fields"),
+            description: "Application-owned field list group — test-only.",
+            childRules: new List<ChildRule>
+            {
+                new ChildRule(BaseTypes.TYPE_ATTR, Structural.CHILD_RULE_WILDCARD, Structural.CHILD_RULE_WILDCARD),
+            },
+            factory: (typeId, name) => new ExampleAppNode(typeId, name),
+            attributes: new List<AttrSchema>
+            {
+                new AttrSchema("fields", "string", Required: false, Description: "Field names.", IsArray: true),
+            }));
+        registry.Register(new TypeDefinition(
+            typeId: new TypeId("action", "delete"),
+            description: "Application-owned delete action — test-only.",
+            childRules: new List<ChildRule>
+            {
+                new ChildRule(BaseTypes.TYPE_ATTR, Structural.CHILD_RULE_WILDCARD, Structural.CHILD_RULE_WILDCARD),
+            },
+            factory: (typeId, name) => new ExampleAppNode(typeId, name),
+            attributes: new List<AttrSchema>
+            {
+                new AttrSchema("confirm", "string", Required: false, Description: "Confirmation prompt."),
+            }));
+        foreach (TypeId tid in registry.AllTypes().Where(t => t.Type == BaseTypes.TYPE_OBJECT).ToList())
+        {
+            registry.Extend(tid.Type, tid.SubType, childRules: new List<ChildRule>
+            {
+                new ChildRule(BaseTypes.TYPE_GROUP, Structural.CHILD_RULE_WILDCARD, Structural.CHILD_RULE_WILDCARD, Min: 0, Max: null, MaxIsNull: true),
+                new ChildRule("action", Structural.CHILD_RULE_WILDCARD, Structural.CHILD_RULE_WILDCARD, Min: 0, Max: null, MaxIsNull: true),
+            });
+        }
+    }
+}
+
 internal sealed class NoopTestProvider(string id, params string[] deps) : IMetaDataTypeProvider
 {
     public string Id { get; } = id;
@@ -171,6 +216,7 @@ public static class ConformanceAdapter
             ["metaobjects-reporting"]     = MetaObjects.Core.Reporting.ReportingMetaDataProvider.Instance,
             ["metaobjects-requirements"]  = MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
             ["metaobjects-systems-core"]  = MetaObjects.Core.Systems.SystemsMetaDataProvider.Instance,
+            ["metaobjects-screens"]       = MetaObjects.Presentation.Screens.ScreensMetaDataProvider.Instance,
             ["metaobjects-prompt"]        = MetaObjects.Template.PromptMetaDataProvider.Instance,
             // Back-compat alias: pre-rename fixtures (and other ports' fixtures) still name the
             // provider "metaobjects-template"; map it to the renamed prompt provider — the same
@@ -179,6 +225,7 @@ public static class ConformanceAdapter
             // Test-only — provider-extension-* fixtures.
             ["example-template-briefing"] = new ExampleTemplateBriefingProvider(),
             ["example-custom-vocabulary"] = new ExampleCustomVocabularyProvider(),
+            ["example-app-own-groups"]    = new ExampleAppOwnGroupsProvider(),
             ["cycle-a"]                   = new NoopTestProvider("cycle-a", "cycle-b"),
             ["cycle-b"]                   = new NoopTestProvider("cycle-b", "cycle-a"),
             ["depends-on-missing"]        = new NoopTestProvider("depends-on-missing", "does-not-exist"),

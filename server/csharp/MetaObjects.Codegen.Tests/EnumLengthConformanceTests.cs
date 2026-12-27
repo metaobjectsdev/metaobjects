@@ -86,7 +86,7 @@ public class EnumLengthConformanceTests
     {
         var o = Entry("overflow", name);
         var field = TicketField(ReadEnums(o.GetProperty("enums")), o.GetProperty("field").GetString()!);
-        var ex = Assert.Throws<MetaModelException>(() => EnumLength.ResolveMaxLength(field));
+        var ex = Assert.Throws<ModelRefusedException>(() => EnumLength.ResolveMaxLength(field));
         Assert.Equal(ErrorCode.ERR_ENUM_VALUE_EXCEEDS_MAX_LENGTH, ex.Code);
         Assert.Contains(o.GetProperty("member").GetString()!, ex.Message);
     }

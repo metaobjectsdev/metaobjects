@@ -22,6 +22,8 @@ import {
   type AdvisoryDiagnosticRow, type AdvisoryFindingRow, type AdvisorySection,
   libraryPrefixRows,
   unindexedFkRows,
+  unindexedQueryFieldRows,
+  unindexedSymmetricM2mRows,
   warnAdvisory,
   referentialActionConflictRows,
   unenforcedLifecycleRows,
@@ -31,9 +33,18 @@ import {
   starViewRows,
   advisoryHelpLines,
   RULE_ENUM_LITERAL,
+  RULE_TABLE_NAME,
+  RULE_UNCONSUMED_GENERATOR,
 } from "../lib/advisory.js";
 import { scanForUnprovenancedLibraryPrefix } from "../lib/library-prefix-advisory.js";
-import { scanForUnindexedForeignKeys, summarizeUnindexedFks, type UnindexedFkFinding } from "../lib/fk-index-advisory.js";
+import {
+  scanIndexAdvisories,
+  summarizeUnindexedFks,
+  summarizeUnindexedQueryFieldsText,
+  type UnindexedFkFinding,
+  type UnindexedQueryFieldFinding,
+  type UnindexedSymmetricM2mFinding,
+} from "../lib/fk-index-advisory.js";
 import { scanForReferentialActionConflicts, type ReferentialActionConflictFinding } from "../lib/referential-action-advisory.js";
 import { scanForUnenforcedLifecycles, type GeneratorEntry, type UnenforcedLifecycleFinding } from "../lib/unenforced-lifecycle-advisory.js";
 import { scanForStarViews, type ViewStarFinding } from "../lib/view-star-advisory.js";
@@ -45,6 +56,8 @@ import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
 import { scanSourceForAntiPatterns } from "../lib/anti-patterns.js";
 import { scanForMissingBaseUrl, type BaseUrlFinding } from "../lib/base-url-advisory.js";
 import { enumLiteralFields } from "../lib/enum-literal-advisory.js";
+import { declaredTables } from "../lib/table-name-advisory.js";
+import { lintCopiedFields } from "../lib/copied-field-lint.js";
 import { scanShipScripts } from "../lib/ship-script-advisory.js";
 import { scanForRemovedProps, type RemovedPropFinding } from "../lib/removed-prop-advisory.js";
 import { replayRemedy } from "../lib/replay-remedy.js";
@@ -56,7 +69,7 @@ import { collectionLoadOptions } from "../lib/collection-load-options.js";
 import { schemaBuildOptions, type SchemaBuildOptions } from "../lib/schema-build-options.js";
 import { computeCodegenDrift } from "../lib/codegen-drift.js";
 import { computeGenInputs, decideVerifyNoDrift, isCi, withModel } from "../lib/gen-fingerprint.js";
-import { declaredGeneratorNames, modelHashTree, partitionGeneratorsOff, walkRequirements } from "@metaobjectsdev/codegen-ts";
+import { declaredGeneratorNames, isModelRefusal, modelHashTree, partitionGeneratorsOff, walkRequirements } from "@metaobjectsdev/codegen-ts";
 import { composeCatalog, packagedWiring } from "../lib/catalog.js";
 import {
   scanRetypedGeneratedNames, scanUnconsumedCategories, stockCopyFindings, type CleanupFinding, type UnconsumedScan,
@@ -71,8 +84,18 @@ import { buildAgentSchemaInput } from "../lib/agent-schema.js";
 import { sourceRootsOf } from "./gen.js";
 import { schemaAdvisoryLines } from "../lib/schema-advisories.js";
 import {
-  checkRequirements, summariseRequirements, scanRequirements, type Diagnostic,
+  checkRequirements,
+  formatRequirementSummary,
+  summariseRequirements,
+  scanRequirements,
+  type Diagnostic,
 } from "../lib/requirement-check.js";
+import {
+  detectUntouchedRequirementStubs,
+  readJUnitResults,
+  RequirementResultsError,
+  type TestOutcome,
+} from "../lib/requirement-results.js";
 import { lintRequirements } from "../lib/requirement-lint.js";
 import { checkRules, type RulesSummary } from "../lib/rules-check.js";
 import { checkModelRules, type ModelRulesSummary } from "../lib/model-rules-check.js";
@@ -132,6 +155,7 @@ import {
   postgresExprCanonProbe,
   type ShadowSchemaSource,
   withoutFlywayHistory,
+  isDuplicateSqlNameError,
   isFkTargetNotUniqueError,
   isInvalidCheckNameError,
   isUnknownSchemaConventionsError,
@@ -308,6 +332,9 @@ export async function verifyCommand(
   // narrowing TS performs on a same-scope `let x;` reassignment, so a bare
   // `let collection;` type-checked clean until this task added exactly that nested
   // reference — the reader who removes the annotation next reintroduces TS7034.
+  /** The exit code for a wrong model or wrong generated code (see `VerifyFlags.detailedExitcode`). */
+  const wrongExit = flags.detailedExitcode ? 3 : 1;
+
   let collection: Awaited<ReturnType<typeof resolveCollection>>;
   try {
     collection = await resolveCollection(cwd);
@@ -455,7 +482,7 @@ export async function verifyCommand(
         ? suggestions.join(" ")
         : isStrictAttr ? strictHint : "fix the metadata error above and re-run",
     }, fmt);
-    return 1;
+    return wrongExit;
   }
   // rc.21 part B (I2): an extender whose view now returns every row of a TPH base.
   warnWidenedExtenders(root, (line) => log.warn(line));
@@ -550,6 +577,7 @@ export async function verifyCommand(
   let schemaDrift: SchemaDriftSection | undefined;
   // Set when the uuid-values scan could not reach or read the database: a failure, not a finding.
   let uuidValuesRunError: string | undefined;
+  let requirementRunError: string | undefined;
   const schemaExit = await runSchemaVerify();
   const codegenExit = runCodegen ? await runCodegenVerify() : 0;
   const depsExit = runDeps ? await runDepsVerify() : 0;
@@ -662,6 +690,7 @@ export async function verifyCommand(
         errors: [
           ...(schemaRunError !== undefined ? [{ gate: "schema", error: schemaRunError }] : []),
           ...(uuidValuesRunError !== undefined ? [{ gate: "uuid-values", error: uuidValuesRunError }] : []),
+          ...(requirementRunError !== undefined ? [{ gate: "requirements", error: requirementRunError }] : []),
         ],
       }),
       fmt,
@@ -841,6 +870,7 @@ export async function verifyCommand(
         governed = scopeExpectedSchema(built, schemaScope, importedOption(collection));
       } catch (err) {
         if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
+        if (isDuplicateSqlNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
         if (isInvalidCheckNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
         if (isFkTargetNotUniqueError(err)) return refuseFkTarget(err);
         throw err;
@@ -873,28 +903,39 @@ export async function verifyCommand(
 
   // -- requirements (#290) ---------------------------------------------------
   function runRequirementVerify(): number {
-    // No test-corpus scan runs here any more. `@verifiedBy` asked the author to
-    // name a test and checked only that the NAME occurred somewhere in the test
-    // sources — an audit of one real 19-name ledger found 4 names that did not
-    // verify their claim (a comment, a DI key, a test of a different claim, a
-    // test of the output where the claim was about the source text) while verify
-    // reported zero errors throughout. Existence was never proof, and no lexical
-    // rule reaches the semantic cases. FR-038 retires the attribute rather than
-    // narrowing it; the replacement generates the test FROM the requirement, so
-    // the link is structural instead of a string the author picks.
-    // ONE scan for all three passes. The gate and the summary each used to walk the
-    // model AND resolve every @implementedBy claim for themselves — the resolution
-    // being the expensive half — and the lint added a third walk on top.
-    // The strict switch (ADR-0057) is decided here, once, and travels on the scan: the
-    // flag or META_REQUIRE_IMPLEMENTERS=1 — a flag-or-variable pair, as
-    // --no-requirement-lint has below, so a CI job can turn it on without editing a
-    // command line it shares with local runs.
+    let testResults: Map<string, TestOutcome> | undefined;
+    if (flags.requirementResults.length > 0) {
+      try {
+        testResults = readJUnitResults(flags.requirementResults, cwd);
+      } catch (err) {
+        const msg = err instanceof RequirementResultsError ? err.message : describeError(err);
+        requirementRunError = msg;
+        log.error(`meta verify — requirements: ${msg}`);
+        return 1;
+      }
+    }
+
+    const requireVerified =
+      flags.requireVerified ||
+      process.env.META_REQUIRE_VERIFIED === "1" ||
+      collection.rulesSettings.requirementsVerified === "required";
+
+    // Detect untouched generated requirement-test stubs from the hash manifest
+    // (`.metaobjects/.gen-state/.hashes/`). Never fails on a missing manifest.
+    const untouchedStubs = detectUntouchedRequirementStubs(projectRoot);
+    if (genConfigDir !== projectRoot) {
+      for (const q of detectUntouchedRequirementStubs(genConfigDir)) untouchedStubs.add(q);
+    }
+
     const scan = scanRequirements(root, {
       coverable: collection.inCoverage,
       inLedger: collection.inLedger,
       imported: collection.imported,
       requireImplementers: flags.requireImplementers || process.env.META_REQUIRE_IMPLEMENTERS === "1",
       requirementsMissing: collection.rulesSettings.requirementsMissing,
+      requireVerified,
+      untouchedStubs,
+      ...(testResults !== undefined ? { testResults } : {}),
     });
     const diags = [...checkRequirements(root, scan)];
 
@@ -906,34 +947,13 @@ export async function verifyCommand(
     // pages (it predates their installing unconditionally). Never reaches the exit code.
     if (s !== undefined && s.total > 0) warnIfAgentContextMissesRequirements(projectRoot, true);
     if (s !== undefined) {
-      const order = [...REQUIREMENT_STATUSES];
-      const parts = order
-        .filter((k) => (s.byStatus[k] ?? 0) > 0)
-        .map((k) => `${s.byStatus[k]} ${k}`);
-      // The file count is the DENOMINATOR'S PROVENANCE, and it is here because
-      // `entitiesTotal` is only ever computed over what actually loaded. A spine that
-      // covers half an estate reports the covered half as fully claimed — an adopter
-      // found `76/76` while two of their four metadata trees were not in `sources` at
-      // all, which is why nothing had ever flagged the templates living in them. No
-      // check can see a tree it was never pointed at, so the honest fix is to publish
-      // what the count was taken over and let a wrong number be noticeable.
       say(
-        `meta verify — requirements: ${s.total} entries (${s.functional} functional, ` +
-        `${s.architectural} architectural) — ${parts.join(", ")}; ` +
-        // FR-043 §5.4 — a project whose every requirement came from a shipped library
-        // is not measured, and says so rather than printing a ratio. Silence would be
-        // worse than either: a missing clause reads as a clean coverage result.
-        (s.entitiesTotal === undefined
-          ? `coverage: not measured (no project-authored requirements).`
-          : `${s.entitiesClaimed}/${s.entitiesTotal} entities claimed, ` +
-            `counted over ${collection.files.length} metadata file(s)` +
-            // FR-023 — only when there ARE dependencies. A project that declares none
-            // must print the sentence it printed before dependencies existed, to the
-            // byte: "0 from dependencies" is noise on every existing project, and this
-            // line is a SURFACE the no-dependency guarantee covers like any other.
-            (collection.dependencies.length > 0
-              ? `, ${collection.dependencies.length} from dependencies.`
-              : `.`)),
+        formatRequirementSummary(
+          "meta verify — requirements:",
+          s,
+          collection.files.length,
+          collection.dependencies.length,
+        ),
       );
       if (s.undecided > 0) {
         say(
@@ -1013,7 +1033,7 @@ export async function verifyCommand(
 
     if (errors.length > 0) {
       log.error(`meta verify — requirements: ${errors.length} error(s).`);
-      return 1;
+      return wrongExit;
     }
     return 0;
   }
@@ -1037,7 +1057,7 @@ export async function verifyCommand(
     rulesSection = ranSection(result.diagnostics.map((d) => toDiagnosticRow(d, "gate")));
     if (errors.length > 0) {
       log.error(`meta verify — rules: ${errors.length} error(s).`);
-      return 1;
+      return wrongExit;
     }
     return 0;
   }
@@ -1079,7 +1099,7 @@ export async function verifyCommand(
     modelRulesSection = ranSection(result.diagnostics.map((d) => toDiagnosticRow(d, "gate")));
     if (errors.length > 0) {
       log.error(`meta verify — model rules: ${errors.length} error(s).`);
-      return 1;
+      return wrongExit;
     }
     return 0;
   }
@@ -1164,6 +1184,7 @@ export async function verifyCommand(
       findings = [
         ...lintReferenceFields(root),
         ...(await lintDuplicateFields(collection.ownFiles, (path) => new FileSource(path))),
+        ...lintCopiedFields(root, collection.imported),
       ];
     } catch (err) {
       // Never let an advisory scan break verify — and never report it as clean.
@@ -1221,11 +1242,13 @@ export async function verifyCommand(
     for (const line of ignoreList.refused) log.warn(`meta verify — ${line}`);
     let findings;
     try {
+      const generatorNames = forgeConfig && declaredGeneratorNames(forgeConfig, composeCatalog());
       findings = scanSourceForAntiPatterns(projectRoot, {
         ignore: ignoreList.globs,
-        // The constants are TypeScript output, so the rule needs a loaded TypeScript config.
-        ...(forgeConfig !== undefined && {
-          enums: enumLiteralFields(root, declaredGeneratorNames(forgeConfig, composeCatalog()), collection.imported),
+        // The constants are TypeScript output, so these rules need a loaded TypeScript config.
+        ...(generatorNames !== undefined && {
+          enums: enumLiteralFields(root, generatorNames, collection.imported),
+          tables: declaredTables(root, generatorNames, collection.imported),
         }),
       });
     } catch (err) {
@@ -1266,22 +1289,23 @@ export async function verifyCommand(
       // Same discipline as its siblings: an advisory scan never breaks verify.
     }
 
-    // Foreign keys migrate emits with no index on the referencing columns. Advisory: the
-    // index is opt-in (`migrate.foreignKeyIndexes`), since turning it on proposes a migration
-    // to an existing project, so this names each one and says how to index it. Read off the
-    // SAME expected schema `meta migrate` builds, so with the option on there is none.
+    // Schema index advisories read off the SAME expected schema `meta migrate` builds:
+    //   - unindexed foreign keys (skipped on MySQL, where InnoDB indexes every FK itself)
+    //   - unindexed `@sortable`/`@filterable` fields on tables (not views or sourceless objects)
+    //   - symmetric many-to-many junction tables with no index for their reverse side
     let unindexedFks: UnindexedFkFinding[] = [];
-    // Skipped on MySQL: MetaObjects emits no DDL there, and InnoDB indexes every foreign
-    // key itself.
+    let unindexedQueryFields: UnindexedQueryFieldFinding[] = [];
+    let unindexedSymmetricM2m: UnindexedSymmetricM2mFinding[] = [];
     const scanDialect = flags.dialect ?? forgeConfig?.dialect ?? "postgres";
     try {
-      if (scanDialect !== "mysql") {
-        unindexedFks = scanForUnindexedForeignKeys(root, {
-          dialect: scanDialect,
-          skip: collection.imported,
-          schema,
-        });
-      }
+      const indexAdvisories = scanIndexAdvisories(root, {
+        dialect: scanDialect,
+        skip: collection.imported,
+        schema,
+      });
+      unindexedFks = indexAdvisories.unindexedFks;
+      unindexedQueryFields = indexAdvisories.unindexedQueryFields;
+      unindexedSymmetricM2m = indexAdvisories.unindexedSymmetricM2m;
     } catch {
       // Same discipline as its siblings: an advisory scan never breaks verify. A model the
       // schema builder refuses is migrate's to report, with its own message.
@@ -1379,7 +1403,16 @@ export async function verifyCommand(
           configFile: relPosix(projectRoot, join(genConfigDir, "metaobjects.config.ts")),
           outputDirs,
           reportRoot: projectRoot,
-          ignore: [...ignoreList.globs, ...ignoreList.declines.flatMap((d) => d.entry.path ?? [])],
+          ignore: [
+            ...ignoreList.globs,
+            ...ignoreList.declines.flatMap((d) =>
+              d.entry.path !== undefined &&
+              d.entry.construct === undefined &&
+              (d.entry.rule === undefined || d.entry.rule === RULE_UNCONSUMED_GENERATOR)
+                ? [d.entry.path]
+                : [],
+            ),
+          ],
         });
         unconsumed = scan.findings;
         if (scan.unchecked.length > 0) unconsumedUnchecked = scan;
@@ -1423,14 +1456,20 @@ export async function verifyCommand(
       header: (n: number) => string;
       suffix?: string;
       summarize?: (rows: readonly AdvisoryFindingRow[]) => AdvisoryFindingRow[];
+      /** Optional text-only summary lines; structured output still carries every row in `shown`. */
+      textLines?: (rows: readonly AdvisoryFindingRow[]) => string[];
     }[] = [
       {
-        rows: antiPatternRows(findings.filter((f) => f.rule !== RULE_ENUM_LITERAL)),
+        rows: antiPatternRows(findings.filter((f) => f.rule !== RULE_ENUM_LITERAL && f.rule !== RULE_TABLE_NAME)),
         header: (n) => `${n} place(s) hand-roll what MetaObjects can model`,
       },
       {
         rows: antiPatternRows(findings.filter((f) => f.rule === RULE_ENUM_LITERAL)),
         header: (n) => `${n} enum member(s) typed as a string beside the generated constant`,
+      },
+      {
+        rows: antiPatternRows(findings.filter((f) => f.rule === RULE_TABLE_NAME)),
+        header: (n) => `${n} declared table name(s) typed inside SQL`,
       },
       { rows: shipScripts, header: (n) => `${n} package.json script problem(s) with where meta verify runs` },
       {
@@ -1451,6 +1490,18 @@ export async function verifyCommand(
           const summary = summarizeUnindexedFks(unindexedFks.filter((f) => left.has(f.construct)));
           return unindexedFkRows(summary === undefined ? [] : [summary]);
         },
+      },
+      {
+        rows: unindexedQueryFieldRows(unindexedQueryFields),
+        header: (n) => `${n} @sortable/@filterable field(s) with no covering index`,
+        textLines: (rows) => {
+          const left = new Set(rows.map((r) => r.construct));
+          return summarizeUnindexedQueryFieldsText(unindexedQueryFields.filter((f) => left.has(f.construct)), flags.limit);
+        },
+      },
+      {
+        rows: unindexedSymmetricM2mRows(unindexedSymmetricM2m),
+        header: (n) => `${n} symmetric many-to-many table(s) with no index for the reverse side`,
       },
       {
         rows: referentialActionConflictRows(actionConflicts),
@@ -1507,14 +1558,19 @@ export async function verifyCommand(
     for (const g of reported) {
       if (g.rows.length === 0) continue;
       log.warn(`meta verify — ${g.header(g.rows.length)} ${g.suffix ?? "(advisory — does not fail the build)"}:`);
-      warnAdvisory(g.shown.map((r) => `  ${r.message}`), flags.limit, { structured });
+      const lines = g.textLines ? g.textLines(g.rows) : g.shown.map((r) => r.message);
+      warnAdvisory(lines.map((line) => `  ${line}`), flags.limit, { structured });
     }
     if (unconsumedUnchecked?.unresolved !== undefined) {
       const u = unconsumedUnchecked.unresolved;
+      const why =
+        u.kind === "unreadable-glob"
+          ? `has a glob (${u.text}) whose reach could not be decided`
+          : `imports a computed path (${u.text})`;
       say(
         `meta verify — could not check whether anything uses generator categor(ies) ` +
           `${unconsumedUnchecked.unchecked.map((n) => `"${n}"`).join(", ")}: ` +
-          `${u.file}:${u.line} imports a computed path (${u.text}), ` +
+          `${u.file}:${u.line} ${why}, ` +
           `which may name any generated file. Nothing is advised off for them. If it cannot, add ` +
           `{ path: "${u.file}", reason: "<why it cannot reach generated code>" } to verify.antiPatternIgnore.`,
       );
@@ -1731,6 +1787,7 @@ export async function verifyCommand(
       // Building the expected schema to check the scope raises the same metadata refusals
       // the comparison below would; report them by name, not as an uncaught error.
       if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
+      if (isDuplicateSqlNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
       if (isInvalidCheckNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
       throw err;
     }
@@ -1824,6 +1881,10 @@ export async function verifyCommand(
       } catch (err) {
         // Metadata refusals raised while building the expected side, not introspection failures.
         if (isFkTargetNotUniqueError(err)) return refuseFkTarget(err);
+        if (isDuplicateSqlNameError(err)) {
+          log.error(`verify: ${err.message}`);
+          return 1;
+        }
         if (isInvalidCheckNameError(err)) {
           log.error(`verify: ${err.message}`);
           return 1;
@@ -2251,7 +2312,7 @@ export async function verifyCommand(
         // and the loader's own remedies. It printed a bare message plus a hand-rolled
         // suggestions read — the half-true rule this file's sibling comment warns about.
         reportLoadError(log, "verify --codegen: failed to load this package's metadata", err);
-        return 1;
+        return wrongExit;
       }
     }
 
@@ -2315,7 +2376,8 @@ export async function verifyCommand(
       codegenRenderedBy = result.renderedBy;
     } catch (err) {
       log.error(`verify --codegen: regeneration failed: ${describeError(err)}`);
-      return 1;
+      // A model a generator refuses is wrong; any other failure means the check could not run.
+      return isModelRefusal(err) ? wrongExit : 1;
     }
 
     if (result.error !== undefined) {
@@ -2325,7 +2387,9 @@ export async function verifyCommand(
 
     // ADR-0019 Amendment 2: committed output generated under another `wire` setting is drift
     // that regenerating would "fix" by changing the JSON the API writes. Name the setting.
-    if (!result.clean && result.driftedFiles.length > result.handEditedNames.length + result.editedOrphans.length) {
+    const stale = result.driftedFiles.length - result.handEditedNames.length -
+      result.editedOrphans.length - result.outdatedNotes.length;
+    if (stale > 0) {
       const used = codegenRoot.wireFormat;
       const committed = await matchingWire(used, async (wire) => {
         codegenRoot.wireFormat = wire;
@@ -2339,14 +2403,14 @@ export async function verifyCommand(
               inLedger: genCollection.inLedger,
               imported: genCollection.imported,
             });
-          return probe.error === undefined && probe.clean;
+          return probe.error === undefined && probe.driftedFiles.length === probe.outdatedNotes.length;
         } finally {
           codegenRoot.wireFormat = used;
         }
       });
       if (committed !== undefined) {
         log.error(wireDiffersMessage(committed, used));
-        return 1;
+        return wrongExit;
       }
     }
 
@@ -2376,8 +2440,16 @@ export async function verifyCommand(
       return handEditExit;
     }
 
+    if (result.outdatedNotes.length > 0) {
+      log.error(
+        `meta verify — ${result.outdatedNotes.length} generated file(s) carry the note from an earlier ` +
+          "version of MetaObjects. Nothing else in the generated code changed. Run 'meta gen' once and commit:",
+      );
+      for (const file of result.outdatedNotes) log.error(`  ~ ${file}`);
+    }
+    if (result.driftedFiles.length === result.outdatedNotes.length) return wrongExit;
     log.error(
-      `meta verify — codegen drift (${result.driftedFiles.length} file(s) differ from a fresh regen):`,
+      `meta verify — codegen drift (${result.driftedFiles.length - result.outdatedNotes.length} file(s) differ from a fresh regen):`,
     );
     for (const line of result.lines) log.error(`  ${line}`);
     // The remedy is PER CONVICTION KIND, not one line for the whole gate. `meta gen`
@@ -2385,7 +2457,7 @@ export async function verifyCommand(
     // it MERGES the edit and exits 0 — so prescribing it there was the unbreakable loop
     // the hand-edit exemption exists to end, reintroduced for the one file the exemption
     // deliberately excludes. Both lines print when the drift set holds both kinds.
-    if (result.driftedFiles.length > result.handEditedNames.length + result.editedOrphans.length) {
+    if (stale > 0) {
       log.error("Run 'meta gen' to regenerate, then commit the result.");
     }
     // A hand-edited orphan is the other kind `meta gen` cannot fix: it deletes an untouched
@@ -2404,7 +2476,7 @@ export async function verifyCommand(
           "re-emit it), and keep constants of your own in a file of your own.",
       );
     }
-    return 1;
+    return wrongExit;
   }
 
   /**
@@ -2422,7 +2494,7 @@ export async function verifyCommand(
     if (fail) {
       // A failure lists every path: truncating the list a build failed on hides the cause.
       for (const line of [header!, ...paths, ...footer]) log.error(line);
-      return 1;
+      return wrongExit;
     }
     log.warn(header!);
     warnCapped(paths, flags.limit, { structured });
@@ -2868,7 +2940,7 @@ function buildVerifyPayload(input: {
   }
   if (input.fields.total > 0) {
     help.push(
-      `${input.fields.total} field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, or a field name declared twice in one children list`,
+      `${input.fields.total} field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, a field name declared twice in one children list, an unlinked copy of another field, or differing @maxLength for one field name`,
     );
   }
   if (rulesTotal > 0) {

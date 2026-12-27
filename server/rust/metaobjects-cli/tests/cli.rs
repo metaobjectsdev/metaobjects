@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
+use std::sync::{Mutex, MutexGuard};
 
 const MODEL: &str = r#"{ "metadata.root": { "package": "shop", "children": [
   { "object.entity": { "name": "Order", "children": [
@@ -109,6 +110,13 @@ impl Project {
         walk(&self.0.join("generated"), &self.0, &mut out);
         out
     }
+}
+
+/// Held by a test that builds its owned crate. They share one target directory and one crate
+/// name, so side by side one test could run the binary another had just built.
+fn owned_builds_one_at_a_time() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Drop for Project {
@@ -279,7 +287,7 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
         "{out}"
     );
     assert_eq!(out.matches("[configured]").count(), 10, "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 7, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 8, "{out}");
     assert!(
         out.contains("(layer: docs) [not configured] [package-only]"),
         "docs-site is listed as package-only: {out}"
@@ -296,7 +304,7 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
     );
     let out = ok(&p.run(&["meta", "gen", "--list"]));
     assert!(out.contains("runs: entity\n"), "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 16, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 17, "{out}");
 }
 
 #[test]
@@ -599,7 +607,7 @@ fn eject_copies_the_generator_never_overwrites_and_undo_takes_back_only_identica
     assert_eq!(r.status.code(), Some(2));
     assert!(
         text(&r.stderr).contains(
-            "unknown or non-ejectable generator(s): nope; ejectable: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, security-tests, shared-model, metamodel-docs, requirements, agent-docs"
+            "unknown or non-ejectable generator(s): nope; ejectable: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, requirement-tests, security-tests, shared-model, metamodel-docs, requirements, agent-docs"
         ),
         "{}",
         text(&r.stderr)
@@ -707,6 +715,7 @@ fn eject_copies_the_generator_never_overwrites_and_undo_takes_back_only_identica
 /// too, so the gate and the generator can never disagree about what is current.
 #[test]
 fn an_ejected_generator_builds_and_writes_what_the_shipped_one_writes() {
+    let _turn = owned_builds_one_at_a_time();
     let shipped = Project::new("owned-shipped");
     ok(&shipped.run(&["meta", "gen"]));
 
@@ -795,6 +804,188 @@ fn an_ejected_generator_builds_and_writes_what_the_shipped_one_writes() {
         p.read("generated/shop/src/order.rs")
             .contains("pub const fn symbol(self)")
     );
+}
+
+/// Point the project's owned crate at this checkout's engine, offline.
+fn pin_the_repository_lockfile(p: &Project) {
+    std::fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../Cargo.lock"),
+        p.0.join("codegen/Cargo.lock"),
+    )
+    .unwrap();
+}
+
+fn this_checkout() -> String {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    dir.to_str().unwrap().to_string()
+}
+
+/// [`MODEL`] plus a root node of the project's own type and a requirement linked to `link`.
+fn constant_model(link: &str) -> String {
+    MODEL.replace(
+        "\n] } }",
+        &format!(
+            r#",
+  {{ "constant.number": {{ "name": "MaxNoteLength", "@amount": "200" }} }},
+  {{ "requirement.functional": {{ "name": "NotesAreShort", "@level": 1, "@statement": "A note is short.",
+    "@counterexample": "A note of 201 letters is saved.",
+    "@status": "planned", "@usesConstant": "{link}" }} }}
+] }} }}"#
+        ),
+    )
+}
+
+const CONSTANT_PROVIDER: &str = r#""provider": "project-vocabulary",
+            "types": [{
+                "type": "constant", "subType": "number", "parents": ["metadata.root"],
+                "description": "A named number the business owns.",
+                "children": [{ "type": "attr", "subType": "string", "name": "amount",
+                               "max": 1, "description": "The number." }]
+            }],
+            "extends": [
+                { "type": "metadata", "subType": "root",
+                  "children": [{ "type": "constant", "subType": "*", "name": "*" }] },
+                { "type": "requirement", "subType": "functional",
+                  "children": [{ "type": "attr", "subType": "string", "name": "usesConstant", "max": 1,
+                                 "description": "The constant this requirement states.",
+                                 "ref": { "targetType": "constant" } }] }
+            ]
+"#;
+
+/// A project's own vocabulary, end to end: the provider lives in the owned crate, `gen` and
+/// `verify` load every model with it, its links are checked, and editing it regenerates.
+#[test]
+fn a_projects_own_provider_reaches_every_load_of_gen_and_verify() {
+    let _turn = owned_builds_one_at_a_time();
+    let p = Project::new("own-provider");
+    p.write(
+        "metaobjects.config.json",
+        r#"{ "generators": ["entity", "metamodel-docs", "requirements", "agent-docs", "docs-site",
+          { "name": "shared-model", "options": { "name": "shop", "include": ["shop::Order"], "version": "1.0.0" } }] }"#,
+    );
+    p.write(
+        "metaobjects/meta.shop.json",
+        &constant_model("MaxNoteLength"),
+    );
+
+    // With nowhere to register it, the word is refused, and the error says where it goes.
+    for command in [
+        &["meta", "gen"][..],
+        &["meta", "verify"],
+        &["meta", "verify", "--templates"],
+        &["meta", "verify", "--deps", "--require-implementers"],
+    ] {
+        let r = p.run(command);
+        let err = text(&r.stderr);
+        assert_eq!(r.status.code(), Some(1), "{command:?}: {err}");
+        assert!(err.contains("ERR_UNKNOWN_TYPE"), "{command:?}: {err}");
+        assert!(
+            err.contains("`cargo meta eject --provider` writes codegen/providers.rs"),
+            "{command:?}: {err}"
+        );
+    }
+
+    ok(&p.run(&["meta", "eject", "--provider", "--engine", &this_checkout()]));
+    ok(&p.run(&["meta", "eject", "entity", "--engine", &this_checkout()]));
+    p.write(
+        "codegen/main.rs",
+        &p.read("codegen/main.rs")
+            .replace("mod generators {", "mod generators {\n    pub mod entity;")
+            .replace(
+                "Box::new(metaobjects_codegen::EntityGenerator)",
+                "Box::new(generators::entity::EntityGenerator)",
+            ),
+    );
+    let starter = p.read("codegen/providers.rs");
+    let provider = starter.replace(
+        "\"provider\": \"project-vocabulary\",\n            \"types\": [],\n            \"extends\": []\n",
+        CONSTANT_PROVIDER,
+    );
+    assert_ne!(provider, starter, "the starter still has the empty lists");
+    p.write("codegen/providers.rs", &provider);
+    pin_the_repository_lockfile(&p);
+
+    ok(&p.run(&["meta", "gen"]));
+    assert!(p.exists("generated/shop/src/order.rs"));
+    let page = p.read("generated/metamodel/types/constant.md");
+    assert!(page.contains("project-vocabulary"), "{page}");
+    let providers = p.read("generated/metamodel/providers.md");
+    assert!(
+        providers.contains("This project's own types and attributes.")
+            && providers.contains("`constant.number`")
+            && providers.contains("@usesConstant"),
+        "{providers}"
+    );
+    assert!(p.exists("generated/shop.metaobjects.json"));
+    ok(&p.run(&["meta", "verify", "--full"]));
+    ok(&p.run(&["meta", "verify", "--templates"]));
+    let out = ok(&p.run(&["meta", "gen"]));
+    assert!(out.contains("skipped, nothing changed"), "{out}");
+
+    // The project's own link is checked like a built-in one, by both commands.
+    for (link, code) in [
+        ("MaxNoteLenght", "ERR_REF_UNRESOLVED"),
+        ("Order", "ERR_REF_WRONG_KIND"),
+    ] {
+        p.write("metaobjects/meta.shop.json", &constant_model(link));
+        for command in ["gen", "verify"] {
+            let r = p.run(&["meta", command]);
+            let err = text(&r.stderr);
+            assert_eq!(r.status.code(), Some(1), "{command} {link}: {err}");
+            assert!(err.contains(code), "{command} {link}: {err}");
+        }
+    }
+    p.write(
+        "metaobjects/meta.shop.json",
+        &constant_model("MaxNoteLength"),
+    );
+
+    // An edit to the provider alone regenerates.
+    p.write(
+        "codegen/providers.rs",
+        &provider.replace("A named number the business owns.", "A number with a name."),
+    );
+    let out = ok(&p.run(&["meta", "gen"]));
+    assert!(out.contains("did not skip: an input changed"), "{out}");
+    assert!(
+        p.read("generated/metamodel/types/constant.md")
+            .contains("A number with a name.")
+    );
+}
+
+/// `eject --provider` alone: every generator stays the shipped one, so the output does too,
+/// and nothing the adopter wrote is changed.
+#[test]
+fn eject_provider_scaffolds_a_crate_that_generates_what_the_shipped_one_does() {
+    let _turn = owned_builds_one_at_a_time();
+    let shipped = Project::new("provider-shipped");
+    ok(&shipped.run(&["meta", "gen"]));
+    let p = Project::new("provider-only");
+    let out = ok(&p.run(&["meta", "eject", "--provider", "--engine", &this_checkout()]));
+    assert!(out.contains("wrote codegen/providers.rs"), "{out}");
+    pin_the_repository_lockfile(&p);
+    ok(&p.run(&["meta", "gen"]));
+    assert_eq!(p.generated(), shipped.generated());
+
+    let r = p.run(&["meta", "eject", "--provider"]);
+    assert_eq!(r.status.code(), Some(1));
+    assert!(text(&r.stderr).contains("already exists and is yours"));
+    let r = p.run(&["meta", "eject", "--provider", "entity"]);
+    assert_eq!(r.status.code(), Some(2));
+
+    // Beside an owned generator the crate is the adopter's: only the lines to add are printed.
+    let q = Project::new("provider-second");
+    ok(&q.run(&["meta", "eject", "entity"]));
+    let main = q.read("codegen/main.rs");
+    let out = ok(&q.run(&["meta", "eject", "--provider"]));
+    assert!(
+        out.contains("add `mod providers;`") && out.contains("owned_main_with_providers"),
+        "{out}"
+    );
+    assert_eq!(q.read("codegen/main.rs"), main);
+    // And taking the generator back does not advise deleting the vocabulary with it.
+    let out = ok(&q.run(&["meta", "eject", "--undo"]));
+    assert!(out.contains("Keep the codegen/ directory"), "{out}");
 }
 
 /// A stand-in owned crate with no dependencies, so the build is the compiler alone.
@@ -1015,6 +1206,340 @@ fn verify_advises_an_absent_requirement_ledger_and_a_setting_turns_it_off() {
     )
     .unwrap();
     assert_ne!(p.run(&["meta", "verify"]).status.code(), Some(0));
+}
+
+#[test]
+fn verify_requirement_results_and_generated_requirement_tests_run_with_cargo_test() {
+    let p = Project::new("req-results");
+    p.write(
+        "metaobjects/meta.shop.yaml",
+        r#"metadata:
+  package: acme::shop
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.uuid: { name: id }
+          - identity.primary: { name: pk, fields: [id] }
+    - requirement.functional:
+        name: Passes
+        level: 4
+        status: live
+        statement: A passing requirement.
+        counterexample: A passing requirement fails.
+        implementedBy: [Order]
+    - requirement.functional:
+        name: Fails
+        level: 4
+        status: live
+        statement: A failing requirement.
+        counterexample: "GET /orders/{id} answers {} to another tenant."
+        implementedBy: [Order]
+    - requirement.functional:
+        name: Unrun
+        level: 4
+        status: live
+        statement: An unrun requirement.
+        counterexample: Never executed.
+        implementedBy: [Order]
+    - requirement.functional:
+        name: Later
+        level: 4
+        status: planned
+        statement: Planned later.
+        counterexample: Built early.
+"#,
+    );
+    p.write(
+        "metaobjects.config.json",
+        r#"{ "generators": ["requirement-tests"] }"#,
+    );
+    ok(&p.run(&["meta", "gen"]));
+
+    // Confirm generated crate builds and executes with real `cargo test`, emitting exact witnessKey names.
+    let gen_crate = p.0.join("generated/meta_requirement_tests/Cargo.toml");
+    assert!(
+        gen_crate.is_file(),
+        "generated requirement tests crate missing"
+    );
+    let cargo_out = std::process::Command::new("cargo")
+        .args(["test", "--manifest-path"])
+        .arg(&gen_crate)
+        .env("CARGO_TARGET_DIR", p.0.join("target"))
+        .args(["--", "--list"])
+        .output()
+        .expect("run cargo test --list");
+    let list_stdout = text(&cargo_out.stdout);
+    assert!(
+        cargo_out.status.success(),
+        "cargo test --list failed:\n{}",
+        text(&cargo_out.stderr)
+    );
+    assert!(
+        list_stdout.contains("req_acme_shop_Passes__object_entity: test"),
+        "{list_stdout}"
+    );
+    assert!(
+        list_stdout.contains("req_acme_shop_Fails__object_entity: test"),
+        "{list_stdout}"
+    );
+    assert!(
+        list_stdout.contains("req_acme_shop_Later: test"),
+        "{list_stdout}"
+    );
+
+    // Without results: "verified: not measured", exit 0.
+    let r0 = p.run(&["meta", "verify"]);
+    let err0 = text(&r0.stderr);
+    assert_eq!(r0.status.code(), Some(0), "{err0}");
+    assert!(
+        err0.contains("3 live: 3 linked, verified: not measured"),
+        "{err0}"
+    );
+
+    // Feed JUnit XML matching witnessKey names (as cargo-nextest / cargo2junit emits).
+    let junit = p.0.join("results.xml");
+    std::fs::write(
+        &junit,
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="acme_shop_requirements">
+    <testcase name="req_acme_shop_Passes__object_entity"/>
+    <testcase name="req_acme_shop_Fails__object_entity"><failure message="boom">panicked</failure></testcase>
+    <testcase name="req_acme_shop_Later"><skipped message="planned - not built yet"/></testcase>
+  </testsuite>
+</testsuites>"#,
+    )
+    .unwrap();
+
+    // Default: warns, exit 0.
+    let r1 = p.run(&["meta", "verify", "--requirement-results", "results.xml"]);
+    let err1 = text(&r1.stderr);
+    assert_eq!(r1.status.code(), Some(0), "{err1}");
+    assert!(
+        err1.contains("3 live: 3 linked, 1 verified, 2 not verified (1 failed, 1 not in results)"),
+        "{err1}"
+    );
+    assert!(
+        err1.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Fails]:"),
+        "{err1}"
+    );
+    assert!(
+        err1.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Unrun]:"),
+        "{err1}"
+    );
+    assert!(!err1.contains("[Passes]"), "{err1}");
+    assert!(!err1.contains("[Later]"), "{err1}");
+
+    // --require-verified: errors, exit 1.
+    let r2 = p.run(&[
+        "meta",
+        "verify",
+        "--requirement-results",
+        "results.xml",
+        "--require-verified",
+    ]);
+    let err2 = text(&r2.stderr);
+    assert_eq!(r2.status.code(), Some(1), "{err2}");
+    assert!(
+        err2.contains("cargo meta verify — requirements: 2 error(s)."),
+        "{err2}"
+    );
+
+    // Naming another gate does not drop the requirement gate the flags ask for.
+    for gate in ["--codegen", "--templates", "--deps"] {
+        let r = p.run(&[
+            "meta",
+            "verify",
+            gate,
+            "--requirement-results",
+            "results.xml",
+            "--require-verified",
+        ]);
+        let err = text(&r.stderr);
+        assert_eq!(r.status.code(), Some(1), "{gate}: {err}");
+        assert!(
+            err.contains("cargo meta verify — requirements: 2 error(s)."),
+            "{gate}: {err}"
+        );
+    }
+
+    // Missing and non-JUnit files error naming the file.
+    let r_miss = p.run(&["meta", "verify", "--requirement-results", "no-such.xml"]);
+    let err_miss = text(&r_miss.stderr);
+    assert_eq!(r_miss.status.code(), Some(1), "{err_miss}");
+    assert!(
+        err_miss.contains("no-such.xml") && err_miss.contains("does not exist"),
+        "{err_miss}"
+    );
+
+    p.write("bad.xml", "<report><row/></report>");
+    let r_bad = p.run(&["meta", "verify", "--requirement-results", "bad.xml"]);
+    let err_bad = text(&r_bad.stderr);
+    assert_eq!(r_bad.status.code(), Some(1), "{err_bad}");
+    assert!(
+        err_bad.contains("bad.xml") && err_bad.contains("not valid JUnit XML"),
+        "{err_bad}"
+    );
+
+    // Config `verify.requirements.verified: required` fails with no results file.
+    p.write(
+        ".metaobjects/config.json",
+        r#"{ "schema_version": 1, "verify": { "requirements": { "verified": "required" } } }"#,
+    );
+    let r_cfg = p.run(&["meta", "verify"]);
+    let err_cfg = text(&r_cfg.stderr);
+    assert_eq!(r_cfg.status.code(), Some(1), "{err_cfg}");
+    assert!(
+        err_cfg.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Passes]:"),
+        "{err_cfg}"
+    );
+    assert!(
+        err_cfg.contains("no test results file was supplied"),
+        "{err_cfg}"
+    );
+
+    // Narrowing `verify` to --codegen, --templates or --deps still honours strictness from
+    // config (`verify.requirements.verified: required`), `META_REQUIRE_VERIFIED=1`, and
+    // `META_REQUIRE_IMPLEMENTERS=1`.
+    for gate in ["--codegen", "--templates", "--deps"] {
+        let r = p.run(&["meta", "verify", gate]);
+        let err = text(&r.stderr);
+        assert_eq!(r.status.code(), Some(1), "config on {gate}: {err}");
+        assert!(
+            err.contains("no test results file was supplied"),
+            "config on {gate}: {err}"
+        );
+    }
+
+    p.write(".metaobjects/config.json", r#"{ "schema_version": 1 }"#);
+    for gate in ["--codegen", "--templates", "--deps"] {
+        let r = p.run_env(&["meta", "verify", gate], &[("META_REQUIRE_VERIFIED", "1")]);
+        let err = text(&r.stderr);
+        assert_eq!(
+            r.status.code(),
+            Some(1),
+            "META_REQUIRE_VERIFIED on {gate}: {err}"
+        );
+        assert!(
+            err.contains("no test results file was supplied"),
+            "META_REQUIRE_VERIFIED on {gate}: {err}"
+        );
+    }
+
+    // Add a live functional requirement with no implementer and test META_REQUIRE_IMPLEMENTERS=1.
+    p.write(
+        "metaobjects/meta.unimpl.yaml",
+        r#"metadata:
+  package: acme::shop
+  children:
+    - requirement.functional:
+        name: Unimplemented
+        level: 4
+        status: live
+        statement: Not yet implemented.
+        counterexample: Nothing implements it.
+"#,
+    );
+    ok(&p.run(&["meta", "gen"]));
+    for gate in ["--codegen", "--templates", "--deps"] {
+        let r = p.run_env(
+            &["meta", "verify", gate],
+            &[("META_REQUIRE_IMPLEMENTERS", "1")],
+        );
+        let err = text(&r.stderr);
+        assert_eq!(
+            r.status.code(),
+            Some(1),
+            "META_REQUIRE_IMPLEMENTERS on {gate}: {err}"
+        );
+        assert!(
+            err.contains("WARN_REQUIREMENT_NOTHING_IMPLEMENTS [Unimplemented]:"),
+            "META_REQUIRE_IMPLEMENTERS on {gate}: {err}"
+        );
+    }
+}
+
+#[test]
+fn a_project_owned_witness_proves_a_requirement_from_real_junit_output() {
+    let p = Project::new("req-witness");
+    p.write(
+        "metaobjects/meta.shop.yaml",
+        r#"metadata:
+  package: acme::shop
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - field.uuid: { name: id }
+          - identity.primary: { name: pk, fields: [id] }
+    - requirement.functional:
+        name: Passes
+        level: 4
+        status: live
+        statement: A passing requirement.
+        counterexample: A passing requirement fails.
+        implementedBy: [Order]
+"#,
+    );
+    p.write(
+        "metaobjects.config.json",
+        r#"{ "generators": [ { "name": "requirement-tests", "options": { "witness": {
+  "type": "shop_witnesses::Witnesses", "path": "../../witnesses", "crate": "shop-witnesses"
+} } } ] }"#,
+    );
+    p.write(
+        "witnesses/Cargo.toml",
+        r#"[package]
+name = "shop-witnesses"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+meta_requirement_tests = { path = "../generated/meta_requirement_tests" }
+"#,
+    );
+    p.write(
+        "witnesses/src/lib.rs",
+        r#"#[derive(Default)]
+pub struct Witnesses;
+
+impl meta_requirement_tests::RequirementWitnesses for Witnesses {
+    #[allow(non_snake_case)]
+    fn req_acme_shop_Passes__object_entity(&self) {}
+}
+"#,
+    );
+    ok(&p.run(&["meta", "gen"]));
+
+    let tests = std::process::Command::new("cargo")
+        .args(["test", "--manifest-path"])
+        .arg(p.0.join("generated/meta_requirement_tests/Cargo.toml"))
+        .args(["--test", "acme_shop_requirements"])
+        .args(["--", "-Z", "unstable-options", "--format", "junit"])
+        .env("RUSTC_BOOTSTRAP", "1")
+        .env("CARGO_TARGET_DIR", p.0.join("target"))
+        .output()
+        .expect("run cargo test");
+    assert!(
+        tests.status.success(),
+        "cargo test failed:\n{}\n{}",
+        text(&tests.stdout),
+        text(&tests.stderr)
+    );
+    p.write("results.xml", &text(&tests.stdout));
+
+    let r = p.run(&[
+        "meta",
+        "verify",
+        "--requirement-results",
+        "results.xml",
+        "--require-verified",
+    ]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "{err}");
+    assert!(err.contains("1 live: 1 linked, 1 verified"), "{err}");
 }
 
 #[test]

@@ -744,6 +744,7 @@ async function readAllPgIndexes(k: RawKysely): Promise<Map<string, IndexDescript
       column_name: string | null;
       ordinal: number;
       is_desc: boolean;
+      has_custom_collation: boolean;
       predicate: string | null;
       access_method: string;
       indexdef: string;
@@ -760,6 +761,7 @@ async function readAllPgIndexes(k: RawKysely): Promise<Map<string, IndexDescript
       column_name: string | null;
       ordinal: number;
       is_desc: boolean;
+      has_custom_collation: boolean;
       predicate: string | null;
       access_method: string;
       indexdef: string;
@@ -773,6 +775,7 @@ async function readAllPgIndexes(k: RawKysely): Promise<Map<string, IndexDescript
              a.attname AS column_name,
              k.ord AS ordinal,
              (COALESCE(opt.option, 0) & 1) = 1 AS is_desc,
+             (COALESCE(coll.coll_oid, 0) <> 0 AND COALESCE(coll.coll_oid, 0) <> COALESCE(a.attcollation, 0)) AS has_custom_collation,
              pg_get_expr(ix.indpred, ix.indrelid) AS predicate,
              am.amname AS access_method,
              pg_get_indexdef(ix.indexrelid) AS indexdef,
@@ -785,6 +788,8 @@ async function readAllPgIndexes(k: RawKysely): Promise<Map<string, IndexDescript
       CROSS JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord)
       LEFT JOIN LATERAL unnest(ix.indoption) WITH ORDINALITY AS opt(option, oord)
         ON opt.oord = k.ord
+      LEFT JOIN LATERAL unnest(ix.indcollation) WITH ORDINALITY AS coll(coll_oid, cord)
+        ON coll.cord = k.ord
       LEFT JOIN pg_attribute a ON a.attrelid = ix.indrelid AND a.attnum = k.attnum
       -- #285: an index OWNED by a constraint (UNIQUE / PRIMARY KEY / EXCLUDE) cannot be
       -- dropped with DROP INDEX; the constraint must be dropped instead. conindid is the
@@ -835,8 +840,9 @@ async function readAllPgIndexes(k: RawKysely): Promise<Map<string, IndexDescript
       };
       byName.set(r.index_name, entry);
     }
-    if (r.column_name === null) {
-      // Expression key (attnum 0) — captured from the index def below.
+    if (r.column_name === null || r.has_custom_collation) {
+      // Expression key (attnum 0) or non-default collation (e.g. `name COLLATE "C"`) —
+      // captured verbatim from the index def below so `@expr` indexes converge without drift.
       entry.hasExpressionKey = true;
     } else {
       entry.cols.push(r.column_name);

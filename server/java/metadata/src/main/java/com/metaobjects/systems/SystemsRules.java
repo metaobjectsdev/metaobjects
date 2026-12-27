@@ -123,11 +123,14 @@ public final class SystemsRules {
     public static final String WARN_CREDENTIAL_SHARED = "WARN_CREDENTIAL_SHARED";
     /** A {@code grant.api} omits {@code @operations} on an API that declares more than one operation. */
     public static final String WARN_GRANT_ALL_OPERATIONS = "WARN_GRANT_ALL_OPERATIONS";
+    /** A job declares a trigger (@onMessages, @onEvents or @onFiles) without the grant that lets its role consume or read the target. */
+    public static final String ERR_TRIGGER_NOT_GRANTED = "ERR_TRIGGER_NOT_GRANTED";
 
     public static final String SYSTEMS_RULE_APIS = "apis";
     public static final String SYSTEMS_RULE_EXTRACTS = "extracts";
     public static final String SYSTEMS_RULE_SCHEDULES = "schedules";
     public static final String SYSTEMS_RULE_SECURITY = "security";
+    public static final String SYSTEMS_RULE_TRIGGERS = "triggers";
 
     private static final String FREQUENCY_HOURLY = "hourly";
     private static final String FREQUENCY_DAILY = "daily";
@@ -765,6 +768,145 @@ public final class SystemsRules {
     }
 
     // -----------------------------------------------------------------------
+    // triggers
+    // -----------------------------------------------------------------------
+
+    private static final List<String> OBJECT_STORE_READ_ACCESSES =
+        List.of(GRANT_ACCESS_READ, GRANT_ACCESS_READ_WRITE, GRANT_ACCESS_MANAGE);
+
+    private record EventRef(MetaData api, MetaData event) {}
+
+    private static List<EventRef> resolveOnEvents(Model model, MetaData job) {
+        List<EventRef> out = new ArrayList<>();
+        MetaData declarer = declaringNodeFor(job, APP_ATTR_ON_EVENTS);
+        MetaData top = References.topLevelNodeOf(declarer);
+        if (top.getParent() != model.root) return out;
+        ReferenceFacet facet = new ReferenceFacet(List.of(ApiConstants.TYPE_OPERATION), null, false, false, null, null);
+        String pkg = References.effectivePackageOf(top);
+        for (String ref : refList(job, APP_ATTR_ON_EVENTS)) {
+            ReferenceMatch found = model.table().lookup(declarer, ref, facet, pkg);
+            if (found.ambiguous() != null || found.path() == null || found.path().size() < 2) continue;
+            MetaData api = found.path().get(found.path().size() - 2);
+            MetaData ev = found.path().get(found.path().size() - 1);
+            if (!ApiConstants.TYPE_API.equals(api.getType()) || !ApiConstants.TYPE_OPERATION.equals(ev.getType())) continue;
+            boolean dup = false;
+            for (EventRef existing : out) {
+                if (existing.api == api && existing.event == ev) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) out.add(new EventRef(api, ev));
+        }
+        return out;
+    }
+
+    public static List<ModelRuleFinding> triggersFindings(MetaRoot root) {
+        Model model = new Model(root);
+        List<ModelRuleFinding> out = new ArrayList<>();
+        for (MetaData job : ownJobs(root)) {
+            List<MetaData> queues = resolveAll(model, job, APP_ATTR_ON_MESSAGES, SystemsNode.TYPE_RESOURCE);
+            List<EventRef> events = resolveOnEvents(model, job);
+            List<MetaData> stores = resolveAll(model, job, APP_ATTR_ON_FILES, SystemsNode.TYPE_RESOURCE);
+            if (queues.isEmpty() && events.isEmpty() && stores.isEmpty()) continue;
+
+            MetaData role = resolveFirst(model, job, APP_ATTR_RUNS_AS, TYPE_ROLE);
+            List<MetaData> grants = role == null ? List.of() : heldGrants(model, role);
+
+            for (MetaData queue : queues) {
+                boolean allowed = false;
+                for (MetaData g : grants) {
+                    if (GRANT_SUBTYPE_QUEUE.equals(g.getSubType())
+                            && resolveFirst(model, g, GRANT_ATTR_RESOURCE, SystemsNode.TYPE_RESOURCE) == queue
+                            && GRANT_ACCESS_CONSUME.equals(stringAttr(g, GRANT_ATTR_ACCESS))) {
+                        allowed = true;
+                        break;
+                    }
+                }
+                if (allowed) continue;
+                out.add(finding(ModelRuleFinding.ERROR, ERR_TRIGGER_NOT_GRANTED, job,
+                    role == null
+                        ? "job \"" + address(job) + "\" triggers on queue \"" + address(queue) + "\" (@"
+                            + APP_ATTR_ON_MESSAGES + "), and declares no @" + APP_ATTR_RUNS_AS
+                            + " role to consume it. Give the job a @" + APP_ATTR_RUNS_AS
+                            + " role holding grant.queue @" + GRANT_ATTR_ACCESS + ": " + GRANT_ACCESS_CONSUME
+                            + " on \"" + address(queue) + "\"."
+                        : "job \"" + address(job) + "\" triggers on queue \"" + address(queue) + "\" (@"
+                            + APP_ATTR_ON_MESSAGES + "), and its role \"" + address(role)
+                            + "\" holds no grant.queue with @" + GRANT_ATTR_ACCESS + ": " + GRANT_ACCESS_CONSUME
+                            + " on it. Add grant.queue @" + GRANT_ATTR_ACCESS + ": " + GRANT_ACCESS_CONSUME
+                            + " on \"" + address(queue) + "\" to role \"" + address(role) + "\"."));
+            }
+
+            for (EventRef evRef : events) {
+                MetaData api = evRef.api;
+                MetaData ev = evRef.event;
+                String eventAddress = api.getName() + "." + ev.getShortName();
+                boolean allowed = false;
+                for (MetaData g : grants) {
+                    if (GRANT_SUBTYPE_API.equals(g.getSubType())) {
+                        if (resolveFirst(model, g, GRANT_ATTR_API, ApiConstants.TYPE_API) != api) continue;
+                        List<String> ops = refList(g, GRANT_ATTR_OPERATIONS);
+                        if (ops.isEmpty() || ops.contains(ev.getShortName())) {
+                            allowed = true;
+                            break;
+                        }
+                    } else if ((GRANT_SUBTYPE_STREAM.equals(g.getSubType()) || GRANT_SUBTYPE_QUEUE.equals(g.getSubType()))
+                            && GRANT_ACCESS_CONSUME.equals(stringAttr(g, GRANT_ATTR_ACCESS))) {
+                        MetaData res = resolveFirst(model, g, GRANT_ATTR_RESOURCE, SystemsNode.TYPE_RESOURCE);
+                        if (res != null && containsSame(resolveAll(model, res, RESOURCE_ATTR_CARRIES, ApiConstants.TYPE_API), api)) {
+                            allowed = true;
+                            break;
+                        }
+                    }
+                }
+                if (allowed) continue;
+                out.add(finding(ModelRuleFinding.ERROR, ERR_TRIGGER_NOT_GRANTED, job,
+                    role == null
+                        ? "job \"" + address(job) + "\" triggers on event \"" + eventAddress + "\" (@"
+                            + APP_ATTR_ON_EVENTS + "), and declares no @" + APP_ATTR_RUNS_AS
+                            + " role to consume it. Give the job a @" + APP_ATTR_RUNS_AS
+                            + " role holding a grant.api covering \"" + eventAddress
+                            + "\" or a consuming grant.stream / grant.queue on the resource carrying \""
+                            + api.getName() + "\"."
+                        : "job \"" + address(job) + "\" triggers on event \"" + eventAddress + "\" (@"
+                            + APP_ATTR_ON_EVENTS + "), and its role \"" + address(role)
+                            + "\" holds no grant that consumes it. Add a grant.api covering \"" + eventAddress
+                            + "\" (or a grant.stream / grant.queue with @" + GRANT_ATTR_ACCESS + ": "
+                            + GRANT_ACCESS_CONSUME + " on its carrying resource) to role \"" + address(role) + "\"."));
+            }
+
+            for (MetaData store : stores) {
+                boolean allowed = false;
+                for (MetaData g : grants) {
+                    if (GRANT_SUBTYPE_OBJECT_STORE.equals(g.getSubType())
+                            && resolveFirst(model, g, GRANT_ATTR_RESOURCE, SystemsNode.TYPE_RESOURCE) == store) {
+                        String access = stringAttr(g, GRANT_ATTR_ACCESS);
+                        if (access != null && OBJECT_STORE_READ_ACCESSES.contains(access)) {
+                            allowed = true;
+                            break;
+                        }
+                    }
+                }
+                if (allowed) continue;
+                out.add(finding(ModelRuleFinding.ERROR, ERR_TRIGGER_NOT_GRANTED, job,
+                    role == null
+                        ? "job \"" + address(job) + "\" triggers on object store \"" + address(store) + "\" (@"
+                            + APP_ATTR_ON_FILES + "), and declares no @" + APP_ATTR_RUNS_AS
+                            + " role to read it. Give the job a @" + APP_ATTR_RUNS_AS
+                            + " role holding grant.objectStore with read access on \"" + address(store) + "\"."
+                        : "job \"" + address(job) + "\" triggers on object store \"" + address(store) + "\" (@"
+                            + APP_ATTR_ON_FILES + "), and its role \"" + address(role)
+                            + "\" holds no grant.objectStore with read access ("
+                            + String.join(", ", OBJECT_STORE_READ_ACCESSES)
+                            + ") on it. Add a reading grant.objectStore on \"" + address(store)
+                            + "\" to role \"" + address(role) + "\"."));
+            }
+        }
+        return out;
+    }
+
+    // -----------------------------------------------------------------------
     // The rules the systems provider registers, in order
     // -----------------------------------------------------------------------
 
@@ -790,4 +932,8 @@ public final class SystemsRules {
     public static final ModelRule SECURITY = new Rule(SYSTEMS_RULE_SECURITY,
         "ADR-0070: a client app holds no backing-store grant, a running service does not own a database schema, a declared credential is not shared by two roles, and a grant.api over a multi-operation API names its operations.",
         SystemsRules::securityFindings);
+
+    public static final ModelRule TRIGGERS = new Rule(SYSTEMS_RULE_TRIGGERS,
+        "ADR-0070 Amendment 9: a job with @onMessages, @onEvents or @onFiles runs as a role holding the grant that lets it consume or read each trigger target.",
+        SystemsRules::triggersFindings);
 }

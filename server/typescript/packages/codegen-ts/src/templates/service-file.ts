@@ -24,7 +24,7 @@ import { pkInfoOf } from "../pk-resolver.js";
 import { createBodySchema, createTakesNull, hasInsertRefinements } from "./zod-validators.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { withExtIfRelative, type RenderContext } from "../render-context.js";
-import { knownFieldsMembers, paginationMembers, refuseSecretOutput, refuseSentSecrets, restPath, sentRowHiddenNames, wireOptionMembers, writeDeniedColumnsMembers } from "../api-surface.js";
+import { keyColumnsMembers, knownFieldsMembers, paginationMembers, refuseSecretOutput, refuseSentSecrets, restPath, sentRowHiddenNames, wireOptionMembers, writeDeniedColumnsMembers, listExportOption } from "../api-surface.js";
 import { writeDbType } from "../dialect-module.js";
 import { contractObjectPath, contractOperationsPath, contractSpecifier } from "../contract-walk.js";
 import { toPascalCase } from "../naming.js";
@@ -52,6 +52,7 @@ import {
 import { TsWriter, str } from "../writer/ts-writer.js";
 import { CodegenError } from "../errors.js";
 import { readsBuiltIns, stampsTenant, type TenantReferenceModel } from "../service-tenancy.js";
+import { formatPolymorphicColumnMap, formatSubtypeColumnMap, formatTargetColumnMap, tphColumnPlan } from "./tph-discriminator.js";
 
 /** One emitted file of the service or transport layer. */
 export interface ServiceFile {
@@ -183,7 +184,7 @@ function sourcesOf(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderConte
     const view = w.use(`${lowerFirst(e.obj.name)}View`, own);
     return { table: view, read: view, view: undefined };
   }
-  const table = w.use(ctx.collectionName(e.storage.name), modulesOf(path, e.storage, ctx).entity);
+  const table = w.use(ctx.collectionName(e.storage), modulesOf(path, e.storage, ctx).entity);
   if (!e.readView) return { table, read: table, view: undefined };
   const view = w.use(`${lowerFirst(e.obj.name)}View`, own);
   return { table, read: view, view };
@@ -195,7 +196,7 @@ function sourcesOf(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderConte
  * value. The loader admits only an `object.entity` as an operation's target (ADR-0066).
  */
 function addressedOf(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderContext, runtime: string): { table: string; cond: (reach: TenantReach) => string } {
-  const table = w.use(ctx.collectionName(e.storage.name), modulesOf(path, e.storage, ctx).entity);
+  const table = w.use(ctx.collectionName(e.storage), modulesOf(path, e.storage, ctx).entity);
   return { table, cond: (reach) => addressedCond(w, e, table, table, runtime, reach) };
 }
 
@@ -221,7 +222,7 @@ function emitReferenceChecks(w: TsWriter, refs: readonly TenantReferenceModel[],
   if (refs.length === 0) return;
   w.line("// A reference names a row this tenant may see; another tenant's answers as one that does not exist.");
   for (const r of refs) {
-    const table = w.use(ctx.collectionName(r.target.name), modulesOf(path, r.target, ctx).entity);
+    const table = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
     const fields = JSON.stringify(r.fields);
     const spec = `{ table: ${table}, fields: ${fields}, scope: ${tenantTerm(w, r.scope, table, runtime, "read")} }`;
     w.line(`await ${w.use("checkReference", runtime)}(tx, ${values}, ${spec}${current === undefined ? "" : `, ${current}`});`);
@@ -299,6 +300,15 @@ function scopeExpr(w: TsWriter, e: ServiceEntity, table: string, runtime: string
   return `${w.use("scopeCondition", runtime)}(${table}, ${str(e.discriminator.field)}, ${str(e.discriminator.value)})`;
 }
 
+/** The TPH `columnMap` literal for `e`, or undefined when its table has no colliding subtype columns. */
+function serviceColumnMap(e: ServiceEntity, ctx: RenderContext): string | undefined {
+  if (e.kind !== "entity") return undefined;
+  const colPlan = tphColumnPlan(e.storage, ctx.loadedRoot, ctx.columnNamingStrategy);
+  if (!colPlan.hasCollisions) return undefined;
+  if (e.discriminator !== undefined) return formatSubtypeColumnMap(colPlan, e.obj);
+  return e.hierarchy.length > 1 ? formatPolymorphicColumnMap(colPlan) : undefined;
+}
+
 function renderOperation(
   op: "list" | "get" | "create" | "update" | "delete",
   e: ServiceEntity,
@@ -315,6 +325,8 @@ function renderOperation(
   const mods = modulesOf(path, obj, ctx);
   const src = sourcesOf(w, e, path, ctx);
   const table = src.table;
+  const colMap = serviceColumnMap(e, ctx);
+  const colMapArg = colMap === undefined ? "" : `, ${colMap}`;
   const row = rowTypeOf(w, e, path, ctx);
   const deps = `${w.useType("ServiceDeps", indexSpecifier(ctx))}<A>`;
   const opOptions = `${w.useType("OpOptions", runtime)}<A>`;
@@ -355,14 +367,14 @@ function renderOperation(
     const filter = w.use(`${name}FilterAllowlist`, mods.entity);
     const sort = w.use(`${name}SortAllowlist`, mods.entity);
     const report = e.kind === "report";
-    const exported = report && ctx.includeReportExport;
+    const exportOption = listExportOption(ctx, obj, () => w.use(`${name}Export`, exportSpecifier(path, obj, ctx)));
     const keyed = e.verbs.includes("get");
     w.doc(
       ...(report
         ? [
             `The ${name} report's rows: the filter, search and sort of \`query\`, checked against the allowlists.`,
             "It answers every row up to its cap and refuses above it (`report_too_large`); a `limit` pages it.",
-            ...(exported ? ["`?format=` asks for an export (`format` on the page), capped by the export's own row cap."] : []),
+            ...(ctx.exportsList(obj) ? ["`?format=` asks for an export (`format` on the page), capped by the export's own row cap."] : []),
           ]
         : [
             `A page of ${name} rows: the filter, search, sort and page of \`query\` (the bracketed tree a`,
@@ -382,9 +394,10 @@ function renderOperation(
               `sortAllowlist: ${sort},`,
               `dialect: ${dialect},`,
               ...(keyed && e.keyField !== "id" ? [`idColumn: ${keyField},`] : []),
+              ...(keyed ? keyColumnsMembers(obj) : ["keyColumns: [],"]),
               ...(report ? ["report: true,"] : []),
               ...(report && pkg.reportMaxRows !== undefined ? [`reportMaxRows: ${pkg.reportMaxRows},`] : []),
-              ...(exported ? [`export: ${w.use(`${name}Export`, exportSpecifier(path, obj, ctx))},`] : []),
+              ...(exportOption === undefined ? [] : [`export: ${exportOption},`]),
               ...(report ? [] : paginationMembers(obj, ctx.loadedRoot)),
               ...(tenancy === undefined ? [] : [`scope: ${tenantTerm(w, tenancy, table, runtime, "read")},`]),
             ],
@@ -420,6 +433,7 @@ function renderOperation(
     const inReadScope = w.use("inReadScope", runtime);
     const filter = w.use(`${name}FilterAllowlist`, mods.entity);
     const sort = w.use(`${name}SortAllowlist`, mods.entity);
+    const exportOption = listExportOption(ctx, obj, () => w.use(`${name}Export`, exportSpecifier(path, obj, ctx)));
     w.doc(
       `A page of ${name} rows: the filter, search, sort and page of \`query\` (the bracketed tree a`,
       "query string parses to), checked against the allowlists; ordered by the key when it names no sort.",
@@ -440,8 +454,10 @@ function renderOperation(
               `sortAllowlist: ${sort},`,
               `dialect: ${dialect},`,
               `keyField: ${keyField},`,
+              ...(exportOption === undefined ? [] : [`export: ${exportOption},`]),
               ...paginationMembers(obj, ctx.loadedRoot),
               ...(scope === undefined ? [] : [`scope: ${scope},`]),
+              ...(colMap === undefined ? [] : [`columnMap: ${colMap},`]),
             ],
             ";",
           );
@@ -460,7 +476,7 @@ function renderOperation(
     w.block(`export async function ${fn}<A>(deps: ${deps}, ${id}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
       w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
         emitGuard("db");
-        w.line(`const row = await ${readOne}(db, ${src.read}, ${addressed(src.read, "read")});`);
+        w.line(`const row = await ${readOne}(db, ${src.read}, ${addressed(src.read, "read")}${colMapArg});`);
         w.line(`if (row === undefined) ${notFound}();`);
         emitRowCheck("row", "undefined", "db");
         w.line(`return row as ${row};`);
@@ -509,9 +525,16 @@ function renderOperation(
   const emitLoad = (loadForWrite: string, notFound: string) => {
     if (builtIns) w.line(`const readable = ${addressed(table, "read")};`);
     w.line(`const cond = ${addressed(table, "write")};`);
-    w.line(`const current = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
-    w.line(`if (current === undefined) ${notFound}();`);
-    if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+    if (rowCheck && src.view !== undefined) {
+      w.line(`const locked = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
+      w.line(`if (locked === undefined) ${notFound}();`);
+      if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(tenancy!.ownerField)});`);
+      w.line(`const current = ${readBack("locked")};`);
+    } else {
+      w.line(`const current = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
+      w.line(`if (current === undefined) ${notFound}();`);
+      if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+    }
   };
   if (op === "create" || op === "update") {
     const writeRules = w.useType("WriteBodyRules", runtime);
@@ -579,7 +602,7 @@ function renderOperation(
             emitPrepare();
             emitRowCheck("undefined", "values", "tx");
           }
-          w.line(`const row = ${readBack(`(await ${insertRow}(tx, ${table}, values, ${dialect}, ${keyField}))`)} as ${row};`);
+          w.line(`const row = ${readBack(`(await ${insertRow}(tx, ${table}, values, ${dialect}, ${keyField}${colMapArg}))`)} as ${row};`);
           if (tx) {
             w.line(`await deps.hooks?.after${toPascalCase(fn)}?.(row, ctx);`);
             w.line(
@@ -639,8 +662,8 @@ function renderOperation(
             emitRowCheck("current", "data", "tx");
             if (rowCheck) emitStateCheck();
           }
-          w.line(`if (Object.keys(data).length === 0) return ${readBack("current")};`);
-          w.line(`const written = (await ${updateRow}(tx, ${table}, data, cond, ${dialect})) as ${row} | undefined;`);
+          w.line(`if (Object.keys(data).length === 0) return ${rowCheck && src.view !== undefined ? "current" : readBack("current")};`);
+          w.line(`const written = (await ${updateRow}(tx, ${table}, data, cond, ${dialect}${colMapArg})) as ${row} | undefined;`);
           w.line(`if (written === undefined) ${notFound}();`);
           w.line(`const row = ${readBack("written")};`);
           if (tx) {
@@ -704,6 +727,11 @@ function physicalColumn(obj: MetaObject, fieldName: string, ctx: RenderContext):
   return field === undefined ? fieldName : resolveColumnName(field, ctx.columnNamingStrategy);
 }
 
+/** The TPH `columnMap` literal for an M:N target, or undefined when the target table has no colliding columns. */
+function relationTargetColumnMap(r: ServiceRelation, ctx: RenderContext): string | undefined {
+  return formatTargetColumnMap(r.target, r.targetObjects, r.targetDiscriminator !== undefined, ctx.loadedRoot, ctx.columnNamingStrategy);
+}
+
 /** A many-to-many traversal of `e`: the target rows the junction links a source row to. */
 function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx: RenderContext, pkg: ServicePackage): string {
   const w = new TsWriter();
@@ -713,9 +741,10 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
   const opOptions = `${w.useType("OpOptions", runtime)}<A>`;
   const opResult = w.useType("OpResult", runtime);
   const listQueryInput = w.useType("ListQueryInput", runtime);
-  const junction = w.use(ctx.collectionName(r.junction.name), modulesOf(path, r.junction, ctx).entity);
-  const target = w.use(ctx.collectionName(r.target.name), modulesOf(path, r.target, ctx).entity);
+  const junction = w.use(ctx.collectionName(r.junction), modulesOf(path, r.junction, ctx).entity);
+  const target = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
   const targetRow = w.useType(r.target.name, modulesOf(path, r.target, ctx).contract);
+  const relColMap = relationTargetColumnMap(r, ctx);
   w.doc(
     `The ${r.name} of the ${e.obj.name} row \`id\` names: the target rows its junction links it to.`,
     ...(e.discriminator !== undefined ? [`An id that is no ${e.obj.name} (another subtype's row) has none.`] : []),
@@ -732,13 +761,14 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
       `targetPkColumn: ${str(physicalColumn(r.target, pkInfoOf(r.target)?.fieldName ?? "id", ctx))},`,
       `symmetric: ${r.symmetric},`,
       ...paginationMembers(e.obj, ctx.loadedRoot),
+      ...(relColMap === undefined ? [] : [`columnMap: ${relColMap},`]),
       ...(r.targetDiscriminator === undefined
         ? []
         : [`targetDiscriminator: { column: ${str(physicalColumn(r.target, r.targetDiscriminator.field, ctx))}, value: ${str(r.targetDiscriminator.value)} },`]),
       ...(e.discriminator === undefined
         ? []
         : [
-            `sourceDiscriminator: { table: ${w.use(ctx.collectionName(e.storage.name), modulesOf(path, e.storage, ctx).entity)}, pkColumn: ${str(
+            `sourceDiscriminator: { table: ${w.use(ctx.collectionName(e.storage), modulesOf(path, e.storage, ctx).entity)}, pkColumn: ${str(
               physicalColumn(e.storage, e.keyField, ctx),
             )}, column: ${str(physicalColumn(e.storage, e.discriminator.field, ctx))}, value: ${str(e.discriminator.value)} },`,
           ]),
@@ -832,6 +862,8 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
   header(w, `${name} (${obj.fqn()}) — transition ${t.field}.${t.name}, service operation ${c.fn} (ADR-0066 §2)`);
   const runtime = runtimeSpecifierFrom(path, "service", ctx);
   const { table, cond } = addressedOf(w, e, path, ctx, runtime);
+  const colMap = serviceColumnMap(e, ctx);
+  const colMapArg = colMap === undefined ? "" : `, ${colMap}`;
   const row = w.useType(name, modulesOf(path, obj, ctx).contract);
   const deps = `${w.useType("ServiceDeps", indexSpecifier(ctx))}<A>`;
   const opOptions = `${w.useType("OpOptions", runtime)}<A>`;
@@ -847,6 +879,9 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
   // With a tenant or the row check the permission point is asked before the row is read, and passes
   // none; the row check asks again with the row (ADR-0073 §3).
   const rowCheck = pkg.rowCheck && c.permission !== undefined;
+  const readView = rowCheck && e.readView ? w.use(`${lowerFirst(name)}View`, modulesOf(path, obj, ctx).entity) : undefined;
+  const readBack = (expr: string) =>
+    readView === undefined ? expr : `(await ${w.use("readThroughView", runtime)}(tx, ${readView}, ${str(e.keyField)}, ${expr}${tenancy === undefined ? "" : `, ${tenantTerm(w, tenancy, readView, runtime, "write")}`})) as ${row}`;
   const emitPermission = (rowArg: string) => {
     if (c.permission === undefined) w.line("// @public: the policy is not asked.");
     else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(c.permission)}, opts.actor, ${rowArg}, undefined, tx);`);
@@ -876,12 +911,19 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
       if (tenancy !== undefined) emitRequireTenant(w, runtime);
       if (builtIns) w.line(`const readable = ${cond("read")};`);
       w.line(`const cond = ${cond("write")};`);
-      w.line(`const current = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
-      w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
-      if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+      if (readView !== undefined) {
+        w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
+        w.line(`if (locked === undefined) ${w.use("notFound", runtime)}();`);
+        if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(tenancy!.ownerField)});`);
+        w.line(`const current = ${readBack("locked")};`);
+      } else {
+        w.line(`const current = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
+        w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
+        if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+      }
       if (tenancy === undefined || rowCheck) emitPermission("current");
       w.line(`${w.use("checkState", runtime)}(current, [move]);`);
-      w.line(`const row = (await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect})) as ${row};`);
+      w.line(`const row = (await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect}${colMapArg})) as ${row};`);
       if (inTx) {
         w.line(
           emitWriteCall(w, runtime, `{ kind: "transition", entity: ${str(name)}, key: current.${e.keyField}, lifecycle: move.field, transition: move.name, from: String(current.${t.field}), to: move.to, operation: ${str(c.fn)}, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
@@ -900,8 +942,21 @@ function tenantMember(w: TsWriter, runtime: string, type: string): string {
 
 /** A declared command or query (ADR-0066 §1): the shell around its hand-written body. */
 function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: RenderContext, pkg: ServicePackage): string {
-  if (op.transitions.length > 0 && !op.keyed) {
-    throw new Error(`service: command ${op.name} lists @transitions but addresses no row by key, so it has no row to move`);
+  const keyList = op.inputKeyListField;
+  // Whether the shell loads rows of the target: the one the path names, or each one the input's key list does.
+  const loads = op.keyed || keyList !== undefined;
+  if (op.transitions.length > 0 && !loads) {
+    throw new CodegenError(`service: command ${op.name} lists @transitions but addresses no row by key, so it has no row to move`);
+  }
+  if (keyList !== undefined && outputIsTargetRow(op)) {
+    throw new CodegenError(
+      `service: command ${op.name} acts on every ${op.target!.obj.name} its ${op.input!.name}.${keyList} names and answers one ${op.target!.obj.name} (@outputRef); answer a value object instead`,
+    );
+  }
+  if (!op.keyed && outputIsTargetRow(op)) {
+    throw new CodegenError(
+      `service: command ${op.name} addresses no row by key and answers one ${op.target!.obj.name} (@outputRef); give it a key or answer a value object instead`,
+    );
   }
   const w = new TsWriter();
   header(w, `${pkg.package === "" ? "the model" : pkg.package} — ${op.kind} ${op.name}, a service operation (ADR-0066 §1)`);
@@ -912,21 +967,25 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   const dialect = str(ctx.dialect);
   const target = op.target;
   // The target's table and row type, imported only by an operation that reads or answers its row.
-  const usesRow = op.keyed || outputIsTargetRow(op);
+  const usesRow = loads || outputIsTargetRow(op);
   const command = op.kind === "command";
-  const addressed = target === undefined || !usesRow ? undefined : addressedOf(w, target, path, ctx, runtime);
+  const rowCheck = pkg.rowCheck && loads && op.permission !== undefined;
+  // A row-checked query of an extended object reads its view alone, so it names no table.
+  const viewQuery = !command && rowCheck && target?.readView === true;
+  const addressed = target === undefined || !usesRow || viewQuery ? undefined : addressedOf(w, target, path, ctx, runtime);
   const table = addressed?.table;
-  const row = addressed === undefined ? undefined : w.useType(target!.obj.name, modulesOf(path, target!.obj, ctx).contract);
+  const colMap = target === undefined ? undefined : serviceColumnMap(target, ctx);
+  const colMapArg = colMap === undefined ? "" : `, ${colMap}`;
+  const row = target === undefined || !usesRow ? undefined : w.useType(target.obj.name, modulesOf(path, target.obj, ctx).contract);
   // Every declared operation of a project with `tenancy` receives the tenant. One whose target's rows
   // carry one needs it; any other may run without, as the operation that creates a tenant does.
   const hasTenant = pkg.tenantId !== undefined;
   const needsTenant = operationNeedsTenant(op);
-  const keyedTenant = op.keyed ? target?.tenant : undefined;
+  const keyedTenant = loads ? target?.tenant : undefined;
   const builtIns = command && keyedTenant !== undefined && readsBuiltIns(keyedTenant);
   // A keyed operation with a tenant or the row check asks the permission point before the row is
   // read; the row check asks again with the row and the input (ADR-0073 §3).
-  const rowCheck = pkg.rowCheck && op.keyed && op.permission !== undefined;
-  const gateFirst = (hasTenant && op.keyed) || rowCheck;
+  const gateFirst = (hasTenant && loads) || rowCheck;
   const emitPermission = (rowArg: string, valuesArg: string) => {
     if (op.permission === undefined) w.line("// @public: the policy is not asked.");
     else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(op.permission)}, opts.actor, ${rowArg}, ${valuesArg}, tx);`);
@@ -958,10 +1017,16 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
     ...(op.keyed ? [command ? "load the target row under a row lock (`not_found`)" : "read the target row (`not_found`)"] : []),
     ...(op.input !== undefined ? ["validate the input"] : []),
     ...(gateFirst ? [] : [permissionStep, ...tenantStep]),
-    ...(rowCheck ? ["the permission point again, with the row (`forbidden`)"] : []),
-    ...(op.transitions.length > 0 ? ["the state check (`invalid_transition`)"] : []),
+    ...(keyList !== undefined
+      ? [
+          `load every ${target!.obj.name} \`${keyList}\` names${command ? " under a row lock" : ""} (\`not_found\` for the whole request when one is missing)`,
+          ...(op.permission === undefined ? [] : ["the permission point again for each row (`forbidden`)"]),
+        ]
+      : []),
+    ...(rowCheck && op.keyed ? ["the permission point again, with the row (`forbidden`)"] : []),
+    ...(op.transitions.length > 0 ? [`the state check${keyList === undefined ? "" : " of each row"} (\`invalid_transition\`)`] : []),
     "the body",
-    ...(op.transitions.length > 0 ? ["the guarded update"] : []),
+    ...(op.transitions.length > 0 ? [`the guarded update${keyList === undefined ? "" : " of each row"}`] : []),
     ...(command ? ["the event hook"] : []),
   ];
   w.doc(
@@ -977,16 +1042,32 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         emitPermission("undefined", "undefined");
         emitTenant();
       }
-      if (op.keyed) {
+      // The condition on the row `id` names, and `current`, that row: the one the path names, or each one of a key list.
+      const readView = rowCheck && target !== undefined && target.readView
+        ? w.use(`${lowerFirst(target.obj.name)}View`, modulesOf(path, target.obj, ctx).entity)
+        : undefined;
+      const emitCond = () => {
+        w.line(`const cond = ${viewQuery ? addressedCond(w, target!, readView!, readView!, runtime, "read") : addressed!.cond(command ? "write" : "read")};`);
+      };
+      const emitLoad = () => {
         if (builtIns) w.line(`const readable = ${addressed!.cond("read")};`);
-        w.line(`const cond = ${addressed!.cond(command ? "write" : "read")};`);
-        const load = command
-          ? `await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})`
-          : `await ${w.use("readOne", runtime)}(tx, ${table}, cond)`;
-        w.line(`const current = (${load}) as ${row} | undefined;`);
-        w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
-        if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(keyedTenant!.ownerField)});`);
-      }
+        emitCond();
+        if (readView !== undefined && command) {
+          w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
+          w.line(`if (locked === undefined) ${w.use("notFound", runtime)}();`);
+          if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(keyedTenant!.ownerField)});`);
+          const viewScope = keyedTenant === undefined ? "" : `, ${tenantTerm(w, keyedTenant, readView, runtime, "write")}`;
+          w.line(`const current = (await ${w.use("readThroughView", runtime)}(tx, ${readView}, ${str(target!.keyField)}, locked${viewScope})) as ${row};`);
+        } else {
+          const load = command
+            ? `await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})`
+            : `await ${w.use("readOne", runtime)}(tx, ${readView ?? table}, cond${readView === undefined ? colMapArg : ""})`;
+          w.line(`const current = (${load}) as ${row} | undefined;`);
+          w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
+          if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(keyedTenant!.ownerField)});`);
+        }
+      };
+      if (op.keyed) emitLoad();
       let values = "undefined";
       if (op.input !== undefined) {
         const schema = w.use(`${toPascalCase(op.name)}InputSchema`, operationsSpecifier(path, pkg, ctx));
@@ -998,12 +1079,28 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         emitPermission(op.keyed ? "current" : "undefined", values);
         emitTenant();
       }
-      if (rowCheck) emitPermission("current", values);
-      if (op.transitions.length > 0) w.line(`${w.use("checkState", runtime)}(current, Object.values(moves));`);
+      const emitCheckState = () => w.line(`${w.use("checkState", runtime)}(current, Object.values(moves));`);
+      if (keyList !== undefined) {
+        w.line(`// All or nothing: one ${target!.obj.name} that is missing or refused refuses the whole request.`);
+        w.line(`const rows: ${row}[] = [];`);
+        w.block(`for (const id of ${w.use("distinctKeys", runtime)}(values.${keyList})) {`, () => {
+          emitLoad();
+          w.line("rows.push(current);");
+        });
+        if (op.permission !== undefined || op.transitions.length > 0) {
+          w.block("for (const current of rows) {", () => {
+            if (op.permission !== undefined) emitPermission("current", values);
+            if (op.transitions.length > 0) emitCheckState();
+          });
+        }
+      } else {
+        if (rowCheck) emitPermission("current", values);
+        if (op.transitions.length > 0) emitCheckState();
+      }
       const bodyArgs = [
         ...(op.input !== undefined ? ["values"] : []),
         ...(op.kind === "query" && op.many ? ["query"] : []),
-        op.keyed ? `{ ...${contextCall(w, runtime, hasTenant)}, row: current }` : contextCall(w, runtime, hasTenant),
+        loads ? `{ ...${contextCall(w, runtime, hasTenant)}, ${op.keyed ? "row: current" : "rows"} }` : contextCall(w, runtime, hasTenant),
       ];
       const call = `await deps.bodies.${op.name}(${bodyArgs.join(", ")})`;
       if (!command) {
@@ -1012,15 +1109,15 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
       }
       w.line(`const outcome = ${call};`);
       const entity = target === undefined ? "undefined" : str(target.obj.name);
-      const key = op.keyed ? `current.${target!.keyField}` : "undefined";
-      const commandEvent = emitWriteCall(w, runtime, `{ kind: "command", operation: ${str(op.name)}, entity: ${entity}, key: ${key}, actor: opts.actor, at: new Date() }`, hasTenant);
+      const key = loads ? `current.${target!.keyField}` : "undefined";
+      const commandKey = keyList === undefined ? key : `rows.map((r) => r.${target!.keyField})`;
+      const commandEvent = emitWriteCall(w, runtime, `{ kind: "command", operation: ${str(op.name)}, entity: ${entity}, key: ${commandKey}, actor: opts.actor, at: new Date() }`, hasTenant);
       if (op.transitions.length > 0) {
         const both = op.output !== undefined && !outputIsTargetRow(op);
         w.line(`const made = ${both ? "outcome.transition" : "outcome"};`);
         w.block(`if (made === "none") {`, () => w.line(commandEvent));
-        w.block(`if (made !== "none") {`, () => {
-          w.line("const move = moves[made]!;");
-          w.line(`await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect});`);
+        const emitMove = () => {
+          w.line(`await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect}${colMapArg});`);
           w.line(
             emitWriteCall(
               w,
@@ -1029,13 +1126,22 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
               hasTenant,
             ),
           );
+        };
+        w.block(`if (made !== "none") {`, () => {
+          w.line("const move = moves[made]!;");
+          if (keyList === undefined) return emitMove();
+          w.block("for (const current of rows) {", () => {
+            w.line(`const id = current.${target!.keyField};`);
+            emitCond();
+            emitMove();
+          });
         });
-        if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond)) as ${row};`);
+        if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond${colMapArg})) as ${row};`);
         else if (both) w.line("return outcome.output;");
         return;
       }
       w.line(commandEvent);
-      if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond)) as ${row};`);
+      if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond${colMapArg})) as ${row};`);
       else if (op.output !== undefined) w.line("return outcome;");
     }, "});");
   });
@@ -1136,6 +1242,9 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
       "after the row, the input and the permission point are checked: a command's body in the write",
       "transaction, a query's in the read scope. A command with `@transitions` returns the move to make",
       "or `\"none\"`; `ctx.refuse(code)` answers one of its `@errors` (409) and rolls everything back.",
+      ...(pkg.operations.some((op) => op.inputKeyListField !== undefined)
+        ? ["An operation whose input holds a list of its target's keys finds each row they name in `ctx.rows`, once."]
+        : []),
     );
     w.block(`export interface ${stem}Bodies<A> {`, () => {
       for (const op of pkg.operations) {
@@ -1144,8 +1253,9 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
         const errors = op.errors.length === 0 ? "never" : w.useType(`${toPascalCase(op.name)}BusinessError`, operationsSpecifier(path, pkg, ctx));
         const tenantType = pkg.tenantId === undefined || operationNeedsTenant(op) ? pkg.tenantId : `${pkg.tenantId} | undefined`;
         const bodyCtx = `${w.useType("BodyContext", runtime)}<A, Db, ${errors}>${tenantType === undefined ? "" : ` & ${tenantMember(w, runtime, tenantType)}`}`;
-        const rowType = op.keyed ? w.useType(op.target!.obj.name, modulesOf(path, op.target!.obj, ctx).contract) : undefined;
-        const ctxType = rowType === undefined ? bodyCtx : `${bodyCtx} & { readonly row: ${rowType} }`;
+        const loads = op.keyed || op.inputKeyListField !== undefined;
+        const rowType = loads ? w.useType(op.target!.obj.name, modulesOf(path, op.target!.obj, ctx).contract) : undefined;
+        const ctxType = rowType === undefined ? bodyCtx : `${bodyCtx} & { readonly ${op.keyed ? `row: ${rowType}` : `rows: readonly ${rowType}[]`} }`;
         const args = [
           ...(op.input !== undefined ? [`input: ${inputType(w, op, path, pkg, ctx)}`] : []),
           ...(op.kind === "query" && op.many ? [`query: ${query}`] : []),
@@ -1245,9 +1355,11 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
       e.discriminator !== undefined
         ? wireOptionMembers(e.obj, ctx.loadedRoot, e.hierarchy)
         : wireOptionMembers(e.hierarchy.length > 1 ? e.hierarchy : e.obj, ctx.loadedRoot);
+    const colMap = serviceColumnMap(e, ctx);
+    const tsWire = colMap === undefined ? `${timestampWire()}(${src.read})` : `${w.use("timestampWireMapped", runtime)}(${src.read}, ${colMap})`;
     w.blank();
     w.doc(`The wire form (ADR-0019) of a ${e.obj.name} row: what a transport sends.`);
-    objectLiteral(w, `export const ${wireMapperName(e.obj.name)} = ${withWire()}(${timestampWire()}(${src.read}), `, decimals, ");");
+    objectLiteral(w, `export const ${wireMapperName(e.obj.name)} = ${withWire()}(${tsWire}, `, decimals, ");");
     if (src.view !== undefined) {
       w.blank();
       w.doc(
@@ -1259,8 +1371,10 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
     for (const r of e.relations) {
       w.blank();
       w.doc(`The wire form of a row of ${e.obj.name}'s ${r.name}.`);
-      const target = w.use(ctx.collectionName(r.target.name), modulesOf(path, r.target, ctx).entity);
-      objectLiteral(w, `export const ${wireMapperName(r.fn)} = ${withWire()}(${timestampWire()}(${target}), `, wireOptionMembers(r.targetObjects, ctx.loadedRoot), ");");
+      const target = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
+      const relColMap = relationTargetColumnMap(r, ctx);
+      const relTs = relColMap === undefined ? `${timestampWire()}(${target})` : `${w.use("timestampWireMapped", runtime)}(${target}, ${relColMap})`;
+      objectLiteral(w, `export const ${wireMapperName(r.fn)} = ${withWire()}(${relTs}, `, wireOptionMembers(r.targetObjects, ctx.loadedRoot), ");");
     }
   }
   return w.toString();
@@ -1283,7 +1397,7 @@ function refuseRouteCollisions(routes: readonly MountedRoute[]): void {
   for (const r of routes) {
     const key = `${r.method} ${r.path.replace(/:[^/]+/g, ":")}`;
     const prior = seen.get(key);
-    if (prior !== undefined) throw new Error(`service-routes: ${r.what} and ${prior} are both mounted on ${r.method} ${r.path}`);
+    if (prior !== undefined) throw new CodegenError(`service-routes: ${r.what} and ${prior} are both mounted on ${r.method} ${r.path}`);
     seen.set(key, r.what);
   }
 }
@@ -1438,7 +1552,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
         const keyed = e.verbs.includes("get");
         if (e.kind !== "entity") {
           const listPage = w.use("sendListPage", runtime);
-          const exported = e.kind === "report" && ctx.includeReportExport;
+          const exported = ctx.includeReportExport && ctx.exportsList(e.obj);
           const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${base} }` : "";
           w.line(
             `${app}.get(${base}, ro, async (req, reply) => ${listPage}(reply, await service.${o.list}(${parseQuery}(${rawQuery}(req.raw.url)), await actorOf(req)), ${toWire}${exportOf}));`,
@@ -1451,12 +1565,12 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
           if (keyed) for (const verb of ["patch", "put", "delete"]) w.line(`${app}.${verb}(${item}, ro, ${lowerFirst(e.obj.name)}ReadOnly);`);
           continue;
         }
-        w.block(`${app}.get(${base}, ro, async (req, reply) => {`, () => {
-          w.line(`const result = await service.${o.list}(${parseQuery}(${rawQuery}(req.raw.url)), await actorOf(req));`);
-          w.line(
-            `return ${send}(reply, result, 200, (page) => (page.total === undefined ? page.rows.map(${toWire}) : { rows: page.rows.map(${toWire}), total: page.total }));`,
-          );
-        }, "});");
+        const listPage = w.use("sendListPage", runtime);
+        const exported = ctx.includeReportExport && ctx.exportsList(e.obj);
+        const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${base} }` : "";
+        w.line(
+          `${app}.get(${base}, ro, async (req, reply) => ${listPage}(reply, await service.${o.list}(${parseQuery}(${rawQuery}(req.raw.url)), await actorOf(req)), ${toWire}${exportOf}));`,
+        );
         w.line(`${app}.get<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.get}(req.params.id, await actorOf(req)), 200, ${toWire}));`);
         const writeWire = e.readView && (e.verbs.includes("create") || e.verbs.includes("update")) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
         const declared = new Set<string>();
@@ -1593,7 +1707,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       if (e.kind !== "entity") {
         const listPage = w.use("sendListPage", runtime);
         const notAllowed = w.use("methodNotAllowed", runtime);
-        const exported = e.kind === "report" && ctx.includeReportExport;
+        const exported = ctx.includeReportExport && ctx.exportsList(e.obj);
         const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${str(basePath)} }` : "";
         const kind = str(e.kind);
         route(basePath, () => {
@@ -1616,13 +1730,11 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       const patch = writable ? w.useType(`${e.obj.name}Patch`, mods.contract) : "";
       const refuse = (write: RefusedWrite) => `(c) => ${w.use("methodNotAllowed", runtime)}(c, ${refusalOf(e, write).resource})`;
       const writeWire = e.readView && (creates || writable) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
+      const listPage = w.use("sendListPage", runtime);
+      const exported = ctx.includeReportExport && ctx.exportsList(e.obj);
+      const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${str(basePath)} }` : "";
       route(basePath, () => {
-        w.block(`app.get(${base}, ${guard}(async (c) => {`, () => {
-          w.line(`const result = await service.${o.list}(${parseQuery}(${rawQuery}(c.req.url)), await actorOf(c));`);
-          w.line(
-            `return ${send}(c, result, 200, (page) => (page.total === undefined ? page.rows.map(${toWire}) : { rows: page.rows.map(${toWire}), total: page.total }));`,
-          );
-        }, "}));");
+        w.line(`app.get(${base}, ${guard}(async (c) => ${listPage}(c, await service.${o.list}(${parseQuery}(${rawQuery}(c.req.url)), await actorOf(c)), ${toWire}${exportOf})));`);
         if (e.refusedVerbs.includes("create")) {
           w.line(refusalOf(e, "create").note);
           w.line(`app.post(${base}, ${refuse("create")});`);

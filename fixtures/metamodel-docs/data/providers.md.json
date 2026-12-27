@@ -74,6 +74,10 @@
           "attrs": "`@collectionName`, `@filter`"
         },
         {
+          "typeSubType": "object.value",
+          "attrs": "`@provided`"
+        },
+        {
           "typeSubType": "origin.aggregate",
           "attrs": "`@agg`, `@distinct`, `@filter`, `@of`, `@orderBy`, `@via`"
         },
@@ -515,11 +519,42 @@
       ]
     },
     {
+      "id": "metaobjects-screens",
+      "hasDescription": true,
+      "description": "Screens (ADR-0075): named view groups (`group.views`) on objects, validators under views, places (`place.page`) at root or nested as steps, `@opens` on places, links and actions, and `@confirm` on actions.",
+      "hasOwns": true,
+      "owns": "`group.views`, `place.page`",
+      "hasUniversal": false,
+      "hasContributes": true,
+      "contributes": [
+        {
+          "typeSubType": "group.views",
+          "attrs": "`@views`"
+        },
+        {
+          "typeSubType": "operation.command",
+          "attrs": "`@confirm`, `@opens`"
+        },
+        {
+          "typeSubType": "place.page",
+          "attrs": "`@opens`"
+        },
+        {
+          "typeSubType": "transition.action",
+          "attrs": "`@confirm`, `@opens`"
+        },
+        {
+          "typeSubType": "view.hotlink",
+          "attrs": "`@opens`"
+        }
+      ]
+    },
+    {
       "id": "metaobjects-systems-core",
       "hasDescription": true,
       "description": "Systems (ADR-0070, experimental): organization, system.software, app (service, client, job), build.image, resource, role, grant and credential, and the resource reference on source.rdb, source.document and source.search.",
       "hasOwns": true,
-      "owns": "`app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `credential.base`, `credential.secret`, `grant.api`, `grant.base`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.rdb`, `grant.search`, `grant.stream`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `source.document`, `source.search`, `system.base`, `system.software`",
+      "owns": "`app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `credential.base`, `credential.secret`, `grant.api`, `grant.base`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.rdb`, `grant.search`, `grant.stream`, `grant.volume`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `source.document`, `source.search`, `system.base`, `system.software`",
       "hasUniversal": false,
       "hasContributes": true,
       "contributes": [
@@ -533,7 +568,7 @@
         },
         {
           "typeSubType": "app.job",
-          "attrs": "`@extracts`, `@provides`, `@schedule`"
+          "attrs": "`@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`"
         },
         {
           "typeSubType": "app.service",
@@ -580,6 +615,10 @@
           "attrs": "`@access`, `@resource`"
         },
         {
+          "typeSubType": "grant.volume",
+          "attrs": "`@access`, `@resource`"
+        },
+        {
           "typeSubType": "resource.base",
           "attrs": "`@residency`"
         },
@@ -606,6 +645,10 @@
         {
           "typeSubType": "role.base",
           "attrs": "`@credential`, `@memberOf`"
+        },
+        {
+          "typeSubType": "role.service",
+          "attrs": "`@holds`"
         },
         {
           "typeSubType": "role.token",
@@ -715,7 +758,7 @@
         },
         {
           "typeSubType": "layout.dataGrid",
-          "attrs": "`@columns`, `@defaultSortField`, `@defaultSortOrder`, `@filter`, `@filterable`, `@pageSize`"
+          "attrs": "`@columns`, `@defaultSortField`, `@defaultSortOrder`, `@filter`, `@filterable`, `@pageSize`, `@textSortCase`"
         },
         {
           "typeSubType": "view.currency",

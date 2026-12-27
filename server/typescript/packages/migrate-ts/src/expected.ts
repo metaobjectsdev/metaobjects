@@ -8,7 +8,7 @@
 
 export { buildExpectedSchema, buildExpectedSchemaWithProvenance, fieldSqlType, fitPgIdentifier, foreignKeyIndexName, uncoveredForeignKeyColumns } from "./expected-schema.js";
 export { pgType } from "./emit/postgres.js";
-export type { BuildExpectedSchemaOptions, SchemaBuildSettings, ExpectedSchemaWithProvenance, SchemaProvenance } from "./expected-schema.js";
+export type { BuildExpectedSchemaOptions, SchemaBuildSettings, ExpectedSchemaWithProvenance, SchemaProvenance, ColumnProvenance } from "./expected-schema.js";
 export { qualifiedDbName } from "./qualified-name.js";
 export { storedIdentifier } from "./types.js";
 export type { SqlType } from "./sql-type.js";

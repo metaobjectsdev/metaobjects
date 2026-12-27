@@ -53,7 +53,6 @@ re-read). The generated-lane harness for each hand-creates the SQL view
 delegates read-your-writes to the runtime (Python `ObjectManager`) or to the
 consumer persistence seam (Java), which the api-contract in-memory-repo lane
 bypasses — so a write-through gate there would test a hand-written seam repo faking
-the Customer join, not the port's generated re-read. The runtime read-routing for
-those ports is gated elsewhere (Python `test_object_manager_write_through`); a
-cross-port persistence-conformance roundtrip is a separate deferred follow-up (see
-`spec/roadmap.md` #214).
+the Customer join, not the port's generated re-read. The runtime read-routing for those ports is gated in
+`fixtures/persistence-conformance/queries/extended-object-read.yaml` (all six ports' data layers,
+plus Python's `test_object_manager_write_through` and Java's `ExtendedObjectViewMappingTest`).

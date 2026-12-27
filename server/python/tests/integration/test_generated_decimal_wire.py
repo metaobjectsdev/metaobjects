@@ -165,8 +165,9 @@ def test_garbage_is_a_400_validation(client: TestClient, bad: str) -> None:
 
 @pytest.mark.parametrize("body", ["{", "", "not json", "[1]", '"text"', "null"])
 def test_a_malformed_or_non_object_json_body_is_a_400_validation(client: TestClient, body: str) -> None:
-    """Cross-port (Java, Kotlin): the body that is not a JSON object answers 400 validation,
-    not the framework's 422."""
+    """Cross-port (ADR-0068): malformed JSON answers 400 invalid_json, non-object JSON answers
+    400 validation, never the framework's 422."""
+    malformed = body in ("{", "", "not json")
     for send in (
         lambda: _post(client, body),
         lambda: client.put("/api/entries/1", content=body, headers={"content-type": "application/json"}),
@@ -174,7 +175,10 @@ def test_a_malformed_or_non_object_json_body_is_a_400_validation(client: TestCli
     ):
         resp = send()
         assert resp.status_code == 400, (body, resp.text)
-        assert _is_validation(resp.json())
+        if malformed:
+            assert resp.json() == {"error": "invalid_json"}
+        else:
+            assert _is_validation(resp.json())
 
 
 def test_a_decimal_filter_operand_is_validated_and_exact(client: TestClient) -> None:
@@ -187,7 +191,8 @@ def test_a_decimal_filter_operand_is_validated_and_exact(client: TestClient) -> 
     for bad in ("abc", "", " 1", "0x10", "NaN"):
         resp = client.get("/api/entries", params={"filter[amount][gt]": bad})
         assert resp.status_code == 400, (bad, resp.text)
-        assert resp.json() == {"error": "invalid_filter_value", "field": "amount"}
+        payload = resp.json()
+        assert payload["error"] == "invalid_filter_value" and payload["field"] == "amount" and payload["op"] == "gt"
     resp = client.get("/api/entries", params={"filter[amount][in]": "12.5,oops"})
     assert resp.status_code == 400 and resp.json()["error"] == "invalid_filter_value"
     assert client.get("/api/entries", params={"filter[note][isNull]": "true"}).status_code == 200
@@ -448,9 +453,11 @@ def test_string_writes_the_canonical_form() -> None:
 def test_input_refusals_hold_under_native() -> None:
     native = _row_client(WireFormat(), [_DECIMAL_ROW])
     hdr = {"content-type": "application/json"}
-    for bad in ('{"series": ["abc"]}', '{"series": ["0.12345"]}', "[1]", "{"):
+    for bad in ('{"series": ["abc"]}', '{"series": ["0.12345"]}', "[1]"):
         resp = native.post("/api/samples", content=bad, headers=hdr)
         assert resp.status_code == 400 and _is_validation(resp.json()), (bad, resp.text)
+    bad_json = native.post("/api/samples", content="{", headers=hdr)
+    assert bad_json.status_code == 400 and bad_json.json() == {"error": "invalid_json"}
     assert native.post("/api/samples", content='{"series": ["1.5", 2]}', headers=hdr).status_code == 201
     bad_filter = native.get("/api/samples", params={"filter[series][gt]": "oops"})
     assert bad_filter.status_code == 400

@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { keyVariable } from "@metaobjectsdev/pack-delivery";
-import { ComposeError, ERR_COMPOSE_SERVICE_CLASH } from "../src/index.js";
+import { ComposeError, ERR_COMPOSE_SERVICE_CLASH, ERR_COMPOSE_VOLUME } from "../src/index.js";
 import { loadSettingsFile } from "@metaobjectsdev/sdk";
 import { GOLDEN, walk } from "./golden.js";
 import { HARBOUR, PILOT, composeTree, harbour, harbourSettings, harbourTrial, pilot } from "./harbour.js";
@@ -288,4 +288,216 @@ test.each(["$(touch x)", "a;b", "`id`", "a b", "../x", "-x"])("a process called 
   const root = await pilotWith(["                    name: worker\n", `                    name: ${JSON.stringify(name)}\n`]);
   const settings = await pilotSettings();
   expect(() => composeTree(root, settings)).toThrow("would name a project, service or process");
+});
+
+test("@healthCommand writes a Docker healthcheck and deploy.sh waits for it (floored above the 5s interval)", async () => {
+  const files = composeTree(
+    await pilotWith([
+      "                    drainSeconds: 20\n",
+      "                    drainSeconds: 20\n                    healthCommand:\n                      - python3\n                      - /app/check.py\n                    healthTimeoutSeconds: 3\n",
+    ]),
+    await pilotSettings(),
+  );
+  const compose = file(files, "compose.yaml");
+  expect(compose).toContain('      test: ["CMD", "python3", "/app/check.py"]\n');
+  expect(file(files, "deploy.sh")).toContain("healthy board-worker 1 10 cmd -");
+  expect(file(files, "control.sh")).toContain("service board-worker 1 on-failure 20 10 cmd -");
+  expect(file(files, "README.md")).toContain("`python3 /app/check.py`");
+});
+
+test("a model with no package keeps the first character of resource and API variable names", async () => {
+  const { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders } = await import("@metaobjectsdev/metadata");
+  const { provider: deliveryProvider } = await import("@metaobjectsdev/pack-delivery");
+  const registry = composeRegistry([...coreProviders, deliveryProvider]);
+  const res = await new MetaDataLoader({ registry, strict: true }).load([
+    new InMemoryStringSource(
+      `
+metadata:
+  children:
+    - organization.company:
+        name: Acme
+    - location.jurisdiction:
+        name: EU
+        countries: [NL]
+        children:
+          - location.region:
+              name: EuWest
+    - environment.stage:
+        name: Production
+        owner: Acme
+        purpose: production
+    - api.operational:
+        name: BillingApi
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - resource.rdb:
+              name: db
+          - role.service:
+              name: api
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: readWrite
+                - grant.api:
+                    api: BillingApi
+          - app.service:
+              name: api
+              runsAs: api
+              children:
+                - build.image:
+                    repository: registry.example/shop/api
+                - runtime.process:
+                    name: web
+                    port: 8080
+                    healthPath: /health
+    - deployment.system:
+        name: shop-prod
+        system: Shop
+        environment: Production
+        locations: [EU.EuWest]
+`,
+      { id: "meta.yaml", format: "yaml" },
+    ),
+  ]);
+  expect(res.errors).toEqual([]);
+  const dir = mkdtempSync(join(tmpdir(), "mo-compose-nopkg-"));
+  try {
+    const sf = join(dir, "settings.json");
+    writeFileSync(
+      sf,
+      JSON.stringify({
+        platforms: { docker: { emitter: "compose" } },
+        targets: { box: { platform: "docker", country: "NL" } },
+        placement: [{ location: "EU.EuWest", target: "box" }],
+        resourceDefaults: { docker: { rdb: { product: "postgres", provision: "existing" } } },
+        secrets: { stores: { env: { product: "env-file", path: ".env" } }, generated: { docker: "env" }, adopted: "env" },
+        environments: { Production: { apps: { "Shop.api": { tag: "1.0.0" } } } },
+      }),
+    );
+    const settings = await loadSettingsFile(sf);
+    const files = composeTree(res.root, settings);
+    const compose = file(files, "compose.yaml");
+    expect(compose).toContain('DB_HOST: "${SHOP_DB_HOST:?}"');
+    expect(compose).not.toContain("${HOP_DB_HOST:?}");
+    expect(compose).toContain('BILLING_API_ADDRESS: "${BILLING_API_ADDRESS:?}"');
+    expect(compose).not.toContain("${ILLING_API_ADDRESS:?}");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("job triggers (@onMessages, @onFiles) are listed in unexpressed.md", async () => {
+  const files = composeTree(
+    await pilotWith([
+      "          - app.job:\n              name: log\n              schedule: \"0 4 * * *\"\n",
+      "          - resource.queue:\n              name: inbox\n          - resource.objectStore:\n              name: drops\n          - app.job:\n              name: log\n              schedule: \"0 4 * * *\"\n              onMessages:\n                - inbox\n              onFiles:\n                - drops\n",
+    ]),
+    await pilotSettings(),
+  );
+  const unexpressed = file(files, "unexpressed.md");
+  expect(unexpressed).toContain("app.job Pilot.log declares @onMessages pilot::Pilot.inbox, @onFiles pilot::Pilot.drops");
+});
+
+test("an app holding a token for another system's database creates nothing of that system and only gets adopted variables", async () => {
+  const withToken = YAML
+    .replace(
+      "    - system.software:\n        name: Tides\n",
+      `    - system.software:\n        name: Billing\n        owner: Harbour\n        children:\n          - resource.rdb:\n              name: ledger\n          - role.token:\n              name: tidesReader\n              heldBy: Tides\n              children:\n                - grant.rdb:\n                    resource: ledger\n                    access: read\n\n    - system.software:\n        name: Tides\n`,
+    )
+    .replace(
+      "          - role.service:\n              name: web\n",
+      "          - role.service:\n              name: web\n              holds:\n                - Billing.tidesReader\n",
+    );
+  const files = composeTree(await harbour(withToken), await harbourSettings());
+  expect(files.some((f) => f.path.includes("/billing/"))).toBe(false);
+  const compose = file(files, "compose.yaml");
+  expect(compose).not.toContain("\n  ledger:\n");
+  expect(compose).toContain('BILLING_LEDGER_HOST: "${BILLING_LEDGER_HOST:?}"');
+  expect(compose).toContain('BILLING_LEDGER_PASSWORD: "${BILLING_TIDES_READER_LEDGER_PASSWORD:?}"');
+});
+
+// ---------------------------------------------------------------------------------------------
+// Volumes
+// ---------------------------------------------------------------------------------------------
+
+interface Mount { type: string; source: string; target: string; read_only?: boolean; bind?: { create_host_path: boolean } }
+interface Written { services: Record<string, { environment: Record<string, string>; volumes?: (Mount | string)[] }>; volumes?: Record<string, unknown> }
+const written = (files: ReturnType<typeof composeTree>, suffix = "compose.yaml"): Written => Bun.YAML.parse(file(files, suffix)) as Written;
+/** The harbour settings with keys on its volume. */
+const uploads = (keys: Record<string, unknown>) =>
+  editedSettings((t) => t.replace(/^\{/, `{\n  "resources": { "harbour::Tides.uploads": ${JSON.stringify(keys)} },`));
+const refusal = async (settings: Awaited<ReturnType<typeof harbourSettings>>, yaml?: string): Promise<ComposeError> => {
+  const root = await harbour(yaml);
+  try {
+    composeTree(root, settings);
+  } catch (e) {
+    if (e instanceof ComposeError) return e;
+    throw e;
+  }
+  throw new Error("nothing was refused");
+};
+
+test("an app that writes a volume and a job that only reads it mount the one volume, and each is told the path", async () => {
+  const files = composeTree(await harbour(), await harbourSettings());
+  const { services, volumes } = written(files);
+  const mount = { type: "volume", source: "tides-uploads", target: "/mnt/uploads" };
+  expect(services["web"]!.volumes).toEqual([mount]);
+  expect(services["sweep"]!.volumes).toEqual([{ ...mount, read_only: true }]);
+  for (const name of ["web", "sweep"]) expect(services[name]!.environment["UPLOADS_PATH"]).toBe("/mnt/uploads");
+  expect(volumes!["tides-uploads"]).toEqual({});
+  expect(file(files, "README.md")).toContain("3 copies of web write one directory; the app must not assume it is alone.");
+  expect(file(files, "README.md")).toContain("| `sweep` | `tides-uploads` | `/mnt/uploads` | read only |");
+  expect(file(files, "unexpressed.md")).not.toContain("no service mounts it");
+});
+
+test("without a grant the volume is declared as before, no service mounts it, and the files say so", async () => {
+  const yaml = YAML.replaceAll(/ {16}- grant\.volume:\n {20}resource: uploads\n {20}access: \w+\n/g, "");
+  expect(yaml).not.toContain("grant.volume");
+  const files = composeTree(await harbour(yaml), await harbourSettings());
+  const { services, volumes } = written(files);
+  expect(services["web"]!.volumes).toBeUndefined();
+  expect(Object.keys(volumes!)).toContain("tides-uploads");
+  expect(file(files, "compose.yaml")).toContain("no service mounts it, since no app here runs as a role with a grant.volume on it");
+  expect(file(files, "unexpressed.md")).toContain("no service mounts it");
+  expect(file(files, "README.md")).not.toContain("## Volumes");
+});
+
+test("mountPath moves the mount and the variable together", async () => {
+  const { services } = written(composeTree(await harbour(), await uploads({ mountPath: "/var/lib/app/files" })));
+  expect((services["web"]!.volumes![0] as Mount).target).toBe("/var/lib/app/files");
+  expect(services["web"]!.environment["UPLOADS_PATH"]).toBe("/var/lib/app/files");
+});
+
+test("an existing volume is external under its own name, and an existing directory is a bind mount that has to be there", async () => {
+  const named = written(composeTree(await harbour(), await uploads({ provision: "existing", name: "old_uploads" })));
+  expect(named.volumes!["old_uploads"]).toEqual({ external: true, name: "old_uploads" });
+  expect((named.services["web"]!.volumes![0] as Mount).source).toBe("old_uploads");
+
+  const files = composeTree(await harbour(), await uploads({ provision: "existing", hostPath: "/srv/uploads" }));
+  const bound = written(files);
+  expect(Object.keys(bound.volumes ?? {})).not.toContain("tides-uploads");
+  expect(bound.services["sweep"]!.volumes).toEqual([{ type: "bind", source: "/srv/uploads", target: "/mnt/uploads", read_only: true, bind: { create_host_path: false } }]);
+  expect(bound.services["web"]!.environment["UPLOADS_PATH"]).toBe("/mnt/uploads");
+});
+
+test("a throwaway test stack keeps even an existing volume in memory", async () => {
+  const { services, volumes } = written(composeTree(await harbourTrial(), await uploads({ provision: "existing", hostPath: "/srv/uploads" })), "compose.test.yaml");
+  const [name] = Object.keys(volumes!);
+  expect(volumes![name!]).toMatchObject({ driver_opts: { type: "tmpfs" } });
+  expect(services["web"]!.volumes).toEqual([{ type: "volume", source: name!, target: "/mnt/uploads" }]);
+});
+
+test("a volume this pack cannot make or mount is refused, with what to change (ERR_COMPOSE_VOLUME)", async () => {
+  for (const [keys, says] of [
+    [{ product: "efs" }, "remove `product`"],
+    [{ hostPath: "/srv/uploads" }, '`"provision": "existing"`'],
+    [{ provision: "existing", hostPath: "srv/uploads" }, "not an absolute path"],
+  ] as const) {
+    const err = await refusal(await uploads(keys));
+    expect(err.code).toBe(ERR_COMPOSE_VOLUME);
+    expect(err.message).toContain("resource.volume Tides.uploads");
+    expect(err.message).toContain(says);
+  }
 });

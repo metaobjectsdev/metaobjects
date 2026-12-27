@@ -1,0 +1,57 @@
+name: create-on-both
+description: >
+  Order and OrderListing are one table. A create on the base answers with the base's
+  own fields; a create on the extended object writes the same table and re-reads its
+  view, so the 201 body carries the customerName joined from Customer. Each object
+  then reads the row the other one wrote.
+requests:
+  - id: base
+    method: POST
+    path: /api/orders
+    body:
+      customerId: 1
+      note: "from the base"
+    expect:
+      status: 201
+      body:
+        hasId: true
+        row:
+          customerId: 1
+          note: "from the base"
+        absent:
+          - customerName
+  - id: extended
+    method: POST
+    path: /api/order_listings
+    body:
+      customerId: 1
+      note: "from the extension"
+    expect:
+      status: 201
+      body:
+        hasId: true
+        row:
+          customerId: 1
+          note: "from the extension"
+          customerName: "Acme"
+  - id: base-row-through-the-extension
+    method: GET
+    path: /api/order_listings/101
+    expect:
+      status: 200
+      body:
+        row:
+          id: 101
+          note: "from the base"
+          customerName: "Acme"
+  - id: extended-row-through-the-base
+    method: GET
+    path: /api/orders/102
+    expect:
+      status: 200
+      body:
+        row:
+          id: 102
+          note: "from the extension"
+        absent:
+          - customerName

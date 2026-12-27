@@ -2,6 +2,7 @@
 // with FK .references() on FK columns derived from relationship children,
 // plus the relations() block auto-emitted at the end.
 
+import { CodegenError } from "@metaobjectsdev/codegen-ts/engine";
 import { frag, importName, importType, type Frag } from "@metaobjectsdev/codegen-ts/engine";
 import { MetaObject, MetaField, MetaIndex, isMetaObject } from "@metaobjectsdev/metadata";
 import {
@@ -26,7 +27,7 @@ import { dialectModule } from "@metaobjectsdev/codegen-ts/engine";
 import {
   namesRef, physicalNameExpr, sourceSchemaExpr, indexNameExpr, columnExpr,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { resolveTableSchema, resolveIndexName, storedEnumValue, VALIDATOR_ATTR_CONSTRAINT_NAME } from "@metaobjectsdev/metadata";
+import { resolveTableSchema, resolveIndexName, storedEnumValue, tableLookupIndexesOf, VALIDATOR_ATTR_CONSTRAINT_NAME } from "@metaobjectsdev/metadata";
 import { fitPgIdentifier } from "@metaobjectsdev/codegen-ts/engine";
 import { intValueMapOf } from "@metaobjectsdev/codegen-ts/engine";
 import { writeEnumIntCustomType } from "./enum-int-codec.js";
@@ -34,7 +35,7 @@ import { writeDurationCustomType } from "./duration-wire-helper.js";
 import { writeRelationsBlock } from "./relations-block.js";
 import { arr, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import { writeDocsFor } from "./jsdoc.js";
-import { collectTphSubtypeFields, tphConcreteSubtypes, tphPlan } from "./tph-discriminator.js";
+import { tphColumnPlan, tphConcreteSubtypes, tphPlan, type TphColumnPlan } from "./tph-discriminator.js";
 import { tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
 import { flattenedMembersOf } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
@@ -81,7 +82,7 @@ export function writeDrizzleSchema(
   const tableFnSym = importName(tableFn, importModule);
 
   const tableName = obj.dbTable ?? tableNameFromEntity(obj.name, ctx.columnNamingStrategy);
-  const varName = ctx.collectionName(obj.name);
+  const varName = ctx.collectionName(obj);
 
   // §A6/§B2 — reference `<Entity>Names` instead of embedding the physical names a SECOND
   // time. `namesRef` is undefined whenever the names generator is not active in this run
@@ -148,7 +149,7 @@ export function writeDrizzleSchema(
   // and reused everywhere below (the `fromPackage` passed to `namesRef` here, and the
   // per-field `renderColumn` calls in both the own-field and TPH-subtype-fold loops).
   const pkg = effectivePackage(obj);
-  const columnNameExpr = (field: MetaField, dbName: string): Frag => {
+  const columnNameExpr = (field: MetaField, dbName: string, holder?: MetaObject): Frag => {
     if (names === undefined || names.resolved.fields[field.name] !== undefined) {
       return columnExpr(names, field.name, dbName);
     }
@@ -157,8 +158,8 @@ export function writeDrizzleSchema(
     // base's), not to the subtype's own package.
     const ownerNames =
       owner !== undefined && isMetaObject(owner) && owner !== obj
-        ? namesRef(owner, ctx, pkg)
-        : undefined;
+        ? (namesRef(owner, ctx, pkg) ?? (holder !== undefined && holder !== owner ? namesRef(holder, ctx, pkg) : undefined))
+        : (holder !== undefined && holder !== obj ? namesRef(holder, ctx, pkg) : undefined);
     return columnExpr(ownerNames, field.name, dbName);
   };
 
@@ -180,7 +181,8 @@ export function writeDrizzleSchema(
     ...(typeof seqName === "string" ? { name: seqName } : {}),
   };
 
-  const fkMap = buildFkMapForEntity(obj, ctx);
+  const tphCols = tphColumnPlan(obj, ctx.loadedRoot, ctx.columnNamingStrategy);
+  const fkMap = buildFkMapForEntity(obj, ctx, tphCols);
 
   const isComposite = pkFieldNames.size > 1;
 
@@ -305,7 +307,7 @@ export function writeDrizzleSchema(
     const fkInfo = fkMap.get(child.name);
     // Compute the column spec once per field and reuse it for both the column
     // line and the CHECK collection.
-    const spec = mapColumnType(child, ctx.dialect, ctx.columnNamingStrategy, ctx.timestampMode);
+    const spec = mapColumnType(child, ctx.dialect, ctx.columnNamingStrategy, ctx.timestampMode, ctx.loadedRoot);
     keyByColumn.set(spec.dbName, child.name);
     if (spec.enumIntCustomType !== undefined) {
       enumIntTypes.set(spec.enumIntCustomType.fnConstName, spec.enumIntCustomType);
@@ -322,26 +324,30 @@ export function writeDrizzleSchema(
   // subtype stores NULL there) and never carry a DB default (a default would
   // stamp onto other-subtype inserts), regardless of the field's @required.
   // Subtype entities emit no table of their own (the value-object path).
-  for (const child of collectTphSubtypeFields(obj, ctx.loadedRoot)) {
+  const seenCheckFields = new Set<string>();
+  for (const { field: child, key, subtypes } of tphCols.columns) {
     // #213 — a TPH subtype's derived field is read-only too; never a table column.
     if (child.isDerived()) continue;
-    const spec = mapColumnType(child, ctx.dialect, ctx.columnNamingStrategy, ctx.timestampMode);
-    keyByColumn.set(spec.dbName, child.name);
+    const spec = mapColumnType(child, ctx.dialect, ctx.columnNamingStrategy, ctx.timestampMode, ctx.loadedRoot);
+    keyByColumn.set(spec.dbName, key);
     if (spec.enumIntCustomType !== undefined) {
       enumIntTypes.set(spec.enumIntCustomType.fnConstName, spec.enumIntCustomType);
     }
     if (spec.durationCustomType !== undefined) usesDurationCodec = true;
     const column = renderColumn(
-      spec, columnNameExpr(child, spec.dbName), child, ctx, false, undefined, fkMap.get(child.name), isComposite, pkg, obj.name, true,
+      spec, columnNameExpr(child, spec.dbName, subtypes[0]), child, ctx, false, undefined, fkMap.get(key), isComposite, pkg, obj.name, true, key,
     );
     columnWriters.push((w) => writeColumn(w, column, child));
     // Enum CHECK constraints stay valid under TPH: `NULL IN (...)` is NULL
     // (not false), so other-subtype rows with NULL pass the check. Sibling subtypes that
     // declare this column with DIFFERENT checks (rc.21 fix round, I1) each get their own,
     // guarded by their discriminator values — exactly as `meta migrate` derives them.
-    const guarded = guardedSiblingEnumChecks(obj, child.name, tableName, ctx);
-    if (guarded !== undefined) checkConstraints.push(...guarded);
-    else if (spec.checkConstraint !== undefined) checkConstraints.push(checkEntry(child, spec));
+    if (!seenCheckFields.has(child.name)) {
+      seenCheckFields.add(child.name);
+      const guarded = guardedSiblingEnumChecks(obj, child.name, tableName, ctx);
+      if (guarded !== undefined) checkConstraints.push(...guarded);
+      else if (spec.checkConstraint !== undefined) checkConstraints.push(checkEntry(child, spec));
+    }
   }
 
   // Build all table callback entries
@@ -375,6 +381,7 @@ export function writeDrizzleSchema(
     node: { name: string; type: string; subType: string; attr: (n: string) => unknown },
     fieldNames: string[],
     unique: boolean,
+    namesForNode: typeof names = names,
   ): Frag | undefined => {
     const str = (n: string): string | undefined => {
       const raw = node.attr(n);
@@ -429,7 +436,7 @@ export function writeDrizzleSchema(
     const declaredIndexName = resolveIndexName(node);
     const storedName = storedIndexName(declaredIndexName, dialect);
     const indexName = storedName === declaredIndexName
-      ? indexNameExpr(names, node)
+      ? indexNameExpr(namesForNode, node)
       : frag(JSON.stringify(storedName));
     const head: Frag =
       using !== undefined && using !== "btree"
@@ -461,9 +468,14 @@ export function writeDrizzleSchema(
     if (entry !== undefined) callbackEntries.push(entry);
   }
 
-  // index.lookup — always non-unique. Use MetaIndex.fields() per ADR-0039.
-  for (const lookup of obj.lookupIndexes()) {
-    const entry = indexEntry(lookup, lookup.fields(), /* unique */ false);
+  // index.lookup — always non-unique. Shared `tableLookupIndexesOf` folds every concrete TPH
+  // subtype's lookup indexes (at any depth) onto the base table, matching `migrate-ts`.
+  for (const { lookup, declarer, holder } of tableLookupIndexesOf(obj, ctx.loadedRoot)) {
+    const ownerNames =
+      names === undefined || names.resolved.indexes[lookup.name] !== undefined
+        ? names
+        : (namesRef(declarer, ctx, pkg) ?? (holder !== declarer ? namesRef(holder, ctx, pkg) : undefined));
+    const entry = indexEntry(lookup, lookup.fields().map((f) => tphCols.keyFor(holder, f)), /* unique */ false, ownerNames);
     if (entry !== undefined) callbackEntries.push(entry);
   }
 
@@ -488,7 +500,7 @@ export function writeDrizzleSchema(
     for (const c of checkConstraints) {
       const seen = byName.get(c.key);
       if (seen !== undefined && seen !== c.text) {
-        throw new Error(
+        throw new CodegenError(
           `object.entity '${obj.name}': two CHECK constraints are both named '${c.key}' (${seen} | ${c.text}); ` +
             "Postgres requires each constraint on a table to have its own name. Give one a @constraintName.",
         );
@@ -543,30 +555,31 @@ interface FkInfo {
   targetPkField: string;    // e.g., "id"
 }
 
-/** Pre-pass: map fkFieldName → FkInfo for this entity's effective (own + inherited) identity.reference children. */
-function buildFkMapForEntity(obj: MetaObject, ctx: RenderContext): Map<string, FkInfo> {
+/** Pre-pass: map tableColumnKey → FkInfo for this entity's effective (own + inherited) identity.reference children. */
+function buildFkMapForEntity(obj: MetaObject, ctx: RenderContext, tphCols: TphColumnPlan): Map<string, FkInfo> {
   const result = new Map<string, FkInfo>();
   // FR-017 TPH: a discriminator base's table carries every concrete subtype's folded
-  // columns (collectTphSubtypeFields), so it carries their FKs too — otherwise a reference
+  // columns (tphColumnPlan), so it carries their FKs too — otherwise a reference
   // declared on a subtype, or on an abstract level between it and the base, lands as a
   // plain column. Same effective, not-already-on-the-base rule as the column fold.
   // A copy: referenceIdentities() is the node's cached array, and loaded metadata is read-only.
-  const refs = [...obj.referenceIdentities()];
-  const baseRefNames = new Set(refs.map((r) => r.name));
+  const refs: Array<{ ref: ReturnType<MetaObject["referenceIdentities"]>[number]; holder: MetaObject }> =
+    obj.referenceIdentities().map((ref) => ({ ref, holder: obj }));
+  const baseRefNames = new Set(refs.map((r) => r.ref.name));
   for (const sub of tphConcreteSubtypes(obj, ctx.loadedRoot)) {
     for (const ref of sub.referenceIdentities()) {
-      if (!baseRefNames.has(ref.name)) refs.push(ref);
+      if (!baseRefNames.has(ref.name)) refs.push({ ref, holder: sub });
     }
   }
-  for (const ref of refs) {
+  for (const { ref, holder } of refs) {
     // @enforce: false → logical-only reference. Skip the .references() emission;
     // the column stays plain. Drizzle's relations() block (driven by
     // relation-resolver) still includes the relationship for query navigation.
     if (!ref.enforce) continue;
     const fkFieldNames = ref.fields;
     if (fkFieldNames.length === 0) continue;
-    const fkField = fkFieldNames[0]!;
-    // Two subtypes declaring the same reference fold to one column with one FK.
+    const fkField = tphCols.keyFor(holder, fkFieldNames[0]!);
+    // Two subtypes declaring the same reference onto one column fold to one FK.
     if (result.has(fkField)) continue;
     // ADR-0059 R7 — the object `@references` binds to, never a short-name lookup.
     const targetObj = refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES);
@@ -575,7 +588,7 @@ function buildFkMapForEntity(obj: MetaObject, ctx: RenderContext): Map<string, F
     const storage = tphStorageObject(targetObj);
     const targetPkField = ref.resolvedTargetPkField(ctx.loadedRoot) ?? "id";
     result.set(fkField, {
-      targetVarName: ctx.collectionName(storage.name),
+      targetVarName: ctx.collectionName(storage),
       targetEntityName: storage.name,
       targetPackage: effectivePackage(storage),
       targetPkField,

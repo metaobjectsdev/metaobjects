@@ -4,7 +4,8 @@
 // MODEL-ONLY, like the schema page a port without the expected schema writes (design call 17
 // of fixtures/docs-page-conformance/): a table per concrete object whose primary source is a
 // writable, managed table (abstract bases and sourceless values have none; a TPH subtype
-// shares its base's table and adds its own columns after the base's, nullable), a view per
+// shares its base's table and adds its own columns after the base's, nullable; an entity
+// extending a stored entity shares that entity's table and adds none), a view per
 // object whose primary source is a view. The physical facts (SQL type, default, indexes,
 // checks, constraint names, referential actions) are `null` here; the TypeScript run fills
 // them from the expected schema when it has one (codegen-ts `withPhysicalStorage`).
@@ -14,6 +15,7 @@ import type { MetaObject } from "../core/object/meta-object.js";
 import type { MetaField } from "../core/field/meta-field.js";
 import type { MetaSource } from "../persistence/source/meta-source.js";
 import { isMetaObject, isMetaSource } from "../shared/node-guards.js";
+import { sharedTableBase } from "../persistence/source/shared-table.js";
 import { TYPE_IDENTITY, TYPE_ORIGIN, TYPE_VALIDATOR } from "../shared/base-types.js";
 import { DOC_ATTR_DESCRIPTION } from "../core/documentation/doc-constants.js";
 import { OBJECT_ATTR_DISCRIMINATOR, OBJECT_ATTR_DISCRIMINATOR_VALUE } from "../core/object/object-constants.js";
@@ -204,15 +206,21 @@ export function buildStorage(root: MetaData, links: StorageLinks): DocsViewStora
   // Pass 1: which objects own a table, and which are only a foreign-key target.
   const entities: [MetaObject, MetaSource][] = [];
   const targetOnly: [MetaObject, MetaSource][] = [];
-  const tphMembers: [MetaObject, MetaData][] = [];
+  // Objects whose rows live in another object's table: TPH members and table-sharing extensions.
+  const sharers: [MetaObject, MetaData][] = [];
   for (const obj of objects) {
     const base = discriminatorBase(obj);
     if (base !== undefined && (obj.isAbstract || isTphSubtype(obj))) {
-      tphMembers.push([obj, base]);
+      sharers.push([obj, base]);
       continue;
     }
     if (obj.isAbstract) continue;
     if (!obj.children().some((c) => isMetaSource(c) && c.isWritable())) continue;
+    const tableOwner = sharedTableBase(obj);
+    if (tableOwner !== undefined) {
+      sharers.push([obj, tableOwner]);
+      continue;
+    }
     const source = primaryRdbSource(obj);
     if (source === undefined) continue;
     // ADR-0039 sanctioned own: @unmanaged is read off the object's OWN writable source.
@@ -224,7 +232,7 @@ export function buildStorage(root: MetaData, links: StorageLinks): DocsViewStora
     entities.push([obj, source]);
   }
   const tableOf = new Map<MetaData, string>([...entities, ...targetOnly].map(([o, s]) => [o, s.physicalName] as const));
-  for (const [member, base] of tphMembers) {
+  for (const [member, base] of sharers) {
     const name = tableOf.get(base);
     if (name !== undefined && !tableOf.has(member)) tableOf.set(member, name);
   }

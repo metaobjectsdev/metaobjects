@@ -23,10 +23,15 @@ function packedFiles(pkg: string, tree: string[]): string[] {
   }
 }
 
-describe.each(["codegen-ts", "cli", "metadata", "sdk"])("the published %s package", (pkg) => {
+describe.each(["codegen-ts", "codegen-ts-react", "codegen-ts-tanstack", "cli", "metadata", "runtime-ts", "sdk"])("the published %s package", (pkg) => {
   test("leaves out JavaScript source maps, stale ones from an earlier build included", () => {
     const kept = ["dist/index.js", "dist/index.d.ts", "dist/index.d.ts.map", "dist/generators/index.js", "src/index.ts"];
     const maps = ["dist/index.js.map", "dist/generators/index.js.map"];
     expect(packedFiles(pkg, [...kept, ...maps])).toEqual([...kept, "package.json"].sort());
   });
+});
+
+test("the published metadata package leaves out the vocabulary coverage report, which only this repository's tests read", () => {
+  const report = ["src/registry-coverage.ts", "dist/registry-coverage.js", "dist/registry-coverage.d.ts", "dist/registry-coverage.d.ts.map"];
+  expect(packedFiles("metadata", ["src/index.ts", ...report])).toEqual(["package.json", "src/index.ts"]);
 });

@@ -14,9 +14,10 @@ what holds the three to one answer.
   - `order_tags`: a junction whose composite primary key covers its first foreign key.
   - `shipments`: a `@unique` field covers a foreign key; two foreign keys over one column get one
     index; a partial `index.lookup` (`@where`) covers a foreign key; a single-column foreign key
-    that leads a composite one shares the composite one's index. The composite reference carries
-    a `@constraintName`, because the default `<table>_<first column>_fk` name would collide with
-    the single-column one.
+    that leads a composite one shares the composite one's index. The second `carrierId` reference
+    and the composite reference carry `@constraintName`, because otherwise the default
+    `<table>_<first column>_fk` name would collide with the first reference on the same leading
+    column.
   - `customer_order_line_item_allocations_by_region`: a foreign key whose index name is over
     63 bytes, and a declared `identity.secondary` and `index.lookup` whose names are over 63
     bytes.

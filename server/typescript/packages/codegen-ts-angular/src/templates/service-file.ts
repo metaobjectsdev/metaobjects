@@ -13,7 +13,7 @@
 //
 // An object the project lists as append-only has no update and no delete.
 
-import { TsWriter } from "@metaobjectsdev/codegen-ts";
+import { str, TsWriter } from "@metaobjectsdev/codegen-ts";
 import type { MetaObject } from "@metaobjectsdev/metadata";
 import {
   type RenderContext,
@@ -23,6 +23,7 @@ import {
   effectivePackage,
 } from "@metaobjectsdev/codegen-ts";
 import { isAppendOnlyObject } from "@metaobjectsdev/codegen-ts/engine";
+import { declaredFilterFieldNames } from "@metaobjectsdev/codegen-ts/templates/filter-type";
 
 /** The Angular service for `entity`, as a file. */
 export function renderServiceFile(entity: MetaObject, ctx: RenderContext): string {
@@ -50,6 +51,11 @@ export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
   const meta = w.use(entityName, entityFileSpec);
   const path = `\${${meta}.$path}`;
   const ANGULAR = "@metaobjectsdev/angular";
+  // The service sets `withCount` itself, so it stays a list option.
+  const filterFields = declaredFilterFieldNames(entity, undefined, ctx.loadedRoot)
+    .filter((n) => n !== "withCount")
+    .map(str)
+    .join(", ");
 
   w.blank();
   w.block(`export interface ${entityName}Page {`, () => {
@@ -81,7 +87,7 @@ export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       for (const opt of ["sort", "limit", "offset", "withCount"]) {
         w.block(`if (opts?.${opt} !== undefined) {`, () => w.line(`params["${opt}"] = opts.${opt};`));
       }
-      w.line(`const qs = Object.keys(params).length > 0 ? "?" + ${w.use("buildFilterQs", ANGULAR)}(params) : "";`);
+      w.line(`const qs = Object.keys(params).length > 0 ? "?" + ${w.use("buildFilterQs", ANGULAR)}(params, [${filterFields}]) : "";`);
       w.line(`return this.fetcher<${row}[]>(\`${path}\${qs}\`);`);
     });
     w.blank();
@@ -90,7 +96,7 @@ export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       for (const opt of ["sort", "limit", "offset"]) {
         w.block(`if (opts?.${opt} !== undefined) {`, () => w.line(`params["${opt}"] = opts.${opt};`));
       }
-      w.line(`const qs = "?" + ${w.use("buildFilterQs", ANGULAR)}(params);`);
+      w.line(`const qs = "?" + ${w.use("buildFilterQs", ANGULAR)}(params, [${filterFields}]);`);
       w.line(`return this.fetcher<${entityName}Page>(\`${path}\${qs}\`);`);
     });
     w.blank();

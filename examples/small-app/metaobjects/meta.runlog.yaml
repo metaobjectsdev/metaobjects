@@ -52,6 +52,8 @@ metadata:
         description: A run log for scheduled jobs, kept in one file.
         children:
           - resource.volume: { name: data, description: "The data directory. events.jsonl is the event log." }
-          - app.job: { name: recorder, description: "bin/record-event.sh, called by each job when it starts and when it finishes." }
-          - app.service: { name: server, description: "src/server.ts. Reads the log and serves the runs as JSON." }
+          - role.service: { name: recorder, children: [ { grant.volume: { resource: data, access: readWrite } } ] }
+          - role.service: { name: viewer, children: [ { grant.volume: { resource: data, access: read } } ] }
+          - app.job: { name: recorder, runsAs: recorder, description: "bin/record-event.sh, called by each job when it starts and when it finishes." }
+          - app.service: { name: server, runsAs: viewer, description: "src/server.ts. Reads the log and serves the runs as JSON." }
           - app.client: { name: page, description: "src/page.ts, the browser page that lists the runs." }

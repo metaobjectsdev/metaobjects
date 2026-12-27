@@ -1,113 +1,149 @@
 {
+  "src/generated/ArchivePurchasesInput.form.tsx": {
+    "hash": "f8b393e0443dad15ac89cee840b2c9afb2356ca2b047ba222ceaed2e26f0d021",
+    "generatedBy": "form-file",
+    "sourceNode": "acme::learn::ArchivePurchasesInput"
+  },
+  "src/generated/ArchivePurchasesInput.ts": {
+    "hash": "09643c436750d2e5f51df58696cd9395b5ae121e149e268c754cdfcff24f3488",
+    "generatedBy": "entity-file",
+    "sourceNode": "acme::learn::ArchivePurchasesInput"
+  },
   "src/generated/Author.form.tsx": {
-    "hash": "9209a0b195c1d4f59639c9939840d8c9be106730456c538af28fff72a38f0056",
+    "hash": "5b3dd202a9f1d4b6475b56dcede5942fae40527047b73819365bc846fd132b84",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Author"
   },
   "src/generated/Author.queries.ts": {
-    "hash": "146c4785c36284a873e7eb54452d225f91d4ae4570ff3bfef8973c643b10c409",
+    "hash": "e1359f87ebfaf84b5dc4e07429f3005f0a7b46a56e4ef5fd891aae9d7b1e3c90",
     "generatedBy": "queries-file",
     "sourceNode": "acme::learn::Author"
   },
   "src/generated/Author.routes.ts": {
-    "hash": "01f2e1079fa9bd057a896c34f245ea3fc86fa6a74f18fad9b7a3eed1031211dc",
+    "hash": "001c10c0df5b23a813582a8ec7a13acdb4fe2da3ac63b64149e8a03720377060",
     "generatedBy": "routes-file",
     "sourceNode": "acme::learn::Author"
   },
   "src/generated/Author.ts": {
-    "hash": "74694a3e9c6904355d406bf473e1798a63c675f7fdc05591575ee05916b85197",
+    "hash": "eadbc5dc52f64b0fb810838c92b1dc5b27a60c83f5241b0bd39e387bbc82d404",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::Author"
   },
   "src/generated/InstructorProfile.ts": {
-    "hash": "eda7b77035b1b94480078b524b1a78fffcf41214667f6570a9f1fe8706a3bb5b",
+    "hash": "6a2c05bca0af9e1b513fe52f7d39926ba637b6658e470bd9a577fa945a8b10c3",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::InstructorProfile"
   },
   "src/generated/Lesson.form.tsx": {
-    "hash": "2f3049b0d00b2eec408a70317294fc9eac19efb148af7f724d23a132c95fe18a",
+    "hash": "ed12771892487f4a5eca69b28880276ebe1bb7faf353e90daae70e78be74ff0a",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Lesson"
   },
   "src/generated/Lesson.queries.ts": {
-    "hash": "781ca1dc8bb5c12f2232be737c5e365137b9b9477dc22b78f58534ea3fbeaf0e",
+    "hash": "39c350a2fcfa5bc63bc797e6386b6afd6baf167318ce46cd176dfdeefa2592de",
     "generatedBy": "queries-file",
     "sourceNode": "acme::learn::Lesson"
   },
   "src/generated/Lesson.routes.ts": {
-    "hash": "539e5e69760a0010942c3d964fa505ca3a4e7be749775c43b42bae0b995679bc",
+    "hash": "2ac66f482c7359b3dc056de519347174bdc17d189bc3ac25b3b6090f5488899e",
     "generatedBy": "routes-file",
     "sourceNode": "acme::learn::Lesson"
   },
   "src/generated/Lesson.ts": {
-    "hash": "9dcce0b6480174685c71d458eb9cac84287cb53bcfb1741a566a5450f25835b5",
+    "hash": "8df0ea3ea6c98ece9867f26dc77adeb7a35d158d93255aee7f67f80f21f38348",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::Lesson"
   },
   "src/generated/Program.form.tsx": {
-    "hash": "100d8edec6e94204cd97600ff5a6803dcf503ba324d57ebf04ad066c5a0edfeb",
+    "hash": "5e61951cf341758fa4414f4bb7e69f55deefbe2adf9a19ecddab015f8c3dc67e",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Program"
   },
   "src/generated/Program.queries.ts": {
-    "hash": "29eff35673d510aefcefa6f8defe3416ea5e3ff7ecd84bba8e780366f5ff2c95",
+    "hash": "65b7c78a82a832ddda38255f1038746261c0476b59d8a024d921e28957c9037b",
     "generatedBy": "queries-file",
     "sourceNode": "acme::learn::Program"
   },
   "src/generated/Program.routes.ts": {
-    "hash": "8e5bacab424ca437e99854d982124de09f7a7228c4a8ec7787a8d1442db27146",
+    "hash": "3cd4ca0c3b1fe6f1ac805f37f441a15d7deb0426894b16c7a72f4c558c154e8a",
     "generatedBy": "routes-file",
     "sourceNode": "acme::learn::Program"
   },
   "src/generated/Program.ts": {
-    "hash": "c92f6b60475d7ae0004f47bd3c1b1582a79073f038af2df0777d124d98376c9b",
+    "hash": "e4869e066c03ba34672b6ff539a90c1f335e25508de922eedb45a11221150c22",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::Program"
   },
-  "src/generated/ProgramDescriptionOutput.render.ts": "ce4f093b57f92ed362d74e6257da5b34add50bbef44447fd763ff5dfcebdc5fb",
+  "src/generated/ProgramDescriptionOutput.render.ts": "7b955c3b2813b2ef6fddd5ca664a4ec86ca2329885fa2ae3403ba3518c251c0c",
   "src/generated/ProgramDescriptionPayload.ts": {
-    "hash": "c12590e0c4956bfc6c3dea6874cf0f92a87e84f769ae15e7e915a11f8cb34175",
+    "hash": "3a0157333fd548c3d4e75f9794699c43211cf7bf50fb284b840f65c133a14bcd",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::ProgramDescriptionPayload"
   },
   "src/generated/ProgramSummary.queries.ts": {
-    "hash": "7ffa3a153dd04a6f4f2557bf4c5e142d7c33408fccbea179c533e6c67188cfb2",
+    "hash": "d71f2c892957fcba48f3317ed192922c2f7dc74e47910c02f0eb9df8a89fccf0",
     "generatedBy": "queries-file",
     "sourceNode": "acme::learn::ProgramSummary"
   },
   "src/generated/ProgramSummary.routes.ts": {
-    "hash": "cc7c586529d2eda912830fc24ded33848f2ac7dd64d174dd2ea030715cdb6bcd",
+    "hash": "2c8d8205733c812cde2e8a0e55739f544555ee79a166d31a7f8d78dff1c5d9b1",
     "generatedBy": "routes-file",
     "sourceNode": "acme::learn::ProgramSummary"
   },
   "src/generated/ProgramSummary.ts": {
-    "hash": "50eb63f4c1d8b085ec353f1246d565860f8e3a4d3d97f229a2c26ee4ae475742",
+    "hash": "5973d69b80ad4f9e8f26d59da1f7c7bfdb7a07941ac7e01225c7db65269793c6",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::ProgramSummary"
   },
+  "src/generated/Purchase.columns.tsx": {
+    "hash": "7d6e6b1c7800c3f88dff56ccebd16de9bfbcedd019214a1454402254833e73f9",
+    "generatedBy": "tanstack-grid",
+    "sourceNode": "acme::learn::Purchase"
+  },
+  "src/generated/Purchase.export.ts": "8e4621ad32e4c516d6701ad18fd79a799784954dc165062a7d03bbff0dc6ee72",
   "src/generated/Purchase.form.tsx": {
-    "hash": "3286adac89ca45b69e0b9133ecd2ad30c4043e908e8a6d64ba0f8acbe8263b2b",
+    "hash": "551f94dac41ad46796579600664f0f55dc223c4596da7ca45b945a12a6115ed5",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/Purchase.queries.ts": {
-    "hash": "c48b64a7ba8e4e50a70928615bc7f90938893a2f89b8a8c0825af7b8ac897894",
+    "hash": "369eec505693b9cf179e9f373e6f1a6916c40bcd977ee3e0077de0b2280f78b5",
     "generatedBy": "queries-file",
     "sourceNode": "acme::learn::Purchase"
   },
+  "src/generated/Purchase.record.tsx": {
+    "hash": "ecefbe7c1a6895ec223d280ad01e7d6022f86bc02d7cfd46fdd6b619cac76f3b",
+    "generatedBy": "record-file",
+    "sourceNode": "acme::learn::Purchase"
+  },
   "src/generated/Purchase.routes.ts": {
-    "hash": "c54143e5f73531b460ddf10785e544ea138c8f20c23148245ce82aac8e648477",
+    "hash": "b389a0777276b026fce24e3d42469f736cb7049fed1403a1aadb516160018d11",
     "generatedBy": "routes-file",
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/Purchase.ts": {
-    "hash": "6a3e8b94840fb79cf97dc939bbe12413ab0a4e0b9ed222b8dff596d353d47ad8",
+    "hash": "9e0e20e8a9ec9f985cf50542b5b2a40eb47ebfe4339fc99a91910b5f5e56336f",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::Purchase"
   },
+  "src/generated/RefundPurchaseInput.form.tsx": {
+    "hash": "cdc930392a6aa5d30075e9f4130b929b1f38fc4495f3290fba74f64618f1c994",
+    "generatedBy": "form-file",
+    "sourceNode": "acme::learn::RefundPurchaseInput"
+  },
+  "src/generated/RefundPurchaseInput.ts": {
+    "hash": "d452179b56ebb3a93b519c5c0acc5dab0f4509ea0c5c0b70562cebe90f8e1ce8",
+    "generatedBy": "entity-file",
+    "sourceNode": "acme::learn::RefundPurchaseInput"
+  },
   "src/generated/SyllabusSection.ts": {
-    "hash": "66336bd4a963c57cb194d8d0715089830cac401353ab0b80e322b0f56612a2d9",
+    "hash": "b47d94278f3a403b122b2357bcabe0274629b10874ca1ba0840ae591c552a687",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::SyllabusSection"
+  },
+  "src/generated/Tracked.ts": {
+    "hash": "aa1ae4a777866e367193a1654950af031b83f47e288870e2bece01ea73f37fee",
+    "generatedBy": "entity-file",
+    "sourceNode": "acme::learn::Tracked"
   }
 }

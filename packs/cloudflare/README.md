@@ -88,9 +88,9 @@ reads (`CLOUDFLARE_SETTINGS_KEYS`) so `meta verify` reports any unread key.
 |---|---|
 | What runs on each target | the delivery pack's placement |
 | Every variable and key name | the names contract and the settings' `variables` (`appVariables`). An app gets the same names here as under Railway, Compose and systemd: `names.json` is byte-identical |
-| Which Worker binds which resource | the grants of the app's `@runsAs` role (`readWrite`, `publish`, `consume`, …), the resource kept in a Cloudflare product |
+| Which Worker binds which resource | the grants of the app's `@runsAs` role (`readWrite`, `publish`, …), the resource kept in a Cloudflare product |
+| What starts a job | `app.job @schedule` (`readCron`), `@onMessages` (`queues.consumers`), and `@onFiles` / `@onEvents` (listed in `unexpressed.md`). A grant never starts an app: an `app.job` with `grant.queue consume` and no `@onMessages`, or a non-job app (such as `app.service`) whose role holds `grant.queue consume`, is refused (`ERR_CLOUDFLARE_TRIGGER`) naming the app, the queue and the `onMessages` line to add |
 | The build | the model's `build.*` (`readBuild`) |
-| The schedule | `app.job @schedule`, through the reader every platform pack shares (`readCron`) |
 | The store each key is read from | the settings' secret stores, and a declared credential's own |
 | An API's address | the settings' `hosts` for an app of the model, `addresses` for one outside it |
 
@@ -122,7 +122,7 @@ Infisical one.
 | the app's settings variables, an API's address, `RELEASE_PROJECT` / `_APP` / `_ENVIRONMENT` | `vars` |
 | a secret variable, a declared credential | `secrets.required`, names only ([secrets](https://developers.cloudflare.com/workers/configuration/secrets/)) |
 | a granted `resource.rdb` / `.keyValue` / `.objectStore` on a Cloudflare product | `d1_databases`, `kv_namespaces`, `r2_buckets` ([bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/)) |
-| a granted `resource.queue`: `publish`, `consume` | `queues.producers`, `queues.consumers` ([queues](https://developers.cloudflare.com/queues/configuration/configure-queues/)) |
+| a granted `resource.queue` (`publish`), or an `app.job @onMessages` queue | `queues.producers`, `queues.consumers` ([queues](https://developers.cloudflare.com/queues/configuration/configure-queues/)) |
 
 A binding's name is the names contract's base for the resource (`PHOTOS` for `Trips.photos`). Wrangler
 does not inherit `vars`, `secrets` or any binding into an `env` block, so every env block is written
@@ -204,6 +204,12 @@ outside wrangler's file, read from what the model and settings already say:
 it needs vocabulary on the app, which the model does not have yet; settings are not its home. Until
 then an email Worker's `email()` handler and its Email Routing rule are written and set by hand.
 
+## No volumes
+
+Cloudflare gives a Worker or a Pages project no disk that lasts, so an app whose role has a `grant.volume` is
+refused (`ERR_CLOUDFLARE_VOLUME`), also when the settings mark the volume `provision: "existing"`. Keep the files
+in a `resource.objectStore` (R2), or place the app on another target. A volume no app here uses is not refused.
+
 ## Refusals
 
 Every case is listed at once.
@@ -211,6 +217,7 @@ Every case is listed at once.
 | Code | When |
 |---|---|
 | `ERR_CLOUDFLARE_SETTING` | A target with no `accountId` of 32 hex digits, no `token`, or a token store that is not Infisical; a Worker with no compatibility date, or no `main` and no files; asset settings and no `build.static`; a Pages project with no `branch` or no `build.static @directory`; a name Cloudflare refuses; a setting of the wrong type |
+| `ERR_CLOUDFLARE_VOLUME` | An app whose role is granted a volume ([no volumes](#no-volumes)) |
 | `ERR_CLOUDFLARE_SCHEDULE` | A schedule Cloudflare's cron cannot keep |
 | `ERR_CLOUDFLARE_NAME_CLASH` | One app on two targets in an environment, two apps or two environments that would be one Worker or Pages project, two binding or variable names that collide, or a job folded into a Worker that reads a variable with another value than its service |
 

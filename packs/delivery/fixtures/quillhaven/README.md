@@ -6,7 +6,7 @@ systems, apps, resources, roles, grants and APIs, is the shared corpus
 `fixtures/systems-conformance/quillhaven/`; this half uses the delivery pack's vocabulary, so it
 lives with the pack and runs in TypeScript only (ADR-0069).
 
-The four files under `estate/` are the design's, unchanged:
+The files under `estate/` are the design's four files plus `meta.processes.yaml` and `meta.settings.yaml`:
 
 | File | What it says |
 |---|---|
@@ -14,13 +14,15 @@ The four files under `estate/` are the design's, unchanged:
 | `meta.environments.yaml` | Production, Staging, Preview (ephemeral) and Development |
 | `meta.production.yaml` | What runs where in Production: 6 system deployments, 1 app deployment, 14 provisions |
 | `meta.lower-environments.yaml` | Staging, Preview and Development: 8 system deployments, single region each, no provision |
+| `meta.processes.yaml` | Worker `runtime.process @healthCommand` on `Ledger.paymentsSync` |
+| `meta.settings.yaml` | `corvid::wayfinder::Routing` settings group (`tenantId`, `maxStops`, secret `mapsApiKey`) attached to both Wayfinder apps via `@settings` |
 
 ## How a runner loads it
 
 The estate repository imports every system package, not only the contracts. A runner loads, as
 one model and strict, each `*.yaml` under `fixtures/systems-conformance/quillhaven/repos/<repo>/metaobjects/`
-(repositories, then files, in name order) followed by the four estate files, with the core
-providers and `metaobjects-delivery`. Each package is loaded once, from the
+(repositories, then files, in name order) followed by the estate files, with the core
+providers, `metaobjects-config` and `metaobjects-delivery`. Each package is loaded once, from the
 repository that owns it. The load has no error.
 
 The TypeScript runner is `packs/delivery/typescript/test/quillhaven.test.ts`.
@@ -40,24 +42,24 @@ What the delivery pack's two model rules say about the unchanged estate:
   They are true and intended.
 - `derivedProvisions`: the provisions nobody wrote (rule P3), each `(environment, resource,
   location)` as resolution keys, sorted. A resource an app uses from a single region where no
-  `provision.resource` of it is kept is provisioned there. There are **52**.
-- `addresses`: the address list, **27** entries, sorted: every API an app calls in an
-  environment, and where its address comes from. Eleven leave what the model deploys there, each
+  `provision.resource` of it is kept is provisioned there. There are **55**.
+- `addresses`: the address list, **33** entries, sorted: every API an app calls in an
+  environment, and where its address comes from. Thirteen leave what the model deploys there, each
   `(environment, app, api, kind, credential)`: six are `adopted`, providers the model deploys
   nowhere (Larkspur's payments API, and Tidewell's customs intake, from Staging and Production;
-  the intake from Preview and Development too), with the declared credential the grant presents; five are
+  the intake from Preview and Development too), with the declared credential the grant presents; seven are
   `borrowed`, a system Preview or Development does not run (Ledger, Rates, Wayfinder), which a
-  setting points at a neighbour. Four are in Production and Staging, seven in Preview and
-  Development, as the design counts. Sixteen are `resolved` — operational calls to a provider the
+  setting points at a neighbour. Four are in Production and Staging, nine in Preview and
+  Development. Twenty are `resolved` — operational calls to a provider the
   model deploys in the environment, each `(environment, app, api, kind, from, rule, reaches)` —
-  the nearest-copy rule of the section below: nine `sameRegion`, two `sameJurisdiction`, five
-  `only`, none `several`.
+  the nearest-copy rule of the section below.
 
 The round-2 design's text says 46 derived provisions. Its own prototype checker (its appendix), run on its own
-Part 2 files, derives 52, the same list as here, entry for entry: the 46 is a stale count. Each
+Part 2 files, derived 52: the 46 is a stale count. Three more came when the solver was granted its
+road graph volume (`grant.volume`): one in Staging and two in Production. Each
 deployment in one region derives one entry per resource its apps use: 10 in Development
-(Parcels 8, Rates 2), 8 in Preview, 23 in Staging (Parcels in two regions, Rates, Ledger,
-Wayfinder) and 11 in Production (Wayfinder in two regions, and the seven Parcels resources of
+(Parcels 8, Rates 2), 8 in Preview, 24 in Staging (Parcels in two regions, Rates, Ledger,
+Wayfinder) and 13 in Production (Wayfinder in two regions, and the seven Parcels resources of
 the EU copy that have no provision node).
 
 ## The nearest-copy rule (call 6), adopted into the address list
@@ -67,7 +69,7 @@ deployment in the same region, else the one in the same jurisdiction, else the o
 more than one is left, the consumer is given an address for each. It asked for the rule to be
 tried on this fixture before it is fixed: 19 lookups, 17 resolving to one copy, and 2 left with
 several. The rule is now adopted, with the two corrections the trial recommended, and its result
-rides in `expected/verify.json`'s `addresses` as `resolved` entries — 16 of the 27, each saying
+rides in `expected/verify.json`'s `addresses` as `resolved` entries — 20 of the 33, each saying
 the region the call is made from, how the copy was chosen (`rule`) and the copies reached
 (`reaches`). The trial's file `expected/nearest-copy.json` is gone with the trial.
 
@@ -89,9 +91,9 @@ the region the call is made from, how the copy was chosen (`rule`) and the copie
 
 What `deliveryNames` writes for the estate (the pack README's "Names and addresses" owns the
 rules). `expected/names.json` holds, for the four systems the estate deploys (Wayfinder, Ledger,
-Parcels, Rates), 21 role names, 17 resources' physical names and 13 apps' variables: every
+Parcels, Rates), 21 role names, 17 resources' physical names and 15 apps' variables: every
 variable an app reads, a secret one with the key it is kept under and never a value.
-`expected/addresses.md` is the 11 adopted-or-borrowed addresses of `expected/verify.json` (the
+`expected/addresses.md` is the 13 adopted-or-borrowed addresses of `expected/verify.json` (the
 resolved entries' addresses a platform wires from the provider's own deployment), per
 environment, each with the variables it is read under and the settings key that supplies it.
 
@@ -99,9 +101,8 @@ environment, each with the variables it is read under and the settings key that 
 `names.json` byte-identical to `expected/names.json`: the names an app reads do not depend on the
 platform, the product or the target, so an app runs under any setup without a rebuild. Only
 `addresses.md`'s last column, what that settings file supplies, differs, and is pinned as
-`setups/<setup>/addresses.md`. Setup A gives all 11 an address or a borrow; B and C supply the four of Production and
-Staging and leave the seven of Preview and Development unset, the seven address advisories the
-design gives them.
+`setups/<setup>/addresses.md`. Setup A gives all 13 an address or a borrow; B and C supply the four of Production and
+Staging and leave the nine of Preview and Development unset.
 
 The test also refuses a clash: a Parcels role `label_worker` beside `labelWorker` would share
 the name `parcels_label_worker`, and `namesContract` throws `ERR_NAMES_CLASH` naming both.

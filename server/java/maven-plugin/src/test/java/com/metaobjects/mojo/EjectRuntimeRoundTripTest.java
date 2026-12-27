@@ -191,7 +191,7 @@ public class EjectRuntimeRoundTripTest {
                     declared, closure(used));
             if (!declared.isEmpty()) withRuntime++;
         }
-        assertEquals("routes, dto, repository, value-object, service and service-routes carry runtime", 6, withRuntime);
+        assertEquals("routes, filter-allowlist, dto, repository, value-object, service and service-routes carry runtime", 7, withRuntime);
     }
 
     /** Runtime classes {@code routes} declares that the unguarded fitness probe does not import. */
@@ -340,7 +340,7 @@ public class EjectRuntimeRoundTripTest {
         // The owned generators compile and run; their output imports the owned runtime.
         Path genDir = runOwnedGenerators(projectDir);
         Set<String> imps = imports(genDir);
-        assertTrue(imps.contains("com.acme.runtime.FilterParser"));
+        assertTrue(imps.contains("com.acme.runtime.ListQueryParser"));
         assertTrue(imps.contains("com.acme.runtime.PatchValidationException"));
         assertTrue(imps.contains("com.acme.runtime.ConstraintErrors"));
         try (Stream<Path> s = Files.walk(genDir)) {

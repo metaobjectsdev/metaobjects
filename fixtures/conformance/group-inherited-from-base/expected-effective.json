@@ -1,0 +1,135 @@
+{
+  "metadata.root": {
+    "package": "shop",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Tracked",
+          "abstract": true,
+          "children": [
+            {
+              "field.long": {
+                "name": "id",
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "plain"
+                    }
+                  },
+                  {
+                    "view.hotlink": {
+                      "name": "link"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "createdAt",
+                "@autoSet": "onCreate"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "updatedAt",
+                "@autoSet": "onUpdate"
+              }
+            },
+            {
+              "group.views": {
+                "name": "stamps",
+                "@title": "Timestamps",
+                "@views": [
+                  "createdAt",
+                  "updatedAt"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Order",
+          "extends": "shop::Tracked",
+          "children": [
+            {
+              "field.long": {
+                "name": "id",
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "plain"
+                    }
+                  },
+                  {
+                    "view.hotlink": {
+                      "name": "link"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "createdAt",
+                "@autoSet": "onCreate"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "updatedAt",
+                "@autoSet": "onUpdate"
+              }
+            },
+            {
+              "group.views": {
+                "name": "stamps",
+                "@title": "Timestamps",
+                "@views": [
+                  "createdAt",
+                  "updatedAt"
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "orderNumber"
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@views": [
+                  "id",
+                  "id.link",
+                  "orderNumber"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+

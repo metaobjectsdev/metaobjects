@@ -19,6 +19,7 @@ import { kyselyDriver } from "@metaobjectsdev/runtime-ts/drivers";
 import { Kysely, PostgresDialect } from "kysely";
 import { Pool } from "pg";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { bigintAsNumberTypes } from "./pg-bigint-number-types.ts";
 
 const ENTITY = "Document";
@@ -59,13 +60,15 @@ export interface JsonbServerHandle {
 }
 
 export async function startJsonbServer(connectionUri: string, root: MetaRoot): Promise<JsonbServerHandle> {
+  const pool = new Pool({ connectionString: connectionUri, types: bigintAsNumberTypes });
   const kysely = new Kysely<Record<string, never>>({
     dialect: new PostgresDialect({
       // Per-pool bigint→Number (small ids); a global mutation would leak into
       // the persistence-conformance query tests sharing the process.
-      pool: new Pool({ connectionString: connectionUri, types: bigintAsNumberTypes }),
+      pool,
     }),
   });
+  const closePool = pgPoolCloser(pool, () => kysely.destroy());
 
   // Literal column naming (the corpus pins physical name = field name), so a
   // small CREATE TABLE matches the entity. `payload` is a bare jsonb column —
@@ -183,7 +186,7 @@ export async function startJsonbServer(connectionUri: string, root: MetaRoot): P
     },
     close: async () => {
       await fastify.close();
-      await kysely.destroy();
+      await closePool();
     },
   };
 }

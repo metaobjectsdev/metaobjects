@@ -148,6 +148,21 @@ public static class InitCommand
         $"      \"defaultLimit\": {ApiSettings.InitDefaultLimit},\n      \"maxLimit\": {ApiSettings.InitMaxLimit}\n" +
         "    },\n    \"unknownFields\": \"reject\",\n    \"guard\": \"required\"\n  }\n}\n";
 
+    /// <summary>Ignores what the tool keeps for itself in .gen-state, the end-of-turn check's state
+    /// among it, and keeps the hash manifest tracked. A .metaobjects/.gitignore that is already there
+    /// is the project's own and is left alone. True when written.</summary>
+    public static bool WriteStateIgnore(string root)
+    {
+        var dir = Path.Combine(root, ".metaobjects");
+        var path = Path.Combine(dir, ".gitignore");
+        if (!Directory.Exists(dir) || File.Exists(path)) return false;
+        File.WriteAllText(path,
+            "# State the tool keeps for itself. .hashes/ is the record of what gen wrote: commit it.\n" +
+            ".gen-state/*\n" +
+            "!.gen-state/.hashes/\n");
+        return true;
+    }
+
     public static IReadOnlyList<string> Run(string root, bool withDocs = false)
     {
         var csprojPath = Path.Combine(root, "codegen", "Codegen.csproj");
@@ -172,6 +187,7 @@ public static class InitCommand
                 $"  wrote {ConfigRel} (outputLayout \"package\", packageNamespaces true, migrate.foreignKeyIndexes true, verify.handEdits \"fail\", api.pagination " +
                 $"{ApiSettings.InitDefaultLimit}/{ApiSettings.InitMaxLimit}, api.unknownFields \"reject\", api.guard \"required\")");
         }
+        if (WriteStateIgnore(root)) lines.Add("  wrote .metaobjects/.gitignore");
         lines.Add("");
         lines.Add(
             "codegen/Generators.cs is the generator list `dotnet meta gen` runs. It declares nothing yet, " +

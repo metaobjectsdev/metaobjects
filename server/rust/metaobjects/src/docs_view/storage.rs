@@ -4,7 +4,8 @@
 //! Model-only, as TypeScript's `buildStorage` (`docs-view/storage.ts`) is when it has no
 //! expected schema: a table per concrete object whose primary source is a writable, managed
 //! table (abstract bases and sourceless values have none; a TPH subtype shares its base's
-//! table and adds its own columns after the base's, nullable), a view per object whose primary
+//! table and adds its own columns after the base's, nullable; an entity extending a stored
+//! entity shares that entity's table and adds none), a view per object whose primary
 //! source is a view. The physical facts (SQL type, default, indexes, checks, constraint names,
 //! referential actions) are `null` here: only the TypeScript run fills them.
 
@@ -21,6 +22,7 @@ use crate::naming::{
 };
 use crate::node::NodeId;
 use crate::parser::TYPE_OBJECT;
+use crate::shared_table::shared_table_base;
 
 const TYPE_IDENTITY: &str = "identity";
 const TYPE_ORIGIN: &str = "origin";
@@ -363,14 +365,16 @@ impl Build<'_> {
         // Pass 1: which objects own a table, and which are only a foreign-key target.
         let mut entities: Vec<(NodeId, NodeId)> = Vec::new();
         let mut target_only: Vec<(NodeId, NodeId)> = Vec::new();
-        let mut tph_members: Vec<(NodeId, NodeId)> = Vec::new();
+        // Objects whose rows live in another object's table: TPH members and table-sharing
+        // extensions.
+        let mut sharers: Vec<(NodeId, NodeId)> = Vec::new();
         let is_writable_source = |c: NodeId| source_is_writable(tree, c);
         for &obj in &objects {
             let base = self.discriminator_base(obj);
             if let Some(base) = base
                 && (super::is_abstract(tree, obj) || self.is_tph_subtype(obj))
             {
-                tph_members.push((obj, base));
+                sharers.push((obj, base));
                 continue;
             }
             if super::is_abstract(tree, obj) {
@@ -392,6 +396,10 @@ impl Build<'_> {
                 target_only.push((obj, source));
                 continue;
             }
+            if let Some(owner) = shared_table_base(tree, obj, &ctx) {
+                sharers.push((obj, owner));
+                continue;
+            }
             entities.push((obj, source));
         }
         let mut table_of: HashMap<NodeId, String> = entities
@@ -399,7 +407,7 @@ impl Build<'_> {
             .chain(target_only.iter())
             .map(|&(o, s)| (o, name_of(s)))
             .collect();
-        for &(member, base) in &tph_members {
+        for &(member, base) in &sharers {
             if let Some(name) = table_of.get(&base).cloned()
                 && !table_of.contains_key(&member)
             {

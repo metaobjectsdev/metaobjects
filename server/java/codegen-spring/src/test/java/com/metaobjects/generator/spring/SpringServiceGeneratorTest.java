@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -81,6 +82,8 @@ public class SpringServiceGeneratorTest extends SharedRegistryTestBase {
         assertTrue(routes, routes.contains("@PutMapping(\"/notes/{id}/title\")"));
         assertTrue(routes, routes.contains("@GetMapping(\"/notes/{id}/noteDigest\")"));
         assertTrue(routes, routes.contains("@GetMapping(\"/noteCount\")"));
+        // A list of keys is many rows, so no key is in the address.
+        assertTrue(routes, routes.contains("@PostMapping(\"/notes/pinNotes\")"));
         assertTrue(routes, routes.contains("given.set(\"noteId\", objectMapper.valueToTree(pathId));"));
         assertTrue(routes, routes.contains("return ResponseEntity.noContent().build();"));
         String service = Files.readString(pkg.resolve("NotesService.java"));
@@ -159,7 +162,7 @@ public class SpringServiceGeneratorTest extends SharedRegistryTestBase {
             "\"@outputRef\": \"NoteCount\"");
         RulesSettings d = RulesSettings.DEFAULT;
         RulesSettings require = new RulesSettings(RulesSettings.PermissionNames.REQUIRE, d.lifecycleCreate(),
-            d.lifecycleCommands(), d.lifecycleUnreachable(), d.requirementsMissing());
+            d.lifecycleCommands(), d.lifecycleUnreachable(), d.requirementsMissing(), d.requirementsVerified());
         GeneratorException e = refusalOf(json, require);
         assertTrue(e.getMessage(), e.getMessage().contains("noteCount"));
         assertTrue(e.getMessage(), e.getMessage().contains("rules.permissions.names is \"require\""));
@@ -179,5 +182,24 @@ public class SpringServiceGeneratorTest extends SharedRegistryTestBase {
         GeneratorException e = refusalOf(json);
         assertTrue(e.getMessage(), e.getMessage().contains("Note create"));
         assertTrue(e.getMessage(), e.getMessage().contains("clearDrafts"));
+    }
+
+    @Test
+    public void refusesACommandAnsweringItsTargetRowWithKeyedAndUnkeyedGuidance() throws Exception {
+        String unkeyed = corpus().replace(
+            "\"name\": \"clearDrafts\",",
+            "\"name\": \"clearDrafts\", \"@outputRef\": \"Note\",");
+        GeneratorException e1 = refusalOf(unkeyed);
+        assertTrue(e1.getMessage(), e1.getMessage().contains(
+            "addresses no row by key and answers one Note (@outputRef); answer a value object instead"));
+        assertFalse(e1.getMessage(), e1.getMessage().contains("TypeScript or Rust"));
+
+        // renameNote takes RenameInput (borrowing Note.id); swap its outputRef to Note.
+        String keyed = corpus().replace(
+            "\"@inputRef\": \"RenameInput\",\n                \"@outputRef\": \"NoteDigest\"",
+            "\"@inputRef\": \"RenameInput\",\n                \"@outputRef\": \"Note\"");
+        GeneratorException e2 = refusalOf(keyed);
+        assertTrue(e2.getMessage(), e2.getMessage().contains("answers its target's row (@outputRef \"Note\")"));
+        assertTrue(e2.getMessage(), e2.getMessage().contains("JVM service layer"));
     }
 }

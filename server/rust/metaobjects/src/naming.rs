@@ -555,7 +555,7 @@ pub fn collection_segment(
 
 const TYPE_FIELD: &str = "field";
 const TYPE_OBJECT: &str = "object";
-const TYPE_SOURCE: &str = "source";
+pub(crate) const TYPE_SOURCE: &str = "source";
 const SUBTYPE_RDB: &str = "rdb";
 const SUBTYPE_VALUE: &str = "value";
 const ATTR_COLUMN: &str = "column";
@@ -568,7 +568,7 @@ const ATTR_DISCRIMINATOR: &str = "discriminator";
 const ATTR_DISCRIMINATOR_VALUE: &str = "discriminatorValue";
 const DEFAULT_SOURCE_KIND: &str = "table";
 const DEFAULT_SOURCE_ROLE: &str = "primary";
-const ROLE_PRIMARY: &str = "primary";
+pub(crate) const ROLE_PRIMARY: &str = "primary";
 const READ_ONLY_KINDS: [&str; 4] = ["view", "materializedView", "storedProc", "tableFunction"];
 
 /// The kind-matching physical-name alias of a `source.rdb` `@kind`.
@@ -871,7 +871,7 @@ impl Default for CollectionNameScopes {
     }
 }
 
-fn is_abstract(tree: &Tree, obj: NodeId) -> bool {
+pub(crate) fn is_abstract(tree: &Tree, obj: NodeId) -> bool {
     tree.node(obj).is_abstract
 }
 

@@ -2,20 +2,16 @@
 // GET :id only. POST/PATCH/PUT/DELETE return 405. Mirrors the drizzle-fastify
 // equivalent so the cross-port API contract holds for projection endpoints.
 
-import { quoteIdent, type SqlDialect } from "../sql-dialect.js";
+import type { SqlDialect } from "../sql-dialect.js";
 import type { Context, Hono } from "hono";
-import { sql, eq, and, count } from "drizzle-orm";
-import { parseListQueryString } from "../drizzle-fastify/list-query.js";
-import { parseFilterParams, parsePageBound, pageLimit, parseReportPage, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, FilterParseError, type PageSize } from "../drizzle-fastify/filter-parser.js";
-import {
-  ReportExportError, assertExportWithinCap, exportContentDisposition, exportWithCountError, isExportCountFlag,
-  parseExportPage, readExportFormat, renderExport, EXPORT_CONTENT_TYPES, type ReportExportSpec,
-} from "../drizzle-fastify/report-export.js";
-import type {
-  FilterAllowlist,
-  SortAllowlist,
-} from "../drizzle-fastify/filter-allowlist.js";
-import { isTruthyFlag, coerceIdForColumn, rawIdLiteral, contractErrorCode, viewBaseConfig } from "../drizzle-fastify/util.js";
+import { parseListQueryString, rawQueryOf } from "../drizzle-fastify/list-query.js";
+import { REPORT_MAX_ROWS, ReportTooLargeError, FilterParseError, type PageSize } from "../drizzle-fastify/filter-parser.js";
+import { ReportExportError, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
+import type { FilterAllowlist, SortAllowlist } from "../drizzle-fastify/filter-allowlist.js";
+import { contractErrorCode } from "../drizzle-fastify/util.js";
+import { listBody } from "../list-read.js";
+import { InvalidIdError, rawViewName, readOnlyGet, readOnlyList, type ReadOnlySpec } from "../read-only-read.js";
+import { exportResponse } from "./send-export.js";
 import { timestampWire } from "../timestamp-wire.js";
 import { withWire, type WireOptions } from "../wire-format.js";
 // An unexpected error on a mounted route answers `500 { error: "internal" }`.
@@ -59,6 +55,11 @@ export interface MountReadOnlyOptions extends WireOptions {
    * and no `/:id` route of any verb. Default true, which is today's behaviour.
    */
   readonly itemRoutes?: boolean;
+  /**
+   * Every column of a composite key, as `idColumn` names one: they end a list's sort, so a page
+   * never overlaps the next. Default `[idColumn]`, or none when `itemRoutes` is false.
+   */
+  readonly keyColumns?: readonly string[];
   /** The noun in the 405 message, which is free prose. Default "projection". */
   readonly resource?: "projection" | "report";
   /**
@@ -76,7 +77,7 @@ export interface MountReadOnlyOptions extends WireOptions {
    * 50 rows (`DEFAULT_PAGE_LIMIT`) and a `limit` above 1000 (`DEFAULT_MAX_PAGE_LIMIT`) is refused.
    */
   readonly pagination?: PageSize;
-  /** Report export, as on the Fastify mount: `?format=csv|json|xml`, capped by `export.maxRows`. */
+  /** Export, as on the Fastify mount: `?format=`, capped by `export.maxRows`. */
   readonly export?: ReportExportSpec;
   /**
    * Per-verb permission guard (`api.guard: required`, ADR-0066 Amendment 1). Checked on GET list
@@ -87,91 +88,25 @@ export interface MountReadOnlyOptions extends WireOptions {
   readonly guard?: HonoReadOnlyGuard<any, any>;
 }
 
-function resolveViewName(view: AnyView): string | undefined {
-  const cfg = viewBaseConfig(view);
-  if (cfg) {
-    if (typeof cfg["name"] === "string") return cfg["name"] as string;
-  }
-  const v = view as Record<string, unknown>;
-  return (
-    (typeof v["__tableName"] === "string" ? v["__tableName"] as string : undefined) ??
-    (typeof v["_name"] === "string" ? v["_name"] as string : undefined)
-  );
-}
-
-function isEmptyColumnView(view: AnyView): boolean {
-  const cfg = viewBaseConfig(view);
-  if (cfg) {
-    const fields = cfg["selectedFields"] as Record<string, unknown> | undefined;
-    return fields !== undefined && Object.keys(fields).length === 0;
-  }
-  return false;
-}
-
-function snakeToCamel(s: string): string {
-  return s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
-}
-
-function camelizeRow(row: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(row)) {
-    out[snakeToCamel(k)] = v;
-  }
-  return out;
-}
-
-/**
- * Execute a raw SQL read and return its rows, on EITHER dialect.
- *
- * There is no shared method: drizzle's `BaseSQLiteDatabase` has `.all()` and no
- * `.execute()`; `PgDatabase` has `.execute()` and no `.all()` at all (verified
- * against drizzle-orm's own `sqlite-core/db.d.ts` and `pg-core/db.d.ts`). So this
- * must DISPATCH — unlike the #286 sites, where the query builder is thenable on
- * both dialects and simply awaiting it was enough.
- *
- * That difference is exactly why the #286 sweep missed these. It hunted `.all()`
- * on a query BUILDER; these are `.all()` on the top-level `db` HANDLE — the libsql
- * raw-exec API, which node-postgres does not implement. BOTH read-only mounts
- * carried three each, so the Fastify adapter was broken here too despite being the
- * correct reference for the builder shape. Reported by an adopting project's code
- * review of the 0.21.4 upgrade.
- *
- * Reachable whenever `useRawSql` is true — an opaque `@sql` view body (the ADR-0043
- * escape hatch), where the view declares no columns for the query builder to select.
- *
- * The two Postgres drivers disagree on the result shape (node-postgres returns a
- * QueryResult with `.rows`, postgres-js returns the array itself), so both are
- * handled rather than betting on one.
- */
-// biome-ignore lint/suspicious/noExplicitAny: driver handle is consumer-provided
-async function rawRows(db: any, dialect: string | undefined, query: unknown): Promise<Record<string, unknown>[]> {
-  if (dialect === "postgres") {
-    const res: unknown = await db.execute(query);
-    if (Array.isArray(res)) return res as Record<string, unknown>[];
-    return (res as { rows?: Record<string, unknown>[] } | null)?.rows ?? [];
-  }
-  if (dialect === "mysql") {
-    // mysql2 answers `[rows, fields]`.
-    const [rows] = (await db.execute(query)) as [Record<string, unknown>[], unknown];
-    return rows;
-  }
-  return (await db.all(query)) as Record<string, unknown>[];
-}
-
 export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
   const { app, path, db, view, filterAllowlist, sortAllowlist, dialect } = opts;
   const idCol = opts.idColumn ?? "id";
   const itemRoutes = opts.itemRoutes !== false;
-  // A report answers every row up to a cap and refuses above it; every other mount pages as asked.
-  const isReport = opts.resource === "report";
-  const reportMaxRows = opts.reportMaxRows ?? REPORT_MAX_ROWS;
-  const exportSpec = isReport ? opts.export : undefined;
 
-  const viewName = resolveViewName(view);
-  const useRawSql = isEmptyColumnView(view) && !!viewName;
-  // The raw-SQL branch has no declared columns, so nothing names a timestamp there.
-  const timestamps = timestampWire(view);
-  const toWire = withWire(timestamps, opts);
+  // The raw-SQL branch (a view with no declared columns) has nothing that names a timestamp.
+  const toWire = rawViewName(view) !== undefined ? (row: unknown) => row : withWire(timestampWire(view), opts);
+  const spec: ReadOnlySpec = {
+    filterAllowlist,
+    sortAllowlist,
+    dialect,
+    idColumn: idCol,
+    keyColumns: opts.keyColumns ?? (itemRoutes ? [idCol] : []),
+    // A report answers every row up to a cap and refuses above it; every other mount pages as asked.
+    report: opts.resource === "report",
+    reportMaxRows: opts.reportMaxRows ?? REPORT_MAX_ROWS,
+    ...(opts.pagination === undefined ? {} : { pagination: opts.pagination }),
+    ...(opts.export === undefined ? {} : { export: opts.export }),
+  };
 
   // ── List ──────────────────────────────────────────────────────────────────
   const listPerm = opts.guard ? requireVerbPermission(opts.guard.permissions, "list") : undefined;
@@ -181,83 +116,11 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
       if (denied !== undefined) return c.json(denied.body, denied.status);
     }
     try {
-      if (useRawSql) {
-        const url = c.req.url;
-        const qIdx = url.indexOf("?");
-        const queryString = qIdx >= 0 ? url.slice(qIdx + 1) : "";
-        const parsed = parseListQueryString(queryString);
-        // A bound that is not an integer in range is a 400, not silently clamped.
-        const reportPage = isReport ? parseReportPage(parsed, reportMaxRows) : undefined;
-        const limitVal = reportPage?.limit ?? parsePageBound(parsed, "limit", RAW_VIEW_MAX_LIMIT) ?? RAW_VIEW_MAX_LIMIT;
-        const offsetVal = reportPage?.offset ?? parsePageBound(parsed, "offset") ?? 0;
-        const withCount = isTruthyFlag(parsed["withCount"]);
-        // biome-ignore lint/suspicious/noExplicitAny: dynamic raw result
-        const rows = (await rawRows(db, dialect, sql.raw(`SELECT * FROM ${quoteIdent(dialect, viewName)} LIMIT ${limitVal} OFFSET ${offsetVal}`))) as any[];
-        if (reportPage?.unbounded && rows.length > reportMaxRows) throw new ReportTooLargeError(reportMaxRows);
-        const camelRows = rows.map((r: Record<string, unknown>) => camelizeRow(r));
-        if (!withCount) return c.json(camelRows);
-        // biome-ignore lint/suspicious/noExplicitAny: dynamic raw result
-        const countRows = (await rawRows(db, dialect, sql.raw(`SELECT COUNT(*) AS c FROM ${quoteIdent(dialect, viewName)}`))) as any[];
-        const total: number = Number(countRows[0]?.c ?? 0);
-        return c.json({ rows: camelRows, total });
-      }
-
-      const url = c.req.url;
-      const qIdx = url.indexOf("?");
-      const queryString = qIdx >= 0 ? url.slice(qIdx + 1) : "";
-      const parsed = parseListQueryString(queryString);
-      const withCount = isTruthyFlag(parsed["withCount"]);
-      const format = exportSpec ? readExportFormat(parsed, exportSpec) : undefined;
-      if (format !== undefined && format !== "json" && isExportCountFlag(parsed["withCount"])) throw exportWithCountError();
-      const reportPage = exportSpec && format !== undefined
-        ? parseExportPage(parsed, exportSpec.maxRows)
-        : isReport ? parseReportPage(parsed, reportMaxRows) : undefined;
-      const result = parseFilterParams({
-        query: parsed,
-        table: view,
-        allowlist: filterAllowlist,
-        sortAllowlist,
-        dialect,
-      });
-      const combinedWhere = result.where && result.searchWhere
-        ? and(result.where, result.searchWhere)
-        : (result.where ?? result.searchWhere);
-      let q = db.select().from(view);
-      if (combinedWhere) q = q.where(combinedWhere);
-      if (result.orderBy) q = q.orderBy(...result.orderBy);
-      // A report fetches one row past the cap when no limit was sent, to tell exactly the
-      // cap apart from more than the cap before any body is written.
-      const limit = reportPage?.limit ?? pageLimit(result.limit, opts.pagination);
-      const offset = reportPage?.offset ?? result.offset;
-      if (limit !== undefined) q = q.limit(limit);
-      if (offset !== undefined) q = q.offset(offset);
-      // Await the query directly rather than calling `.all()`: the drizzle-orm
-      // node-postgres builder is thenable but has no `.all()` (a libsql /
-      // better-sqlite3-only API). Awaiting works on BOTH dialects — this is what
-      // makes the Hono helpers genuinely Postgres-capable, matching the Fastify
-      // adapter, which carried this fix while Hono did not (#286).
-      const fetched = await q as unknown[];
-      if (exportSpec && format !== undefined && reportPage) {
-        assertExportWithinCap(fetched.length, reportPage, exportSpec.maxRows);
-      } else if (reportPage?.unbounded && fetched.length > reportMaxRows) {
-        throw new ReportTooLargeError(reportMaxRows);
-      }
-      const rows = fetched.map(toWire);
-
-      let total: number | undefined;
-      if (withCount) {
-        let cq = db.select({ c: count() }).from(view);
-        if (combinedWhere) cq = cq.where(combinedWhere);
-        const countRow = (await cq)[0] as { c: number } | undefined;
-        total = countRow?.c ?? 0;
-      }
-      if (exportSpec && format !== undefined) {
-        return c.body(renderExport(exportSpec, format, rows as Record<string, unknown>[], total), 200, {
-          "content-type": EXPORT_CONTENT_TYPES[format],
-          "content-disposition": exportContentDisposition(path, format),
-        });
-      }
-      return c.json(total === undefined ? rows : { rows, total });
+      const page = await readOnlyList(db, view, parseListQueryString(rawQueryOf(c.req.url)), spec);
+      const rows = page.rows.map(toWire);
+      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, path, page.more);
+      // biome-ignore lint/suspicious/noExplicitAny: Hono types a JSON body it can infer
+      return c.json(listBody(page, rows) as any);
     } catch (err) {
       if (err instanceof ReportTooLargeError) {
         return c.json({ error: "report_too_large", maxRows: err.maxRows }, 400);
@@ -284,36 +147,13 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
         const denied = await evaluateRouteGuard(opts.guard.policy, getPerm, await opts.guard.getActor(c));
         if (denied !== undefined) return c.json(denied.body, denied.status);
       }
-      const id = c.req.param("id") ?? "";
-      if (useRawSql) {
-        const idLiteral = rawIdLiteral(id);
-        if (idLiteral === undefined) return c.json({ error: "invalid_id" }, 400);
-        // biome-ignore lint/suspicious/noExplicitAny: dynamic raw result
-        const rows = (await rawRows(db, dialect, sql.raw(`SELECT * FROM ${quoteIdent(dialect, viewName)} WHERE ${quoteIdent(dialect, idCol)} = ${idLiteral} LIMIT 1`))) as any[];
-        const row = rows[0] ? camelizeRow(rows[0]) : undefined;
-        return row ? c.json(row) : c.json({ error: "not_found" }, 404);
+      try {
+        const row = await readOnlyGet(db, view, c.req.param("id") ?? "", spec);
+        return row ? c.json(toWire(row)) : c.json({ error: "not_found" }, 404);
+      } catch (err) {
+        if (err instanceof InvalidIdError) return c.json({ error: "invalid_id" }, 400);
+        throw err;
       }
-      // biome-ignore lint/suspicious/noExplicitAny: Drizzle view column ref
-      const colRef = (view as any)[idCol];
-      // No column under `idColumn`: there is nothing to compare the id against, and a query
-      // with no WHERE would answer with the view's first row. No row is addressable.
-      if (colRef === undefined) {
-        return c.json({ error: "not_found" }, 404);
-      }
-      // Compare against the PK's real type — a uuid/text key must NOT go through Number().
-      const idValue = coerceIdForColumn(colRef, id);
-      if (idValue === undefined) {
-        return c.json({ error: "invalid_id" }, 400);
-      }
-      // `.get()` is likewise libsql/better-sqlite3-only; `.limit(1)` + await + [0]
-      // is the portable single-row read (#286).
-      const rows = await db
-        .select()
-        .from(view)
-        .where(eq(colRef, idValue))
-        .limit(1);
-      const row = (rows as unknown[])[0];
-      return row ? c.json(toWire(row)) : c.json({ error: "not_found" }, 404);
     }));
   }
 

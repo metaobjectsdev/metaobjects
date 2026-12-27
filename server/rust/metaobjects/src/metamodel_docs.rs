@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 
 use crate::json::js_display;
 use crate::providers::DEFINITION_SOURCES;
-use crate::registry::SUBTYPE_BASE;
+use crate::registry::{AttrSchema, SUBTYPE_BASE, TypeRegistry};
 
 /// The shared template of `INDEX.md`.
 pub const INDEX_PAGE_REF: &str = "metamodel/index.md";
@@ -436,6 +436,61 @@ pub fn build_pages(
         });
     }
     pages
+}
+
+/// The provider definitions of the build `registry` is: the embedded ones, then one read off
+/// the registry for each provider a project added. A provider written in code has no
+/// definition document, so what it registered is the only account of what it owns. Exactly
+/// [`parse_definitions`] when the project added none.
+pub fn definitions_for(registry: &TypeRegistry) -> Vec<Value> {
+    let mut definitions = parse_definitions();
+    let embedded: HashSet<String> = definitions
+        .iter()
+        .filter_map(|d| str_of(d, "provider").map(str::to_string))
+        .collect();
+    for (id, _) in registry
+        .providers()
+        .filter(|(id, _)| !embedded.contains(*id))
+    {
+        definitions.push(definition_read_off(registry, id));
+    }
+    definitions
+}
+
+fn definition_read_off(registry: &TypeRegistry, id: &str) -> Value {
+    let attr_child = |a: &AttrSchema| {
+        let mut child = json!({ "type": ATTR_CHILD_TYPE, "name": a.name });
+        if let Some(default) = &a.default {
+            child["default"] = default.clone();
+        }
+        child
+    };
+    let (mut types, mut extends) = (Vec::new(), Vec::new());
+    for def in registry.all() {
+        let (ty, sub) = (def.type_name.as_str(), def.sub_type.as_str());
+        let children: Vec<Value> = def
+            .attributes
+            .iter()
+            .filter(|a| registry.attr_owner(ty, sub, &a.name) == Some(id))
+            .map(attr_child)
+            .collect();
+        let entry = json!({ "type": ty, "subType": sub, "children": children });
+        if registry.type_owner(ty, sub) == Some(id) {
+            types.push(entry);
+        } else if !children.is_empty() {
+            extends.push(entry);
+        }
+    }
+    let common: Vec<Value> = registry
+        .common_attrs()
+        .iter()
+        .filter(|a| registry.common_attr_owner(&a.name) == Some(id))
+        .map(attr_child)
+        .collect();
+    if !common.is_empty() {
+        types.push(json!({ "type": WILDCARD, "subType": WILDCARD, "children": common }));
+    }
+    json!({ "provider": id, "types": types, "extends": extends })
 }
 
 /// The embedded provider definitions, parsed, in the order [`build_pages`] walks them.

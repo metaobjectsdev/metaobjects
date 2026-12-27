@@ -12,7 +12,7 @@ subverb**: requirements are metadata, so they are checked on *every* `verify` ru
 - The strict switch — `--require-implementers`
 - The error codes, and the fix for each
 - The authoring lint — a second section, never an error
-- `verify` does not look at your tests
+- Test results (`--requirement-results`) and why `@verifiedBy` stays retired
 - What a green run does NOT prove
 
 ## Requirement rules (shared)
@@ -95,7 +95,8 @@ reviewer's check: behaviour that lands with no status change beside it is a find
 | `ERR_REQUIREMENT_ARCH_NO_IMPLEMENTERS` | verify | a `live`/`partial` architectural requirement that may name the model names nothing | error |
 | `ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS` | loader | `@status: retired` with `@implementedBy` | error (load fails) |
 | `ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED` | loader | `@supersededBy` on a status other than `retired` | error (load fails) |
-| `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | verify | a `live`/`partial` functional requirement whose subtree names no node | warn; error under `--require-implementers` (the code keeps its `WARN_` name) |
+| `WARN_REQUIREMENT_NOTHING_IMPLEMENTS` | verify | a `live`/`partial` functional requirement whose subtree has no typed link (`@implementedBy` or registry `ref`-facet link) | warn; error under `--require-implementers` (the code keeps its `WARN_` name) |
+| `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` | verify | a `live` L4/L5 functional requirement whose requirement test failed, was skipped, or was absent from `--requirement-results` JUnit XML | warn; error under `--require-verified` or `verify.requirements.verified: "required"` (the code keeps its `WARN_` name) |
 | `WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE` | verify | `@disposition` on a status other than `planned`/`partial` | warn |
 | `WARN_REQUIREMENT_DEFERRED_UNTRACKED` | verify | `@disposition: deferred` with no `@trackedBy` | warn |
 | `WARN_REQUIREMENT_OBJECT_UNCLAIMED` | verify | coverage is measured and no requirement claims a concrete `object.entity` | warn |
@@ -138,7 +139,7 @@ A project with writable entities and no `requirement.*` node of its own gets one
 
 ### Which ports
 
-The requirement gate runs in TypeScript, C#, Java, Kotlin and Python; the `requirement-tests` generator ships in TypeScript, C#, Java, Kotlin and Python; the authoring lint runs in TypeScript. The vocabulary loads in every port, and Rust's `verify` gives only the empty-ledger advisory.
+The requirement gate runs in every port; the `requirement-tests` generator ships in every port; the authoring lint runs in TypeScript. The vocabulary loads in every port.
 
 ### End of the shared rules
 
@@ -154,7 +155,7 @@ Run the one for the project's server language:
 | Python | `metaobjects verify` |
 | Java, Kotlin | `mvn metaobjects:verify` (one goal for both) |
 | C# | `dotnet meta verify` |
-| Rust | `cargo meta verify` (gives only the empty-ledger advisory) |
+| Rust | `cargo meta verify` |
 
 The gate is core: it is not a generator and cannot be ejected or replaced. This page writes
 `meta verify` throughout; read it as the port's own command. A typo'd `@status` fails the
@@ -278,9 +279,9 @@ bare name — two branches of a ledger may reuse a name, so a bare one can be am
 The lint never judges whether a statement is true or a counterexample sufficient; those are
 the judgements the ledger exists to record.
 
-## `verify` does not look at your tests
+## Test results (`--requirement-results`) and why `@verifiedBy` stays retired
 
-It used to. `@verifiedBy` asked you to name a test, and `verify` checked that the **name**
+`@verifiedBy` used to ask you to name a test, and `verify` checked that the **name**
 occurred somewhere in your test sources. That is existence evidence, never proof — an audit of
 one real 19-name ledger opened every named test and found **4 that did not verify their
 claim**: one matched a comment, one a dependency-injection key, one a real test of a
@@ -288,13 +289,14 @@ claim**: one matched a comment, one a dependency-injection key, one a real test 
 text. `verify` reported zero errors throughout. The author picks the string, so the cheapest
 way to satisfy the check is to find any name that already exists.
 
-The attribute is retired. Tying a requirement to a test is the job of a generator that emits
-the test **from** the requirement, so the link is structural rather than a name someone chose.
-The generator is `requirement-tests` (see the codegen skill's reference for the
-project's language). `verify` still never reads test results: the codegen drift gate
-(`verify --codegen`) proves the generated tests match the ledger, a live test with nothing
-behind it fails in the project's own test run, and a generated test that passes proves its
-witness ran, not that the witness tests the claim.
+`@verifiedBy` stays retired. Tying a requirement to a test is structural: wire the
+`requirement-tests` generator (or name your own tests verbatim by the generated identity) and
+pass JUnit XML output to `verify --requirement-results <file>`. `verify` matches each
+`<testcase name>` strictly against the requirement's exact `id` or `witnessKey` and reports
+`WARN_REQUIREMENT_LIVE_NOT_VERIFIED` for any `live` L4/L5 functional requirement whose test
+failed, was skipped, or was missing (an error under `--require-verified` or
+`verify.requirements.verified: "required"`). A passing test still proves only that the test
+ran, not that it tests the claim.
 
 ## What a green run does NOT prove
 

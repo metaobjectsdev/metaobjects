@@ -17,6 +17,7 @@ from .loader.sources import (
     MetaDataSource,
     UriSource,
 )
+from .meta.core.field.field_input import InputMode, takes_input
 from .meta.core.object.meta_object_aware import (
     MetaObjectAware,
     is_meta_object_aware,
@@ -45,6 +46,22 @@ from .meta_endpoint import (
     meta_json,
 )
 from .naming import resolve_column_name
+from .meta.presentation.screens.group_entry_resolver import (
+    GroupViewActionKind,
+    GroupViewEntryKind,
+)
+from .meta.presentation.screens.group_views import (
+    GroupViewEntry,
+    group_settable_fields,
+    group_views,
+)
+from .meta.presentation.screens.meta_place import MetaPlace
+from .meta.presentation.screens.places import (
+    ScreenArrow,
+    ScreenMap,
+    ScreenPlace,
+    screen_map,
+)
 from .serializer_json import canonical_serialize_effective
 
 # Module-level shortcuts: the 99% case for callers who don't need a
@@ -70,6 +87,18 @@ __all__ = [
     "load_uris",
     "load_string",
     "resolve_column_name",
+    "GroupViewEntry",
+    "GroupViewEntryKind",
+    "GroupViewActionKind",
+    "group_views",
+    "group_settable_fields",
+    "MetaPlace",
+    "ScreenPlace",
+    "ScreenArrow",
+    "ScreenMap",
+    "screen_map",
+    "InputMode",
+    "takes_input",
     # UI-1 — the metadata API contract (GET /_meta)
     "META_ROUTE_PATH",
     "meta_json",

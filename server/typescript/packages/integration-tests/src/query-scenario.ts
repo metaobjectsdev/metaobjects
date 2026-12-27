@@ -121,7 +121,7 @@ const DECIMAL_CANONICAL_RE = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$/;
  * the canonical spelling the runtime owes the wire.
  */
 function assertDecimalsTyped(scenarioPath: string, spec: QuerySpec, actual: unknown, root: MetaRoot, engine: string): void {
-  if (spec.op === "count" || spec.op === "delete" || spec.op === "guardedUpdate" || actual === null || actual === undefined) return;
+  if (spec.op === "count" || spec.op === "updateMany" || spec.op === "deleteMany" || spec.op === "delete" || spec.op === "guardedUpdate" || actual === null || actual === undefined) return;
   const rows = (Array.isArray(actual) ? actual : [actual]) as Record<string, unknown>[];
   const names = decimalFieldNames(root, spec.entity);
   if (names.length === 0) return;
@@ -157,7 +157,7 @@ function decimalFieldNames(root: MetaRoot, entity: string): readonly string[] {
 /** A row result from a non-Postgres engine, mapped from its driver's spelling onto the corpus' wire form. */
 function toEngineWire(engine: "postgres" | WireEngine, spec: QuerySpec, actual: unknown): unknown {
   if (engine === "postgres") return actual;
-  if (spec.op === "list" && Array.isArray(actual))
+  if ((spec.op === "list" || spec.op === "createMany") && Array.isArray(actual))
     return (actual as Record<string, unknown>[]).map((row) => toWireRow(engine, spec.entity, row));
   // get / create / update / roundtrip each return a single row (or null for a missing one).
   if ((spec.op === "get" || spec.op === "create" || spec.op === "update" || spec.op === "roundtrip")
@@ -186,6 +186,10 @@ async function execute(om: ObjectManager, root: MetaRoot, spec: QuerySpec): Prom
     if (!spec.data) throw new Error(`${spec.name}: op:create requires 'data'`);
     return await om.create(spec.entity, spec.data);
   }
+  if (spec.op === "createMany") {
+    if (!spec.rows) throw new Error(`${spec.name}: op:createMany requires 'rows'`);
+    return await om.createMany(spec.entity, spec.rows);
+  }
   if (spec.op === "update") {
     if (!spec.by) throw new Error(`${spec.name}: op:update requires 'by' (the record key)`);
     if (!spec.data) throw new Error(`${spec.name}: op:update requires 'data'`);
@@ -199,6 +203,14 @@ async function execute(om: ObjectManager, root: MetaRoot, spec: QuerySpec): Prom
     if (ids.length !== 1) throw new Error(`${spec.name}: op:delete supports single-field 'by' only`);
     // Returns a boolean (true = a row was deleted). `expect: true|false`.
     return await om.delete(spec.entity, ids[0]);
+  }
+  if (spec.op === "updateMany") {
+    // Returns the row count. An absent filter reaches the manager as empty, which it must refuse.
+    if (!spec.data) throw new Error(`${spec.name}: op:updateMany requires 'data'`);
+    return await om.updateMany(spec.entity, filter ?? {}, spec.data);
+  }
+  if (spec.op === "deleteMany") {
+    return await om.deleteMany(spec.entity, filter ?? {});
   }
   if (spec.op === "count") {
     return await om.count(spec.entity, filter);
@@ -291,19 +303,53 @@ function toRuntimeFilter(filter: Record<string, unknown>): Filter {
 // Assertions
 // ---------------------------------------------------------------------------
 
+const RECENT_TIMESTAMP_SENTINEL = "$recentTimestamp";
+const RECENT_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+const RECENT_WINDOW_MS = 60_000;
+
 function assertResult(scenarioPath: string, spec: QuerySpec, actual: unknown, engine: string): void {
   const expectedJson = canonicalizeExpected(spec.expect, spec.op);
-  const actualJson = canonicalizeActual(actual, spec.op);
+  const actualJson = canonicalizeActual(actual, spec.op, spec.expect, scenarioPath, spec.name, engine);
   if (expectedJson !== actualJson)
     throw new Error(
       `${scenarioPath} / ${spec.name}: result mismatch on ${engine}\n  expected: ${expectedJson}\n  actual:   ${actualJson}`,
     );
 }
 
+function matchTimestampSentinels(
+  row: Record<string, unknown>,
+  expectedRow: unknown,
+  scenarioPath: string,
+  queryName: string,
+  engine: string,
+): Record<string, unknown> {
+  if (expectedRow === null || typeof expectedRow !== "object" || Array.isArray(expectedRow)) return row;
+  const exp = expectedRow as Record<string, unknown>;
+  let out: Record<string, unknown> | null = null;
+  for (const [k, ev] of Object.entries(exp)) {
+    if (ev !== RECENT_TIMESTAMP_SENTINEL) continue;
+    const av = row[k];
+    if (typeof av !== "string" || !RECENT_TIMESTAMP_RE.test(av)) {
+      throw new Error(
+        `${scenarioPath} / ${queryName}: expected ${k} to be a recent UTC ISO timestamp on ${engine}, got ${JSON.stringify(av)}`,
+      );
+    }
+    const ms = Date.parse(av);
+    if (Number.isNaN(ms) || Math.abs(Date.now() - ms) > RECENT_WINDOW_MS) {
+      throw new Error(
+        `${scenarioPath} / ${queryName}: expected ${k} to be within ${RECENT_WINDOW_MS}ms of now on ${engine}, got ${JSON.stringify(av)}`,
+      );
+    }
+    out ??= { ...row };
+    out[k] = RECENT_TIMESTAMP_SENTINEL;
+  }
+  return out ?? row;
+}
+
 function canonicalizeExpected(expect: unknown, op: QuerySpec["op"]): string {
-  if (op === "count") {
+  if (op === "count" || op === "updateMany" || op === "deleteMany") {
     const n = typeof expect === "number" ? expect : Number.parseInt(String(expect), 10);
-    if (Number.isNaN(n)) throw new Error(`op:count expects an integer, got: ${expect}`);
+    if (Number.isNaN(n)) throw new Error(`op:${op} expects an integer, got: ${expect}`);
     return String(n);
   }
   // `delete` returns a boolean outcome (true = a row was deleted).
@@ -315,8 +361,15 @@ function canonicalizeExpected(expect: unknown, op: QuerySpec["op"]): string {
   return canonicalJson(expect);
 }
 
-function canonicalizeActual(actual: unknown, op: QuerySpec["op"]): string {
-  if (op === "count") return String(actual);
+function canonicalizeActual(
+  actual: unknown,
+  op: QuerySpec["op"],
+  expected: unknown,
+  scenarioPath: string,
+  queryName: string,
+  engine: string,
+): string {
+  if (op === "count" || op === "updateMany" || op === "deleteMany") return String(actual);
   if (op === "delete" || op === "guardedUpdate") return String(actual === true);
   if (op === "relate") {
     const rows = (Array.isArray(actual) ? actual : actual == null ? [] : [actual]) as Record<string, unknown>[];
@@ -324,11 +377,16 @@ function canonicalizeActual(actual: unknown, op: QuerySpec["op"]): string {
   }
   if (actual === null || actual === undefined) return "null";
   // get / create / update / roundtrip each return a single row.
-  if (op === "get" || op === "create" || op === "update" || op === "roundtrip")
-    return canonicalJson(normalizeRow(actual as Record<string, unknown>));
-  // op: list
+  if (op === "get" || op === "create" || op === "update" || op === "roundtrip") {
+    const normalized = normalizeRow(actual as Record<string, unknown>);
+    return canonicalJson(matchTimestampSentinels(normalized, expected, scenarioPath, queryName, engine));
+  }
+  // op: list / createMany
   const rows = actual as Record<string, unknown>[];
-  return canonicalJson(rows.map(normalizeRow));
+  const expectedRows = Array.isArray(expected) ? expected : [];
+  return canonicalJson(
+    rows.map((r, i) => matchTimestampSentinels(normalizeRow(r), expectedRows[i], scenarioPath, queryName, engine)),
+  );
 }
 
 /** Canonicalize a row collection as an order-independent set (sorted by row JSON). */

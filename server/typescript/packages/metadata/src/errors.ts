@@ -124,6 +124,13 @@ export const ERROR_CODES = [
   "ERR_INVALID_TEMPLATE",
   // A template.prompt's @payloadRef object reaches a credential field.
   "ERR_PROMPT_PAYLOAD_CREDENTIAL",
+  // ADR-0075 — view groups (`group.views`) and places (`place.page`).
+  "ERR_GROUP_VIEW_UNRESOLVED",
+  "ERR_GROUP_VIEW_AMBIGUOUS",
+  "ERR_GROUP_EXTENDS_NOT_GROUP",
+  "ERR_GROUP_EXTENDS_CYCLE",
+  "ERR_GROUP_NESTING_CYCLE",
+  "ERR_PLACE_UNRESOLVED",
   // Two fields of one stored object resolve to the same PHYSICAL column (snake_case
   // folds `userId` and `userID` together, or two fields share an @column).
   "ERR_COLUMN_NAME_COLLISION",
@@ -188,6 +195,10 @@ export const ERROR_CODES = [
   // operation its API does not declare.
   "ERR_CREDENTIAL_OTHER_SYSTEM",
   "ERR_GRANT_OPERATION_UNKNOWN",
+  // ADR-0070 Amendment 9 — a job triggering on another system's queue/objectStore,
+  // or a service role holding a token whose @heldBy does not name that role's system.
+  "ERR_TRIGGER_OTHER_SYSTEM",
+  "ERR_TOKEN_NOT_HELD_BY_SYSTEM",
   // Source v2 (ADR-0007) error codes — enforcement added during the source-v2 rollout.
   "ERR_RESERVED_ATTR",
   "ERR_SOURCE_NO_PRIMARY",

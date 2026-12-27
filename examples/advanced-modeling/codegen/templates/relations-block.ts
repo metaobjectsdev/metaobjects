@@ -10,6 +10,7 @@ import { crossEntitySpecifier } from "@metaobjectsdev/codegen-ts/engine";
 import type { RelationEntry } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
 import { tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
+import { tphColumnPlan } from "./tph-discriminator.js";
 import { pkInfoOf } from "@metaobjectsdev/codegen-ts/engine";
 
 /**
@@ -26,7 +27,7 @@ export function writeRelationsBlock(w: TsWriter, entity: MetaObject, ctx: Render
   const entries = ctx.relationMap.get(entity.name);
   if (!entries || entries.length === 0) return false;
 
-  const varName = ctx.collectionName(entity.name);
+  const varName = ctx.collectionName(entity);
   const relationsFn = w.use("relations", "drizzle-orm");
   const relationsVarName = `${varName}Relations`;
 
@@ -69,7 +70,7 @@ function relationEntry(
       entry.junctionEntity,
       ctx.extStyle,
     );
-    return `${entry.name}: many(${w.use(ctx.collectionName(entry.junctionEntity), junctionSpec)})`;
+    return `${entry.name}: many(${w.use(ctx.collectionName(entry.junction), junctionSpec)})`;
   }
 
   // Bind to the table that stores the target's rows: a TPH subtype's module has no
@@ -81,7 +82,7 @@ function relationEntry(
   // its declaration (TS2440). Otherwise the writer collects the cross-entity import.
   const targetVar = targetTable === thisEntity
     ? thisVarName
-    : w.use(ctx.collectionName(targetTableEntity), crossEntitySpecifier(
+    : w.use(ctx.collectionName(targetTable), crossEntitySpecifier(
       ctx.outputLayout,
       thisEntityPackage,
       effectivePackage(targetTable),
@@ -92,7 +93,9 @@ function relationEntry(
   if (entry.cardinality === CARDINALITY_ONE) {
     const pkInfo = pkInfoOf(targetTable);
     const targetPkField = pkInfo?.fieldName ?? "id";
-    return `${entry.name}: one(${targetVar}, { fields: [${thisVarName}.${entry.fkField ?? "id"}], references: [${targetVar}.${targetPkField}] })`;
+    const fkKey = tphColumnPlan(thisEntity, ctx.loadedRoot, ctx.columnNamingStrategy)
+      .keyFor(entry.source ?? thisEntity, entry.fkField ?? "id");
+    return `${entry.name}: one(${targetVar}, { fields: [${thisVarName}.${fkKey}], references: [${targetVar}.${targetPkField}] })`;
   }
   return `${entry.name}: many(${targetVar})`;
 }

@@ -73,6 +73,7 @@ category at a time, and each row names the change that clears it.
 | `stock-generator-copy` | An owned copy identical to the reference: upstream already ships the capability unchanged | Import the packaged generator (the row names the import line) and `meta eject --undo` the copy |
 | `retyped-generated-name` | A string literal equal to a name a generated names module exports, in a file that does not import it | Import the constant |
 | `enum-literal` | A declared enum member typed as a string where the generated enum constant exists (drift signature 13) | Use the constant |
+| `table-name` | A declared table name typed inside SQL text in a string or template literal (drift signature 11) | Use the names constant |
 | `ship-without-verify` | A deploy, release or publish script in `package.json` that never runs `meta verify` | Run `meta verify` first and stop on failure |
 | `gen-before-verify` | A script that runs `meta gen` before `meta verify`, so the drift is regenerated away | Verify first; regenerate as a separate step |
 

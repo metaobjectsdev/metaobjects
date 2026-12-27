@@ -51,8 +51,8 @@ function withAttr(attr: Record<string, unknown>): unknown {
 }
 
 describe("definition schema — the existing definition files", () => {
-  test("spec/metamodel holds the 23 core definition files", () => {
-    expect(definitionFiles.length).toBe(23);
+  test("spec/metamodel holds the 24 core definition files", () => {
+    expect(definitionFiles.length).toBe(24);
   });
 
   for (const file of definitionFiles) {
@@ -91,7 +91,7 @@ describe("definition schema — the existing definition files", () => {
         `relationship.base @objectRef ${relationship}`,
         `relationship.composition @objectRef ${relationship}`,
         `app.base @runsAs ${JSON.stringify({ targetType: "role", targetSubTypes: ["service"], sameSystem: true, wrongSystemCode: "ERR_RUNSAS_OTHER_SYSTEM" })}`,
-        ...["rdb", "keyValue", "objectStore", "document", "search", "queue", "stream"].map(
+        ...["rdb", "keyValue", "objectStore", "volume", "document", "search", "queue", "stream"].map(
           (kind) =>
             `grant.${kind} @resource ${JSON.stringify({ targetType: "resource", targetSubTypes: [kind], sameSystem: true, wrongSystemCode: "ERR_GRANT_CROSSES_SYSTEM" })}`,
         ),
@@ -99,6 +99,9 @@ describe("definition schema — the existing definition files", () => {
         `app.service @provides ${JSON.stringify({ targetType: "api" })}`,
         `app.job @provides ${JSON.stringify({ targetType: "api" })}`,
         `app.job @extracts ${JSON.stringify({ targetType: "object", targetSubTypes: ["entity", "projection"] })}`,
+        `app.job @onEvents ${JSON.stringify({ targetType: "operation", targetSubTypes: ["event"] })}`,
+        `app.job @onFiles ${JSON.stringify({ targetType: "resource", targetSubTypes: ["objectStore"], sameSystem: true, wrongSystemCode: "ERR_TRIGGER_OTHER_SYSTEM" })}`,
+        `app.job @onMessages ${JSON.stringify({ targetType: "resource", targetSubTypes: ["queue"], sameSystem: true, wrongSystemCode: "ERR_TRIGGER_OTHER_SYSTEM" })}`,
         `resource.objectStore @carries ${JSON.stringify({ targetType: "api", targetSubTypes: ["batch"] })}`,
         `resource.queue @carries ${JSON.stringify({ targetType: "api", targetSubTypes: ["eventing"] })}`,
         `resource.stream @carries ${JSON.stringify({ targetType: "api", targetSubTypes: ["eventing"] })}`,
@@ -106,6 +109,7 @@ describe("definition schema — the existing definition files", () => {
         `source.document @resource ${JSON.stringify({ targetType: "resource", targetSubTypes: ["document"] })}`,
         `source.search @resource ${JSON.stringify({ targetType: "resource", targetSubTypes: ["search"] })}`,
         `role.base @memberOf ${JSON.stringify({ targetType: "role", targetSubTypes: ["group"] })}`,
+        `role.service @holds ${JSON.stringify({ targetType: "role", targetSubTypes: ["token"] })}`,
         `role.token @heldBy ${JSON.stringify({ targetType: ["organization", "system"] })}`,
         `system.base @owner ${JSON.stringify({ targetType: "organization" })}`,
         `role.base @credential ${JSON.stringify({ targetType: "credential", sameSystem: true, wrongSystemCode: "ERR_CREDENTIAL_OTHER_SYSTEM" })}`,

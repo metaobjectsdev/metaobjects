@@ -1,7 +1,9 @@
 package com.metaobjects.generator.spring;
 
+import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.config.ApiSettings;
 import com.metaobjects.generator.FileEmittingGenerator;
+import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.SpringNaming;
 import com.metaobjects.generator.spring.SpringTypeMapper;
@@ -59,10 +61,16 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
     /** Generator arg overriding {@link #RUNTIME_PACKAGE}. */
     public static final String ARG_RUNTIME_PACKAGE = "runtimePackage";
 
+    /** FR-019 / ADR-0026 config for resolving {@code @provided} value-object namespaces. */
+    private Fr019SharedEnum.ProvidedEnumConfig fr019Config =
+        new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of());
+
     @Override
     protected List<EmittedFile> generate(MetaDataLoader loader) {
         TenancyRefusal.refuseDataAccess(this, loader);
         String runtime = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
+        fr019Config = Fr019SharedEnum.ProvidedEnumConfig.of(
+            getArg("providedEnumNamespace"), getArg("providedEnumPackages"));
         boolean guardRequired = ApiSettings.of(loader.getRoot()).isGuardRequired();
         Map<String, OperationWalk.Package> opPackages = new TreeMap<>();
         for (OperationWalk.Package pkg : OperationWalk.packagesOf(loader.getRoot())) {
@@ -83,8 +91,12 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
             Set<String> policyPerms = new LinkedHashSet<>();
             if (pkg != null) {
                 for (Operation op : pkg.operations()) {
-                    if (op.input() != null) SpringNaming.requireReferenceable(javaPkg, op.input(), "operation " + op.name());
-                    if (op.output() != null) SpringNaming.requireReferenceable(javaPkg, op.output(), "operation " + op.name());
+                    if (op.input() != null && !Fr019SharedEnum.isProvidedValueObject(op.input())) {
+                        SpringNaming.requireReferenceable(javaPkg, op.input(), "operation " + op.name());
+                    }
+                    if (op.output() != null && !Fr019SharedEnum.isProvidedValueObject(op.output())) {
+                        SpringNaming.requireReferenceable(javaPkg, op.output(), "operation " + op.name());
+                    }
                 }
                 policyPerms.addAll(permissions(pkg));
                 files.add(new EmittedFile(dir + stem + "Bodies.java", bodies(pkg, javaPkg, stem, runtime)));
@@ -106,8 +118,13 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
 
     /** What an operation's body returns: its output, a list of it for a {@code @many} query, or {@code void}. */
     public static String outputTypeOf(Operation op) {
+        return outputTypeOf(op, new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of()));
+    }
+
+    /** FR-019 / ADR-0026-aware {@link #outputTypeOf(Operation)}. */
+    public static String outputTypeOf(Operation op, Fr019SharedEnum.ProvidedEnumConfig cfg) {
         if (op.output() == null) return "void";
-        String type = SpringNaming.operationTypeOf(op.output());
+        String type = Fr019SharedEnum.operationTypeOf(op.output(), cfg);
         return op.many() ? "java.util.List<" + type + ">" : type;
     }
 
@@ -140,8 +157,9 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
     protected String bodies(OperationWalk.Package pkg, String javaPkg, String stem, String runtime) {
         SpringJavaWriter w = newWriter(javaPkg);
         String ctx = w.use(runtime + ".BodyContext");
-        w.doc("GENERATED — the declared operations of " + label(pkg) + " (ADR-0066 §1). Do not hand-edit;",
-            "regenerated from metadata. Implement this interface: the generated " + stem + "Service calls each",
+        w.doc("GENERATED — the declared operations of " + label(pkg) + " (ADR-0066 §1).",
+            GeneratorUtil.EDIT_NOTE,
+            "Implement this interface: the generated " + stem + "Service calls each",
             "method after the input is validated and the permission point is passed. {@code ctx.refuse(code)}",
             "answers one of the operation's {@code @errors} (409); a keyed operation finds its key in",
             "{@code ctx.key()} and answers {@code ctx.notFound()} (404) when it names no row.",
@@ -158,15 +176,15 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
                     + ".");
                 if (!op.errors().isEmpty()) doc.add("May refuse with: " + String.join(", ", op.errors()) + ".");
                 w.doc(doc.toArray(String[]::new));
-                w.line(outputTypeOf(op) + " " + op.name() + "(" + String.join(", ", bodyParams(op, ctx)) + ");");
+                w.line(outputTypeOf(op, fr019Config) + " " + op.name() + "(" + String.join(", ", bodyParams(op, ctx, fr019Config)) + ");");
             }
         }
         return w.toString();
     }
 
-    private static List<String> bodyParams(Operation op, String ctx) {
+    private static List<String> bodyParams(Operation op, String ctx, Fr019SharedEnum.ProvidedEnumConfig cfg) {
         List<String> params = new ArrayList<>();
-        if (op.input() != null) params.add(SpringNaming.operationTypeOf(op.input()) + " input");
+        if (op.input() != null) params.add(Fr019SharedEnum.operationTypeOf(op.input(), cfg) + " input");
         if (op.many()) params.add("java.util.Map<String, String> query");
         params.add(ctx + "<A> ctx");
         return params;
@@ -181,8 +199,9 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
     protected String policy(String pkgName, Set<String> policyPerms, String javaPkg, String stem, String runtime) {
         SpringJavaWriter w = newWriter(javaPkg);
         String request = w.use(runtime + ".PermissionRequest");
-        w.doc("GENERATED — the policy of " + label(pkgName) + " (ADR-0066 §1, Amendment 1). Do not hand-edit;",
-            "regenerated from metadata. Implement it: who holds a permission is data, and what the policy decides",
+        w.doc("GENERATED — the policy of " + label(pkgName) + " (ADR-0066 §1, Amendment 1).",
+            GeneratorUtil.EDIT_NOTE,
+            "Implement it: who holds a permission is data, and what the policy decides",
             "is code. Refusing answers 401 {@code unauthenticated} when no actor is present and 403",
             "{@code forbidden} when an actor is present.",
             "",
@@ -207,8 +226,9 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
         boolean hasPolicy = !permissions(pkg).isEmpty();
         String request = hasPolicy ? w.use(runtime + ".PermissionRequest") : null;
         String refusal = hasPolicy ? w.use(runtime + ".ServiceRefusal") : null;
-        w.doc("GENERATED — the service of " + label(pkg) + "'s declared operations (ADR-0067 layer 4). Do not",
-            "hand-edit; regenerated from metadata. Each operation asks the policy, then calls its body. Build",
+        w.doc("GENERATED — the service of " + label(pkg) + "'s declared operations (ADR-0067 layer 4).",
+            GeneratorUtil.EDIT_NOTE,
+            "Each operation asks the policy, then calls its body. Build",
             "it with the project's bodies" + (hasPolicy ? " and policy" : "") + "; the generated " + stem
                 + "ServiceRoutes serve it over HTTP.",
             "",
@@ -244,7 +264,7 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
     protected void writeOperation(SpringJavaWriter w, Operation op, String ctx) {
         List<String> params = new ArrayList<>();
         if (op.keyed()) params.add(SpringTypeMapper.primaryKeyJavaType(op.target()) + " key");
-        if (op.input() != null) params.add(SpringNaming.operationTypeOf(op.input()) + " input");
+        if (op.input() != null) params.add(Fr019SharedEnum.operationTypeOf(op.input(), fr019Config) + " input");
         if (op.many()) params.add("java.util.Map<String, String> query");
         params.add("A actor");
         String keyArg = op.keyed() ? "key" : "null";
@@ -252,7 +272,7 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
         w.doc("{@code " + op.name() + "} (" + op.kind().spelling() + "): "
             + (op.permission() == null ? "{@code @public}, no permission point" : "the permission point {@code " + op.permission() + "}")
             + ", then the body.");
-        String out = outputTypeOf(op);
+        String out = outputTypeOf(op, fr019Config);
         try (CodeWriter.Block m = w.block("public " + out + " " + op.name() + "(" + String.join(", ", params) + ") {")) {
             if (op.permission() != null) {
                 w.line("check(" + SpringJavaWriter.str(op.permission()) + ", actor, " + keyArg + ", " + inputArg + ");");

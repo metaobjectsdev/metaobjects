@@ -317,7 +317,10 @@ third-party or LLM response stored verbatim, a column whose shape genuinely diff
 
 A worked line per rung, the objections that are not reasons to take the bag, per-port
 coverage, `field.map` at runtime, version caveats, and migrating a bag to a native array are
-in `references/json-columns.md`.
+in `references/json-columns.md`. If your codebase or a library already owns the value-object
+class, keep its fields in the `object.value` and mark it `@provided: true` (ADR-0026): no class
+is generated, validation and storage stay driven by the model, and your port's generator config
+maps the declaring metadata package to your outside type.
 
 ## YAML sigil-free authoring + the coercion footgun
 
@@ -456,6 +459,11 @@ Every validator that becomes a CHECK takes an optional `@constraintName`.
 
 These are children of `object.entity`, alongside its fields and identities.
 
+## View groups (`group`), places (`place`) and view validators
+
+Declare ordered views on any `object.*` with `group` (`group.views`, ADR-0075): `@views` names fields, `<field>.<view>`, relationships, `<relationship>.<group>`, section `group`s, actions (`transition.action`, `operation.command`, `create`, `update`, `delete`), or a written `place` (when no object member has that name). `extends` inherits/replaces `@views` whole; defaults are `list`/`view`/`create`/`update`/`choice`; set `@confirm: true` on `operation.command`/`transition.action` (delete always asks); any `view.*` accepts `validator.*`.
+Declare hand-written screens/steps with `place` (`place.page`) at root or inside another `place` (`@title`, `@opens: [Place, Object.list]`), and single-target `@opens` on `view.hotlink` (short form targets its object), `operation.command` and `transition.action`. Drawn concrete stored entities derive `list`/`view`/`create`/`update` (+ extra screen groups; projections `list`/`view` only); unresolved `@opens` fails load with `ERR_PLACE_UNRESOLVED`.
+
 ## Discriminator inheritance (TPH)
 
 Several variants of one thing sharing **one table**: the base `object.entity` declares
@@ -475,7 +483,8 @@ configuration and every command that loads metadata (gen and its docs generators
 fmt) composes it. Where each port lists it, with a worked example (only this stack's are
 installed): TypeScript `references/typescript-providers.md`, Python
 `references/python-providers.md`, C# `references/csharp-providers.md`, Java
-`references/java-providers.md`, Kotlin `references/kotlin-providers.md`.
+`references/java-providers.md`, Kotlin `references/kotlin-providers.md`,
+Rust `references/rust-providers.md`.
 
 Every port whose tools load the metadata needs its own copy: a TypeScript-only provider
 leaves the Java, Python or C# side, and its docs build, failing with `ERR_UNKNOWN_SUBTYPE` /

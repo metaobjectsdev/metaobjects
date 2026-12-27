@@ -13,7 +13,9 @@ use super::util::{error_at, ops_for_field, ops_for_subtype};
 use super::{Ctx, Findings};
 use crate::errors::{MetaError, WARN_LEGACY};
 use crate::json::js_display;
-use crate::naming::{resolve_column_name, resolve_flattened_column_name};
+use crate::naming::{
+    resolve_column_name, resolve_flattened_column_name, source_is_writable, source_role,
+};
 use crate::node::{NodeId, Tree};
 
 pub const ERR_SOURCE_NO_PRIMARY: &str = "ERR_SOURCE_NO_PRIMARY";
@@ -146,11 +148,21 @@ fn js_blank(s: &str) -> bool {
 
 // ---- validateSourceRoles ----------------------------------------------------------
 
+/// ADR-0039 resolving: an entity's writable primary source may be the one it inherits.
+fn inherits_writable_primary(tree: &Tree, obj: NodeId) -> bool {
+    tree.node(obj).sub_type == OBJECT_ENTITY
+        && tree
+            .children(obj)
+            .iter()
+            .any(|&c| source_is_writable(tree, c) && source_role(tree, c) == ROLE_PRIMARY)
+}
+
 pub fn validate_source_roles(ctx: &Ctx<'_>, out: &mut Findings) {
     let tree = ctx.tree;
     for obj in objects(tree, ctx.root) {
-        // ADR-0039 own: the one-primary rule counts sources declared on THIS object, and
-        // only source.rdb ones: @role and the rule are rdb-only.
+        // ADR-0039 own: which sources THIS object declares, so that one repeating its base's
+        // table counts one primary and not two; only source.rdb ones, as @role and the rule
+        // are rdb-only. Whether it HAS a primary resolves (`inherits_writable_primary`).
         let sources: Vec<NodeId> = own_rdb_sources(tree, obj).collect();
         if sources.is_empty() {
             continue;
@@ -158,7 +170,7 @@ pub fn validate_source_roles(ctx: &Ctx<'_>, out: &mut Findings) {
         let role = |s: NodeId| nonempty_str_attr(tree, s, ATTR_ROLE).unwrap_or(ROLE_PRIMARY);
         let primaries = sources.iter().filter(|&&s| role(s) == ROLE_PRIMARY).count();
         let name = &tree.node(obj).name;
-        if primaries == 0 {
+        if primaries == 0 && !inherits_writable_primary(tree, obj) {
             out.errors.push(error_at(
                 tree,
                 obj,

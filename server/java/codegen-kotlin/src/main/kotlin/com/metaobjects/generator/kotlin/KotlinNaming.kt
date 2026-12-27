@@ -1,5 +1,6 @@
 package com.metaobjects.generator.kotlin
 
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.generator.GeneratorException
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
@@ -32,6 +33,15 @@ object KotlinNaming {
 
     /** [KotlinExposedTableGenerator]: `shortName + "Table"`. */
     fun tableObjectName(shortName: String): String = shortName + "Table"
+
+    /**
+     * The (Kotlin package, Exposed object name) of the table [obj]'s rows are written to: its own,
+     * or its base's when [obj] is an extended object ([KotlinTphPlan.extendedTableOwner]).
+     */
+    fun writeTableObject(obj: MetaObject): Pair<String, String> {
+        val (pkg, shortName) = PackageMapping.splitFqn((KotlinTphPlan.extendedTableOwner(obj) ?: obj).name)
+        return pkg to tableObjectName(shortName)
+    }
 
     /**
      * [KotlinExposedTableGenerator]: `shortName + "View"` — the read-view Exposed object of a
@@ -265,7 +275,7 @@ object KotlinNaming {
         w.use("jakarta.servlet.http.HttpServletRequest")
         w.doc(
             "GENERATED — who is calling: the project's own reading of a request (ADR-0067 §7).",
-            "Return `null` for an anonymous caller. Do not hand-edit; regenerated from metadata.",
+            "Return `null` for an anonymous caller. ${GeneratorUtil.EDIT_NOTE}",
             "",
             "@param A the actor type the project resolves from a request",
         )

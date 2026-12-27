@@ -11,7 +11,7 @@
 // generator; without one a mount has no `format` branch and `?format=` is ignored like any other
 // unknown query parameter. Accept headers are never consulted.
 
-import { FilterParseError, ReportTooLargeError, parseReportPage, type ReportPage } from "./list-params.js";
+import { FilterParseError, isPagingFlag, parsePageBound, ReportTooLargeError, parseReportPage, type ReportPage } from "./list-params.js";
 
 /** Every format the contract names, in the order `invalid_format.expected` lists them. */
 export const EXPORT_FORMATS = ["csv", "json", "xml"] as const;
@@ -28,6 +28,8 @@ export type ExportRows = readonly Record<string, unknown>[];
 export interface ReportExportSpec {
   /** The export row cap (generator option `maxRows`, default 100000). */
   readonly maxRows: number;
+  /** Whether `?format=json` is a download. Default true (reports); false: it answers the normal list. */
+  readonly json?: boolean;
   readonly csv?: (rows: ExportRows) => string;
   readonly xml?: (rows: ExportRows) => string;
 }
@@ -62,7 +64,9 @@ export function readExportFormat(query: Record<string, unknown>, spec: ReportExp
   if (!("format" in query)) return undefined;
   const value = query["format"];
   const wired = wiredExportFormats(spec);
-  if (typeof value === "string" && (wired as string[]).includes(value)) return value as ExportFormat;
+  if (typeof value === "string" && (wired as string[]).includes(value)) {
+    return value === "json" && spec.json === false ? undefined : (value as ExportFormat);
+  }
   throw new ReportExportError(
     { error: "invalid_format", expected: wired },
     `?format= must be one of ${wired.join(", ")}.`,
@@ -90,6 +94,22 @@ export function exportWithCountError(): ReportExportError {
   );
 }
 
+/** `export_with_paging`: an export is the whole list up to its cap, not a page with a next one. */
+export function exportWithPagingError(param: string): ReportExportError {
+  return new ReportExportError(
+    { error: "export_with_paging", param, message: "An export answers the rows alone; page it with limit and offset, or read the list without format to use withMore, withNext or after." },
+    `${param} cannot be combined with format.`,
+  );
+}
+
+/** Refuse the parameters whose answer an export of `format` has no place for. */
+export function assertExportAlone(query: Record<string, unknown>, format: ExportFormat): void {
+  if (format === "json") return;
+  if (isExportCountFlag(query["withCount"])) throw exportWithCountError();
+  for (const param of ["withMore", "withNext"]) if (isPagingFlag(query[param])) throw exportWithPagingError(param);
+  if (query["after"] !== undefined) throw exportWithPagingError("after");
+}
+
 /** `export_too_large`: refused rather than truncated, before any body is written. */
 export function exportTooLargeError(maxRows: number): ReportExportError {
   return new ReportExportError(
@@ -104,7 +124,13 @@ export function exportTooLargeError(maxRows: number): ReportExportError {
  * a `limit` above `maxRows` is `export_too_large`. A bad bound is the list route's own
  * `pagination.invalid_value`. The export cap replaces the list route's `report_too_large`.
  */
-export function parseExportPage(query: Record<string, unknown>, maxRows: number): ReportPage {
+export function parseExportPage(query: Record<string, unknown>, maxRows: number, allowZero = false): ReportPage {
+  if (allowZero) {
+    const limit = parsePageBound(query, "limit");
+    if (limit !== undefined && limit > maxRows) throw exportTooLargeError(maxRows);
+    const offset = parsePageBound(query, "offset") ?? 0;
+    return { limit: limit ?? maxRows + 1, offset, unbounded: limit === undefined };
+  }
   try {
     return parseReportPage(query, maxRows);
   } catch (e) {
@@ -126,10 +152,13 @@ export function exportContentDisposition(path: string, format: ExportFormat): st
 
 /**
  * The response body of an export. JSON is the list route's own body, serialized as
- * `JSON.stringify` does: the array, or `{ rows, total }` when the request asked for a count.
+ * `JSON.stringify` does: the array, or `{ rows, total?, more? }` when the request asked for either.
  */
-export function renderExport(spec: ReportExportSpec, format: ExportFormat, rows: ExportRows, total?: number): string {
-  if (format === "json") return JSON.stringify(total === undefined ? rows : { rows, total });
+export function renderExport(spec: ReportExportSpec, format: ExportFormat, rows: ExportRows, total?: number, more?: boolean): string {
+  if (format === "json") {
+    if (total === undefined && more === undefined) return JSON.stringify(rows);
+    return JSON.stringify({ rows, ...(total === undefined ? {} : { total }), ...(more === undefined ? {} : { more }) });
+  }
   const write = spec[format];
   if (write === undefined) throw new Error(`report export: no ${format} writer is wired.`);
   return write(rows);

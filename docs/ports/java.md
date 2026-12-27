@@ -36,6 +36,10 @@ reference generator in the printed entry; without it no documentation generator 
 
 ## Regeneration and hand edits
 
+Change the model and run `mvn metaobjects:generate`; do not edit a generated file. `mvn metaobjects:verify`
+fails on any hand edit. `mvn metaobjects:agent-docs -Dmetaobjects.endOfTurnCheck=on` has Claude Code run
+that check each time it finishes ([End-of-turn check](../features/end-of-turn-check.md)).
+
 There is no three-way merge on the JVM (that is TypeScript-only). `mvn metaobjects:generate`
 records each file it writes in `.metaobjects/.gen-state/.hashes/`; an edited file is refused by
 name, and `<handEdits>overwrite</handEdits>` replaces it instead. `mvn metaobjects:eject -Dnames=<name>`
@@ -443,6 +447,7 @@ import com.metaobjects.object.value.ValueObject;
 import javax.sql.DataSource;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.Map;
 
 public class App {
     public static void main(String[] args) throws Exception {
@@ -473,6 +478,12 @@ public class App {
 
             // LOAD by primary key — re-reads the row into the object
             om.loadObject(oc, match);
+
+            // FILTERED UPDATE — one statement; returns the rows written. A guarded change puts
+            // the value you expect in the Expression: 0 means no row held it.
+            int renamed = om.updateObjects(oc, author,
+                    new Expression("name", "Ada"), Map.of("name", "Ada Lovelace"));
+            oc.commit();
         } finally {
             om.releaseConnection(oc);
         }
@@ -673,7 +684,7 @@ A generated value-object record has a static `builder()`. Set `<emitToBuilder>tr
 the `<args>` of `SpringValueObjectGenerator` to add `toBuilder()`, a builder that starts from the
 record's own values. It is off by default. A record with a component named `toBuilder` gets none.
 
-### Shared and `@provided` enums
+### Shared enums and `@provided` types
 
 A package-level abstract `field.enum` that fields extend is one top-level Java `enum`,
 `<pkg>/<Name>.java`, referenced by every DTO, value-object record and output parser that
@@ -693,11 +704,34 @@ copies of one class:
 </generator>
 ```
 
-A `@provided` enum is never generated. All three generators reference it where
-`providedEnumNamespace` (one namespace for every provided enum) or `providedEnumPackages`
-(`<metaPackage>=<namespace>` entries separated by `;`) point, and fail at generate time,
-naming the enum, when neither resolves it. Set them once for every generator in the plugin's
-`<globals>`.
+A `@provided` enum or concrete `object.value` (`@provided: true`) is never generated. Every Java
+generator that references it (`SpringDtoGenerator`, `SpringValueObjectGenerator`,
+`SpringRenderHelperGenerator`, `SpringOutputParserGenerator`, `SpringServiceGenerator`,
+`SpringServiceRoutesGenerator`, and `JavaApiDocsGenerator`) resolves its external package from
+`providedEnumPackages` (`<metaPackage>=<namespace>` entries separated by `;`) or the fallback
+`providedEnumNamespace` (one namespace for every provided type), and stops at generate time,
+naming both the type and its declaring metadata package, when neither resolves it. Set them once
+for every generator in the plugin's `<globals>`:
+
+```xml
+<configuration>
+  <globals>
+    <!-- One package for every @provided enum or value object ... -->
+    <providedEnumNamespace>com.acme.domain</providedEnumNamespace>
+    <!-- ... or one per metadata package: <metaPackage>=<javaPackage>, separated by ';'. -->
+    <providedEnumPackages>acme::common=com.acme.money;acme::geo=com.acme.geo</providedEnumPackages>
+  </globals>
+</configuration>
+```
+
+**What your Java value-object class must provide.** Export a `public` `record` or POJO in the
+configured Java package under the declared short name that is Jackson-serializable/deserializable
+for the declared field names and exposes each declared field via a public `name()` accessor,
+JavaBean `getName()`/`isName()` getter, or public field `name`. No Jakarta Validation annotations
+and no MetaObjects imports are required: model validation still runs through generated Jakarta
+`@Constraint` validators on consuming DTOs, value objects, and service routes. See
+[Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
+for the cross-language guide.
 
 **If you own `value-object` or `output-parser`.** A copy ejected before 1.1.0 nests a shared or
 `@provided` enum inside the value-object record (`TicketPayload.Priority`) and parses into that
@@ -795,6 +829,28 @@ What each setting answers, and the default with no block (50 rows, ceiling 1000)
 Java-specific: the body keys are read off the raw `JsonNode`
 (`UnknownBodyKeys`, shipped with the generated runtime) before the body is bound, so under
 `reject` the generated create handler takes `@RequestBody JsonNode body` rather than the DTO.
+
+### Which fields a list sorts on
+
+By default a generated list accepts `?sort=` on every scalar field that is not a credential, marked
+or not. To limit sorting to the fields the metadata marks sortable (`@sortable: true`, or
+`@filterable: true` with no `@sortable`), set `listSort` to `declared` on
+`SpringControllerGenerator` in `pom.xml`:
+
+```xml
+<generator>
+  <classname>com.metaobjects.generator.spring.SpringControllerGenerator</classname>
+  <args>
+    <outputDir>${project.build.directory}/generated-sources/java</outputDir>
+    <listSort>declared</listSort>
+  </args>
+</generator>
+```
+
+Any other field then answers `400 {"error": "invalid_sort"}`. This narrows entities, projections
+and single-table hierarchies; a view-backed `object.report` continues to sort on every derived
+field that has filter operators. See
+[keeping-lists-small.md](../features/keeping-lists-small.md#limit-sorting-to-marked-fields).
 
 ### Decimals and null members on the wire
 
@@ -948,7 +1004,7 @@ dangling reference on a live requirement, a link above the floor, a live policy 
 nothing) fails the build. `-Dmeta.verify.requireImplementers=true` (or
 `META_REQUIRE_IMPLEMENTERS=1`) also fails it on a live functional requirement that nothing
 implements; once the ledger is clean, set it in the build or pre-push hook that runs the goal. Those checks are core and are not ejectable.
-Every `mvn metaobjects:verify` also runs the model rules a provider registers (the systems rules `apis`, `extracts` and `schedules`, ADR-0070 Amendment 5), logs their summary line and findings, and fails the build on an `error` finding; Kotlin runs the same goal. The rules, the codes and the exit behaviour are in [cli.md](../features/cli.md).
+Every `mvn metaobjects:verify` also runs the model rules a provider registers (the systems rules, see [cli.md](../features/cli.md)), logs their summary line and findings, and fails the build on an `error` finding; Kotlin runs the same goal. The rules, the codes and the exit behaviour are in [cli.md](../features/cli.md).
 
 This generator is the other half, and it is a reference helper and a recommended approach,
 not a contract: it writes one JUnit Jupiter test per tested requirement. The test does not

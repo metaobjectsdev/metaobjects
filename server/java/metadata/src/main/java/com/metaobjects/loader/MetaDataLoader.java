@@ -455,8 +455,14 @@ public class MetaDataLoader implements LoaderConfigurable {
     private MetaData resolveTopLevelSuper(PendingExtends p) {
         // ADR-0059 R2/R3 — the same candidate keys every reference uses, matched EXACTLY against
         // top-level nodes of the referrer's type; a bare ref never binds another package.
-        return References.resolveOwner(root, p.superName, References.extendsPackageOf(p.child),
-            p.typeName).node();
+        String pkg = References.extendsPackageOf(p.child);
+        MetaData found = References.resolveOwner(root, p.superName, pkg, p.typeName).node();
+        // ADR-0075: a group extending a top-level non-group (e.g. an entity or field) binds so
+        // GroupsValidation reports ERR_GROUP_EXTENDS_NOT_GROUP identically to TS/C#/Python/Rust.
+        if (found == null && com.metaobjects.screens.MetaGroup.TYPE_GROUP.equals(p.typeName)) {
+            found = References.resolveOwner(root, p.superName, pkg, null).node();
+        }
+        return found;
     }
 
     /**

@@ -1,0 +1,40 @@
+name: extended-object-read
+description: |
+  EnrollmentExtended extends EnrollmentBase, keeps the writable table `enrollments`,
+  declares a read-only replica view `v_enrollment_extended`, and adds a joined
+  `programTitle` field (`origin.passthrough` through `program`). Every port's data
+  layer must read through the view (returning `programTitle` on get, list and filter)
+  and write to the table (roundtrip inserts into `enrollments` and reads back through
+  `v_enrollment_extended`).
+seed-data: |
+  INSERT INTO "programs" ("id","title","priceCents","status","created_ts") VALUES
+    (1, 'Foundations', 4999, 'PUBLISHED', '2026-05-01T10:00:00'),
+    (2, 'Mobility',    2999, 'PUBLISHED', '2026-05-02T10:00:00');
+  INSERT INTO "enrollments" ("id","programId","memberName") VALUES
+    (1, 1, 'Ada'),
+    (2, 2, 'Lin');
+  SELECT setval(pg_get_serial_sequence('enrollments', 'id'), 2);
+queries:
+  - name: get-returns-joined-field
+    op: get
+    entity: EnrollmentExtended
+    by: { id: 1 }
+    expect: { id: "1", programId: "1", memberName: "Ada", programTitle: "Foundations" }
+
+  - name: list-filters-on-joined-field
+    op: list
+    entity: EnrollmentExtended
+    filter: { programTitle: { eq: "Mobility" } }
+    expect:
+      - { id: "2", programId: "2", memberName: "Lin", programTitle: "Mobility" }
+
+  - name: roundtrip-writes-table-and-reads-view
+    op: roundtrip
+    entity: EnrollmentExtended
+    insert:
+      programId: 1
+      memberName: "Grace"
+    expect:
+      programId: "1"
+      memberName: "Grace"
+      programTitle: "Foundations"

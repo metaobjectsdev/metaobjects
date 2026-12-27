@@ -6,6 +6,7 @@ import com.metaobjects.loader.InMemoryStringSource;
 import com.metaobjects.loader.MetaDataSource;
 import com.metaobjects.manager.ObjectConnection;
 import com.metaobjects.manager.PersistenceException;
+import com.metaobjects.manager.exp.Expression;
 import com.metaobjects.object.MetaObject;
 import org.junit.Test;
 
@@ -81,5 +82,9 @@ public class ObjectManagerDBAppendOnlyTest {
 
         PersistenceException ub = assertThrows(PersistenceException.class, () -> om.updateObjectsBulk(c, mc, List.of(row)));
         assertTrue(ub.getMessage(), ub.getMessage().contains("@appendOnly"));
+
+        PersistenceException f = assertThrows(PersistenceException.class,
+            () -> om.updateObjects(c, mc, new Expression("id", 1L), Map.of("message", "x")));
+        assertTrue(f.getMessage(), f.getMessage().contains("@appendOnly"));
     }
 }

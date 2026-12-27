@@ -10,6 +10,7 @@
 // in the same run. The Zod schema is the reply's wire VALIDATOR; `tsc` checks its output
 // is assignable to that interface.
 
+import { CodegenError } from "../errors.js";
 import {
   type MetaData,
   TYPE_FIELD,
@@ -196,16 +197,16 @@ export function renderOutputParser(
 ): string {
   const tmpl = findTemplate(root, templateName);
   if (!tmpl) {
-    throw new Error(`template "${templateName}" not found in metadata root`);
+    throw new CodegenError(`template "${templateName}" not found in metadata root`);
   }
   if (tmpl.subType !== TEMPLATE_SUBTYPE_PROMPT) {
-    throw new Error(`template "${templateName}" is not a template.prompt (got subtype "${tmpl.subType}")`);
+    throw new CodegenError(`template "${templateName}" is not a template.prompt (got subtype "${tmpl.subType}")`);
   }
   const shape = responseShape(root, tmpl);
   if (!shape) {
     // ADR-0039: resolving — @responseRef may be inherited via extends.
     const declared = tmpl.attr(TEMPLATE_ATTR_RESPONSE_REF);
-    throw new Error(
+    throw new CodegenError(
       typeof declared === "string"
         ? `template "${templateName}" @responseRef "${declared}" not found in metadata root`
         : `template "${templateName}" missing @responseRef`,

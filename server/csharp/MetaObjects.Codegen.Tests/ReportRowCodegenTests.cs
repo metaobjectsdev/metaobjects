@@ -354,9 +354,7 @@ public class ReportRowCodegenTests
         string allowlist = routes[
             routes.IndexOf("SortRules =", StringComparison.Ordinal)..routes.IndexOf("public static IEndpointRouteBuilder", StringComparison.Ordinal)];
         Assert.Contains("        [\"Status\"] = new SortFieldRule(property: \"Status\"),\n", allowlist.ReplaceLineEndings("\n"));
-        Assert.Contains(
-            "            \"Status\" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, \"Status\") == null).ThenByDescending(x => EF.Property<object>(x!, \"Status\")) : q.OrderBy(x => EF.Property<object>(x!, \"Status\") == null).ThenBy(x => EF.Property<object>(x!, \"Status\")),",
-            routes);
+        Assert.Contains("EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps", routes);
         // Every derived field of the cube is in the sort allowlist, in Table B order.
         var sortable = allowlist.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("[\"", StringComparison.Ordinal))
             .Select(l => l[2..l.IndexOf('"', 2)]).ToList();
@@ -372,9 +370,11 @@ public class ReportRowCodegenTests
     [Fact]
     public void An_entitys_enum_field_stays_out_of_its_sort_allowlist()
     {
-        // The enum case is report-only: an entity's routes keep their bytes.
+        // The enum case is report-only: an entity's SortRules leave the enum out.
         var routes = Emit(RunnerContext(Cube()), new RoutesGenerator())["SaleRoutes.g.cs"];
-        Assert.DoesNotContain("\"Status\"", routes);
+        int start = routes.IndexOf("SortRules =", StringComparison.Ordinal);
+        string sortRules = routes[start..routes.IndexOf("};", start, StringComparison.Ordinal)];
+        Assert.DoesNotContain("\"Status\"", sortRules);
     }
 
     [Fact]
@@ -722,7 +722,7 @@ public class ReportRowCodegenTests
         var outDir = Path.Combine(Path.GetTempPath(), "report-rows-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var ex = Assert.Throws<InvalidOperationException>(() =>
+            var ex = Assert.Throws<ModelRefusedException>(() =>
                 CodegenRunner.Run(Config() with { OutDir = outDir }, root, [new DbContextGenerator()]));
             Assert.Contains("ERR_COLLECTION_NAME_COLLISION", ex.Message);
             Assert.Contains("both generate \"Sales\" in the DbSet properties", ex.Message);
@@ -752,7 +752,7 @@ public class ReportRowCodegenTests
         var root = Load(Report(report, "\"@kind\": \"view\", \"@view\": \"v_x\"", dims, measures));
         foreach (var generator in new IGenerator[] { new EntityGenerator(), new DbContextGenerator() })
         {
-            var ex = Assert.Throws<InvalidOperationException>(() => generator.Generate(RunnerContext(root)).ToList());
+            var ex = Assert.Throws<ModelRefusedException>(() => generator.Generate(RunnerContext(root)).ToList());
             Assert.Contains($"report \"{report}\"", ex.Message);
             Assert.Contains(names, ex.Message);
             Assert.Contains("rename the report or the", ex.Message);

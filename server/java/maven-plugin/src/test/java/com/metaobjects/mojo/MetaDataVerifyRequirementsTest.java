@@ -97,10 +97,16 @@ public class MetaDataVerifyRequirementsTest {
 
     private static Run run(Path dir, String mode, boolean requireImplementers,
                            Function<String, String> env) throws Exception {
-        return run(dir, "meta.app.json", null, mode, requireImplementers, env);
+        return run(dir, "meta.app.json", null, mode, requireImplementers, null, false, env);
     }
 
     private static Run run(Path dir, String source, List<String> libraries, String mode, boolean requireImplementers,
+                           Function<String, String> env) throws Exception {
+        return run(dir, source, libraries, mode, requireImplementers, null, false, env);
+    }
+
+    private static Run run(Path dir, String source, List<String> libraries, String mode, boolean requireImplementers,
+                           List<String> requirementResults, boolean requireVerified,
                            Function<String, String> env) throws Exception {
         TestMojo mojo = new TestMojo(env);
         LoaderParam loaderParam = LoaderParam.builder("verify-requirements-test")
@@ -115,6 +121,8 @@ public class MetaDataVerifyRequirementsTest {
         mojo.setMode(mode);
         mojo.setTemplateRoot(Files.createTempDirectory("verify-requirements-templates").toString());
         mojo.setRequireImplementers(requireImplementers);
+        mojo.setRequirementResults(requirementResults);
+        mojo.setRequireVerified(requireVerified);
         CapturingLog log = new CapturingLog();
         mojo.setLog(log);
         try {
@@ -213,7 +221,7 @@ public class MetaDataVerifyRequirementsTest {
             "  ERR_REQUIREMENT_DANGLING_REF [Recorded]: 'Ordr' does not resolve in the loaded model "
                 + "(status 'live' \u2014 the model moved and the requirement is stale)."));
         assertTrue(run.log().infos.toString(), run.log().infos.contains(PREFIX
-            + "requirements: 1 entries (1 functional, 0 architectural) \u2014 1 live; "
+            + "requirements: 1 entries (1 functional, 0 architectural) \u2014 1 live: 0 linked, verified: not measured; "
             + "0/1 entities claimed, counted over 1 metadata file(s)."));
         assertTrue(run.log().errors.toString(), run.log().errors.contains(PREFIX + "requirements: 1 error(s)."));
     }
@@ -286,7 +294,12 @@ public class MetaDataVerifyRequirementsTest {
         List<String> statuses = new ArrayList<>();
         for (String status : List.of("planned", "live", "partial", "retired")) {
             if (byStatus.has(status) && byStatus.get(status).getAsInt() > 0) {
-                statuses.add(byStatus.get(status).getAsInt() + " " + status);
+                int n = byStatus.get(status).getAsInt();
+                if ("live".equals(status)) {
+                    statuses.add(n + " live: " + summary.get("liveLinked").getAsInt() + " linked, verified: not measured");
+                } else {
+                    statuses.add(n + " " + status);
+                }
             }
         }
 
@@ -336,5 +349,78 @@ public class MetaDataVerifyRequirementsTest {
         Run run = run(model(ORDER_ENTITY, requirement("Recorded", "live", "Ordr")), "codegen", false, NO_ENV);
         assertNotNull("the build must fail", run.failure());
         assertEquals(run.log().all().toString(), 1, run.log().count(PREFIX + "requirements: 1 error(s)."));
+    }
+
+    @Test
+    public void requirementResultsVerifiesPassingWitnessKeyAndFlagsFailedOrMissing() throws Exception {
+        Path dir = model(
+            ORDER_ENTITY,
+            requirement("Passes", "live", "Order"),
+            requirement("Fails", "live", "Order"),
+            requirement("Unrun", "live", "Order"),
+            requirement("Later", "planned", null));
+        Path junit = dir.resolve("TEST-AcmeShopRequirementsTest.xml");
+        // Surefire-shaped JUnit XML using method names = witnessKey.
+        Files.writeString(junit, """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <testsuite name="com.example.AcmeShopRequirementsTest" tests="3" failures="1" errors="0" skipped="1">
+              <testcase classname="com.example.AcmeShopRequirementsTest" name="req_acme_shop_Passes__object_entity" time="0.002"/>
+              <testcase classname="com.example.AcmeShopRequirementsTest" name="req_acme_shop_Fails__object_entity" time="0.001">
+                <failure message="assertion failed">AssertionError</failure>
+              </testcase>
+              <testcase classname="com.example.AcmeShopRequirementsTest" name="req_acme_shop_Later" time="0.000">
+                <skipped message="planned - not built yet"/>
+              </testcase>
+            </testsuite>
+            """, StandardCharsets.UTF_8);
+
+        Run warnRun = run(dir, "meta.app.json", null, "templates", false, List.of(junit.toString()), false, NO_ENV);
+        assertNull("default mode warns and does not fail", warnRun.failure());
+        assertTrue(warnRun.log().infos.toString(), warnRun.log().infos.stream().anyMatch(
+            l -> l.contains("3 live: 3 linked, 1 verified, 2 not verified (1 failed, 1 not in results)")));
+        assertTrue(warnRun.log().warnings.toString(), warnRun.log().warnings.stream().anyMatch(
+            w -> w.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Fails]:") && w.contains("failed")));
+        assertTrue(warnRun.log().warnings.toString(), warnRun.log().warnings.stream().anyMatch(
+            w -> w.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Unrun]:") && w.contains("not in the results")));
+        assertTrue(warnRun.log().warnings.toString(), warnRun.log().warnings.stream().noneMatch(
+            w -> w.contains("[Passes]") || w.contains("[Later]")));
+
+        Run strictRun = run(dir, "meta.app.json", null, "templates", false, List.of(junit.toString()), true, NO_ENV);
+        assertNotNull("--require-verified must fail the build", strictRun.failure());
+        assertTrue(strictRun.log().errors.toString(), strictRun.log().errors.contains(PREFIX + "requirements: 2 error(s)."));
+
+        Run envRun = run(dir, "meta.app.json", null, "templates", false, List.of(junit.toString()), false,
+            name -> "META_REQUIRE_VERIFIED".equals(name) ? "1" : null);
+        assertNotNull("META_REQUIRE_VERIFIED=1 must fail the build", envRun.failure());
+    }
+
+    @Test
+    public void missingAndNonJUnitRequirementResultsFilesFailNamingTheFile() throws Exception {
+        Path dir = model(ORDER_ENTITY, requirement("Recorded", "live", "Order"));
+        Path missing = dir.resolve("no-such-report.xml");
+        Run missingRun = run(dir, "meta.app.json", null, "templates", false, List.of(missing.toString()), false, NO_ENV);
+        assertNotNull(missingRun.failure());
+        assertTrue(missingRun.log().errors.toString(), missingRun.log().errors.stream().anyMatch(
+            e -> e.contains(missing.toString()) && e.contains("does not exist")));
+
+        Path bad = dir.resolve("not-junit.xml");
+        Files.writeString(bad, "<report><entry/></report>", StandardCharsets.UTF_8);
+        Run badRun = run(dir, "meta.app.json", null, "templates", false, List.of(bad.toString()), false, NO_ENV);
+        assertNotNull(badRun.failure());
+        assertTrue(badRun.log().errors.toString(), badRun.log().errors.stream().anyMatch(
+            e -> e.contains(bad.toString()) && e.contains("not valid JUnit XML")));
+    }
+
+    @Test
+    public void verifyRequirementsVerifiedRequiredInConfigFailsWithoutResultsFile() throws Exception {
+        Path dir = model(ORDER_ENTITY, requirement("Recorded", "live", "Order"));
+        Files.createDirectories(dir.resolve(".metaobjects"));
+        Files.writeString(dir.resolve(".metaobjects/config.json"),
+            "{ \"schema_version\": 1, \"verify\": { \"requirements\": { \"verified\": \"required\" } } }",
+            StandardCharsets.UTF_8);
+        Run run = run(dir, "templates", false, NO_ENV);
+        assertNotNull(run.failure());
+        assertTrue(run.log().errors.toString(), run.log().errors.stream().anyMatch(
+            e -> e.contains("WARN_REQUIREMENT_LIVE_NOT_VERIFIED [Recorded]:") && e.contains("no test results")));
     }
 }

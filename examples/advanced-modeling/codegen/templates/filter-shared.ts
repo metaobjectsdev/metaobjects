@@ -16,13 +16,23 @@
 
 import { flatSurfaceFields } from "@metaobjectsdev/codegen-ts/engine";
 import { hiddenFieldNames, isCredentialField, tphHierarchy } from "@metaobjectsdev/codegen-ts/engine";
-import { MetaField, MetaObject, type MetaData, type MetaRoot } from "@metaobjectsdev/metadata";
+import { MetaField, MetaObject, type MetaData, type MetaRoot, type TextSortCaseValue } from "@metaobjectsdev/metadata";
 import {
+  FIELD_ATTR_DB_COLUMN_TYPE,
   FIELD_ATTR_FILTERABLE,
+  FIELD_ATTR_INT_VALUE_MAP,
   FIELD_ATTR_SORTABLE,
   FIELD_ATTR_SORTABLE_DEFAULT_ORDER,
+  FIELD_SUBTYPE_ENUM,
+  FIELD_SUBTYPE_STRING,
+  FIELD_SUBTYPE_URI,
+  LAYOUT_SUBTYPE_DATA_GRID,
   LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_FIELD,
   LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER,
+  LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE,
+  TEXT_SORT_CASE_INSENSITIVE,
+  TEXT_SORT_CASE_SENSITIVE,
+  TEXT_SORT_CASE_VALUES,
 } from "@metaobjectsdev/metadata";
 
 /** A resolved sort direction. Never widened to `string`: every door below either
@@ -67,6 +77,39 @@ export function isSortableField(field: MetaField): boolean {
 export function credentialFieldNames(entity: MetaObject, root: MetaRoot | undefined): ReadonlySet<string> {
   const hierarchy = root === undefined ? [entity] : tphHierarchy(entity, root);
   return new Set(hiddenFieldNames(entity, hierarchy));
+}
+
+/**
+ * Whether `field` is a text column that takes `@textSortCase` sorting (`:insensitive` | `:sensitive`):
+ * plain `field.string` (excluding `@dbColumnType: "uuid"` / `"jsonb"`), `field.uri`, or a
+ * string-backed `field.enum` (no `@intValueMap`), and never an array.
+ */
+export function isTextSortField(field: MetaField): boolean {
+  if (field.resolvedIsArray()) return false;
+  if (field.subType === FIELD_SUBTYPE_STRING) {
+    const colType = field.attr(FIELD_ATTR_DB_COLUMN_TYPE);
+    return colType !== "uuid" && colType !== "jsonb";
+  }
+  if (field.subType === FIELD_SUBTYPE_URI) return true;
+  if (field.subType === FIELD_SUBTYPE_ENUM) {
+    const intMap = field.attr(FIELD_ATTR_INT_VALUE_MAP);
+    return intMap === undefined || intMap === null || typeof intMap !== "object";
+  }
+  return false;
+}
+
+/**
+ * The distinct `@textSortCase` values declared across all `layout.dataGrid` layouts on `entity`,
+ * in canonical order (`insensitive`, `sensitive`). Empty when no grid declares one.
+ */
+export function declaredEntityTextSortCases(entity: MetaObject): readonly TextSortCaseValue[] {
+  const seen = new Set<TextSortCaseValue>();
+  for (const layout of entity.layouts()) {
+    if (layout.subType !== LAYOUT_SUBTYPE_DATA_GRID) continue;
+    const v = layout.attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
+    if (v === TEXT_SORT_CASE_INSENSITIVE || v === TEXT_SORT_CASE_SENSITIVE) seen.add(v);
+  }
+  return TEXT_SORT_CASE_VALUES.filter((m) => seen.has(m));
 }
 
 /**

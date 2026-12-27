@@ -17,6 +17,9 @@
 // schedules and the address of an API run elsewhere.
 import { posix } from "node:path";
 import {
+  APP_ATTR_ON_EVENTS,
+  APP_ATTR_ON_FILES,
+  APP_ATTR_ON_MESSAGES,
   APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
   APP_SUBTYPE_CLIENT,
@@ -45,6 +48,7 @@ import {
   controlUsage,
   ENVIRONMENT_ATTR_LIFESPAN,
   ENVIRONMENT_ATTR_PURPOSE,
+  OUTPUT_PATH,
   RDB_ACCESS_READ_WRITE,
   adminKey,
   appVariables,
@@ -66,18 +70,22 @@ import {
   publicPaths,
   readBuild,
   readProcesses,
+  refList,
   RESTART_ALWAYS,
   RESTART_NEVER,
   RESTART_ON_FAILURE,
   roleName,
   roleOf,
+  rolesHeldBy,
   roleSecretKey,
+  SETTING_HOST_PATH,
   snapshotStep,
   stampChecks,
   stampFiles,
   stampFrom,
   StampError,
   stringAttr,
+  volumeMounts,
   type AppOnTarget,
   type EstateTargets,
   type KeySource,
@@ -90,6 +98,7 @@ import {
   type Purpose,
   type ResourceOnTarget,
   type SnapshotStep,
+  type VolumeMount,
 } from "@metaobjectsdev/pack-delivery";
 import {
   SETTING_BACKUP_DAYS,
@@ -112,6 +121,7 @@ import {
   COMPOSE_TEST_FILE,
   DEFAULT_HEALTH_TIMEOUT_SECONDS,
   ERR_COMPOSE_SERVICE_CLASH,
+  ERR_COMPOSE_VOLUME,
   JOBS_PROFILE,
   LOOPBACK,
   POSTGRES_DATA_DIR_SINCE,
@@ -138,10 +148,15 @@ export interface ComposeFile {
   readonly content: string;
 }
 
-/** Two services of a project, two projects or one variable's two values would clash, or a name is one no script can carry. Every clash is listed. */
+/**
+ * Two services of a project, two projects or one variable's two values would clash, or a name is one no script can carry
+ * (`ERR_COMPOSE_SERVICE_CLASH`); or a volume cannot be mounted as the settings have it (`ERR_COMPOSE_VOLUME`). Every case is listed.
+ */
 export class ComposeError extends Error {
-  readonly code = ERR_COMPOSE_SERVICE_CLASH;
-  constructor(readonly clashes: readonly string[]) {
+  constructor(
+    readonly clashes: readonly string[],
+    readonly code: typeof ERR_COMPOSE_SERVICE_CLASH | typeof ERR_COMPOSE_VOLUME = ERR_COMPOSE_SERVICE_CLASH,
+  ) {
     super(`The Compose projects cannot be written:\n${clashes.map((c) => `  - ${c}`).join("\n")}`);
     this.name = "ComposeError";
   }
@@ -201,6 +216,8 @@ interface App {
   readonly values: ReadonlyMap<string, { value: unknown }>;
   /** Its services: one per process the model declares, or the one its image starts by itself. A job has one. */
   readonly units: readonly Unit[];
+  /** The volumes the role it runs as is given. */
+  readonly mounts: readonly VolumeMount[];
 }
 
 /** One service of an app. */
@@ -236,6 +253,8 @@ interface Project {
   readonly facts: string[];
   /** What in this project would clash or cannot be named, reported together once every project is written. */
   readonly clashes: string[];
+  /** Volumes this pack cannot mount as the settings have them, reported together too. */
+  readonly refused: string[];
 }
 
 function need(p: Project, variable: string, usedBy: string, from: { key?: { key: string; source: KeySource; credential?: string }; holds?: string }): string {
@@ -293,6 +312,43 @@ function resolveResourcePlan(
 const ephemeral = (p: Project): boolean => stringAttr(p.environment, ENVIRONMENT_ATTR_LIFESPAN) === LIFESPAN_EPHEMERAL;
 /** A throwaway test environment, by its typed attributes and never its name: it also gets compose.test.yaml. */
 const throwawayTest = (p: Project): boolean => ephemeral(p) && stringAttr(p.environment, ENVIRONMENT_ATTR_PURPOSE) === PURPOSE_TEST;
+
+/** The provision that keeps each resource here, for the settings that differ by one. */
+const provisionsOf = (p: Project): Map<string, string> =>
+  new Map(p.resources.filter((r) => r.kept.provision !== undefined).map((r) => [nodeAddress(r.node), r.kept.provision!.node.name] as const));
+
+const isVolume = (r: Resource): boolean => r.node.subType === RESOURCE_SUBTYPE_VOLUME;
+/** Whether a service of this project mounts it. */
+const mounted = (p: Project, r: Resource): boolean => p.apps.some((a) => a.mounts.some((m) => m.resource === r.node));
+/** The Docker volume it is. */
+const volumeName = (r: Resource): string => r.physicalName ?? r.names?.volume ?? r.service;
+
+/** The directory of Docker's machine an existing volume is, when the settings say it is one and not a Docker volume. */
+function hostPathOf(r: Resource): string | undefined {
+  const path = r.values.get(SETTING_HOST_PATH)?.value;
+  return r.run.kind === "existing" && typeof path === "string" ? path : undefined;
+}
+
+/** Records why a volume cannot be a Docker volume, or be mounted, as the settings have it. */
+function checkVolumes(p: Project): void {
+  for (const r of p.resources.filter(isVolume)) {
+    const what = `${p.dir}: resource.volume ${local(r.node)}`;
+    const product = r.values.get("product")?.value;
+    const hostPath = r.values.get(SETTING_HOST_PATH)?.value;
+    if (r.run.kind !== "existing") {
+      if (product !== undefined) p.refused.push(`${what} has product ${JSON.stringify(product)} in the settings, and this pack makes plain Docker volumes only: remove \`product\`, or place it on a target whose pack can make one`);
+      if (hostPath !== undefined) p.refused.push(`${what} has ${SETTING_HOST_PATH} ${JSON.stringify(hostPath)}, a directory that is already there, and is not marked as existing: add \`"provision": "existing"\` to it, or remove ${SETTING_HOST_PATH}`);
+    } else if (hostPath !== undefined && (typeof hostPath !== "string" || !hostPath.startsWith("/"))) {
+      p.refused.push(`${what} has ${SETTING_HOST_PATH} ${JSON.stringify(hostPath)}, which is not an absolute path`);
+    }
+  }
+  for (const a of p.apps) {
+    for (const m of a.mounts) {
+      if (p.resources.some((r) => r.node === m.resource)) continue;
+      p.refused.push(`${p.dir}: app.${a.node.subType} ${local(a.node)} uses resource.volume ${local(m.resource)}, which is not kept on target ${p.target}: a Docker volume is on one machine, so keep both on one target`);
+    }
+  }
+}
 
 const started = (r: Resource): boolean => r.run.kind === "postgres" || r.run.kind === "valkey";
 /** An app this pack runs: every kind but app.client. */
@@ -379,6 +435,7 @@ function projects(settings: Settings, estate: EstateTargets, contract: NamesCont
         needed: new Map(),
         facts: [],
         clashes: [],
+        refused: [],
       };
       byKey.set(key, p);
     }
@@ -398,7 +455,8 @@ function projects(settings: Settings, estate: EstateTargets, contract: NamesCont
     if (p.apps.some((a) => a.node === placed.app)) continue;
     const env = envRef(placed.environment);
     const values = resolveApp(settings, { app: nodeAddress(placed.app), ...(env !== undefined ? { environment: env } : {}) });
-    p.apps.push({ node: placed.app, placed, names: appNames.get(nodeAddress(placed.app)), service: kebab(placed.app.name), values, units: unitsOf(placed.app) });
+    const mounts = placed.app.subType === APP_SUBTYPE_CLIENT ? [] : volumeMounts({ ...placed, provisions: provisionsOf(p) }, settings);
+    p.apps.push({ node: placed.app, placed, names: appNames.get(nodeAddress(placed.app)), service: kebab(placed.app.name), values, units: unitsOf(placed.app), mounts });
   }
 
   const out = [...byKey.values()].sort((a, b) => cmp(a.dir, b.dir));
@@ -440,7 +498,7 @@ function postgresDataDir(version: string | undefined): string {
 const pageOf = (p: Process): string | undefined =>
   p.port === undefined || p.healthPath === undefined ? undefined : `${p.healthPath.startsWith("/") ? "" : "/"}${encodeURI(p.healthPath)}`;
 
-/** How long a deployment waits for a process; one with no page needs time to show that it stays up. */
+/** How long a deployment waits for a process; one with no page needs time to show that it stays up, or for Docker's first probe. */
 function secondsFor(p: Process): number {
   const seconds = p.healthTimeoutSeconds ?? DEFAULT_HEALTH_TIMEOUT_SECONDS;
   return pageOf(p) === undefined ? Math.max(seconds, 2 * STEADY_SECONDS) : seconds;
@@ -577,21 +635,23 @@ function variableValue(p: Project, app: App, v: NameVariable, byAddress: Readonl
   const usedBy = local(app.node);
   if (v.secret === true && v.key !== undefined) return required(needKey(p, v.key, v.keySource ?? "generated", usedBy, v.credential));
   if (v.value !== undefined) return composeLiteral(v.value);
+  if (v.output === OUTPUT_PATH) {
+    const mount = app.mounts.find((m) => nodeAddress(m.resource) === v.of);
+    if (mount !== undefined) return composeLiteral(mount.containerPath);
+  }
   const r = byAddress.get(v.of);
   if (r !== undefined && started(r)) {
     if (v.output === OUTPUT_HOST) return r.service;
     if (v.output === OUTPUT_PORT) return String(r.run.kind === "postgres" ? POSTGRES_PORT : VALKEY_PORT);
   }
+  // The owner's own name (`<system>::<System>.<name>`, or `<System>.<name>` when the model has no package) names the variable, so two apps reading it share one.
+  const sep = v.of.lastIndexOf("::");
+  const owned = (sep === -1 ? v.of : v.of.slice(sep + 2)).replaceAll(".", "_");
   if (v.output === OUTPUT_ADDRESS) {
     const given = settings.data.environments?.[p.environment.name]?.addresses?.[v.of];
     if (typeof given === "string") return composeLiteral(given);
-    // The API's own address (`<system>::<System>.<api>`) names the variable, so two apps calling it share one.
-    const api = v.of.slice(v.of.lastIndexOf("::") + 2).replace(".", "_");
-    return required(need(p, `${upper(api)}_ADDRESS`, usedBy, { holds: `the address of ${v.of}, which this project does not run` }));
+    return required(need(p, `${upper(owned)}_ADDRESS`, usedBy, { holds: `the address of ${v.of}, which this project does not run` }));
   }
-  const ofNode = r?.node;
-  const owner = ofNode !== undefined ? ofNode.parent!.name : p.system.name;
-  const subject = ofNode !== undefined ? ofNode.name : v.name;
   const holds = `the ${v.output} of ${v.of}, which ${
     r !== undefined
       ? r.run.kind === "existing"
@@ -599,7 +659,7 @@ function variableValue(p: Project, app: App, v: NameVariable, byAddress: Readonl
         : "this pack does not start"
       : "this project does not run"
   }`;
-  return required(need(p, `${upper(owner)}_${upper(subject)}_${upper(v.output)}`, usedBy, { holds }));
+  return required(need(p, `${upper(owned)}_${upper(v.output)}`, usedBy, { holds }));
 }
 
 /** What says which release is running. The model knows the first three; deploy.sh sets the rest from the checkout, and a hand-run command may leave them empty. */
@@ -612,16 +672,44 @@ function releaseVariables(p: Project, app: MetaData): (readonly [string, string]
   ];
 }
 
-/** What the model says about how a process runs, as Compose keys. Its health page is deploy.sh's to ask (health.ts). */
+/** What the model says about how a process runs, as Compose keys. Its health page is deploy.sh's to ask (health.ts); a health command is written as the container's healthcheck. */
 function processKeys(p: Process, u: Unit, job: boolean, stack: Stack): string[] {
   const publish = !job && p.port !== undefined;
   const free = stack === "test" || u.freePort !== undefined;
+  const cmdCheck = !job && p.healthCommand !== undefined && p.healthCommand.length > 0;
   return [
     // As the systemd pack runs it in an image: the whole command, in a shell of the container's own.
     ...(p.command !== undefined ? ['    entrypoint: ["/bin/sh", "-c"]', `    command: [${yamlString(composeLiteral(p.command))}]`] : []),
     ...(publish ? ["    ports:", `      - ${yamlString(`${LOOPBACK}:${free ? "" : p.port}:${p.port}`)}`] : []),
+    ...(cmdCheck
+      ? [
+          "    healthcheck:",
+          `      test: ["CMD", ${p.healthCommand!.map((arg) => yamlString(composeLiteral(arg))).join(", ")}]`,
+          "      interval: 5s",
+          "      timeout: 5s",
+          "      retries: 3",
+        ]
+      : []),
     ...(p.drainSeconds !== undefined ? [`    stop_grace_period: ${p.drainSeconds}s`] : []),
   ];
+}
+
+/** The volumes a service mounts. A test stack's are all in memory, so there an existing one is a volume too. */
+function mountLines(a: App, stack: Stack, byAddress: ReadonlyMap<string, Resource>): string[] {
+  const lines = a.mounts.flatMap((m) => {
+    const r = byAddress.get(nodeAddress(m.resource));
+    if (r === undefined) return [];
+    const hostPath = stack === "standing" ? hostPathOf(r) : undefined;
+    return [
+      `      - type: ${hostPath === undefined ? "volume" : "bind"}`,
+      `        source: ${hostPath === undefined ? yamlKey(volumeName(r)) : yamlString(composeLiteral(hostPath))}`,
+      `        target: ${yamlString(composeLiteral(m.containerPath))}`,
+      ...(m.readOnly ? ["        read_only: true"] : []),
+      // Docker would otherwise make an empty directory where the disk is missing.
+      ...(hostPath === undefined ? [] : ["        bind:", "          create_host_path: false"]),
+    ];
+  });
+  return lines.length === 0 ? [] : ["    volumes:", ...lines];
 }
 
 function appService(p: Project, a: App, u: Unit, stack: Stack, byAddress: ReadonlyMap<string, Resource>, settings: Settings, lines: string[]): void {
@@ -638,17 +726,14 @@ function appService(p: Project, a: App, u: Unit, stack: Stack, byAddress: Readon
   if (job) lines.push(`  # A job: \`docker compose run --rm ${u.service}\` starts it; nothing here starts it on its schedule.`);
   const page = job || process === undefined ? undefined : pageOf(process);
   if (page !== undefined && stack === "standing") lines.push(`  # Healthy when GET ${page} on port ${process!.port} answers 2xx, within ${secondsFor(process!)} seconds: deploy.sh asks it.`);
+  else if (!job && process?.healthCommand !== undefined && stack === "standing") lines.push(`  # Healthy when \`${process.healthCommand.join(" ")}\` exits 0, within ${secondsFor(process)} seconds: Docker runs it and deploy.sh waits for it.`);
   lines.push(`  ${u.service}:`, `    image: ${yamlString(imageOf(p, a).compose)}`, ...labels(p, a));
   if (job) lines.push("    profiles:", `      - ${JOBS_PROFILE}`);
   if (process !== undefined) lines.push(...processKeys(process, u, job, stack));
-  const provisions = new Map(
-    p.resources
-      .filter((r) => r.kept.provision !== undefined)
-      .map((r) => [nodeAddress(r.node), r.kept.provision!.node.name] as const),
-  );
-  const vars = appVariables(settings, p.environment, app, a.names?.variables ?? [], { provisions });
+  const vars = appVariables(settings, p.environment, app, a.names?.variables ?? [], { provisions: provisionsOf(p) }).filter((v) => v.phase !== "build");
   const environment = [...vars.map((v) => [v.name, variableValue(p, a, v, byAddress, settings)] as const), ...releaseVariables(p, app)];
   lines.push("    environment:", ...environment.sort(([x], [y]) => cmp(x, y)).map(([name, value]) => `      ${yamlKey(name)}: ${yamlString(value)}`));
+  lines.push(...mountLines(a, stack, byAddress));
   const deps = [...new Set(vars.map((v) => byAddress.get(v.of)).filter((r): r is Resource => r !== undefined && started(r)))].sort((x, y) =>
     cmp(x.service, y.service),
   );
@@ -694,14 +779,16 @@ function composeYaml(p: Project, settings: Settings, stack: Stack): string {
     lines.push("", "secrets:");
     for (const r of servers) lines.push(`  ${adminSecret(r)}:`, `    environment: ${keyVariable(adminKey(r.node))}`);
   }
-  const declared = p.resources.filter((r) => r.run.kind === "volume");
+  // An existing volume is declared only where a service mounts it, and a directory of the machine never is.
+  const declared = p.resources.filter((r) => r.run.kind === "volume" || (isVolume(r) && mounted(p, r) && (test || hostPathOf(r) === undefined)));
   if (volumes.length > 0 || declared.length > 0) {
     lines.push("", "volumes:");
     for (const v of volumes) lines.push(`  ${yamlKey(v)}: {}`);
     for (const r of declared) {
-      lines.push(`  # resource.volume ${local(r.node)}: declared so it exists; no service mounts it, since the model does not say which app uses it.`);
-      const name = yamlKey(r.physicalName ?? r.names?.volume ?? r.service);
-      if (!test) lines.push(`  ${name}: {}`);
+      if (!mounted(p, r)) lines.push(`  # resource.volume ${local(r.node)}: declared so it exists; no service mounts it, since no app here runs as a role with a grant.volume on it.`);
+      const name = yamlKey(volumeName(r));
+      if (!test && r.run.kind === "existing") lines.push(`  ${name}:`, "    external: true", `    name: ${yamlString(composeLiteral(volumeName(r)))}`);
+      else if (!test) lines.push(`  ${name}: {}`);
       else lines.push(`  ${name}:`, "    driver_opts:", "      type: tmpfs", "      device: tmpfs", `      o: ${yamlString(`size=${TEST_DATA_CAP}`)}`);
     }
   }
@@ -720,28 +807,25 @@ interface KeyValueUser {
 }
 
 /**
- * Each role that logs in and is granted on a key-value resource, as a Valkey user. A group's grant
- * is a fact: Valkey has no groups, and the names contract gives an app variables only for its own
- * role's grants, so a user made for a member would be one no app reads.
+ * Each role that logs in and holds a grant.keyValue on `r` (directly or through `@memberOf`
+ * groups), as a Valkey user. Valkey has no groups, so a member's effective prefixes are
+ * flattened onto its own Valkey user, matching the credentials `namesContract` gives its apps.
  */
 function keyValueUsers(p: Project, root: MetaRoot, r: Resource): KeyValueUser[] {
-  // Per role, each key prefix its grants cover ("" is every key) and whether one of them may write there.
+  // Per login-capable role, each key prefix its effective grants cover ("" is every key) and whether one of them may write there.
   const byRole = new Map<MetaData, Map<string, boolean>>();
   // ADR-0039: resolving, every system's effective roles and each role's effective grants.
   for (const system of root.children()) {
     for (const role of system.children().filter((c) => c.type === TYPE_ROLE)) {
-      for (const g of role.children().filter((c) => c.type === TYPE_GRANT && c.subType === GRANT_SUBTYPE_KEY_VALUE)) {
-        if (grantResource(g) !== r.node) continue;
-        if (role.subType === ROLE_SUBTYPE_GROUP) {
-          p.facts.push(
-            `role.group ${local(role)} holds a grant.keyValue on ${local(r.node)}: Valkey has no groups and the names contract gives its members no variables for it, so no member gets a user from it; grant the member roles themselves.`,
-          );
-          continue;
+      if (role.subType === ROLE_SUBTYPE_GROUP) continue;
+      for (const holder of rolesHeldBy(role)) {
+        for (const g of holder.children().filter((c) => c.type === TYPE_GRANT && c.subType === GRANT_SUBTYPE_KEY_VALUE)) {
+          if (grantResource(g) !== r.node) continue;
+          const prefixes = byRole.get(role) ?? new Map<string, boolean>();
+          const prefix = stringAttr(g, GRANT_ATTR_KEY_PREFIX) ?? "";
+          prefixes.set(prefix, prefixes.get(prefix) === true || g.attr(GRANT_ATTR_ACCESS) === RDB_ACCESS_READ_WRITE);
+          byRole.set(role, prefixes);
         }
-        const prefixes = byRole.get(role) ?? new Map<string, boolean>();
-        const prefix = stringAttr(g, GRANT_ATTR_KEY_PREFIX) ?? "";
-        prefixes.set(prefix, prefixes.get(prefix) === true || g.attr(GRANT_ATTR_ACCESS) === RDB_ACCESS_READ_WRITE);
-        byRole.set(role, prefixes);
       }
     }
   }
@@ -890,8 +974,10 @@ interface HealthCheck {
   readonly service: string;
   readonly copies: number;
   readonly seconds: number;
-  /** What has to answer 2xx; absent: the process has to stay up. */
+  /** What has to answer 2xx; absent: command check or the process has to stay up. */
   readonly page?: { readonly port: number; readonly path: string };
+  /** Command run as the container's healthcheck; deploy.sh waits for Docker to report healthy. */
+  readonly command?: readonly string[];
 }
 
 /** One check per process the model declares, in the services' order. */
@@ -900,7 +986,15 @@ const healthChecks = (p: Project): HealthCheck[] =>
     a.units.flatMap(({ service, process }) => {
       if (process === undefined || copiesOf(a) < 1) return [];
       const path = pageOf(process);
-      return [{ service, copies: copiesOf(a), seconds: secondsFor(process), ...(path !== undefined ? { page: { port: process.port!, path } } : {}) }];
+      return [
+        {
+          service,
+          copies: copiesOf(a),
+          seconds: secondsFor(process),
+          ...(path !== undefined ? { page: { port: process.port!, path } } : {}),
+          ...(process.healthCommand !== undefined ? { command: process.healthCommand } : {}),
+        },
+      ];
     }),
   );
 
@@ -931,6 +1025,7 @@ function controlled(p: Project): ControlledService[] {
           ...(u.process?.drainSeconds !== undefined ? { limit: u.process.drainSeconds } : {}),
           seconds: secondsFor(u.process ?? { name: "" }),
           ...(path !== undefined ? { page: { port: u.process!.port!, path } } : {}),
+          ...(!isJob(a) && u.process?.healthCommand !== undefined ? { command: u.process.healthCommand } : {}),
         };
       }),
   );
@@ -1045,7 +1140,7 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
                 "# control.sh stop turns these restart rules off, and Compose does not put one back on a container it keeps.",
                 ...resumed.map((x) => `is_held ${shellWord(x)} || docker compose ps --all --quiet ${shellWord(x)} | while read -r id; do docker update --restart on-failure "$id"; done >/dev/null`),
               ]),
-          ...checks.map((c) => `is_held ${shellWord(c.service)} || healthy ${shellWord(c.service)} ${c.copies} ${c.seconds} ${c.page === undefined ? "-" : `${c.page.port} ${shellWord(c.page.path)}`}`),
+          ...checks.map((c) => `is_held ${shellWord(c.service)} || healthy ${shellWord(c.service)} ${c.copies} ${c.seconds} ${c.page !== undefined ? `${c.page.port} ${shellWord(c.page.path)}` : c.command !== undefined ? "cmd -" : "-"}`),
         ]
       : [`echo ${shellWord(`${p.name}: no service to start`)}`]),
     ...(send?.calls({
@@ -1063,18 +1158,35 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
 // ---------------------------------------------------------------------------------------------
 
 /** Builds one app's image with the labels that say what it was built from. */
-function buildSh(p: Project, project: string): string | undefined {
+function buildSh(p: Project, settings: Settings, project: string): string | undefined {
   const apps = p.apps.filter(served);
   if (apps.length === 0) return undefined;
   const checks = stampChecks(p.environment, apps.map((a) => a.values));
   const stamp = `sh "$here/${stampFrom(p.dir)}"`;
   const owner = ownerOf(p.system);
   const names = apps.map((a) => a.service).join("|");
+  const provisions = new Map(
+    p.resources
+      .filter((r) => r.kept.provision !== undefined)
+      .map((r) => [nodeAddress(r.node), r.kept.provision!.node.name] as const),
+  );
+  const buildArgsByApp = new Map<App, readonly NameVariable[]>(
+    apps.map((a) => {
+      const build = readBuild(a.node);
+      if (build?.kind !== BUILD_SUBTYPE_DOCKERFILE) return [a, []] as const;
+      const bvars = appVariables(settings, p.environment, a.node, a.names?.variables ?? [], { provisions }).filter(
+        (v) => v.phase === "build" && v.secret !== true && v.value !== undefined,
+      );
+      return [a, bvars] as const;
+    }),
+  );
+  const hasAnyBuildArgs = [...buildArgsByApp.values()].some((xs) => xs.length > 0);
   const cases = apps.flatMap((a) => {
     const build = readBuild(a.node);
     const prefix = `${upper(p.system.name)}_${upper(a.node.name)}`;
     const tag = settingValue(a.values, "tag");
     const file = build?.kind === BUILD_SUBTYPE_DOCKERFILE;
+    const bvars = buildArgsByApp.get(a) ?? [];
     return [
       `  ${a.service})`,
       `    app=${shellWord(nodeAddress(a.node))}`,
@@ -1082,6 +1194,9 @@ function buildSh(p: Project, project: string): string | undefined {
       ...(build?.repository !== undefined
         ? [`    repository=${imageName(a.node, build.repository)}`, `    tag=${tag !== undefined ? imageName(a.node, build.repository, tag).slice(build.repository.length + 1) : `\${${prefix}_TAG:-}`}`]
         : [`    image=\${${prefix}_IMAGE:?the image to build, with its tag}`]),
+      ...(bvars.length > 0
+        ? [`    build_args=(${bvars.map((v) => `--build-arg ${shellWord(`${v.name}=${v.value!}`)}`).join(" ")})`]
+        : []),
       ...(file
         ? [
             "    if [ $# -eq 0 ]; then",
@@ -1126,6 +1241,7 @@ function buildSh(p: Project, project: string): string | undefined {
     "image=",
     "repository=",
     "tag=",
+    ...(hasAnyBuildArgs ? ["build_args=()"] : []),
     'case "$service" in',
     ...cases,
     "  *) usage ;;",
@@ -1157,6 +1273,7 @@ function buildSh(p: Project, project: string): string | undefined {
     '  --label "org.opencontainers.image.version=$RELEASE_VERSION" \\',
     '  --label "org.opencontainers.image.created=$RELEASE_CREATED" \\',
     `  --label "${LABEL_MODEL}=$RELEASE_MODEL" \\`,
+    ...(hasAnyBuildArgs ? ['  ${build_args[@]+"${build_args[@]}"} \\'] : []),
     '  --tag "$image" "$@"',
     'if [ "$push" = yes ]; then docker push "$image"; fi',
     `printf 'built %s, version %s, from commit %s\\n' "$image" "$RELEASE_VERSION" "$RELEASE_COMMIT"`,
@@ -1172,6 +1289,36 @@ function storeText(s: ResolvedStore | undefined, missing: string): string {
   const { product, ...rest } = s.store;
   const details = Object.entries(rest).map(([k, v]) => `${k} ${v}`);
   return `store ${s.name} (${[product, ...details].join(", ")})`;
+}
+
+/** Where each app's volumes are inside it, and what the image has to do for its files. */
+function volumesReadme(p: Project): string[] {
+  const apps = p.apps.filter((a) => a.mounts.length > 0);
+  if (apps.length === 0) return [];
+  const byNode = new Map(p.resources.map((r) => [r.node, r] as const));
+  const lines = ["", "## Volumes", "", "| App | Volume | Path in the container | Access |", "|---|---|---|---|"];
+  for (const a of apps) {
+    for (const m of a.mounts) {
+      const r = byNode.get(m.resource);
+      if (r === undefined) continue;
+      const hostPath = hostPathOf(r);
+      const source = hostPath === undefined ? `\`${volumeName(r)}\`` : `directory \`${hostPath}\` of Docker's machine`;
+      lines.push(`| \`${a.service}\` | ${source} | \`${m.containerPath}\` | ${m.readOnly ? "read only" : "read and write"} |`);
+    }
+  }
+  const writers = apps.filter((a) => a.mounts.some((m) => !m.readOnly));
+  if (writers.length > 0) {
+    lines.push(
+      "",
+      "Docker gives a new volume to the owner the path has in the image, and to root when the image has no such directory.",
+      "An image that runs as another user therefore has to create the path, owned by that user, or it cannot write.",
+    );
+  }
+  for (const a of writers) {
+    const copies = copiesOf(a);
+    if (!isJob(a) && copies > 1) lines.push("", `${copies} copies of ${a.service} write one directory; the app must not assume it is alone.`);
+  }
+  return lines;
 }
 
 function readme(p: Project, settings: Settings, hasProvision: boolean, send: SnapshotStep | undefined): string {
@@ -1221,7 +1368,13 @@ function readme(p: Project, settings: Settings, hasProvision: boolean, send: Sna
     lines.push("", "## Health", "", "| Service | Healthy when | Within |", "|---|---|---|");
     for (const c of checks) {
       const every = c.copies > 1 ? `, in each of its ${c.copies} copies` : "";
-      lines.push(`| \`${c.service}\` | ${c.page === undefined ? `it has stayed up for ${STEADY_SECONDS} seconds` : `\`GET ${c.page.path}\` on port ${c.page.port} answers 2xx`}${every} | ${c.seconds} s |`);
+      const how =
+        c.page !== undefined
+          ? `\`GET ${c.page.path}\` on port ${c.page.port} answers 2xx`
+          : c.command !== undefined
+            ? `\`${c.command.join(" ")}\` exits 0`
+            : `it has stayed up for ${STEADY_SECONDS} seconds`;
+      lines.push(`| \`${c.service}\` | ${how}${every} | ${c.seconds} s |`);
     }
     lines.push(
       "",
@@ -1229,6 +1382,7 @@ function readme(p: Project, settings: Settings, hasProvision: boolean, send: Sna
       "When one fails, the script names the service, shows the end of its log and stops. What it started stays, and nothing is rolled back.",
     );
   }
+  lines.push(...volumesReadme(p));
   lines.push(...recordReadme(p));
   if (controlled(p).length > 0) lines.push(...controlReadme(p));
   if (throwawayTest(p)) lines.push(...testStackReadme(p));
@@ -1363,6 +1517,7 @@ function processFacts(p: Project, a: App): void {
     const dropped = [
       ...(first?.port !== undefined ? ["@port"] : []),
       ...(first?.healthPath !== undefined ? ["@healthPath"] : []),
+      ...(first?.healthCommand !== undefined ? ["@healthCommand"] : []),
       ...(first?.healthTimeoutSeconds !== undefined ? ["@healthTimeoutSeconds"] : []),
     ];
     if (dropped.length > 0) p.facts.push(`${app} has ${dropped.join(", ")} on its process: a job is not running when it is deployed, so its port is not published and nothing checks its health.`);
@@ -1379,10 +1534,10 @@ function processFacts(p: Project, a: App): void {
     if (process === undefined) continue;
     const what = `${app} has a process, ${process.name},`;
     const page = pageOf(process);
-    if (page === undefined) {
+    if (page === undefined && process.healthCommand === undefined) {
       const missing = [...(process.port === undefined ? ["@port"] : []), ...(process.healthPath === undefined ? ["@healthPath"] : [])].join(" and no ");
-      p.facts.push(`${what} with no ${missing}: a deployment checks only that it stays up for ${STEADY_SECONDS} seconds. With a port and a health page, its answer is checked too.`);
-    } else {
+      p.facts.push(`${what} with no ${missing}: a deployment checks only that it stays up for ${STEADY_SECONDS} seconds. With a port and a health page, or @healthCommand, its answer is checked too.`);
+    } else if (page !== undefined) {
       p.facts.push(
         `${what} with a health page, ${page}: deploy.sh asks it at each deployment, and nothing asks it afterwards. compose.yaml has no healthcheck for it, since the image may hold no program that could ask, so \`docker compose ps\` does not show its health.`,
       );
@@ -1441,13 +1596,13 @@ function collectFacts(p: Project, settings: Settings, estateKept: readonly Resou
       );
     }
     if (r.run.kind === "existing") {
-      p.facts.push(`resource.${r.node.subType} ${local(r.node)} is marked provision: "existing": this pack does not create, back up or remove it. Its apps read its outputs from variables README.md lists.`);
+      p.facts.push(`resource.${r.node.subType} ${local(r.node)} is marked provision: "existing": this pack does not create, back up or remove it. ${isVolume(r) && mounted(p, r) ? "Its apps mount it." : "Its apps read its outputs from variables README.md lists."}`);
     }
     if (r.run.kind === "elsewhere") {
       p.facts.push(`resource.${r.node.subType} ${local(r.node)} is not started: ${r.run.why}. Its apps read its outputs from variables README.md lists.`);
     }
-    if (r.run.kind === "volume") {
-      p.facts.push(`resource.volume ${local(r.node)} is declared, and no service mounts it: the model does not say which app uses a volume.`);
+    if (r.run.kind === "volume" && !mounted(p, r)) {
+      p.facts.push(`resource.volume ${local(r.node)} is declared, and no service mounts it: no app here runs as a role with a grant.volume on it.`);
     }
     if (started(r) || r.run.kind === "volume") {
       const backups = [SETTING_BACKUP_SCHEDULE, SETTING_BACKUP_DAYS]
@@ -1467,12 +1622,40 @@ function collectFacts(p: Project, settings: Settings, estateKept: readonly Resou
     if (routePaths.length > 0) {
       p.facts.push(`app.${a.node.subType} ${local(a.node)} has route paths (${routePaths.join(", ")}) in the settings: Compose has no reverse proxy, so configure path routing on the proxy by hand.`);
     }
+    const buildVars = appVariables(settings, p.environment, a.node, a.names?.variables ?? [], { provisions: provisionsOf(p) }).filter((v) => v.phase === "build");
+    if (buildVars.length > 0) {
+      const build = readBuild(a.node);
+      if (build?.kind === BUILD_SUBTYPE_DOCKERFILE) {
+        const secrets = buildVars.filter((v) => v.secret === true);
+        if (secrets.length > 0) {
+          p.facts.push(
+            `app.${a.node.subType} ${local(a.node)} has build-time secret${secrets.length === 1 ? "" : "s"} ${secrets.map((v) => `\`${v.name}\``).join(", ")} (@phase: build): build.sh does not pass secrets via --build-arg (which persists in image layers); pass ${secrets.length === 1 ? "it" : "them"} with Docker BuildKit --secret when building.`,
+          );
+        }
+      } else {
+        p.facts.push(
+          `app.${a.node.subType} ${local(a.node)} has build-time setting${buildVars.length === 1 ? "" : "s"} ${buildVars.map((v) => `\`${v.name}\``).join(", ")} (@phase: build): ${build?.kind === "image" ? "it runs a pre-built image" : "it declares no build.dockerfile"}, so Compose cannot pass build variables.`,
+        );
+      }
+    }
     processFacts(p, a);
     const schedule = stringAttr(a.node, APP_ATTR_SCHEDULE);
     if (isJob(a)) {
-      p.facts.push(
-        `app.job ${local(a.node)}${schedule !== undefined ? ` runs on "${schedule}"` : ""}: nothing starts it on a schedule; a host timer runs \`docker compose run --rm ${a.service}\`.`,
-      );
+      const triggers = [
+        ...refList(a.node, APP_ATTR_ON_MESSAGES).map((x) => `@onMessages ${x}`),
+        ...refList(a.node, APP_ATTR_ON_EVENTS).map((x) => `@onEvents ${x}`),
+        ...refList(a.node, APP_ATTR_ON_FILES).map((x) => `@onFiles ${x}`),
+      ];
+      if (triggers.length > 0) {
+        p.facts.push(
+          `app.job ${local(a.node)} declares ${triggers.join(", ")}: Docker Compose cannot start a job from a queue message, event or new file; run a consumer or watcher that invokes \`docker compose run --rm ${a.service}\`.`,
+        );
+      }
+      if (schedule !== undefined || triggers.length === 0) {
+        p.facts.push(
+          `app.job ${local(a.node)}${schedule !== undefined ? ` runs on "${schedule}"` : ""}: nothing starts it on a schedule; a host timer runs \`docker compose run --rm ${a.service}\`.`,
+        );
+      }
     }
   }
 }
@@ -1500,6 +1683,7 @@ function unexpressedMd(platform: string, ps: readonly Project[]): string {
  * database's provisioning script; per platform `unexpressed.md`; and the two stamp files. Empty when no target's platform
  * names the compose emitter. Throws one {@link ComposeError} listing every clash of every project
  * (two services sharing a name, two projects sharing a directory, one variable given two values),
+ * or, when there is none, every volume it cannot mount,
  * and whatever the names contract and the provisioning scripts throw. `modelHash` is the generator
  * fingerprint's (`modelHashTree(root).model`), for the stamp files every deploy pack shares.
  */
@@ -1513,6 +1697,7 @@ export function composeTree(root: MetaRoot, settings: Settings, modelHash: strin
   const files: ComposeFile[] = stampFiles(modelHash);
   for (const p of ps) {
     checkNames(p);
+    checkVolumes(p);
     const dbNames = new Map(
       p.resources
         .filter((r) => r.run.kind === "postgres" && r.physicalName !== undefined)
@@ -1533,7 +1718,7 @@ export function composeTree(root: MetaRoot, settings: Settings, modelHash: strin
       }
     }
     files.push({ path: `${p.dir}/deploy.sh`, content: deploySh(p, sh !== undefined, send, project) });
-    const build = buildSh(p, project);
+    const build = buildSh(p, settings, project);
     if (build !== undefined) files.push({ path: `${p.dir}/build.sh`, content: build });
     if (controlled(p).length > 0) files.push({ path: `${p.dir}/${FILE_CONTROL}`, content: controlSh(p) });
     collectFacts(p, settings, estate.resources);
@@ -1541,6 +1726,8 @@ export function composeTree(root: MetaRoot, settings: Settings, modelHash: strin
   }
   const clashes = [...new Set(ps.flatMap((p) => p.clashes))];
   if (clashes.length > 0) throw new ComposeError(clashes);
+  const refused = [...new Set(ps.flatMap((p) => p.refused))];
+  if (refused.length > 0) throw new ComposeError(refused, ERR_COMPOSE_VOLUME);
   for (const platform of [...new Set(ps.map((p) => p.platform))].sort()) {
     files.push({ path: `deploy/${platform}/unexpressed.md`, content: unexpressedMd(platform, ps.filter((p) => p.platform === platform)) });
   }

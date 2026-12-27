@@ -8,7 +8,7 @@
  * (ADR-0069 §5). `definition.test.ts` holds this lowering to core's: the two give the
  * same registry manifest for this pack's file.
  */
-import { TypeId, type AttrSchema, type ChildRule, type MetaData, type TypeRegistry } from "@metaobjectsdev/metadata";
+import { TypeId, type AttrSchema, type ChildRule, type MetaData, type ReferenceFacet, type TypeRegistry } from "@metaobjectsdev/metadata";
 
 type AttrValue = NonNullable<AttrSchema["default"]>;
 type ValueType = NonNullable<AttrSchema["valueType"]>;
@@ -25,6 +25,7 @@ export interface PackChildDef {
   readonly default?: unknown;
   readonly allowedValues?: readonly unknown[];
   readonly isArray?: boolean;
+  readonly ref?: ReferenceFacet;
 }
 
 export interface PackTypeDef {
@@ -70,6 +71,7 @@ function toAttr(owner: string, c: PackChildDef): AttrSchema {
     required: c.min >= 1,
     ...(c.default !== undefined ? { default: c.default as AttrValue } : {}),
     ...(c.allowedValues !== undefined ? { allowedValues: c.allowedValues as readonly AttrValue[] } : {}),
+    ...(c.ref !== undefined ? { ref: c.ref } : {}),
     description: c.description ?? "",
   };
 }

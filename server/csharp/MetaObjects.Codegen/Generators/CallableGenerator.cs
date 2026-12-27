@@ -44,7 +44,7 @@ public class CallableGenerator : PerEntityGenerator
     protected override EmittedFile GenerateOne(MetaObject entity, GenContext ctx)
     {
         var source = CallableSource(entity)
-            ?? throw new InvalidOperationException(
+            ?? throw new ModelRefusedException(
                 $"{Name}: entity \"{entity.Name}\" has no callable source.rdb (storedProc / tableFunction).");
 
         var cls = CSharpNaming.Pascal(entity.Name);
@@ -116,7 +116,7 @@ public class CallableGenerator : PerEntityGenerator
         // can be a package-qualified FQN ("acme::reporting::FooArgs"), and the "::" separator
         // is invalid in a C# parameter type (CS7000). Pascal(Name) yields the emitted type.
         var argsType = hasArgs
-            ? (pkgMode ? ValueObjectNames.GlobalRef(argsObject!, ctx.Config) : ValueObjectNames.TypeName(argsObject!, ctx.Root))
+            ? (pkgMode || ValueObjectNames.IsProvided(argsObject!) ? ValueObjectNames.GlobalRef(argsObject!, ctx.Config) : ValueObjectNames.TypeName(argsObject!, ctx.Root))
             : null;
         var resultType = pkgMode ? ValueObjectNames.GlobalRef(entity, ctx.Config) : cls;
         var signature = hasArgs ? $"{ctxType} db, {argsType} args" : $"{ctxType} db";
@@ -127,7 +127,7 @@ public class CallableGenerator : PerEntityGenerator
         // namespaces from where AppDbContext lives.
         var callableNs = PackageBindingResolver.Resolve(ctx.Config, PackageBindingResolver.EffectivePackage(entity), entity.Name);
         var argsNs = argsObject is not null
-            ? PackageBindingResolver.Resolve(ctx.Config, PackageBindingResolver.EffectivePackage(argsObject), argsObject.Name)
+            ? ValueObjectNames.Namespace(argsObject, ctx.Config)
             : null;
         // The callable file lives in the default namespace (alongside AppDbContext);
         // pull in usings for both the entity's home and the args object's home when

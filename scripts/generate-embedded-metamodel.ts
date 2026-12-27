@@ -83,6 +83,7 @@ const CONCEPT_DIRS: Record<string, string> = {
   view: "presentation/view",
   ui: "presentation/ui",
   "ui-web": "presentation/ui-web",
+  screens: "presentation/screens",
   requirement: "core/requirement",
   // FR-044: dimension / measure / segment (the object.report vocabulary)
   reporting: "core/reporting",

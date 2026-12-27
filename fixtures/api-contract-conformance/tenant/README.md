@@ -39,7 +39,8 @@ server would answer every scenario by construction.
 - **`ProjectSummary`** (`object.projection`, view `v_project_summary`) and **`CategoryTotals`**
   (`object.report`, view `v_category_totals`). The report's view holds the owner as a leading
   dimension; its answer does not.
-- **`Desk`** (`api.operational`): `renameProject`, a command keyed by the project's id, and
+- **`Desk`** (`api.operational`): `renameProject`, a command keyed by the project's id,
+  `renameProjects`, a command that takes a list of project keys (`POST /projects/names`), and
   `projectCount`, a query that reads the tenant from its context.
 
 Routes mount under `/api`. `seed.json` seeds two tenants. Four of its rows are there to catch a term
@@ -56,6 +57,7 @@ tenant 2's role, and a project of each tenant matches the search `apollo`.
 - **Policy.** Allows a permission exactly when an actor is present and holds that exact name.
 - **`renameProject` body.** Sets the name of the project whose id is `input.projectId`. Its
   statement names no tenant: the shell has already found the row by id and tenant.
+- **`renameProjects` body.** Sets the name of every project in `ctx.rows`, and checks nothing itself.
 - **`projectCount` body.** Counts the projects whose owner is the tenant in its context.
 
 ## What is asserted

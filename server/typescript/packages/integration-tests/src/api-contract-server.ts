@@ -27,6 +27,7 @@ import { kyselyDriver } from "@metaobjectsdev/runtime-ts/drivers";
 import { Kysely, PostgresDialect } from "kysely";
 import { Pool } from "pg";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { bigintAsNumberTypes } from "./pg-bigint-number-types.ts";
 
 const ENTITY = "Author";
@@ -89,6 +90,7 @@ export interface AuthorRow {
  * `authors` table on the provided Postgres connection.
  */
 export async function startServer(connectionUri: string, root: MetaRoot): Promise<ServerHandle> {
+  const pool = new Pool({ connectionString: connectionUri, types: bigintAsNumberTypes });
   const kysely = new Kysely<Record<string, never>>({
     dialect: new PostgresDialect({
       // BIGINT (OID 20) → Number is configured PER-POOL via `types`, not on the
@@ -96,9 +98,10 @@ export async function startServer(connectionUri: string, root: MetaRoot): Promis
       // expectations carry `id` as a JSON number, but a global mutation would
       // leak into the persistence-conformance query tests (which require the
       // default bigint→string wire contract) when both run in one process.
-      pool: new Pool({ connectionString: connectionUri, types: bigintAsNumberTypes }),
+      pool,
     }),
   });
+  const closePool = pgPoolCloser(pool, () => kysely.destroy());
 
   // Hand-create the schema rather than going through migrate-ts. The corpus
   // explicitly pins the physical column names = field names (literal naming),
@@ -296,7 +299,7 @@ export async function startServer(connectionUri: string, root: MetaRoot): Promis
     },
     close: async () => {
       await fastify.close();
-      await kysely.destroy();
+      await closePool();
     },
   };
 }

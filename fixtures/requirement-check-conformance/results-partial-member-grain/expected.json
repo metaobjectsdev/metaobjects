@@ -1,0 +1,42 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_REQUIREMENT_LIVE_NOT_VERIFIED",
+      "path": "Orders.Failing",
+      "message": "is 'live' but its requirement test failed ('acme::shop::Orders.Failing [Customer]')."
+    },
+    {
+      "severity": "warn",
+      "code": "WARN_REQUIREMENT_LIVE_NOT_VERIFIED",
+      "path": "Orders.Skipping",
+      "message": "is 'live' but its requirement test was skipped ('acme::shop::Orders.Skipping [Customer]')."
+    },
+    {
+      "severity": "warn",
+      "code": "WARN_REQUIREMENT_LIVE_NOT_VERIFIED",
+      "path": "Orders.Missing",
+      "message": "is 'live' but its requirement test is not in the results ('acme::shop::Orders.Missing [Customer]')."
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "functional": 4,
+    "architectural": 0,
+    "byStatus": {
+      "live": 4
+    },
+    "undecided": 0,
+    "deferredUntracked": 0,
+    "liveLinked": 3,
+    "verificationMeasured": true,
+    "untouchedStubs": 0,
+    "liveVerified": 0,
+    "liveNotVerified": 3,
+    "liveFailed": 1,
+    "liveSkipped": 1,
+    "liveMissing": 1,
+    "entitiesClaimed": 2,
+    "entitiesTotal": 2
+  }
+}

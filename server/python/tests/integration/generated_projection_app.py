@@ -34,6 +34,7 @@ from fastapi import FastAPI
 from metaobjects import MetaDataLoader
 from .corpus_config import attach_corpus_wire
 from metaobjects.codegen.generators.filter_allowlist_generator import render_filter_allowlist
+from metaobjects.codegen.generators.report_export_generator import ReportExportGenerator
 from metaobjects.codegen.generators.router_generator import render_router
 from metaobjects.codegen.runtime.filter_parser import FilterPredicate
 from metaobjects.meta.core.object.meta_object import MetaObject
@@ -111,9 +112,11 @@ def build_generated_projection_app(
     # the read-only router imports no Create / Patch validation model, because a
     # projection has no create or patch. If this harness ever needs one, the
     # generator has grown a write surface it should not have.
+    exp_gen = ReportExportGenerator(max_rows=60)
+    (pkg_dir / "report_export_writer.py").write_text(exp_gen.render_writer())
     for name, projection in projections.items():
         snake = _snake(name)
-        router_src = render_router(projection)
+        router_src = render_router(projection, report_export=True)
         allowlist_src = render_filter_allowlist(projection)
         if router_src is None:
             raise RuntimeError(
@@ -123,6 +126,7 @@ def build_generated_projection_app(
         if allowlist_src is None:
             raise RuntimeError(f"filter_allowlist_generator returned None for {name}")
         (pkg_dir / f"{snake}_filter_allowlist.py").write_text(allowlist_src)
+        (pkg_dir / f"{snake}_export.py").write_text(exp_gen.render_report(projection))
         (pkg_dir / f"{snake}_router.py").write_text(router_src)
 
     sys.path.insert(0, str(tmp))

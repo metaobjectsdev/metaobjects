@@ -42,7 +42,8 @@ mapping by derivation, and the constant is what carries it. (See `metaobjects-co
 "Never hand-write a physical name".)
 
 **An entity's PRIMARY source must be writable** (`table`) — read-only kinds are
-legal only in non-primary roles.
+legal only in non-primary roles. An entity that `extends` another saved entity inherits
+its table, so it may declare only the read view (below).
 
 ### A store MetaObjects does not manage — MongoDB, Cassandra, Neo4j, an API
 
@@ -91,6 +92,20 @@ That is the whole change. Writes route to the table (derived fields are excluded
 the write codecs); reads route to the view; `meta migrate` emits the `CREATE VIEW` from
 the **same assembly logic** a projection view uses — one emitter, two hosts. Filtering and sorting on `customerName` / `itemCount` work like any other
 column because the filter tier runs against the view.
+
+To leave the plain entity as it is, put the view and the derived fields on a second entity that
+extends it. It inherits the writable table, so do not repeat it:
+
+```jsonc
+{ "object.entity": { "name": "OrderListing", "extends": "Order", "children": [
+  { "source.rdb": { "@kind": "view", "@view": "v_order_listing", "@role": "replica" } },
+  { "field.string": { "name": "customerName", "children": [
+    { "origin.passthrough": { "@from": "Customer.name", "@via": "Order.customer" } } ]}}
+]}}
+```
+
+Both are served over one table: a write to either goes to `orders`, `OrderListing` is read through
+its view, and `customerName` is read-only.
 
 **When you need an independent exposure** — a subset, renamed columns, a row-filtered
 view, a versioned or external shape — that is an `object.projection`. It, the `origin.*`

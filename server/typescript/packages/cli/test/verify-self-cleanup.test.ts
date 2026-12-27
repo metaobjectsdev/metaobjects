@@ -190,12 +190,12 @@ describe("unconsumed generator categories", () => {
     expect(out).not.toContain("could not check");
   });
 
-  test("a source root, a glob on it, or a package subpath does not keep an unused category in use", async () => {
+  test("a plain source root, a bare package subpath, or a non-glob string does not keep an unused category in use", async () => {
     const root = project();
     await capture(() => genCommand([], root));
     writeFileSync(
       join(root, "src", "app.ts"),
-      `import s from "next/src";\nexport const alias = { "@": "./src" };\nexport const coverage = ["src/**", "src/**/*.ts"];\n`,
+      `import s from "next/src";\nexport const alias = { "@": "./src" };\nexport const files = ["src"];\nexport const route = "./src/[id]/page.tsx";\nexport const bold = "**";\nexport const jsdoc = ["/**", "/*"];\n`,
     );
     const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
     expect(rows.map((r) => r.construct)).toContain("extra");
@@ -223,6 +223,114 @@ describe("unconsumed generator categories", () => {
     writeConfig(root, `verify: { antiPatternIgnore: [{ path: "scripts/load.ts", reason: "loads fixtures only" }] },`);
     const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
     expect(rows.map((r) => r.construct)).toContain("extra");
+  });
+
+  test("an ignore entry scoped to another rule or construct does not clear a computed import or require", async () => {
+    for (const [stmt, ignoreEntry] of [
+      [`export const load = (name: string) => import(name);`, `{ path: "src/**", rule: "money-float", reason: "legacy" }`],
+      [`export const load = (name: string) => require(name);`, `{ path: "src/**", rule: "hand-rolled-aggregate", reason: "legacy" }`],
+      [`export const load = (name: string) => import(name);`, `{ path: "src/plugins/load.ts", construct: "work_orders", reason: "literal" }`],
+    ] as const) {
+      const root = project(`verify: { antiPatternIgnore: [${ignoreEntry}] },`);
+      await capture(() => genCommand([], root));
+      mkdirSync(join(root, "src", "plugins"), { recursive: true });
+      writeFileSync(join(root, "src", "plugins", "load.ts"), `${stmt}\n`);
+      const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+      expect(rows).toEqual([]);
+      const { out } = await capture(() => verifyCommand(RENDER, root));
+      expect(out).toContain("could not check");
+      expect(out).toContain("src/plugins/load.ts:1");
+      expect(out).not.toContain("generatorsOff: [");
+    }
+
+    // An entry scoped to unconsumed-generator (with no construct) does clear the blocker.
+    const root = project(`verify: { antiPatternIgnore: [{ path: "src/plugins/load.ts", rule: "unconsumed-generator", reason: "loads fixtures only" }] },`);
+    await capture(() => genCommand([], root));
+    mkdirSync(join(root, "src", "plugins"), { recursive: true });
+    writeFileSync(join(root, "src", "plugins", "load.ts"), `export const load = (name: string) => import(name);\n`);
+    const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+    expect(rows.map((r) => r.construct)).toContain("extra");
+  });
+
+  test("a root-level ** glob credits nested generated files; an unreadable glob reports could not check", async () => {
+    for (const [file, code, usedExtra, usedEntity] of [
+      ["src/main.ts", `export const mods = import.meta.glob("./**/*.extra.ts");\n`, true, false],
+      ["src/sub/loader.ts", `export const mods = import.meta.glob("../**/*.extra.ts");\n`, true, false],
+      ["drizzle.config.ts", `export default { schema: "./src/**/*.ts" };\n`, true, true],
+      ["drizzle.config.ts", `export default { schema: "**/*.extra.ts" };\n`, true, false],
+      ["drizzle.config.ts", `export default { schema: "src/**" };\n`, true, true],
+      ["src/main.ts", `export const mods = import.meta.glob("./**/*.routes.ts");\n`, false, false],
+    ] as const) {
+      const root = project();
+      writeFileSync(
+        join(root, "metaobjects.config.ts"),
+        readFileSync(join(root, "metaobjects.config.ts"), "utf8").replace(`path: e.name + ".extra.ts"`, `path: "acme/shop/" + e.name + ".extra.ts"`),
+      );
+      await capture(() => genCommand([], root));
+      mkdirSync(join(root, file.split("/").slice(0, -1).join("/") || "."), { recursive: true });
+      writeFileSync(join(root, file), code);
+      const unconsumed = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator").map((r) => r.construct);
+      if (usedExtra) expect(unconsumed).not.toContain("extra");
+      else expect(unconsumed).toContain("extra");
+      if (usedEntity) expect(unconsumed).not.toContain("entity");
+      else expect(unconsumed).toContain("entity");
+    }
+
+    // A glob whose reach cannot be decided reports "could not check", never "turn off" —
+    // including when whitespace sits inside braces or an extglob.
+    for (const pattern of [
+      "./src/**/!(*.test).ts",
+      "./src/{a,{b,c}}/**/*.ts",
+      "./src/**/*.(ts|tsx)",
+      "./src/{a, {b,c}}/**/*.ts",
+      "./src/**/@(WorkOrder | Customer).extra.ts",
+    ]) {
+      const root = project();
+      await capture(() => genCommand([], root));
+      writeFileSync(join(root, "src", "load.ts"), `export const glob = "${pattern}";\n`);
+      const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+      expect(rows).toEqual([]);
+      const { out } = await capture(() => verifyCommand(RENDER, root));
+      expect(out).toContain("could not check");
+      expect(out).toContain("src/load.ts:1");
+      expect(out).not.toContain("generatorsOff: [");
+    }
+
+    // A space in the fixed folder prefix of an unreadable glob still reports "could not check".
+    for (const pattern of ["./src/Admin Panel/**/[A-Z]*.ts", "./src/Admin Panel/generated/!(*.test).ts"]) {
+      const root = project();
+      writeFileSync(
+        join(root, "metaobjects.config.ts"),
+        readFileSync(join(root, "metaobjects.config.ts"), "utf8").replace(`outDir: "src/generated"`, `outDir: "src/Admin Panel/generated"`),
+      );
+      await capture(() => genCommand([], root));
+      writeFileSync(join(root, "src", "load.ts"), `export const glob = "${pattern}";\n`);
+      const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+      expect(rows).toEqual([]);
+      const { out } = await capture(() => verifyCommand(RENDER, root));
+      expect(out).toContain("could not check");
+      expect(out).toContain("src/load.ts:1");
+      expect(out).not.toContain("generatorsOff: [");
+    }
+  });
+
+  test("literal glob characters and prose strings do not report could not check", async () => {
+    const root = project();
+    await capture(() => genCommand([], root));
+    const strings = [
+      "./src/**/+page.svelte",
+      "./src/**/(marketing)/*.tsx",
+      "./src/**/@types/*.ts",
+      "Usage: foo [options] <file/dir> --flag=*",
+      "Are you sure? / yes (y)",
+      "/^[0-9a-f]{8}-[0-9a-f]{4}$/",
+    ];
+    writeFileSync(join(root, "src", "app.ts"), `export const strings = ${JSON.stringify(strings)};\n`);
+    writeFileSync(join(root, "src", "quote.ts"), "export const quote = (raw: string) => `'${raw.replace(/'/g, \"''\")}'`;\n");
+    const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
+    expect(rows.map((r) => r.construct)).toContain("extra");
+    const { out } = await capture(() => verifyCommand(RENDER, root));
+    expect(out).not.toContain("could not check");
   });
 
   test("turning the category off stops the finding and the next gen removes its files", async () => {

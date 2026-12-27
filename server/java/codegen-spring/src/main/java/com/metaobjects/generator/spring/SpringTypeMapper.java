@@ -278,7 +278,7 @@ public final class SpringTypeMapper {
      * instant ({@code java.time.Instant}). Mirrors {@code KotlinTypeMapper.localTimeOptIn}.
      * Own-only read; absent / non-attribute → {@code false} (the instant default).
      */
-    private static boolean localTimeOptIn(MetaField<?> field) {
+    public static boolean localTimeOptIn(MetaField<?> field) {
         if (!field.hasMetaAttr(CoreDBMetaDataProvider.LOCAL_TIME)) return false;
         Object raw = field.getMetaAttr(CoreDBMetaDataProvider.LOCAL_TIME).getValue();
         return raw != null && Boolean.parseBoolean(String.valueOf(raw).trim());

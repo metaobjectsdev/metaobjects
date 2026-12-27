@@ -71,6 +71,9 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
         sub(registry, "app", "client", d -> str(d, "shell"));
         sub(registry, "app", "job", d -> {
             str(d, "schedule");
+            strArray(d, "onMessages");
+            strArray(d, "onEvents");
+            strArray(d, "onFiles");
             strArray(d, "provides");
             str(d, "extracts");
         });
@@ -107,7 +110,7 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
             str(d, "credential");
             d.optionalChild("grant", "*", "*");
         });
-        sub(registry, "role", "service", d -> { });
+        sub(registry, "role", "service", d -> strArray(d, "holds"));
         sub(registry, "role", "user", d -> { });
         sub(registry, "role", "group", d -> { });
         sub(registry, "role", "token", d -> str(d, "heldBy"));
@@ -153,6 +156,10 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
             str(d, "prefix");
             access(d, "read", "write", "readWrite", "manage");
         });
+        sub(registry, "grant", "volume", d -> {
+            required(d, "resource");
+            access(d, "readWrite", "read");
+        });
         sub(registry, "grant", "document", d -> {
             required(d, "resource");
             str(d, "collection");
@@ -189,6 +196,7 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
         registry.registerModelRule(SystemsRules.EXTRACTS, LOGICAL_ID);
         registry.registerModelRule(SystemsRules.SCHEDULES, LOGICAL_ID);
         registry.registerModelRule(SystemsRules.SECURITY, LOGICAL_ID);
+        registry.registerModelRule(SystemsRules.TRIGGERS, LOGICAL_ID);
     }
 
     private static void str(TypeDefinitionBuilder d, String name) {

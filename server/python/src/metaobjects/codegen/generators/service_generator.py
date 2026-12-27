@@ -33,7 +33,7 @@ from pathlib import Path
 
 from metaobjects.api_settings import api_of
 from metaobjects.apidocs.naming import snake_case
-from metaobjects.codegen.constants import GENERATED_MARKER
+from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
 from metaobjects.codegen.import_path import ModuleScope, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
@@ -79,7 +79,7 @@ def _owned_runtime_files() -> list[EmittedFile]:
     The ``__init__.py`` is the routes generator's, byte for byte, so the two owned
     generators can share one ``_runtime/`` package."""
     head = CodeWriter()
-    head.line(f"# {GENERATED_MARKER} — DO NOT EDIT.")
+    head.line(f"# {GENERATED_MARKER} — {GENERATED_EDIT_NOTE}")
     head.line("# Helper runtime for the generated routers. Its source is codegen/runtime/.")
     files = [EmittedFile(path=f"{RUNTIME_SUBPACKAGE}/__init__.py", content=head.to_string())]
     for module in RUNTIME_MODULES:
@@ -92,7 +92,7 @@ def _owned_runtime_files() -> list[EmittedFile]:
             )
         note = CodeWriter()
         note.line(
-            f"# {GENERATED_MARKER} — DO NOT EDIT. Copied from codegen/runtime/{module}.py: "
+            f"# {GENERATED_MARKER} — {GENERATED_EDIT_NOTE} Copied from codegen/runtime/{module}.py: "
             "edit that file and regenerate."
         )
         files.append(EmittedFile(
@@ -163,7 +163,7 @@ class ServiceGenerator:
         files: list[EmittedFile] = []
         for pkg_name in sorted(set(op_pkgs) | set(crud_by_pkg)):
             pkg = op_pkgs.get(pkg_name) or OperationPackage(pkg_name, ())
-            scope = ModuleScope(ctx.config.output_layout, pkg_name)
+            scope = ModuleScope(ctx.config.output_layout, pkg_name, config=ctx.config)
             module = service_module(pkg_name)
             files.append(EmittedFile(
                 path=claimed_module_path(ctx.claims, ctx.config, pkg_name, module, f"{pkg_name}::{module}"),
@@ -187,7 +187,7 @@ class ServiceGenerator:
         w = PyWriter()
         if has_ops:
             w.header(
-                f"# {GENERATED_MARKER} — DO NOT EDIT.",
+                f"# {GENERATED_MARKER} — {GENERATED_EDIT_NOTE}",
                 f"# Source metadata: the declared operations of {label}",
                 "# Implement the bodies and the policy in your own module; nothing here is yours to edit.",
             )
@@ -199,7 +199,7 @@ class ServiceGenerator:
             )
         else:
             w.header(
-                f"# {GENERATED_MARKER} — DO NOT EDIT.",
+                f"# {GENERATED_MARKER} — {GENERATED_EDIT_NOTE}",
                 f"# Source metadata: the guarded CRUD routes of {label}",
                 "# Implement the policy in your own module; nothing here is yours to edit.",
             )

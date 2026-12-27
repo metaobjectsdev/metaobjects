@@ -111,7 +111,7 @@ function ownerOf(db: StackDatabase): StackRole<RdbGrant> {
 }
 
 /** What the role may do, its own grants and those of every group it is in. */
-function effectiveGrants(db: StackDatabase, role: StackRole<RdbGrant>): RdbGrant[] {
+function effectiveGrants<G>(db: { readonly roles: readonly StackRole<G>[] }, role: StackRole<G>): G[] {
   return [...role.grants, ...role.memberOf.flatMap((g) => effectiveGrants(db, db.roles.find((r) => r.name === g)!))];
 }
 
@@ -226,16 +226,14 @@ function keyValue(s: Stack, cache: StackCache, user: string, password: string, c
   return replies;
 }
 
-/** Every user reads and writes the keys its grants name, and is refused the rest. */
+/** Every user reads and writes the keys its effective grants (including `@memberOf` groups) name, and is refused the rest. */
 export function cacheGrants(s: Stack, cache: StackCache): void {
   const admin = (...commands: string[]): string[] => keyValue(s, cache, "default", s.vars[cache.adminVariable]!, commands);
-  const groups = cache.roles.filter((r) => r.group === true);
-  const users = cache.roles.filter((r) => r.group !== true && r.grants.length > 0);
+  const users = cache.roles
+    .filter((r) => r.group !== true)
+    .map((r) => ({ ...r, grants: effectiveGrants(cache, r) }))
+    .filter((r) => r.grants.length > 0);
 
-  // Valkey has no groups, so a group's grant reaches nobody. That is what the files promise, so it
-  // has to be listed as unexpressed, and neither the group nor a member may have a user from it.
-  const unexpressed = readFileSync(s.unexpressed, "utf8");
-  for (const g of groups.filter((r) => r.grants.length > 0)) expect(unexpressed).toContain(`role.group ${g.role} holds a grant.keyValue on ${cache.resource}:`);
   const acl = s.run("docker", ["compose", "exec", "-T", "-e", "REDISCLI_AUTH", cache.service, "valkey-cli", "--no-auth-warning", "ACL", "USERS"], { env: { REDISCLI_AUTH: s.vars[cache.adminVariable]! } });
   expect(acl.trim().split("\n").sort()).toEqual(["default", ...users.map((u) => u.name)].sort());
 
@@ -316,26 +314,34 @@ export function provisionAgain(s: Stack): void {
 /**
  * A test stack's volume is memory: what an app writes is shared with every container that has the
  * volume at that moment, and is gone once the last of them stops, so it does not survive a restart of
- * its only container. (The standing compose.yaml's does: live.test.ts.) No service mounts a volume,
- * since the model does not say which app uses it, so a file of the test's own gives it to `app`.
- * Returns the files the stack then consists of: it has to be removed with them all, since Compose
- * takes no notice of a volume that no service in the files it was given mounts.
+ * its only container. (The standing compose.yaml's does: live.test.ts.) The file mounts it in each app
+ * whose role has a grant on it; a file of the test's own only gives those apps an image that exists.
+ * Returns the files the stack then consists of.
  */
-export function testVolumes(s: Stack, app: string, image: string): string[] {
+export function testVolumes(s: Stack, image: string): string[] {
   const files = ["compose.test.yaml"];
+  interface Mount { readonly source: string; readonly target: string; readonly read_only?: boolean }
+  const { services } = Bun.YAML.parse(readFileSync(join(s.dir, files[0]!), "utf8")) as { services: Record<string, { volumes?: Mount[]; profiles?: string[] }> };
   for (const volume of s.model.volumes) {
+    const users = Object.entries(services).flatMap(([name, { volumes, profiles }]) =>
+      (volumes ?? []).filter((m) => m.source === volume).map((m) => ({ name, job: profiles !== undefined, readOnly: m.read_only === true, path: m.target })),
+    );
+    const writer = users.find((u) => !u.readOnly && !u.job)!;
+    const reader = users.find((u) => u.readOnly)!;
     const file = `with-${volume}.yaml`;
-    writeFileSync(join(s.dir, file), `services:\n  ${app}:\n    image: ${image}\n    tmpfs: ["/data:size=16m"]\n    volumes: ["${volume}:/mnt/${volume}"]\n`);
+    writeFileSync(join(s.dir, file), `services:\n${users.map((u) => `  ${u.name}:\n    image: ${image}\n    tmpfs: ["/data:size=16m"]\n`).join("")}`);
     files.push(file);
     const env = { COMPOSE_FILE: files.join(":") };
     const compose = (...args: string[]): string => s.run("docker", ["compose", ...args], { env });
-    const inApp = (script: string): string => compose("exec", "-T", app, "sh", "-c", script).trim();
-    compose("up", "-d", "--wait", "--no-deps", app);
-    expect(inApp(`echo written by the app > /mnt/${volume}/file && stat -f -c %T /mnt/${volume} && df -k /mnt/${volume} | awk 'END { print $2 }'`)).toBe(`tmpfs\n${2 * 1024 * 1024}`);
-    expect(compose("run", "--rm", "--no-deps", "-T", app, "cat", `/mnt/${volume}/file`).trim()).toBe("written by the app");
-    compose("restart", app);
-    expect(inApp(`ls -A /mnt/${volume}`)).toBe("");
-    inApp(`echo again > /mnt/${volume}/file`);
+    const inApp = (script: string): string => compose("exec", "-T", writer.name, "sh", "-c", script).trim();
+    compose("up", "-d", "--wait", "--no-deps", writer.name);
+    expect(inApp(`echo written by the app > ${writer.path}/file && stat -f -c %T ${writer.path} && df -k ${writer.path} | awk 'END { print $2 }'`)).toBe(`tmpfs\n${2 * 1024 * 1024}`);
+    const inReader = ["compose", "run", "--rm", "--no-deps", "-T", reader.name, "sh", "-c"];
+    expect(s.run("docker", [...inReader, `cat ${reader.path}/file`], { env }).trim()).toBe("written by the app");
+    expect(s.run("docker", [...inReader, `echo changed > ${reader.path}/file`], { env, mayFail: true })).toContain("Read-only file system");
+    compose("restart", writer.name);
+    expect(inApp(`ls -A ${writer.path}`)).toBe("");
+    inApp(`echo again > ${writer.path}/file`);
   }
   return files;
 }

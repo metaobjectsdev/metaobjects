@@ -92,12 +92,12 @@ children and the cardinality of that subtype. Documentation attributes
 </tr>
 <tr>
 <td><code>app.job</code></td>
-<td>Work that runs to completion and exits: a scheduled task, a migration, a one-off batch. It may run on a schedule (@schedule) or when something triggers it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td>Work that runs to completion and exits: a scheduled task, a migration, a one-off batch, or a triggered handler. It runs on a schedule (@schedule), when messages arrive (@onMessages), when events arrive (@onEvents), or when files arrive (@onFiles); a job may declare several triggers, and a schedule too. A grant never starts an app: a job with none of these and no @schedule runs only when someone runs it. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/app.html#appjob">types/app.md#appjob</a></td>
 </tr>
 <tr>
 <td><code>app.service</code></td>
-<td>A long-running process that answers requests: a web server, an API, a socket server. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td>A long-running process that stays up: a web server, an API, a socket server, or a background worker with no port. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
 <td><a href="types/app.html#appservice">types/app.md#appservice</a></td>
 </tr>
 <tr>
@@ -346,6 +346,16 @@ children and the cardinality of that subtype. Documentation attributes
 <td><a href="types/grant.html#grantstream">types/grant.md#grantstream</a></td>
 </tr>
 <tr>
+<td><code>grant.volume</code></td>
+<td>Access to a volume of the role&#39;s own system (<code>resource.volume</code>). Every app that runs as the role has the volume mounted, and reads its path from the variable <code>&lt;VOLUME&gt;_PATH</code>. Experimental since 1.4.0: the shape may change in a MINOR, including removals and renames (docs/compatibility-policy.md).</td>
+<td><a href="types/grant.html#grantvolume">types/grant.md#grantvolume</a></td>
+</tr>
+<tr>
+<td><code>group.views</code></td>
+<td>A named, ordered list of views for one use of an object: the columns of a list, the entries of a record, the inputs of a form, or the summary of a picker.</td>
+<td><a href="types/group.html#groupviews">types/group.md#groupviews</a></td>
+</tr>
+<tr>
 <td><code>identity.primary</code></td>
 <td>The primary key — one per entity; @fields names its column(s), @generation the value strategy.</td>
 <td><a href="types/identity.html#identityprimary">types/identity.md#identityprimary</a></td>
@@ -494,6 +504,11 @@ children and the cardinality of that subtype. Documentation attributes
 <td><code>origin.passthrough</code></td>
 <td>A cross-entity field reference: this projection field passes a source entity&#39;s value straight through (@from), optionally reached via a relationship path (@via).</td>
 <td><a href="types/origin.html#originpassthrough">types/origin.md#originpassthrough</a></td>
+</tr>
+<tr>
+<td><code>place.page</code></td>
+<td>A hand-written screen (a place a person can be) or a step, tab or pop-up inside another place.</td>
+<td><a href="types/place.html#placepage">types/place.md#placepage</a></td>
 </tr>
 <tr>
 <td><code>relationship.aggregation</code></td>

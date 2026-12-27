@@ -1,0 +1,41 @@
+# Repository: quillhaven-estate. Settings groups wired to Quillhaven's deployed apps.
+# One group used by two apps (Wayfinder.planner and Wayfinder.nightlySolve), with one required
+# setting whose value differs between Production and Staging, one defaulted validated setting,
+# and one secret setting kept in the adopted store.
+metadata:
+  package: corvid::wayfinder
+  children:
+
+    - object.settings:
+        name: Routing
+        description: Routing settings shared by Wayfinder's planner and nightly solver.
+        children:
+          - field.string:
+              name: tenantId
+              required: true
+          - field.int:
+              name: maxStops
+              default: 200
+              children:
+                - validator.numeric:
+                    name: positive
+                    min: 1
+          - field.string:
+              name: mapsApiKey
+              required: true
+              secret: true
+
+    - system.software:
+        name: Wayfinder
+        overlay: true
+        children:
+          - app.service:
+              name: planner
+              overlay: true
+              settings:
+                - Routing
+          - app.job:
+              name: nightlySolve
+              overlay: true
+              settings:
+                - Routing

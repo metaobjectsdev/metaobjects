@@ -113,9 +113,11 @@ from metaobjects.requirement_check import (
     SEVERITY_ERROR,
     Diagnostic,
     check_requirements,
+    format_requirement_summary,
     scan_requirements,
     summarise_requirements,
 )
+from metaobjects.requirement_results import RequirementResultsError, read_junit_results
 from metaobjects.codegen.config import DEFAULT_API_PREFIX, CaptureKeys, GenConfig, PlanRecord
 from metaobjects.codegen.overwrite_policy import (
     STATUS_SKIPPED,
@@ -177,6 +179,12 @@ from metaobjects.codegen.generator_skeleton import (
 from metaobjects.codegen.project_import import import_project_symbol
 from metaobjects.codegen.orphan_sweep import refused_orphan_message, sweep_orphans, sweep_scope
 from metaobjects.codegen.runner import run_gen
+from metaobjects.agent_check import (
+    ensure_state_ignored,
+    run_agent_check,
+    switch_end_of_turn_check,
+)
+from metaobjects.codegen.constants import only_note_differs
 from metaobjects.codegen import eject as owned
 from metaobjects.codegen.generators.render_helper_generator import (
     _derive_payload_field_tree,
@@ -1099,6 +1107,8 @@ def _run_suite(
     in_ledger: Callable[[str], bool] | None = None,
     api_prefix: str = DEFAULT_API_PREFIX,
     output_layout: str = "flat",
+    provided_enum_namespace: str | None = None,
+    provided_enum_packages: dict[str, str] | None = None,
     overwrite_hand_edits: frozenset[str] = frozenset(),
     overwrite_paths_out: set[str] | None = None,
     entity_scope: list[str] | None = None,
@@ -1149,6 +1159,8 @@ def _run_suite(
         column_naming=column_naming,
         api_prefix=api_prefix,
         output_layout=output_layout,
+        provided_enum_namespace=provided_enum_namespace,
+        provided_enum_packages=dict(provided_enum_packages) if provided_enum_packages else {},
         # Manifest keys are relative to the PROJECT, which is what the manifest is
         # anchored on — not to ``--out``, which varies per run while the manifest does
         # not. Passed alongside gen_state_dir because the two are one decision: state
@@ -1661,6 +1673,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
         wrote.append(rel)
+    ensure_state_ignored(root)
     for rel in wrote:
         print(f"wrote {rel}")
     for rel in kept:
@@ -1991,6 +2004,10 @@ def _run_gen_targets(
             session.save()
 
 
+class _CouldNotRun(str):
+    """A generation error that is a fault of the settings or of a generator, not of the model."""
+
+
 def _run_plan(
     config: ProjectConfig,
     plan: list[tuple[TargetConfig, list[Generator], list[Generator], frozenset[str]]],
@@ -2016,6 +2033,9 @@ def _run_plan(
     imported: Callable[[str], bool] | None = None,
     excluded_by_scope: Callable[[str], bool] | None = None,
 ) -> tuple[list[str], list[str]]:
+    from metaobjects.codegen.runner import GeneratedSyntaxError, StringifiedObjectError
+    from metaobjects.codegen.writer.code_writer import WriterError
+    from metaobjects.meta.core.relationship.derive_m2m_fields import M2MDerivationError
     from metaobjects.render.renderer import RenderError
 
     # A target holding a generator that reads the run's output runs after every other target,
@@ -2041,6 +2061,8 @@ def _run_plan(
                     refused_out=refused_out, select=select, imported=imported,
                     excluded_by_scope=excluded_by_scope, in_ledger=in_ledger,
                     api_prefix=config.api_prefix, output_layout=config.output_layout,
+                    provided_enum_namespace=config.provided_enum_namespace,
+                    provided_enum_packages=config.provided_enum_packages,
                     overwrite_hand_edits=overwrite, overwrite_paths_out=overwrite_paths_out,
                     manifest=session, sink=sink, entity_scope=t.entities, capture_keys=capture,
                     plan=record,
@@ -2053,11 +2075,16 @@ def _run_plan(
                     select=select, imported=imported, excluded_by_scope=excluded_by_scope,
                     in_ledger=in_ledger,
                     api_prefix=config.api_prefix,
-                    output_layout=config.output_layout, manifest=session, sink=sink,
+                    output_layout=config.output_layout,
+                    provided_enum_namespace=config.provided_enum_namespace,
+                    provided_enum_packages=config.provided_enum_packages,
+                    manifest=session, sink=sink,
                     entity_scope=t.entities, capture_keys=capture, plan=record,
                 )
-        except ValueError as exc:  # intra-target run_gen collision → clean error
-            errors.append(f"target '{t.name}': {exc}")
+        except (ValueError, M2MDerivationError) as exc:  # intra-target run_gen collision → clean error
+            not_the_model = isinstance(
+                exc, (ConfigError, WriterError, GeneratedSyntaxError, StringifiedObjectError))
+            errors.append((_CouldNotRun if not_the_model else str)(f"target '{t.name}': {exc}"))
             continue
         except RenderError as exc:
             errors.append(
@@ -2611,6 +2638,12 @@ def _is_ours_for(gen_state_dir: str | None, out_prefix: str = ""):
     return is_ours
 
 
+def _wrong_exit(args: argparse.Namespace) -> int:
+    """The exit code for a wrong model or wrong generated code. ``--detailed-exitcode`` makes it
+    3, so that 1 and 2 are left to mean that the check could not run."""
+    return 3 if getattr(args, "detailed_exitcode", False) else 1
+
+
 def _verify_codegen(args: argparse.Namespace) -> int:
     """``verify --codegen`` — regenerate the config's generator list into a temp tree and diff
     it against each target's committed ``outDir`` (ADR-0034 Amendment 9: the list ``gen``
@@ -2650,6 +2683,8 @@ class _DirReport:
     edited_extra: list[str]
     replaced: list[str]
     overwrite_dir: bool
+    #: Project-relative paths whose only difference is the header note of an earlier version.
+    outdated: list[str]
 
 
 def _verify_codegen_config(args: argparse.Namespace) -> int:
@@ -2671,6 +2706,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
     narrowed run does not emit is some other entry's), and skips an outDir no selected
     entry writes into.
     """
+    wrong = _wrong_exit(args)
     config, code = _load_generator_list(args, "metaobjects verify --codegen")
     if config is None:
         return code
@@ -2727,7 +2763,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
             print(f"  {msg}", file=sys.stderr)
         if strict and any("ERR_UNKNOWN_ATTR" in m for m in load_errors):
             print(_strict_load_hint(), file=sys.stderr)
-        return 1
+        return wrong
 
     selection = _selection_from_args(args)
     if _refuse_narrowing(args, selection, root, "metaobjects verify --codegen"):
@@ -2850,9 +2886,11 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
                     [Path(declared_for[o]) for o in inside])
                 expected = {k: declared[k] for k in expected if k in declared}
 
-            changed = sorted(
+            differs = sorted(
                 k for k in expected if k in committed and expected[k] != committed[k]
             )
+            old_note = [k for k in differs if only_note_differs(committed[k], expected[k])]
+            changed = [k for k in differs if k not in old_note]
             missing = sorted(k for k in expected if k not in committed)
             project_gen_state = gen_state_dir_for(config.metadata_dir())
             prefix = _out_prefix(real_outdir, project_root_for(config.metadata_dir()))
@@ -2891,6 +2929,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
             reports.append(_DirReport(
                 names, len(expected), changed, missing, extra, edited_extra, replaced,
                 _overwrites_hand_edits(config, real_outdir),
+                [os.path.join(prefix, k) for k in old_note],
             ))
         return [], reports
 
@@ -2898,14 +2937,17 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
     if errors:
         for msg in errors:
             print(f"error: {msg}", file=sys.stderr)
-        return 1
+        return 1 if any(isinstance(msg, _CouldNotRun) for msg in errors) else wrong
 
     failed = False
     regenerable = False
     edited_orphans: list[str] = []
+    outdated: list[str] = []
     for rep in reports:
+        outdated.extend(rep.outdated)
         if _report_clean(rep.changed, rep.missing, rep.extra):
-            print(f"metaobjects verify [{rep.names}]: in sync ({rep.expected_count} file(s)).")
+            if not rep.outdated:
+                print(f"metaobjects verify [{rep.names}]: in sync ({rep.expected_count} file(s)).")
             continue
         failed = True
         print(
@@ -2934,8 +2976,17 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
         edited_orphans.extend(kept_orphans)
         regenerable = regenerable or bool(
             rep.changed or rep.missing or len(rep.extra) > len(kept_orphans))
+    if outdated:
+        print(
+            f"error: {len(outdated)} generated file(s) carry the note from an earlier version of "
+            "MetaObjects. Nothing else in the generated code changed. Run 'metaobjects gen' once "
+            "and commit:",
+            file=sys.stderr,
+        )
+        for path in outdated:
+            print(f"  {path}", file=sys.stderr)
     if not failed:
-        return 0
+        return wrong if outdated else 0
 
     # The committed output may be right and this run's naming wrong: the naming reaches every
     # column and table name, so "regenerate" would commit names the database does not have.
@@ -2953,7 +3004,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
             _report_clean(rep.changed, rep.missing, rep.extra) for rep in other_reports
         ):
             print(naming_differs_message(candidate, used), file=sys.stderr)
-            return 1
+            return wrong
     # The same question for the `wire` setting: it reaches the JSON every generated route
     # writes, so "regenerate" would change the contract existing clients read.
     used_wire = root.wire
@@ -2967,7 +3018,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
             _report_clean(rep.changed, rep.missing, rep.extra) for rep in other_reports
         ):
             print(wire_differs_message(wire_candidate, used_wire), file=sys.stderr)
-            return 1
+            return wrong
     if regenerable:
         print("regenerate (metaobjects gen) and commit the result.", file=sys.stderr)
     if edited_orphans:
@@ -2977,8 +3028,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
             "delete each one, or move your edits into a file of your own first.",
             file=sys.stderr,
         )
-    return 1
-
+    return wrong
 
 def naming_candidates(used: NamingRules) -> list[NamingRules]:
     """Every naming other than ``used``, in the order ``verify --codegen`` probes them (the C#
@@ -3311,6 +3361,7 @@ def _load_verify_model(
                 return unread("error: invalid --provider:", *(f"  {m}" for m in provider_errors))
             root, errors = _load_root(args.metadata_dir, strict=strict, providers=providers)
             if root is None:
+                args.model_refused = True
                 return unread(*_load_failure_lines(errors, strict))
             files = [source.path for source in DirectorySource(args.metadata_dir).expand()]
             collection = None
@@ -3345,12 +3396,14 @@ def _load_verify_model(
                 collection, strict=strict, providers=providers, libraries=libraries
             )
             if root is None:
+                args.model_refused = True
                 return unread(*_load_failure_lines(errors, strict))
             files = list(collection.own_files)
             loaded_files = len(collection.files)
     except ConfigError as exc:
         return unread(f"error: {exc}")
     except ParseError as exc:
+        args.model_refused = True
         return unread(*_load_failure_lines([f"{exc.code}: {exc}"], strict))
     except OSError as exc:
         return unread(*_load_failure_lines([str(exc)], strict))
@@ -3468,6 +3521,10 @@ def _run_routes_unguarded_advisory(args: argparse.Namespace, model: "_VerifyMode
 #: (Node `meta` parity, ADR-0057).
 REQUIRE_IMPLEMENTERS_ENV = "META_REQUIRE_IMPLEMENTERS"
 
+#: Raises ``WARN_REQUIREMENT_LIVE_NOT_VERIFIED`` to an error, beside ``--require-verified``
+#: (ADR-0057 Amendment 2).
+REQUIRE_VERIFIED_ENV = "META_REQUIRE_VERIFIED"
+
 
 def _format_requirement_diagnostic(d: Diagnostic) -> str:
     return f"  {d.code}{'' if d.path is None else f' [{d.path}]'}: {d.message}"
@@ -3487,6 +3544,21 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
     if model is None:
         return 0
     collection = model.collection
+    result_files = list(getattr(args, "requirement_results", None) or ())
+    test_results: dict[str, str] | None = None
+    if result_files:
+        try:
+            test_results = read_junit_results(result_files)
+        except RequirementResultsError as exc:
+            print(f"metaobjects verify — requirements: {exc}", file=sys.stderr)
+            return 1
+
+    rules_settings = rules_settings_of(model.root)
+    require_verified = (
+        bool(getattr(args, "require_verified", False))
+        or os.environ.get(REQUIRE_VERIFIED_ENV) == "1"
+        or rules_settings.requirements_verified == "required"
+    )
     scan = scan_requirements(
         model.root,
         coverable=collection.in_scope if collection is not None else None,
@@ -3494,7 +3566,9 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
         imported=collection.imported if collection is not None else None,
         require_implementers=bool(getattr(args, "require_implementers", False))
         or os.environ.get(REQUIRE_IMPLEMENTERS_ENV) == "1",
-        requirements_missing=rules_settings_of(model.root).requirements_missing,
+        requirements_missing=rules_settings.requirements_missing,
+        test_results=test_results,
+        require_verified=require_verified,
     )
     summary = summarise_requirements(model.root, scan)
     if summary is None:
@@ -3504,27 +3578,14 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
             print(_format_requirement_diagnostic(d), file=sys.stderr)
         return 0
 
-    statuses = ", ".join(
-        f"{summary.by_status[k]} {k}" for k in REQUIREMENT_STATUSES if summary.by_status.get(k, 0) > 0
-    )
-    if summary.entities_total is None:
-        coverage = "coverage: not measured (no project-authored requirements)."
-    else:
-        # The file count is the DENOMINATOR'S PROVENANCE: `entities_total` is only ever taken
-        # over what actually loaded, so a spine that covers half an estate reports the
-        # covered half as fully claimed unless the count says what it was taken over.
-        from_dependencies = (
-            f", {len(collection.dependencies)} from dependencies."
-            if collection is not None and collection.dependencies
-            else "."
-        )
-        coverage = (
-            f"{summary.entities_claimed}/{summary.entities_total} entities claimed, "
-            f"counted over {model.loaded_files} metadata file(s)" + from_dependencies
-        )
+    dependency_count = len(collection.dependencies) if collection is not None else 0
     print(
-        f"metaobjects verify — requirements: {summary.total} entries ({summary.functional} functional, "
-        f"{summary.architectural} architectural) — {statuses}; {coverage}",
+        format_requirement_summary(
+            "metaobjects verify — requirements:",
+            summary,
+            model.loaded_files,
+            dependency_count,
+        ),
         file=sys.stderr,
     )
     if summary.undecided > 0:
@@ -3543,7 +3604,7 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
         print(_format_requirement_diagnostic(d), file=sys.stderr)
     if errors:
         print(f"metaobjects verify — requirements: {len(errors)} error(s).", file=sys.stderr)
-        return 1
+        return _wrong_exit(args)
     return 0
 
 
@@ -3575,11 +3636,11 @@ def _verify_rules(args: argparse.Namespace, model: "_VerifyModel | None") -> int
         print(_format_requirement_diagnostic(d), file=sys.stderr)
     if errors:
         print(f"metaobjects verify — rules: {len(errors)} error(s).", file=sys.stderr)
-        return 1
+        return _wrong_exit(args)
     return 0
 
 
-def _verify_model_rules(model: "_VerifyModel | None") -> int:
+def _verify_model_rules(model: "_VerifyModel | None", wrong_exit: int = 1) -> int:
     """The model-rules gate (round 2 call 16(a), see :mod:`metaobjects.model_rules`) — runs on
     EVERY ``verify``, with no subverb: each whole-model rule a provider registered (the bundled
     systems provider registers three, ADR-0070 Amendment 5) runs once over the loaded model.
@@ -3607,7 +3668,7 @@ def _verify_model_rules(model: "_VerifyModel | None") -> int:
         print(_format_requirement_diagnostic(d), file=sys.stderr)
     if errors:
         print(f"metaobjects verify — model rules: {len(errors)} error(s).", file=sys.stderr)
-        return 1
+        return wrong_exit
     return 0
 
 
@@ -3681,7 +3742,15 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     if naming_refusal is not None:
         print(naming_refusal, file=sys.stderr)
         return 2
-    _warn_if_agent_context_stale()
+    if args.detailed_exitcode and not args.codegen:
+        print(
+            "metaobjects verify: --detailed-exitcode only applies to the codegen gate. Run: "
+            "metaobjects verify --codegen --detailed-exitcode",
+            file=sys.stderr,
+        )
+        return 2
+    if not args.detailed_exitcode:  # its reader wants findings, not advice
+        _warn_if_agent_context_stale()
 
     run_db = args.db is not None
     run_templates = bool(args.templates)
@@ -3725,12 +3794,15 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     load_failure: list[str] = []
     model = _load_verify_model(args, load_failure)
     if model is None:
-        exit_code = max(exit_code, _report_unloaded_model(load_failure, gates_stderr.lines()))
+        unloaded = _report_unloaded_model(load_failure, gates_stderr.lines())
+        if getattr(args, "model_refused", False):
+            unloaded = _wrong_exit(args)
+        exit_code = max(exit_code, unloaded)
     exit_code = max(exit_code, _verify_requirements(args, model))
     # ADR-0066: the business-rules gate, also on every verify and also opt-in by declaration.
     exit_code = max(exit_code, _verify_rules(args, model))
     # Round 2 call 16(a): the whole-model rules providers register, also on every verify.
-    exit_code = max(exit_code, _verify_model_rules(model))
+    exit_code = max(exit_code, _verify_model_rules(model, _wrong_exit(args)))
     _run_field_lint_advisory(args, model)
     if exit_code != 2:  # 2 is a refused invocation: its own message is the whole answer
         _run_routes_unguarded_advisory(args, model)
@@ -3743,6 +3815,14 @@ def _cmd_agent_docs(args: argparse.Namespace) -> int:
     from metaobjects.agent_context.shipped import ShippedContextError
 
     out = Path(args.out) if args.out is not None else Path.cwd()
+    servers = args.server or []
+    if args.end_of_turn_check == "on" and servers and "python" not in servers:
+        print(
+            "metaobjects agent-docs: --end-of-turn-check here checks a Python project. For "
+            "another language, run that language's own agent-docs command.",
+            file=sys.stderr,
+        )
+        return 2
     try:
         created, notes = run_agent_docs(
             servers=args.server or [],
@@ -3760,7 +3840,9 @@ def _cmd_agent_docs(args: argparse.Namespace) -> int:
     for note in notes:
         print(f"  {note}")
     print("Re-run agent-docs to update; --no-wire-root skips the root AGENTS.md/CLAUDE.md @import.")
-    return 0
+    if args.end_of_turn_check is None:
+        return 0
+    return switch_end_of_turn_check(out, args.end_of_turn_check)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -3942,6 +4024,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help=argparse.SUPPRESS,
     )
     verify.add_argument(
+        "--detailed-exitcode",
+        action="store_true",
+        help=(
+            "with --codegen: exit 3 when the model or the generated code is wrong (a model that "
+            "does not load included); 1 and 2 then mean the check could not run. Without it, "
+            "both exit 1"
+        ),
+    )
+    verify.add_argument(
         "--templates",
         action="store_true",
         help=(
@@ -4008,8 +4099,26 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "raise WARN_REQUIREMENT_NOTHING_IMPLEMENTS (a live functional requirement whose "
-            "subtree names no implementing node) from a warning to an error. "
+            "subtree has no typed link) from a warning to an error. "
             "META_REQUIRE_IMPLEMENTERS=1 does the same."
+        ),
+    )
+    verify.add_argument(
+        "--requirement-results",
+        action="append",
+        metavar="FILE",
+        help=(
+            "JUnit XML test results file to check against live functional requirements "
+            "(repeatable; matches <testcase name> strictly against requirement id or witnessKey)."
+        ),
+    )
+    verify.add_argument(
+        "--require-verified",
+        action="store_true",
+        help=(
+            "raise WARN_REQUIREMENT_LIVE_NOT_VERIFIED (a live L4/L5 functional requirement "
+            "with no passing test in --requirement-results) from a warning to an error. "
+            "META_REQUIRE_VERIFIED=1 or verify.requirements.verified: required does the same."
         ),
     )
     verify.add_argument(
@@ -4189,7 +4298,29 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-wire-root", action="store_true",
         help="do not add the @import to the root AGENTS.md / CLAUDE.md",
     )
+    agent_docs.add_argument(
+        "--end-of-turn-check", choices=("on", "off"), default=None,
+        help=(
+            "switch the end-of-turn check for Claude Code on or off, for a Python project "
+            "(default: leave it as it is; it starts off). When on, 'metaobjects verify "
+            "--codegen' runs as the agent finishes, if the model or a generated file changed, "
+            "and a failure goes back to the agent once. Written to .claude/settings.json"
+        ),
+    )
     agent_docs.set_defaults(func=_cmd_agent_docs)
+
+    agent_check = sub.add_parser(
+        "agent-check",
+        help="the end-of-turn check for Claude Code (agent-docs --end-of-turn-check on)",
+        description=(
+            "Claude Code runs this as the agent finishes; 'metaobjects agent-docs "
+            "--end-of-turn-check on' sets that up. It reads the event on stdin. When the model "
+            "or a generated file changed since the last clean check it runs 'metaobjects verify "
+            "--codegen', and prints a failure for the agent to repair. It prints nothing when "
+            "all is well, and always exits 0."
+        ),
+    )
+    agent_check.set_defaults(func=lambda _args: run_agent_check())
 
     return parser
 

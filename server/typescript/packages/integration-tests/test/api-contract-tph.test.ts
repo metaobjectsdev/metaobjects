@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_CONTRACT_TPH_DIR, API_CONTRACT_TPH_SCENARIOS_DIR } from "../src/paths.ts";
 import { openApiCheck, type ContractCheck } from "../src/api-contract-openapi-check.ts";
-import { loadScenarios, assertResponse, type ApiScenario, parseBodyExact } from "../src/api-contract-scenario.ts";
+import { loadScenarios, assertResponse, type ApiScenario, parseBodyExact, runScenario as runFullScenario } from "../src/api-contract-scenario.ts";
 import { startPostgres } from "../src/postgres-container.ts";
 import { OUTPUT_LAYOUTS, postgresFor } from "../src/output-layout.ts";
 import { startTphServer, type TphServerHandle } from "../src/api-contract-tph-server.ts";
@@ -29,6 +29,7 @@ import {
 
 const SEED = JSON.parse(readFileSync(join(API_CONTRACT_TPH_DIR, "seed.json"), "utf8")) as TphSeed;
 const META_PATH = join(API_CONTRACT_TPH_DIR, "meta.json");
+const API_CONTRACT_TPH_LIST_SCENARIOS_DIR = join(API_CONTRACT_TPH_DIR, "list-query");
 
 // 120s per scenario: each spins up its own server + Testcontainers PG. The old
 // 60s ceiling was hit once by the generated lane under cold 4-way parallel
@@ -65,6 +66,20 @@ for (const lane of API_LANES) for (const layout of OUTPUT_LAYOUTS) describe(`api
         server = await startGeneratedTphServer(pg.connectionUri, META_PATH, layout, lane);
         await server.applySeed(SEED);
         await runScenario(scenario, server, openApiCheck("tph"));
+      } finally {
+        if (server) await server.close();
+        await pg.stop();
+      }
+    }, { timeout: TPH_SCENARIO_TIMEOUT_MS });
+  }
+  for (const scenario of loadScenarios(API_CONTRACT_TPH_LIST_SCENARIOS_DIR)) {
+    test(scenario.name, async () => {
+      const pg = await startDb();
+      let server: GeneratedTphServerHandle | null = null;
+      try {
+        server = await startGeneratedTphServer(pg.connectionUri, META_PATH, layout, lane);
+        await server.applySeed(SEED);
+        await runFullScenario(scenario, server.baseUrl);
       } finally {
         if (server) await server.close();
         await pg.stop();

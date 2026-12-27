@@ -172,6 +172,9 @@ def test_runtime_object_manager_refuses_update_and_delete(tmp_path: Path) -> Non
         def _update_row(self, *args: Any, **kwargs: Any) -> dict[str, Any] | None:
             raise AssertionError("should never reach _update_row")
 
+        def _update_rows(self, *args: Any, **kwargs: Any) -> int:
+            raise AssertionError("should never reach _update_rows")
+
         def _delete_row(self, *args: Any, **kwargs: Any) -> bool:
             raise AssertionError("should never reach _delete_row")
 
@@ -181,6 +184,8 @@ def test_runtime_object_manager_refuses_update_and_delete(tmp_path: Path) -> Non
         om.update("AuditEntry", 1, {"message": "nope"})
     with pytest.raises(ValueError, match="@appendOnly"):
         om.delete("AuditEntry", 1)
+    with pytest.raises(ValueError, match="@appendOnly"):
+        om.update_many("AuditEntry", {"id": 1}, {"message": "nope"})
 
 
 def test_cascade_delete_rule_advises_without_error(tmp_path: Path) -> None:
@@ -232,3 +237,44 @@ def test_cascade_delete_rule_advises_without_error(tmp_path: Path) -> None:
     assert len(findings) == 1
     assert findings[0].severity == MODEL_RULE_SEVERITY_WARN
     assert findings[0].code == WARN_APPEND_ONLY_CASCADE_DELETE
+
+
+@pytest.mark.parametrize("table", [{"@table": "orders"}, {}])
+@pytest.mark.parametrize("mark_on", ["Order", "OrderListing"])
+def test_an_extension_with_only_a_replica_view_shares_its_bases_table(
+    tmp_path: Path, mark_on: str, table: dict[str, str]
+) -> None:
+    def marked(name: str) -> dict[str, bool]:
+        return {"@appendOnly": True} if name == mark_on else {}
+
+    replica = {"name": "listing", "@role": "replica", "@kind": "view", "@view": "v_order_listing"}
+    order = {
+        "name": "Order",
+        **marked("Order"),
+        "children": [
+            {"source.rdb": {"name": "store", **table}},
+            {"field.long": {"name": "id"}},
+            {"field.string": {"name": "code", "@required": True}},
+            {"identity.primary": {"name": "pk", "@fields": ["id"], "@generation": "increment"}},
+        ],
+    }
+    listing = {
+        "name": "OrderListing",
+        "extends": "Order",
+        **marked("OrderListing"),
+        "children": [{"source.rdb": replica}],
+    }
+    model = {
+        "metadata.root": {
+            "package": "acme",
+            "children": [{"object.entity": order}, {"object.entity": listing}],
+        }
+    }
+    (tmp_path / "meta.orders.json").write_text(json.dumps(model), encoding="utf-8")
+    loaded = MetaDataLoader.from_directory(str(tmp_path), strict=True)
+    assert not loaded.errors
+    by_name = {c.name: c for c in loaded.root.children() if isinstance(c, MetaObject)}
+    assert is_append_only(by_name["Order"], loaded.root)
+    assert is_append_only(by_name["OrderListing"], loaded.root)
+    router = next(v for k, v in _run_all(loaded.root).items() if k.endswith("/order_router.py") or k == "order_router.py")
+    assert '"error": "method_not_allowed"' in router

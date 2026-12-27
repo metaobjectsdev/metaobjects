@@ -73,6 +73,7 @@ class GeneratedAuthorControllerHarness(
     corpusRoot: Path,
     genDir: Path,
     private val seedRows: List<Map<String, Any?>>,
+    private val listSort: String? = null,
 ) : AutoCloseable {
 
     /**
@@ -105,8 +106,6 @@ class GeneratedAuthorControllerHarness(
     private val controllerClass: Class<*>
     private val authorTable: Table
 
-    /** Each scenario gets a fresh in-memory H2 database (isolation). */
-    private val dbSeq = AtomicInteger(0)
     private var host: TomcatHost? = null
 
     init {
@@ -143,7 +142,11 @@ class GeneratedAuthorControllerHarness(
             // KotlinExposedTableGenerator; harmless on the others. This is the only
             // executable proof that a `<Entity>Names.SOURCE_<ROLE>_<ALIAS>`/`_COLUMN`
             // const val reference actually RESOLVES (compiles) rather than merely rendering.
-            g.setArgs(mapOf("outputDir" to srcDir.toString(), "useNames" to "true"))
+            val args = mutableMapOf("outputDir" to srcDir.toString(), "useNames" to "true")
+            if (g is KotlinSpringControllerGenerator && listSort != null) {
+                args[KotlinSpringControllerGenerator.ARG_LIST_SORT] = listSort
+            }
+            g.setArgs(args)
             g.execute(loader)
         }
 
@@ -273,6 +276,8 @@ class GeneratedAuthorControllerHarness(
     data class Response(val status: Int, val body: String)
 
     private companion object {
+        /** Each scenario across every harness gets a fresh in-memory H2 database (isolation). */
+        val dbSeq = AtomicInteger(0)
         const val ENTITY_PKG = "acme.blog"
         const val CONTROLLER_FQCN = "$ENTITY_PKG.AuthorController"
         const val TABLE_FQCN = "$ENTITY_PKG.AuthorTable"

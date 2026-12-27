@@ -100,6 +100,11 @@
       "bun": "./src/templates/tph-discriminator.ts",
       "types": "./dist/templates/tph-discriminator.d.ts",
       "default": "./dist/templates/tph-discriminator.js"
+    },
+    "./templates/record-groups": {
+      "bun": "./src/templates/record-groups.ts",
+      "types": "./dist/templates/record-groups.d.ts",
+      "default": "./dist/templates/record-groups.js"
     }
   },
   "files": [
@@ -111,7 +116,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p .",
+    "build": "tsc -p . && tsc -p . --noCheck --removeComments --declaration false --declarationMap false",
     "typecheck": "tsc -p tsconfig.typecheck.json",
     "gen:cube-canonical": "bun scripts/gen-cube-model-canonical.ts",
     "gen:contract-conformance": "bun scripts/gen-contract-conformance.ts"

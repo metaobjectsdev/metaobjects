@@ -33,6 +33,7 @@ import { VIEW_EXPRESSIONS_DEFINITION } from "../persistence/view-expressions/vie
 import { REPORTING_DEFINITION } from "../core/reporting/reporting-definition.embedded.js";
 import { REQUIREMENT_DEFINITION } from "../core/requirement/requirement-definition.embedded.js";
 import { SYSTEMS_DEFINITION } from "../core/systems/systems-definition.embedded.js";
+import { SCREENS_DEFINITION } from "../presentation/screens/screens-definition.embedded.js";
 
 /**
  * Every embedded provider definition the core metamodel composes from. The
@@ -67,4 +68,5 @@ export const ALL_PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [
   REPORTING_DEFINITION,
   REQUIREMENT_DEFINITION,
   SYSTEMS_DEFINITION,
+  SCREENS_DEFINITION,
 ];

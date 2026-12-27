@@ -13,6 +13,12 @@ import com.metaobjects.integration.kotlin.api.ApiContractScenarios.ApiRequest
  */
 object ApiContractAssertions {
 
+    private val EXPECT_BODY_KEYS = setOf(
+        "absent", "empty", "envelope", "equals", "error", "field", "fieldsEqual", "fieldsNotEqual", "hasId",
+        "ids", "issues", "length", "limit", "more", "names", "namesUnordered", "nextIsNull", "nextIsString",
+        "param", "row", "rowsIds", "rowsLength", "text", "total", "unset", "xml",
+    )
+
     private fun escapeText(s: String?): String =
         if (s == null) "null" else "\"" + s.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t") + "\""
 
@@ -78,6 +84,9 @@ object ApiContractAssertions {
 
     private fun assertBody(scenarioName: String, request: ApiRequest, body: Any?) {
         val want = request.expectBody ?: return
+        val unknown = want.keys - EXPECT_BODY_KEYS
+        if (unknown.isNotEmpty())
+            throw AssertionError("$scenarioName / ${request.id}: unknown expect.body keys $unknown")
 
         if (want["empty"] == true) {
             if (!isEmpty(body))
@@ -91,18 +100,44 @@ object ApiContractAssertions {
         }
         if (want["envelope"] == true) {
             val map = body as? Map<*, *>
-                ?: throw AssertionError("$scenarioName / ${request.id}: expected envelope { rows, total }, got: $body")
+                ?: throw AssertionError("$scenarioName / ${request.id}: expected envelope { rows, ... }, got: $body")
             val rows = map["rows"] as? List<*>
                 ?: throw AssertionError("$scenarioName / ${request.id}: envelope.rows missing or not a list; got: $body")
-            val total = (map["total"] as? Number)?.toLong()
-                ?: throw AssertionError("$scenarioName / ${request.id}: envelope.total missing or not a number; got: $body")
+            if (want.containsKey("total")) {
+                val total = (map["total"] as? Number)?.toLong()
+                    ?: throw AssertionError("$scenarioName / ${request.id}: envelope.total missing or not a number; got: $body")
+                (want["total"] as? Number)?.toLong()?.let { wantTotal ->
+                    if (total != wantTotal)
+                        throw AssertionError("$scenarioName / ${request.id}: expected total=$wantTotal, got $total")
+                }
+            }
             (want["rowsLength"] as? Number)?.toInt()?.let { wantLen ->
                 if (rows.size != wantLen)
                     throw AssertionError("$scenarioName / ${request.id}: expected rows.length=$wantLen, got ${rows.size}")
             }
-            (want["total"] as? Number)?.toLong()?.let { wantTotal ->
-                if (total != wantTotal)
-                    throw AssertionError("$scenarioName / ${request.id}: expected total=$wantTotal, got $total")
+            (want["rowsIds"] as? List<*>)?.let { wantIds ->
+                val actualLongs = rows.map { ((it as? Map<*, *>)?.get("id") as? Number)?.toLong() }
+                val wantLongs = wantIds.map { (it as? Number)?.toLong() }
+                if (actualLongs != wantLongs)
+                    throw AssertionError("$scenarioName / ${request.id}: expected rowsIds $wantLongs, got $actualLongs")
+            }
+            if (want.containsKey("more")) {
+                if (map["more"] != want["more"])
+                    throw AssertionError("$scenarioName / ${request.id}: expected more=${want["more"]}, got ${map["more"]}")
+            }
+            if (want["nextIsString"] == true) {
+                val next = map["next"] as? String
+                if (next.isNullOrEmpty())
+                    throw AssertionError("$scenarioName / ${request.id}: expected non-empty string next, got: $body")
+            }
+            if (want["nextIsNull"] == true) {
+                if (!map.containsKey("next") || map["next"] != null)
+                    throw AssertionError("$scenarioName / ${request.id}: expected next=null, got: $body")
+            }
+            (want["absent"] as? List<*>)?.let { keys ->
+                val present = keys.filter { map.containsKey(it) }
+                if (present.isNotEmpty())
+                    throw AssertionError("$scenarioName / ${request.id}: expected envelope keys $present absent, got: $body")
             }
             return
         }
@@ -118,6 +153,14 @@ object ApiContractAssertions {
                 val actualField = map?.get("field") as? String
                 if (actualField != wantField)
                     throw AssertionError("$scenarioName / ${request.id}: expected field=\"$wantField\", got: $body")
+            }
+            (want["limit"] as? Number)?.toLong()?.let { wantLimit ->
+                if ((map?.get("limit") as? Number)?.toLong() != wantLimit)
+                    throw AssertionError("$scenarioName / ${request.id}: expected limit=$wantLimit, got: $body")
+            }
+            (want["param"] as? String)?.let { wantParam ->
+                if (map?.get("param") as? String != wantParam)
+                    throw AssertionError("$scenarioName / ${request.id}: expected param=\"$wantParam\", got: $body")
             }
             (want["issues"] as? List<*>)?.let { wantIssues ->
                 assertIssues(scenarioName, request.id, body, wantIssues)
@@ -145,6 +188,14 @@ object ApiContractAssertions {
             val actualNames = list.map { (it as? Map<*, *>)?.get("name") }
             if (actualNames != wantNames)
                 throw AssertionError("$scenarioName / ${request.id}: expected names $wantNames, got $actualNames")
+        }
+        (want["namesUnordered"] as? List<*>)?.let { wantNames ->
+            val list = body as? List<*>
+                ?: throw AssertionError("$scenarioName / ${request.id}: expected array, got: $body")
+            val actualNames = list.map { (it as? Map<*, *>)?.get("name")?.toString() }.sortedBy { it ?: "" }
+            val expectedNames = wantNames.map { it?.toString() }.sortedBy { it ?: "" }
+            if (actualNames != expectedNames)
+                throw AssertionError("$scenarioName / ${request.id}: expected names (unordered) $expectedNames, got $actualNames")
         }
         (want["row"] as? Map<*, *>)?.let { wantRow ->
             val row = body as? Map<*, *>

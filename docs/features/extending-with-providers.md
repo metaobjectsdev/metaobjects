@@ -14,7 +14,7 @@ This page covers:
 - The provider contract (what a provider declares)
 - How to register a new subtype or extend an existing one
 - How to wire a project's own provider into each port (TypeScript, Python, C#, Java,
-  Kotlin), with a worked example per language, and which commands load it
+  Kotlin, Rust), with a worked example per language, and which commands load it
 - The cross-port semantic rules (explicit providers bypass ambient discovery)
 - Stable error codes for composition failures
 
@@ -131,7 +131,10 @@ vocabulary is [ADR-0037](../../spec/decisions/ADR-0037-metamodel-vocabulary-expa
 `origin.aggregate` and `origin.first`, provider `metaobjects-reporting`) and requirements
 (`requirement.*`, provider `metaobjects-requirements`) are packs: each is its own provider, in
 the default bundle of every port, and an embedder can leave it out. A model that uses a left-out
-pack's types gets a loader error naming the unknown type, subtype or attribute. With the
+pack's types gets a loader error naming the unknown type, subtype or attribute. View groups
+(`group.views`), places (`place.page`) and validators under `view.*` are the exception: provider `metaobjects-screens`
+([ADR-0075](../../spec/decisions/ADR-0075-view-groups.md)) is bundled in core, not a pack, because
+core's form, grid, record and route generators read groups (ADR-0069). With the
 requirements pack left out, a model with no `requirement.*` node gets an empty `verify` ledger. `object.report` shows the one thing a pack subtype may borrow from core:
 declared with `extendsBase`, it folds in `object.base`, which core registers, and those folded
 attributes stay owned by core. New vocabulary follows the same path: a gate
@@ -457,6 +460,18 @@ public final class AcmeVocabulary implements MetaDataTypeProvider {
 }
 ```
 
+To make an attribute a **checked link**, name what it may point at before the cardinality. A
+value that names nothing is refused at load with `ERR_REF_UNRESOLVED`, one that names another
+kind of node with `ERR_REF_WRONG_KIND`:
+
+```java
+def.optionalAttributeWithConstraints("usesConstant").ofType(StringAttribute.SUBTYPE_STRING)
+    .references("constant").asSingle();
+```
+
+`.references(...)` takes one or more type names. For target subtypes, a `Target.field` path, a
+scope or error codes of your own, pass a `ReferenceFacet` instead.
+
 The JVM provider ids differ from the other ports': depend on `field-types` and
 `layout-types` (the providers that register those types), not `metaobjects-core-types`.
 
@@ -523,6 +538,83 @@ class AcmeVocabulary : MetaDataTypeProvider {
 val result = loadUris("app", uris, LoaderOptions.create(false, false, true), providers = listOf(AcmeVocabulary()))
 ```
 
+To make an attribute a **checked link**, name what it may point at before the cardinality. The
+codes and the full `ReferenceFacet` form are [Java's](#java):
+
+```kotlin
+def.optionalAttributeWithConstraints("usesConstant").ofType("string").references("constant").asSingle()
+```
+
+### Rust
+
+Rust is compiled, so the provider lives in the crate the project owns, `codegen/`, beside any
+[owned generator](../ports/rust.md#owning-a-generator). `cargo meta eject --provider` writes
+that crate with an empty provider to fill in; every generator in it stays the shipped one:
+
+```rust
+// codegen/providers.rs
+use metaobjects::errors::MetaError;
+use metaobjects::providers::{Provider, apply_provider_definition};
+use metaobjects::registry::TypeRegistry;
+use serde_json::json;
+
+/// Every provider this project adds.
+pub fn providers() -> Vec<Provider> {
+    vec![Provider::new(
+        "acme-vocabulary",
+        &["metaobjects-core-types"],
+        "Acme's own types and attributes.",
+        register,
+    )]
+}
+
+fn register(registry: &mut TypeRegistry) -> Result<(), MetaError> {
+    apply_provider_definition(
+        registry,
+        &json!({
+            "provider": "acme-vocabulary",
+            // A new subtype, with its own attribute (an own attribute may be required).
+            "types": [{
+                "type": "layout", "subType": "picker", "description": "A picker.",
+                "children": [{ "type": "attr", "subType": "string", "name": "displayField",
+                               "max": 1, "description": "The field a row shows." }]
+            }],
+            // Attributes on a type another provider owns: always optional.
+            "extends": [{
+                "type": "field", "subType": "string",
+                "children": [
+                    { "type": "attr", "subType": "boolean", "name": "searchable",
+                      "max": 1, "description": "A list can be searched on it." },
+                    { "type": "attr", "subType": "string", "name": "valueLabels",
+                      "isArray": true, "max": 1, "description": "One label per value." }
+                ]
+            }]
+        }),
+    )
+}
+```
+
+The definition is the JSON form every built-in provider has. An attribute with a `ref`
+(`"ref": { "targetType": "constant" }`) is a checked link, refused at load with
+`ERR_REF_UNRESOLVED` or `ERR_REF_WRONG_KIND`. A rule JSON cannot state is Rust code in the same
+`register` function, through the `TypeRegistry` methods.
+
+Wire it in `codegen/main.rs`, which the command writes for you. When the project already owns
+that file it is left alone, and the command prints the change:
+
+```rust
+mod providers;
+// in main():
+std::process::exit(metaobjects_cli::owned_main_with_providers(generators, providers::providers()));
+```
+
+**Loaded by:** `cargo meta gen` (including the docs generators) and every `cargo meta verify`
+gate that loads the model; `verify --deps` compares published hashes and loads none. Editing a
+provider regenerates, because every file in `codegen/` is an input of the skip key.
+Programmatic loads compose the same registry:
+`Loader::new(&metaobjects::providers::registry_with(&providers())?)`. A project without the
+crate whose model uses an unknown word gets the usual error plus a line naming this command.
+
 ### Without the provider
 
 The same file, loaded strictly without the provider, fails with `ERR_UNKNOWN_SUBTYPE` on
@@ -550,7 +642,7 @@ Composition surfaces these codes consistently across all ports (see
 Each conformance fixture's `providers.json: string[]` lists the provider ids to
 compose for that test — the same wire format consumers use at runtime. Each
 port's conformance adapter maps those ids to its own provider objects, and the
-fixtures run in every port (TypeScript, C#, Java, Kotlin, Python), so any future
+fixtures run in every port (TypeScript, C#, Java, Kotlin, Python, Rust), so any future
 port inherits the contract. `provider-custom-vocabulary-success` loads a
 project-defined subtype plus attributes on a core type with the provider;
 `provider-custom-vocabulary-missing-provider-fails` refuses the same file
@@ -726,6 +818,7 @@ configuration rich.
 | C# | `csharp.providers: [{ assembly, type }]` in `.metaobjects/config.json` | `Provider.ComposeRegistry(...)` → `MetaDataLoader.FromDirectory(dir, registry)` | Shipped |
 | Java | Maven plugin `<providers>`; Spring `MetaDataTypeProvider` beans | `LoaderOptions.setProviders(...)` | Shipped |
 | Kotlin | Maven plugin `<providers>`; Spring beans | `metadata-ktx` `loadUris(..., providers = listOf(...))` | Shipped |
+| Rust | `codegen/providers.rs`, written by `cargo meta eject --provider` | `providers::registry_with(&[...])` → `Loader::new(&registry)` | Shipped |
 
 All six ports compose providers in **dependency order** (Kahn's algorithm)
 and emit the same stable error codes when composition fails.
@@ -768,7 +861,7 @@ root-level), so you do **not** hand-walk the tree in a `validate` hook.
 - [`semantic-modelling.md`](semantic-modelling.md) — how to shape vocabulary of your own before registering it
 - [`metadata-snapshot-format.md`](metadata-snapshot-format.md) — how a model that uses your own vocabulary is read where your provider is not installed (`providerFromManifest`, TypeScript)
 - [`../recipes/extending-metaobjects-with-providers.md`](../recipes/extending-metaobjects-with-providers.md) — hands-on walkthrough
-- [`../ports/typescript.md`](../ports/typescript.md), [`../ports/csharp.md`](../ports/csharp.md), [`../ports/python.md`](../ports/python.md), [`../ports/java.md`](../ports/java.md), [`../ports/kotlin.md`](../ports/kotlin.md) — per-port quickstarts
+- [`../ports/typescript.md`](../ports/typescript.md), [`../ports/csharp.md`](../ports/csharp.md), [`../ports/python.md`](../ports/python.md), [`../ports/java.md`](../ports/java.md), [`../ports/kotlin.md`](../ports/kotlin.md), [`../ports/rust.md`](../ports/rust.md) — per-port quickstarts
 - [`templates-and-payloads.md`](templates-and-payloads.md) — the core
   `template.prompt` + `template.output` subtypes that a custom `template.toolcall` slots alongside
 - [`source-kinds.md`](source-kinds.md) — the `source.rdb` example of `extend`-style

@@ -39,8 +39,9 @@ added, never changed" is a durable fact about the data itself, travels with a li
    insert paths. Every port's generators leave out its update, its delete, any upsert-that-updates,
    and its lifecycle transitions (a transition is an update). Objects that share one table — a
    single-table inheritance (TPH) hierarchy or multiple objects targeting the same `source.rdb`
-   table — are append-only together. Clients, forms and grids offer no edit or delete for such an
-   object.
+   table, including an entity that extends a saved one and adds only a replica source — are append-only together. Clients, forms and grids offer no edit or delete for such an
+   object, a form that shows it as a joined record only shows it, and the documentation pages say
+   that its `update` view group accepts nothing.
 
 3. **Refused HTTP verbs answer `405 {"error": "method_not_allowed"}`** (`PATCH`, `PUT`, `DELETE`)
    where the language answers `405` for a read-only projection today, across all six ports. A
@@ -49,7 +50,7 @@ added, never changed" is a durable fact about the data itself, travels with a li
 
 4. **Runtime object managers refuse updates and deletes.** Every port that ships a runtime
    `ObjectManager` (TypeScript, Java OMDB, Python) refuses an update or delete of an append-only
-   object with a clear error.
+   object, by key or by filter, with a clear error. So does Java's `ObjectManagerXML`.
 
 5. **Database role rights and `meta verify --db`.** Generated table rights per role
    (`provisioningSql`, `meta migrate`) omit `UPDATE`, `DELETE` and `TRUNCATE` for an append-only

@@ -1,0 +1,29 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Client",
+          "children": [
+            { "source.rdb": { "@table": "client" } },
+            { "field.uuid": { "name": "id" } },
+            { "field.string": { "name": "name", "@required": true } },
+            { "field.string": { "name": "site" } },
+            { "field.string": { "name": "internalNote", "@formExclude": true } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "uuid" } },
+            {
+              "layout.dataGrid": {
+                "name": "list",
+                "@columns": ["name", "site"],
+                "@defaultSortField": "name",
+                "@defaultSortOrder": "asc",
+                "@pageSize": 25
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

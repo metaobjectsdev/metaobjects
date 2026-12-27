@@ -33,6 +33,7 @@ Core metaobjects metamodel types and subtypes.
 - `object.base`: `@object`, `@objectAdapter`
 - `object.entity`: `@appendOnly`, `@collectionName`, `@discriminator`, `@discriminatorValue`
 - `object.projection`: `@collectionName`, `@filter`
+- `object.value`: `@provided`
 - `origin.aggregate`: `@agg`, `@distinct`, `@filter`, `@of`, `@orderBy`, `@via`
 - `origin.computed`: `@expr`
 - `origin.first`: `@filter`, `@of`, `@orderBy`, `@via`
@@ -175,17 +176,31 @@ Business rules (ADR-0066, experimental): the declared API surface (api / operati
 - `transition.action`: `@condition`, `@from`, `@to`
 - `transition.base`: `@permission`, `@public`
 
+## metaobjects-screens
+
+Screens (ADR-0075): named view groups (`group.views`) on objects, validators under views, places (`place.page`) at root or nested as steps, `@opens` on places, links and actions, and `@confirm` on actions.
+
+**Owns (registers):** `group.views`, `place.page`
+
+**Contributes attributes:**
+
+- `group.views`: `@views`
+- `operation.command`: `@confirm`, `@opens`
+- `place.page`: `@opens`
+- `transition.action`: `@confirm`, `@opens`
+- `view.hotlink`: `@opens`
+
 ## metaobjects-systems-core
 
 Systems (ADR-0070, experimental): organization, system.software, app (service, client, job), build.image, resource, role, grant and credential, and the resource reference on source.rdb, source.document and source.search.
 
-**Owns (registers):** `app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `credential.base`, `credential.secret`, `grant.api`, `grant.base`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.rdb`, `grant.search`, `grant.stream`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `source.document`, `source.search`, `system.base`, `system.software`
+**Owns (registers):** `app.base`, `app.client`, `app.job`, `app.service`, `build.base`, `build.image`, `credential.base`, `credential.secret`, `grant.api`, `grant.base`, `grant.document`, `grant.keyValue`, `grant.objectStore`, `grant.queue`, `grant.rdb`, `grant.search`, `grant.stream`, `grant.volume`, `organization.base`, `organization.company`, `organization.unit`, `resource.base`, `resource.document`, `resource.keyValue`, `resource.objectStore`, `resource.queue`, `resource.rdb`, `resource.search`, `resource.stream`, `resource.volume`, `role.base`, `role.group`, `role.service`, `role.token`, `role.user`, `source.document`, `source.search`, `system.base`, `system.software`
 
 **Contributes attributes:**
 
 - `app.base`: `@runsAs`
 - `app.client`: `@shell`
-- `app.job`: `@extracts`, `@provides`, `@schedule`
+- `app.job`: `@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`
 - `app.service`: `@provides`, `@public`
 - `build.image`: `@repository`
 - `credential.base`: `@issuerOrganization`, `@issuerSystem`, `@maxAge`
@@ -197,6 +212,7 @@ Systems (ADR-0070, experimental): organization, system.software, app (service, c
 - `grant.rdb`: `@access`, `@maintain`, `@resource`, `@schema`
 - `grant.search`: `@access`, `@index`, `@resource`
 - `grant.stream`: `@access`, `@resource`
+- `grant.volume`: `@access`, `@resource`
 - `resource.base`: `@residency`
 - `resource.keyValue`: `@volatile`
 - `resource.objectStore`: `@carries`, `@publicRead`
@@ -204,6 +220,7 @@ Systems (ADR-0070, experimental): organization, system.software, app (service, c
 - `resource.rdb`: `@schemas`
 - `resource.stream`: `@carries`
 - `role.base`: `@credential`, `@memberOf`
+- `role.service`: `@holds`
 - `role.token`: `@heldBy`
 - `source.document`: `@collection`, `@resource`
 - `source.rdb`: `@resource`
@@ -235,7 +252,7 @@ UI/query-surface domain — @filterable / @sortable / @sortableDefaultOrder fiel
 - `field.timestamp`: `@filterable`, `@formExclude`, `@sortable`, `@sortableDefaultOrder`
 - `field.uri`: `@filterable`, `@formExclude`, `@sortable`, `@sortableDefaultOrder`
 - `field.uuid`: `@filterable`, `@formExclude`, `@sortable`, `@sortableDefaultOrder`
-- `layout.dataGrid`: `@columns`, `@defaultSortField`, `@defaultSortOrder`, `@filter`, `@filterable`, `@pageSize`
+- `layout.dataGrid`: `@columns`, `@defaultSortField`, `@defaultSortOrder`, `@filter`, `@filterable`, `@pageSize`, `@textSortCase`
 - `view.currency`: `@locale`
 
 ## metaobjects-ui-web

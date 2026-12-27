@@ -36,10 +36,19 @@ internal class ProjectionGeneratedApiContractConformanceTest {
     fun scenario(name: String, scenario: ApiScenario) {
         assertDoesNotThrow {
             HARNESS.reset() // fresh H2 + view + seed per scenario
+            val vars = HashMap<String, String>()
             for (req in scenario.requests) {
-                val res = HARNESS.exchange(req.method, req.path, req.body)
+                var path = req.path
+                for ((k, v) in vars) path = path.replace("{{$k}}", v)
+                val res = HARNESS.exchange(req.method, path, req.body)
                 val parsed = HARNESS.parseBody(res.body)
-                ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed)
+                ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed, res.body, res.headers)
+                if (req.capture.isNotEmpty() && parsed is Map<*, *>) {
+                    for ((fieldName, varName) in req.capture) {
+                        val v = parsed[fieldName]
+                        if (v != null) vars[varName] = v.toString()
+                    }
+                }
             }
         }
     }

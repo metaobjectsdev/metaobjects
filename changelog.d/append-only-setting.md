@@ -5,7 +5,7 @@
   while keeping reads and inserts; refused HTTP verbs (`PATCH`, `PUT`, `DELETE`) answer
   `405 {"error": "method_not_allowed"}`. TypeScript's flat route generators (`routesFile()`,
   `routesFileHono()`) refuse an append-only object by name. Runtime `ObjectManager`s (TypeScript,
-  Java OMDB, Python) refuse update and delete with a clear error. Generated database role rights
+  Java OMDB and XML, Python) refuse update and delete, filtered updates included, with a clear error. Generated database role rights
   omit `UPDATE`, `DELETE` and `TRUNCATE` for append-only tables, and `meta verify --db` reports any
   role holding them. `meta verify` advises (`WARN_APPEND_ONLY_CASCADE_DELETE`, never a failure)
   when a delete rule would cascade-delete rows of an append-only object. The preview `appendOnly`

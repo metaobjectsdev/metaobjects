@@ -23,6 +23,9 @@ public static class GizmoRoutes
         ["UpdatedAt"] = new SortFieldRule(property: "UpdatedAt"),
     };
 
+    private static readonly string[] IdentityProps = new string[] { "Id" };
+    private static readonly global::System.Collections.Generic.HashSet<string> NonNullProps = new(global::System.StringComparer.OrdinalIgnoreCase) { "Id", "Title", "Serial", "CreatedAt", "UpdatedAt" };
+
     // api.unknownFields: reject — the declared field names (wire spelling); any other body key is a 400.
     private static readonly global::System.Collections.Generic.HashSet<string> KnownFields = new(global::System.StringComparer.Ordinal)
     {
@@ -57,38 +60,45 @@ public static class GizmoRoutes
             var qs = http.Request.Query;
             IQueryable<Gizmo> q = db.Gizmos.AsNoTracking();
 
-            // ?filter[...] (or/and groups), ?search, ?sort and the page bounds, against the allowlist.
+            // ?filter[...] (or/and groups), ?search, ?sort (up to 3 keys), ?after and page bounds, against the allowlist.
             var __parsed = ListQueryParser.Parse(http.Request.QueryString.Value, GizmoFilterAllowlist.Rules, SortRules, GizmoFilterAllowlist.FieldNames);
             if (__parsed.Error is { } __refused) return Results.BadRequest(__refused.Body());
             var listQuery = __parsed.Query!;
             if (EfCoreFilterDispatch.Validate<Gizmo>(listQuery) is { } __invalid) return Results.BadRequest(__invalid.Body());
+            var __effectiveSort = ListQueryParser.EffectiveSort(listQuery.EffectiveSorts, IdentityProps, SortRules);
             q = EfCoreFilterDispatch.Apply(q, listQuery, GizmoFilterAllowlist.Rules);
-            if (listQuery.Sort is { } __sort && SortRules[__sort.Field].Property is { } __sortProp)
+            if (listQuery.After is not null)
             {
-                var desc = __sort.Descending;
-                q = ApplySortGizmo(q, __sortProp, desc);
+                if (!ListMarker.TryDecode(listQuery.After, __effectiveSort, NonNullProps, out var __afterValues, out var __markerErr))
+                    return Results.BadRequest(__markerErr!.Body());
+                if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, NonNullProps, listQuery.After, out q, out var __keysetErr, model: db.Model))
+                    return Results.BadRequest(__keysetErr!.Body());
             }
+            q = ApplySortGizmo(q, __effectiveSort);
 
-            // Pagination: ?offset=N first (skip), then ?limit=N (take).
+            // Pagination: ?offset=N first (skip), then ?limit=N (take), +1 when withMore or withNext is asked.
             if (listQuery.Offset is { } __offset && __offset > 0)
                 q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
-            // No api.pagination: no limit takes the default page of 50; a limit above 1000 is refused.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
                 if (__limit > 1000) return RouteErrors.LimitTooLarge(1000);
                 __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
-            q = q.Take(__take);
+            var __wantNext = listQuery.WithNext || listQuery.After is not null;
+            var __needMore = listQuery.WithMore || __wantNext;
+            var __fetch = __needMore ? __take + 1 : __take;
+            var rows = await q.Take(__fetch).ToListAsync();
+            var __hasMore = __needMore && rows.Count > __take;
+            if (__hasMore) rows.RemoveAt(rows.Count - 1);
 
-            var rows = await q.ToListAsync();
-
-            // withCount=1 → { rows, total } envelope; otherwise bare row array.
+            // withCount=1 / withMore=1 / withNext=1 / after=... → additive envelope; otherwise bare row array.
             var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", global::System.StringComparison.OrdinalIgnoreCase));
-            if (!withCount) return (IResult)new CredentialOmittingResult(rows, new string[] { "PinHash" });
-            var totalQ = EfCoreFilterDispatch.Apply(db.Gizmos.AsNoTracking(), listQuery, GizmoFilterAllowlist.Rules);
-            var total = await totalQ.CountAsync();
-            return (IResult)new CredentialOmittingResult(new { rows, total }, new string[] { "PinHash" }, envelope: true);
+            if (!withCount && !listQuery.WithMore && !__wantNext) return (IResult)new CredentialOmittingResult(rows, new string[] { "PinHash" });
+            long? __total = withCount ? await EfCoreFilterDispatch.Apply(db.Gizmos.AsNoTracking(), listQuery, GizmoFilterAllowlist.Rules).CountAsync() : null;
+            string? __next = __wantNext ? (__hasMore && rows.Count > 0 ? ListMarker.Encode(rows[^1], __effectiveSort) : null) : null;
+            var __pageBody = ListMarker.PageBody(rows, __total, listQuery.WithMore ? __hasMore : null, __wantNext, __next);
+            return (IResult)new CredentialOmittingResult(__pageBody, new string[] { "PinHash" }, envelope: true);
         });
 
         app.MapGet(prefix + "/gizmos/{id}", async (HttpContext http, global::Acme.Generated.AppDbContext db) =>
@@ -262,20 +272,8 @@ public static class GizmoRoutes
         return mount;
     }
 
-    private static IOrderedQueryable<Gizmo> ApplySortGizmo(IQueryable<Gizmo> q, string field, bool desc)
-    {
-        return field switch
-        {
-            "Id" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "Id") == null).ThenByDescending(x => EF.Property<object>(x!, "Id")) : q.OrderBy(x => EF.Property<object>(x!, "Id") == null).ThenBy(x => EF.Property<object>(x!, "Id")),
-            "Title" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "Title") == null).ThenByDescending(x => EF.Property<object>(x!, "Title")) : q.OrderBy(x => EF.Property<object>(x!, "Title") == null).ThenBy(x => EF.Property<object>(x!, "Title")),
-            "Stamp" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "Stamp") == null).ThenByDescending(x => EF.Property<object>(x!, "Stamp")) : q.OrderBy(x => EF.Property<object>(x!, "Stamp") == null).ThenBy(x => EF.Property<object>(x!, "Stamp")),
-            "Serial" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "Serial") == null).ThenByDescending(x => EF.Property<object>(x!, "Serial")) : q.OrderBy(x => EF.Property<object>(x!, "Serial") == null).ThenBy(x => EF.Property<object>(x!, "Serial")),
-            "TokenHash" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "TokenHash") == null).ThenByDescending(x => EF.Property<object>(x!, "TokenHash")) : q.OrderBy(x => EF.Property<object>(x!, "TokenHash") == null).ThenBy(x => EF.Property<object>(x!, "TokenHash")),
-            "CreatedAt" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "CreatedAt") == null).ThenByDescending(x => EF.Property<object>(x!, "CreatedAt")) : q.OrderBy(x => EF.Property<object>(x!, "CreatedAt") == null).ThenBy(x => EF.Property<object>(x!, "CreatedAt")),
-            "UpdatedAt" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "UpdatedAt") == null).ThenByDescending(x => EF.Property<object>(x!, "UpdatedAt")) : q.OrderBy(x => EF.Property<object>(x!, "UpdatedAt") == null).ThenBy(x => EF.Property<object>(x!, "UpdatedAt")),
-            _ => (IOrderedQueryable<Gizmo>)q.OrderBy(x => 0),
-        };
-    }
+    private static IQueryable<Gizmo> ApplySortGizmo(IQueryable<Gizmo> q, global::System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort) =>
+        EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps);
 
     /// <summary>Escape hatch: insert without @autoSet stamping (created-at/updated-at
     /// written verbatim from <paramref name="input"/>) for import / restore / replication.</summary>

@@ -1,0 +1,239 @@
+{
+  "metadata.root": {
+    "package": "acme::purchasing",
+    "children": [
+      {
+        "object.entity": {
+          "name": "PurchaseRequest",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "purchase_requests"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "title"
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@values": [
+                  "draft",
+                  "submitted",
+                  "approved",
+                  "rejected"
+                ],
+                "@default": "draft",
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "submit",
+                      "@from": [
+                        "draft"
+                      ],
+                      "@to": "submitted"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "approve",
+                      "@from": [
+                        "submitted"
+                      ],
+                      "@to": "approved"
+                    }
+                  },
+                  {
+                    "transition.action": {
+                      "name": "reject",
+                      "@from": [
+                        "submitted"
+                      ],
+                      "@to": "rejected"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "PurchaseLine",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "purchase_lines"
+              }
+            },
+            {
+              "field.long": {
+                "name": "requestId"
+              }
+            },
+            {
+              "field.int": {
+                "name": "lineNo"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "requestId",
+                  "lineNo"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RequestKeys",
+          "abstract": true,
+          "children": [
+            {
+              "field.long": {
+                "name": "requestIds",
+                "extends": "PurchaseRequest.id",
+                "isArray": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ApproveManyInput",
+          "extends": "RequestKeys",
+          "children": [
+            {
+              "field.string": {
+                "name": "comment"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "RequestKeyList",
+          "children": [
+            {
+              "field.long": {
+                "name": "ids",
+                "extends": "PurchaseRequest.id",
+                "isArray": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "LineKeys",
+          "children": [
+            {
+              "field.long": {
+                "name": "requestId",
+                "extends": "PurchaseLine.requestId"
+              }
+            },
+            {
+              "field.int": {
+                "name": "lineNos",
+                "extends": "PurchaseLine.lineNo",
+                "isArray": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Counted",
+          "children": [
+            {
+              "field.long": {
+                "name": "count"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "Purchasing",
+          "children": [
+            {
+              "operation.command": {
+                "name": "approveMany",
+                "@inputRef": "ApproveManyInput",
+                "@permission": "purchasing.approve",
+                "@transitions": [
+                  "approve"
+                ],
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/purchase-requests/approvals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.query": {
+                "name": "countRequests",
+                "@inputRef": "RequestKeyList",
+                "@outputRef": "Counted",
+                "@public": true,
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "GET",
+                      "@path": "/purchase-requests/count"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operation.command": {
+                "name": "cancelLines",
+                "@inputRef": "LineKeys",
+                "@permission": "purchasing.cancel",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/purchase-lines/cancellations"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -42,6 +42,14 @@ class AcmeVocabulary : MetaDataTypeProvider {
 }
 ```
 
+To make an attribute a **checked link**, name what it may point at before the cardinality. A
+value that names nothing is refused at load with `ERR_REF_UNRESOLVED`, one that names another
+kind of node with `ERR_REF_WRONG_KIND`:
+
+```kotlin
+def.optionalAttributeWithConstraints("usesConstant").ofType("string").references("constant").asSingle()
+```
+
 Wire it once. Kotlin generators run through `metaobjects:generate`, so the build lists it in
 the `metaobjects-maven-plugin` configuration, with the provider's module on the plugin's
 classpath (a project dependency or the plugin's `<dependencies>`; a provider in the same

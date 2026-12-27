@@ -77,6 +77,17 @@
         "metadata.root"
       ]
     },
+    "metaobjects-screens": {
+      "declaresTypes": true,
+      "projectsOnto": [
+        "metadata.root",
+        "object.*",
+        "operation.command",
+        "transition.action",
+        "view.*",
+        "view.hotlink"
+      ]
+    },
     "metaobjects-systems-core": {
       "declaresTypes": true,
       "projectsOnto": [

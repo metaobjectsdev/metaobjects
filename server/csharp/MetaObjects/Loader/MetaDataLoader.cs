@@ -544,6 +544,14 @@ public class MetaDataLoader
 
             // Pass 7e (ADR-0070 Amendment 3): a credential has one issuer; its @maxAge is a duration.
             errors.AddRange(ValidationPasses.ValidateCredentials(root));
+            // Pass 7f (ADR-0070 Amendment 9): a role.service @holds a token only when its @heldBy names that role's system.
+            errors.AddRange(ValidationPasses.ValidateTokenHolds(root));
+
+            // Pass 7f (ADR-0075): view groups (`group.views`).
+            errors.AddRange(ValidationPasses.ValidateGroups(root));
+
+            // Pass 7g: screens places (`place.page`) and `@opens`.
+            errors.AddRange(ValidationPasses.ValidatePlaces(root));
 
             // Pass 8: @storage cross-attribute validation on field.object
             errors.AddRange(ValidationPasses.ValidateFieldObjectStorage(root));

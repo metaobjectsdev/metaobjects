@@ -110,4 +110,33 @@ class KotlinAppendOnlyTest {
         assertFalse("fun updateLogout(" in ctrl)
         assertFalse("fun deleteLogout(" in ctrl)
     }
+
+    @Test
+    fun `an extension with only a replica view shares its base's table`() {
+        val word = "\"@appendOnly\": true, "
+        for (table in listOf("\"@table\": \"orders\", ", "")) for (onBase in listOf(true, false)) {
+            val model = """
+            { "metadata.root": { "package": "acme", "children": [
+              { "object.entity": { "name": "Order", ${if (onBase) word else ""}"children": [
+                { "source.rdb": { $table"name": "store" } },
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "code", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+              ]}},
+              { "object.entity": { "name": "OrderListing", "extends": "Order", ${if (onBase) "" else word}"children": [
+                { "source.rdb": { "name": "listing", "@role": "replica", "@kind": "view", "@view": "v_order_listing" } }
+              ]}}
+            ]}}
+            """.trimIndent()
+            val tag = "replica-$onBase-${table.isEmpty()}"
+            val loader = MetaDataLoader(LoaderOptions.create(false, false, true), MetaDataLoader.SUBTYPE_MANUAL, tag)
+            loader.init()
+            loader.load(listOf(InMemoryStringSource(model, "meta.orders.json", MetaDataSource.MetaDataFormat.JSON)))
+            assertTrue(AppendOnly.isAppendOnly(loader.getMetaObjectByName("acme::Order")))
+            assertTrue(AppendOnly.isAppendOnly(loader.getMetaObjectByName("acme::OrderListing")))
+            val ctrl = generateAll(loader, tag).getValue("acme/OrderController.kt")
+            assertTrue("method_not_allowed" in ctrl)
+            assertFalse("fun delete(" in ctrl)
+        }
+    }
 }

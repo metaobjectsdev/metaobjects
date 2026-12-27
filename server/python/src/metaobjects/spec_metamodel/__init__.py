@@ -64,6 +64,7 @@ SPEC_FILES: tuple[str, ...] = (
     "relationship.json",
     "reporting.json",
     "requirement.json",
+    "screens.json",
     "source.json",
     "systems.json",
     "template.json",
@@ -593,6 +594,7 @@ class TypeTarget:
     extends_base: bool
     attrs: tuple[AttrEntry, ...]
     children: tuple[StructChild, ...]
+    parents: tuple[str, ...] = ()
 
 
 def load_provider_types(file_name: str) -> list[TypeTarget]:
@@ -611,6 +613,7 @@ def load_provider_types(file_name: str) -> list[TypeTarget]:
                 extends_base=bool(t.get("extendsBase")),
                 attrs=tuple(SpecMetamodelReader._parse_attr_children(t, provider_id, key_name)),
                 children=tuple(SpecMetamodelReader._parse_struct_children(t, provider_id, key_name)),
+                parents=tuple(t.get("parents") or ()),
             )
         )
     return out

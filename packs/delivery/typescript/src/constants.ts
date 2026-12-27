@@ -39,6 +39,7 @@ export const RUNTIME_SUBTYPE_PROCESS = "process";
 export const RUNTIME_ATTR_COMMAND = "command";
 export const RUNTIME_ATTR_PORT = "port";
 export const RUNTIME_ATTR_HEALTH_PATH = "healthPath";
+export const RUNTIME_ATTR_HEALTH_COMMAND = "healthCommand";
 export const RUNTIME_ATTR_HEALTH_TIMEOUT_SECONDS = "healthTimeoutSeconds";
 export const RUNTIME_ATTR_DRAIN_SECONDS = "drainSeconds";
 export const RUNTIME_ATTR_RESTART = "restart";
@@ -109,6 +110,9 @@ export const ERR_DELIVERY_DUPLICATE_DEPLOYMENT = "ERR_DELIVERY_DUPLICATE_DEPLOYM
 /** Raised when a value.ref asks its producer for an output it does not have: `@path` on an output that is not a URL, or an app asked for its url, user or password, or for its port with none declared. */
 export const ERR_DELIVERY_UNSUPPORTED_OUTPUT = "ERR_DELIVERY_UNSUPPORTED_OUTPUT";
 
+/** Raised when a runtime.process declares both `@healthPath` and `@healthCommand`. */
+export const ERR_DELIVERY_HEALTH_CONFLICT = "ERR_DELIVERY_HEALTH_CONFLICT";
+
 // The placement rules (`meta verify`, ADR-0070 rules P1 to P6, P9 and P11). Each is a model
 // rule: the loader never raises them.
 
@@ -140,6 +144,8 @@ export const ERR_JURISDICTIONS_SHARE_COUNTRY = "ERR_JURISDICTIONS_SHARE_COUNTRY"
 export const ERR_RESIDENCY_SPLIT = "ERR_RESIDENCY_SPLIT";
 /** P8: a deployment bound to a confined provision runs inside that provision's jurisdiction. */
 export const ERR_RESIDENCY_REACHED_FROM_OUTSIDE = "ERR_RESIDENCY_REACHED_FROM_OUTSIDE";
+/** A resource reached only through held tokens has no provision in an environment where both its owner and a holder are deployed. */
+export const ERR_TOKEN_RESOURCE_UNPROVISIONED = "ERR_TOKEN_RESOURCE_UNPROVISIONED";
 /** P10 (advice): an active-active app writes to a standby provision, so writes from the other sites cross regions to the writer. */
 export const WARN_ACTIVE_ACTIVE_SINGLE_WRITER = "WARN_ACTIVE_ACTIVE_SINGLE_WRITER";
 /** Advice: a written provision.resource no deployment binds to. */
@@ -160,6 +166,17 @@ export const ERR_NAMES_CLASH = "ERR_NAMES_CLASH";
 
 /** The output name of a variable the settings give an app (`environments.<Env>.variables`): it is about the app itself. */
 export const OUTPUT_VARIABLE = "variable";
+/** The output of a volume: where the app finds its files. The names contract carries no value, since each target sets the path. */
+export const OUTPUT_PATH = "path";
+
+// Volumes (volumes.ts, ADR-0070 Amendment 10): settings on a `resource.volume`.
+
+/** The path inside each container that mounts the volume. Absent: {@link DEFAULT_MOUNT_ROOT} and the volume's name. */
+export const SETTING_MOUNT_PATH = "mountPath";
+/** With `provision: "existing"`, on a target that is a host: the directory that already holds the files. Read by the packs that run on one. */
+export const SETTING_HOST_PATH = "hostPath";
+/** Where volumes are mounted unless `mountPath` says otherwise. */
+export const DEFAULT_MOUNT_ROOT = "/mnt";
 
 /** What a platform pack puts in a deployed app's environment so that it can say which release is running. */
 export const RELEASE_VARIABLES = [
@@ -220,6 +237,12 @@ export const ERR_PRODUCT_PROTOCOL_MISMATCH = "ERR_PRODUCT_PROTOCOL_MISMATCH";
 export const ERR_SECRET_STORE_UNSET = "ERR_SECRET_STORE_UNSET";
 /** A settings file writes a plain value for a secret variable (a secret contract variable or an `@secret` field of an `object.settings`). */
 export const ERR_SECRET_VALUE_IN_SETTINGS = "ERR_SECRET_VALUE_IN_SETTINGS";
+/** A value in `environments.<Env>.settings` (or an override in `environments.<Env>.variables`) fails its setting field's type or validators, or a volume's `mountPath` cannot be used. */
+export const ERR_SETTING_INVALID_VALUE = "ERR_SETTING_INVALID_VALUE";
+/** A `@required` setting with no `@default` has no value in an environment where an app naming its group is deployed. */
+export const ERR_SETTING_REQUIRED = "ERR_SETTING_REQUIRED";
+/** Apps that share one copy of a volume with no product are placed on two targets, whose disks are apart. */
+export const ERR_VOLUME_SPLIT = "ERR_VOLUME_SPLIT";
 /** Advisory: a deployment or provision names a zone and its target has no zones, so it runs in the region. */
 export const WARN_TARGET_NO_ZONES = "WARN_TARGET_NO_ZONES";
 /** Advisory: a resource's product gives something up to offer what it offers. */

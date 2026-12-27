@@ -126,4 +126,33 @@ public sealed class AppendOnlyTests
         Assert.Equal(ModelRuleSeverity.Warn, findings[0].Severity);
         Assert.Equal(AppendOnlyCascadeDeleteRule.WARN_APPEND_ONLY_CASCADE_DELETE, findings[0].Code);
     }
+
+    [Theory]
+    [InlineData("Order", "\"@table\": \"orders\", ")]
+    [InlineData("OrderListing", "\"@table\": \"orders\", ")]
+    [InlineData("Order", "")]
+    [InlineData("OrderListing", "")]
+    public void An_extension_with_only_a_replica_view_shares_its_bases_table(string markOn, string table)
+    {
+        string Mark(string name) => name == markOn ? "\"@appendOnly\": true, " : "";
+        var model = $$$$"""
+            { "metadata.root": { "package": "acme", "children": [
+              { "object.entity": { "name": "Order", {{{{Mark("Order")}}}}"children": [
+                { "source.rdb": { {{{{table}}}}"name": "store" } },
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "code", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } }
+              ]}},
+              { "object.entity": { "name": "OrderListing", "extends": "Order", {{{{Mark("OrderListing")}}}}"children": [
+                { "source.rdb": { "name": "listing", "@role": "replica", "@kind": "view", "@view": "v_order_listing" } }
+              ]}}
+            ]}}
+            """;
+        var loaded = MetaDataLoader.FromString(model, MetaDataFormat.Json);
+        Assert.Empty(loaded.Errors);
+        var root = loaded.Root;
+        Assert.True(AppendOnly.IsAppendOnly(root.FindObject("acme::Order")!, root));
+        Assert.True(AppendOnly.IsAppendOnly(root.FindObject("acme::OrderListing")!, root));
+        Assert.DoesNotContain(".Remove(existing)", RunAll(root)["OrderRoutes.g.cs"], StringComparison.Ordinal);
+    }
 }

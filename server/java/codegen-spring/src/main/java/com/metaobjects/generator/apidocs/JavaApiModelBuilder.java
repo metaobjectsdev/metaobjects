@@ -2,7 +2,14 @@ package com.metaobjects.generator.apidocs;
 
 // Eject note (ADR-0034 Amendment 8): `mvn metaobjects:eject` copies this file with the rest of the
 // api reference. The siblings below stay in their packages as engine, so each is imported by name.
+import com.metaobjects.MetaData;
+import com.metaobjects.attr.MetaAttribute;
+import com.metaobjects.field.CredentialFields;
+import com.metaobjects.field.FieldInput;
+import com.metaobjects.field.InputMode;
+import com.metaobjects.field.MetaField;
 import com.metaobjects.generator.apidocs.GeneratorApplicability;
+import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.FindInbound;
 import com.metaobjects.generator.spring.SpringM2mSupport;
@@ -14,12 +21,18 @@ import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.generator.util.RestSurfaceGate;
 import com.metaobjects.object.AppendOnly;
 import com.metaobjects.object.MetaObject;
+import com.metaobjects.screens.GroupViewEntry;
+import com.metaobjects.screens.MetaGroup;
+import com.metaobjects.screens.MetaGroups;
 import com.metaobjects.template.MetaTemplate;
 import com.metaobjects.template.OutputTemplate;
 import com.metaobjects.template.TemplateConstants;
+import com.metaobjects.validator.MetaValidator;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Builds a {@link JavaApiModel} — the per-project enumeration of the generated
@@ -81,6 +94,7 @@ import java.util.List;
 public final class JavaApiModelBuilder {
 
     private final GeneratorApplicability applies;
+    private final Fr019SharedEnum.ProvidedEnumConfig fr019Config;
 
     /** A builder that documents what the packaged generators emit for. */
     public JavaApiModelBuilder() {
@@ -89,7 +103,14 @@ public final class JavaApiModelBuilder {
 
     /** @param applies what each documented generator emits for; see {@link GeneratorApplicability}. */
     public JavaApiModelBuilder(GeneratorApplicability applies) {
+        this(applies, new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of()));
+    }
+
+    /** @param fr019Config namespaces for {@code @provided} enums and {@code @provided} value objects. */
+    public JavaApiModelBuilder(GeneratorApplicability applies, Fr019SharedEnum.ProvidedEnumConfig fr019Config) {
         this.applies = applies;
+        this.fr019Config = fr019Config == null
+            ? new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of()) : fr019Config;
     }
 
     /** Build the SDK-surface model for {@code project} from the loaded {@code loader}. */
@@ -138,7 +159,7 @@ public final class JavaApiModelBuilder {
         // a read DTO for a projection, below).
         // A report has NO model symbol: the Java model tier generates no class for one
         // (GeneratorUtil.getFilteredMetaData drops reports); its row is the DTO below.
-        if (!IOUtil.isAbstract(obj) && !report) {
+        if (!IOUtil.isAbstract(obj) && !report && !Fr019SharedEnum.isProvidedValueObject(obj)) {
             symbols.add(symbol(
                 shortName, ApiSymbolKind.MODEL, fqn(javaPkg, shortName),
                 "class " + shortName,
@@ -152,7 +173,7 @@ public final class JavaApiModelBuilder {
         // decision is delegated to the generator's appliesTo so documented == generated.
         if (applies.dto().test(obj)) {
             String dto = SpringNaming.dtoName(shortName);
-            List<FieldShape> dtoFields = JavaFieldShapes.dtoFields(obj);
+            List<FieldShape> dtoFields = JavaFieldShapes.dtoFields(obj, fr019Config);
             symbols.add(symbolWithFields(
                 dto, ApiSymbolKind.DTO, fqn(javaPkg, dto),
                 "record " + dto,
@@ -222,7 +243,80 @@ public final class JavaApiModelBuilder {
         if (symbols.isEmpty()) {
             return null;
         }
-        return new ApiUnit(shortName, javaPkg, unitKind, symbols, null);
+        return new ApiUnit(shortName, javaPkg, unitKind, symbols, null, viewGroupLines(obj));
+    }
+
+    private static List<String> viewGroupLines(MetaObject obj) {
+        List<MetaGroup> groups = MetaGroups.groups(obj);
+        if (groups.isEmpty()) return List.of();
+        List<String> out = new ArrayList<>();
+        for (MetaGroup g : groups) {
+            String groupName = g.getShortName();
+            List<GroupViewEntry> entries = MetaGroups.groupViews(obj, groupName);
+            List<String> quotedViews = new ArrayList<>();
+            for (GroupViewEntry e : entries) quotedViews.add("`" + e.text() + "`");
+            String viewsPart = quotedViews.isEmpty() ? "none" : String.join(", ", quotedViews);
+            List<String> parts = new ArrayList<>();
+            parts.add("`" + groupName + "`");
+            parts.add("views: " + viewsPart);
+
+            if (MetaGroup.NAME_CREATE.equals(groupName) || MetaGroup.NAME_UPDATE.equals(groupName)) {
+                InputMode mode = MetaGroup.NAME_CREATE.equals(groupName) ? InputMode.CREATE : InputMode.UPDATE;
+                String discriminator = obj.hasMetaAttr("discriminator", true)
+                    ? obj.getMetaAttr("discriminator", true).getValueAsString()
+                    : null;
+                boolean refused = mode == InputMode.UPDATE && AppendOnly.isAppendOnly(obj);
+                List<String> accepted = new ArrayList<>();
+                Set<String> seen = new LinkedHashSet<>();
+                for (GroupViewEntry e : entries) {
+                    if (!(e.field() instanceof MetaField<?> mf)) continue;
+                    String fn = mf.getShortName();
+                    if (refused || seen.contains(fn)) continue;
+                    if (mode == InputMode.UPDATE && discriminator != null && !discriminator.isEmpty() && discriminator.equals(fn)) continue;
+                    boolean formExcluded = false;
+                    if (mf.hasMetaAttr("formExclude", true)) {
+                        MetaAttribute attr = mf.getMetaAttr("formExclude", true);
+                        Object v = attr.getValue();
+                        formExcluded = (v instanceof Boolean b && b) || "true".equalsIgnoreCase(attr.getValueAsString());
+                    }
+                    boolean writeDenied = formExcluded || CredentialFields.isCredential(mf);
+                    if (FieldInput.takesInput(obj, mf, mode) && !writeDenied) {
+                        seen.add(fn);
+                        accepted.add("`" + fn + "`");
+                    }
+                }
+                parts.add("accepts: " + (accepted.isEmpty() ? "none" : String.join(", ", accepted)));
+            }
+
+            List<String> validatorItems = new ArrayList<>();
+            Set<String> seenViews = new LinkedHashSet<>();
+            for (GroupViewEntry e : entries) {
+                if (e.view() == null) continue;
+                String vn = e.view().getShortName();
+                String viewRef = e.field() != null && vn != null && !vn.isEmpty()
+                    ? e.field().getShortName() + "." + vn
+                    : e.text();
+                if (seenViews.contains(viewRef)) continue;
+                List<String> vList = new ArrayList<>();
+                for (MetaData c : MetaGroups.effectiveChildrenInOrder(e.view())) {
+                    if (!MetaValidator.TYPE_VALIDATOR.equals(c.getType())) continue;
+                    String valName = c.getShortName();
+                    String sub = c.getSubType();
+                    vList.add(valName != null && !valName.isEmpty()
+                        ? "`" + valName + "` `validator." + sub + "`"
+                        : "`validator." + sub + "`");
+                }
+                if (vList.isEmpty()) continue;
+                seenViews.add(viewRef);
+                validatorItems.add("`" + viewRef + "` (" + String.join(", ", vList) + ")");
+            }
+            if (!validatorItems.isEmpty()) {
+                parts.add("view validators: " + String.join(", ", validatorItems));
+            }
+
+            out.add(String.join(" · ", parts));
+        }
+        return out;
     }
 
     private void addRestSymbols(List<ApiSymbol> symbols, MetaObject obj,
@@ -314,10 +408,10 @@ public final class JavaApiModelBuilder {
         if (payloadVo != null) {
             String payload = SpringNaming.splitFqn(payloadVo.getName())[1];
             symbols.add(symbolWithFields(
-                payload, ApiSymbolKind.PAYLOAD, SpringNaming.valueObjectRef(payloadVo),
+                payload, ApiSymbolKind.PAYLOAD, Fr019SharedEnum.valueObjectTypeReference(payloadVo, fr019Config),
                 "record " + payload,
                 "the typed payload value object the template renders",
-                JavaFieldShapes.payloadFieldsOf(payloadVo, loader)));
+                JavaFieldShapes.payloadFieldsOf(payloadVo, loader, fr019Config)));
         }
         if (applies.renderHelper().test(tmpl, loader)) {
             String render = SpringNaming.renderHelperName(shortName);
@@ -353,10 +447,10 @@ public final class JavaApiModelBuilder {
             if (shape != null && (payloadVo == null || !shape.vo().getName().equals(payloadVo.getName()))) {
                 String response = SpringNaming.splitFqn(shape.vo().getName())[1];
                 symbols.add(symbolWithFields(
-                    response, ApiSymbolKind.PAYLOAD, SpringNaming.valueObjectRef(shape.vo()),
+                    response, ApiSymbolKind.PAYLOAD, Fr019SharedEnum.valueObjectTypeReference(shape.vo(), fr019Config),
                     "record " + response,
                     "the typed response value object a model reply is parsed into",
-                    JavaFieldShapes.payloadFieldsOf(shape.vo(), loader)));
+                    JavaFieldShapes.payloadFieldsOf(shape.vo(), loader, fr019Config)));
             }
         }
 

@@ -78,7 +78,7 @@ public final class SpecMetamodelReader {
     public static final List<String> SPEC_FILES = List.of(
             "api.json", "attr.json", "db.json", "documentation.json", "field.json", "identity.json",
             "index.json", "layout.json", "object.json", "origin.json", "prompt.json",
-            "relationship.json", "reporting.json", "requirement.json", "source.json",
+            "relationship.json", "reporting.json", "requirement.json", "screens.json", "source.json",
             "systems.json", "template.json", "transition.json", "ui.json", "ui-web.json", "validator.json", "view.json",
             "view-expressions.json");
 

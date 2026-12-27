@@ -32,7 +32,7 @@ public class GuardedRoutesCompileTests
         return result.Root;
     }
 
-    private static List<MetadataReference> AspNetReferences()
+    internal static List<MetadataReference> AspNetReferences()
     {
         var byFileName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var r in DbContextCompileTests.BuildReferences().OfType<PortableExecutableReference>())
@@ -45,7 +45,7 @@ public class GuardedRoutesCompileTests
         return byFileName.Values.Select(SharedReferences.FromFile).ToList();
     }
 
-    private static List<Diagnostic> Compile(IEnumerable<(string Path, string Content)> sources, IEnumerable<MetadataReference> refs)
+    internal static List<Diagnostic> Compile(IEnumerable<(string Path, string Content)> sources, IEnumerable<MetadataReference> refs)
     {
         var parse = new CSharpParseOptions(LanguageVersion.CSharp12);
         var trees = sources.Select(s => CSharpSyntaxTree.ParseText(s.Content, parse, path: s.Path)).ToList();

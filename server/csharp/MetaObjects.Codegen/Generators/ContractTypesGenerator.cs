@@ -81,17 +81,26 @@ public class ContractTypesGenerator : PerEntityGenerator
     /// <summary>The create record's members, in effective field order.</summary>
     protected virtual IReadOnlyList<MetaField> CreateFields(MetaObject entity, GenContext ctx)
     {
+        var createGroup = WriteGroups.Resolve(entity, "create");
+        WriteGroups.CheckCreateGroupRequiredFields(entity, createGroup, ctx.Root);
         var generatedKey = entity.PrimaryIdentity() is MetaPrimaryIdentity { Generation: GENERATION_INCREMENT or GENERATION_UUID } pk
             ? pk.Fields.ToHashSet(StringComparer.Ordinal)
             : [];
-        return entity.Fields().Where(f => !ServerOwned(entity, f, ctx) && !generatedKey.Contains(f.Name)).ToList();
+        return entity.Fields()
+            .Where(f => !ServerOwned(entity, f, ctx) && !generatedKey.Contains(f.Name)
+                        && (createGroup.AllowedFields is null || createGroup.AllowedFields.Contains(f.Name)))
+            .ToList();
     }
 
     /// <summary>The update record's members, in effective field order.</summary>
     protected virtual IReadOnlyList<MetaField> UpdateFields(MetaObject entity, GenContext ctx)
     {
+        var updateGroup = WriteGroups.Resolve(entity, "update");
         var key = (entity.PrimaryIdentity()?.Fields ?? []).ToHashSet(StringComparer.Ordinal);
-        return entity.Fields().Where(f => !ServerOwned(entity, f, ctx) && !f.IsWriteOnceMutability && !key.Contains(f.Name)).ToList();
+        return entity.Fields()
+            .Where(f => !ServerOwned(entity, f, ctx) && !f.IsWriteOnceMutability && !key.Contains(f.Name)
+                        && (updateGroup.AllowedFields is null || updateGroup.AllowedFields.Contains(f.Name)))
+            .ToList();
     }
 
     /// <summary>Whether a create body must carry the member: it is required and has neither a @default nor a @dbDefault to fall back to.</summary>
@@ -141,7 +150,7 @@ public class ContractTypesGenerator : PerEntityGenerator
         var name = UpdateName(entity);
         foreach (var f in fields)
             if (ReservedUpdateMembers.Contains(CSharpNaming.PropertyName(f, ctx.Config)))
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"contract-types: {entity.Name}.{f.Name} becomes the C# member \"{CSharpNaming.PropertyName(f, ctx.Config)}\", " +
                     $"which {name} already declares ({string.Join(", ", ReservedUpdateMembers)}). Rename the field.");
         w.DocSummary($"GENERATED — the body that changes a {CSharpNaming.Pascal(entity.Name)}. Every member is optional: " +
@@ -185,7 +194,11 @@ public class ContractTypesGenerator : PerEntityGenerator
             w.DocSummary("A required member the body set to null: it cannot be cleared.");
             using (w.Braced("public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)"))
             {
-                var required = fields.Where(f => CSharpNaming.IsRequired(entity, f)).ToList();
+                var updateGroup = WriteGroups.Resolve(entity, "update");
+                var required = fields.Where(f =>
+                    CSharpNaming.IsRequired(entity, f)
+                    || WriteGroups.HasRequiredValidator(
+                        updateGroup.ViewValidatorsByField.TryGetValue(f.Name, out var vals) ? vals : null)).ToList();
                 foreach (var f in required)
                 {
                     var prop = CSharpNaming.PropertyName(f, ctx.Config);
@@ -217,9 +230,13 @@ public class ContractTypesGenerator : PerEntityGenerator
     /// <summary>One member: its doc, wire name, validation and converter attributes, and declaration.</summary>
     protected virtual void WriteMember(CsWriter w, MetaObject entity, MetaField field, Shape shape, GenContext ctx)
     {
-        var mustSend = shape == Shape.Create && RequiredOnCreate(entity, field);
+        var writeGroup = WriteGroups.Resolve(entity, shape == Shape.Create ? "create" : "update");
+        var extraValidators = writeGroup.ViewValidatorsByField.TryGetValue(field.Name, out var vv) ? vv : null;
+        var requiredByView = WriteGroups.HasRequiredValidator(extraValidators);
+        var mustSend = shape == Shape.Create
+            && (RequiredOnCreate(entity, field) || (requiredByView && !DatabaseDefault.HasStartingValue(field)));
         // A required member keeps its non-empty floor in both records: on update it applies when the member is sent.
-        var required = CSharpNaming.IsRequired(entity, field);
+        var required = CSharpNaming.IsRequired(entity, field) || requiredByView;
         var wire = ctx.Root.WireFormat;
         var type = ClrType(entity, field, optional: !mustSend, ctx);
 
@@ -228,15 +245,15 @@ public class ContractTypesGenerator : PerEntityGenerator
         if (CSharpNaming.ScalarFor(field.SubType) is not null)
         {
             if (field.ResolvedIsArray())
-                ContractMembers.WriteArrayValidatorAttributes(w, field);
+                ContractMembers.WriteArrayValidatorAttributes(w, field, extraValidators);
             else if (ElementType(field) == "string")
             {
                 if (mustSend) w.Line("[Required(AllowEmptyStrings = true)]");
-                ContractMembers.WriteStringValidatorAttributes(w, field, requiredMinFloor: required ? 1 : 0);
+                ContractMembers.WriteStringValidatorAttributes(w, field, requiredMinFloor: required ? 1 : 0, extraValidators: extraValidators);
             }
             else
             {
-                ContractMembers.WriteNumericValidatorAttributes(w, field);
+                ContractMembers.WriteNumericValidatorAttributes(w, field, extraValidators);
                 if (mustSend && !CSharpNaming.IsValueType(ElementType(field))) w.Line("[Required]");
             }
             ContractMembers.WriteDecimalConverterAttribute(w, field, nullable: !mustSend, wire, CSharpNaming.FrameworkPrefix(ctx.Config));

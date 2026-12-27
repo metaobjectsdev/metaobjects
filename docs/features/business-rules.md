@@ -117,12 +117,38 @@ operations:
 1. from the one entity whose whole primary key the input borrows, each key field extended by
    exactly one field of the input (`requestId extends PurchaseRequest.id` above). An input that
    borrows part of a composite key, one key field twice (`fromId` and `toId`), or the keys of
-   two entities derives nothing from the input;
+   two entities derives nothing from the input. A list of keys (`isArray: true` with
+   `extends: Purchase.id`) derives the entity too, and means many rows (below);
 2. else from the output: an entity is its own target, and a projection's target is its base
    entity.
 
 Declare `objectRef` only for an operation with nothing to derive from, such as a command that
 creates or imports. When you declare it and a target also derives, the two must agree.
+
+**One row or many.** An input that borrows the key as a single field addresses one row, at
+`/<collection>/{key}/<operation>`. An input that borrows it as a list addresses many rows, at
+`/<collection>/<operation>`, and the keys stay in the body:
+
+```yaml
+- object.value:
+    name: ArchivePurchasesInput
+    children:
+      - field.uuid: { name: purchaseIds, isArray: true, required: true, extends: Purchase.id }
+- operation.command: { name: archivePurchases, inputRef: ArchivePurchasesInput }
+```
+
+In TypeScript and Rust the service loads and locks every row the list names before the body runs,
+each key once, and the body gets them as `ctx.rows` (Rust: `rows`). It is all or nothing: one key
+that is missing, or hidden by tenant scoping, answers `404` for the whole request, and one row the
+policy or the lifecycle refuses refuses them all. An empty list acts on no rows and succeeds; add
+`validator.array` with a `min` to refuse it. Such a command cannot return its target entity,
+because there is no single row to answer with. The other languages hand the list to the body and
+refuse to generate where a row check would be needed. The generated list offers the command as a
+[bulk action](screens-shared-file.md).
+
+The list field inherits what the key declares. When the key is `filterable` or `sortable`, write
+`filterable: false` and `sortable: false` on the list field, because a list can be neither. When
+the key declares several views, name the form's view with a `view.*` child named `form`.
 
 **`binding.rest`** is an optional child of an operation that overrides the derived HTTP
 binding:
@@ -152,6 +178,32 @@ An app names the APIs it hosts with `provides`. A `resource.stream` or `resource
 eventing APIs that travel on it with `carries`, and a `resource.objectStore` names the batch APIs
 whose files it holds; a `carries` that names the other kind is `ERR_REF_WRONG_KIND`. An `app.job`
 names the entity or projection it reads its rows from with `extracts`.
+
+### What starts a job, and holding another system's token
+
+An `app.job` declares what starts it beside `@schedule`:
+
+- **`@onMessages`**: a list of `resource.queue` nodes of the same system (`ERR_TRIGGER_OTHER_SYSTEM`
+  if another system's queue is named).
+- **`@onEvents`**: a list of `operation.event` nodes (from any system).
+- **`@onFiles`**: a list of `resource.objectStore` nodes of the same system (`ERR_TRIGGER_OTHER_SYSTEM`
+  if another system's store is named).
+
+A job may declare several of these and a `@schedule` too. **A grant never starts an app**: holding
+`grant.queue @access: consume` or `grant.objectStore @access: read` says the role is allowed to
+read, not that new messages or files launch the job. A job with none of `@onMessages`, `@onEvents`,
+`@onFiles` and no `@schedule` runs only when someone runs it.
+
+`meta verify` checks every trigger under the `triggers` model rule (`ERR_TRIGGER_NOT_GRANTED`): the
+job's `@runsAs` role (directly or through `@memberOf` groups) must hold a `grant.queue` with
+`consume` on each `@onMessages` queue, a `grant.api` covering each `@onEvents` event (or a
+`grant.stream` / `grant.queue` with `consume` on a same-system resource carrying the event's API),
+and a `grant.objectStore` with `read`, `readWrite` or `manage` on each `@onFiles` store.
+
+A `role.service` that presents a `role.token` issued by another system names it in **`@holds`**. The
+loader refuses any token whose `@heldBy` does not name the service role's system
+(`ERR_TOKEN_NOT_HELD_BY_SYSTEM`), so the owner of the token still decides who may hold it. `@heldBy`
+always names an organization or system, never a role.
 
 `frequency` is `hourly`, `daily`, `weekly` or `monthly`. `availableBy` is the UTC time each new
 file is in place by, and its form follows the frequency:
@@ -604,12 +656,14 @@ The service also writes what the rules on this page declare:
   object, a map or a jsonb bag as its JSON text. A value that does not read as its type reaches
   the schema as text, which refuses it with `400 validation`.
 
-Each one runs ADR-0066 §6's checks in this order, in one transaction unless the store has none (a query in the read scope):
+Each operation on one row runs ADR-0066 §6's checks in this order, in one transaction unless the store has none (a query in the read scope):
 load the row (`not_found`), validate the input, the permission point (403 `forbidden`), the state
 check (409 `invalid_transition`), the hand-written body, the guarded update (409
 `invalid_transition` or `transition_condition_failed` when it matches no row), and the event hook.
 The generic update refuses a different value of a lifecycle field (409 `state_managed`) and lets
-the same value through. Under `rules.lifecycle.create: initial` a create starts in the initial
+the same value through. A command over a list of keys validates the input and asks the permission
+point first, then loads every row and asks again and checks the state for each. Under
+`rules.lifecycle.create: initial` a create starts in the initial
 state, so an omitted state is filled and another is `state_managed`.
 
 What you write is passed to `create<Pkg>Service(deps)`; there is no base class to extend.

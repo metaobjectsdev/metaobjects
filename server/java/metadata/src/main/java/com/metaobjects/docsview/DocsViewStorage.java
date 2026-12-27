@@ -16,6 +16,7 @@ import com.metaobjects.loader.References;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.origin.MetaOrigin;
 import com.metaobjects.source.MetaSource;
+import com.metaobjects.source.SharedTable;
 import com.metaobjects.source.SourceResolution;
 import com.metaobjects.validator.MetaValidator;
 import com.metaobjects.validator.RequiredValidator;
@@ -276,14 +277,21 @@ final class DocsViewStorage {
             // Pass 1: which objects own a table, and which are only a foreign-key target.
             List<Map.Entry<MetaObject, MetaSource>> entities = new ArrayList<>();
             List<Map.Entry<MetaObject, MetaSource>> targetOnly = new ArrayList<>();
-            List<Map.Entry<MetaObject, MetaData>> tphMembers = new ArrayList<>();
+            // An object whose rows are in another object's table, paired with that object: a TPH
+            // subtype, or an extension that adds only a view.
+            List<Map.Entry<MetaObject, MetaData>> sharers = new ArrayList<>();
             for (MetaObject obj : objects) {
                 MetaData base = discriminatorBase(obj);
                 if (base != null && (isAbstract(obj) || isTphSubtype(obj))) {
-                    tphMembers.add(Map.entry(obj, base));
+                    sharers.add(Map.entry(obj, base));
                     continue;
                 }
                 if (isAbstract(obj)) continue;
+                MetaObject shared = SharedTable.baseOf(obj);
+                if (shared != null) {
+                    sharers.add(Map.entry(obj, shared));
+                    continue;
+                }
                 boolean writable = false;
                 for (MetaSource s : obj.getSources(true)) if (s.isWritable()) writable = true;
                 if (!writable) continue;
@@ -303,7 +311,7 @@ final class DocsViewStorage {
             Map<MetaData, String> tableOf = new IdentityHashMap<>();
             for (Map.Entry<MetaObject, MetaSource> e : entities) tableOf.put(e.getKey(), e.getValue().getPhysicalName());
             for (Map.Entry<MetaObject, MetaSource> e : targetOnly) tableOf.put(e.getKey(), e.getValue().getPhysicalName());
-            for (Map.Entry<MetaObject, MetaData> m : tphMembers) {
+            for (Map.Entry<MetaObject, MetaData> m : sharers) {
                 String name = tableOf.get(m.getValue());
                 if (name != null && !tableOf.containsKey(m.getKey())) tableOf.put(m.getKey(), name);
             }

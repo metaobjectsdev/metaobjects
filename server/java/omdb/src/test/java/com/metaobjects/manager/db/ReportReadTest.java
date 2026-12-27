@@ -473,6 +473,9 @@ public class ReportReadTest {
 
         assertReadOnlyNoIdentity("deleteObjects", "SalesByRegion",
                 refused("deleteObjects", oc -> omdb.deleteObjects(oc, report, new Expression("region", "east"))));
+        assertReadOnlyNoIdentity("updateObjects", "SalesByRegion",
+                refused("updateObjects", oc -> omdb.updateObjects(
+                        oc, report, new Expression("region", "east"), Map.of("region", "west"))));
         assertReadOnlyNoIdentity("createObjectsBulk", "SalesByRegion",
                 refused("createObjectsBulk", oc -> omdb.createObjectsBulk(oc, report, new ArrayList<>(List.of(built)))));
         assertReadOnlyNoIdentity("updateObjectsBulk", "SalesByRegion",

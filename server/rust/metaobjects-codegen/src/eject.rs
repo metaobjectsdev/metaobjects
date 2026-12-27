@@ -11,6 +11,9 @@
 //!   generators/<name>.rs   one owned copy per ejected generator
 //! ```
 //!
+//! That crate is also where a project's own metamodel providers go, `providers.rs` beside the
+//! list: [`eject_provider`] writes the crate with an empty one and every generator shipped.
+//!
 //! While that crate exists, `cargo meta gen` and `cargo meta verify` build and run it, so
 //! there is still one way to generate. The copy is the shipped source byte for byte: the
 //! shipped generators name the engine by its crate name (`metaobjects_codegen::...`), never
@@ -27,7 +30,9 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use metaobjects_codegen::engine::{OWNED_GENERATORS_DIR, OWNED_MAIN, OWNED_MANIFEST};
+use metaobjects_codegen::engine::{
+    OWNED_GENERATORS_DIR, OWNED_MAIN, OWNED_MANIFEST, OWNED_PROVIDERS,
+};
 use metaobjects_codegen::writer::{CodeWriter, Manifest, toml_string};
 
 /// A shipped generator `eject` can hand over.
@@ -236,6 +241,20 @@ pub const REFERENCES: &[Reference] = &[
         summary: "format crates, one per package with responding prompts: the output-format \
                   fragment that tells a model how to shape its answer",
         source: include_str!("output_prompt.rs"),
+    },
+    Reference {
+        name: "requirement-tests",
+        tier: "native",
+        opt_in: true,
+        package_only: false,
+        layer: "capability",
+        module: "requirement_tests",
+        type_name: "RequirementTestsGenerator",
+        needs: &[],
+        summary: "requirement test crate (`meta_requirement_tests`): one top-level #[test] fn \
+                  <witnessKey>() per requirement claim, over a RequirementWitnesses trait \
+                  (ADR-0057)",
+        source: include_str!("requirement_tests.rs"),
     },
     Reference {
         name: "security-tests",
@@ -629,8 +648,8 @@ pub fn scaffold_manifest(engine: &EngineSource) -> String {
 }
 
 /// The owned crate's generator list, with `owned` taken from `generators/` and every other
-/// generator shipped.
-pub fn scaffold_main(owned: &[&Reference]) -> String {
+/// generator shipped, and `providers.rs` beside it when `providers`.
+pub fn scaffold_main(owned: &[&Reference], providers: bool) -> String {
     let mut w = CodeWriter::new();
     w.line("//! The generators `cargo meta gen` and `cargo meta verify` run for this project.");
     w.line("//!");
@@ -641,6 +660,10 @@ pub fn scaffold_main(owned: &[&Reference]) -> String {
     w.line(
         "//! list once: its owned copy or the shipped one, never both (they write the same files).",
     );
+    if providers {
+        w.line("//!");
+        w.line("//! `providers.rs` holds this project's own metamodel vocabulary, for every load.");
+    }
     w.blank();
     w.line("use metaobjects_codegen::Generator;");
     w.blank();
@@ -649,6 +672,9 @@ pub fn scaffold_main(owned: &[&Reference]) -> String {
             w.line(format!("pub mod {};", r.module));
         }
     });
+    if providers {
+        w.line("mod providers;");
+    }
     w.blank();
     w.block("fn main() {", |w| {
         w.block_with(
@@ -665,7 +691,14 @@ pub fn scaffold_main(owned: &[&Reference]) -> String {
                 }
             },
         );
-        w.line("std::process::exit(metaobjects_cli::owned_main(generators));");
+        if providers {
+            w.line("let providers = providers::providers();");
+            w.line(
+                "std::process::exit(metaobjects_cli::owned_main_with_providers(generators, providers));",
+            );
+        } else {
+            w.line("std::process::exit(metaobjects_cli::owned_main(generators));");
+        }
     });
     w.finish()
         .expect("the owned main.rs closes every block it opens")
@@ -676,6 +709,63 @@ fn write_new(path: &Path, text: &str) -> Result<(), EjectError> {
         std::fs::create_dir_all(dir).map_err(|e| io("creating", dir, &e))?;
     }
     std::fs::write(path, text).map_err(|e| io("writing", path, &e))
+}
+
+/// Write the owned crate's manifest when there is none. Returns the line to print.
+fn own_manifest(project_root: &Path, engine: &EngineSource) -> Result<String, EjectError> {
+    let manifest = project_root.join(OWNED_MANIFEST);
+    if manifest.exists() {
+        return Ok(format!("  kept {OWNED_MANIFEST} (already yours)"));
+    }
+    write_new(&manifest, &scaffold_manifest(engine))?;
+    Ok(format!(
+        "  wrote {OWNED_MANIFEST} (the engine is {})",
+        engine.describe()
+    ))
+}
+
+/// The text [`eject_provider`] writes: a provider that adds nothing yet.
+const PROVIDER_STARTER: &str = include_str!("provider_starter.rs");
+
+/// Give the project a place for its own metamodel vocabulary: `codegen/providers.rs`, and the
+/// owned crate around it when it is not there, with every generator still the shipped one.
+/// Returns the lines to print. Never changes a file the adopter already has.
+pub fn eject_provider(
+    project_root: &Path,
+    engine: &EngineSource,
+) -> Result<Vec<String>, EjectError> {
+    let providers = project_root.join(OWNED_PROVIDERS);
+    if providers.exists() {
+        return Err(EjectError::Refused(format!(
+            "{OWNED_PROVIDERS} already exists and is yours: add the provider to its `providers()`."
+        )));
+    }
+    write_new(&providers, PROVIDER_STARTER)?;
+    let mut lines = vec![
+        format!("wrote {OWNED_PROVIDERS} (an empty provider: add your words to it)"),
+        own_manifest(project_root, engine)?,
+    ];
+    let main = project_root.join(OWNED_MAIN);
+    if main.exists() {
+        lines.push(format!(
+            "{OWNED_MAIN} already exists and is yours: eject never edits it. In it:"
+        ));
+        lines.push("  add `mod providers;`".to_string());
+        lines.push(
+            "  replace `metaobjects_cli::owned_main(generators)` with \
+             `metaobjects_cli::owned_main_with_providers(generators, providers::providers())`"
+                .to_string(),
+        );
+    } else {
+        write_new(&main, &scaffold_main(&[], true))?;
+        lines.push(format!("  wrote {OWNED_MAIN} (the generator list)"));
+    }
+    lines.push(
+        "`cargo meta gen` and `cargo meta verify` now build and run the codegen/ crate, and load \
+         every model with its providers."
+            .to_string(),
+    );
+    Ok(lines)
 }
 
 /// Copy the named generators into `codegen/generators/`, scaffolding the owned crate around
@@ -728,16 +818,7 @@ pub fn eject(
         lines.push(format!("ejected {} -> {rel} [{outcome}]", r.name));
     }
 
-    let manifest = project_root.join(OWNED_MANIFEST);
-    if manifest.exists() {
-        lines.push(format!("  kept {OWNED_MANIFEST} (already yours)"));
-    } else {
-        write_new(&manifest, &scaffold_manifest(engine))?;
-        lines.push(format!(
-            "  wrote {OWNED_MANIFEST} (the engine is {})",
-            engine.describe()
-        ));
-    }
+    lines.push(own_manifest(project_root, engine)?);
     let main = project_root.join(OWNED_MAIN);
     if main.exists() {
         lines.push(format!(
@@ -755,11 +836,12 @@ pub fn eject(
             ));
         }
     } else {
+        let providers = project_root.join(OWNED_PROVIDERS).exists();
         let owned: Vec<&Reference> = owned_copies(project_root)
             .into_iter()
             .map(|c| c.reference)
             .collect();
-        write_new(&main, &scaffold_main(&owned))?;
+        write_new(&main, &scaffold_main(&owned, providers))?;
         lines.push(format!("  wrote {OWNED_MAIN} (the generator list)"));
     }
     lines.push(
@@ -854,11 +936,16 @@ pub fn undo(project_root: &Path, names: &[String], force: bool) -> Result<Vec<St
         }
     }
     if owned_copies(project_root).is_empty() && owns_generators(project_root) {
-        lines.push(
+        lines.push(if project_root.join(OWNED_PROVIDERS).exists() {
+            format!(
+                "No owned generator is left. Keep the codegen/ directory: {OWNED_PROVIDERS} holds \
+                 this project's metamodel vocabulary."
+            )
+        } else {
             "No owned generator is left. Delete the codegen/ directory to go back to running the \
              shipped generators directly."
-                .to_string(),
-        );
+                .to_string()
+        });
     }
     Ok(lines)
 }

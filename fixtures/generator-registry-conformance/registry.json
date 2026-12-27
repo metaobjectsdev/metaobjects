@@ -270,6 +270,20 @@
       "eject": "full",
       "ports": ["typescript"]
     },
+    "record": {
+      "concept": "Per-entity read-only React record component reading app-wide draw bindings.",
+      "tier": "native",
+      "layer": "client",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
+    "screens-model": {
+      "concept": "Model-derived TypeScript screen types (`AppViewKey`, `ScreensDrawKey`, `ScreensModel`) typing `defineScreens({ draw })`.",
+      "tier": "native",
+      "layer": "client",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "hooks": {
       "concept": "Per-entity TanStack Query hooks (useEntity / useEntities / useCreate / useUpdate / useDelete).",
       "tier": "native",
@@ -293,6 +307,13 @@
     },
     "record-admin": {
       "concept": "Per-entity record-admin screen (list, create, edit) composed from the generated form and grid through the app's UI component map.",
+      "tier": "native",
+      "layer": "client",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
+    "screens-routes": {
+      "concept": "Application places, addresses, words keys, canOpen, per-frame menus from app.client @shell, typed useOpen, and React routes from the model's screen map.",
       "tier": "native",
       "layer": "client",
       "eject": "full",
@@ -327,7 +348,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
-      "ports": ["typescript", "java", "kotlin", "python", "csharp"]
+      "ports": ["typescript", "java", "kotlin", "python", "csharp", "rust"]
     },
     "security-tests": {
       "concept": "Generated HTTP security test suite proving each guarded route answers 401 with no actor, 403 without the named permission, and non-401/403 with it, plus 400 limit_too_large above maxLimit on paginated lists and a route-inventory check that fails on undeclared routes (no route inventory on Rust/axum).",
@@ -469,6 +490,7 @@
           "codegen-ts/src/enum-import.ts",
           "codegen-ts/src/enum-meta.ts",
           "codegen-ts/src/enum-shared.ts",
+          "codegen-ts/src/errors.ts",
           "codegen-ts/src/flattened.ts",
           "codegen-ts/src/foreign-key-indexes.ts",
           "codegen-ts/src/generator.ts",
@@ -498,6 +520,7 @@
           "codegen-ts/src/requirement-walk.ts",
           "codegen-ts/src/routes-expose.ts",
           "codegen-ts/src/rules-walk.ts",
+          "codegen-ts/src/screens-places-walk.ts",
           "codegen-ts/src/security-tests-walk.ts",
           "codegen-ts/src/service-tenancy.ts",
           "codegen-ts/src/append-only.ts",
@@ -554,6 +577,8 @@
           "MetaObjects.Codegen.SourceNames",
           "MetaObjects.Codegen.SuperNames",
           "MetaObjects.Codegen.ValueObjectNames",
+          "MetaObjects.Codegen.WriteGroupResolution",
+          "MetaObjects.Codegen.WriteGroups",
           "MetaObjects.Codegen.Writer.CodeWriter",
           "MetaObjects.Codegen.Writer.CsWriter"
         ]
@@ -657,6 +682,7 @@
         "codegenPackages": ["metaobjects.codegen", "metaobjects.codegen.**", "metaobjects.apidocs", "metaobjects.apidocs.**"],
         "engine": [
           "metaobjects.apidocs.naming",
+          "metaobjects.codegen.collision_names",
           "metaobjects.codegen.config",
           "metaobjects.codegen.constants",
           "metaobjects.codegen.format",

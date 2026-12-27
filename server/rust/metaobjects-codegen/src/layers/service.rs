@@ -11,13 +11,17 @@ use metaobjects::node::{NodeId, Tree};
 use metaobjects::rules_names::{OperationKind, RulesNamesOperation};
 use metaobjects::validate::util::ObjectIndex;
 
+use crate::entity::{
+    Qualifier, provided_validate_fn_name, referenced_provided_vos, validate_provided_item,
+};
 use crate::generator::{ERR_NAME_COLLISION, ERR_UNSUPPORTED, GenContext, GenError};
 use crate::layers::rules::{
     EntityNames, RULES_SUFFIX, RulesCrate, crud_permission_name, rules_crates_in,
 };
 use crate::layers::store::{StoredCrate, StoredEntity, stored_crates_in};
 use crate::names::{pascal, snake, type_ident};
-use crate::plan::{Plan, Presence, StructPlan};
+use crate::plan::{Plan, Presence, ProvidedStructPlan, StructPlan};
+use crate::writer::item;
 
 pub use crate::plan::{CONTRACT_SUFFIX, SERVICE_CRATE, SERVICE_SUFFIX};
 
@@ -100,6 +104,8 @@ pub struct ServiceEntity {
     pub lifecycles: Vec<ServiceLifecycle>,
     pub commands: Vec<ServiceCommand>,
     pub stamps: Vec<ServiceStamp>,
+    /// Wire names of non-optional fields (marker nulls are refused for these).
+    pub non_null_fields: Vec<String>,
     /// Present when `api.guard: required`: the derived CRUD permission variant per verb.
     pub crud_permissions: Option<ServiceCrudPermissions>,
 }
@@ -128,8 +134,13 @@ pub struct ServiceOperation {
     pub target: Option<usize>,
     pub keyed: bool,
     pub has_input: bool,
+    /// The function that validates a `@provided` input, which has no `validate()` of its own.
+    pub input_validator: Option<String>,
     /// The input's member that borrows the target's key, and whether it is an `Option`.
     pub input_key: Option<(String, bool)>,
+    /// The input's array member that borrows the target's key, and whether it is an `Option`: the
+    /// service loads and checks every row it names.
+    pub input_key_list: Option<(String, bool)>,
     pub has_output: bool,
     /// The command answers its target's row, as the command left it.
     pub output_is_row: bool,
@@ -142,6 +153,12 @@ pub struct ServiceOperation {
 impl ServiceOperation {
     pub fn command(&self) -> bool {
         self.names.kind == OperationKind::Command
+    }
+
+    /// Whether the service loads rows of the target: the one the path names, or each one the
+    /// input's key list does.
+    pub fn loads(&self) -> bool {
+        self.keyed || self.input_key_list.is_some()
     }
 }
 
@@ -165,6 +182,10 @@ pub struct ServicePackage {
     /// `api.guard: required`: derived CRUD methods take `actor` and ask the policy.
     pub guarded: bool,
     pub deps: BTreeSet<String>,
+    /// Cargo dependency specifiers for external crates in `deps`.
+    pub external_deps: BTreeMap<String, String>,
+    /// The validator functions of the operations' `@provided` inputs.
+    pub input_validators: Vec<String>,
     pub create_initial: bool,
     /// `api.pagination`: the default page and the largest, when the project sets them.
     pub pagination: Option<(u64, u64)>,
@@ -401,6 +422,12 @@ pub fn service_packages_in(
             } else {
                 None
             };
+            let non_null_fields: Vec<String> = s
+                .fields
+                .iter()
+                .filter(|f| !f.optional)
+                .map(|f| f.wire.clone())
+                .collect();
             list.push(ServiceEntity {
                 stamps,
                 rules_module,
@@ -408,11 +435,13 @@ pub fn service_packages_in(
                 store: e,
                 lifecycles,
                 commands,
+                non_null_fields,
                 crud_permissions,
             });
         }
 
         let mut operations = Vec::new();
+        let mut provided_inputs = Vec::new();
         if let Some(r) = rc {
             for o in &r.operations {
                 let target = match o.target {
@@ -425,7 +454,9 @@ pub fn service_packages_in(
                 };
                 let what = format!("operation {}", o.name);
                 require_declared(tree, require, o.node, &what, o.permission.as_ref())?;
-                let keyed = o.keyed && target.is_some_and(|i| list[i].store.key.is_some());
+                let has_key = target.is_some_and(|i| list[i].store.key.is_some());
+                let keyed = o.keyed && has_key;
+                let key_list = o.input_key_list_field.as_ref().filter(|_| has_key);
                 if !o.transitions.is_empty()
                     && let Some(i) = target
                     && list[i].store.append_only
@@ -435,7 +466,7 @@ pub fn service_packages_in(
                         o.name, list[i].store.object
                     )));
                 }
-                if !o.transitions.is_empty() && !keyed {
+                if !o.transitions.is_empty() && !keyed && key_list.is_none() {
                     return Err(unsupported(format!(
                         "service: command {} lists @transitions but addresses no row by key, so it has no row to move",
                         o.name
@@ -443,15 +474,39 @@ pub fn service_packages_in(
                 }
                 let input = index.ref_target(tree, o.node, ATTR_INPUT_REF);
                 let output = index.ref_target(tree, o.node, ATTR_OUTPUT_REF);
-                let input_key = match (&o.input_key_field, input.and_then(|i| struct_of(plan, i))) {
-                    (Some(field), Some(v)) if keyed => v
-                        .fields
-                        .iter()
-                        .find(|f| &f.wire == field)
-                        .map(|f| (f.ident.clone(), f.optional)),
-                    _ => None,
+                let provided_input = input.and_then(|i| plan.provided_struct_by_node(i));
+                provided_inputs.extend(provided_input);
+                let input_fields = input
+                    .and_then(|i| struct_of(plan, i))
+                    .map(|s| &s.fields)
+                    .or_else(|| provided_input.map(|p| &p.fields));
+                let member = |field: &String| {
+                    let f = input_fields?.iter().find(|f| &f.wire == field)?;
+                    Some((f.ident.clone(), f.optional))
                 };
+                let input_key = o
+                    .input_key_field
+                    .as_ref()
+                    .filter(|_| keyed)
+                    .and_then(member);
+                let input_key_list = key_list.and_then(member);
                 let command = o.kind == OperationKind::Command;
+                let output_is_row =
+                    command && target.is_some_and(|i| output == Some(list[i].store.node));
+                if let (Some(field), true, Some(i)) = (key_list, output_is_row, target) {
+                    let object = &list[i].store.object;
+                    return Err(unsupported(format!(
+                        "service: command {} acts on every {object} its {field} names and answers one {object} (@outputRef); answer a value object instead",
+                        o.name
+                    )));
+                }
+                if let (false, true, Some(i)) = (keyed, output_is_row, target) {
+                    let object = &list[i].store.object;
+                    return Err(unsupported(format!(
+                        "service: command {} addresses no row by key and answers one {object} (@outputRef); give it a key or answer a value object instead",
+                        o.name
+                    )));
+                }
                 let moves = match target {
                     Some(i) if command => {
                         let e = &list[i];
@@ -471,10 +526,11 @@ pub fn service_packages_in(
                     target,
                     keyed,
                     has_input: input.is_some(),
+                    input_validator: provided_input.map(|p| provided_validate_fn_name(plan, p)),
                     input_key,
+                    input_key_list,
                     has_output: output.is_some(),
-                    output_is_row: command
-                        && target.is_some_and(|i| output == Some(list[i].store.node)),
+                    output_is_row,
                     many: tree.attr(o.node, ATTR_MANY).and_then(|v| v.as_bool()) == Some(true),
                     moves,
                     permission: o.permission.as_ref().map(|p| r.permission(p).to_string()),
@@ -531,9 +587,19 @@ pub fn service_packages_in(
         }
         let contract = contract.map(|c| format!("{c}::operations"));
         deps.insert(store.clone());
+        let name = format!("{model}{SERVICE_SUFFIX}");
+        let (input_validators, external_crates) =
+            provided_validators(plan, &provided_inputs, &name)?;
+        let external_deps = plan
+            .external_deps
+            .iter()
+            .filter(|(k, _)| external_crates.contains(*k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        deps.extend(external_crates);
         let service = service_type_name(&package);
         out.push(ServicePackage {
-            name: format!("{model}{SERVICE_SUFFIX}"),
+            name,
             stem: service.trim_end_matches("Service").to_string(),
             service,
             package,
@@ -546,6 +612,8 @@ pub fn service_packages_in(
             has_policy,
             guarded,
             deps,
+            external_deps,
+            input_validators,
             create_initial: settings.lifecycle_create == RulesLifecycleCreate::Initial,
             pagination: ctx
                 .collection
@@ -571,4 +639,26 @@ pub fn entity_verbs(e: &ServiceEntity) -> Vec<&'static str> {
         }
     }
     v
+}
+
+/// The validators of the `@provided` value objects `roots` and of every one they reach, for the
+/// crate `current`, which is not one of their model crates, with the external crates they name.
+fn provided_validators(
+    plan: &Plan,
+    roots: &[&ProvidedStructPlan],
+    current: &str,
+) -> Result<(Vec<String>, BTreeSet<String>), GenError> {
+    let q = Qualifier::default();
+    let mut seen: BTreeSet<NodeId> = BTreeSet::new();
+    let mut items = Vec::new();
+    let mut crates = BTreeSet::new();
+    for &root in roots {
+        for p in std::iter::once(root).chain(referenced_provided_vos(plan, &root.fields)) {
+            if seen.insert(p.node) {
+                items.push(item(|w| validate_provided_item(w, plan, p, current, &q))?);
+                crates.insert(p.type_ref.crate_name.clone());
+            }
+        }
+    }
+    Ok((items, crates))
 }

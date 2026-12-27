@@ -4,8 +4,9 @@
 //! every scenario), and every scenario's requests are sent to it and checked against what the
 //! scenario expects.
 //!
-//! The Rust lane runs `core` (the root corpus), `declared-sort`, `write-through`, `secret-fields`, `list-query`,
-//! `key-types`, `guarded` and `rules` with its settings variants. The rest are on [`LEDGER`]: what
+//! The Rust lane runs `core` (the root corpus), `declared-sort`, `write-through`, `extended`,
+//! `secret-fields`, `list-query`, `key-types`, `guarded`, `operations` (two of its scenarios are on
+//! [`SCENARIO_LEDGER`]) and `rules` with its settings variants. The rest are on [`LEDGER`]: what
 //! each needs is a capability the Rust port does not have yet, and `docs/ports/rust.md` lists the
 //! same set.
 
@@ -43,12 +44,23 @@ const LEDGER: &[(&str, &str)] = &[
     ),
     ("enum-default", "an enum's declared default on create"),
     (
-        "operations",
-        "the corpus's hand-written bodies and policy in the probe (declared operations are served under `rules`)",
-    ),
-    (
         "tenant",
         "tenant scoping: the port refuses to generate data access while `tenancy` is set",
+    ),
+];
+
+/// Scenarios of a corpus the lane runs that the transport does not answer yet, by scenario
+/// directory and name, and why.
+const SCENARIO_LEDGER: &[(&str, &str, &str)] = &[
+    (
+        "operations/scenarios",
+        "command-input-refused",
+        "an operation's input is bound member by member: an undeclared key is dropped, not refused, and the first missing member ends the check",
+    ),
+    (
+        "operations/scenarios",
+        "query-input-from-query-string",
+        "a query bound to GET reads its input from the body, not from the query string",
     ),
 ];
 
@@ -117,6 +129,112 @@ pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
 }
 "#;
 
+const EXTENDED_SCHEMA: &str = r#"CREATE TABLE "customers" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "orders" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    "customerId" INTEGER NOT NULL REFERENCES "customers" ("id"),
+    "note" TEXT
+);
+CREATE VIEW "v_order_listing" AS
+    SELECT o."id" AS "id", o."customerId" AS "customerId", o."note" AS "note",
+        c."name" AS "customerName"
+    FROM "orders" o LEFT OUTER JOIN "customers" c ON c."id" = o."customerId";
+"#;
+
+const GROUPS_SCHEMA: &str = r#"CREATE TABLE "categories" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "contacts" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    "name" TEXT NOT NULL,
+    "email" TEXT,
+    "note" TEXT,
+    "internalCode" TEXT
+);
+CREATE TABLE "articles" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    "categoryId" INTEGER NOT NULL REFERENCES "categories" ("id"),
+    "title" TEXT NOT NULL,
+    "tag" TEXT,
+    "internalFlag" TEXT,
+    "internalNote" TEXT
+);
+CREATE TABLE "plain_notes" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    "title" TEXT NOT NULL,
+    "body" TEXT
+);
+CREATE VIEW "v_article_listing" AS
+    SELECT a."id" AS "id", a."categoryId" AS "categoryId", a."title" AS "title",
+        a."tag" AS "tag", a."internalFlag" AS "internalFlag", a."internalNote" AS "internalNote",
+        c."name" AS "categoryName"
+    FROM "articles" a LEFT OUTER JOIN "categories" c ON c."id" = a."categoryId";
+"#;
+
+const GROUPS_MODULE: &str = r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("categories", &acme_groups_store::category::TABLE),
+    ("contacts", &acme_groups_store::contact::TABLE),
+    ("articles", &acme_groups_store::article::TABLE),
+    ("plain_notes", &acme_groups_store::plain_note::TABLE),
+];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_groups_http::router(acme_groups_service::GroupsService::<_, ()>::new(pool), ())
+}
+"#;
+
+const REQUEST_KEY_FILTERS_SCHEMA: &str = r#"CREATE TABLE "programs" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "instructors" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "vaults" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "lessons" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "programId" INTEGER NOT NULL REFERENCES "programs"("id"),
+    "instructorId" INTEGER REFERENCES "instructors"("id"),
+    "secretVaultId" INTEGER REFERENCES "vaults"("id"),
+    "name" TEXT NOT NULL,
+    "status" TEXT NOT NULL
+);
+CREATE TABLE "customers" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "auths" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "type" TEXT NOT NULL,
+    "customerId" INTEGER NOT NULL REFERENCES "customers"("id"),
+    "name" TEXT NOT NULL
+);
+"#;
+
+const REQUEST_KEY_FILTERS_MODULE: &str = r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("programs", &acme_keys_store::program::TABLE),
+    ("instructors", &acme_keys_store::instructor::TABLE),
+    ("vaults", &acme_keys_store::vault::TABLE),
+    ("lessons", &acme_keys_store::lesson::TABLE),
+    ("customers", &acme_keys_store::customer::TABLE),
+    ("auths", &acme_keys_store::auth::TABLE),
+];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_keys_http::router(acme_keys_service::KeysService::<_, ()>::new(pool), ())
+}
+"#;
+
 const SECRET_SCHEMA: &str = r#"CREATE TABLE "accounts" (
     "id" INTEGER PRIMARY KEY NOT NULL,
     "name" TEXT NOT NULL,
@@ -140,7 +258,8 @@ const LIST_QUERY_SCHEMA: &str = r#"CREATE TABLE "parts" (
     "sku" TEXT NOT NULL UNIQUE,
     "category" TEXT NOT NULL,
     "stock" INTEGER NOT NULL,
-    "notes" TEXT
+    "notes" TEXT,
+    "priority" INTEGER
 );
 "#;
 
@@ -148,7 +267,54 @@ const LIST_QUERY_MODULE: &str = r#"
 pub const TABLES: &[(&str, &meta_store::Table)] = &[("rows", &acme_stockroom_store::part::TABLE)];
 
 pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
-    acme_stockroom_http::router(acme_stockroom_service::StockroomService::<_, ()>::new(pool), ())
+    acme_stockroom_http::router_with_export_max_rows(
+        acme_stockroom_service::StockroomService::<_, ()>::new(pool),
+        (),
+        60,
+    )
+}
+"#;
+
+const TEXT_SORT_CASE_SCHEMA: &str = r#"CREATE TABLE "items" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL,
+    "aisle" TEXT NOT NULL,
+    "rank" INTEGER NOT NULL,
+    "note" TEXT,
+    "memo" TEXT,
+    "grade" TEXT NOT NULL,
+    "tier" INTEGER NOT NULL
+);
+CREATE TABLE "labels" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL
+);
+"#;
+
+const TEXT_SORT_CASE_NOCASE_SCHEMA: &str = r#"CREATE TABLE "items" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT COLLATE NOCASE NOT NULL,
+    "aisle" TEXT COLLATE NOCASE NOT NULL,
+    "rank" INTEGER NOT NULL,
+    "note" TEXT COLLATE NOCASE,
+    "memo" TEXT COLLATE NOCASE,
+    "grade" TEXT COLLATE NOCASE NOT NULL,
+    "tier" INTEGER NOT NULL
+);
+CREATE TABLE "labels" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "name" TEXT COLLATE NOCASE NOT NULL
+);
+"#;
+
+const TEXT_SORT_CASE_MODULE: &str = r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("items", &acme_produce_store::item::TABLE),
+    ("labels", &acme_produce_store::label::TABLE),
+];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_produce_http::router(acme_produce_service::ProduceService::<_, ()>::new(pool), ())
 }
 "#;
 
@@ -349,6 +515,160 @@ pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
 
 const APPEND_ONLY_CRATES: &[&str] = &["acme_audit_store", "acme_audit_service", "acme_audit_http"];
 
+const OPERATIONS_SCHEMA: &str = r#"CREATE TABLE "notes" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "title" TEXT NOT NULL,
+    "pinned" INTEGER NOT NULL,
+    "editKey" TEXT
+);
+"#;
+
+/// The operations corpus's hand-written pieces (its README): the actor, the policy and the bodies.
+const OPERATIONS_MODULE: &str = r#"
+use acme_notes::{
+    MessageReceipt, Note, NoteCount, NoteDigest, NoteRef, PinNotesInput, PostMessageInput, SearchHits, SearchInput,
+};
+use acme_notes_contract::operations::{PostMessageBusinessError, RenameNoteBusinessError, RenameNoteInput};
+use acme_notes_service::{
+    BodyError, ClearDraftsAnswer, Cx, NoteCountAnswer, NoteDigestAnswer, NoteRecordAnswer, NoteRecordsAnswer,
+    NotesBodies, NotesError, NotesPolicy, NotesService, PinNotesAnswer, PostMessageAnswer, RenameNoteAnswer,
+    SearchNotesAnswer,
+};
+use sqlx::SqliteConnection;
+
+pub const TABLES: &[(&str, &meta_store::Table)] = &[("notes", &acme_notes_store::note::TABLE)];
+
+pub struct Actor {
+    grants: Vec<String>,
+}
+
+fn header(h: &axum::http::HeaderMap, name: &str) -> String {
+    h.get(name).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+}
+
+fn read_actor(h: &axum::http::HeaderMap) -> Option<Actor> {
+    if header(h, "x-actor").is_empty() {
+        return None;
+    }
+    let grants = header(h, "x-grants");
+    Some(Actor { grants: grants.split(',').map(|g| g.trim().to_string()).collect() })
+}
+
+struct Grants;
+
+impl NotesPolicy<Actor, SqliteConnection> for Grants {
+    async fn allows<'a>(
+        &'a self,
+        permission: acme_notes_rules::Permission,
+        actor: Option<&'a Actor>,
+        _row: Option<&'a serde_json::Value>,
+        _input: Option<&'a serde_json::Value>,
+        _conn: &'a mut SqliteConnection,
+    ) -> Result<bool, NotesError> {
+        Ok(actor.is_some_and(|a| a.grants.iter().any(|g| g == permission.name())))
+    }
+}
+
+struct Bodies;
+async fn count(conn: &mut SqliteConnection) -> NoteCount {
+    let sql = "SELECT count(*), coalesce(sum(\"pinned\"), 0) FROM \"notes\"";
+    let (count, pinned): (i64, i64) = sqlx::query_as(sql).fetch_one(conn).await.unwrap();
+    NoteCount { count: Some(count), pinned: Some(pinned) }
+}
+
+fn digest(id: i64, title: &str) -> NoteDigest {
+    NoteDigest { id: Some(id), title: Some(title.to_string()), length: Some(title.chars().count() as i64) }
+}
+
+impl NotesBodies<Actor, SqliteConnection> for Bodies {
+    async fn note_count<'a>(&'a self, cx: Cx<'a, Actor, SqliteConnection>) -> NoteCountAnswer {
+        Ok(count(cx.conn).await)
+    }
+
+    async fn search_notes<'a>(
+        &'a self,
+        input: &'a SearchInput,
+        cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> SearchNotesAnswer {
+        let sql = "SELECT count(*) FROM \"notes\" WHERE instr(lower(\"title\"), lower(?)) > 0";
+        let hits: i64 = sqlx::query_scalar(sql).bind(&input.q).fetch_one(cx.conn).await.unwrap();
+        Ok(SearchHits { hits: Some(hits) })
+    }
+
+    async fn post_message<'a>(
+        &'a self,
+        input: &'a PostMessageInput,
+        _cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> PostMessageAnswer {
+        if input.to == "nobody" {
+            return Err(BodyError::Business(PostMessageBusinessError::RecipientUnknown));
+        }
+        let length = input.text.chars().count() as i64;
+        Ok(MessageReceipt { to: Some(input.to.clone()), length: Some(length) })
+    }
+
+    async fn clear_drafts<'a>(&'a self, _cx: Cx<'a, Actor, SqliteConnection>) -> ClearDraftsAnswer {
+        Ok(())
+    }
+
+    async fn rename_note<'a>(
+        &'a self,
+        input: &'a RenameNoteInput,
+        row: &'a Note,
+        cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> RenameNoteAnswer {
+        if row.title == input.title {
+            return Err(BodyError::Business(RenameNoteBusinessError::TitleUnchanged));
+        }
+        let sql = "UPDATE \"notes\" SET \"title\" = ? WHERE \"id\" = ?";
+        sqlx::query(sql).bind(&input.title).bind(row.id).execute(cx.conn).await.unwrap();
+        Ok(digest(row.id, &input.title))
+    }
+
+    async fn pin_notes<'a>(
+        &'a self,
+        _input: &'a PinNotesInput,
+        rows: &'a [Note],
+        cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> PinNotesAnswer {
+        for row in rows {
+            let sql = "UPDATE \"notes\" SET \"pinned\" = 1 WHERE \"id\" = ?";
+            sqlx::query(sql).bind(row.id).execute(&mut *cx.conn).await.unwrap();
+        }
+        Ok(count(cx.conn).await)
+    }
+
+    async fn note_digest<'a>(
+        &'a self,
+        _input: &'a NoteRef,
+        row: &'a Note,
+        _cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> NoteDigestAnswer {
+        Ok(digest(row.id, &row.title))
+    }
+
+    async fn note_record<'a>(
+        &'a self,
+        _input: &'a NoteRef,
+        row: &'a Note,
+        _cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> NoteRecordAnswer {
+        Ok(row.clone())
+    }
+
+    async fn note_records<'a>(
+        &'a self,
+        query: &'a meta_store::Query,
+        cx: Cx<'a, Actor, SqliteConnection>,
+    ) -> NoteRecordsAnswer {
+        Ok(acme_notes_store::note::list(cx.conn, query).await.unwrap())
+    }
+}
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_notes_http::router(NotesService::new(pool, Grants, Bodies), meta_http::ActorFn(read_actor))
+}
+"#;
+
 fn corpora() -> Vec<Corpus> {
     let rules = |tag, config, scenarios| Corpus {
         tag,
@@ -388,6 +708,32 @@ fn corpora() -> Vec<Corpus> {
             crates: &["acme_blog_store", "acme_blog_service", "acme_blog_http"],
         },
         Corpus {
+            tag: "extended",
+            dir: "extended",
+            config: Some(ROOT_CONFIG),
+            scenarios: "extended/scenarios",
+            schema: EXTENDED_SCHEMA,
+            module: WRITE_THROUGH_MODULE,
+            crates: &[
+                "acme_orders_store",
+                "acme_orders_service",
+                "acme_orders_http",
+            ],
+        },
+        Corpus {
+            tag: "groups",
+            dir: "groups",
+            config: Some(ROOT_CONFIG),
+            scenarios: "groups/scenarios",
+            schema: GROUPS_SCHEMA,
+            module: GROUPS_MODULE,
+            crates: &[
+                "acme_groups_store",
+                "acme_groups_service",
+                "acme_groups_http",
+            ],
+        },
+        Corpus {
             tag: "write-through",
             dir: "write-through",
             config: Some(ROOT_CONFIG),
@@ -414,6 +760,15 @@ fn corpora() -> Vec<Corpus> {
             ],
         },
         Corpus {
+            tag: "request-key-filters",
+            dir: "request-key-filters",
+            config: Some(ROOT_CONFIG),
+            scenarios: "request-key-filters/scenarios",
+            schema: REQUEST_KEY_FILTERS_SCHEMA,
+            module: REQUEST_KEY_FILTERS_MODULE,
+            crates: &["acme_keys_store", "acme_keys_service", "acme_keys_http"],
+        },
+        Corpus {
             tag: "list-query",
             dir: "list-query",
             config: Some(ROOT_CONFIG),
@@ -424,6 +779,32 @@ fn corpora() -> Vec<Corpus> {
                 "acme_stockroom_store",
                 "acme_stockroom_service",
                 "acme_stockroom_http",
+            ],
+        },
+        Corpus {
+            tag: "text-sort-case",
+            dir: "text-sort-case",
+            config: Some(ROOT_CONFIG),
+            scenarios: "text-sort-case/scenarios",
+            schema: TEXT_SORT_CASE_SCHEMA,
+            module: TEXT_SORT_CASE_MODULE,
+            crates: &[
+                "acme_produce_store",
+                "acme_produce_service",
+                "acme_produce_http",
+            ],
+        },
+        Corpus {
+            tag: "text-sort-case-nocase",
+            dir: "text-sort-case",
+            config: Some(ROOT_CONFIG),
+            scenarios: "text-sort-case/scenarios",
+            schema: TEXT_SORT_CASE_NOCASE_SCHEMA,
+            module: TEXT_SORT_CASE_MODULE,
+            crates: &[
+                "acme_produce_store",
+                "acme_produce_service",
+                "acme_produce_http",
             ],
         },
         Corpus {
@@ -443,6 +824,22 @@ fn corpora() -> Vec<Corpus> {
             schema: GUARDED_SCHEMA,
             module: GUARDED_MODULE,
             crates: GUARDED_CRATES,
+        },
+        Corpus {
+            tag: "operations",
+            dir: "operations",
+            config: Some(ROOT_CONFIG),
+            scenarios: "operations/scenarios",
+            schema: OPERATIONS_SCHEMA,
+            module: OPERATIONS_MODULE,
+            crates: &[
+                "acme_notes",
+                "acme_notes_contract",
+                "acme_notes_rules",
+                "acme_notes_service",
+                "acme_notes_store",
+                "acme_notes_http",
+            ],
         },
         rules("rules", None, "rules/scenarios"),
         rules(
@@ -492,8 +889,13 @@ async fn seed(pool: &SqlitePool) {
             let sql =
                 format!("INSERT INTO \"{}\" ({}) VALUES ({marks})", table.name, columns.join(", "));
             let mut q = sqlx::query(&sql);
-            for v in row.values() {
+            for (k, v) in row {
+                let kind = table.columns.iter().find(|c| c.field == k).map(|c| c.kind);
                 q = match v {
+                    Value::String(s) if matches!(kind, Some(meta_store::Kind::IntEnum(_))) => {
+                        let Some(meta_store::Kind::IntEnum(members)) = kind else { unreachable!() };
+                        q.bind(members.iter().find(|m| m.0 == s).map(|m| m.1))
+                    }
                     Value::Null => q.bind(None::<String>),
                     Value::Bool(b) => q.bind(i64::from(*b)),
                     Value::Number(n) if n.is_i64() => q.bind(n.as_i64().unwrap()),
@@ -655,14 +1057,14 @@ impl Drop for Server {
     }
 }
 
-/// One HTTP/1.1 exchange: the status and the body.
+/// One HTTP/1.1 exchange: status, lower-cased response headers, and body.
 fn send(
     addr: &str,
     method: &str,
     path: &str,
     headers: &[(String, String)],
     body: Option<&str>,
-) -> (u16, String) {
+) -> (u16, std::collections::HashMap<String, String>, String) {
     let mut stream = TcpStream::connect(addr).unwrap();
     let mut req = format!("{method} {path} HTTP/1.1\r\nHost: probe\r\nConnection: close\r\n");
     for (k, v) in headers {
@@ -688,16 +1090,21 @@ fn send(
         .nth(1)
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
-    let chunked = head.lines().any(|l| {
-        l.to_ascii_lowercase()
-            .starts_with("transfer-encoding: chunked")
-    });
+    let mut resp_headers = std::collections::HashMap::new();
+    for line in head.lines().skip(1) {
+        if let Some((k, v)) = line.split_once(':') {
+            resp_headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        }
+    }
+    let chunked = resp_headers
+        .get("transfer-encoding")
+        .is_some_and(|v| v.to_ascii_lowercase().contains("chunked"));
     let body = if chunked {
         dechunk(rest)
     } else {
         rest.to_string()
     };
-    (status, body)
+    (status, resp_headers, body)
 }
 
 fn dechunk(mut rest: &str) -> String {
@@ -714,15 +1121,44 @@ fn dechunk(mut rest: &str) -> String {
 }
 
 /// What a response breaks of `expect`, or nothing.
-fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
+fn check(
+    status: u16,
+    resp_headers: &std::collections::HashMap<String, String>,
+    text: &str,
+    expect: &Value,
+) -> Vec<String> {
     let mut faults = Vec::new();
     let want = expect["status"].as_u64().unwrap_or(0) as u16;
     if status != want {
-        faults.push(format!("status {status}, expected {want}"));
+        faults.push(format!("status {status}, expected {want}; body: {text}"));
+    }
+    if let Some(want_headers) = expect.get("headers").and_then(Value::as_object) {
+        for (k, v) in want_headers {
+            let got = resp_headers.get(&k.to_ascii_lowercase());
+            match v {
+                Value::Null => {
+                    if let Some(g) = got {
+                        faults.push(format!("header {k}={g:?}, expected absent"));
+                    }
+                }
+                Value::String(s) => {
+                    if got.map(String::as_str) != Some(s.as_str()) {
+                        faults.push(format!("header {k}={got:?}, expected {s:?}"));
+                    }
+                }
+                _ => {}
+            }
+        }
     }
     let Some(spec) = expect.get("body").and_then(Value::as_object) else {
         return faults;
     };
+    if let Some(want_text) = spec.get("text").and_then(Value::as_str) {
+        if text != want_text {
+            faults.push(format!("text {text:?}, expected {want_text:?}"));
+        }
+        return faults;
+    }
     if spec.get("empty") == Some(&Value::Bool(true)) {
         if !text.trim().is_empty() {
             faults.push(format!("a body where none was expected: {text}"));
@@ -793,17 +1229,37 @@ fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
                 }
             }
             "hasId" => fault(body["id"].is_number(), format!("no numeric id in {body}")),
-            "envelope" => fault(
-                body["rows"].is_array() && body.get("total").is_some(),
-                format!("not an envelope: {body}"),
-            ),
+            "envelope" => fault(body["rows"].is_array(), format!("not an envelope: {body}")),
             "rowsLength" => fault(
                 body["rows"].as_array().map(Vec::len) == want.as_u64().map(|n| n as usize),
                 format!("rows length of {body}, expected {want}"),
             ),
+            "rowsIds" => {
+                let got: Vec<Value> = body["rows"]
+                    .as_array()
+                    .map(|rows| rows.iter().map(|r| r["id"].clone()).collect())
+                    .unwrap_or_default();
+                fault(
+                    &Value::Array(got.clone()) == want,
+                    format!("rowsIds {got:?}, expected {want}"),
+                );
+            }
             "total" => fault(
                 &body["total"] == want,
                 format!("total {}, expected {want}", body["total"]),
+            ),
+            "more" => fault(
+                &body["more"] == want,
+                format!("more {}, expected {want}", body["more"]),
+            ),
+            "nextIsString" => fault(
+                body["next"].as_str().is_some_and(|s| !s.is_empty()),
+                format!("expected non-empty string next in {body}"),
+            ),
+            "nextIsNull" => fault(
+                body.as_object()
+                    .is_some_and(|m| m.get("next") == Some(&Value::Null)),
+                format!("expected next=null in {body}"),
             ),
             "error" => fault(
                 &body["error"] == want,
@@ -812,6 +1268,14 @@ fn check(status: u16, text: &str, expect: &Value) -> Vec<String> {
             "field" => fault(
                 &body["field"] == want,
                 format!("field {}, expected {want}", body["field"]),
+            ),
+            "limit" => fault(
+                &body["limit"] == want,
+                format!("limit {}, expected {want}", body["limit"]),
+            ),
+            "param" => fault(
+                &body["param"] == want,
+                format!("param {}, expected {want}", body["param"]),
             ),
             "absent" => {
                 for k in want.as_array().unwrap() {
@@ -858,10 +1322,15 @@ fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
         .map(|m| (m["postId"].as_i64().unwrap(), m["count"].as_i64().unwrap()));
     let server = Server::start(binary, empty, extra);
     let mut faults = Vec::new();
+    let mut vars: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     for r in doc["requests"].as_array().unwrap() {
         let id = r["id"].as_str().unwrap_or("?");
         let method = r["method"].as_str().unwrap();
-        let path = r["path"].as_str().unwrap();
+        let raw_path = r["path"].as_str().unwrap();
+        let mut path = raw_path.to_string();
+        for (k, v) in &vars {
+            path = path.replace(&format!("{{{{{k}}}}}"), v);
+        }
         let headers: Vec<(String, String)> = r["headers"]
             .as_object()
             .map(|h| {
@@ -880,9 +1349,19 @@ fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
             (None, Some(b)) => Some(b.to_string()),
             _ => None,
         };
-        let (status, text) = send(&server.addr, method, path, &headers, body.as_deref());
-        for f in check(status, &text, &r["expect"]) {
+        let (status, resp_headers, text) =
+            send(&server.addr, method, &path, &headers, body.as_deref());
+        for f in check(status, &resp_headers, &text, &r["expect"]) {
             faults.push(format!("{name} {id} {method} {path}: {f}"));
+        }
+        if let Some(cap) = r.get("capture").and_then(Value::as_object)
+            && let Ok(parsed) = serde_json::from_str::<Value>(&text)
+        {
+            for (field, var_name) in cap {
+                if let (Some(val), Some(var)) = (parsed[field].as_str(), var_name.as_str()) {
+                    vars.insert(var.to_string(), val.to_string());
+                }
+            }
         }
     }
     faults
@@ -953,7 +1432,18 @@ fn run_corpus(c: &Corpus) {
     assert_pinned(&ws);
     let binary = target_dir().join("debug").join(&package);
     let mut faults = Vec::new();
-    let list = scenarios(&root.join(c.scenarios));
+    let mut list = scenarios(&root.join(c.scenarios));
+    for (dir, name, _) in SCENARIO_LEDGER {
+        if *dir == c.scenarios {
+            let before = list.len();
+            list.retain(|(n, _)| n != name);
+            assert_eq!(
+                list.len() + 1,
+                before,
+                "the ledger names no scenario {dir}/{name}"
+            );
+        }
+    }
     assert!(!list.is_empty(), "{} has no scenarios", c.scenarios);
     let mut requests = 0;
     for (name, doc) in &list {
@@ -1101,6 +1591,236 @@ pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
 }
 
 #[test]
+fn the_generated_transport_handles_composite_identity_format_field_and_marker_types() {
+    // Proves F13 (wrong typed value in Rust's own marker -> 400 pagination.invalid_value),
+    // F15 (entity with @filterable field named `format` serves ?format=csv & ?filter[format]=pdf),
+    // and F16 (entity with composite primary identity pages with withNext/after + tie-break).
+    let meta_text = r#"{
+  "metadata.root": {
+    "package": "acme::catalog",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Asset",
+          "children": [
+            { "source.rdb": { "@table": "assets" } },
+            { "field.long": { "name": "id", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "format", "@filterable": true, "@sortable": true } },
+            { "field.int": { "name": "size", "@filterable": true, "@sortable": true } },
+            {
+              "field.enum": {
+                "name": "kind",
+                "@values": ["doc", "img", "vid"],
+                "@intValueMap": { "doc": 1, "img": 2, "vid": 3 },
+                "@filterable": true,
+                "@sortable": true
+              }
+            },
+            { "identity.primary": { "name": "pk", "@fields": "id" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "LineItem",
+          "children": [
+            { "source.rdb": { "@table": "line_items" } },
+            { "field.string": { "name": "orderCode", "@filterable": true, "@sortable": true } },
+            { "field.int": { "name": "seq", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "tier", "@filterable": true, "@sortable": true } },
+            { "identity.primary": { "name": "pk", "@fields": ["orderCode", "seq"] } }
+          ]
+        }
+      }
+    ]
+  }
+}"#;
+    let config_text = std::fs::read_to_string(corpus_dir().join(ROOT_CONFIG)).unwrap();
+    let gen_list = common::crate_generator_list();
+    let project = Scratch::project(
+        "api-list-14-edge",
+        &[
+            ("metaobjects/meta.json", meta_text),
+            (ROOT_CONFIG, &config_text),
+            (GENERATOR_LIST_FILE, &gen_list),
+        ],
+    );
+    generate_all(&project, &[]);
+    let c = Corpus {
+        tag: "list-14-edge",
+        dir: "",
+        config: Some(ROOT_CONFIG),
+        scenarios: "",
+        schema: r#"CREATE TABLE "assets" (
+    "id" INTEGER PRIMARY KEY NOT NULL,
+    "format" TEXT NOT NULL,
+    "size" INTEGER NOT NULL,
+    "kind" INTEGER NOT NULL
+);
+CREATE TABLE "line_items" (
+    "orderCode" TEXT NOT NULL,
+    "seq" INTEGER NOT NULL,
+    "tier" TEXT NOT NULL,
+    PRIMARY KEY ("orderCode", "seq")
+);
+"#,
+        module: r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("assets", &acme_catalog_store::asset::TABLE),
+    ("line_items", &acme_catalog_store::line_item::TABLE),
+];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_catalog_http::router_with_export_max_rows(
+        acme_catalog_service::CatalogService::<_, ()>::new(pool),
+        (),
+        60,
+    )
+}
+"#,
+        crates: &[
+            "acme_catalog_store",
+            "acme_catalog_service",
+            "acme_catalog_http",
+        ],
+    };
+    let deps = probe_dependencies(&c);
+    let ws = generated_workspace("api-list-14-edge-ws", &project, Some((&deps, PROBE_MAIN)));
+    let package = "probe_list_14_edge";
+    ws.write(
+        "probe/Cargo.toml",
+        &format!(
+            "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n{deps}"
+        ),
+    );
+    ws.write(
+        "probe/src/corpus.rs",
+        &format!("#![allow(dead_code, unused_imports)]\n{}", c.module),
+    );
+    ws.write("probe/schema.sql", c.schema);
+    ws.write(
+        "probe/seed.json",
+        r#"{
+  "assets": [
+    { "id": 1, "format": "pdf", "size": 100, "kind": "doc" },
+    { "id": 2, "format": "png", "size": 200, "kind": "img" }
+  ],
+  "line_items": [
+    { "orderCode": "B", "seq": 1, "tier": "gold" },
+    { "orderCode": "A", "seq": 2, "tier": "gold" },
+    { "orderCode": "A", "seq": 1, "tier": "gold" },
+    { "orderCode": "A", "seq": 3, "tier": "silver" }
+  ]
+}"#,
+    );
+    assert_formatted(&ws);
+    assert_builds(&ws, "list-14 edge cases");
+    let built = cargo(ws.path(), &["build", "-q", "-p", package]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    assert_pinned(&ws);
+    let binary = target_dir().join("debug").join(package);
+
+    // Rust's own marker format with wrong int and wrong enum values:
+    // {"s":[["size","asc"],["id","asc"]],"v":["not-an-int",1]}
+    let bad_int_marker =
+        "eyJzIjpbWyJzaXplIiwiYXNjIl0sWyJpZCIsImFzYyJdXSwidiI6WyJub3QtYW4taW50IiwxXX0";
+    // {"s":[["kind","asc"],["id","asc"]],"v":["bogus",1]}
+    let bad_enum_marker = "eyJzIjpbWyJraW5kIiwiYXNjIl0sWyJpZCIsImFzYyJdXSwidiI6WyJib2d1cyIsMV19";
+
+    let scenario: Value = serde_json::json!({
+        "name": "rust-list-14-edge",
+        "requests": [
+            {
+                "id": "f15-csv",
+                "method": "GET",
+                "path": "/api/assets?format=csv",
+                "expect": {
+                    "status": 200,
+                    "body": { "text": "id,format,size,kind\r\n1,pdf,100,doc\r\n2,png,200,img\r\n" }
+                }
+            },
+            {
+                "id": "f15-filter-format",
+                "method": "GET",
+                "path": "/api/assets?filter[format]=pdf",
+                "expect": {
+                    "status": 200,
+                    "body": { "ids": [1] }
+                }
+            },
+            {
+                "id": "f13-bad-int-marker",
+                "method": "GET",
+                "path": format!("/api/assets?sort=size:asc&after={bad_int_marker}"),
+                "expect": {
+                    "status": 400,
+                    "body": { "error": "pagination.invalid_value", "param": "after" }
+                }
+            },
+            {
+                "id": "f13-bad-enum-marker",
+                "method": "GET",
+                "path": format!("/api/assets?sort=kind:asc&after={bad_enum_marker}"),
+                "expect": {
+                    "status": 400,
+                    "body": { "error": "pagination.invalid_value", "param": "after" }
+                }
+            },
+            {
+                "id": "f16-tie-break-order",
+                "method": "GET",
+                "path": "/api/line_items?sort=tier:asc&format=csv",
+                "expect": {
+                    "status": 200,
+                    "body": { "text": "orderCode,seq,tier\r\nA,1,gold\r\nA,2,gold\r\nB,1,gold\r\nA,3,silver\r\n" }
+                }
+            },
+            {
+                "id": "f16-page1",
+                "method": "GET",
+                "path": "/api/line_items?sort=tier:asc&limit=2&withNext=1",
+                "capture": { "next": "m1" },
+                "expect": {
+                    "status": 200,
+                    "body": {
+                        "envelope": true,
+                        "rowsLength": 2,
+                        "nextIsString": true
+                    }
+                }
+            },
+            {
+                "id": "f16-page2",
+                "method": "GET",
+                "path": "/api/line_items?sort=tier:asc&limit=2&after={{m1}}",
+                "expect": {
+                    "status": 200,
+                    "body": {
+                        "equals": {
+                            "rows": [
+                                { "orderCode": "B", "seq": 1, "tier": "gold" },
+                                { "orderCode": "A", "seq": 3, "tier": "silver" }
+                            ],
+                            "next": null
+                        }
+                    }
+                }
+            }
+        ]
+    });
+    let faults = run_scenario(&binary, "rust-list-14-edge", &scenario);
+    assert!(
+        faults.is_empty(),
+        "rust-list-14-edge:\n{}",
+        faults.join("\n")
+    );
+}
+
+#[test]
 fn every_sub_corpus_is_run_or_ledgered() {
     // By scenario directory: `declared-sort` runs its own scenarios over the root model.
     let mut run: Vec<String> = corpora()
@@ -1119,4 +1839,258 @@ fn every_sub_corpus_is_run_or_ledgered() {
             "the sub-corpus {name} is neither run nor on the ledger"
         );
     }
+}
+
+#[test]
+fn text_sort_case_on_postgres_with_non_c_collation() {
+    let docker = |args: &[&str]| -> Option<String> {
+        let out = Command::new("docker").args(args).output().ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    };
+    if docker(&["info", "--format", "{{.ServerVersion}}"]).is_none() {
+        eprintln!("docker unavailable; skipping Rust Postgres text-sort-case test");
+        return;
+    }
+    let image = std::env::var("MO_RUST_PG_IMAGE").unwrap_or_else(|_| "postgres:18-alpine".into());
+    let id = docker(&[
+        "run",
+        "-d",
+        "--rm",
+        "--label",
+        "dev.metaobjects.rust-text-sort-case=1",
+        "--tmpfs",
+        "/var/lib/postgresql:rw,size=1g",
+        "-e",
+        "POSTGRES_PASSWORD=test",
+        "-p",
+        "127.0.0.1::5432",
+        &image,
+        "-c",
+        "fsync=off",
+        "-c",
+        "synchronous_commit=off",
+        "-c",
+        "full_page_writes=off",
+    ])
+    .expect("docker started postgres");
+    struct Guard(String);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            let _ = Command::new("docker")
+                .args(["rm", "-f", "-v", &self.0])
+                .output();
+        }
+    }
+    let _guard = Guard(id.clone());
+    let port = docker(&["port", &id, "5432/tcp"])
+        .expect("published port")
+        .lines()
+        .next()
+        .unwrap()
+        .rsplit(':')
+        .next()
+        .unwrap()
+        .to_string();
+    let started = std::time::Instant::now();
+    while docker(&[
+        "exec",
+        &id,
+        "pg_isready",
+        "-q",
+        "-h",
+        "127.0.0.1",
+        "-U",
+        "postgres",
+    ])
+    .is_none()
+    {
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(90),
+            "Postgres did not come up"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    let pg_url = format!("postgres://postgres:test@127.0.0.1:{port}/postgres");
+
+    let root = corpus_dir();
+    let dir = root.join("text-sort-case");
+    let meta = std::fs::read_to_string(dir.join("meta.json")).unwrap();
+    let cfg = std::fs::read_to_string(root.join(ROOT_CONFIG)).unwrap();
+    let gen_list = common::crate_generator_list();
+    let project = Scratch::project(
+        "api-text-sort-case-pg",
+        &[
+            ("metaobjects/meta.json", meta.as_str()),
+            (ROOT_CONFIG, cfg.as_str()),
+            (GENERATOR_LIST_FILE, gen_list.as_str()),
+        ],
+    );
+    generate_all(&project, &[]);
+
+    let pg_main = r##"
+use serde_json::Value;
+use sqlx::postgres::PgPoolOptions;
+
+const PG_SCHEMA: &str = r#"
+DROP TABLE IF EXISTS "items";
+DROP TABLE IF EXISTS "labels";
+CREATE TABLE "items" (
+    "id" BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    "name" VARCHAR(100) COLLATE "en-x-icu" NOT NULL,
+    "aisle" VARCHAR(40) COLLATE "en-x-icu" NOT NULL,
+    "rank" INTEGER NOT NULL,
+    "note" VARCHAR(100) COLLATE "en-x-icu",
+    "memo" VARCHAR(100) COLLATE "en-x-icu",
+    "grade" TEXT COLLATE "en-x-icu" NOT NULL,
+    "tier" INTEGER NOT NULL
+);
+CREATE TABLE "labels" (
+    "id" BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    "name" VARCHAR(100) COLLATE "en-x-icu" NOT NULL
+);
+"#;
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let url = std::env::var("PG_URL").unwrap();
+    let pool = PgPoolOptions::new().max_connections(4).connect(&url).await.unwrap();
+    sqlx::raw_sql(PG_SCHEMA).execute(&pool).await.unwrap();
+    let seed: Value = serde_json::from_str(include_str!("../seed.json")).unwrap();
+    for row in seed["items"].as_array().unwrap() {
+        let tier = if row["tier"].as_str().unwrap() == "high" { 2i32 } else { 1i32 };
+        sqlx::query(
+            r#"INSERT INTO "items" ("id","name","aisle","rank","note","grade","tier") VALUES ($1,$2,$3,$4,$5,$6,$7)"#,
+        )
+        .bind(row["id"].as_i64().unwrap())
+        .bind(row["name"].as_str().unwrap())
+        .bind(row["aisle"].as_str().unwrap())
+        .bind(row["rank"].as_i64().unwrap() as i32)
+        .bind(row["note"].as_str())
+        .bind(row["grade"].as_str().unwrap())
+        .bind(tier)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    for row in seed["labels"].as_array().unwrap() {
+        sqlx::query(r#"INSERT INTO "labels" ("id","name") VALUES ($1,$2)"#)
+            .bind(row["id"].as_i64().unwrap())
+            .bind(row["name"].as_str().unwrap())
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let app = axum::Router::new().nest(
+        "/api",
+        acme_produce_http::router(acme_produce_service::ProduceService::<_, ()>::new(pool), ()),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    println!("{}", listener.local_addr().unwrap());
+    use std::io::Write;
+    std::io::stdout().flush().unwrap();
+    axum::serve(listener, app).await.unwrap();
+}
+"##;
+
+    let deps = [
+        "acme_produce_store = { path = \"../out/acme_produce_store\" }\n",
+        "acme_produce_service = { path = \"../out/acme_produce_service\" }\n",
+        "acme_produce_http = { path = \"../out/acme_produce_http\" }\n",
+        "meta_http = { path = \"../out/meta_http\" }\n",
+        "meta_store = { path = \"../out/meta_store\" }\n",
+        "axum = { version = \"0.8\", default-features = false, features = [\"http1\", \"tokio\"] }\n",
+        "serde = \"1\"\nserde_json = \"1\"\n",
+        "sqlx = { version = \"0.8\", default-features = false, features = [\"postgres\", \"runtime-tokio\"] }\n",
+        "tokio = { version = \"1\", features = [\"rt\", \"macros\", \"net\"] }\n",
+    ]
+    .concat();
+    let ws = generated_workspace("api-text-sort-case-pg-ws", &project, Some((&deps, pg_main)));
+    let package = "probe_text_sort_case_pg";
+    ws.write(
+        "probe/Cargo.toml",
+        &format!(
+            "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n{deps}"
+        ),
+    );
+    ws.write(
+        "probe/seed.json",
+        &std::fs::read_to_string(dir.join("seed.json")).unwrap(),
+    );
+    assert_builds(&ws, "text-sort-case-pg");
+    let built = cargo(ws.path(), &["build", "-q", "-p", package]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let binary = target_dir().join("debug").join(package);
+
+    let mut child = Command::new(&binary)
+        .env("PG_URL", &pg_url)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .expect("spawn pg probe");
+    let mut addr = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut addr)
+        .unwrap();
+    let addr = addr.trim().to_string();
+    assert!(!addr.is_empty(), "pg probe exited without printing a port");
+
+    let mut faults = Vec::new();
+    for (name, doc) in scenarios(&root.join("text-sort-case/scenarios")) {
+        let mut vars: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        for r in doc["requests"].as_array().unwrap() {
+            let id = r["id"].as_str().unwrap_or("?");
+            let method = r["method"].as_str().unwrap();
+            let mut path = r["path"].as_str().unwrap().to_string();
+            for (k, v) in &vars {
+                path = path.replace(&format!("{{{{{k}}}}}"), v);
+            }
+            let headers: Vec<(String, String)> = r["headers"]
+                .as_object()
+                .map(|h| {
+                    h.iter()
+                        .map(|(k, v)| {
+                            (
+                                k.clone(),
+                                v.as_str().map_or_else(|| v.to_string(), str::to_string),
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let body = match (r.get("rawBody"), r.get("body")) {
+                (Some(raw), _) => Some(raw.as_str().unwrap().to_string()),
+                (None, Some(b)) => Some(b.to_string()),
+                _ => None,
+            };
+            let (status, resp_headers, text) =
+                send(&addr, method, &path, &headers, body.as_deref());
+            for f in check(status, &resp_headers, &text, &r["expect"]) {
+                faults.push(format!(
+                    "postgres(en-x-icu) {name} {id} {method} {path}: {f}"
+                ));
+            }
+            if let Some(cap) = r.get("capture").and_then(Value::as_object)
+                && let Ok(parsed) = serde_json::from_str::<Value>(&text)
+            {
+                for (field, var_name) in cap {
+                    if let (Some(val), Some(var)) = (parsed[field].as_str(), var_name.as_str()) {
+                        vars.insert(var.to_string(), val.to_string());
+                    }
+                }
+            }
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(
+        faults.is_empty(),
+        "text-sort-case on Postgres (en-x-icu):\n{}",
+        faults.join("\n")
+    );
 }

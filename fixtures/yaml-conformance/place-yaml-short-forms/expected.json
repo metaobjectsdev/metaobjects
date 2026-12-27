@@ -1,0 +1,136 @@
+{
+  "metadata.root": {
+    "package": "shop",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Order",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "orders"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id",
+                "children": [
+                  {
+                    "view.hotlink": {
+                      "name": "link"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "children": [
+                  {
+                    "view.hotlink": {
+                      "name": "open",
+                      "@opens": "view"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "field.enum": {
+                "name": "status",
+                "@default": "draft",
+                "@values": [
+                  "draft",
+                  "done"
+                ],
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "finish",
+                      "@from": [
+                        "draft"
+                      ],
+                      "@opens": "Order.list",
+                      "@to": "done"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "group.views": {
+                "name": "list",
+                "@title": "Orders",
+                "@views": [
+                  "id",
+                  "name.open",
+                  "importOrders"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "ShopApi",
+          "children": [
+            {
+              "operation.command": {
+                "name": "syncOrders",
+                "@objectRef": "shop::Order",
+                "@opens": "today"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "place.page": {
+          "name": "today",
+          "@opens": [
+            "Order.list",
+            "importOrders"
+          ],
+          "@title": "Today"
+        }
+      },
+      {
+        "place.page": {
+          "name": "importOrders",
+          "@title": "Import orders",
+          "children": [
+            {
+              "place.page": {
+                "name": "importUpload",
+                "@opens": [
+                  "importCheck"
+                ],
+                "@title": "Choose a file"
+              }
+            },
+            {
+              "place.page": {
+                "name": "importCheck",
+                "@opens": [
+                  "Order.list"
+                ],
+                "@title": "Check the rows"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

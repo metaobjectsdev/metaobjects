@@ -982,19 +982,14 @@ rows:
     capability: The requirement gate in `verify`
     requirements: [governanceVocabulary]
     types: [requirement.functional, requirement.architectural]
-    ports: [typescript, csharp, java, kotlin, python]
+    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/requirement-check-conformance]
     aliases: [requirement gate]
-    whenMissing: >-
-      Rust's `verify` gives only the empty-ledger advisory. A Rust project's ledger is still
-      checked when the Node `meta verify` reads the same model.
   - id: requirement-tests
     capability: One generated test per requirement claim
     requirements: [requirementFunctional]
     types: [requirement.functional]
     generators: [requirement-tests]
-    whenMissing: >-
-      A port without the generator has its claims' witnesses written by hand.
   - id: requirement-authoring-lint
     capability: The requirement authoring lint
     requirements: [governanceVocabulary]
@@ -1008,9 +1003,9 @@ rows:
   # ── Systems and estate ────────────────────────────────────────────────────
   - id: systems-estate
     capability: Systems, apps, resources, roles and grants
-    requirements: [systemsAndRoles, organizationCompany, organizationUnit, systemSoftware, appService, appClient, appJob, buildImage, resourceRdb, resourceKeyValue, resourceObjectStore, resourceDocument, resourceSearch, resourceQueue, resourceStream, resourceVolume, roleService, roleUser, roleGroup, roleToken, grantRdb, grantKeyValue, grantObjectStore, grantDocument, grantSearch, grantQueue, grantStream, grantApi, credentialSecret]
+    requirements: [systemsAndRoles, organizationCompany, organizationUnit, systemSoftware, appService, appClient, appJob, buildImage, resourceRdb, resourceKeyValue, resourceObjectStore, resourceDocument, resourceSearch, resourceQueue, resourceStream, resourceVolume, roleService, roleUser, roleGroup, roleToken, grantRdb, grantKeyValue, grantObjectStore, grantVolume, grantDocument, grantSearch, grantQueue, grantStream, grantApi, credentialSecret]
     section: systems
-    types: [system.software, system.base, app.service, app.job, app.client, app.base, build.image, build.base, resource.rdb, resource.document, resource.keyValue, resource.objectStore, resource.queue, resource.search, resource.stream, resource.volume, resource.base, role.user, role.service, role.token, role.group, role.base, grant.api, grant.rdb, grant.document, grant.keyValue, grant.objectStore, grant.queue, grant.search, grant.stream, grant.base, credential.secret, credential.base, organization.company, organization.unit, organization.base]
+    types: [system.software, system.base, app.service, app.job, app.client, app.base, build.image, build.base, resource.rdb, resource.document, resource.keyValue, resource.objectStore, resource.queue, resource.search, resource.stream, resource.volume, resource.base, role.user, role.service, role.token, role.group, role.base, grant.api, grant.rdb, grant.document, grant.keyValue, grant.objectStore, grant.queue, grant.search, grant.stream, grant.volume, grant.base, credential.secret, credential.base, organization.company, organization.unit, organization.base]
     ports: []
     evidence: [fixtures/systems-conformance]
     hunt: |-
@@ -1092,7 +1087,7 @@ rows:
     requirements: [webClient]
     section: client
     types: [view.base]
-    generators: [form, hooks, grid, grid-hook]
+    generators: [form, hooks, grid, grid-hook, record, screens-model]
     aliases: [UI codegen]
     hunt: |-
       **Forms, grids and hooks** — hunt hand-written form components, TanStack Query hooks and
@@ -1111,6 +1106,21 @@ rows:
     whenMissing: >-
       It belongs to the web client, which the Node `meta` CLI generates for a project on any
       backend; flag hand-built admin screens only where that client is in use.
+  - id: screens-routes
+    capability: Screens places, menus, routes and model-typed navigation
+    requirements: [placePage]
+    section: client
+    types: [place.page]
+    generators: [screens-routes]
+    aliases: [screens routes, screen map, places]
+    hunt: |-
+      **Screens places, menus and routes** (`place.page` with `@opens`, `app.client @shell`) —
+      hunt manually assembled client route tables, navigation menus, and raw path strings linking
+      between screens when the model declares its places and frame; `screens-routes` emits typed
+      places, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.
+    whenMissing: >-
+      It belongs to the web client, which the Node `meta` CLI generates for a project on any
+      backend; flag hand-built menus and routes only where that client is in use.
   - id: rust-http-client
     notAGap: true
     capability: A typed Rust HTTP client and command-line tool
@@ -1440,6 +1450,7 @@ unlisted: {}
 # Registered subtypes no capability row names, each with the reason.
 noCapability:
   origin.base: "The abstract root the concrete origins extend; an author never declares it."
+  group.views: "View-group vocabulary (ADR-0075) loads and checks in all six ports; generator, form, grid and route consumption land in follow-up builds, so fit audits do not hunt for it yet."
 
 # Live L3/L4 promises of the requirements ledger (metaobjects/meta.requirements.yaml) that no row
 # covers, each with the reason. Every other live L3/L4 node is named by a row's `requirements`.
@@ -1460,4 +1471,5 @@ uncoveredRequirements:
   failClosedLoading: "The loader's behaviour on every load; not a capability an audit hunts for."
   browserBundleBudget: "A build property of the web client packages, not a capability an adopter uses."
   actionableLoaderErrors: "Every loader error's shape; not a capability an audit hunts for."
+  groupViews: "Loads and checks in all six ports; the generators, forms, grids and routes that read a group land in follow-up builds (see `noCapability`)."
   agentContextAccuracy: "What this check itself enforces on the skills; not a capability they describe."

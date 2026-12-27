@@ -8,10 +8,17 @@ export { configProvider, configProvider as provider } from "./provider.js";
 export * from "./constants.js";
 export {
   ConfigModelError,
+  appSettingsGroups,
   deriveEnvName,
   isSettings,
   misplacedSettingAttrs,
+  readAppSettings,
   readSettings,
+  settingEnvName,
+  settingEnvText,
+  validateSettingValue,
+  validateSettingsGroup,
+  type AppSetting,
   type Setting,
   type SettingsGroup,
 } from "./settings.js";

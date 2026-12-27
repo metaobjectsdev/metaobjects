@@ -43,7 +43,7 @@ import { writeFilterType } from "./filter-type.js";
 import { fieldTsTypeString, mapValueTsType } from "./inferred-types.js";
 import { NODE_SQLITE_SUPPORT_MODULE } from "./node-sqlite-support.js";
 import { reverseFksFor } from "./queries.js";
-import { collectTphSubtypeFields, isTphDiscriminatorBase, tphConcreteSubtypes } from "./tph-discriminator.js";
+import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes } from "./tph-discriminator.js";
 import {
   createTakesNull, hasAutoSetFields, insertSchemaFields, isTphReadNullTolerant, primaryIdentityFieldNames, updateSchemaFields,
   type SchemaFieldShape,
@@ -204,7 +204,10 @@ function writeTphFile(w: TsWriter, base: MetaObject, ctx: RenderContext): void {
   writeHeader(w, base, "single-table inheritance base");
   const shared = [
     ...tableColumns(base, ctx),
-    ...collectTphSubtypeFields(base, ctx.loadedRoot).filter((f) => !f.isDerived()).map((f) => columnOf(f, ctx, base, true)),
+    ...tphColumnPlan(base, ctx.loadedRoot, ctx.columnNamingStrategy).columns.map((c) => {
+      const col = columnOf(c.field, ctx, base, true);
+      return c.key === col.key ? col : { ...col, key: c.key };
+    }),
   ];
 
   writeTypes(w, ctx, () => {

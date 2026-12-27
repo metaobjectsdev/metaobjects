@@ -673,6 +673,30 @@
       },
       {
         "object.value": {
+          "name": "RenameManyInput",
+          "children": [
+            {
+              "field.long": {
+                "name": "projectIds",
+                "isArray": true,
+                "extends": "Project.id",
+                "@filterable": false,
+                "@sortable": false,
+                "@required": true
+              }
+            },
+            {
+              "field.string": {
+                "name": "name",
+                "@required": true,
+                "@maxLength": 80
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
           "name": "RenameInput",
           "children": [
             {
@@ -707,6 +731,21 @@
         "api.operational": {
           "name": "Desk",
           "children": [
+            {
+              "operation.command": {
+                "name": "renameProjects",
+                "@inputRef": "RenameManyInput",
+                "@permission": "projects.rename",
+                "children": [
+                  {
+                    "binding.rest": {
+                      "@method": "POST",
+                      "@path": "/projects/names"
+                    }
+                  }
+                ]
+              }
+            },
             {
               "operation.command": {
                 "name": "renameProject",

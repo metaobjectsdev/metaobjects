@@ -252,16 +252,16 @@ def test_base_declared_m2m_mounted_at_base_path_with_no_subtype_gate() -> None:
     assert '@router.get("/{auth_id}/tags")' in out
     assert one_line(
         "def list_auth_tags(\n"
-        "    auth_id: int,\n"
+        "    auth_id: str,\n"
         "    repo: Annotated[AuthRepository, Depends(get_repository)],\n"
         "    limit: str | None = Query(None),\n"
         "    offset: str | None = Query(None),\n"
         ") -> Any:"
     ) in out
-    assert "raw_rows = repo.find_related_tags(None, auth_id, fetch_limit, actual_offset)" in out
+    assert "raw_rows = repo.find_related_tags(None, key, fetch_limit, actual_offset)" in out
     assert "rows: list[Any] = render_wire(raw_rows, _WIRE_TAG)" in out
     # No gate anywhere near this handler — find_by_id is never called with None.
-    assert 'repo.find_by_id(None, auth_id) is None' not in out
+    assert 'repo.find_by_id(None, key) is None' not in out
 
 
 #: The wire constant each relation's TARGET rows are written through.
@@ -274,7 +274,7 @@ _TARGET_WIRE = {
 
 
 def _gated_body(
-    subtype: str, relation: str, pk_param: str = "auth_id", *, target_subtype: str | None = None
+    subtype: str, relation: str, pk_param: str = "key", *, target_subtype: str | None = None
 ) -> str:
     """The exact composed handler body a GATED (subtype-scoped) M:N route must
     have: verify the id via the seam's OWN find_by_id(subtype, id) — the same
@@ -335,13 +335,13 @@ def test_priority_tickets_target_discriminator_independent_of_source_gate() -> N
     assert '@router.get("/{auth_id}/priorityTickets")' in out
     assert one_line(
         "def list_auth_priorityTickets(\n"
-        "    auth_id: int,\n"
+        "    auth_id: str,\n"
         "    repo: Annotated[AuthRepository, Depends(get_repository)],\n"
         "    limit: str | None = Query(None),\n"
         "    offset: str | None = Query(None),\n"
         ") -> Any:"
     ) in out
-    assert 'raw_rows = repo.find_related_priorityTickets(None, auth_id, "Priority", fetch_limit, actual_offset)' in out
+    assert 'raw_rows = repo.find_related_priorityTickets(None, key, "Priority", fetch_limit, actual_offset)' in out
     # Inherited by every subtype too (rule b) — each subtype's OWN gate applies,
     # while the target literal stays fixed at "Priority" regardless.
     for value in ("Bridge", "Coupon", "Permit"):

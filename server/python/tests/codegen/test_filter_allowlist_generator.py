@@ -8,6 +8,8 @@ dict, gated by the cross-port operator/subtype matrix.
 Mirror of ``SpringFilterAllowlistGenerator`` (Java) +
 ``KotlinFilterAllowlistGenerator`` (Kotlin).
 """
+from pathlib import Path
+
 import metaobjects.core_types  # noqa: F401  — side-effect: registers attr classes
 
 from metaobjects.codegen.generators.filter_allowlist_generator import (
@@ -176,3 +178,128 @@ def test_object_fields_skipped() -> None:
     assert out is not None
     assert '"name"' in out
     assert '"nested"' not in out
+
+
+def test_unmarked_primary_key_and_to_many_back_reference_get_eq_and_in_only(tmp_path: Path) -> None:
+    """Entities get eq and in on their single-field PK and to-many back-references without
+    @filterable; ordinary references, credentials and projections stay refused."""
+    import json
+    from metaobjects import MetaDataLoader
+    from metaobjects.codegen.runtime.m2m_codegen import build_object_index
+
+    model = {
+        "metadata.root": {
+            "package": "acme::keys",
+            "children": [
+                {
+                    "object.entity": {
+                        "name": "Program",
+                        "children": [
+                            {"source.rdb": {"@table": "programs"}},
+                            {"field.long": {"name": "id"}},
+                            {"field.string": {"name": "name"}},
+                            {"identity.primary": {"name": "pk", "@fields": "id"}},
+                            {
+                                "relationship.composition": {
+                                    "name": "lessons",
+                                    "@objectRef": "Lesson",
+                                    "@cardinality": "many",
+                                }
+                            },
+                        ],
+                    }
+                },
+                {
+                    "object.entity": {
+                        "name": "Instructor",
+                        "children": [
+                            {"source.rdb": {"@table": "instructors"}},
+                            {"field.long": {"name": "id"}},
+                            {"identity.primary": {"name": "pk", "@fields": "id"}},
+                        ],
+                    }
+                },
+                {
+                    "object.entity": {
+                        "name": "Vault",
+                        "children": [
+                            {"source.rdb": {"@table": "vaults"}},
+                            {"field.long": {"name": "id"}},
+                            {"identity.primary": {"name": "pk", "@fields": "id"}},
+                            {
+                                "relationship.association": {
+                                    "name": "lessons",
+                                    "@objectRef": "Lesson",
+                                    "@cardinality": "many",
+                                }
+                            },
+                        ],
+                    }
+                },
+                {
+                    "object.entity": {
+                        "name": "Lesson",
+                        "children": [
+                            {"source.rdb": {"@table": "lessons"}},
+                            {"field.long": {"name": "id"}},
+                            {"field.long": {"name": "programId"}},
+                            {"field.long": {"name": "instructorId"}},
+                            {"field.long": {"name": "secretVaultId", "@secret": True}},
+                            {"field.string": {"name": "status", "@filterable": True}},
+                            {"identity.primary": {"name": "pk", "@fields": "id"}},
+                            {
+                                "identity.reference": {
+                                    "name": "fkProgram",
+                                    "@fields": "programId",
+                                    "@references": "Program",
+                                }
+                            },
+                            {
+                                "identity.reference": {
+                                    "name": "fkInstructor",
+                                    "@fields": "instructorId",
+                                    "@references": "Instructor",
+                                }
+                            },
+                            {
+                                "identity.reference": {
+                                    "name": "fkVault",
+                                    "@fields": "secretVaultId",
+                                    "@references": "Vault",
+                                }
+                            },
+                        ],
+                    }
+                },
+                {
+                    "object.projection": {
+                        "name": "ProgramView",
+                        "children": [
+                            {"source.rdb": {"@kind": "view", "@table": "v_programs"}},
+                            {"field.long": {"name": "id", "extends": "Program.id"}},
+                            {"field.string": {"name": "name", "extends": "Program.name"}},
+                            {"identity.primary": {"name": "pk", "extends": "Program.pk"}},
+                        ],
+                    }
+                },
+            ],
+        }
+    }
+    (tmp_path / "meta.json").write_text(json.dumps(model), encoding="utf-8")
+    res = MetaDataLoader.from_directory(str(tmp_path))
+    assert not res.errors, "; ".join(f"{e.code}: {e.message}" for e in res.errors)
+    objs = [c for c in res.root.children() if isinstance(c, MetaObject)]
+    index = build_object_index(objs)
+    by_name = {o.name: o for o in objs}
+
+    lesson = render_filter_allowlist(by_name["Lesson"], index)
+    assert lesson is not None
+    assert '"id": frozenset({"eq", "in"})' in lesson
+    assert '"programId": frozenset({"eq", "in"})' in lesson
+    assert '"status": frozenset({"eq", "ne", "in", "like", "isNull"})' in lesson
+    assert '"instructorId"' not in lesson
+    assert '"secretVaultId"' not in lesson
+
+    view = render_filter_allowlist(by_name["ProgramView"], index)
+    assert view is not None
+    assert "PROGRAMVIEW_FILTER_FIELDS: frozenset[str] = frozenset()" in view

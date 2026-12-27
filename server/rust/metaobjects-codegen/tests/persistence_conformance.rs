@@ -30,7 +30,24 @@ use common::{Scratch, assert_builds, assert_pinned, cargo, generate_all, generat
 const CORPUS: &str = "../../../fixtures/persistence-conformance";
 
 /// Scenarios not run yet, with what is missing. Shrink-only.
-const LEDGER: &[(&str, &str)] = &[];
+const LEDGER: &[(&str, &str)] = &[
+    (
+        "auto-set-stamps",
+        "the generated store (repository) does not stamp @autoSet (stamping lives in the generated service) and has no bulk createMany or filtered updateMany",
+    ),
+    (
+        "tph-delete-many-one-subtype",
+        "the generated store deletes one row by key; it has no filtered delete",
+    ),
+    (
+        "tph-update-many-one-subtype",
+        "the generated store updates one row by key; it has no filtered update",
+    ),
+    (
+        "update-many",
+        "the generated store updates one row by key; it has no filtered update",
+    ),
+];
 
 fn corpus() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(CORPUS)
@@ -214,6 +231,7 @@ fn query(s: &Value) -> Result<Query, String> {
         sort: sort.unwrap_or_default(),
         limit: s.get("limit").and_then(Value::as_u64),
         offset: s.get("offset").and_then(Value::as_u64),
+        after: None,
     })
 }
 
@@ -527,7 +545,10 @@ fn entity_arms(store: &Path) -> (String, String) {
                 key.expect("a traversal has a keyed source")
             ));
         }
-        if text.contains("writable: false") {
+        // A write-through entity emits both a writable `TABLE` and a read-only `VIEW`, so
+        // check whether the module declares a writable table rather than whether `writable: false`
+        // appears anywhere in the file.
+        if !text.contains("writable: true") {
             let key = key.map(|k| format!(", {k}")).unwrap_or_default();
             arms.push_str(&format!(
                 "        \"{object}\" => entity!(c, s, {module}, read{key}),\n"

@@ -117,6 +117,63 @@ export function parseM2mPage(query: Record<string, unknown>, pageSize?: PageSize
 /** The `expected` member of an `invalid_sort` answer — the one spelling `?sort` takes. */
 export const SORT_EXPECTED = "sort=<field>:asc|desc";
 
+/** The `expected` member of an `invalid_sort` answer to a field sent twice. */
+export const SORT_REPEATED_EXPECTED = "each field at most once";
+
+/** The `expected` member of the answer to an `after` that is no marker of this list. */
+export const AFTER_EXPECTED = "a marker from this list's `next`, sent with the same sort";
+
+/** The `expected` member of the answer to `limit=0` beside `withNext` or `after`. */
+export const MARKER_LIMIT_EXPECTED = "an integer of 1 or more when paging with withNext or after";
+
+/** Whether `withCount` is set on a list: `1`. */
+export function isTruthyFlag(v: unknown): boolean {
+  if (v === undefined || v === null) return false;
+  if (typeof v === "boolean") return v;
+  return String(v) === "1";
+}
+
+/** Whether a paging opt-in (`withMore`, `withNext`) is set: `1` or `true`. */
+export function isPagingFlag(v: unknown): boolean {
+  return isTruthyFlag(typeof v === "string" && v.toLowerCase() === "true" ? true : v);
+}
+
+/** The refusal of `withNext` or `after` on a list whose rows nothing tells apart. */
+export function noIdentityError(param: string): FilterParseError {
+  return new FilterParseError(
+    "pagination.no_identity",
+    "The rows of this list have no identity, so it cannot be paged with withNext or after; page it with limit and offset.",
+    { param },
+  );
+}
+
+/** A page of a list, with the answers the request opted into. */
+export interface ListReadPage<T = Record<string, unknown>> {
+  readonly rows: T[];
+  /** `withCount=1`: every row the filter matches. */
+  readonly total?: number;
+  /** `withMore=1`: whether a row follows this page. */
+  readonly more?: boolean;
+  /** `withNext=1` or `after`: the marker of the next page, null on the last one. */
+  readonly next?: string | null;
+  /** The export format asked for (`?format=`): the transport renders the rows in it. */
+  readonly format?: "csv" | "json" | "xml";
+}
+
+/**
+ * The JSON body of a page: the bare array, or, when the request opted into anything, an object
+ * holding `rows` and one key per answer asked for.
+ */
+export function listBody(page: ListReadPage<unknown>, rows: readonly unknown[]): unknown {
+  if (page.total === undefined && page.more === undefined && page.next === undefined) return rows;
+  return {
+    rows,
+    ...(page.total === undefined ? {} : { total: page.total }),
+    ...(page.more === undefined ? {} : { more: page.more }),
+    ...(page.next === undefined ? {} : { next: page.next }),
+  };
+}
+
 /** The page a report list reads: `limit` is how many rows to FETCH, which is one past the
  *  cap when the caller sent none, so the caller can tell exactly the cap apart from more than it. */
 export interface ReportPage {

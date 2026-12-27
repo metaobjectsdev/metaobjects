@@ -56,9 +56,21 @@ if (args.Length == 0 || helpRequested)
         "                                                                    rejects an unregistered @attr (ADR-0023)\n" +
         "                                                       --require-implementers\n" +
         "                                                                    the requirement gate runs on every verify;\n" +
-        "                                                                    this raises a functional requirement nothing\n" +
-        "                                                                    implements to an error (or\n" +
+        "                                                                    this raises a functional requirement with no\n" +
+        "                                                                    typed link to an error (or\n" +
         "                                                                    META_REQUIRE_IMPLEMENTERS=1)\n" +
+        "                                                       --requirement-results <file>\n" +
+        "                                                                    JUnit XML test results file (repeatable);\n" +
+        "                                                                    matches <testcase name> strictly against\n" +
+        "                                                                    requirement id or witnessKey\n" +
+        "                                                       --require-verified\n" +
+        "                                                                    raise WARN_REQUIREMENT_LIVE_NOT_VERIFIED to\n" +
+        "                                                                    an error (or META_REQUIRE_VERIFIED=1 or\n" +
+        "                                                                    verify.requirements.verified: required)\n" +
+        "                                                       --detailed-exitcode\n" +
+        "                                                                    with --codegen alone: exit 3 when the model or\n" +
+        "                                                                    the generated code is wrong, 1 or 2 when the\n" +
+        "                                                                    check could not run\n" +
         "    eject <name>... [--force] [--root <dir>]        copy a reference generator into\n" +
         "                                                     codegen/generators/ to own (ADR-0034);\n" +
         "                                                     see `dotnet meta gen --list`\n" +
@@ -72,8 +84,13 @@ if (args.Length == 0 || helpRequested)
         "    fmt [<metadataDir>] [--check]                    rewrite metadata into canonical form (#304);\n" +
         "                                                     --check lists drift, exits non-zero, changes nothing\n" +
         "    agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]\n" +
+        "               [--end-of-turn-check on|off]\n" +
         "                                                     write .metaobjects/AGENTS.md and the metaobjects-*\n" +
         "                                                     skills for this stack (default --server csharp); no Node\n" +
+        "                                                     --end-of-turn-check: the Claude Code Stop hook that\n" +
+        "                                                     runs agent-check, in .claude/settings.json\n" +
+        "    agent-check                                      the end-of-turn check that hook runs (event JSON on\n" +
+        "                                                     stdin; always exits 0)\n" +
         "    --version, -v, -V                                print the version\n" +
         "    <command> --help                                 that command's usage");
     return helpRequested ? 0 : 2;
@@ -96,6 +113,9 @@ return args[0] switch
     "fmt" => RunFmt(args[1..]),
     "eject" => RunEject(args[1..]),
     "agent-docs" => AgentDocsCommand.Execute(args[1..], Console.Out, Console.Error),
+    "agent-check" => args.Length == 1
+        ? AgentCheckCommand.Execute(Console.In, Console.Out)
+        : RefuseFlag("agent-check", args[1], [], []),
     _ => Unknown(args[0]),
 };
 
@@ -383,7 +403,8 @@ static int RunVerify(string[] rest)
     string? entitiesCsv = null;
     string? templateRoot = null;
     string? columnNamingRaw = null;
-    bool templates = false, codegen = false, deps = false, db = false, lax = false, noFieldLint = false, noOverlayLint = false, noNameLint = false, noDeprecationLint = false, requireImplementers = false, full = false;
+    var requirementResults = new List<string>();
+    bool templates = false, codegen = false, deps = false, db = false, lax = false, noFieldLint = false, noOverlayLint = false, noNameLint = false, noDeprecationLint = false, requireImplementers = false, requireVerified = false, full = false, detailedExit = false;
 
     for (int i = 0; i < rest.Length; i++)
     {
@@ -410,6 +431,9 @@ static int RunVerify(string[] rest)
         else if (a == "--db") db = true;
         // ADR-0064: render and compare even when a local run could answer from the stored key.
         else if (a == "--full") full = true;
+        // Codegen mode only: 3 says the model or the generated code is wrong; 1 and 2 say the
+        // check could not run. What agent-check reads.
+        else if (a == "--detailed-exitcode") detailedExit = true;
         // --lax (#96 / ADR-0023): restore the legacy open-attr load. verify is
         // strict-by-default — an undeclared/typo'd own @attr is ERR_UNKNOWN_ATTR.
         else if (a == "--lax") lax = true;
@@ -422,6 +446,8 @@ static int RunVerify(string[] rest)
         // Raises WARN_REQUIREMENT_NOTHING_IMPLEMENTS to an error (ADR-0057) — for a project whose
         // ledger has caught up with its links. META_REQUIRE_IMPLEMENTERS=1 does the same.
         else if (a == "--require-implementers") requireImplementers = true;
+        else if (a == "--require-verified") requireVerified = true;
+        else if (a == "--requirement-results" && i + 1 < rest.Length) requirementResults.Add(rest[++i]);
         else if (a == "--out" && i + 1 < rest.Length) outDir = rest[++i];
         else if (a == "--namespace" && i + 1 < rest.Length) { ns = rest[++i]; }
         else if (a == "--generators" && i + 1 < rest.Length) generatorsCsv = rest[++i];
@@ -442,6 +468,12 @@ static int RunVerify(string[] rest)
     if (columnNamingRaw is not null)
     {
         Console.Error.WriteLine(CodegenCli.ColumnNamingFlagRemoved(columnNamingRaw));
+        return 2;
+    }
+
+    if (detailedExit && (!codegen || templates || db || deps))
+    {
+        Console.Error.WriteLine("dotnet meta verify: --detailed-exitcode goes with --codegen only");
         return 2;
     }
 
@@ -533,6 +565,8 @@ static int RunVerify(string[] rest)
             if (templateRoot is not null) codegenArgs.AddRange(["--template-root", templateRoot]);
             if (lax) codegenArgs.Add("--lax");
             if (full) codegenArgs.Add("--full");
+            // A runner from before this flag refuses it (exit 2): could not check, never wrong.
+            if (detailedExit) codegenArgs.Add("--detailed-exitcode");
             codegenHandedOff = CodegenHandoff.TryRun(projectRoot, codegenArgs.ToArray(), out codegenHandoffExit);
             ownedRunnerRan = codegenHandedOff;
         }
@@ -639,9 +673,13 @@ static int RunVerify(string[] rest)
         }
         else
         {
-            Console.Error.WriteLine($"dotnet meta verify --codegen: drift ({c.DriftedFiles.Count} file(s) differ from a fresh regen):");
-            foreach (var line in c.Lines) Console.Error.WriteLine($"  {line}");
-            foreach (var line in MetaObjects.Codegen.CodegenDrift.Remedy(c)) Console.Error.WriteLine(line);
+            if (c.DriftedFiles.Count > 0)
+            {
+                Console.Error.WriteLine($"dotnet meta verify --codegen: drift ({c.DriftedFiles.Count} file(s) differ from a fresh regen):");
+                foreach (var line in c.Lines) Console.Error.WriteLine($"  {line}");
+                foreach (var line in MetaObjects.Codegen.CodegenDrift.Remedy(c)) Console.Error.WriteLine(line);
+            }
+            foreach (var line in MetaObjects.Codegen.CodegenDrift.OutdatedNoteBlock(c)) Console.Error.WriteLine(line);
         }
     }
 
@@ -660,7 +698,8 @@ static int RunVerify(string[] rest)
     // printed that (result.LoadFailureReported). The handed-off codegen runner is another process
     // whose output this one cannot read, so its report is never assumed: when both it and this
     // load refuse the metadata, each says so.
-    var requirementExit = VerifyCommand.RunRequirementGate(opts, requireImplementers, Console.Error, result.LoadFailureReported);
+    var requirementExit = VerifyCommand.RunRequirementGate(
+        opts, requireImplementers, Console.Error, result.LoadFailureReported, requirementResults, requireVerified);
 
     // The business-rules gate (ADR-0066): operations and lifecycles are metadata too, so it runs on
     // EVERY verify and is opt-in by declaration. A model with no operation and no transition sees no
@@ -692,8 +731,11 @@ static int RunVerify(string[] rest)
     // The handed-off codegen gate already printed its own verdict (inherited console);
     // fold its exit code into the aggregate the same way every other subverb does — max,
     // non-zero on any drift.
-    var gatesExit = codegenHandedOff ? Math.Max(result.ExitCode, codegenHandoffExit) : result.ExitCode;
-    return Math.Max(Math.Max(Math.Max(Math.Max(gatesExit, requirementExit), rulesExit), modelRulesExit), depsExit);
+    var gatesExit = Math.Max(Math.Max(Math.Max(result.ExitCode, requirementExit), rulesExit), modelRulesExit);
+    // With --detailed-exitcode a failed gate here is 3. The runner's code passes through as it is:
+    // its 1 is a codegen project that did not build, and its 3 is its own verdict.
+    if (detailedExit && gatesExit == 1) gatesExit = AgentCheckCommand.ExitWrong;
+    return Math.Max(Math.Max(gatesExit, codegenHandoffExit), depsExit);
 }
 
 // `dotnet meta verify --deps` (FR-023): re-resolve each declared dependency's `path` and compare its
@@ -749,8 +791,8 @@ partial class Program
         ["--out", "--namespace", "--generators", "--template-root", "--template-spec", "--column-naming", "--baseline", "--entities"];
     static readonly string[] GenBoolFlags = ["--list", "--emit-abstract-shapes", "--strict", "--force"];
     static readonly string[] VerifyValueFlags =
-        ["--prompts", "--out", "--namespace", "--generators", "--template-root", "--column-naming", "--entities"];
-    static readonly string[] VerifyBoolFlags = ["--templates", "--codegen", "--deps", "--db", "--lax", "--no-field-lint", "--no-overlay-lint", "--no-name-lint", "--no-deprecation-lint", "--require-implementers", "--full"];
+        ["--prompts", "--out", "--namespace", "--generators", "--template-root", "--column-naming", "--entities", "--requirement-results"];
+    static readonly string[] VerifyBoolFlags = ["--templates", "--codegen", "--deps", "--db", "--lax", "--no-field-lint", "--no-overlay-lint", "--no-name-lint", "--no-deprecation-lint", "--require-implementers", "--require-verified", "--full", "--detailed-exitcode"];
 
     /// <summary>Each command's usage, printed by <c>dotnet meta &lt;command&gt; --help</c>.</summary>
     static readonly Dictionary<string, string> CommandUsage = new()
@@ -770,10 +812,12 @@ partial class Program
                   "  column/table naming: \"naming\" in .metaobjects/config.json (ADR-0058), not a flag here",
         ["init"] = "usage: dotnet meta init [--root <dir>] [--with-docs]\n" +
                   "  --with-docs lists the api-docs generator in codegen/Generators.cs (written to docs/csharp)",
-        ["verify"] = "usage: dotnet meta verify <metadataDir> [--templates [--prompts <dir>]] [--codegen --out <dir> [--namespace <ns>] [--generators <a,b,c>] [--entities <A,B>] [--template-root <dir>]] [--deps] [--db] [--lax] [--no-field-lint] [--no-overlay-lint] [--no-name-lint] [--no-deprecation-lint] [--require-implementers] [--full]\n" +
-                    "  --full: render and compare even when a local run could answer from the stored key (CI always renders)",
+        ["verify"] = "usage: dotnet meta verify <metadataDir> [--templates [--prompts <dir>]] [--codegen --out <dir> [--namespace <ns>] [--generators <a,b,c>] [--entities <A,B>] [--template-root <dir>]] [--deps] [--db] [--lax] [--no-field-lint] [--no-overlay-lint] [--no-name-lint] [--no-deprecation-lint] [--require-implementers] [--requirement-results <file>] [--require-verified] [--full] [--detailed-exitcode]\n" +
+                    "  --full: render and compare even when a local run could answer from the stored key (CI always renders)\n" +
+                    "  --detailed-exitcode: with --codegen alone, exit 3 when the model or the generated code is wrong, 1 or 2 when the check could not run",
         ["fmt"] = "usage: dotnet meta fmt [<metadataDir>] [--check]",
         ["agent-docs"] = AgentDocsCommand.Usage,
+        ["agent-check"] = AgentCheckCommand.Usage,
         ["eject"] = "usage: dotnet meta eject <name>... [--force] [--root <dir>]\n" +
                     "       dotnet meta eject --undo [<name>...] [--force] [--root <dir>]\n" +
                     "  --undo drops owned copies identical to the shipped generators (every one, or the names given);\n" +

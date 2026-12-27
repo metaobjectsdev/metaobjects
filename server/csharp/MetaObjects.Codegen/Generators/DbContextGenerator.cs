@@ -179,11 +179,16 @@ public class DbContextGenerator : IGenerator
         var dbSets = $"the DbSet properties of the context of {Name} entry {ctx.EntryLabel(this)}";
         foreach (var o in objects)
         {
-            ctx.Claim(dbSets, DbSetPropertyName(o, ctx), o.ResolutionKey(), "rename one, or set @collectionName on one of them", NameClaims.ERR_COLLECTION_NAME_COLLISION);
+            if (!CSharpNaming.IsStoredByBase(o))
+                ctx.Claim(dbSets, DbSetPropertyName(o, ctx), o.ResolutionKey(), "rename one, or set @collectionName on one of them", NameClaims.ERR_COLLECTION_NAME_COLLISION);
             if (o.IsWriteThrough())
                 ctx.Claim(dbSets, CSharpNaming.ViewDbSetName(o), o.ResolutionKey(), "rename one, or set @collectionName on one of them", NameClaims.ERR_COLLECTION_NAME_COLLISION);
         }
         ClaimPhysicalAddresses(objects, ctx);
+
+        // An entity stored by the class of the entity it extends has no table mapping of its own:
+        // only its view model is configured below.
+        var stored = objects.Where(o => !CSharpNaming.IsStoredByBase(o)).ToList();
 
         // OnModelCreating body lines, one statement per entry and none indented (the writer indents each at its place), in a stable order. INVARIANT: each entry is
         // one complete C# statement — a guard and the statement it guards are ONE entry — because a
@@ -198,7 +203,7 @@ public class DbContextGenerator : IGenerator
         // NO UsingEntity call and the junction's own references are the only thing that
         // can carry their actions.
         var m2mNavs = new Dictionary<MetaObject, List<M2MNavigation>>();
-        foreach (var o in objects.Where(o => o.IsEntity()))
+        foreach (var o in stored.Where(o => o.IsEntity()))
             m2mNavs[o] = M2MNavigationBuilder.For(o, ctx.Root, ctx.Warn).Where(n => !n.IsSelfJoin).ToList();
 
         // #294 — the FK COLUMNS that UsingEntityConfig already configures, per junction
@@ -215,8 +220,9 @@ public class DbContextGenerator : IGenerator
         var junctionOwnedFks = new Dictionary<MetaObject, HashSet<string>>();
         foreach (var nav in m2mNavs.Values.SelectMany(navs => navs))
         {
-            if (!junctionOwnedFks.TryGetValue(nav.Junction, out var owned))
-                junctionOwnedFks[nav.Junction] = owned = new HashSet<string>(StringComparer.Ordinal);
+            var junction = CSharpNaming.StoredAs(nav.Junction);
+            if (!junctionOwnedFks.TryGetValue(junction, out var owned))
+                junctionOwnedFks[junction] = owned = new HashSet<string>(StringComparer.Ordinal);
             owned.Add(nav.SourceField);
             owned.Add(nav.TargetField);
         }
@@ -267,7 +273,7 @@ public class DbContextGenerator : IGenerator
             AddDurationConfig(name, p, p.Fields(), ctx, modelLines);
             EmitShapeInheritedFacets(name, p, p.Fields(), ctx, modelLines);
         }
-        foreach (var e in objects.Where(o => o.IsEntity() && !o.IsReadOnlyProjection()))
+        foreach (var e in stored.Where(o => o.IsEntity() && !o.IsReadOnlyProjection()))
         {
             var owner = ValueObjectNames.Ref(e, ctx.Config);
             // #214 — for a write-through entity these config lines target the WRITE (table)
@@ -409,7 +415,7 @@ public class DbContextGenerator : IGenerator
         // generated design-time services whether or not a start is declared today, so removing the
         // last @sequenceStart still scaffolds through them. Nothing is registered at runtime: the
         // rewrite matters only when a migration is scaffolded, and Migrate() runs what it says.
-        var written = objects.Where(o => o.IsEntity() && !o.IsReadOnlyProjection()).ToList();
+        var written = stored.Where(o => o.IsEntity() && !o.IsReadOnlyProjection()).ToList();
         var declaresStart = written.Any(o => IdentityStartOf(o) is not null);
         var identityStart = IdentityStartOn(ctx) && written.Any(o => IncrementKeyOf(o) is not null);
         // A declared start is what a RESTART would hit; a context that only has a JSON column's
@@ -447,7 +453,7 @@ public class DbContextGenerator : IGenerator
         // now — so this is exact by construction. The predicate it replaces had to hand-mirror
         // three emission sites, and had already been wrong twice: it undercounted them, and it
         // did not model jsonbObjectsOnly suppressing the flattened arm on a read model.
-        if (modelLines.Any(l => l.Contains(MapJsonbHelperName))) EmitMapJsonbHelper(w);
+        if (modelLines.Any(l => l.Contains(MapJsonbHelperName))) EmitMapJsonbHelper(w, ctx);
         w.Close("}");
         if (modelLines.Any(l => l.Contains(DurationIntervalHelperName + "."))) EmitDurationIntervalHelper(w);
         // The design-time services also scaffold a JSON column's comment (ruling R59).
@@ -609,8 +615,11 @@ public class DbContextGenerator : IGenerator
         foreach (var o in objects)
         {
             var name = CSharpNaming.Pascal(o.Name);
-            XmlDocBuilder.WriteTo(w, o);
-            WriteEntries(w, HookEntries(nameof(DbSetLine), fw => DbSetLine(fw, o, ctx), () => [DbSetLine(o, ctx)]));
+            if (!CSharpNaming.IsStoredByBase(o))
+            {
+                XmlDocBuilder.WriteTo(w, o);
+                WriteEntries(w, HookEntries(nameof(DbSetLine), fw => DbSetLine(fw, o, ctx), () => [DbSetLine(o, ctx)]));
+            }
             // #214 — a write-through entity additionally exposes a read-model DbSet mapped to
             // its replica view (reads route here; the derived fields live on the view row).
             if (o.IsWriteThrough())
@@ -1752,6 +1761,7 @@ public class DbContextGenerator : IGenerator
         var target = NamingRefs.RefTarget(reference, IDENTITY_REFERENCE_ATTR_REFERENCES) as MetaObject;
         if (target is null || !target.IsEntity() || !InstanceArtifacts.EmitsInstanceArtifacts(target))
             return [];
+        target = CSharpNaming.StoredAs(target);
 
         var fkFields = ReferentialActions.ReadIdentityFields(reference);
         if (fkFields.Count == 0)
@@ -1997,8 +2007,8 @@ public class DbContextGenerator : IGenerator
     private string UsingEntityConfig(M2MNavigation nav, GenContext ctx)
     {
         var source = ValueObjectNames.Ref(nav.Source, ctx.Config);
-        var target = ValueObjectNames.Ref(nav.Target, ctx.Config);
-        var through = ValueObjectNames.Ref(nav.Junction, ctx.Config);
+        var target = ValueObjectNames.Ref(CSharpNaming.StoredAs(nav.Target), ctx.Config);
+        var through = ValueObjectNames.Ref(CSharpNaming.StoredAs(nav.Junction), ctx.Config);
         var navProp = CSharpNaming.Pascal(nav.Name);
         var sourceFkProp = JunctionFkProperty(nav.Junction, nav.SourceField);
         var targetFkProp = JunctionFkProperty(nav.Junction, nav.TargetField);
@@ -2156,7 +2166,10 @@ public class DbContextGenerator : IGenerator
         if (vo is null) return CSharpNaming.Pascal(CSharpNaming.StripPkg(oref));
         var bare = ValueObjectNames.TypeName(vo, ctx.Root);
         var ns = ValueObjectNames.Namespace(vo, ctx.Config);
-        return string.IsNullOrEmpty(ns) ? bare : ctx.Config.PackageNamespacesFromMetadata ? ValueObjectNames.Global(ns, bare) : ns + "." + bare;
+        return string.IsNullOrEmpty(ns) ? bare
+            : (ctx.Config.PackageNamespacesFromMetadata || ValueObjectNames.IsProvided(vo))
+                ? ValueObjectNames.Global(ns, bare)
+                : ns + "." + bare;
     }
 
     /// <summary>
@@ -2195,8 +2208,11 @@ public class DbContextGenerator : IGenerator
     /// untranslated and never invokes the expressions on it, so the lambdas' bodies are
     /// unchanged.</para>
     /// </remarks>
-    private void EmitMapJsonbHelper(CsWriter w)
+    private void EmitMapJsonbHelper(CsWriter w, GenContext ctx)
     {
+        var providedNames = ProvidedJsonNames.Needed(ctx.Root)
+            ? $", TypeInfoResolver = new {Fx}System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver {{ Modifiers = {{ {ProvidedJsonNames.Ref(ctx.Config)}.Apply }} }}"
+            : "";
         w.Blank();
         // A value object that holds a map is stored as ONE document converted whole: EF Core 8 cannot
         // map a Dictionary<string, VO> member inside an owned-JSON type. The same Options serve it, so
@@ -2211,7 +2227,7 @@ public class DbContextGenerator : IGenerator
             {
                 private static readonly {{Fx}}System.Text.Json.JsonSerializerOptions Options = new()
                 {
-                    Converters = { new {{Fx}}System.Text.Json.Serialization.JsonStringEnumConverter() }
+                    Converters = { new {{Fx}}System.Text.Json.Serialization.JsonStringEnumConverter() }{{providedNames}}
                 };
 
                 internal static {{Fx}}Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<
@@ -2386,7 +2402,7 @@ public class DbContextGenerator : IGenerator
         foreach (var m in members)
         {
             if (!intMap!.TryGetValue(m, out var raw) || raw is null)
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"field.enum '{f.Name}' @{FIELD_ATTR_INT_VALUE_MAP} has no integer for member '{m}' — " +
                     "cannot build the EF value conversion.");
             ints.Add(Convert.ToInt64(raw).ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -2949,6 +2965,8 @@ public class DbContextGenerator : IGenerator
             ctx.Warn($"{Name}: object-typed field \"{entity.Name}.{field.Name}\" has an unresolved @objectRef \"{field.ObjectRef}\" — no owned-type config emitted.");
             return null;
         }
+        if (ValueObjectNames.IsProvided(vo))
+            _ = ValueObjectNames.ProvidedNamespace(vo, ctx.Config);
         var strategy = ctx.Config.ColumnNamingStrategy;
         var nav = PropertyName(field);
         // A6 -- the field itself belongs to `entity` (the JSON column's own physical
@@ -2985,16 +3003,16 @@ public class DbContextGenerator : IGenerator
             return $"modelBuilder.Entity<{owner}>().Property(x => x.{nav}).HasColumnName({parentColRef})"
                 + $".HasColumnType(\"jsonb\").HasConversion({MapJsonbHelperName}.ObjectConverter<{clr}>(), {MapJsonbHelperName}.ObjectComparer<{clr}>());";
         }
-        var jsonEnums = JsonEnumConversions(vo, ctx);
+        var members = OwnedJsonMembers(vo, ctx, "b", 0, []);
         if (field.ResolvedIsArray())
-            return jsonEnums.Count == 0
+            return members.Count == 0
                 ? $"modelBuilder.Entity<{owner}>().OwnsMany(x => x.{nav}, b => b.ToJson({parentColRef}));"
-                : OwnedJsonBlock("OwnsMany", owner, nav, parentColRef, jsonEnums);
+                : OwnedJsonBlock("OwnsMany", owner, nav, parentColRef, members);
 
         if (field.Storage != STORAGE_FLATTENED)
-            return jsonEnums.Count == 0
+            return members.Count == 0
                 ? $"modelBuilder.Entity<{owner}>().OwnsOne(x => x.{nav}, b => b.ToJson({parentColRef}));"
-                : OwnedJsonBlock("OwnsOne", owner, nav, parentColRef, jsonEnums);
+                : OwnedJsonBlock("OwnsOne", owner, nav, parentColRef, members);
 
         // Each nested member's column is core naming's, whole
         // (PhysicalNaming.ResolveFlattenedColumnName): the field's @flattenedColumnPrefix verbatim,
@@ -3180,6 +3198,41 @@ public class DbContextGenerator : IGenerator
                 ? $"{builder}.PrimitiveCollection(p => p.{prop}).ElementType().HasConversion<string>();"
                 : $"{builder}.Property(p => p.{prop}).HasConversion<string>();");
         }
+        return lines;
+    }
+
+    /// <summary>
+    /// The member configuration of an owned-JSON document: its <see cref="JsonEnumConversions"/> and
+    /// nested <c>OwnsOne</c>/<c>OwnsMany</c> registrations for <c>field.object</c> members (both at
+    /// every depth, whether <c>@provided</c> or generated), plus
+    /// <c>HasJsonPropertyName</c> bindings for <c>@provided</c> value objects whose hand-written
+    /// classes carry no <c>[JsonPropertyName]</c>.
+    /// </summary>
+    private List<string> OwnedJsonMembers(MetaObject vo, GenContext ctx, string builder, int depth, HashSet<MetaObject> path)
+    {
+        if (!path.Add(vo)) return [];
+        var lines = JsonEnumConversions(vo, ctx, builder);
+        var provided = ValueObjectNames.IsProvided(vo);
+        foreach (var nf in vo.Fields())
+        {
+            var prop = PropertyName(nf);
+            if (nf.SubType == FIELD_SUBTYPE_OBJECT && ValueObjectNames.ResolveFieldRef(nf, ctx.Root) is { } target)
+            {
+                if (path.Contains(target)) continue;
+                var nested = $"b{depth + 1}";
+                var inner = OwnedJsonMembers(target, ctx, nested, depth + 1, path);
+                if (provided) inner.Insert(0, $"{nested}.HasJsonPropertyName(\"{nf.Name}\");");
+                var owns = nf.ResolvedIsArray() ? "OwnsMany" : "OwnsOne";
+                lines.Add(inner.Count == 0
+                    ? $"{builder}.{owns}(p => p.{prop});"
+                    : $"{builder}.{owns}(p => p.{prop}, {nested} => {{ {string.Join(" ", inner)} }});");
+                continue;
+            }
+            if (!provided) continue;
+            var member = nf.ResolvedIsArray() ? "PrimitiveCollection" : "Property";
+            lines.Add($"{builder}.{member}(p => p.{prop}).HasJsonPropertyName(\"{nf.Name}\");");
+        }
+        path.Remove(vo);
         return lines;
     }
 

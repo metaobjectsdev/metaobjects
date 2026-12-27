@@ -172,9 +172,11 @@ def test_wired_emits_one_writer_and_one_module_per_served_report() -> None:
     exports = sorted(f for f in files if f.endswith("_export.py"))
     assert "export_cells_export.py" in exports and "invoice_days_export.py" not in exports
     unwired = _gen(_BASE)
-    # only a served report's router changes; the entity (writable) routers are untouched
+    # both served reports and entities wire export when report-export is enabled
     assert files["invoice_status_totals_router.py"] != unwired["invoice_status_totals_router.py"]
-    assert files["invoice_router.py"] == unwired["invoice_router.py"]
+    assert files["invoice_router.py"] != unwired["invoice_router.py"]
+    assert "ENTITY_EXPORT_FORMATS" in files["invoice_router.py"]
+    assert "invoice_export.py" in exports
 
 
 def test_a_report_with_one_exported_column_still_exports() -> None:
@@ -204,3 +206,54 @@ def test_a_report_with_one_exported_column_still_exports() -> None:
         sys.path.remove(str(pkg.parent))
     assert [c.name for c in mod.EXPORT_COLUMNS] == ["readings"]
     assert mod.export_csv([{"readings": 3}]).splitlines() == ["readings", "3"]
+
+
+def test_list_export_columns_prefers_datagrid_and_hides_credentials() -> None:
+    from metaobjects.codegen.generators.report_export_generator import list_export_columns
+    from metaobjects.meta.core.object.meta_object import MetaObject
+    from metaobjects.shared.base_types import TYPE_OBJECT
+
+    model = {
+        "metadata.root": {
+            "package": "acme::app",
+            "children": [
+                {
+                    "object.entity": {
+                        "name": "WithGrid",
+                        "children": [
+                            {"source.rdb": {"@table": "with_grid"}},
+                            {"field.long": {"name": "id"}},
+                            {"field.string": {"name": "name"}},
+                            {"field.string": {"name": "secretToken", "@secret": True}},
+                            {"field.string": {"name": "password", "children": [{"view.password": {"name": "pw"}}]}},
+                            {"field.int": {"name": "stock"}},
+                            {"layout.dataGrid": {"name": "grid", "@columns": ["name", "secretToken", "password", "stock"]}},
+                            {"identity.primary": {"name": "pk", "@fields": "id"}},
+                        ],
+                    }
+                },
+                {
+                    "object.entity": {
+                        "name": "NoGrid",
+                        "children": [
+                            {"source.rdb": {"@table": "no_grid"}},
+                            {"field.long": {"name": "id"}},
+                            {"field.string": {"name": "name"}},
+                            {"field.string": {"name": "secretToken", "@secret": True}},
+                            {"identity.primary": {"name": "pk", "@fields": "id"}},
+                        ],
+                    }
+                },
+            ],
+        }
+    }
+    tmp = Path(tempfile.mkdtemp(prefix="export-cols-"))
+    try:
+        (tmp / "meta.json").write_text(json.dumps(model), encoding="utf-8")
+        result = MetaDataLoader.from_directory(str(tmp))
+        assert not result.errors
+        objs = {c.name: c for c in result.root.children() if c.type == TYPE_OBJECT and isinstance(c, MetaObject)}
+        assert [f.name for f in list_export_columns(objs["WithGrid"])] == ["name", "stock"]
+        assert [f.name for f in list_export_columns(objs["NoGrid"])] == ["id", "name"]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)

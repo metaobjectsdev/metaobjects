@@ -24,6 +24,7 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -742,7 +743,13 @@ public class GenericSQLDriver implements DatabaseDriver {
     public int updateMany(Connection c, MetaObject mc, ObjectMappingDB mapping,
             Map<MetaField, Object> values, Expression exp) throws SQLException {
 
-        throw new UnsupportedOperationException("UpdateMany not supported by this Driver");
+        PreparedStatement s = getUpdateStatement(c, mapping, values, mc, exp);
+
+        try {
+            return s.executeUpdate();
+        } finally {
+            s.close();
+        }
     }
 
     @Override
@@ -1103,10 +1110,9 @@ public class GenericSQLDriver implements DatabaseDriver {
                         set.append("<= " + comparisonPlaceholder(f));
                         break;
 
-                    // Case-sensitive, verbatim pattern — the column is NOT UPPER-wrapped
-                    // above for LIKE, so this is a plain SQL LIKE.
+                    // Case-sensitive SQL LIKE with explicit backslash escape (ADR-0049).
                     case Expression.LIKE:
-                        set.append("LIKE ?");
+                        set.append(likeSqlClause());
                         break;
 
                     case Expression.EQUALS_IGNORE_CASE:
@@ -1134,10 +1140,10 @@ public class GenericSQLDriver implements DatabaseDriver {
                 if (c == Expression.EQUAL || c == Expression.NOT_EQUAL
                         || c == Expression.GREATER || c == Expression.LESSER
                         || c == Expression.EQUAL_GREATER
-                        || c == Expression.EQUAL_LESSER
-                        // LIKE binds the pattern VERBATIM — no %-wrapping, no UPPER().
-                        || c == Expression.LIKE) {
+                        || c == Expression.EQUAL_LESSER) {
                     args.add(new SQLArg(f, exp.getValue()));
+                } else if (c == Expression.LIKE) {
+                    args.add(new SQLArg(f, likeSqlPattern(exp.getValue())));
                 } else if (c == Expression.CONTAIN
                         || c == Expression.NOT_CONTAIN
                         || c == Expression.START_WITH
@@ -1614,6 +1620,22 @@ public class GenericSQLDriver implements DatabaseDriver {
             Collection<MetaField> fields, MetaObject mc, Object o, Expression exp)
             throws SQLException {
 
+        Map<MetaField, Object> values = new LinkedHashMap<>();
+        for (MetaField f : fields) {
+            values.put(f, f.getObject(o));
+        }
+        return getUpdateStatement(c, omdb, values, mc, exp);
+    }
+
+    /**
+     * Gets the update statement that writes {@code values} to every row matching {@code exp}
+     */
+    protected PreparedStatement getUpdateStatement(Connection c, ObjectMappingDB omdb,
+            Map<MetaField, Object> values, MetaObject mc, Expression exp)
+            throws SQLException {
+
+        Collection<MetaField> fields = values.keySet();
+
         // WARNING: The query construction should be cached for each MetaClass &
         // field combo
 
@@ -1662,7 +1684,7 @@ public class GenericSQLDriver implements DatabaseDriver {
                 //	f.setDate( o, new Date() );
                 //}
 
-                setStatementValue(s, f, j++, f.getObject(o));
+                setStatementValue(s, f, j++, values.get(f));
 
                 if (bound != null) {
                     bound.append(j > 2 ? ", " : "").append(f.getName());
@@ -1847,6 +1869,66 @@ public class GenericSQLDriver implements DatabaseDriver {
                 return;
             }
         }
+    }
+
+    /** SQL clause for {@link Expression#LIKE}; dialect subclasses override for SQLite/MySQL. */
+    protected String likeSqlClause() {
+        return "LIKE ? ESCAPE '\\'";
+    }
+
+    /** Bound parameter for {@link Expression#LIKE}; dialect subclasses override for SQLite GLOB. */
+    protected Object likeSqlPattern(Object value) {
+        return value == null ? null : normalizeLikePattern(value.toString());
+    }
+
+    /** Double any backslash not followed by {@code %}, {@code _}, or {@code \}. */
+    protected static String normalizeLikePattern(String pattern) {
+        StringBuilder out = new StringBuilder(pattern.length());
+        for (int i = 0; i < pattern.length(); i++) {
+            char ch = pattern.charAt(i);
+            if (ch == '\\') {
+                if (i + 1 < pattern.length()) {
+                    char next = pattern.charAt(i + 1);
+                    if (next == '%' || next == '_' || next == '\\') {
+                        out.append('\\').append(next);
+                        i++;
+                        continue;
+                    }
+                }
+                out.append("\\\\");
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.toString();
+    }
+
+    /** Translate a contract LIKE pattern to a case-sensitive SQLite GLOB pattern. */
+    protected static String likePatternToGlob(String pattern) {
+        StringBuilder out = new StringBuilder(pattern.length());
+        for (int i = 0; i < pattern.length(); i++) {
+            char ch = pattern.charAt(i);
+            if (ch == '\\') {
+                if (i + 1 < pattern.length()) {
+                    char next = pattern.charAt(i + 1);
+                    if (next == '%' || next == '_' || next == '\\') {
+                        out.append(next);
+                        i++;
+                        continue;
+                    }
+                }
+                out.append('\\');
+            } else if (ch == '%') {
+                out.append('*');
+            } else if (ch == '_') {
+                out.append('?');
+            } else if (ch == '*' || ch == '?' || ch == '[') {
+                out.append('[').append(ch).append(']');
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.toString();
     }
 
     // /////////////////////////////////////////////////////

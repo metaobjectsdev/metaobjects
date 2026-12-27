@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use metaobjects::collection::Collection;
 use metaobjects::node::{NodeId, Tree};
+use metaobjects::registry::TypeRegistry;
 use serde_json::{Map, Value};
 
 /// One generated file: its path relative to the output directory (always `/`-separated),
@@ -59,6 +60,11 @@ pub struct GenContext<'a> {
     /// `{ generatedBy, sourceNode }`, this run's and the ones the manifest records outside
     /// it. `None` for every other generator, and outside a run.
     pub generated_files: Option<&'a Map<String, Value>>,
+    /// External crates supplying `@provided` value objects and `@provided` enums, from
+    /// `"providedPackages"` in `metaobjects.config.json`. `None` when none are configured.
+    pub provided_packages: Option<&'a crate::generator_list::ProvidedPackages>,
+    /// The vocabulary the model was loaded with: the built-in providers and the project's own.
+    pub registry: &'a TypeRegistry,
 }
 
 /// A generator failed: a shared-style error code and a message for people.
@@ -74,6 +80,22 @@ impl GenError {
             code,
             message: message.into(),
         }
+    }
+
+    /// The generator refuses the loaded model, so the author has to change the model. Every other
+    /// code is a setting, a file that cannot be read or a defect in a generator, which says nothing
+    /// about the model. An unknown code (a project's own generator) is one of those.
+    pub fn refuses_model(&self) -> bool {
+        matches!(
+            self.code,
+            ERR_NAME_COLLISION
+                | ERR_PATH_COLLISION
+                | ERR_UNSUPPORTED
+                | ERR_CRATE_CYCLE
+                | ERR_SECRET_SENT
+                | crate::render_helper::ERR_TEMPLATE_REF_UNRESOLVED
+                | crate::requirement_tests::ERR_WITNESS_KEY_COLLISION
+        )
     }
 }
 

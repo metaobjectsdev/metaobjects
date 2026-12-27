@@ -177,6 +177,10 @@ public final class OperationWalk {
                 + "change in its body until the JVM service layer lands (FR-024, the ports' service work).");
         }
         if (kind == Kind.COMMAND && target != null && output == target) {
+            if (!keyed) {
+                throw new GeneratorException(what + " addresses no row by key and answers one " + target.getShortName()
+                    + " (@outputRef); answer a value object instead");
+            }
             throw new GeneratorException(what + " answers its target's row (@outputRef \"" + target.getShortName()
                 + "\"): the shell reads that row back after the body, which needs the JVM service layer, not built yet. "
                 + "Answer a value object instead, or generate it with the TypeScript or Rust service (FR-024, the ports' service work).");

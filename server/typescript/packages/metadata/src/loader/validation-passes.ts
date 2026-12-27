@@ -3394,10 +3394,12 @@ export function validateOneSideReferenceResolution(root: MetaRoot): ParseError[]
 
 /** codegen-ts's isProjection, reproduced here: that module is not reachable from
  * the loader, and the two source guards it is built from live in this package.
- * ADR-0039: own — projection-ness is the entity's OWN declared source @kind. */
+ * ADR-0039: own — projection-ness is the object's OWN declared source @kind; an entity's
+ * writable table may be the one it inherits. */
 function isProjectionObject(obj: MetaObject): boolean {
   const own = obj.ownChildren();
-  return own.some(isReadOnlySource) && !own.some(isWritableSource);
+  const writable = obj.subType === OBJECT_SUBTYPE_ENTITY ? obj.children() : own;
+  return own.some(isReadOnlySource) && !writable.some(isWritableSource);
 }
 
 export function validateM2MJunctionPairing(root: MetaRoot): ParseError[] {

@@ -5,19 +5,20 @@ import {
   type SQL, type SQLWrapper,
 } from "drizzle-orm";
 import type { SqlDialect } from "../sql-dialect.js";
-import type { FilterAllowlist, FilterFieldRule, SortAllowlist } from "./filter-allowlist.js";
+import type { FilterAllowlist, FilterFieldRule, SortAllowlist, TextSortCaseValue } from "./filter-allowlist.js";
 import { FilterParseError } from "./list-params.js";
-import { likePatternToGlob, parseListQuery, type FilterLeaf, type FilterNode, type FilterScalar, type ListSearch } from "./list-query.js";
+import { likePatternToGlob, normalizeLikePattern, parseListQuery, textSortSql, type FilterLeaf, type FilterNode, type FilterScalar, type ListQuery, type ListSearch, type ListSort } from "./list-query.js";
 
 // Re-exported so existing importers keep one door; the definitions live in the
 // drizzle-free list-params and list-query modules, which the ObjectManager Fastify mount also uses.
-export { FilterParseError, parsePageBound, pageLimit, parseM2mPage, limitTooLargeError, limitTooLargeMessage, ERROR_CODE_LIMIT_TOO_LARGE, type PageSize, type M2mPage, PAGINATION_EXPECTED, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, parseReportPage, SORT_EXPECTED } from "./list-params.js";
+export { FilterParseError, listBody, noIdentityError, parsePageBound, pageLimit, parseM2mPage, limitTooLargeError, limitTooLargeMessage, ERROR_CODE_LIMIT_TOO_LARGE, type ListReadPage, type PageSize, type M2mPage, PAGINATION_EXPECTED, RAW_VIEW_MAX_LIMIT, REPORT_MAX_ROWS, ReportTooLargeError, parseReportPage, SORT_EXPECTED, SORT_REPEATED_EXPECTED, AFTER_EXPECTED, MARKER_LIMIT_EXPECTED } from "./list-params.js";
 export {
-  likePatternToGlob, parseListQuery, parseListQueryString, rawQueryOf, searchFields, DEFAULT_MAX_IN_LIST, DEFAULT_MAX_NESTING,
+  likePatternToGlob, normalizeLikePattern, parseListQuery, parseListQueryString, rawQueryOf, searchFields, DEFAULT_MAX_IN_LIST, DEFAULT_MAX_NESTING, MAX_SORT_KEYS,
   type FilterLeaf, type FilterNode, type FilterScalar, type ListQuery, type ListSearch, type ListSort, type ParseListQueryOpts,
 } from "./list-query.js";
 import { FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DURATION } from "@metaobjectsdev/metadata";
 import { durationToStoredMicros, formatPostgresInterval, parseDurationLiteral } from "../duration-wire.js";
+import { tableKeyFor, type ColumnMap } from "../column-map.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic dispatch over user's Drizzle table
 type AnyTable = any;
@@ -30,10 +31,16 @@ export interface ParseFilterOpts {
   dialect: SqlDialect;
   maxNesting?: number;
   maxInListSize?: number;
+  /** False: a bare parameter naming a column is ignored, on a list with no filter to point at. */
+  bareFields?: boolean;
+  /** Logical-field -> Drizzle-table-property mapping for colliding TPH subtype columns. */
+  columnMap?: ColumnMap | undefined;
 }
 
-export interface ParseFilterResult {
+export interface ParseFilterResult extends Pick<ListQuery, "withMore" | "withNext" | "after"> {
   where?: SQL;
+  /** The sort keys sent, in order; `orderBy` is their SQL. */
+  sort: readonly ListSort[];
   orderBy?: SQLWrapper[];
   limit?: number;
   offset?: number;
@@ -66,30 +73,35 @@ function columnEnumValues(col: unknown): readonly string[] | undefined {
  */
 export function parseFilterParams(opts: ParseFilterOpts): ParseFilterResult {
   const table = opts.table;
+  const col = (name: string) => table[tableKeyFor(name, opts.columnMap)];
   const parsed = parseListQuery({
     query: opts.query,
     allowlist: opts.allowlist,
     sortAllowlist: opts.sortAllowlist,
-    isField: (name) => isEntityColumn(table, name),
-    hasColumn: (name) => table[name] !== undefined,
-    enumValuesOf: (name) => columnEnumValues(table[name]),
+    ...(opts.bareFields === false ? {} : { isField: (name: string) => isEntityColumn(table, tableKeyFor(name, opts.columnMap)) }),
+    hasColumn: (name) => col(name) !== undefined,
+    enumValuesOf: (name) => columnEnumValues(col(name)),
     ...(opts.maxNesting !== undefined ? { maxNesting: opts.maxNesting } : {}),
     ...(opts.maxInListSize !== undefined ? { maxInListSize: opts.maxInListSize } : {}),
   });
-  const result: ParseFilterResult = {};
+  const sort = parsed.sort === undefined ? [] : [parsed.sort, ...(parsed.thenBy ?? [])];
+  const result: { -readonly [K in keyof ParseFilterResult]: ParseFilterResult[K] } = { sort };
+  if (parsed.withMore) result.withMore = true;
+  if (parsed.withNext) result.withNext = true;
+  if (parsed.after !== undefined) result.after = parsed.after;
   if (parsed.limit !== undefined) result.limit = parsed.limit;
   if (parsed.offset !== undefined) result.offset = parsed.offset;
-  if (parsed.filter !== undefined) result.where = compileFilterNode(parsed.filter, table, opts.allowlist, opts.dialect);
-  if (parsed.sort !== undefined) result.orderBy = nullsAsLargest(table[parsed.sort.field], parsed.sort.order, opts.dialect);
-  if (parsed.search !== undefined) result.searchWhere = compileSearch(parsed.search, table, opts.dialect);
+  if (parsed.filter !== undefined) result.where = compileFilterNode(parsed.filter, table, opts.allowlist, opts.dialect, opts.columnMap);
+  if (sort.length > 0) result.orderBy = sort.flatMap((k) => nullsAsLargest(sortKeyExpr(col(k.field), k.textCase, opts.dialect), k.order, opts.dialect));
+  if (parsed.search !== undefined) result.searchWhere = compileSearch(parsed.search, table, opts.dialect, opts.columnMap);
   return result;
 }
 
 /** Compile a parsed filter tree to a Drizzle condition over `table`. */
-export function compileFilterNode(node: FilterNode, table: AnyTable, allowlist: FilterAllowlist, dialect: SqlDialect): SQL {
-  if ("and" in node) return and(...node.and.map((n) => compileFilterNode(n, table, allowlist, dialect))) as SQL;
-  if ("or" in node) return or(...node.or.map((n) => compileFilterNode(n, table, allowlist, dialect))) as SQL;
-  return compileLeaf(node, table[node.field], allowlist[node.field] as FilterFieldRule, dialect);
+export function compileFilterNode(node: FilterNode, table: AnyTable, allowlist: FilterAllowlist, dialect: SqlDialect, columnMap?: ColumnMap): SQL {
+  if ("and" in node) return and(...node.and.map((n) => compileFilterNode(n, table, allowlist, dialect, columnMap))) as SQL;
+  if ("or" in node) return or(...node.or.map((n) => compileFilterNode(n, table, allowlist, dialect, columnMap))) as SQL;
+  return compileLeaf(node, table[tableKeyFor(node.field, columnMap)], allowlist[node.field] as FilterFieldRule, dialect);
 }
 
 /**
@@ -99,10 +111,10 @@ export function compileFilterNode(node: FilterNode, table: AnyTable, allowlist: 
  * collation (case-insensitive by default, case-sensitive on a `_bin` column), so it folds
  * both sides explicitly.
  */
-function compileSearch(search: ListSearch, table: AnyTable, dialect: SqlDialect): SQL {
+function compileSearch(search: ListSearch, table: AnyTable, dialect: SqlDialect, columnMap?: ColumnMap): SQL {
   const term = `%${search.term}%`;
   const parts = search.fields.map((field) => {
-    const col = table[field];
+    const col = table[tableKeyFor(field, columnMap)];
     return dialect === "postgres" ? ilike(col, term)
       : dialect === "mysql" ? sql`LOWER(${col}) LIKE LOWER(${term})`
       : like(col, term);
@@ -124,16 +136,16 @@ function compileLeaf(leaf: FilterLeaf, col: unknown, rule: FilterFieldRule, dial
     case "in":  return inArray(c, (leaf.value as readonly FilterScalar[]).map(bind));
     case "like": {
       const s = leaf.value as string;
-      // Cross-port contract (ADR-0049): `like` is case-SENSITIVE SQL LIKE — verbatim
-      // pattern, `%`/`_` wildcards. Postgres LIKE already is. SQLite's built-in LIKE folds
+      // Cross-port contract (ADR-0049): `like` is case-SENSITIVE SQL LIKE — `%`/`_` wildcards,
+      // and a backslash escapes `%`, `_` or a backslash. Postgres LIKE already is. SQLite's built-in LIKE folds
       // ASCII case by default (and `PRAGMA case_sensitive_like` is connection-global on a
       // consumer-owned connection), so sqlite lowers to GLOB with an exactly-translated
       // pattern. MySQL's LIKE follows the column's collation, so the pattern carries an
       // explicit binary collation.
       return dialect === "postgres"
-        ? like(c, s)
+        ? sql`${c} LIKE ${normalizeLikePattern(s)} ESCAPE '\\'`
         : dialect === "mysql"
-          ? sql`${c} LIKE ${s} COLLATE utf8mb4_bin`
+          ? sql`${c} LIKE ${normalizeLikePattern(s)} COLLATE utf8mb4_bin ESCAPE '\\\\'`
           : sql`${c} GLOB ${likePatternToGlob(s)}`;
     }
     case "isNull":
@@ -173,13 +185,25 @@ function bindOperand(v: FilterScalar, rule: FilterFieldRule, leaf: FilterLeaf, d
 }
 
 /**
+ * Wrap a text sort column in a collation-independent SQL expression when `textCase` is set:
+ *   - `insensitive`: A to Z lowercased, in binary/code-point order (`apple, Apricot, banana, Banana`)
+ *   - `sensitive`: binary/code-point order (`Apricot, Banana, apple, banana`)
+ * Absent: the column unchanged (database default collation).
+ */
+export function sortKeyExpr(col: SQLWrapper, textCase: TextSortCaseValue | undefined, dialect: SqlDialect | undefined): SQLWrapper {
+  if (textCase === undefined) return col;
+  const [before, after] = textSortSql(textCase, dialect);
+  return sql`${sql.raw(before)}${col}${sql.raw(after)}`;
+}
+
+/**
  * Order a column with nulls as LARGER than any value: ASC puts them last, DESC first, on
  * every engine. That is Postgres's own default; SQLite and MySQL put nulls first on ASC, so
  * a bare `ORDER BY col` answered the same list in a different order per engine. SQLite
  * (3.30+, D1 included) and Postgres take `NULLS FIRST/LAST`; MySQL has no such clause, so it
  * gets a leading `col IS NULL` key (0 for a value, 1 for null).
  */
-function nullsAsLargest(col: SQLWrapper, order: "asc" | "desc", dialect: SqlDialect | undefined): SQLWrapper[] {
+export function nullsAsLargest(col: SQLWrapper, order: "asc" | "desc", dialect: SqlDialect | undefined): SQLWrapper[] {
   if (dialect === "mysql") {
     return order === "asc"
       ? [asc(sql`(${col} IS NULL)`), asc(col)]

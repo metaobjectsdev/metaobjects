@@ -124,4 +124,15 @@ Write a member through its constant, never as a literal: `<Constant>.enum.<membe
 {{#enums}}
 | `{{{field}}}` | {{{members}}} | {{{storage}}} |{{#hasEnumConstants}} {{{constant}}} |{{/hasEnumConstants}}
 {{/enums}}
+
 {{/hasEnums}}
+{{#hasViewGroups}}
+## View groups
+
+Declared or inherited `group.views` (unwritten defaults omitted). `create` and `update` groups limit which fields those saves accept and run validators on their named views; view validators on other groups run in forms only.
+
+{{#viewGroups}}
+- {{{.}}}
+{{/viewGroups}}
+
+{{/hasViewGroups}}

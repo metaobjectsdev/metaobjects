@@ -307,7 +307,8 @@ public final class RegistryManifest {
                 new com.metaobjects.presentation.ui.UiWebTypesMetaDataProvider(),
                 new com.metaobjects.template.PromptTypesMetaDataProvider(),
                 new com.metaobjects.object.CoreObjectsMetaDataProvider(),
-                new com.metaobjects.systems.SystemsTypesMetaDataProvider());
+                new com.metaobjects.systems.SystemsTypesMetaDataProvider(),
+                new com.metaobjects.screens.ScreensTypesMetaDataProvider());
     }
 
     /**

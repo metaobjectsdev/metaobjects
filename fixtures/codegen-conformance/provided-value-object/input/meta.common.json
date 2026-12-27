@@ -1,0 +1,34 @@
+{
+  "metadata.root": {
+    "package": "acme::common",
+    "children": [
+      {
+        "object.value": {
+          "name": "Money",
+          "@provided": true,
+          "children": [
+            {
+              "field.long": {
+                "name": "amount",
+                "@required": true,
+                "children": [
+                  { "validator.numeric": { "name": "nonNegative", "@min": 0 } }
+                ]
+              }
+            },
+            {
+              "field.string": {
+                "name": "currency",
+                "@required": true,
+                "@maxLength": 3,
+                "children": [
+                  { "validator.length": { "name": "isoCode", "@min": 3, "@max": 3 } }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

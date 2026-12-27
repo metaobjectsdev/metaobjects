@@ -26,7 +26,11 @@
 
 using MetaObjects.Core.Object;
 using MetaObjects.Codegen.Generators;
+using MetaObjects.Core.Field;
 using MetaObjects.Meta;
+using MetaObjects.Presentation.Screens;
+using static MetaObjects.Core.Field.FieldConstants;
+using static MetaObjects.Presentation.Screens.ScreensConstants;
 using static MetaObjects.Shared.BaseTypes;
 using static MetaObjects.Template.TemplateConstants;
 
@@ -84,6 +88,7 @@ public sealed class CSharpApiModelBuilder
 
     private ApiUnit? BuildObjectUnit(MetaObject obj, MetaRoot root)
     {
+        if (ValueObjectNames.IsProvided(obj)) return null;
         var entity = obj.IsEntity();
         var projection = obj.IsProjection();
         var ns = ResolveNamespace(obj);
@@ -117,12 +122,15 @@ public sealed class CSharpApiModelBuilder
         // DATA_ACCESS — the DbSet on the generated AppDbContext (entity OR projection).
         if (_applies.DbContext(obj, root))
         {
-            var dbSet = CSharpNaming.DbSetName(obj);
+            // An entity stored by the class of the entity it extends has only its view's DbSet.
+            var viewOnly = CSharpNaming.IsStoredByBase(obj);
+            var dbSet = viewOnly ? CSharpNaming.ViewDbSetName(obj) : CSharpNaming.DbSetName(obj);
+            var rowCls = viewOnly ? CSharpNaming.ViewModelClassName(obj) : CSharpNaming.ModelClassName(obj);
             symbols.Add(new ApiSymbol(
                 dbSet, ApiSymbolKind.DataAccess, ns,
-                $"DbSet<{CSharpNaming.ModelClassName(obj)}> AppDbContext.{dbSet}",
+                $"DbSet<{rowCls}> AppDbContext.{dbSet}",
                 "data access — the EF Core DbSet on the generated AppDbContext",
-                $"DbSet<{CSharpNaming.ModelClassName(obj)}>"));
+                $"DbSet<{rowCls}>"));
         }
 
         // VALIDATION — the DataAnnotations constraints carried on the create/update
@@ -159,7 +167,70 @@ public sealed class CSharpApiModelBuilder
 
         // No symbols (e.g. an abstract object) → no unit at all (never an empty unit).
         if (symbols.Count == 0) return null;
-        return new ApiUnit(CSharpNaming.ModelClassName(obj), PackageOf(obj), unitKind, symbols);
+        var viewGroups = ViewGroupLines(obj);
+        return new ApiUnit(
+            CSharpNaming.ModelClassName(obj), PackageOf(obj), unitKind, symbols,
+            viewGroups.Count > 0 ? viewGroups : null);
+    }
+
+    private static List<string> ViewGroupLines(MetaObject obj)
+    {
+        var groups = obj.Children()
+            .Where(c => c.Type == TYPE_GROUP && c.SubType == GROUP_SUBTYPE_VIEWS)
+            .ToList();
+        if (groups.Count == 0) return [];
+        var outList = new List<string>();
+        foreach (var g in groups)
+        {
+            var entries = MetaGroups.GroupViews(obj, g.Name);
+            string viewsPart = entries.Count == 0
+                ? "none"
+                : string.Join(", ", entries.Select(e => $"`{e.Text}`"));
+            var parts = new List<string> { $"`{g.Name}`", $"views: {viewsPart}" };
+
+            if (g.Name is GROUP_NAME_CREATE or GROUP_NAME_UPDATE)
+            {
+                var mode = g.Name == GROUP_NAME_CREATE ? InputMode.Create : InputMode.Update;
+                var discriminator = obj.Attr("discriminator") as string;
+                var refused = mode == InputMode.Update && AppendOnly.IsAppendOnly(obj);
+                var accepted = new List<string>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var e in entries)
+                {
+                    if (refused || e.Field is null || seen.Contains(e.Field.Name)) continue;
+                    if (mode == InputMode.Update && !string.IsNullOrEmpty(discriminator) && discriminator == e.Field.Name) continue;
+                    bool writeDenied = e.Field.Attr(FIELD_ATTR_FORM_EXCLUDE) is true || CredentialFields.IsCredential(e.Field);
+                    if (FieldInput.TakesInput(e.Field, mode, obj) && !writeDenied)
+                    {
+                        seen.Add(e.Field.Name);
+                        accepted.Add(e.Field.Name);
+                    }
+                }
+                parts.Add($"accepts: {(accepted.Count == 0 ? "none" : string.Join(", ", accepted.Select(f => $"`{f}`")))}");
+            }
+
+            var validatorItems = new List<string>();
+            var seenViews = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var e in entries)
+            {
+                if (e.View is null) continue;
+                string viewRef = e.Field is not null && e.View.Name.Length > 0
+                    ? $"{e.Field.Name}.{e.View.Name}"
+                    : e.Text;
+                if (seenViews.Contains(viewRef)) continue;
+                var validators = e.View.Children().Where(c => c.Type == TYPE_VALIDATOR).ToList();
+                if (validators.Count == 0) continue;
+                seenViews.Add(viewRef);
+                string vList = string.Join(", ", validators.Select(v =>
+                    v.Name.Length > 0 ? $"`{v.Name}` `validator.{v.SubType}`" : $"`validator.{v.SubType}`"));
+                validatorItems.Add($"`{viewRef}` ({vList})");
+            }
+            if (validatorItems.Count > 0)
+                parts.Add($"view validators: {string.Join(", ", validatorItems)}");
+
+            outList.Add(string.Join(" · ", parts));
+        }
+        return outList;
     }
 
     private void AddRestSymbols(List<ApiSymbol> symbols, MetaObject entity, string ns, MetaRoot root)
@@ -336,7 +407,7 @@ public sealed class CSharpApiModelBuilder
 
     // The symbol's display C# namespace, resolved the SAME way the generators resolve it.
     private string ResolveNamespace(MetaObject obj) =>
-        PackageBindingResolver.Resolve(_config, PackageBindingResolver.EffectivePackage(obj), obj.Name);
+        ValueObjectNames.Namespace(obj, _config);
 
     // Template-emitted helpers land at the configured default namespace (the render/prompt/
     // parser generators all emit `namespace ctx.Config.Namespace`).

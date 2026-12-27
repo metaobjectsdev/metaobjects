@@ -38,7 +38,7 @@ from .api_docs_model import (
     FieldShape,
 )
 from metaobjects.codegen import type_map
-from metaobjects.codegen.config import DEFAULT_API_PREFIX
+from metaobjects.codegen.config import DEFAULT_API_PREFIX, GenConfig
 from metaobjects.codegen.model_walk import package_of
 from metaobjects.codegen.import_path import OUTPUT_LAYOUT_FLAT, ModuleScope, import_line
 from .m2m_codegen import (
@@ -46,19 +46,33 @@ from .m2m_codegen import (
     resolve_m2m_descriptors,
 )
 from metaobjects.codegen.generators.find_inbound import is_xml, response_shape
-from metaobjects.codegen.value_objects import bound_payload_vo, is_field_required
+from metaobjects.codegen.value_objects import (
+    bound_payload_vo,
+    is_field_required,
+    is_provided_value_object,
+    provided_value_object_module,
+)
 from metaobjects.codegen.instance_artifacts import (
     has_item_route,
     is_abstract,
     is_served_report,
 )
 from metaobjects.meta.core.field import field_constants as fc
+from metaobjects.meta.core.field.credential import is_credential_field
+from metaobjects.meta.core.field.field_input import takes_input
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.core.object.object_constants import (
     OBJECT_SUBTYPE_ENTITY,
     OBJECT_SUBTYPE_REPORT,
 )
+from metaobjects.meta.presentation.screens.group_views import group_views
+from metaobjects.meta.presentation.screens.screens_constants import (
+    GROUP_NAME_CREATE,
+    GROUP_NAME_UPDATE,
+    GROUP_SUBTYPE_VIEWS,
+)
+from metaobjects.shared.base_types import TYPE_GROUP, TYPE_VALIDATOR
 from metaobjects.meta.core.reporting.report_read_model import report_read_model
 from metaobjects.meta.meta_data import MetaData
 from metaobjects.meta.template import template_constants as tc
@@ -97,16 +111,24 @@ class PythonApiModelBuilder:
     """Builds the :class:`ApiModel` SDK-surface IR from a loaded ``MetaRoot``."""
 
     def __init__(
-        self, api_prefix: str = DEFAULT_API_PREFIX, output_layout: str = OUTPUT_LAYOUT_FLAT
+        self,
+        api_prefix: str = DEFAULT_API_PREFIX,
+        output_layout: str = OUTPUT_LAYOUT_FLAT,
+        config: GenConfig | None = None,
     ) -> None:
         #: The path the documented routes mount under (``apiPrefix``; ``""`` = at the root).
         self.api_prefix = api_prefix
         #: The run's output layout: the import lines name the module where it lives.
         self.output_layout = output_layout
+        #: Optional run config for resolving ``@provided`` value object import modules.
+        self._config = config
 
     def _imp(self, node: MetaData, module: str, *names: str) -> str:
         """``from .<dir>.<module> import <names>`` for a module generated for *node*, relative
-        to the generated package's root."""
+        to the generated package's root (or its configured external module for a ``@provided``
+        value object)."""
+        if is_provided_value_object(node) and module == node.name and self._config is not None:
+            return import_line(provided_value_object_module(node, self._config), *names)
         return import_line(
             ModuleScope(self.output_layout, "").sibling(package_of(node), module), *names
         )
@@ -151,6 +173,8 @@ class PythonApiModelBuilder:
     def _build_object_unit(
         self, obj: MetaObject, root: MetaData, object_index: dict[str, MetaObject]
     ) -> ApiUnit | None:
+        if is_provided_value_object(obj):
+            return None
         entity = obj.sub_type == OBJECT_SUBTYPE_ENTITY
         module = naming.snake_case(obj.name)
         unit_kind = "entity" if entity else "value"
@@ -225,7 +249,13 @@ class PythonApiModelBuilder:
 
         if not symbols:
             return None
-        return ApiUnit(obj.name, package_of(obj), unit_kind, symbols)
+        return ApiUnit(
+            obj.name,
+            package_of(obj),
+            unit_kind,
+            symbols,
+            view_groups=_view_group_lines(obj),
+        )
 
     def _build_report_unit(self, obj: MetaObject, root: MetaData) -> ApiUnit:
         """The unit for a SERVED report (FR-044 Table G): the row model plus the read-only
@@ -244,7 +274,13 @@ class PythonApiModelBuilder:
             ),
             *self._read_only_symbols(model_obj),
         ]
-        return ApiUnit(obj.name, package_of(obj), "report", symbols)
+        return ApiUnit(
+            obj.name,
+            package_of(obj),
+            "report",
+            symbols,
+            view_groups=_view_group_lines(obj),
+        )
 
     def _read_only_symbols(self, obj: MetaObject) -> list[ApiSymbol]:
         """What the READ-ONLY router (``is_read_only_routed``) actually mounts and emits,
@@ -484,6 +520,70 @@ class PythonApiModelBuilder:
                 FieldShape(f.name, type_expr, optional=not is_field_required(f))
             )
         return rows
+
+
+def _view_group_lines(obj: MetaObject) -> list[str]:
+    """One compact line per declared or inherited ``group.views`` on *obj*."""
+    groups = [
+        c for c in obj.children() if c.type == TYPE_GROUP and c.sub_type == GROUP_SUBTYPE_VIEWS
+    ]
+    if not groups:
+        return []
+    out: list[str] = []
+    for g in groups:
+        entries = group_views(obj, g.name)
+        views_part = ", ".join(f"`{e.text}`" for e in entries) if entries else "none"
+        parts = [f"`{g.name}`", f"views: {views_part}"]
+
+        if g.name in (GROUP_NAME_CREATE, GROUP_NAME_UPDATE):
+            mode = "create" if g.name == GROUP_NAME_CREATE else "update"
+            discriminator = obj.get_meta_attr("discriminator")
+            from metaobjects.meta.core.object.append_only import is_append_only
+
+            append_only = is_append_only(obj)
+            accepted: list[str] = []
+            seen: set[str] = set()
+            for e in entries:
+                if e.field is None or e.field.name in seen:
+                    continue
+                if mode == "update" and append_only:
+                    continue
+                if mode == "update" and isinstance(discriminator, str) and discriminator == e.field.name:
+                    continue
+                write_denied = (
+                    e.field.get_meta_attr(fc.FIELD_ATTR_FORM_EXCLUDE) is True
+                    or is_credential_field(e.field)
+                )
+                if takes_input(e.field, mode, obj) and not write_denied:
+                    seen.add(e.field.name)
+                    accepted.append(e.field.name)
+            accepted_part = ", ".join(f"`{fn}`" for fn in accepted) if accepted else "none"
+            parts.append(f"accepts: {accepted_part}")
+
+        validator_items: list[str] = []
+        seen_views: set[str] = set()
+        for e in entries:
+            if e.view is None:
+                continue
+            view_ref = f"{e.field.name}.{e.view.name}" if e.field is not None and e.view.name else e.text
+            if view_ref in seen_views:
+                continue
+            validators = [c for c in e.view.children() if c.type == TYPE_VALIDATOR]
+            if not validators:
+                continue
+            seen_views.add(view_ref)
+            v_list = ", ".join(
+                f"`{val.name}` `validator.{val.sub_type}`"
+                if val.name
+                else f"`validator.{val.sub_type}`"
+                for val in validators
+            )
+            validator_items.append(f"`{view_ref}` ({v_list})")
+        if validator_items:
+            parts.append(f"view validators: {', '.join(validator_items)}")
+
+        out.append(" · ".join(parts))
+    return out
 
 
 def build_api_model(root: MetaData, project: str) -> ApiModel:

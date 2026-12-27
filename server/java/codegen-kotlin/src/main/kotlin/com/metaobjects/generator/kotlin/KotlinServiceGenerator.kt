@@ -4,6 +4,8 @@ package com.metaobjects.generator.kotlin
 // com.metaobjects.generator.kotlin when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.util.GeneratorUtil
+import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinNaming
 import com.metaobjects.generator.kotlin.KotlinTypeMapper
 import com.metaobjects.generator.kotlin.PackageMapping
@@ -48,6 +50,10 @@ import java.util.TreeSet
  */
 open class KotlinServiceGenerator : FileEmittingGenerator() {
 
+    /** FR-019 / ADR-0026: where `@provided` enums and `@provided` value objects are referenced from. */
+    private val providedEnums: Fr019SharedEnum.ProvidedEnumConfig
+        get() = Fr019SharedEnum.ProvidedEnumConfig.fromArgs(args)
+
     override fun generate(loader: MetaDataLoader): List<EmittedFile> {
         TenancyRefusal.refuseDataAccess(this, loader)
         val guardRequired = ApiSettings.of(loader.root).isGuardRequired
@@ -71,8 +77,16 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
             val policyPerms = LinkedHashSet<String>()
             if (pkg != null) {
                 for (op in pkg.operations()) {
-                    op.input()?.let { KotlinNaming.requireReferenceable(ktPkg, it, "operation ${op.name()}") }
-                    op.output()?.let { KotlinNaming.requireReferenceable(ktPkg, it, "operation ${op.name()}") }
+                    op.input()?.let {
+                        if (!Fr019SharedEnum.isProvidedValueObject(it)) {
+                            KotlinNaming.requireReferenceable(ktPkg, it, "operation ${op.name()}")
+                        }
+                    }
+                    op.output()?.let {
+                        if (!Fr019SharedEnum.isProvidedValueObject(it)) {
+                            KotlinNaming.requireReferenceable(ktPkg, it, "operation ${op.name()}")
+                        }
+                    }
                 }
                 policyPerms.addAll(permissions(pkg))
             }
@@ -108,8 +122,9 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
     protected open fun bodies(pkg: OperationWalk.Package, ktPkg: String, stem: String): String {
         val w = newWriter(ktPkg)
         w.doc(
-            "GENERATED — the declared operations of ${label(pkg)} (ADR-0066 §1). Do not hand-edit;",
-            "regenerated from metadata. Implement this interface: the generated ${stem}Service calls each",
+            "GENERATED — the declared operations of ${label(pkg)} (ADR-0066 §1).",
+            GeneratorUtil.EDIT_NOTE,
+            "Implement this interface: the generated ${stem}Service calls each",
             "function after the input is validated and the permission point is passed. `ctx.refuse(code)`",
             "answers one of the operation's `@errors` (409); a keyed operation finds its key in `ctx.key()`",
             "and answers `ctx.notFound()` (404) when it names no row.",
@@ -126,7 +141,7 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
                     (if (op.keyed()) "; keyed by ${op.target().shortName}.${op.keyField().shortName}" else "") + "."
                 if (op.errors().isNotEmpty()) doc += "May refuse with: ${op.errors().joinToString(", ")}."
                 w.doc(*doc.toTypedArray())
-                val out = outputTypeOf(op)
+                val out = outputTypeOf(op, providedEnums)
                 w.line("fun ${op.name()}(${bodyParams(op).joinToString(", ")})" + (if (out == null) "" else ": $out"))
             }
         }
@@ -135,7 +150,7 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
 
     private fun bodyParams(op: Operation): List<String> {
         val params = ArrayList<String>()
-        op.input()?.let { params += "input: ${typeOf(it)}" }
+        op.input()?.let { params += "input: ${Fr019SharedEnum.operationTypeOf(it, providedEnums)}" }
         if (op.many()) params += "query: Map<String, String>"
         params += "ctx: BodyContext<A>"
         return params
@@ -149,8 +164,9 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
     protected open fun policy(pkgName: String, policyPerms: Set<String>, ktPkg: String, stem: String): String {
         val w = newWriter(ktPkg)
         w.doc(
-            "GENERATED — the policy of ${label(pkgName)} (ADR-0066 §1, Amendment 1). Do not hand-edit;",
-            "regenerated from metadata. Implement it: who holds a permission is data, and what the policy",
+            "GENERATED — the policy of ${label(pkgName)} (ADR-0066 §1, Amendment 1).",
+            GeneratorUtil.EDIT_NOTE,
+            "Implement it: who holds a permission is data, and what the policy",
             "decides is code. Refusing answers 401 `unauthenticated` when no actor is present and 403",
             "`forbidden` when an actor is present.",
             "",
@@ -173,8 +189,9 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
         val w = newWriter(ktPkg)
         val hasPolicy = permissions(pkg).isNotEmpty()
         w.doc(
-            "GENERATED — the service of ${label(pkg)}'s declared operations (ADR-0067 layer 4). Do not",
-            "hand-edit; regenerated from metadata. Each operation asks the policy, then calls its body. Build",
+            "GENERATED — the service of ${label(pkg)}'s declared operations (ADR-0067 layer 4).",
+            GeneratorUtil.EDIT_NOTE,
+            "Each operation asks the policy, then calls its body. Build",
             "it with the project's bodies" + (if (hasPolicy) " and policy" else "") + "; the generated ${stem}ServiceRoutes",
             "serve it over HTTP.",
             "",
@@ -204,7 +221,7 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
     protected open fun writeOperation(w: KotlinWriter, op: Operation) {
         val params = ArrayList<String>()
         if (op.keyed()) params += "key: ${keyTypeOf(op)}"
-        op.input()?.let { params += "input: ${typeOf(it)}" }
+        op.input()?.let { params += "input: ${Fr019SharedEnum.operationTypeOf(it, providedEnums)}" }
         if (op.many()) params += "query: Map<String, String>"
         params += "actor: A"
         val keyArg = if (op.keyed()) "key" else "null"
@@ -214,7 +231,7 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
                 (if (op.permission() == null) "`@public`, no permission point" else "the permission point `${op.permission()}`") +
                 ", then the body.",
         )
-        val out = outputTypeOf(op)
+        val out = outputTypeOf(op, providedEnums)
         w.block("open fun ${op.name()}(${params.joinToString(", ")})" + (if (out == null) "" else ": $out") + " {") {
             op.permission()?.let { w.line("check(${KotlinWriter.str(it)}, actor, $keyArg, $inputArg)") }
             val errors = "setOf(" + op.errors().joinToString(", ") { KotlinWriter.str(it) } + ")"
@@ -233,7 +250,7 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
         w.text(
             """
             /**
-             * GENERATED — do not hand-edit. An answer an operation gives instead of its output: the status and the
+             * GENERATED — ${GeneratorUtil.EDIT_NOTE} An answer an operation gives instead of its output: the status and the
              * body, `error` first.
              */
             class ServiceRefusal(val status: Int, body: Map<String, Any?>) : RuntimeException(body["error"]?.toString()) {
@@ -260,7 +277,7 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
             }
 
             /**
-             * GENERATED — do not hand-edit. What an operation's body is handed beside its input: the actor, the key a
+             * GENERATED — ${GeneratorUtil.EDIT_NOTE} What an operation's body is handed beside its input: the actor, the key a
              * keyed operation addresses, and the errors it may refuse with.
              */
             open class BodyContext<A>(val actor: A, private val keyValue: Any?, val errors: Set<String>) {
@@ -279,7 +296,7 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
             }
 
             /**
-             * GENERATED — do not hand-edit. One question to the policy: may [actor] pass [permission], for the
+             * GENERATED — ${GeneratorUtil.EDIT_NOTE} One question to the policy: may [actor] pass [permission], for the
              * operation's [key] (null when it is not keyed) and its validated [input] (null when it has none).
              */
             data class PermissionRequest<A>(val permission: String, val actor: A, val key: Any?, val input: Any?)
@@ -298,9 +315,15 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
 
         /** What an operation's body returns: its output, a list of it for a `@many` query, or null for nothing. */
         @JvmStatic
-        fun outputTypeOf(op: Operation): String? {
+        fun outputTypeOf(op: Operation): String? =
+            outputTypeOf(op, Fr019SharedEnum.ProvidedEnumConfig.DECLARATION_PACKAGE)
+
+        /** FR-019 / ADR-0026-aware [outputTypeOf]. */
+        @JvmStatic
+        fun outputTypeOf(op: Operation, provided: Fr019SharedEnum.ProvidedEnumConfig): String? {
             val output = op.output() ?: return null
-            return if (op.many()) "List<${typeOf(output)}>" else typeOf(output)
+            val type = Fr019SharedEnum.operationTypeOf(output, provided)
+            return if (op.many()) "List<$type>" else type
         }
 
         /** The Kotlin type of a keyed operation's key: its target's key field. */

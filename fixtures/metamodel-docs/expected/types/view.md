@@ -22,7 +22,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.checkbox
 
@@ -38,7 +38,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.currency
 
@@ -54,7 +54,7 @@ Currency display formatting (locale-aware via @locale).
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.date
 
@@ -70,7 +70,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.dropdown
 
@@ -86,7 +86,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.hidden
 
@@ -102,7 +102,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.hotlink
 
@@ -114,11 +114,13 @@ Renders the value as a clickable link.
 
 **Attributes**
 
-_No subtype-specific attributes._
+| Attribute | Type | Required | Default | Allowed values | Provider | Description |
+| --- | --- | --- | --- | --- | --- | --- |
+| `@opens` | string | no |  |  | metaobjects-screens | The place this link opens, by meaning (a written place name, a derived place `<Object>.<group>`, or the short form `<group>` for a place of the owning object). Absent, derived from what the field is: key opens this record, reference or passthrough opens that record, anything else is an external address. |
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.image
 
@@ -140,7 +142,7 @@ Image upload/display control; the field stores an opaque storage key (field.stri
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.month
 
@@ -156,7 +158,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.number
 
@@ -172,7 +174,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.password
 
@@ -188,7 +190,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.radio
 
@@ -204,7 +206,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.text
 
@@ -220,7 +222,7 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.textarea
 
@@ -238,7 +240,7 @@ Multi-line text area.
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 
 ### view.web
 
@@ -254,5 +256,5 @@ _No subtype-specific attributes._
 
 **Allowed children**
 
-_No structural children._
+- `validator.*` — 0..*
 

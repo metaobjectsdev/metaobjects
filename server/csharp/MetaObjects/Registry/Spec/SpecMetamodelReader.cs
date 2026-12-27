@@ -131,7 +131,7 @@ public sealed class SpecMetamodelReader
     {
         "api.json", "attr.json", "db.json", "documentation.json", "field.json", "identity.json",
         "index.json", "layout.json", "object.json", "origin.json", "prompt.json",
-        "relationship.json", "reporting.json", "requirement.json", "source.json", "systems.json", "template.json",
+        "relationship.json", "reporting.json", "requirement.json", "screens.json", "source.json", "systems.json", "template.json",
         "transition.json", "ui.json", "ui-web.json", "validator.json", "view-expressions.json", "view.json",
     };
 
@@ -183,8 +183,14 @@ public sealed class SpecMetamodelReader
         new(StringComparer.Ordinal);
     // (type.subType) -> the type's own attr entries, in declared order
     private readonly Dictionary<string, List<SpecAttrEntry>> _typeAttrList = new(StringComparer.Ordinal);
+    // (type.subType) -> declared `parents` list (child-side placement claim)
+    private readonly Dictionary<string, IReadOnlyList<string>> _typeParents = new(StringComparer.Ordinal);
 
     private SpecMetamodelReader() { }
+
+    /// <summary>The declared <c>parents</c> list for <c>(type, subType)</c>, or empty when absent.</summary>
+    public IReadOnlyList<string> ParentsOf(string type, string subType) =>
+        _typeParents.TryGetValue(Key(type, subType), out var p) ? p : [];
 
     /// <summary>The <c>(type, subType)</c> pairs the named provider's definition declares, in file order.</summary>
     public IReadOnlyList<(string Type, string SubType)> ProviderTypes(string providerName) =>
@@ -321,6 +327,11 @@ public sealed class SpecMetamodelReader
                 _typeAttrDocs[key] = attrs;
                 _typeStructChildren[key] = ParseStructChildren(t, providerName, key);
                 _typeExtendsBase[key] = Bool(t, "extendsBase");
+                var parents = StrList(t, "parents");
+                if (parents is { Count: > 0 })
+                {
+                    _typeParents[key] = parents;
+                }
             }
         }
 

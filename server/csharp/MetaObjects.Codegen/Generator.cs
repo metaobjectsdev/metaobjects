@@ -291,24 +291,27 @@ public sealed record GenConfig
     public Func<MetaField, string>? PropertyNaming { get; init; }
 
     /// <summary>
-    /// FR-019 — the C# namespace an externally-<c>@provided</c> shared enum is referenced
-    /// from (ADR-0026: the namespace is per-port codegen config, never a metadata attr —
-    /// ADR-0001). A consuming field of a <c>@provided</c> abstract <c>field.enum</c> emits
-    /// <c>&lt;ProvidedEnumNamespace&gt;.&lt;EnumName&gt;</c>. Unset (null/empty) is fine
-    /// when the model has no <c>@provided</c> enums; referencing one without it set is a
-    /// codegen-time error naming the enum + this key.
+    /// FR-019 — the C# namespace an externally-<c>@provided</c> shared enum or <c>@provided</c>
+    /// value object is referenced from (ADR-0026: the namespace is per-port codegen config, never
+    /// a metadata attr — ADR-0001). A consuming field of a <c>@provided</c> abstract
+    /// <c>field.enum</c> or <c>object.value</c> falls back to this namespace when neither
+    /// <see cref="TypeOverrides"/>, <see cref="PackageNamespaces"/>, nor
+    /// <see cref="PackageBindingConvention.ProvidedEnumPrepend"/> matches. Unset (null/empty) is
+    /// fine when the model has no <c>@provided</c> enums or value objects; referencing one without
+    /// a resolved namespace is a codegen-time error naming the type + its package.
     /// </summary>
     public string? ProvidedEnumNamespace { get; init; }
 
     /// <summary>
     /// FR-019 — maps a metadata <b>package</b> (e.g. <c>acme::ext::auth</c>) to the C#
-    /// namespace its <c>@provided</c> shared enums are referenced from. The namespace
-    /// binds to the enum's <i>declaring package</i> (metadata-native, ADR-0001); the
-    /// package→namespace map is per-port codegen config. This lets a single model
-    /// reference <c>@provided</c> enums that live in several namespaces (one entry per
-    /// namespace, not per enum). When a referenced provided enum's package has no entry
-    /// here, <see cref="ProvidedEnumNamespace"/> is used as the single fallback; if
-    /// neither resolves, it is a codegen-time error naming the enum + its package.
+    /// namespace its types — including <c>@provided</c> shared enums and <c>@provided</c>
+    /// value objects — are referenced from. The namespace binds to the type's <i>declaring
+    /// package</i> (metadata-native, ADR-0001); the package→namespace map is per-port codegen
+    /// config. This lets a single model reference <c>@provided</c> enums and value objects that
+    /// live in several namespaces (one entry per namespace, not per type). When a referenced
+    /// provided enum's or value object's package has no entry here,
+    /// <see cref="ProvidedEnumNamespace"/> is used as the single fallback; if neither resolves,
+    /// it is a codegen-time error naming the type + its package.
     /// </summary>
     public Dictionary<string, string> PackageNamespaces { get; init; } = new();
 
@@ -420,13 +423,13 @@ public sealed record PackageBindingConvention
     public PackageCase Case { get; init; } = PackageCase.PascalCase;
 
     /// <summary>Package-binding — alternate <see cref="Prepend"/> applied when resolving an
-    /// abstract <c>field.enum</c> with <c>@provided: true</c> (the FR-019 shared-enum
-    /// reference case). When set, the convention rule's strip / case / separator stay
-    /// the same; only the prepended root differs. Lets adopters route <c>@provided</c>
-    /// enums to a parallel namespace tree (e.g. <c>YourApp.Domain.DataEnums.*</c>)
-    /// without splitting their <c>YourApp.Domain.Entities.*</c> tree. Unset = use
-    /// <see cref="Prepend"/> (today's behavior — @provided enums land alongside
-    /// entities in the same convention).</summary>
+    /// externally-<c>@provided</c> type: an abstract <c>field.enum</c> with <c>@provided: true</c>
+    /// (FR-019) or an <c>object.value</c> with <c>@provided: true</c>. When set, the convention
+    /// rule's strip / case / separator stay the same; only the prepended root differs. Lets
+    /// adopters route <c>@provided</c> enums and value objects to a parallel namespace tree
+    /// (e.g. <c>YourApp.Domain.DataEnums.*</c>) without splitting their
+    /// <c>YourApp.Domain.Entities.*</c> tree. Unset = does not match on the <c>@provided</c>
+    /// try-resolve path (falls through to <see cref="GenConfig.ProvidedEnumNamespace"/>).</summary>
     public string? ProvidedEnumPrepend { get; init; }
 }
 
@@ -524,6 +527,11 @@ public sealed class GenContext
     public int? ReportExportMaxRows =>
         Generators.Select(g => g.ReportExportMaxRows).FirstOrDefault(m => m is not null);
 
+    /// <summary>Whether a wired export generator writes the export module of <paramref name="obj"/>'s list
+    /// (<see cref="IGenerator.ExportsList"/>).</summary>
+    public bool ExportsList(MetaObject obj) =>
+        Generators.Any(g => g.ReportExportMaxRows is not null && g.ExportsList(obj));
+
     /// <summary>
     /// What the api-docs generator asks of the generators it documents (see
     /// <see cref="GeneratorApplicability"/>): the packaged generators' answers.
@@ -603,7 +611,7 @@ public sealed class NameClaims
             if (_owners.TryAdd((scope, name), claimant)) return;
             var existing = _owners[(scope, name)];
             if (existing == claimant) return;
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"{code ?? ERR_NAME_COLLISION}: \"{existing}\" and \"{claimant}\" both generate \"{name}\" in {scope} — {remedy}.");
         }
     }
@@ -641,6 +649,13 @@ public interface IGenerator
     /// <c>?format=csv|json|xml</c> branch: see <see cref="GenContext.ReportExportMaxRows"/>.
     /// </summary>
     int? ReportExportMaxRows => null;
+
+    /// <summary>
+    /// Whether this export entry writes the export module of <paramref name="obj"/>'s list. Asked only
+    /// of an entry whose <see cref="ReportExportMaxRows"/> is not <c>null</c>. An entry that does not
+    /// say so covers reports only.
+    /// </summary>
+    bool ExportsList(MetaObject obj) => obj.IsReport();
 
     /// <summary>
     /// <c>true</c> when this entry's files are built from the WHOLE model (the <c>AppDbContext</c>),
@@ -716,6 +731,8 @@ internal sealed class HandEditsGenerator(IGenerator inner, HandEdits handEdits) 
     public HandEdits HandEdits { get; } = handEdits;
     /// <inheritdoc/>
     public int? ReportExportMaxRows => Inner.ReportExportMaxRows;
+    /// <inheritdoc/>
+    public bool ExportsList(MetaObject obj) => Inner.ExportsList(obj);
     /// <inheritdoc/>
     public bool WholeModel => Inner.WholeModel;
     /// <inheritdoc/>

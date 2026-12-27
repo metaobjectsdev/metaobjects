@@ -13,10 +13,10 @@
 
 import { flatSurfaceFields } from "../flattened.js";
 import { entityTypeNames } from "../entity-type-names.js";
-import { frag, importName, type Frag } from "../writer/ts-fragment.js";
+import { frag, importName, importType, type Frag, type TsImport } from "../writer/ts-fragment.js";
 import { CodeWriter } from "../writer/code-writer.js";
 import { TsWriter } from "../writer/ts-writer.js";
-import { MetaObject, MetaField, type MetaRoot, stripPackage } from "@metaobjectsdev/metadata";
+import { isMetaObject, MetaObject, MetaField, type MetaRoot, type MetaValidator, stripPackage, groupViews, hasCredentialMark } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_STRING, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_DECIMAL, FIELD_ATTR_PRECISION, FIELD_ATTR_SCALE, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT,
@@ -27,7 +27,7 @@ import {
   VALIDATOR_SUBTYPE_NUMERIC, VALIDATOR_SUBTYPE_ARRAY,
   IDENTITY_ATTR_FIELDS, IDENTITY_ATTR_GENERATION,
   FIELD_ATTR_STRING_FORMAT, FIELD_ATTR_LENIENT, FIELD_ATTR_LOCAL_TIME, STRING_FORMAT_EMAIL, STRING_FORMAT_HOSTNAME,
-  FIELD_ATTR_REQUIRED, FIELD_ATTR_MAX_LENGTH, hasStartingValue,
+  FIELD_ATTR_REQUIRED, FIELD_ATTR_MAX_LENGTH, FIELD_ATTR_FORM_EXCLUDE, hasStartingValue,
   FIELD_ATTR_AUTO_SET, FIELD_ATTR_OBJECT_REF, FIELD_ATTR_VALUE_TYPE,
   isReadOnlyMutability, isWriteOnceMutability, tenantOwnerFieldOf,
   FIELD_ATTR_DB_COLUMN_TYPE, DB_COLUMN_TYPE_JSONB,
@@ -41,8 +41,11 @@ import {
   VALIDATOR_ATTR_FIELD, VALIDATOR_ATTR_WHEN, VALIDATOR_ATTR_EQUALS, VALIDATOR_ATTR_FIELDS,
   GENERATION_INCREMENT, GENERATION_UUID,
   OBJECT_ATTR_DISCRIMINATOR, OBJECT_ATTR_DISCRIMINATOR_VALUE,
-  OBJECT_SUBTYPE_VALUE,
+  OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_VALUE,
 } from "@metaobjectsdev/metadata";
+import { CodegenError } from "../errors.js";
+import { isAbstract } from "../instance-artifacts.js";
+import { isProjection } from "../projection/projection-detector.js";
 import { enumValues } from "../enum-meta.js";
 import { zodEnumExpr } from "./zod-enum.js";
 import { ZOD_INET_EXPR } from "./net-regex.js";
@@ -58,10 +61,16 @@ import { writeDocsFor } from "./jsdoc.js";
 import { writeDecimalWriteHelper, zodDecimalWriteExpr } from "./decimal-wire-helper.js";
 import { writeDurationWriteHelper, ZOD_DURATION_EXPR, ZOD_DURATION_WRITE_EXPR } from "./duration-wire-helper.js";
 import { sharedEnumForField } from "../enum-shared.js";
-import { sharedEnumImportSpecifier } from "../enum-import.js";
-import { sharedEnumZodConstName } from "./enums-file.js";
-import type { RenderContext } from "../render-context.js";
+import {
+  isProvidedValueObject,
+  providedValueObjectImportSpecifier,
+  providedValueObjectImportSpecifierFromPath,
+  sharedEnumImportSpecifier,
+} from "../enum-import.js";
+import { sharedEnumZodConstName, SHARED_ENUMS_BASENAME } from "./enums-file.js";
+import { localTypeName, type RenderContext } from "../render-context.js";
 import { valueObjectFieldImport } from "../import-path.js";
+import { contractSpecifier, contractValuePath } from "../contract-walk.js";
 // FR-035: the SAME required-predicate that drives the Drizzle column's .notNull()
 // drives the UpdateSchema's .nullable() exclusion — shared so they cannot drift.
 import { isRequired } from "../column-mapper.js";
@@ -344,14 +353,89 @@ function crossComparable(left: MetaField, right: MetaField, opName: string): boo
   return (opName === "eq" || opName === "ne") && EQUALITY_SUBTYPES.has(a);
 }
 
+/** Resolved `create` or `update` view group for an entity (ADR-0075). */
+export interface WriteGroupResolution {
+  /** Distinct field names in the explicit group; undefined when no explicit group is declared. */
+  readonly allowedFields: ReadonlySet<string> | undefined;
+  /** View-level validators per field name, taken from the field's first entry in `groupViews(obj, verb)`. */
+  readonly viewValidatorsByField: ReadonlyMap<string, readonly MetaValidator[]>;
+}
+
+const EMPTY_WRITE_GROUP: WriteGroupResolution = {
+  allowedFields: undefined,
+  viewValidatorsByField: new Map(),
+};
+
+/**
+ * Resolve the reserved `create` or `update` view group for `obj` (ADR-0075).
+ * Only `object.entity` (non-projection) participates in server write groups; value objects
+ * and projections return an empty resolution.
+ */
+export function resolveWriteGroup(obj: MetaObject, verb: "create" | "update"): WriteGroupResolution {
+  if (obj.subType !== OBJECT_SUBTYPE_ENTITY || isProjection(obj)) return EMPTY_WRITE_GROUP;
+  const seen = new Set<string>();
+  const viewValidatorsByField = new Map<string, readonly MetaValidator[]>();
+  for (const { field, view } of groupViews(obj, verb)) {
+    if (field === undefined || seen.has(field.name)) continue;
+    seen.add(field.name);
+    const vals = view?.validators() ?? [];
+    if (vals.length > 0) viewValidatorsByField.set(field.name, vals);
+  }
+  return { allowedFields: obj.group(verb) === undefined ? undefined : seen, viewValidatorsByField };
+}
+
+/** True when `group` was declared and leaves `field` out. */
+const leavesOut = (group: WriteGroupResolution, field: MetaField): boolean =>
+  group.allowedFields !== undefined && !group.allowedFields.has(field.name);
+
+/** True when a view of the group makes its field required. */
+export const requiredByView = (validators: readonly MetaValidator[] | undefined): boolean =>
+  validators?.some((v) => v.subType === VALIDATOR_SUBTYPE_REQUIRED) ?? false;
+
+/**
+ * Refuse an explicit `create` group on a concrete entity that omits a caller-supplied required
+ * field with no default or generated value (ADR-0075 §5.2).
+ */
+export function checkCreateGroupRequiredFields(obj: MetaObject, createGroup: WriteGroupResolution): void {
+  if (createGroup.allowedFields === undefined) return;
+  if (obj.subType !== OBJECT_SUBTYPE_ENTITY || isProjection(obj) || isAbstract(obj)) return;
+  const autoGenPkFields = autoGenPkFieldNames(obj);
+  const assignedPkFields = assignedPkFieldNames(obj);
+  const tphPin = tphDiscriminatorPin(obj);
+  const tenantOwner = tenantOwnerFieldOf(obj);
+  for (const child of flatSurfaceFields(obj)) {
+    if (createGroup.allowedFields.has(child.name)) continue;
+    if (autoGenPkFields.has(child.name)) continue;
+    if (isReadOnlyMutability(child) || child.isDerived() || child.name === tenantOwner) continue;
+    if (tphPin !== undefined && child.name === tphPin.fieldName) continue;
+    const autoSet = child.attr(FIELD_ATTR_AUTO_SET);
+    if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) continue;
+    if (child.attr(FIELD_ATTR_FORM_EXCLUDE) === true || hasCredentialMark(child) || child.hiddenFromResponse) continue;
+    if (hasStartingValue(child)) continue;
+    if (isRequired(child) || isInsertRequiredPk(child, assignedPkFields)) {
+      throw new CodegenError(
+        `Entity "${obj.name}" omits required field "${child.name}" from its "create" group with no default or generated value.`,
+      );
+    }
+  }
+}
+
 /** Names of the fields the INSERT-shaped schemas carry (same skip rules as the emitters). */
 function insertSchemaFieldNameSet(obj: MetaObject): Set<string> {
   const autoGen = autoGenPkFieldNames(obj);
   const tenantOwner = tenantOwnerFieldOf(obj);
+  const tphPin = tphDiscriminatorPin(obj);
+  const createGroup = resolveWriteGroup(obj, "create");
   const out = new Set<string>();
   for (const f of flatSurfaceFields(obj)) {
     if (autoGen.has(f.name)) continue;
     if (isReadOnlyMutability(f) || f.isDerived() || f.name === tenantOwner) continue;
+    const autoSet = f.attr(FIELD_ATTR_AUTO_SET);
+    const serverStamped =
+      (tphPin !== undefined && f.name === tphPin.fieldName) ||
+      autoSet === AUTO_SET_ON_CREATE ||
+      autoSet === AUTO_SET_ON_UPDATE;
+    if (!serverStamped && leavesOut(createGroup, f)) continue;
     out.add(f.name);
   }
   return out;
@@ -706,6 +790,8 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
   const assignedPkFields = assignedPkFieldNames(obj);
   const pkFields = primaryKeyFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
+  const createGroup = resolveWriteGroup(obj, "create");
+  checkCreateGroupRequiredFields(obj, createGroup);
 
   // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
   const tenantOwner = tenantOwnerFieldOf(obj);
@@ -730,14 +816,16 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
     }
 
     const autoSet = child.attr(FIELD_ATTR_AUTO_SET);
-    // A stored entity in a contract-only target (runtime: false) is written here too.
-    if (takesNullOnCreate(obj, child, pkFields)) nullFields.push(child);
-
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
+      if (takesNullOnCreate(obj, child, pkFields)) nullFields.push(child);
       insertFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
     } else {
+      if (leavesOut(createGroup, child)) continue;
+      const viewVals = createGroup.viewValidatorsByField.get(child.name);
+      // A stored entity in a contract-only target (runtime: false) is written here too.
+      if (takesNullOnCreate(obj, child, pkFields, viewVals)) nullFields.push(child);
       insertFieldLines.push(
-        frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields))),
+        frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields), false, viewVals)),
       );
     }
   }
@@ -857,8 +945,13 @@ export interface SchemaFieldShape {
  * whose rows MetaObjects stores: a value object and a sourceless entity have no column to clear,
  * and their own type gives such a member no null.
  */
-function takesNullOnCreate(obj: MetaObject, field: MetaField, pkFields: ReadonlySet<string>): boolean {
-  return hasWritableRdbSource(tphStorageObject(obj)) && !isRequired(field) && !pkFields.has(field.name);
+function takesNullOnCreate(
+  obj: MetaObject,
+  field: MetaField,
+  pkFields: ReadonlySet<string>,
+  extraValidators?: readonly MetaValidator[],
+): boolean {
+  return hasWritableRdbSource(tphStorageObject(obj)) && !isRequired(field) && !requiredByView(extraValidators) && !pkFields.has(field.name);
 }
 
 /**
@@ -882,6 +975,8 @@ export function insertSchemaFields(obj: MetaObject): SchemaFieldShape[] {
   const assignedPkFields = assignedPkFieldNames(obj);
   const pkFields = primaryKeyFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
+  const createGroup = resolveWriteGroup(obj, "create");
+  checkCreateGroupRequiredFields(obj, createGroup);
   // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
   const tenantOwner = tenantOwnerFieldOf(obj);
   const out: SchemaFieldShape[] = [];
@@ -899,10 +994,12 @@ export function insertSchemaFields(obj: MetaObject): SchemaFieldShape[] {
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
       out.push({ name: child.name, optional: true, autoSet: true, nullable: takesNullOnCreate(obj, child, pkFields) });
     } else {
+      if (leavesOut(createGroup, child)) continue;
+      const viewVals = createGroup.viewValidatorsByField.get(child.name);
       out.push({
         name: child.name,
-        optional: isInsertRequiredPk(child, assignedPkFields) ? false : fieldWillBeOptional(child),
-        nullable: takesNullOnCreate(obj, child, pkFields),
+        optional: isInsertRequiredPk(child, assignedPkFields) ? false : fieldWillBeOptional(child, viewVals),
+        nullable: takesNullOnCreate(obj, child, pkFields, viewVals),
       });
     }
   }
@@ -943,6 +1040,7 @@ export function updateSchemaFields(obj: MetaObject): SchemaFieldShape[] {
   const autoGenPkFields = autoGenPkFieldNames(obj);
   const pkFields = primaryKeyFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
+  const updateGroup = resolveWriteGroup(obj, "update");
   // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
   const tenantOwner = tenantOwnerFieldOf(obj);
   const out: SchemaFieldShape[] = [];
@@ -974,6 +1072,7 @@ export function updateSchemaFields(obj: MetaObject): SchemaFieldShape[] {
       out.push({ name: child.name, optional: true, autoSet: true });
       continue;
     }
+    if (leavesOut(updateGroup, child)) continue;
     // All non-autoSet fields are optional in the update schema (PATCH semantics).
     out.push({ name: child.name, optional: true });
   }
@@ -996,6 +1095,9 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
   const pkFields = primaryKeyFieldNames(obj);
   const assignedPkFields = assignedPkFieldNames(obj);
   const tphPin = tphDiscriminatorPin(obj);
+  const createGroup = resolveWriteGroup(obj, "create");
+  const updateGroup = resolveWriteGroup(obj, "update");
+  checkCreateGroupRequiredFields(obj, createGroup);
 
   const insertFieldLines: Frag[] = [];
   const updateFieldLines: Frag[] = [];
@@ -1007,6 +1109,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
   // ADR-0072: the server stamps the owner of a tenant's row, so no input shape carries it.
   const tenantOwner = tenantOwnerFieldOf(obj);
   const nullFields: MetaField[] = [];
+  const preservingNullFields: MetaField[] = [];
   for (const child of flatSurfaceFields(obj)) {
     if (autoGenPkFields.has(child.name)) continue;
     // FR-037 R1: an @mutability:"readOnly" field appears in neither InsertSchema
@@ -1029,20 +1132,27 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     }
 
     const autoSet = child.attr(FIELD_ATTR_AUTO_SET);
-    if (takesNullOnCreate(obj, child, pkFields)) nullFields.push(child);
+    if (takesNullOnCreate(obj, child, pkFields)) preservingNullFields.push(child);
 
     // Insert schema: @autoSet fields use transform (always override client input).
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
+      if (takesNullOnCreate(obj, child, pkFields)) nullFields.push(child);
       insertFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
       // Preserving schema: the @autoSet column is validated verbatim (its natural
       // field expr) so an import/restore keeps the caller's original timestamp.
       preservingFieldLines.push(frag(child.name, ": ", zodFieldExpr(child, obj, ctx)));
     } else {
-      // The preserving schema is an INSERT shape (import / restore / replication),
-      // so an assigned PK is required there for the same typing reason.
-      const fieldLine = frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields)));
-      insertFieldLines.push(fieldLine);
-      preservingFieldLines.push(fieldLine);
+      const insertRequiredPk = isInsertRequiredPk(child, assignedPkFields);
+      const preservingLine = frag(child.name, ": ", zodFieldExpr(child, obj, ctx, insertRequiredPk));
+      preservingFieldLines.push(preservingLine);
+      if (!leavesOut(createGroup, child)) {
+        const createViewVals = createGroup.viewValidatorsByField.get(child.name);
+        if (takesNullOnCreate(obj, child, pkFields, createViewVals)) nullFields.push(child);
+        const fieldLine = createViewVals === undefined
+          ? preservingLine
+          : frag(child.name, ": ", zodFieldExpr(child, obj, ctx, insertRequiredPk, false, createViewVals));
+        insertFieldLines.push(fieldLine);
+      }
     }
 
     // FR-037 R1 — "writeOnce": present in Insert + preserving (both are CREATE
@@ -1060,17 +1170,19 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     } else if (autoSet === AUTO_SET_ON_UPDATE) {
       updateFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
     } else {
+      if (leavesOut(updateGroup, child)) continue;
+      const updateViewVals = updateGroup.viewValidatorsByField.get(child.name);
       // All non-autoSet fields are optional in the update schema (PATCH semantics).
       // zodFieldExpr already appends .optional() when the field is non-required
       // OR has a default; only append once more when it didn't.
-      const baseExpr = zodFieldExpr(child, obj, ctx);
-      let expr = fieldWillBeOptional(child) ? baseExpr : frag(baseExpr, ".optional()");
+      const baseExpr = zodFieldExpr(child, obj, ctx, false, false, updateViewVals);
+      let expr = fieldWillBeOptional(child, updateViewVals) ? baseExpr : frag(baseExpr, ".optional()");
       // FR-035 PATCH-2: a NON-@required field additionally accepts an explicit
       // null — a present null CLEARS the column (`.set({field: null})` writes NULL).
       // Keyed on required-ness, NOT fieldWillBeOptional: a required-with-@default
       // field stays non-nullable so an explicit null on it is a 400 (validation),
       // never a silent clear.
-      if (!isRequired(child)) expr = frag(expr, ".nullable()");
+      if (!isRequired(child) && !requiredByView(updateViewVals)) expr = frag(expr, ".nullable()");
       updateFieldLines.push(frag(child.name, ": ", expr));
     }
   }
@@ -1116,7 +1228,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
       `${insertSchemaName}, but the @autoSet timestamp columns are written VERBATIM`,
       "(no create-time now() stamp) so the caller's original values are preserved.",
     );
-    writePreservingSchemas(w, obj, objName, preservingFieldLines, nullFields);
+    writePreservingSchemas(w, obj, objName, preservingFieldLines, preservingNullFields);
     w.blank();
     w.doc(`Typed input of \`insertPreserving${objName}\` — ${objName}InsertPreservingSchema's pre-transform shape.`);
     w.line(`export type ${objName}CreatePreserving = ${z}.input<typeof ${objName}InsertPreservingSchema>;`);
@@ -1185,6 +1297,105 @@ function zodScalarFor(subType: string): string {
   return "z.string()"; // string/uuid/decimal/enum on the wire
 }
 
+/** The `@provided` value objects being inlined, each with the name of the recursive function
+ *  that writes it, or null while it has none. */
+type ProvidedInlining = ReadonlyMap<string, string | null>;
+
+/**
+ * Inline Zod schema for an externally-provided value object (`object.value @provided: true`).
+ * No `<VO>.ts` module is emitted for a provided value object, so consumers cannot import
+ * `<VO>InsertSchema` from one — instead, validation rules declared on the value object's model
+ * fields (and cross-field validators on write shapes) are emitted inline and typed onto the
+ * imported external class via `.transform((v) => v as <VO>)` (compatible with both Zod 3 and 4).
+ */
+export function inlineProvidedValueObjectZod(
+  vo: MetaObject,
+  ctx: RenderContext,
+  importFromPkg: string | undefined,
+  readShape = false,
+  /** The emitting file's path relative to outDir, for a file that does not sit beside its
+   *  package's entity modules. Every import in the inlined schema resolves from it. */
+  fromPath?: string,
+  seen: ProvidedInlining = new Map(),
+): Frag {
+  const key = vo.resolutionKey();
+  const open = seen.get(key);
+  if (typeof open === "string") return frag(`z.lazy(${open})`);
+  // A value object that reaches itself is written once more as a named function, which its
+  // own references then call, so every depth is held to the same rules.
+  const helper = open === null ? `recursive${localTypeName(vo, ctx.loadedRoot)}Schema` : null;
+  const nextSeen = new Map(seen).set(key, helper);
+
+  const local = localTypeName(vo, ctx.loadedRoot);
+  const spec = fromPath === undefined
+    ? providedValueObjectImportSpecifier(ctx, vo, importFromPkg)
+    : providedValueObjectImportSpecifierFromPath(ctx, vo, fromPath);
+  const typeSym = importType(vo.name, spec, local);
+
+  const entries: Frag[] = [];
+  for (const child of flatSurfaceFields(vo)) {
+    const expr = zodFieldExpr(child, vo, ctx, false, readShape, undefined, importFromPkg, nextSeen, fromPath);
+    entries.push(frag(child.name, ": ", expr));
+  }
+
+  let out: Frag = entries.length === 0
+    ? frag("z.object({})")
+    : frag("z.object({ ", ...entries.flatMap((e, i) => (i === 0 ? [e] : [", ", e])), " })");
+
+  if (!readShape) {
+    const refinement = crossFieldRefinement(vo);
+    if (refinement.rules.length > 0) {
+      const rw = new CodeWriter();
+      rw.open(".superRefine((row, ctx) => {");
+      writeRefinementBody(rw, refinement);
+      rw.close("})");
+      out = frag(out, rw.toString().trimEnd());
+    }
+  }
+  out = frag(out, ".transform((v) => v as ", typeSym, ")");
+  return helper === null ? out : frag(`z.lazy(function ${helper}(): z.ZodTypeAny { return `, out, "; })");
+}
+
+/**
+ * Emit `export const <stem>InputSchema = <inlineZod>;` and `export type <stem>Input = <External>;`
+ * for an operation whose `@inputRef` is a `@provided` value object, including any wire helpers
+ * (`utcTimestamp`, `decimal`, `duration`) the inlined fields require.
+ */
+export function writeOperationProvidedInputSchema(
+  w: TsWriter,
+  stem: string,
+  vo: MetaObject,
+  ctx: RenderContext,
+  fromPath: string,
+): void {
+  const usesBefore = helperUses();
+  const spec = providedValueObjectImportSpecifierFromPath(ctx, vo, fromPath);
+  const expr = inlineProvidedValueObjectZod(vo, ctx, undefined, false, fromPath);
+  w.use("z", "zod");
+  if (utcTimestampUses > usesBefore.utc || decimalWriteUses > usesBefore.decimal || durationWriteUses > usesBefore.duration) {
+    writeHelpersSince(w, usesBefore);
+  }
+  const local = localTypeName(vo, ctx.loadedRoot);
+  const typeName = w.useType(vo.name, spec, local);
+  w.line(`export const ${stem}InputSchema = `, expr, ";");
+  w.line(`export type ${stem}Input = ${typeName};`);
+}
+
+/** `<VO>InsertSchema` of the generated value object `field` names, from the emitting file. */
+function insertSchemaImport(
+  ctx: RenderContext,
+  field: MetaField,
+  fromPkg: string | undefined,
+  fromPath: string | undefined,
+): TsImport {
+  const vo = ctx.resolveValueObject(field);
+  if (fromPath === undefined || vo === undefined || !isMetaObject(vo)) {
+    return valueObjectFieldImport(ctx, field, fromPkg, "InsertSchema", false);
+  }
+  const specifier = contractSpecifier(fromPath, contractValuePath(ctx.outputLayout, vo), ctx.extStyle);
+  return importName(`${vo.name}InsertSchema`, specifier, `${ctx.resolveValueObjectName(field)}InsertSchema`);
+}
+
 function zodFieldExpr(
   field: MetaField,
   owner?: MetaObject,
@@ -1197,7 +1408,17 @@ function zodFieldExpr(
    *  calendar/clock subtypes a bare `z.string()`: a row written before the write-side
    *  format check existed must still read back. Every other caller builds a WRITE shape. */
   readShape = false,
+  /** Additional validators attached to the active create/update view (ADR-0075). */
+  extraValidators?: readonly MetaValidator[],
+  /** The package of the file being emitted (for cross-module imports inside an inlined
+   *  `@provided` value object). Defaults to `owner`'s effective package. */
+  importFromPkg?: string,
+  /** The `@provided` value objects being inlined around this field. */
+  seenProvided?: ProvidedInlining,
+  /** See {@link inlineProvidedValueObjectZod}. */
+  fromPath?: string,
 ): Frag {
+  const fromPkg = importFromPkg !== undefined ? importFromPkg : (owner ? effectivePackage(owner) : undefined);
   // `@dbColumnType: jsonb` on a scalar (legal only on field.string) is the
   // sanctioned "open JSON bag" escape hatch — a genuinely untyped JSON column
   // with no value-object to reference. Its Drizzle column is a bare `jsonb()`,
@@ -1210,7 +1431,7 @@ function zodFieldExpr(
   if (field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB) {
     let base: Frag = frag("z.unknown()");
     if (field.resolvedIsArray()) base = frag("z.array(", base, ")");
-    return appendValidatorChain(base, field, forceRequired);
+    return appendValidatorChain(base, field, forceRequired, extraValidators);
   }
 
   // FIELD_SUBTYPE_OBJECT: emit z.array(<Ref>InsertSchema) / <Ref>InsertSchema
@@ -1220,6 +1441,12 @@ function zodFieldExpr(
   if (field.subType === FIELD_SUBTYPE_OBJECT) {
     const ref = field.attr(FIELD_ATTR_OBJECT_REF);
     if (typeof ref === "string" && ref.length > 0) {
+      const target = ctx?.resolveValueObject(field);
+      if (ctx && target !== undefined && isMetaObject(target) && isProvidedValueObject(target)) {
+        let base: Frag = inlineProvidedValueObjectZod(target, ctx, fromPkg, readShape, fromPath, seenProvided);
+        if (field.resolvedIsArray()) base = frag("z.array(", base, ")");
+        return appendValidatorChain(base, field, forceRequired);
+      }
       // @objectRef may be authored fully-qualified or bare. The referenced
       // <Ref>InsertSchema is the bound value object's, imported under its local name
       // (aliased when another object shares the short name) through the
@@ -1227,17 +1454,17 @@ function zodFieldExpr(
       // .$type<> use, so all three agree. Without owner/ctx (bare unit-test calls)
       // fall back to the bare name + flat same-dir.
       const refImp = (ctx && owner)
-        ? valueObjectFieldImport(ctx, field, effectivePackage(owner), "InsertSchema", false)
+        ? insertSchemaImport(ctx, field, fromPkg, fromPath)
         : importName(`${stripPackage(ref)}InsertSchema`, `./${stripPackage(ref)}.js`);
       let base: Frag = frag(refImp);
       if (field.resolvedIsArray()) base = frag("z.array(", base, ")");
-      return appendValidatorChain(base, field, forceRequired);
+      return appendValidatorChain(base, field, forceRequired, extraValidators);
     }
     // No resolvable @objectRef — fall through to z.unknown(); downstream code
     // can still pass a value through but loses validation.
     let base: Frag = frag("z.unknown()");
     if (field.resolvedIsArray()) base = frag("z.array(", base, ")");
-    return appendValidatorChain(base, field, forceRequired);
+    return appendValidatorChain(base, field, forceRequired, extraValidators);
   }
 
   // field.map → z.record(z.string(), V): value is a VO's InsertSchema (@objectRef)
@@ -1245,13 +1472,21 @@ function zodFieldExpr(
   if (field.subType === FIELD_SUBTYPE_MAP) {
     const ref = field.attr(FIELD_ATTR_OBJECT_REF);
     if (typeof ref === "string" && ref.length > 0) {
+      const target = ctx?.resolveValueObject(field);
+      if (ctx && target !== undefined && isMetaObject(target) && isProvidedValueObject(target)) {
+        return appendValidatorChain(
+          frag("z.record(z.string(), ", inlineProvidedValueObjectZod(target, ctx, fromPkg, readShape, fromPath, seenProvided), ")"),
+          field,
+          forceRequired,
+        );
+      }
       const refImp = (ctx && owner)
-        ? valueObjectFieldImport(ctx, field, effectivePackage(owner), "InsertSchema", false)
+        ? insertSchemaImport(ctx, field, fromPkg, fromPath)
         : importName(`${stripPackage(ref)}InsertSchema`, `./${stripPackage(ref)}.js`);
-      return appendValidatorChain(frag("z.record(z.string(), ", refImp, ")"), field, forceRequired);
+      return appendValidatorChain(frag("z.record(z.string(), ", refImp, ")"), field, forceRequired, extraValidators);
     }
     const vt = field.attr(FIELD_ATTR_VALUE_TYPE);
-    return appendValidatorChain(frag("z.record(z.string(), ", zodScalarFor(typeof vt === "string" ? vt : "string"), ")"), field, forceRequired);
+    return appendValidatorChain(frag("z.record(z.string(), ", zodScalarFor(typeof vt === "string" ? vt : "string"), ")"), field, forceRequired, extraValidators);
   }
 
   let baseStr: string;
@@ -1323,11 +1558,13 @@ function zodFieldExpr(
         const shared = sharedEnumForField(field);
         if (shared !== undefined && !shared.provided) {
           const constName = sharedEnumZodConstName(shared.name);
-          const spec = sharedEnumImportSpecifier(ctx, owner ? effectivePackage(owner) : undefined);
+          const spec = fromPath === undefined
+            ? sharedEnumImportSpecifier(ctx, fromPkg)
+            : contractSpecifier(fromPath, `${SHARED_ENUMS_BASENAME}.ts`, ctx.extStyle);
           const sharedConst = importName(constName, spec);
           let base: Frag = frag(sharedConst);
           if (field.resolvedIsArray()) base = frag("z.array(", base, ")");
-          return appendValidatorChain(base, field, forceRequired);
+          return appendValidatorChain(base, field, forceRequired, extraValidators);
         }
       }
       baseStr = zodEnumExpr(values);
@@ -1405,14 +1642,14 @@ function zodFieldExpr(
   }
 
   if (field.resolvedIsArray()) baseStr = `z.array(${baseStr})`;
-  return appendValidatorChain(frag(baseStr), field, forceRequired);
+  return appendValidatorChain(frag(baseStr), field, forceRequired, extraValidators);
 }
 
 /** Mirrors the optional-or-not decision inside appendValidatorChain so the update-schema
  *  caller can avoid stacking a second `.optional()` onto an already-optional expression. */
-export function fieldWillBeOptional(field: MetaField): boolean {
+export function fieldWillBeOptional(field: MetaField, extraValidators?: readonly MetaValidator[]): boolean {
   const hasDefault = hasStartingValue(field);
-  return !isRequired(field) || hasDefault;
+  return (!isRequired(field) && !requiredByView(extraValidators)) || hasDefault;
 }
 
 /** Numeric field subtypes whose Zod base is `z.number()` — value bounds apply. */
@@ -1429,8 +1666,10 @@ export interface FieldBounds {
   /** Character bounds of a scalar string; the implicit floor of a required one included. */
   readonly minLen: number | undefined;
   readonly maxLen: number | undefined;
-  /** The full-match pattern source (`^(?:…)$`) of a scalar string. */
+  /** The first full-match pattern source (`^(?:…)$`) of a scalar string (back-compat alias for `patterns[0]`). */
   readonly pattern: string | undefined;
+  /** All full-match pattern sources (`^(?:…)$`) of a scalar string (field + active view validators). */
+  readonly patterns: readonly string[];
   /** Value bounds of a scalar number. */
   readonly numMin: number | undefined;
   readonly numMax: number | undefined;
@@ -1440,17 +1679,20 @@ export interface FieldBounds {
 }
 
 /** The {@link FieldBounds} that apply to `field`'s own shape: an array has only its element
- *  counts, a scalar string its lengths and pattern, a scalar number its range. */
-export function fieldBounds(field: MetaField): FieldBounds {
+ *  counts, a scalar string its lengths and pattern(s), a scalar number its range. */
+export function fieldBounds(field: MetaField, extraValidators?: readonly MetaValidator[]): FieldBounds {
   let isRequired = field.attr(FIELD_ATTR_REQUIRED) === true;
   let maxLen: number | undefined = field.attr(FIELD_ATTR_MAX_LENGTH) as number | undefined;
   let minLen: number | undefined;
-  let pattern: string | undefined;
+  const rawPatterns: string[] = [];
   let numMin: number | undefined;
   let numMax: number | undefined;
   let arrMin: number | undefined;
   let arrMax: number | undefined;
-  for (const child of field.validators()) {
+  const allValidators = extraValidators === undefined || extraValidators.length === 0
+    ? field.validators()
+    : [...field.validators(), ...extraValidators];
+  for (const child of allValidators) {
     if (child.subType === VALIDATOR_SUBTYPE_REQUIRED) isRequired = true;
     // ADR-0039: resolving — a validator may inherit @min/@max/@pattern via extends
     // (matches Java attrInt's resolving getMetaAttr(attr)).
@@ -1461,23 +1703,23 @@ export function fieldBounds(field: MetaField): FieldBounds {
       // maxLen already carries the field-level @maxLength; fold the validator's
       // @max in as a lower bound so the effective cap is min(@maxLength, @max).
       if (typeof max === "number") maxLen = maxLen === undefined ? max : Math.min(maxLen, max);
-      if (typeof min === "number") minLen = min;
+      if (typeof min === "number") minLen = minLen === undefined ? min : Math.max(minLen, min);
     }
     if (child.subType === VALIDATOR_SUBTYPE_REGEX) {
       const p = child.attr(VALIDATOR_ATTR_PATTERN);
-      if (typeof p === "string") pattern = p;
+      if (typeof p === "string" && !rawPatterns.includes(p)) rawPatterns.push(p);
     }
     if (child.subType === VALIDATOR_SUBTYPE_NUMERIC) {
       const max = child.attr(VALIDATOR_ATTR_MAX);
       const min = child.attr(VALIDATOR_ATTR_MIN);
-      if (typeof max === "number") numMax = max;
-      if (typeof min === "number") numMin = min;
+      if (typeof max === "number") numMax = numMax === undefined ? max : Math.min(numMax, max);
+      if (typeof min === "number") numMin = numMin === undefined ? min : Math.max(numMin, min);
     }
     if (child.subType === VALIDATOR_SUBTYPE_ARRAY) {
       const max = child.attr(VALIDATOR_ATTR_MAX);
       const min = child.attr(VALIDATOR_ATTR_MIN);
-      if (typeof max === "number") arrMax = max;
-      if (typeof min === "number") arrMin = min;
+      if (typeof max === "number") arrMax = arrMax === undefined ? max : Math.min(arrMax, max);
+      if (typeof min === "number") arrMin = arrMin === undefined ? min : Math.max(arrMin, min);
     }
   }
 
@@ -1498,14 +1740,16 @@ export function fieldBounds(field: MetaField): FieldBounds {
   // applies only when no @min was authored at all. A non-required field keeps
   // its authored @min unchanged (undefined -> 0, i.e. no minimum).
   const effectiveMin = minLen !== undefined ? minLen : isRequired ? 1 : 0;
+  // FR-036 Pin 2: validator.regex @pattern is FULL-MATCH — the whole value
+  // must match. JS RegExp.test searches, so anchor as ^(?:…)$ (always-wrap;
+  // a redundant anchor on an already-anchored pattern still matches identically).
+  const patterns = isText ? rawPatterns.map((p) => `^(?:${p})$`) : [];
   return {
     isRequired,
     minLen: isText && effectiveMin > 0 ? effectiveMin : undefined,
     maxLen: isText ? maxLen : undefined,
-    // FR-036 Pin 2: validator.regex @pattern is FULL-MATCH — the whole value
-    // must match. JS RegExp.test searches, so anchor as ^(?:…)$ (always-wrap;
-    // a redundant anchor on an already-anchored pattern still matches identically).
-    pattern: isText && pattern !== undefined ? `^(?:${pattern})$` : undefined,
+    pattern: patterns[0],
+    patterns,
     numMin: isNumber ? numMin : undefined,
     numMax: isNumber ? numMax : undefined,
     arrMin: isArray ? arrMin : undefined,
@@ -1520,15 +1764,29 @@ export function fieldBounds(field: MetaField): FieldBounds {
  *  - numeric (scalar)       → .min/.max = numeric value     (validator.numeric)
  *  - array (any element)    → .min/.max = element count     (validator.array)
  */
-function appendValidatorChain(base: Frag, field: MetaField, forceRequired = false): Frag {
-  const b = fieldBounds(field);
+function appendValidatorChain(
+  base: Frag,
+  field: MetaField,
+  forceRequired = false,
+  extraValidators?: readonly MetaValidator[],
+): Frag {
+  const b = fieldBounds(field, extraValidators);
+  const fieldPatternSet = extraValidators !== undefined && extraValidators.length > 0
+    ? new Set(fieldBounds(field).patterns)
+    : undefined;
   let chain: Frag = base;
   // A bound is set only where it applies, so at most one of these pairs is.
   for (const [min, max] of [[b.arrMin, b.arrMax], [b.minLen, b.maxLen], [b.numMin, b.numMax]]) {
     if (min !== undefined) chain = frag(chain, ".min(", min, ")");
     if (max !== undefined) chain = frag(chain, ".max(", max, ")");
   }
-  if (b.pattern !== undefined) chain = frag(chain, ".regex(new RegExp(", JSON.stringify(b.pattern), "))");
+  for (const p of b.patterns) {
+    if (fieldPatternSet !== undefined && !fieldPatternSet.has(p)) {
+      chain = frag(chain, ".regex(new RegExp(", JSON.stringify(p), '), "Invalid format")');
+    } else {
+      chain = frag(chain, ".regex(new RegExp(", JSON.stringify(p), "))");
+    }
+  }
 
   // An assigned PK is insert-REQUIRED whatever @required says — its Drizzle
   // column has no default, so an optional value cannot typecheck into

@@ -197,7 +197,7 @@ public class RulesNamesGeneratorTests
             ] } }
             """)]);
         Assert.Empty(load.Errors);
-        var e = Assert.Throws<InvalidOperationException>(() => Emit(load.Root));
+        var e = Assert.Throws<ModelRefusedException>(() => Emit(load.Root));
         Assert.Contains("state \"in_review\"", e.Message);
         Assert.Contains("state \"inReview\"", e.Message);
         Assert.Contains("\"InReview\"", e.Message);

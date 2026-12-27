@@ -1,7 +1,8 @@
 import type {
-  PersistenceDriver, SelectSpec, CountSpec, InsertSpec, InsertManySpec,
+  PersistenceDriver, SelectSpec, CountSpec, InsertSpec, InsertManySpec, ExactColumn,
   UpdateSpec, UpdateManySpec, DeleteSpec, DeleteManySpec, WhereClause, Row, CompareOp, Operand,
 } from "../persistence-driver.js";
+import { readMarkerAsText, toMarkerValue, type MarkerKind } from "../drizzle-fastify/list-marker.js";
 import { ConstraintViolationError } from "../errors.js";
 import { parseDurationLiteral } from "../duration-wire.js";
 
@@ -86,12 +87,12 @@ function makeDriver(state: State): PersistenceDriver {
       let rows = [...t.values()].filter((r) => matchesWhere(r, spec.where));
       if (spec.orderBy) {
         for (const ob of [...spec.orderBy].reverse()) {
-          rows.sort((a, b) => compareForSort(a[ob.column], b[ob.column]) * (ob.direction === "asc" ? 1 : -1));
+          rows.sort((a, b) => compareForSort(a[ob.column], b[ob.column], ob.textCase) * (ob.direction === "asc" ? 1 : -1));
         }
       }
       if (spec.offset) rows = rows.slice(spec.offset);
       if (spec.limit !== undefined) rows = rows.slice(0, spec.limit);
-      return rows.map((r) => projectColumns(r, spec.columns));
+      return rows.map((r) => projectColumns(r, spec.columns, spec.exact));
     },
 
     async count(spec) {
@@ -181,11 +182,22 @@ function makeDriver(state: State): PersistenceDriver {
   };
 }
 
-function projectColumns(row: Row, columns: string[]): Row {
-  if (columns.length === 0) return { ...row };
-  const out: Row = {};
-  for (const c of columns) {
-    if (c in row) out[c] = row[c];
+function projectColumns(row: Row, columns: string[], exact?: readonly ExactColumn[]): Row {
+  const out: Row = columns.length === 0 ? { ...row } : {};
+  if (columns.length > 0) {
+    for (const c of columns) {
+      if (c in row) out[c] = row[c];
+    }
+  }
+  if (exact) {
+    for (const ex of exact) {
+      const v = row[ex.column];
+      if (v === null || v === undefined) {
+        out[ex.alias] = null;
+      } else {
+        out[ex.alias] = readMarkerAsText(ex.kind, "memory") ? String(v) : toMarkerValue(v);
+      }
+    }
   }
   return out;
 }
@@ -222,11 +234,11 @@ function truth(row: Row, where: WhereClause): boolean | null {
     case "in":
       return where.values.some((v) => sameValue(row[where.column], v));
     case "like":
-      return likeMatch(row[where.column], where.pattern);
+      return likeMatch(row[where.column], where.pattern, true);
     case "ilike": {
-      // ASCII case folding, as SQLite's LIKE does.
+      // ASCII case folding, as SQLite's LIKE does; `?search=` keeps its own unescaped matching.
       const v = row[where.column];
-      return typeof v === "string" && likeMatch(foldAscii(v), foldAscii(where.pattern));
+      return typeof v === "string" && likeMatch(foldAscii(v), foldAscii(where.pattern), false);
     }
     case "isNull": {
       const isNull = row[where.column] === null || row[where.column] === undefined;
@@ -248,9 +260,17 @@ function truth(row: Row, where: WhereClause): boolean | null {
       const a = operandValue(row, where.left);
       const b = operandValue(row, where.right);
       if (a === null || b === null) return null;
-      if (where.op === "eq") return sameValue(a, b);
-      if (where.op === "ne") return !sameValue(a, b);
-      const c = compareValues(a, b);
+      const textCase = ("column" in where.left ? where.left.textCase : "value" in where.left ? where.left.textCase : undefined)
+        ?? ("column" in where.right ? where.right.textCase : "value" in where.right ? where.right.textCase : undefined);
+      const exactKind = ("value" in where.left ? where.left.exact : undefined)
+        ?? ("value" in where.right ? where.right.exact : undefined);
+      if (textCase !== undefined) {
+        const c = compareTextCase(String(a), String(b), textCase);
+        return where.op === "eq" ? c === 0 : where.op === "ne" ? c !== 0 : where.op === "gt" ? c > 0 : where.op === "gte" ? c >= 0 : where.op === "lt" ? c < 0 : c <= 0;
+      }
+      if (where.op === "eq") return exactKind === "decimal" ? compareDecimalText(String(a), String(b)) === 0 : sameValue(a, b);
+      if (where.op === "ne") return exactKind === "decimal" ? compareDecimalText(String(a), String(b)) !== 0 : !sameValue(a, b);
+      const c = exactKind === "decimal" ? compareDecimalText(String(a), String(b)) : compareValues(a, b);
       return where.op === "gt" ? c > 0 : where.op === "gte" ? c >= 0 : where.op === "lt" ? c < 0 : c <= 0;
     }
     case "nullTest": {
@@ -267,7 +287,7 @@ function truth(row: Row, where: WhereClause): boolean | null {
 /** An operand's value on `row`; NULL (and an absent column) is null. */
 function operandValue(row: Row, o: Operand): unknown {
   if ("column" in o) return row[o.column] ?? null;
-  if ("value" in o) return o.value;
+  if ("value" in o) return coerceExactMemoryValue(o.value, o.exact);
   for (const x of o.coalesce) {
     const v = operandValue(row, x);
     if (v !== null) return v;
@@ -275,11 +295,54 @@ function operandValue(row: Row, o: Operand): unknown {
   return null;
 }
 
+function coerceExactMemoryValue(v: unknown, exact: MarkerKind | undefined): unknown {
+  if (exact === undefined || v === null || typeof v !== "string") return v;
+  switch (exact) {
+    case "boolean": return v === "true" || v === "1";
+    case "smallint":
+    case "integer":
+    case "float": return Number(v);
+    case "bigint": return /^-?\d+$/.test(v) ? BigInt(v) : Number(v);
+    default: return v;
+  }
+}
+
+/** Exact signed comparison of two canonical decimal strings (no double rounding). */
+function compareDecimalText(a: string, b: string): number {
+  const pa = parseDecimalParts(a);
+  const pb = parseDecimalParts(b);
+  if (pa.neg !== pb.neg) return pa.neg ? -1 : 1;
+  const sign = pa.neg ? -1 : 1;
+  if (pa.int.length !== pb.int.length) return (pa.int.length < pb.int.length ? -1 : 1) * sign;
+  if (pa.int !== pb.int) return (pa.int < pb.int ? -1 : 1) * sign;
+  const len = Math.max(pa.frac.length, pb.frac.length);
+  const fa = pa.frac.padEnd(len, "0");
+  const fb = pb.frac.padEnd(len, "0");
+  return fa === fb ? 0 : (fa < fb ? -1 : 1) * sign;
+}
+
+function parseDecimalParts(s: string): { neg: boolean; int: string; frac: string } {
+  const neg = s.startsWith("-");
+  const body = neg ? s.slice(1) : s;
+  const [rawInt = "0", rawFrac = ""] = body.split(".");
+  const int = rawInt.replace(/^0+(?=\d)/, "");
+  const frac = rawFrac.replace(/0+$/, "");
+  const zero = int === "0" && frac === "";
+  return { neg: zero ? false : neg, int, frac };
+}
+
+function compareTextCase(a: string, b: string, textCase: "insensitive" | "sensitive"): number {
+  const x = textCase === "insensitive" ? foldAscii(a) : a;
+  const y = textCase === "insensitive" ? foldAscii(b) : b;
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
 // Sort order: nulls are larger than any value, as in the SQL drivers (ASC last, DESC first).
-function compareForSort(a: unknown, b: unknown): number {
+function compareForSort(a: unknown, b: unknown, textCase?: "insensitive" | "sensitive"): number {
   const aNull = a === null || a === undefined;
   const bNull = b === null || b === undefined;
   if (aNull || bNull) return aNull === bNull ? 0 : aNull ? 1 : -1;
+  if (textCase !== undefined) return compareTextCase(String(a), String(b), textCase);
   return compareValues(a, b);
 }
 
@@ -296,6 +359,8 @@ function asComparable(a: unknown, b: unknown): [unknown, unknown] {
 
 function sameValue(a: unknown, b: unknown): boolean {
   const [x, y] = asComparable(a, b);
+  if (typeof x === "bigint" && typeof y === "number" && Number.isInteger(y)) return x === BigInt(y);
+  if (typeof y === "bigint" && typeof x === "number" && Number.isInteger(x)) return BigInt(x) === y;
   return x === y;
 }
 
@@ -316,11 +381,28 @@ function foldAscii(s: string): string {
   return s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 }
 
-// SQL LIKE: % → .*, _ → ., case-sensitive. Other regex metacharacters in `pattern` are escaped first.
-function likeMatch(value: unknown, pattern: string): boolean {
+// SQL LIKE: % → .*, _ → ., case-sensitive. When `escape` is true (the `like` operator),
+// a backslash escapes `%`, `_`, or `\`; any other backslash (including trailing) is literal.
+function likeMatch(value: unknown, pattern: string, escape = true): boolean {
   if (typeof value !== "string") return false;
-  const re = new RegExp("^" + pattern.replace(/[.+*?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".") + "$");
-  return re.test(value);
+  let body = "";
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    if (escape && ch === "\\") {
+      const next = pattern[i + 1];
+      if (next === "%" || next === "_" || next === "\\") {
+        body += next === "\\" ? "\\\\" : next;
+        i += 1;
+        continue;
+      }
+      body += "\\\\";
+      continue;
+    }
+    if (ch === "%") body += ".*";
+    else if (ch === "_") body += ".";
+    else body += ch.replace(/[.+*?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp("^" + body + "$", "s").test(value);
 }
 
 function snapshotState(state: State): State {

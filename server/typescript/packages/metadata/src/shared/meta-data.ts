@@ -423,6 +423,7 @@ export abstract class MetaData {
     const seen = new Set<MetaData>();
     for (let n: MetaData | undefined = this; n !== undefined && !seen.has(n); n = n._superData) {
       seen.add(n);
+      if (n !== this && !this.inheritsAttr(name)) break;
       // ADR-0039: own — locating the layer that declares the attr, walking the super chain.
       const node = n._attrNodes.get(name);
       if (node !== undefined) return node.authoredValue ?? node.value;
@@ -553,6 +554,16 @@ export abstract class MetaData {
   // Internal helpers for effective attr / child computation
   // ---------------------------------------------------------------------------
 
+  /**
+   * Whether an attribute declared on an `extends` ancestor takes effect on this node.
+   * True for every attribute by default; `MetaField` returns false for `@filterable` and
+   * `@sortable` when the field is a list (`resolvedIsArray()`), so only flags written on
+   * the list itself take effect.
+   */
+  protected inheritsAttr(_name: string): boolean {
+    return true;
+  }
+
   private _effectiveAttrs(visited: Set<MetaData>): Map<string, AttrValue> {
     const ownValues = (): Map<string, AttrValue> => {
       const m = new Map<string, AttrValue>();
@@ -566,10 +577,22 @@ export abstract class MetaData {
     }
     visited.add(this._superData);
     const result = this._superData._effectiveAttrs(visited);
+    for (const k of result.keys()) {
+      if (!this.inheritsAttr(k)) result.delete(k);
+    }
     for (const [k, v] of ownValues()) {
       result.set(k, v);
     }
     return result;
+  }
+
+  /**
+   * What two children must also share, beside `(type, name)`, for the own one to replace the
+   * inherited one. Only a source has one: its `@role`. A source is usually unnamed, so an
+   * extension's replica view would otherwise replace the base's primary table.
+   */
+  protected shadowRole(): string {
+    return "";
   }
 
   private _effectiveChildren(visited: Set<MetaData>): MetaData[] {
@@ -603,7 +626,10 @@ export abstract class MetaData {
       let idx = -1;
       for (let i = 0; i < result.length; i++) {
         const sc = result[i] as MetaData;
-        if (claimed[i] === 0 && sc.type === ownChild.type && sc.name === ownChild.name) {
+        if (
+          claimed[i] === 0 && sc.type === ownChild.type && sc.name === ownChild.name &&
+          sc.shadowRole() === ownChild.shadowRole()
+        ) {
           idx = i;
           break;
         }

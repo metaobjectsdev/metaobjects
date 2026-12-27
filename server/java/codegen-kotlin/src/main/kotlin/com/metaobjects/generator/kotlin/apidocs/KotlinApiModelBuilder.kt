@@ -1,8 +1,12 @@
 package com.metaobjects.generator.kotlin.apidocs
 
+import com.metaobjects.field.CredentialFields
 import com.metaobjects.field.EnumField
+import com.metaobjects.field.FieldInput
+import com.metaobjects.field.InputMode
 import com.metaobjects.field.MetaField
 import com.metaobjects.field.ObjectField
+import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinM2mSupport
 import com.metaobjects.generator.kotlin.FindInbound
@@ -15,10 +19,13 @@ import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.reporting.ReportReadModel
 import com.metaobjects.`object`.AppendOnly
 import com.metaobjects.`object`.MetaObject
+import com.metaobjects.screens.MetaGroup
+import com.metaobjects.screens.MetaGroups
 import com.metaobjects.source.MetaSource
 import com.metaobjects.template.MetaTemplate
 import com.metaobjects.template.OutputTemplate
 import com.metaobjects.template.TemplateConstants
+import com.metaobjects.validator.MetaValidator
 
 /**
  * Builds a [KotlinApiModel] — the per-project enumeration of the generated Kotlin SDK surface —
@@ -131,7 +138,7 @@ class KotlinApiModelBuilder(
         // object / projection → MODEL only (plus a read-only data-access surface for a projection,
         // below). The data class is a plain (Jackson-compatible) model AND (for an entity) the
         // controller body — no kotlinx @Serializable.
-        if (!KotlinGenUtil.isAbstractEntity(obj)) {
+        if (!KotlinGenUtil.isAbstractEntity(obj) && !Fr019SharedEnum.isProvidedValueObject(obj)) {
             symbols.add(
                 ApiSymbol(
                     name = shortName,
@@ -191,12 +198,12 @@ class KotlinApiModelBuilder(
             )
 
             // DATA_ACCESS — the Exposed Table object the controller reads/writes through.
-            val table = KotlinNaming.tableObjectName(shortName)
+            val (tablePkg, table) = KotlinNaming.writeTableObject(obj)
             symbols.add(
                 ApiSymbol(
                     name = table,
                     kind = ApiSymbolKind.DATA_ACCESS,
-                    importLine = importLine(pkg, table),
+                    importLine = importLine(tablePkg, table),
                     signature = "object $table : Table",
                     usage = "data access — the Exposed table object (typed columns; query via transaction { })",
                     returns = "Exposed Query / ResultRow",
@@ -221,7 +228,74 @@ class KotlinApiModelBuilder(
 
         // An object that yields no symbols (e.g. an abstract object) produces no unit at all.
         if (symbols.isEmpty()) return null
-        return ApiUnit(shortName, pkg, unitKind, symbols)
+        return ApiUnit(shortName, pkg, unitKind, symbols, viewGroupLines(obj))
+    }
+
+    private fun viewGroupLines(obj: MetaObject): List<String> {
+        val groups = MetaGroups.groups(obj)
+        if (groups.isEmpty()) return emptyList()
+        val out = mutableListOf<String>()
+        for (g in groups) {
+            val groupName = g.shortName
+            val entries = MetaGroups.groupViews(obj, groupName)
+            val viewsPart = if (entries.isEmpty()) "none" else entries.joinToString(", ") { "`${it.text}`" }
+            val parts = mutableListOf("`$groupName`", "views: $viewsPart")
+
+            if (groupName == MetaGroup.NAME_CREATE || groupName == MetaGroup.NAME_UPDATE) {
+                val mode = if (groupName == MetaGroup.NAME_CREATE) InputMode.CREATE else InputMode.UPDATE
+                val discriminator = if (obj.hasMetaAttr("discriminator", true)) {
+                    obj.getMetaAttr("discriminator", true).valueAsString
+                } else {
+                    null
+                }
+                val refused = mode == InputMode.UPDATE && AppendOnly.isAppendOnly(obj)
+                val accepted = mutableListOf<String>()
+                val seen = LinkedHashSet<String>()
+                for (e in entries) {
+                    val mf = e.field as? MetaField<*> ?: continue
+                    val fn = mf.shortName
+                    if (refused || fn in seen) continue
+                    if (mode == InputMode.UPDATE && !discriminator.isNullOrEmpty() && discriminator == fn) continue
+                    val formExcluded = if (mf.hasMetaAttr("formExclude", true)) {
+                        val attr = mf.getMetaAttr("formExclude", true)
+                        (attr.value as? Boolean == true) || attr.valueAsString.equals("true", ignoreCase = true)
+                    } else {
+                        false
+                    }
+                    val writeDenied = formExcluded || CredentialFields.isCredential(mf)
+                    if (FieldInput.takesInput(obj, mf, mode) && !writeDenied) {
+                        seen.add(fn)
+                        accepted.add("`$fn`")
+                    }
+                }
+                parts.add("accepts: ${if (accepted.isEmpty()) "none" else accepted.joinToString(", ")}")
+            }
+
+            val validatorItems = mutableListOf<String>()
+            val seenViews = LinkedHashSet<String>()
+            for (e in entries) {
+                val view = e.view ?: continue
+                val vn = view.shortName
+                val viewRef = if (e.field != null && !vn.isNullOrEmpty()) "${e.field.shortName}.$vn" else e.text
+                if (viewRef in seenViews) continue
+                val vList = MetaGroups.effectiveChildrenInOrder(view)
+                    .filter { MetaValidator.TYPE_VALIDATOR == it.type }
+                    .map { valNode ->
+                        val valName = valNode.shortName
+                        val sub = valNode.subType
+                        if (!valName.isNullOrEmpty()) "`$valName` `validator.$sub`" else "`validator.$sub`"
+                    }
+                if (vList.isEmpty()) continue
+                seenViews.add(viewRef)
+                validatorItems.add("`$viewRef` (${vList.joinToString(", ")})")
+            }
+            if (validatorItems.isNotEmpty()) {
+                parts.add("view validators: ${validatorItems.joinToString(", ")}")
+            }
+
+            out.add(parts.joinToString(" · "))
+        }
+        return out
     }
 
     /**
@@ -235,6 +309,8 @@ class KotlinApiModelBuilder(
         if (obj.subType != MetaObject.SUBTYPE_ENTITY) return false
         if (KotlinGenUtil.isAbstractEntity(obj)) return false
         if (KotlinTphPlan.isTphSubtype(obj)) return false
+        // An extended object inherits its table, which comes after its own read-only view.
+        if (obj.isWriteThrough && obj.getSources(false).none { it.isWritable }) return true
         // ADR-0039: resolving source lookup (inherited source.rdb via extends).
         val src = KotlinGenUtil.firstRdbSource(obj) ?: return false
         return src.effectiveKind == MetaSource.KIND_TABLE
@@ -360,9 +436,11 @@ class KotlinApiModelBuilder(
         val format = (tmpl.format ?: "").lowercase()
 
         if (payloadVo != null) {
-            // PAYLOAD — the @payloadRef value object's OWN data class (ADR-0056): emitted by the
-            // entity generator in the value object's package, never a template-named copy.
-            val (payloadPkg, payload) = PackageMapping.splitFqn(payloadVo.name)
+            // PAYLOAD — the @payloadRef value object's OWN data class (ADR-0056 / ADR-0026):
+            // emitted by the entity generator in the value object's package, or external when @provided.
+            val payloadClass = Fr019SharedEnum.valueObjectClassName(payloadVo, providedEnums)
+            val payloadPkg = payloadClass.packageName
+            val payload = payloadClass.simpleName
             symbols.add(
                 ApiSymbol(
                     name = payload,
@@ -405,9 +483,11 @@ class KotlinApiModelBuilder(
         val inbound = FindInbound.responseShape(loader, tmpl)
         if (inbound != null) {
             // The RESPONSE value object the parser returns — the @responseRef object's own data
-            // class (ADR-0056), not the @payloadRef one documented above. When the two refs name
-            // the same value object it is documented once.
-            val (responsePkg, response) = PackageMapping.splitFqn(inbound.vo.name)
+            // class (ADR-0056 / ADR-0026), not the @payloadRef one documented above. When the two
+            // refs name the same value object it is documented once.
+            val responseClass = Fr019SharedEnum.valueObjectClassName(inbound.vo, providedEnums)
+            val responsePkg = responseClass.packageName
+            val response = responseClass.simpleName
             if (inbound.vo.name != payloadVo?.name) {
                 symbols.add(
                     ApiSymbol(

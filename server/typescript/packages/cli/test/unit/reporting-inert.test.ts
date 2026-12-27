@@ -152,8 +152,8 @@ const SERVED_REPORT_FILES: Readonly<Record<string, readonly string[]>> = {
   "routes-hono": [`${OUT}/StoreTotals.routes.hono.ts`],
   // The list hook, and the DB-free descriptor module it imports.
   hooks: [`${OUT}/StoreTotals.hooks.ts`, `${OUT}/StoreTotals.meta.ts`],
-  // The export spec for the report's list route, and the project's one shared writer module.
-  "report-export": [`${OUT}/StoreTotals.export.ts`, `${OUT}/report-export-writers.ts`],
+  // The export spec for the report's list route (the entity baseline already writes report-export-writers.ts).
+  "report-export": [`${OUT}/StoreTotals.export.ts`],
   "contract-schema": [`${OUT}/schemas/acme/shop/StoreTotals.schema.json`],
   // The report's list operation (ADR-0067 layer 4); the package index and the transports grow
   // by it (SERVICE_GROWS below).

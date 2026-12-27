@@ -25,7 +25,9 @@ from .validate_discriminator import validate_discriminator
 from .validate_source_parameter_ref import validate_source_parameter_ref
 from .validate_source_escapes import validate_source_escapes
 from .prompt_payload_credential import credentials_reached_by
-from .validate_credentials import validate_credentials
+from .validate_credentials import validate_credentials, validate_token_holds
+from .validate_groups import validate_groups
+from .validate_places import validate_places
 from .validate_reporting import validate_reporting
 from .validate_rules import validate_rules
 from ..codegen.runtime.duration_wire import DURATION_RE
@@ -261,6 +263,9 @@ def run_validations(
     validate_rules(root, errors)
     # ADR-0070 Amendment 3 -- a credential has one issuer; its @maxAge is a duration.
     validate_credentials(root, errors)
+    validate_groups(root, errors)
+    validate_token_holds(root, errors)
+    validate_places(root, errors)
     _validate_origin_paths(root, errors)
     # FR-024 B6 — an entity's origin-bearing field needs a read-capable source.
     _validate_derived_field_providability(root, errors)
@@ -636,6 +641,19 @@ def _validate_attr_schema(
                         )
                     )
                     continue  # type wrong — skip allowed_values check
+                if effective_value_type == ATTR_SUBTYPE_PROPERTIES and isinstance(raw_value, dict):
+                    list_keys = [k for k, v in raw_value.items() if isinstance(v, list)]
+                    if list_keys:
+                        for key in list_keys:
+                            errors.append(
+                                MetaError(
+                                    f"{_node_label(node)} attribute '@{attr_node.name}' key '{key}' "
+                                    f"cannot be a list; each value must be a single text, number or true/false",
+                                    ErrorCode.ERR_BAD_ATTR_VALUE,
+                                    envelope=node.source,
+                                )
+                            )
+                        continue
 
             # Check 3: allowed_values membership.
             #
@@ -914,6 +932,8 @@ def _validate_enum_string_value_map(node: MetaData, errors: list[MetaError]) -> 
         bad(f"keys must exactly match '@{FIELD_ATTR_VALUES}' members ({'; '.join(parts)}).")
     seen: dict[str, str] = {}
     for member, value in raw.items():
+        if isinstance(value, list):
+            continue  # Check 2 already reported list value in properties map
         if not isinstance(value, str) or value == "":
             bad(f"member {member!r} must map to a non-empty string.")
             continue
@@ -4038,7 +4058,8 @@ def _format_reference_candidates(candidates: list[MetaData]) -> str:
 # rule are rdb-only: a document or search source is never a relational primary.
 #   - 0 sources total → skip (object is not persisted).
 #   - exactly 1 primary → OK.
-#   - 0 primaries → ERR_SOURCE_NO_PRIMARY.
+#   - 0 primaries → ERR_SOURCE_NO_PRIMARY, unless the object is an entity that inherits a
+#     writable primary (it extends a stored entity and adds only a read-only source).
 #   - >1 primaries → ERR_SOURCE_MULTIPLE_PRIMARY.
 
 
@@ -4066,7 +4087,14 @@ def _validate_one_primary_source(
             if isinstance(s, MetaSource) and s.role() == SOURCE_ROLE_PRIMARY
         )
 
-        if primary_count == 0:
+        # ADR-0039 resolving: an entity that adds only a read-only source to the stored
+        # entity it extends is written through the inherited table.
+        inherits_table = node.sub_type == OBJECT_SUBTYPE_ENTITY and any(
+            isinstance(c, MetaSource) and c.is_writable() and c.role() == SOURCE_ROLE_PRIMARY
+            for c in node.children()
+        )
+
+        if primary_count == 0 and not inherits_table:
             errors.append(
                 MetaError(
                     f"{_node_label(node)} declares {len(sources)} source(s) but "

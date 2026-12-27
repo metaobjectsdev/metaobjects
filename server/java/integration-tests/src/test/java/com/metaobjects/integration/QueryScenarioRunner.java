@@ -199,9 +199,14 @@ public final class QueryScenarioRunner {
     // Assertions
     // -----------------------------------------------------------------------
 
+    private static final String RECENT_TIMESTAMP_SENTINEL = "$recentTimestamp";
+    private static final java.util.regex.Pattern RECENT_TIMESTAMP_RE =
+        java.util.regex.Pattern.compile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$");
+    private static final long RECENT_WINDOW_MS = 60_000L;
+
     private static void assertResult(String scenarioPath, QuerySpec spec, Object actual) {
         String expectedJson = canonicalizeExpected(spec.expect(), spec.op());
-        String actualJson = canonicalizeActual(actual, spec.op());
+        String actualJson = canonicalizeActual(actual, spec.op(), spec.expect(), scenarioPath, spec.name());
         if (!expectedJson.equals(actualJson)) {
             throw new AssertionError(
                 scenarioPath + " / " + spec.name() + ": result mismatch\n"
@@ -211,8 +216,37 @@ public final class QueryScenarioRunner {
     }
 
     @SuppressWarnings("unchecked")
+    private static Map<String, Object> matchTimestampSentinels(Map<String, Object> row, Object expectedRow,
+                                                               String scenarioPath, String queryName) {
+        if (!(expectedRow instanceof Map<?, ?> exp)) return row;
+        Map<String, Object> out = null;
+        for (Map.Entry<?, ?> e : exp.entrySet()) {
+            if (!RECENT_TIMESTAMP_SENTINEL.equals(e.getValue())) continue;
+            String key = String.valueOf(e.getKey());
+            Object norm = Normalization.normalizeValue(row.get(key));
+            if (!(norm instanceof String s) || !RECENT_TIMESTAMP_RE.matcher(s).matches()) {
+                throw new AssertionError(scenarioPath + " / " + queryName
+                    + ": expected " + key + " to be a recent UTC ISO timestamp, got " + norm);
+            }
+            long ms = java.time.Instant.parse(s).toEpochMilli();
+            if (Math.abs(System.currentTimeMillis() - ms) > RECENT_WINDOW_MS) {
+                throw new AssertionError(scenarioPath + " / " + queryName
+                    + ": expected " + key + " to be within " + RECENT_WINDOW_MS + "ms of now, got " + s);
+            }
+            if (out == null) out = new LinkedHashMap<>(row);
+            out.put(key, RECENT_TIMESTAMP_SENTINEL);
+        }
+        return out == null ? row : out;
+    }
+
+    /** Ops that assert an integer: rows counted, or rows a filtered update or delete reached. */
+    private static boolean isRowCountOp(String op) {
+        return "count".equals(op) || "updateMany".equals(op) || "deleteMany".equals(op);
+    }
+
+    @SuppressWarnings("unchecked")
     private static String canonicalizeExpected(Object expect, String op) {
-        if ("count".equals(op)) {
+        if (isRowCountOp(op)) {
             long n = expect instanceof Number num ? num.longValue()
                 : Long.parseLong(String.valueOf(expect));
             return Long.toString(n);
@@ -232,14 +266,15 @@ public final class QueryScenarioRunner {
                 // canonicalRowsJson always wraps in [...]; the single-object path expects the bare object.
                 .replaceAll("^\\[", "").replaceAll("\\]$", "");
         }
-        // op:list
+        // op:list / op:createMany
         if (expect == null) return "[]";
         return Normalization.canonicalRowsJson((List<Map<String, Object>>) expect);
     }
 
     @SuppressWarnings("unchecked")
-    private static String canonicalizeActual(Object actual, String op) {
-        if ("count".equals(op)) return Long.toString(actual instanceof Number n ? n.longValue() : 0L);
+    private static String canonicalizeActual(Object actual, String op, Object expected,
+                                             String scenarioPath, String queryName) {
+        if (isRowCountOp(op)) return Long.toString(actual instanceof Number n ? n.longValue() : 0L);
         if ("delete".equals(op)) return Boolean.toString(asBoolean(actual));
         if ("relate".equals(op)) {
             if (actual == null) return "[]";
@@ -247,10 +282,19 @@ public final class QueryScenarioRunner {
         }
         if (actual == null) return "null";
         if (isSingleObjectOp(op)) {
-            return Normalization.canonicalRowsJson(List.of((Map<String, Object>) actual))
+            Map<String, Object> row = matchTimestampSentinels(
+                (Map<String, Object>) actual, expected, scenarioPath, queryName);
+            return Normalization.canonicalRowsJson(List.of(row))
                 .replaceAll("^\\[", "").replaceAll("\\]$", "");
         }
-        return Normalization.canonicalRowsJson((List<Map<String, Object>>) actual);
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) actual;
+        List<?> expectedRows = expected instanceof List<?> list ? list : List.of();
+        List<Map<String, Object>> matched = new java.util.ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            Object expRow = i < expectedRows.size() ? expectedRows.get(i) : null;
+            matched.add(matchTimestampSentinels(rows.get(i), expRow, scenarioPath, queryName));
+        }
+        return Normalization.canonicalRowsJson(matched);
     }
 
     /** Single-bare-object ops: a read-by-PK ({@code get}), a write-then-read ({@code roundtrip} / {@code create} / {@code update}). */

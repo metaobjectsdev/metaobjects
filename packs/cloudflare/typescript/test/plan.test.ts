@@ -265,4 +265,362 @@ describe("existing resources, physical names, backups and settingsKeys", () => {
     expect(keys?.resource).toContain("provision");
     expect(keys?.resource).toContain("name");
   });
+
+  test("app @settings reaches Workers and Pages per environment, with secrets in secrets.required/sync-secrets.sh and @phase: build notes", async () => {
+    const { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders } = await import("@metaobjectsdev/metadata");
+    const { configProvider } = await import("@metaobjectsdev/pack-config");
+    const { provider: deliveryProvider } = await import("@metaobjectsdev/pack-delivery");
+    const { provider: cloudflareProvider } = await import("../src/index.js");
+
+    const yaml = `
+metadata:
+  package: acme
+  children:
+    - organization.company: { name: Acme }
+    - location.jurisdiction: { name: Anywhere, countries: [US], children: [ { location.region: { name: Edge } } ] }
+    - environment.stage: { name: Production, owner: Acme, purpose: production }
+    - environment.stage: { name: Staging, owner: Acme, purpose: staging }
+    - object.settings:
+        name: AppCfg
+        children:
+          - field.string: { name: tenantId, required: true }
+          - field.string: { name: apiKey, required: true, secret: true }
+          - field.string: { name: buildTag, phase: build, default: dev }
+          - field.string: { name: npmToken, phase: build, secret: true }
+    - system.software:
+        name: Shop
+        owner: Acme
+        children:
+          - app.service:
+              name: api
+              settings: [AppCfg]
+          - app.client:
+              name: web
+              shell: browser
+              settings: [AppCfg]
+              children:
+                - build.static: { name: b, directory: dist, command: "npm run build" }
+    - deployment.system: { name: shop-prod, system: Shop, environment: Production, locations: [Anywhere.Edge] }
+    - deployment.system: { name: shop-stg, system: Shop, environment: Staging, locations: [Anywhere.Edge] }
+`;
+    const registry = composeRegistry([...coreProviders, configProvider, deliveryProvider, cloudflareProvider]);
+    const res = await new MetaDataLoader({ registry, strict: true }).load([new InMemoryStringSource(yaml, { id: "meta.yaml", format: "yaml" })]);
+    expect(res.errors).toEqual([]);
+
+    const settings = await settingsFrom(
+      JSON.stringify({
+        platforms: { cf: { emitter: "wrangler" } },
+        targets: { edge: { platform: "cf", country: "US", accountId: "0123456789abcdef0123456789abcdef", token: "CF_TOKEN" } },
+        placement: [{ location: "Anywhere.Edge", target: "edge" }],
+        secrets: { stores: { inf: { product: "infisical", project: "shop" } }, generated: { cf: "inf" }, adopted: "inf", default: "inf" },
+        environments: {
+          Production: {
+            apps: {
+              "acme::Shop.api": { name: "shop-api", main: "src/index.ts", compatibilityDate: "2026-07-01" },
+              "acme::Shop.web": { name: "shop-web", branch: "main" },
+            },
+            settings: { "acme::AppCfg.tenantId": "prod-tenant", "acme::AppCfg.buildTag": "prod-build" },
+          },
+          Staging: {
+            apps: {
+              "acme::Shop.api": { name: "shop-api-stg", main: "src/index.ts", compatibilityDate: "2026-07-01" },
+              "acme::Shop.web": { name: "shop-web", branch: "staging" },
+            },
+            settings: { "acme::AppCfg.tenantId": "stg-tenant" },
+          },
+        },
+      }),
+    );
+    const files = new Map(cloudflareTree(res.root, settings, "ab".repeat(32)).map((f) => [f.path, f.content] as const));
+    const wrangler = files.get("deploy/cf/shop-api/wrangler.jsonc")!;
+    expect(wrangler).toContain('"APP_CFG_TENANT_ID": "prod-tenant"');
+    expect(wrangler).toContain('"APP_CFG_TENANT_ID": "stg-tenant"');
+    expect(wrangler).toContain('"APP_CFG_API_KEY"');
+    expect(wrangler).not.toContain("APP_CFG_BUILD_TAG");
+    const syncApi = files.get("deploy/cf/shop-api/sync-secrets.sh")!;
+    expect(syncApi).toContain("APP_CFG_API_KEY");
+    const deployWeb = files.get("deploy/cf/shop-web/deploy.sh")!;
+    expect(deployWeb).toContain("export APP_CFG_TENANT_ID=prod-tenant");
+    expect(deployWeb).toContain("export APP_CFG_TENANT_ID=stg-tenant");
+    expect(deployWeb).toContain("export APP_CFG_BUILD_TAG=prod-build");
+    expect(deployWeb).toContain("export APP_CFG_BUILD_TAG=dev");
+    const unexpressed = files.get("deploy/cf/unexpressed.md")!;
+    expect(unexpressed).toContain("Wrangler vars and secrets are runtime bindings, not build-time variables");
+    expect(unexpressed).toContain("`APP_CFG_NPM_TOKEN` (@phase: build): deploy.sh does not export secrets for the build");
+  });
+});
+
+describe("job triggers and healthCommand", () => {
+  test("a job with grant.queue consume and no @onMessages is refused with ERR_CLOUDFLARE_TRIGGER naming the job, queue and line to add", async () => {
+    const withoutTrigger = yamlOf("waypost").replace("              onMessages:\n                - events\n", "");
+    expect(withoutTrigger).not.toBe(yamlOf("waypost"));
+    const settings = await edited("waypost", () => {});
+    let err: unknown;
+    try {
+      cloudflareSites(await load("waypost", withoutTrigger), settings);
+    } catch (e) {
+      err = e;
+    }
+    expect(String(err)).toContain("ERR_CLOUDFLARE_TRIGGER");
+    expect(String(err)).toContain("app.job Trips.sweep");
+    expect(String(err)).toContain("resource.queue Trips.events");
+    expect(String(err)).toContain("onMessages: [events]");
+  });
+
+  test("@onMessages binds the queue consumer, and @onFiles and @healthCommand are listed in unexpressed.md", async () => {
+    const withMore = yamlOf("waypost")
+      .replace("              onMessages:\n                - events\n", "              onMessages:\n                - events\n              onFiles:\n                - photos\n")
+      .replace(
+        "                - runtime.process:\n                    name: web\n                    port: 8787\n                    healthPath: /health\n",
+        "                - runtime.process:\n                    name: web\n                    healthCommand:\n                      - worker\n                      - --check\n",
+      );
+    expect(withMore).not.toBe(yamlOf("waypost"));
+    const sites = cloudflareSites(await load("waypost", withMore), await edited("waypost", () => {}));
+    const trips = sites.find((s) => s.slug === "trips-api")!;
+    const prod = trips.environments.find((e) => e.name === "production")!;
+    expect(prod.bindings.some((b) => b.kind === "queue" && b.consumes)).toBe(true);
+    expect(prod.facts.some((f) => f.includes("@onFiles") && f.includes("photos"))).toBe(true);
+    expect(prod.facts.some((f) => f.includes("@healthCommand") && f.includes("worker --check"))).toBe(true);
+  });
+
+  test("a job that is the only user of its queue in its Worker, with its consume grant through a role group, gets its consumer, variables, and product check", async () => {
+    const { ERR_PRODUCT_UNSET, settingsFindings } = await import("@metaobjectsdev/pack-delivery");
+    // Remove Trips.api's publish grant on events so Trips.sweep is the ONLY user of events in the Worker,
+    // and move sweeper's consume grant into role.group consumers via @memberOf.
+    const grouped = yamlOf("waypost")
+      .replace(
+        "                - grant.queue:\n                    resource: events\n                    access: publish\n",
+        "",
+      )
+      .replace(
+        "                - grant.queue:\n                    resource: events\n                    access: consume\n",
+        "              memberOf:\n                - consumers\n\n          - role.group:\n              name: consumers\n              children:\n                - grant.queue:\n                    resource: events\n                    access: consume\n",
+      );
+    expect(grouped).not.toBe(yamlOf("waypost"));
+    const root = await load("waypost", grouped);
+    const production = async (edit: (s: Json) => void) =>
+      cloudflareSites(root, await edited("waypost", edit))
+        .find((s) => s.slug === "trips-api")!
+        .environments.find((e) => e.name === "production")!;
+
+    // 1. On Cloudflare Queues: bound as consume-only consumer (no other user in the Worker).
+    const bound = await production(() => {});
+    expect(bound.bindings.find((b) => b.of === "waypost::Trips.events")).toMatchObject({
+      kind: "queue",
+      consumes: true,
+      publishes: false,
+    });
+    expect(bound.facts.some((f) => f.includes("consumes EVENTS through its queue consumer"))).toBe(true);
+
+    // 2. On a non-Cloudflare queue product: not bound, gets its connection variables under sweeper's role, and notes no consumer starts it.
+    const elsewhere = await production((s) => void (s.resourceDefaults.cloudflare.queue = { product: "rabbitmq", version: "4" }));
+    expect(elsewhere.bindings.some((b) => b.of === "waypost::Trips.events")).toBe(false);
+    expect(elsewhere.vars.some((v) => v.name === "EVENTS_NAME" && v.value === "trips-events")).toBe(true);
+    expect(elsewhere.vars.some((v) => v.name === "EVENTS_USERNAME" && v.value === "trips_sweeper")).toBe(true);
+    expect(elsewhere.secrets.some((v) => v.name === "EVENTS_PASSWORD" && v.key === "TRIPS_SWEEPER_EVENTS_PASSWORD")).toBe(true);
+    expect(elsewhere.facts.some((f) => f.includes("No queue consumer starts app.job Trips.sweep"))).toBe(true);
+
+    // 3. Without a queue product in settings: meta verify reports ERR_PRODUCT_UNSET for the group-granted queue.
+    const noQueueProduct = await edited("waypost", (s) => void delete s.resourceDefaults.cloudflare.queue);
+    const findings = settingsFindings(root, noQueueProduct);
+    expect(findings.some((f) => f.code === ERR_PRODUCT_UNSET && f.message.includes("waypost::Trips.events"))).toBe(true);
+
+    // 4. Sibling cases: a service with a group-held consume grant gets ERR_CLOUDFLARE_TRIGGER,
+    //    and a service with a group-held publish grant gets publishes: true on the queue binding.
+    const serviceGroupConsume = grouped.replace(
+      "          - role.service:\n              name: api\n",
+      "          - role.service:\n              name: api\n              memberOf:\n                - consumers\n",
+    );
+    let err: unknown;
+    try {
+      cloudflareSites(await load("waypost", serviceGroupConsume), await edited("waypost", () => {}));
+    } catch (e) {
+      err = e;
+    }
+    expect(String(err)).toContain("ERR_CLOUDFLARE_TRIGGER");
+    expect(String(err)).toContain("app.service Trips.api");
+
+    const serviceGroupPublish = grouped
+      .replace(
+        "          - role.service:\n              name: api\n",
+        "          - role.service:\n              name: api\n              memberOf:\n                - publishers\n",
+      )
+      .replace(
+        "          - role.group:\n              name: consumers\n",
+        "          - role.group:\n              name: publishers\n              children:\n                - grant.queue:\n                    resource: events\n                    access: publish\n\n          - role.group:\n              name: consumers\n",
+      );
+    const published = cloudflareSites(await load("waypost", serviceGroupPublish), await edited("waypost", () => {}))
+      .find((s) => s.slug === "trips-api")!
+      .environments.find((e) => e.name === "production")!;
+    expect(published.bindings.find((b) => b.of === "waypost::Trips.events")).toMatchObject({
+      kind: "queue",
+      consumes: true,
+      publishes: true,
+    });
+  });
+
+  test("a non-job app (app.service) with grant.queue consume is refused with ERR_CLOUDFLARE_TRIGGER, even alongside a job with @onMessages", async () => {
+    const serviceConsuming = yamlOf("waypost").replace("                    access: publish\n", "                    access: consume\n");
+    expect(serviceConsuming).not.toBe(yamlOf("waypost"));
+    const settings = await edited("waypost", () => {});
+    for (const model of [serviceConsuming, serviceConsuming.replace("              onMessages:\n                - events\n", "")]) {
+      let err: unknown;
+      try {
+        cloudflareSites(await load("waypost", model), settings);
+      } catch (e) {
+        err = e;
+      }
+      expect(String(err)).toContain("ERR_CLOUDFLARE_TRIGGER");
+      expect(String(err)).toContain("app.service Trips.api");
+      expect(String(err)).toContain("resource.queue Trips.events");
+      expect(String(err)).toContain("app.job");
+      expect(String(err)).toContain("onMessages: [events]");
+    }
+  });
+
+  test("an app holding a token for another system's queue creates no binding of that system and only gets adopted variables", async () => {
+    const held = (access: string) =>
+      yamlOf("waypost")
+        .replace("          - role.service:\n              name: api\n", "          - role.service:\n              name: api\n              holds:\n                - Feed.writer\n")
+        .replace(
+          "    - system.software:\n        name: Docs\n",
+          `    - system.software:\n        name: Feed\n        owner: Waypost\n        children:\n          - resource.queue:\n              name: updates\n          - role.token:\n              name: writer\n              heldBy: Trips\n              children:\n                - grant.queue:\n                    resource: updates\n                    access: ${access}\n\n    - system.software:\n        name: Docs\n`,
+        );
+    const settings = await edited("waypost", () => {});
+
+    for (const access of ["publish", "consume"]) {
+      const sites = cloudflareSites(await load("waypost", held(access)), settings);
+      const prod = sites.find((s) => s.slug === "trips-api")!.environments.find((e) => e.name === "production")!;
+      // Feed's queue is not bound on Trips's Worker; Trips only gets the adopted variables for it.
+      expect(prod.bindings.some((b) => b.of === "waypost::Feed.updates")).toBe(false);
+      expect(prod.vars.some((v) => v.name === "FEED_UPDATES_NAME")).toBe(true);
+      expect(prod.secrets.some((s) => s.name === "FEED_UPDATES_PASSWORD" && s.key === "FEED_WRITER_UPDATES_PASSWORD")).toBe(true);
+    }
+  });
+
+  test("when a Cloudflare Worker contains both the owner's app and the holder's app, the holder gets its own variables and never the owner's binding", async () => {
+    const shared = yamlOf("waypost")
+      .replace(
+        "          - role.service:\n              name: sweeper\n",
+        "          - role.service:\n              name: sweeper\n              holds:\n                - Feed.reader\n",
+      )
+      .replace(
+        "    - system.software:\n        name: Docs\n",
+        `    - system.software:
+        name: Feed
+        owner: Waypost
+        children:
+          - resource.objectStore:
+              name: drops
+          - role.service:
+              name: feedApi
+              children:
+                - grant.objectStore:
+                    resource: drops
+                    access: readWrite
+          - role.token:
+              name: reader
+              heldBy: Trips
+              children:
+                - grant.objectStore:
+                    resource: drops
+                    access: read
+          - app.service:
+              name: api
+              runsAs: feedApi
+              children:
+                - build.command:
+                    command: npm run build
+
+    - system.software:
+        name: Docs
+`,
+      )
+      .replace(
+        "    - deployment.system:\n        name: trips-production\n",
+        `    - deployment.system:
+        name: feed-production
+        system: Feed
+        environment: Production
+        locations:
+          - Anywhere.Edge
+
+    - deployment.system:
+        name: trips-production
+`,
+      );
+    // Put Feed.api (owner of Feed.drops) and Trips.sweep (holder of Feed.reader) on one Worker "shared".
+    const settings = await edited("waypost", (s) => {
+      s.environments.Production.apps["waypost::Feed.api"] = {
+        name: "shared",
+        main: "dist/worker.js",
+        compatibilityDate: "2026-07-01",
+      };
+      s.environments.Production.apps["waypost::Trips.sweep"] = { name: "shared" };
+    });
+    const sites = cloudflareSites(await load("waypost", shared), settings);
+    const sharedSite = sites.find((s) => s.environments.some((e) => e.cfName === "shared"))!;
+    const prod = sharedSite.environments.find((e) => e.name === "production")!;
+    // Feed.api gets the R2 binding for Feed.drops.
+    expect(prod.bindings.some((b) => b.kind === "r2" && b.of === "waypost::Feed.drops")).toBe(true);
+    // Trips.sweep (the holder in system Trips) still gets its own FEED_DROPS_* variables, never swallowed by Feed's binding.
+    expect(prod.vars.some((v) => v.name === "FEED_DROPS_BUCKET" && v.value === "feed-drops")).toBe(true);
+    expect(prod.secrets.some((s) => s.name === "FEED_DROPS_SECRET_ACCESS_KEY" && s.key === "FEED_READER_DROPS_SECRET_ACCESS_KEY")).toBe(true);
+    expect(prod.facts.some((f) => f.includes("FEED_DROPS_BUCKET"))).toBe(false);
+  });
+
+  test("pause readers count and consumeOnly note hold when jobs declare @onMessages", async () => {
+    // 1. Two jobs on one Worker declare @onMessages on events: one @pausable, one not -> queue is not held and names the unmarked job.
+    const twoJobs = yamlOf("waypost").replace(
+      "                    pausable: true\n",
+      "                    pausable: true\n          - app.job:\n              name: audit\n              runsAs: sweeper\n              onMessages:\n                - events\n",
+    );
+    const twoJobSettings = await edited("waypost", (s) => {
+      s.environments.Production.apps["waypost::Trips.audit"] = { name: "trips" };
+    });
+    const twoSites = cloudflareSites(await load("waypost", twoJobs), twoJobSettings);
+    const twoProd = twoSites.find((s) => s.slug === "trips-api")!.environments.find((e) => e.name === "production")!;
+    expect(twoProd.pause.queues).toEqual([]);
+    expect(twoProd.pause.notHeld).toContain("queue trips-events is not held: app.job Trips.audit reads it too and is not marked.");
+
+    // 2. Consume-only Worker (no publish grant on the Worker): binding has consumes: true, publishes: false and consumeOnly note is written.
+    const consumeOnlyModel = yamlOf("waypost").replace(
+      "                - grant.queue:\n                    resource: events\n                    access: publish\n",
+      "",
+    );
+    const consumeSites = cloudflareSites(await load("waypost", consumeOnlyModel), await edited("waypost", () => {}));
+    const consumeProd = consumeSites.find((s) => s.slug === "trips-api")!.environments.find((e) => e.name === "production")!;
+    expect(consumeProd.bindings.find((b) => b.kind === "queue")).toMatchObject({ consumes: true, publishes: false });
+    expect(consumeProd.facts.some((f) => f.includes("consumes EVENTS through its queue consumer, not by address"))).toBe(true);
+  });
+});
+
+describe("volumes, which Cloudflare has none of", () => {
+  const withVolume = (granted: boolean): string => {
+    const yaml = yamlOf("quizbowl").replace("          - role.service:\n              name: site\n              children:\n", `          - resource.volume:\n              name: uploads\n\n          - role.service:\n              name: site\n              children:\n${granted ? "                - grant.volume:\n                    resource: uploads\n                    access: read\n" : ""}`);
+    expect(yaml).not.toBe(yamlOf("quizbowl"));
+    return yaml;
+  };
+  const refusal = (env: string): string =>
+    `ERR_CLOUDFLARE_VOLUME: app.service Quiz.site in ${env} uses resource.volume Quiz.uploads, and Cloudflare gives an app no disk that lasts. Keep the files in a resource.objectStore (R2), or place the app on another target`;
+
+  test("an app that is granted one is refused, in each environment", async () => {
+    expect(await problems("quizbowl", () => {}, withVolume(true))).toEqual([refusal("Production"), refusal("Staging")]);
+  });
+
+  test("also when the volume exists already", async () => {
+    const found = await problems("quizbowl", (s) => void (s.resources = { ...s.resources, "quizbowl::Quiz.uploads": { provision: "existing" } }), withVolume(true));
+    expect(found).toEqual([refusal("Production"), refusal("Staging")]);
+  });
+
+  test("a Pages project is refused too", async () => {
+    const found = await problems("quizbowl", (s) => {
+      for (const env of ["Production", "Staging"]) s.environments[env].apps["quizbowl::Quiz.site"] = { product: "pages", name: "quiz", branch: env === "Production" ? "main" : "staging" };
+    }, withVolume(true));
+    expect(found.filter((p) => p.startsWith("ERR_CLOUDFLARE_VOLUME"))).toEqual([refusal("Production"), refusal("Staging")]);
+  });
+
+  test("a volume no app uses is not refused", async () => {
+    expect(await problems("quizbowl", () => {}, withVolume(false))).toEqual([]);
+  });
 });

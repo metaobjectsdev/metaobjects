@@ -146,10 +146,6 @@ describe("catalog declarations are resolved against what the generators emit", (
     //                   the inert test (reporting-inert.test.ts) runs it over a model that
     //                   does declare the vocabulary. (The one entry the list grew by since it
     //                   was pinned: the vocabulary is not added to this fixture on purpose.)
-    //   report-export   writes files only for an `object.report` served by a view; this fixture
-    //                   declares no report. Its files import nothing outside their own pair
-    //                   (`requires: []`, no runtime packages), and the reference byte-identical
-    //                   test runs it over the report corpus.
     //   rules-names     writes `rules.names.ts` only for a package that declares a lifecycle or
     //                   an operation (ADR-0066); this fixture declares neither. The file it
     //                   writes imports nothing (`requires: []`, no runtime packages), and the
@@ -166,6 +162,10 @@ describe("catalog declarations are resolved against what the generators emit", (
     //   iam-policy      writes files only for a model that asks about a permission; this fixture
     //                   sets no `api.guard` and declares none. codegen-ts's iam-policy test runs it
     //                   over the `iam` library, and the integration suite compiles what it writes.
+    //   screens-routes  writes files only when the model declares at least one written `place.page`
+    //                   or `app.client @shell` frame; this fixture declares neither, by design, so
+    //                   existing models without places generate byte-for-byte what they did before.
+    //                   codegen-ts-tanstack's screens-routes test suite compiles and runs its output.
     const silent = [...emissions.entries()].filter(([, e]) => e.size === 0).map(([n]) => n).sort();
     expect(silent).toEqual([
       "agent-docs",
@@ -177,9 +177,9 @@ describe("catalog declarations are resolved against what the generators emit", (
       "iam-policy",
       "metamodel-docs",
       "render-helper",
-      "report-export",
       "requirements",
       "rules-names",
+      "screens-routes",
       "shared-model",
       "template",
       "trace-helper",

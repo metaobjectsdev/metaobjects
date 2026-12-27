@@ -17,6 +17,9 @@ public static class WidgetSummaryRoutes
         ["WidgetId"] = new SortFieldRule(property: "WidgetId"),
     };
 
+    private static readonly string[] IdentityProps = new string[] {  };
+    private static readonly global::System.Collections.Generic.HashSet<string> NonNullProps = new(global::System.StringComparer.OrdinalIgnoreCase) {  };
+
     /// <summary>Maps <c>WidgetSummary</c> REST routes. Unauthenticated — see remarks.</summary>
     /// <remarks>
     /// These read endpoints are unauthenticated. Guard them by setting <c>"api": { "guard": "required" }</c>
@@ -35,38 +38,40 @@ public static class WidgetSummaryRoutes
             var qs = http.Request.Query;
             IQueryable<WidgetSummary> q = db.WidgetSummaries.AsNoTracking();
 
-            // ?filter[...] (or/and groups), ?search, ?sort and the page bounds, against the allowlist.
+            // ?filter[...] (or/and groups), ?search, ?sort (up to 3 keys), ?after and page bounds, against the allowlist.
             var __parsed = ListQueryParser.Parse(http.Request.QueryString.Value, WidgetSummaryFilterAllowlist.Rules, SortRules, WidgetSummaryFilterAllowlist.FieldNames);
             if (__parsed.Error is { } __refused) return Results.BadRequest(__refused.Body());
             var listQuery = __parsed.Query!;
             if (EfCoreFilterDispatch.Validate<WidgetSummary>(listQuery) is { } __invalid) return Results.BadRequest(__invalid.Body());
+            if (listQuery.WithNext || listQuery.After is not null)
+                return Results.BadRequest(ListQueryParser.NoIdentityError(listQuery.After is not null ? "after" : "withNext").Body());
+            var __effectiveSort = ListQueryParser.EffectiveSort(listQuery.EffectiveSorts, IdentityProps, SortRules);
             q = EfCoreFilterDispatch.Apply(q, listQuery, WidgetSummaryFilterAllowlist.Rules);
-            if (listQuery.Sort is { } __sort && SortRules[__sort.Field].Property is { } __sortProp)
-            {
-                var desc = __sort.Descending;
-                q = ApplySortWidgetSummary(q, __sortProp, desc);
-            }
+            q = ApplySortWidgetSummary(q, __effectiveSort);
 
-            // Pagination: ?offset=N first (skip), then ?limit=N (take).
+            // Pagination: ?offset=N first (skip), then ?limit=N (take), +1 when withMore or withNext is asked.
             if (listQuery.Offset is { } __offset && __offset > 0)
                 q = q.Skip((int)global::System.Math.Min(__offset, int.MaxValue));
-            // No api.pagination: no limit takes the default page of 50; a limit above 1000 is refused.
             var __take = 50;
             if (listQuery.Limit is { } __limit)
             {
                 if (__limit > 1000) return RouteErrors.LimitTooLarge(1000);
                 __take = (int)global::System.Math.Min(__limit, int.MaxValue);
             }
-            q = q.Take(__take);
+            var __wantNext = listQuery.WithNext || listQuery.After is not null;
+            var __needMore = listQuery.WithMore || __wantNext;
+            var __fetch = __needMore ? __take + 1 : __take;
+            var rows = await q.Take(__fetch).ToListAsync();
+            var __hasMore = __needMore && rows.Count > __take;
+            if (__hasMore) rows.RemoveAt(rows.Count - 1);
 
-            var rows = await q.ToListAsync();
-
-            // withCount=1 → { rows, total } envelope; otherwise bare row array.
+            // withCount=1 / withMore=1 / withNext=1 / after=... → additive envelope; otherwise bare row array.
             var withCount = qs.TryGetValue("withCount", out var wc) && (wc == "1" || string.Equals(wc, "true", global::System.StringComparison.OrdinalIgnoreCase));
-            if (!withCount) return Results.Ok(rows);
-            var totalQ = EfCoreFilterDispatch.Apply(db.WidgetSummaries.AsNoTracking(), listQuery, WidgetSummaryFilterAllowlist.Rules);
-            var total = await totalQ.CountAsync();
-            return Results.Ok(new { rows, total });
+            if (!withCount && !listQuery.WithMore && !__wantNext) return Results.Ok(rows);
+            long? __total = withCount ? await EfCoreFilterDispatch.Apply(db.WidgetSummaries.AsNoTracking(), listQuery, WidgetSummaryFilterAllowlist.Rules).CountAsync() : null;
+            string? __next = __wantNext ? (__hasMore && rows.Count > 0 ? ListMarker.Encode(rows[^1], __effectiveSort) : null) : null;
+            var __pageBody = ListMarker.PageBody(rows, __total, listQuery.WithMore ? __hasMore : null, __wantNext, __next);
+            return Results.Ok(__pageBody);
         });
 
         app.MapPost(prefix + "/widget_summaries", () =>
@@ -75,12 +80,6 @@ public static class WidgetSummaryRoutes
         return mount;
     }
 
-    private static IOrderedQueryable<WidgetSummary> ApplySortWidgetSummary(IQueryable<WidgetSummary> q, string field, bool desc)
-    {
-        return field switch
-        {
-            "WidgetId" => desc ? q.OrderByDescending(x => EF.Property<object>(x!, "WidgetId") == null).ThenByDescending(x => EF.Property<object>(x!, "WidgetId")) : q.OrderBy(x => EF.Property<object>(x!, "WidgetId") == null).ThenBy(x => EF.Property<object>(x!, "WidgetId")),
-            _ => (IOrderedQueryable<WidgetSummary>)q.OrderBy(x => 0),
-        };
-    }
+    private static IQueryable<WidgetSummary> ApplySortWidgetSummary(IQueryable<WidgetSummary> q, global::System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort) =>
+        EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps);
 }

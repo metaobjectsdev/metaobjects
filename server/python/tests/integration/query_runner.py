@@ -1,9 +1,11 @@
 """Run a QueryScenario end-to-end."""
 from __future__ import annotations
 
+import datetime as _dt
 import decimal
 
 import json
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -124,6 +126,10 @@ def _execute_spec(om: ObjectManagerDb, spec: QuerySpec) -> Any:
         if not spec.data:
             raise ValueError(f"{spec.name}: op:create requires 'data'")
         return om.create(spec.entity, spec.data)
+    if spec.op == "createMany":
+        if spec.rows is None:
+            raise ValueError(f"{spec.name}: op:createMany requires 'rows'")
+        return om.create_many(spec.entity, spec.rows)
     if spec.op == "get":
         if not spec.by:
             raise ValueError(f"{spec.name}: op:get requires 'by'")
@@ -149,6 +155,9 @@ def _execute_spec(om: ObjectManagerDb, spec: QuerySpec) -> Any:
             raise ValueError(f"{spec.name}: op:delete supports single-field 'by' only")
         # Returns a boolean (true = a row was deleted). `expect: true|false`.
         return om.delete(spec.entity, ids[0])
+    if spec.op == "updateMany":
+        # The row count; an absent filter reaches the manager as empty and must be refused.
+        return om.update_many(spec.entity, spec.filter or {}, spec.data or {})
     if spec.op == "count":
         return om.count(spec.entity, spec.filter)
     if spec.op == "relate":
@@ -249,7 +258,7 @@ def _assert_typed_decimals(scenario_path: str, spec: QuerySpec, actual: Any, om:
     model declares decimal (an entity field, or a report's derived decimal measure) must be
     ``None`` or a ``Decimal``. A float or a string fails, so the boundary can never launder a
     runtime that read a decimal as a double or as text."""
-    if spec.op in ("count", "delete") or actual is None or isinstance(actual, bool):
+    if spec.op in ("count", "updateMany", "delete") or actual is None or isinstance(actual, bool):
         return
     decimal_fields = [
         f.name for f in om._require_entity(spec.entity).fields() if f.sub_type == "decimal"
@@ -266,11 +275,46 @@ def _assert_typed_decimals(scenario_path: str, spec: QuerySpec, actual: Any, om:
                 )
 
 
+_RECENT_TIMESTAMP_SENTINEL = "$recentTimestamp"
+_RECENT_TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$")
+_RECENT_WINDOW_SECONDS = 60.0
+
+
+def _match_timestamp_sentinels(
+    row: dict[str, Any],
+    expected_row: Any,
+    scenario_path: str,
+    query_name: str,
+) -> dict[str, Any]:
+    if not isinstance(expected_row, dict):
+        return row
+    out: dict[str, Any] | None = None
+    now = _dt.datetime.now(_dt.timezone.utc)
+    for k, ev in expected_row.items():
+        if ev != _RECENT_TIMESTAMP_SENTINEL:
+            continue
+        av = row.get(k)
+        if not isinstance(av, str) or not _RECENT_TIMESTAMP_RE.match(av):
+            raise AssertionError(
+                f"{scenario_path} / {query_name}: expected {k} to be a recent UTC ISO timestamp, got {av!r}"
+            )
+        parsed = _dt.datetime.fromisoformat(av[:-1] + "+00:00")
+        if abs((now - parsed).total_seconds()) > _RECENT_WINDOW_SECONDS:
+            raise AssertionError(
+                f"{scenario_path} / {query_name}: expected {k} to be within "
+                f"{int(_RECENT_WINDOW_SECONDS)}s of now, got {av!r}"
+            )
+        if out is None:
+            out = dict(row)
+        out[k] = _RECENT_TIMESTAMP_SENTINEL
+    return out if out is not None else row
+
+
 def _assert_result(
     scenario_path: str, spec: QuerySpec, actual: Any, column_oids: dict[str, int]
 ) -> None:
     expected_json = _canonicalize_expected(spec.expect, spec.op)
-    actual_json = _canonicalize_actual(actual, spec.op, column_oids)
+    actual_json = _canonicalize_actual(actual, spec.op, column_oids, spec.expect, scenario_path, spec.name)
     if expected_json != actual_json:
         raise AssertionError(
             f"{scenario_path} / {spec.name}: result mismatch\n"
@@ -280,7 +324,7 @@ def _assert_result(
 
 
 def _canonicalize_expected(expect: Any, op: str) -> str:
-    if op == "count":
+    if op in ("count", "updateMany"):
         n = int(expect) if not isinstance(expect, int) else expect
         return str(n)
     # `delete` returns a boolean outcome (true = a row was deleted).
@@ -304,8 +348,15 @@ def _canonicalize_expected(expect: Any, op: str) -> str:
     return canonical_rows_json(expect)
 
 
-def _canonicalize_actual(actual: Any, op: str, column_oids: dict[str, int]) -> str:
-    if op == "count":
+def _canonicalize_actual(
+    actual: Any,
+    op: str,
+    column_oids: dict[str, int],
+    expected: Any = None,
+    scenario_path: str = "",
+    query_name: str = "",
+) -> str:
+    if op in ("count", "updateMany"):
         return str(int(actual) if actual is not None else 0)
     # `delete` returns a boolean — handle BEFORE the dict/normalize_row path
     # (a bool has no ``.items()``; that is the normalization.py:48 AttributeError).
@@ -314,10 +365,20 @@ def _canonicalize_actual(actual: Any, op: str, column_oids: dict[str, int]) -> s
     if actual is None:
         return "null" if op != "relate" else "[]"
     if op in ("get", "roundtrip", "update", "create"):
-        return json.dumps(
-            normalize_row(actual, column_oids, actual=True), sort_keys=True, separators=(",", ":")
-        )
+        normalized = normalize_row(actual, column_oids, actual=True)
+        matched = _match_timestamp_sentinels(normalized, expected, scenario_path, query_name)
+        return json.dumps(matched, sort_keys=True, separators=(",", ":"))
     if op == "relate":
         rows = actual if isinstance(actual, list) else [actual]
         return canonical_row_set_json(rows, column_oids, actual=True)
-    return canonical_rows_json(actual, column_oids, actual=True)
+    expected_rows = expected if isinstance(expected, list) else []
+    normalized_rows = [
+        _match_timestamp_sentinels(
+            normalize_row(r, column_oids, actual=True),
+            expected_rows[i] if i < len(expected_rows) else None,
+            scenario_path,
+            query_name,
+        )
+        for i, r in enumerate(actual)
+    ]
+    return json.dumps(normalized_rows, sort_keys=True, separators=(",", ":"))

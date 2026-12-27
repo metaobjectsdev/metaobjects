@@ -13,8 +13,10 @@
       "hasExample": false,
       "hasAttrs": false,
       "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -30,8 +32,10 @@
       "hasExample": false,
       "hasAttrs": false,
       "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -56,8 +60,10 @@
           "description": "BCP 47 locale code controlling currency display formatting. Defaults to 'en-US' when omitted."
         }
       ],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -73,8 +79,10 @@
       "hasExample": false,
       "hasAttrs": false,
       "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -90,8 +98,10 @@
       "hasExample": false,
       "hasAttrs": false,
       "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -107,8 +117,10 @@
       "hasExample": false,
       "hasAttrs": false,
       "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -122,10 +134,22 @@
       "hasRules": false,
       "hasWhenToUse": false,
       "hasExample": false,
-      "hasAttrs": false,
-      "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasAttrs": true,
+      "attrs": [
+        {
+          "name": "opens",
+          "type": "string",
+          "required": "no",
+          "default": "",
+          "allowed": "",
+          "provider": "metaobjects-screens",
+          "description": "The place this link opens, by meaning (a written place name, a derived place `<Object>.<group>`, or the short form `<group>` for a place of the owning object). Absent, derived from what the field is: key opens this record, reference or passthrough opens that record, anything else is an external address."
+        }
+      ],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -187,8 +211,10 @@
           "description": "Opaque storage-namespace hint passed to the upload adapter (not infrastructure)."
         }
       ],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -204,8 +230,10 @@
       "hasExample": false,
       "hasAttrs": false,
       "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -221,8 +249,10 @@
       "hasExample": false,
       "hasAttrs": false,
       "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -238,8 +268,10 @@
       "hasExample": false,
       "hasAttrs": false,
       "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -255,8 +287,10 @@
       "hasExample": false,
       "hasAttrs": false,
       "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -272,8 +306,10 @@
       "hasExample": false,
       "hasAttrs": false,
       "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -299,8 +335,10 @@
           "description": "Visible row count for the generated <textarea>; the form generator defaults to 4 when absent."
         }
       ],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     },
     {
@@ -316,8 +354,10 @@
       "hasExample": false,
       "hasAttrs": false,
       "attrs": [],
-      "hasChildren": false,
-      "children": [],
+      "hasChildren": true,
+      "children": [
+        "`validator.*` — 0..*"
+      ],
       "hasParents": false
     }
   ]

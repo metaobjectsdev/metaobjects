@@ -1,4 +1,5 @@
 // GENERATED — DO NOT EDIT — output-format prompt for template.output `acme::ai::Opinion`
+// Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
 
 package acme.ai.prompts
 

@@ -165,8 +165,15 @@ public class YamlTwinConformanceTest {
     private static Outcome load(FixtureDiscovery.Fixture f, List<Path> files, List<String> texts,
                                 String loaderName, MetaDataSource.MetaDataFormat format) {
         LoaderOptions opts = LoaderOptions.create(false, false, true);
+        List<com.metaobjects.registry.MetaDataTypeProvider> extraProviders = new ArrayList<>();
         if (f.hasProvidersJson && f.requiredProviders.contains("example-custom-vocabulary")) {
-            opts.setProviders(List.of(ConformanceTestProviders.EXAMPLE_CUSTOM_VOCABULARY));
+            extraProviders.add(ConformanceTestProviders.EXAMPLE_CUSTOM_VOCABULARY);
+        }
+        if (f.hasProvidersJson && f.requiredProviders.contains("example-app-own-groups")) {
+            extraProviders.add(ConformanceTestProviders.EXAMPLE_APP_OWN_GROUPS);
+        }
+        if (!extraProviders.isEmpty()) {
+            opts.setProviders(extraProviders);
         }
         MetaDataLoader loader = new MetaDataLoader(opts, MetaDataLoader.SUBTYPE_MANUAL, loaderName);
         if (f.hasProvidersJson && f.requiredProviders.contains("example-template-briefing")) {

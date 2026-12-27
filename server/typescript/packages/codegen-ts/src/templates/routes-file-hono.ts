@@ -33,14 +33,17 @@ import { isReport } from "../source-detect.js";
 import {
   decimalColumnsMembers,
   itemRouteField,
+  keyColumnsMembers,
   knownFieldsMembers,
   paginationMembers,
   readOnlyMountMembers,
   writeDeniedColumnsMembers,
   idColumnMembers,
+  listExportOption,
 } from "../api-surface.js";
 import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers } from "../routes-expose.js";
 import { effectivePackage } from "../docs-paths.js";
+import { tphStorageObject } from "../tph.js";
 import { httpRuntimeSpecifier } from "../owned-runtime.js";
 import { refuseFlatAppendOnly } from "../append-only.js";
 import { refuseFlatRoutes } from "../service-tenancy.js";
@@ -126,9 +129,7 @@ export function writeRoutesFileHono(
     const sortRef = fromEntity(`${entityName}SortAllowlist`);
     // The report-export generator is wired for this target: mount its `?format=` branch with the
     // module it emitted beside this file. Absent, the file is byte-identical to before export existed.
-    const exportRef = report && ctx.includeReportExport
-      ? w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle))
-      : undefined;
+    const exportRef = listExportOption(ctx, entity, () => w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle)));
     const mount = w.use("mountReadOnlyCrudRoutes", runtimeSpec);
     const readOnlyVerbs: readonly CrudVerb[] = keyed ? ["list", "get"] : ["list"];
     const depsType = guarded
@@ -163,11 +164,16 @@ export function writeRoutesFileHono(
   // one — both ALLOWED by the generated allowlists — hit a column the table does not
   // have, producing a 500. Fastify has done this since #214; Hono was simply never
   // wired, exactly as it was never wired for #286's `.all()`/`.get()` fix.
-  const tableRef = fromEntity(ctx.collectionName(entityName));
+  // An extended object writes the table of the entity it extends, from that entity's module.
+  const storage = tphStorageObject(entity);
+  const tableRef = w.use(ctx.collectionName(entity), entityModuleSpecifier(
+    ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(storage), storage.name, ctx.extStyle,
+  ));
   const insertRef = createBodySchema(entity, fromEntity, ctx.entityCreateBody);
   const updateRef = fromEntity(`${entityName}UpdateSchema`);
   const filterRef = fromEntity(`${entityName}FilterAllowlist`);
   const sortRef = fromEntity(`${entityName}SortAllowlist`);
+  const exportRef = listExportOption(ctx, entity, () => w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle)));
   const readView = isWriteThrough(entity) ? [`readView: ${fromEntity(`${camelName}View`)},`] : [];
   const mount = w.use("mountCrudRoutes", runtimeSpec);
   const mountedVerbs = expose ?? CRUD_VERBS;
@@ -189,12 +195,14 @@ export function writeRoutesFileHono(
     "db: deps.db,",
     `table: ${tableRef},`,
     ...idColumnMembers(entity),
+    ...keyColumnsMembers(entity),
     ...readView,
     `insertSchema: ${insertRef},`,
     `updateSchema: ${updateRef},`,
     `filterAllowlist: ${filterRef},`,
     `sortAllowlist: ${sortRef},`,
     `dialect: ${str(ctx.dialect)},`,
+    ...(exportRef !== undefined ? [`export: ${exportRef},`] : []),
     ...decimalColumnsMembers(entity, ctx.loadedRoot),
     ...writeDeniedColumnsMembers(entity),
     ...knownFieldsMembers(entity, ctx.loadedRoot),

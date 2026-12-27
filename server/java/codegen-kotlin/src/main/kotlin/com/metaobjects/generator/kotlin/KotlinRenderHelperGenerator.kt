@@ -4,6 +4,8 @@ package com.metaobjects.generator.kotlin
 // com.metaobjects.generator.kotlin when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.util.GeneratorUtil
+import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinNaming
 import com.metaobjects.generator.kotlin.PackageMapping
@@ -77,6 +79,10 @@ import com.metaobjects.generator.util.GeneratedFileWriter
  */
 open class KotlinRenderHelperGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
 
+    /** FR-019 / ADR-0026: where `@provided` enums and `@provided` value objects are referenced from. */
+    private val providedEnums: Fr019SharedEnum.ProvidedEnumConfig
+        get() = Fr019SharedEnum.ProvidedEnumConfig.fromArgs(args)
+
     override fun getFilterClass(): Class<MetaObject> = MetaObject::class.java
 
     /** The template root is an input (ADR-0064): editing a template regenerates. */
@@ -126,11 +132,12 @@ open class KotlinRenderHelperGenerator : MultiFileDirectGeneratorBase<MetaObject
         val (templatePkg, templateShort) = PackageMapping.splitFqn(template.name)
         val outPkg = KotlinNaming.promptsPackage(templatePkg)
         val helperClass = KotlinNaming.renderHelperName(templateShort)
-        // ADR-0056 — the payload IS the @payloadRef value object's own data class, the one
-        // KotlinEntityGenerator emits in the value object's package. Referenced fully qualified;
-        // this generator declares no payload type of its own.
-        KotlinNaming.requireReferenceable(outPkg, payloadVo, "template '${template.name}'")
-        val payloadClass = KotlinNaming.strictRef(payloadVo)
+        // ADR-0056 / ADR-0026 — the payload IS the @payloadRef value object's own data class
+        // (or its configured external class when @provided), referenced fully qualified.
+        if (!Fr019SharedEnum.isProvidedValueObject(payloadVo)) {
+            KotlinNaming.requireReferenceable(outPkg, payloadVo, "template '${template.name}'")
+        }
+        val payloadClass = Fr019SharedEnum.valueObjectRef(payloadVo, providedEnums)
 
         // Payload field tree — reused by the build-time gate AND baked into the emitted
         // RenderRequest.verify so the runtime check matches the gate.
@@ -140,7 +147,7 @@ open class KotlinRenderHelperGenerator : MultiFileDirectGeneratorBase<MetaObject
         val isEmail = TemplateConstants.KIND_EMAIL.equals(kindOf(template), ignoreCase = true)
 
         val w = KotlinWriter().packageName(outPkg)
-        w.header("// GENERATED — DO NOT EDIT — render helper for template.${template.subType} `${template.name}`")
+        w.header("// GENERATED — DO NOT EDIT — render helper for template.${template.subType} `${template.name}`", "// " + GeneratorUtil.EDIT_NOTE)
         w.doc(
             "Typed render helper for the `$templateShort` template.${template.subType}. Wraps the JVM render() engine; the payload field tree is",
             "baked into the RenderRequest so render()'s runtime drift check matches the",

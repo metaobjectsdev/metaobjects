@@ -43,6 +43,86 @@
   ],
   "extends": [
     {
+      "type": "app",
+      "subType": "base",
+      "attrs": [
+        {
+          "name": "settings",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "object",
+            "targetSubTypes": [
+              "settings"
+            ]
+          },
+          "description": "Settings groups (object.settings) this application reads. Every setting of each named group becomes an environment variable of the application under the config pack's derived name (@envName or <GROUP>_<FIELD>). Must name concrete settings groups, never an abstract base."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "app",
+      "subType": "client",
+      "attrs": [
+        {
+          "name": "settings",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "object",
+            "targetSubTypes": [
+              "settings"
+            ]
+          },
+          "description": "Settings groups (object.settings) this application reads. Every setting of each named group becomes an environment variable of the application under the config pack's derived name (@envName or <GROUP>_<FIELD>). Must name concrete settings groups, never an abstract base."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "app",
+      "subType": "job",
+      "attrs": [
+        {
+          "name": "settings",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "object",
+            "targetSubTypes": [
+              "settings"
+            ]
+          },
+          "description": "Settings groups (object.settings) this application reads. Every setting of each named group becomes an environment variable of the application under the config pack's derived name (@envName or <GROUP>_<FIELD>). Must name concrete settings groups, never an abstract base."
+        }
+      ],
+      "children": []
+    },
+    {
+      "type": "app",
+      "subType": "service",
+      "attrs": [
+        {
+          "name": "settings",
+          "valueType": "string",
+          "isArray": true,
+          "required": false,
+          "ref": {
+            "targetType": "object",
+            "targetSubTypes": [
+              "settings"
+            ]
+          },
+          "description": "Settings groups (object.settings) this application reads. Every setting of each named group becomes an environment variable of the application under the config pack's derived name (@envName or <GROUP>_<FIELD>). Must name concrete settings groups, never an abstract base."
+        }
+      ],
+      "children": []
+    },
+    {
       "type": "field",
       "subType": "base",
       "attrs": [

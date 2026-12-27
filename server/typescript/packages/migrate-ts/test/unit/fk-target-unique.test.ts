@@ -156,7 +156,7 @@ describe("buildExpectedSchema — an FK must reference a unique key", () => {
     expect(await build({ references: "Person.id", holderFields: ["personId"] })).not.toThrow();
   });
 
-  test("a TPH subtype's unique key is not emitted, so it does not count — the hint names the base", async () => {
+  test("a TPH subtype's unique key is emitted as a filtered index, so it does not count — the hint names the base", async () => {
     const doc = { "metadata.root": { package: "acme", children: [
       { "object.entity": { name: "Party", "@discriminator": "kind", children: [
         { "source.rdb": { "@table": "parties" } },
@@ -179,7 +179,7 @@ describe("buildExpectedSchema — an FK must reference a unique key", () => {
     const root = await loadDoc(doc);
 
     expect(() => buildExpectedSchema(root)).toThrow(FkTargetNotUniqueError);
-    expect(() => buildExpectedSchema(root)).toThrow(/stored in the table of "Party".*declare it on "Party"/);
+    expect(() => buildExpectedSchema(root)).toThrow(/stored in the table of "Party".*filtered \(partial\) unique index.*declare it on "Party"/);
   });
 
   test("a bare reference into a composite primary key with one FK field is refused", async () => {

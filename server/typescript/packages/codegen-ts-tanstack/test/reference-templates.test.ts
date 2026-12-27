@@ -5,8 +5,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 describe("codegen-ts-tanstack reference templates", () => {
-  test("exposes the hooks, grid, grid-hook and record-admin templates", () => {
-    expect([...REFERENCE_GENERATOR_NAMES]).toEqual(["hooks", "grid", "grid-hook", "record-admin"]);
+  test("exposes the hooks, grid, grid-hook, record-admin and screens-routes templates", () => {
+    expect([...REFERENCE_GENERATOR_NAMES]).toEqual(["hooks", "grid", "grid-hook", "record-admin", "screens-routes"]);
   });
 
   test("every asset exists on disk", () => {
@@ -44,9 +44,10 @@ describe("codegen-ts-tanstack reference templates", () => {
     for (const name of ["grid", "grid-hook"] as const) {
       const src = readReferenceTemplate(name);
       expect(src).not.toContain("function hasDataGridLayout");
+      expect(src).not.toContain("function hasGridSurface");
       expect(src).not.toContain("function warnMissingDataGridLayout");
       expect(src).not.toContain("data-grid-gate");
-      expect(src).toContain("hasDataGridLayout");
+      expect(src).toContain("hasGridSurface");
       expect(src).toContain("warnMissingDataGridLayout");
       // The gate is ENGINE: it stays in the package and is imported from its public entry —
       // never a deeper specifier, and never copied (it is not in the template closure).

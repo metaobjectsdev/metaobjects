@@ -157,9 +157,9 @@ public class SpringControllerGeneratorTest extends SharedRegistryTestBase {
         gen.execute(loader);
 
         String src = Files.readString(outDir.resolve("acme/blog/AuthorController.java"));
-        // Both the envelope path AND the bare-rows path must be emitted.
-        assertTrue("expected {rows,total} envelope on withCount=1; saw:\n" + src,
-            src.contains("Map.of(\"rows\", rows, \"total\", total)"));
+        // Both the additive envelope path AND the bare-rows path must be emitted.
+        assertTrue("expected additive envelope on withCount=1; saw:\n" + src,
+            src.contains("ListMarker.pageBody(rows, total,"));
         // Bare rows path: `ResponseEntity.ok(rows)` (no envelope).
         assertTrue("expected bare-rows OK response on default list; saw:\n" + src,
             src.contains("return ResponseEntity.ok(rows);"));
@@ -183,17 +183,14 @@ public class SpringControllerGeneratorTest extends SharedRegistryTestBase {
         String src = Files.readString(outDir.resolve("acme/blog/AuthorController.java"));
         // Static private allowlist as Set.of(...) — keeps the allowlist a compile-time
         // constant so an unknown sort field can never reach the repository.
-        assertTrue("expected private static SORT_ALLOWLIST; saw:\n" + src,
-            src.contains("private static final Set<String> SORT_ALLOWLIST = Set.of("));
-        // All four scalar fields in the Author fixture appear in the allowlist.
+        assertTrue("expected private static LIST_RULES; saw:\n" + src,
+            src.contains("private static final ListQueryRules LIST_RULES = AuthorFilterAllowlist.RULES.withSorts("));
+        // All four scalar fields in the Author fixture appear in the sort allowlist.
         assertTrue("expected all four scalar fields in the sort allowlist; saw:\n" + src,
             src.contains("\"id\"") && src.contains("\"name\"")
                 && src.contains("\"bio\"") && src.contains("\"createdAt\""));
-        // The 400 envelope for invalid sort is `{ "error": "invalid_sort", "field": <name> }` —
-        // `field` names the rejected sort field, required on every cross-port filter/sort
-        // envelope (docs/features/api-contract.md, "Error response").
-        assertTrue("expected invalid_sort 400 envelope naming the field; saw:\n" + src,
-            src.contains("Map.of(\"error\", \"invalid_sort\", \"field\", sort.split(\":\", 2)[0])"));
+        assertTrue("expected ListQueryParser error body returned on 400; saw:\n" + src,
+            src.contains("parsed.error()"));
     }
 
     @Test
@@ -219,21 +216,15 @@ public class SpringControllerGeneratorTest extends SharedRegistryTestBase {
         assertTrue("expected HttpServletRequest arg on list(); saw:\n" + src,
             src.contains("HttpServletRequest request"));
         // FilterParser must be called with the entity's allowlist.
-        assertTrue("expected FilterParser.parse(...) call against AuthorFilterAllowlist; saw:\n" + src,
-            src.contains("FilterParser.parse(")
-                && src.contains("AuthorFilterAllowlist.FIELDS")
-                && src.contains("AuthorFilterAllowlist.OPS_BY_FIELD"));
-        // 400 envelope on parse failure mirrors the cross-port shape — including
-        // `field`, which every filter envelope carries so a caller sending several
-        // filters knows which one was rejected.
-        assertTrue("expected invalid_filter_* 400 envelope on parse failure; saw:\n" + src,
-            src.contains("Map.of(\"error\", filter.error(), \"field\", filter.field())"));
-        // Predicates must flow into BOTH list + count repository calls (the count
-        // path is what powers ?withCount=1; same filter must apply to both).
-        assertTrue("expected predicates passed into repository.list; saw:\n" + src,
-            src.contains("repository.list(actualLimit, actualOffset, sortClause, filters)"));
-        assertTrue("expected predicates passed into repository.count; saw:\n" + src,
-            src.contains("repository.count(filters)"));
+        assertTrue("expected ListQueryParser.parse(...) call against LIST_RULES; saw:\n" + src,
+            src.contains("ListQueryParser.parse(")
+                && src.contains("AuthorFilterAllowlist.RULES"));
+        assertTrue("expected parsed.error() returned on 400; saw:\n" + src,
+            src.contains("return ResponseEntity.badRequest().body(parsed.error());"));
+        assertTrue("expected ListQuery passed into repository.list; saw:\n" + src,
+            src.contains("repository.list(query.page("));
+        assertTrue("expected ListQuery passed into repository.count; saw:\n" + src,
+            src.contains("repository.count(query.withoutAfter())"));
     }
 
     @Test
@@ -423,5 +414,93 @@ public class SpringControllerGeneratorTest extends SharedRegistryTestBase {
             src.contains("if (failure == null) throw e;"));
         assertTrue("the body must carry the cross-port error + constraint pair; saw:\n" + src,
             src.contains("Map.of(\"error\", failure.error(), \"constraint\", failure.constraint())"));
+    }
+
+    @Test
+    public void listSortDeclaredCoversEntityTphProjectionAndReport() throws Exception {
+        String model = """
+            {
+              "metadata.root": { "package": "acme::sort", "children": [
+                { "object.entity": { "name": "Order", "children": [
+                    { "source.rdb": { "@table": "orders" } },
+                    { "field.long": { "name": "id" } },
+                    { "field.string": { "name": "code", "@filterable": true } },
+                    { "field.int": { "name": "rank", "@sortable": true } },
+                    { "field.string": { "name": "memo", "@filterable": true, "@sortable": false } },
+                    { "field.string": { "name": "region" } },
+                    { "field.string": { "name": "secret", "@sortable": true, "@secret": true } },
+                    { "identity.primary": { "name": "pk", "@fields": "id" } },
+                    { "dimension.attribute": { "name": "region", "@of": "Order.region" } },
+                    { "measure.aggregate": { "name": "orders", "@agg": "count", "@of": "Order.id" } }
+                ] } },
+                { "object.projection": { "name": "OrderView", "children": [
+                    { "source.rdb": { "@kind": "view", "@table": "v_orders" } },
+                    { "field.long": { "name": "id", "extends": "Order.id" } },
+                    { "field.string": { "name": "code", "extends": "Order.code" } },
+                    { "field.string": { "name": "region", "extends": "Order.region" } },
+                    { "identity.primary": { "name": "pk", "extends": "Order.pk" } }
+                ] } },
+                { "object.report": { "name": "OrderTotals", "@from": "Order", "@dimensions": ["region"], "@measures": ["orders"], "children": [
+                    { "source.rdb": { "@kind": "view", "@view": "v_order_totals" } }
+                ] } },
+                { "object.entity": { "name": "Pay", "@discriminator": "kind", "children": [
+                    { "source.rdb": { "@table": "pays" } },
+                    { "field.long": { "name": "id" } },
+                    { "field.enum": { "name": "kind", "@values": ["CARD"] } },
+                    { "field.string": { "name": "ref", "@filterable": true } },
+                    { "field.string": { "name": "note" } },
+                    { "identity.primary": { "name": "pk", "@fields": "id" } }
+                ] } },
+                { "object.entity": { "name": "Card", "extends": "Pay", "@discriminatorValue": "CARD", "children": [
+                    { "field.string": { "name": "brand", "@sortable": true } }
+                ] } }
+              ] }
+            }
+            """;
+        Path outDir = tempFolder.newFolder("ctrl-declared-sort").toPath();
+        Path workspace = tempFolder.newFolder("ctrl-declared-sort-fx").toPath();
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(workspace, "sort-declared", model);
+
+        SpringFilterAllowlistGenerator allowGen = new SpringFilterAllowlistGenerator();
+        allowGen.setArgs(Map.of("outputDir", outDir.toString()));
+        allowGen.execute(loader);
+
+        SpringControllerGenerator ctrlGen = new SpringControllerGenerator();
+        ctrlGen.setArgs(Map.of("outputDir", outDir.toString(), SpringControllerGenerator.ARG_LIST_SORT, SpringControllerGenerator.LIST_SORT_DECLARED));
+        ctrlGen.execute(loader);
+
+        // Entity controller delegates directly to FilterAllowlist.RULES (declared sort only).
+        String orderCtrl = Files.readString(outDir.resolve("acme/sort/OrderController.java"));
+        assertTrue(orderCtrl, orderCtrl.contains("LIST_RULES = OrderFilterAllowlist.RULES;"));
+        String orderAllow = Files.readString(outDir.resolve("acme/sort/OrderFilterAllowlist.java"));
+        assertTrue(orderAllow, orderAllow.contains(".sort(\"code\")"));
+        assertTrue(orderAllow, orderAllow.contains(".sort(\"rank\")"));
+        assertFalse(orderAllow, orderAllow.contains(".sort(\"memo\""));
+        assertFalse(orderAllow, orderAllow.contains(".sort(\"region\""));
+        assertFalse(orderAllow, orderAllow.contains(".sort(\"id\""));
+        assertFalse(orderAllow, orderAllow.contains(".sort(\"secret\""));
+
+        // Projection follows the declared rule (inherits @filterable on code, excludes unmarked id and region).
+        String viewCtrl = Files.readString(outDir.resolve("acme/sort/OrderViewController.java"));
+        assertTrue(viewCtrl, viewCtrl.contains("LIST_RULES = OrderViewFilterAllowlist.RULES;"));
+        String viewAllow = Files.readString(outDir.resolve("acme/sort/OrderViewFilterAllowlist.java"));
+        assertTrue(viewAllow, viewAllow.contains(".sort(\"code\")"));
+        assertFalse(viewAllow, viewAllow.contains(".sort(\"region\""));
+        assertFalse(viewAllow, viewAllow.contains(".sort(\"id\""));
+
+        // Report keeps all derived fields sortable under declared sort.
+        String reportCtrl = Files.readString(outDir.resolve("acme/sort/OrderTotalsController.java"));
+        assertTrue(reportCtrl, reportCtrl.contains("LIST_RULES = OrderTotalsFilterAllowlist.RULES;"));
+        String reportAllow = Files.readString(outDir.resolve("acme/sort/OrderTotalsFilterAllowlist.java"));
+        assertTrue(reportAllow, reportAllow.contains(".sort(\"region\")"));
+        assertTrue(reportAllow, reportAllow.contains(".sort(\"orders\")"));
+
+        // TPH base narrows to declared sortable base fields only.
+        String payCtrl = Files.readString(outDir.resolve("acme/sort/PayController.java"));
+        assertTrue(payCtrl, payCtrl.contains("LIST_RULES = PayFilterAllowlist.RULES;"));
+        String payAllow = Files.readString(outDir.resolve("acme/sort/PayFilterAllowlist.java"));
+        assertTrue(payAllow, payAllow.contains(".sort(\"ref\")"));
+        assertFalse(payAllow, payAllow.contains(".sort(\"note\""));
+        assertFalse(payAllow, payAllow.contains(".sort(\"id\""));
     }
 }

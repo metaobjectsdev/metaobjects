@@ -47,6 +47,30 @@ function vocabulary(providers: readonly (typeof coreProviders)[number][]): Map<s
   return out;
 }
 
+/**
+ * Drop `droppedId` AND any provider that transitively declares a dependency on it
+ * (e.g. `metaobjects-screens` projects optional `@confirm` and `@opens` onto
+ * `metaobjects-rules`'s `operation.command` and `transition.action`, so dropping
+ * `metaobjects-rules` drops `metaobjects-screens` with it).
+ */
+function withoutProviderAndDependents(
+  providers: readonly (typeof coreProviders)[number][],
+  droppedId: string,
+): (typeof coreProviders)[number][] {
+  const dropped = new Set<string>([droppedId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const p of providers) {
+      if (dropped.has(p.id)) continue;
+      if ((p.dependencies ?? []).some((dep) => dropped.has(dep))) {
+        dropped.add(p.id);
+        grew = true;
+      }
+    }
+  }
+  return providers.filter((p) => !dropped.has(p.id));
+}
 const FULL = vocabulary([...coreProviders]);
 
 describe("provider composition — the OWN/PROJECTED invariant", () => {
@@ -59,7 +83,7 @@ describe("provider composition — the OWN/PROJECTED invariant", () => {
 
   for (const dropped of concerns) {
     test(`dropping ${dropped.id} weakens no surviving type`, () => {
-      const reduced = vocabulary(coreProviders.filter((p) => p.id !== dropped.id));
+      const reduced = vocabulary(withoutProviderAndDependents(coreProviders, dropped.id));
       const weakened: string[] = [];
 
       for (const [key, attrs] of FULL) {
@@ -80,7 +104,7 @@ describe("provider composition — the OWN/PROJECTED invariant", () => {
   // sweep above would pass trivially on a bundle where nothing projects anything.
   test("concern providers do project optional vocabulary (the sweep is not vacuous)", () => {
     const projecting = concerns.filter((dropped) => {
-      const reduced = vocabulary(coreProviders.filter((p) => p.id !== dropped.id));
+      const reduced = vocabulary(withoutProviderAndDependents(coreProviders, dropped.id));
       for (const [key, attrs] of FULL) {
         const survivor = reduced.get(key);
         if (survivor === undefined) continue;

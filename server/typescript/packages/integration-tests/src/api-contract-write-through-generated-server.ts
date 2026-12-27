@@ -25,6 +25,7 @@ import { indexEmitted, type OutputLayout } from "./output-layout.ts";
 import { entityFile, routesFile } from "@metaobjectsdev/codegen-ts/generators";
 import pg from "pg";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { DEFAULT_PHYSICAL_NAMING } from "@metaobjectsdev/metadata";
 import { loadMetadataFile } from "./load-metadata.ts";
 import { apiGenerators, serveApi, type ApiLane } from "./api-lane.ts";
@@ -100,6 +101,7 @@ export const db = drizzle(pool);
   // 4. Import the EMITTED API unmodified and mount it: the Order routes, or the service behind
   //    its transport.
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
   const served = await serveApi(lane, tmp, dbMod.db, async (fastify) => {
     const orderRoutes = (await import(pathToFileURL(emitted.locate("Order.routes.ts")).href)) as {
       orderRoutes: (f: FastifyInstance) => Promise<void>;
@@ -115,7 +117,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await served.close();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };

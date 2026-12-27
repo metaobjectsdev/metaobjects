@@ -36,4 +36,42 @@ describe("defaultDataGrid — the catalog DataGrid", () => {
     fireEvent.click(screen.getByText("dana").closest("tr")!);
     expect(clicked).toEqual({ id: 3, name: "dana" });
   });
+
+  test("forwards per-row actions and emptyState from UiDataGridProps", () => {
+    const edited: unknown[] = [];
+    const { rerender } = render(
+      <DataGrid
+        columns={columns}
+        grid={grid}
+        data={[{ id: 3, name: "dana" }]}
+        rowCount={1}
+        state={{ sorting: [], pagination: { pageIndex: 0, pageSize: 25 }, columnFilters: [] }}
+        onSortingChange={() => {}}
+        onPaginationChange={() => {}}
+        onColumnFiltersChange={() => {}}
+        actions={(row) => (
+          <button type="button" onClick={() => edited.push(row)}>Edit row</button>
+        )}
+        emptyState={<p>Nothing here</p>}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit row" }));
+    expect(edited).toEqual([{ id: 3, name: "dana" }]);
+
+    rerender(
+      <DataGrid
+        columns={columns}
+        grid={grid}
+        data={[]}
+        rowCount={0}
+        state={{ sorting: [], pagination: { pageIndex: 0, pageSize: 25 }, columnFilters: [] }}
+        onSortingChange={() => {}}
+        onPaginationChange={() => {}}
+        onColumnFiltersChange={() => {}}
+        isLoading={false}
+        emptyState={<p>Nothing here</p>}
+      />,
+    );
+    expect(screen.getByText("Nothing here")).toBeDefined();
+  });
 });

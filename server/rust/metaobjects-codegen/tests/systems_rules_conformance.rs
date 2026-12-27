@@ -381,8 +381,8 @@ fn verify_cases() {
         ran += 1;
     }
     assert_eq!(
-        ran, 22,
-        "the corpus holds 20 verify cases and 2 rules cases"
+        ran, 27,
+        "the corpus holds 25 verify cases and 2 rules cases"
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

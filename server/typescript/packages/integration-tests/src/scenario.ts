@@ -85,7 +85,7 @@ export interface GuardSpec {
 
 export interface QuerySpec {
   readonly name: string;
-  readonly op: "list" | "get" | "count" | "relate" | "create" | "update" | "delete" | "roundtrip" | "guardedUpdate";
+  readonly op: "list" | "get" | "count" | "relate" | "create" | "createMany" | "update" | "updateMany" | "deleteMany" | "delete" | "roundtrip" | "guardedUpdate";
   readonly entity: string;
   readonly by: Record<string, unknown> | null;
   /**
@@ -95,6 +95,8 @@ export interface QuerySpec {
    * its `expect` is the boolean delete outcome (true = a row was deleted).
    */
   readonly data: Record<string, unknown> | null;
+  /** For `op: createMany`: the row payloads to bulk-create. */
+  readonly rows: Record<string, unknown>[] | null;
   /**
    * When true the op is expected to FAIL (throw/reject) — e.g. a TPH
    * cross-subtype write (unknown subtype column, or a different-subtype id).
@@ -207,6 +209,7 @@ export function loadQuery(yamlPath: string): QueryScenario {
       entity: required(q.entity, yamlPath, "query.entity"),
       by: (q.by as Record<string, unknown> | undefined) ?? null,
       data: (q.data as Record<string, unknown> | undefined) ?? null,
+      rows: (q.rows as Record<string, unknown>[] | undefined) ?? null,
       expectError: q["expect-error"] === true,
       relation: q.relation ?? null,
       insert: (q.insert as Record<string, unknown> | undefined) ?? null,
@@ -298,6 +301,7 @@ interface QueryYaml {
     entity?: string;
     by?: unknown;
     data?: unknown;
+    rows?: unknown;
     "expect-error"?: boolean;
     relation?: string;
     insert?: unknown;

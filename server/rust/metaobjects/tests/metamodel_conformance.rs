@@ -38,6 +38,7 @@ const DEFAULT_PROVIDERS: &[&str] = &[
     "metaobjects-reporting",
     "metaobjects-requirements",
     "metaobjects-systems-core",
+    "metaobjects-screens",
 ];
 
 fn corpus() -> PathBuf {
@@ -89,6 +90,28 @@ fn register_custom_vocabulary(r: &mut TypeRegistry) -> Result<(), MetaError> {
     )
 }
 
+fn register_app_own_groups(r: &mut TypeRegistry) -> Result<(), MetaError> {
+    let mut gf = TypeDefinition::new("group", "fields", "");
+    let mut fields = AttrSchema::simple("fields", Some("string"), "");
+    fields.is_array = Some(true);
+    gf.attributes = vec![fields];
+    gf.child_rules = vec![ChildRule::wildcard("attr")];
+    r.register(gf)?;
+    let mut ad = TypeDefinition::new("action", "delete", "");
+    ad.attributes = vec![AttrSchema::simple("confirm", Some("string"), "")];
+    ad.child_rules = vec![ChildRule::wildcard("attr")];
+    r.register(ad)?;
+    for sub in r.all_sub_types_of("object") {
+        r.extend(
+            "object",
+            &sub,
+            Vec::new(),
+            vec![ChildRule::wildcard("group"), ChildRule::wildcard("action")],
+        )?;
+    }
+    Ok(())
+}
+
 fn provider(id: &str) -> Provider {
     if let Some(p) = builtin_provider(id) {
         return p;
@@ -97,6 +120,7 @@ fn provider(id: &str) -> Provider {
     match id {
         "example-template-briefing" => Provider::new(id, core, "", register_briefing),
         "example-custom-vocabulary" => Provider::new(id, core, "", register_custom_vocabulary),
+        "example-app-own-groups" => Provider::new(id, core, "", register_app_own_groups),
         "cycle-a" => Provider::new(id, &["cycle-b"], "", noop),
         "cycle-b" => Provider::new(id, &["cycle-a"], "", noop),
         "depends-on-missing" => Provider::new(id, &["does-not-exist"], "", noop),

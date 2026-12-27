@@ -31,6 +31,8 @@ import { join, relative, resolve, isAbsolute } from "node:path";
 import {
   runGen,
   contentHash,
+  withCurrentEditNote,
+  withRetiredEditNotes,
   DOCS_TARGET_NAME,
   readGeneratedHash,
   listGeneratedPaths,
@@ -74,6 +76,12 @@ export interface CodegenDriftResult {
    * one of these, so prescribing it would loop: the remedy is to delete the file.
    */
   editedOrphans: string[];
+  /**
+   * The subset of `driftedFiles` whose generated part differs from a fresh regen only in the
+   * header note an earlier version stamped, sorted. Still drift, and `meta gen` still fixes it;
+   * apart so the report can say the upgrade is the cause and the model is not stale.
+   */
+  outdatedNotes: string[];
   /**
    * Project-relative paths of generated files that carry a PRESERVED hand edit, sorted:
    * the generated contribution is current (a fresh regen hashes to what we recorded
@@ -207,6 +215,7 @@ export async function computeCodegenDrift(
       lines: [],
       handEditedNames: [],
       editedOrphans: [],
+      outdatedNotes: [],
       handEdited: [],
       docsIgnored: 0,
       docsIgnoredDirs: [],
@@ -259,6 +268,7 @@ export async function computeCodegenDrift(
     const handEditedNames = new Set<string>();
     const handEdited = new Set<string>();
     const editedOrphans = new Set<string>();
+    const outdatedNotes = new Set<string>();
 
     // Whether we have any record of what we wrote here. With records, the orphan
     // branch below can scope itself to our own output; with none, it cannot tell
@@ -349,6 +359,19 @@ export async function computeCodegenDrift(
           const a = readFileSync(join(committed, rel), "utf8");
           const b = freshContent.get(rel)!;
           if (a !== b) {
+            const recorded = readGeneratedHash(projectGenStateDir, relKey);
+            const isOverwritten = overwrite?.paths.has(join(committed, rel)) === true;
+            // Only the header note moved between versions: the whole file, or (for a file with
+            // a kept hand edit) what the record says the generator wrote.
+            if (
+              withCurrentEditNote(a, b) === b ||
+              (!isOverwritten && !rel.endsWith(NAMES_FILE_SUFFIX) &&
+                withRetiredEditNotes(b).some((old) => contentHash(old) === recorded))
+            ) {
+              driftedFiles.add(relKey);
+              outdatedNotes.add(relKey);
+              continue;
+            }
             // A `<Entity>Names` artifact is the ONE generated file where a hand edit is
             // itself the defect, so the exemption below does not reach it. RULED: if you
             // want a constant of your own, put it in a file of your own.
@@ -375,7 +398,7 @@ export async function computeCodegenDrift(
             // closed: with no recorded hash, the hand-edit verdict stands.
             if (
               rel.endsWith(NAMES_FILE_SUFFIX) &&
-              readGeneratedHash(projectGenStateDir, relKey) !== contentHash(a)
+              recorded !== contentHash(a)
             ) {
               driftedFiles.add(relKey);
               handEditedNames.add(relKey);
@@ -383,7 +406,7 @@ export async function computeCodegenDrift(
                 `~ ${relKey} (hand-edited; a names artifact must match a fresh regen exactly — ` +
                   `put constants of your own in a file of your own)`,
               );
-            } else if (readGeneratedHash(projectGenStateDir, relKey) !== contentHash(b)) {
+            } else if (recorded !== contentHash(b)) {
               // Not `a !== b` alone: that convicts the hand edit `meta gen` preserved.
               // The question this gate can honestly answer is "is the GENERATED
               // contribution current?", and the recorded hash answers exactly it.
@@ -391,7 +414,7 @@ export async function computeCodegenDrift(
               // nothing is proven, so the old byte verdict stands.
               driftedFiles.add(relKey);
               lines.push(`~ ${relKey} (committed content differs from a fresh regen)`);
-            } else if (overwrite?.paths.has(join(committed, rel)) === true) {
+            } else if (isOverwritten) {
               // Its generator says handEdits: "overwrite": `meta gen` replaces the edit
               // with fresh output, so it is drift that gen fixes, not a kept edit.
               driftedFiles.add(relKey);
@@ -416,6 +439,7 @@ export async function computeCodegenDrift(
       lines,
       handEditedNames: [...handEditedNames].sort(),
       editedOrphans: [...editedOrphans].sort(),
+      outdatedNotes: [...outdatedNotes].sort(),
       handEdited: [...handEdited].sort(),
       docsIgnored,
       docsIgnoredDirs,

@@ -34,6 +34,7 @@ final class InMemoryAuthRepositorySource {
         package acme.auth;
 
         import com.metaobjects.generator.spring.runtime.FilterPredicate;
+        import com.metaobjects.generator.spring.runtime.ListQuery;
 
         import java.math.BigDecimal;
         import java.time.Instant;
@@ -72,8 +73,18 @@ final class InMemoryAuthRepositorySource {
             }
 
             @Override
+            public List<AuthDto> list(ListQuery query) {
+                return runListQuery(rows, query);
+            }
+
+            @Override
             public long count(List<FilterPredicate> filters) {
                 return filtered(rows, filters).size();
+            }
+
+            @Override
+            public long count(ListQuery query) {
+                return filtered(rows, query.predicates()).size();
             }
 
             @Override
@@ -89,6 +100,13 @@ final class InMemoryAuthRepositorySource {
                 List<AuthDto> scoped = new ArrayList<>();
                 for (AuthDto a : rows) if (discriminator.equals(a.type().name())) scoped.add(a);
                 return page(sorted(filtered(scoped, filters), sort), limit, offset);
+            }
+
+            @Override
+            public List<AuthDto> listByType(String discriminator, ListQuery query) {
+                List<AuthDto> scoped = new ArrayList<>();
+                for (AuthDto a : rows) if (discriminator.equals(a.type().name())) scoped.add(a);
+                return runListQuery(scoped, query);
             }
 
             @Override
@@ -238,16 +256,26 @@ final class InMemoryAuthRepositorySource {
                 return String.valueOf(col).compareTo(operand);
             }
 
-            /** SQL LIKE with `%` (any run) and `_` (any single char), anchored full-string match. */
+            /** SQL LIKE with `%` (any run), `_` (any single char), and backslash escape, anchored full-string match. */
             private static boolean sqlLike(String value, String pattern) {
                 StringBuilder re = new StringBuilder("^");
                 for (int i = 0; i < pattern.length(); i++) {
                     char ch = pattern.charAt(i);
-                    if (ch == '%') re.append(".*");
+                    if (ch == '\\\\') {
+                        if (i + 1 < pattern.length()) {
+                            char next = pattern.charAt(i + 1);
+                            if (next == '%' || next == '_' || next == '\\\\') {
+                                re.append(java.util.regex.Pattern.quote(String.valueOf(next)));
+                                i++;
+                                continue;
+                            }
+                        }
+                        re.append(java.util.regex.Pattern.quote("\\\\"));
+                    } else if (ch == '%') re.append(".*");
                     else if (ch == '_') re.append('.');
                     else re.append(java.util.regex.Pattern.quote(String.valueOf(ch)));
                 }
-                return value.matches(re.append("$").toString());
+                return java.util.regex.Pattern.compile(re.append("$").toString(), java.util.regex.Pattern.DOTALL).matcher(value).matches();
             }
 
             private static List<AuthDto> sorted(List<AuthDto> in, SortClause sort) {
@@ -260,6 +288,53 @@ final class InMemoryAuthRepositorySource {
                 };
                 in.sort(desc ? c.reversed() : c);
                 return in;
+            }
+
+            private static List<AuthDto> runListQuery(List<AuthDto> base, ListQuery query) {
+                List<AuthDto> out = filtered(base, query.predicates());
+                List<ListQuery.Sort> sorts = query.sort().isEmpty()
+                    ? List.of(new ListQuery.Sort("id", ListQuery.ASC))
+                    : query.sort();
+                out.sort((a, b) -> compareRow(a, b, sorts));
+                List<Object> after = query.afterValues();
+                if (after != null && !after.isEmpty()) {
+                    List<AuthDto> kept = new ArrayList<>();
+                    for (AuthDto row : out) {
+                        if (isAfter(row, sorts, after)) kept.add(row);
+                    }
+                    out = kept;
+                }
+                int limit = query.limit() != null ? (int) Math.min(query.limit(), Integer.MAX_VALUE) : out.size();
+                int offset = query.offset() != null ? (int) Math.min(query.offset(), Integer.MAX_VALUE) : 0;
+                return page(out, limit, offset);
+            }
+
+            private static int compareRow(AuthDto a, AuthDto b, List<ListQuery.Sort> sorts) {
+                for (ListQuery.Sort s : sorts) {
+                    Object va = column(a, s.field());
+                    Object vb = column(b, s.field());
+                    int c = compareVals(va, vb, "desc".equalsIgnoreCase(s.order()));
+                    if (c != 0) return c;
+                }
+                return 0;
+            }
+
+            private static boolean isAfter(AuthDto row, List<ListQuery.Sort> sorts, List<Object> marker) {
+                for (int i = 0; i < sorts.size() && i < marker.size(); i++) {
+                    Object v = column(row, sorts.get(i).field());
+                    Object m = marker.get(i);
+                    int c = compareVals(v, m, "desc".equalsIgnoreCase(sorts.get(i).order()));
+                    if (c != 0) return c > 0;
+                }
+                return false;
+            }
+
+            private static int compareVals(Object a, Object b, boolean desc) {
+                if (a == null && b == null) return 0;
+                if (a == null) return desc ? -1 : 1;
+                if (b == null) return desc ? 1 : -1;
+                int c = cmp(a, b);
+                return desc ? -c : c;
             }
 
             private static List<AuthDto> page(List<AuthDto> in, int limit, int offset) {

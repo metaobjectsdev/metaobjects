@@ -19,17 +19,20 @@
 // ADVISORY ONLY, and biased to under-flag (a false-positive rate above 15% kills a check):
 // anything that might be a use counts as one. A barrel import counts every category it
 // re-exports; a string that names a generated file or its directory counts (a plugin autoloader
-// reads a directory tree, not an import); a glob counts the generated files it can match; a bare
-// specifier counts when its last segment is a generated module's name or the name of an output
-// directory (path aliases, importBase package paths). A directory is read at any depth only
-// inside an output directory: a source root also holds hand-written code. The scan covers the
-// workspace the project sits in, so a consumer in a sibling package counts too.
+// reads a directory tree, not an import); a glob — including `**` from a source root — counts
+// every generated file it can reach at any depth; a bare specifier counts when its last segment
+// is a generated module's name or the name of an output directory (path aliases, importBase
+// package paths). A plain directory string is read at any depth only inside an output directory:
+// a source root also holds hand-written code. The scan covers the workspace the project sits in,
+// so a consumer in a sibling package counts too.
 //
 // Turning a category off deletes its files on the next `meta gen`, so the advice is given only
-// when the scan PROVED nothing uses the category. A reference it cannot resolve (a dynamic
-// import or require of a computed specifier) might name any generated file: the categories it
-// has not seen used are then reported as not checked, with that reference, and no
-// `generatorsOff` line is advised for them, unless `verify.antiPatternIgnore` names its file.
+// when the scan PROVED nothing uses the category. A reference whose reach cannot be decided (a
+// dynamic import or require of a computed specifier, or a glob whose syntax the matcher does not
+// read) might name any generated file: the categories it has not seen used are then reported as
+// not checked, with that reference, and no `generatorsOff` line is advised for them, unless
+// `verify.antiPatternIgnore` clears its file (as a plain glob, an unscoped entry, or an
+// `unconsumed-generator` entry).
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, posix, resolve, sep } from "node:path";
@@ -82,6 +85,8 @@ export interface UnresolvedReference {
   line: number;
   /** The reference as written, shortened. */
   text: string;
+  /** Why the scan could not resolve it (defaults to a computed import/require). */
+  kind?: "computed-import" | "unreadable-glob";
 }
 
 /** What the unconsumed scan found: the advice, and what stopped it from judging. */
@@ -230,15 +235,19 @@ function computedImports(text: string): { line: number; text: string; dir?: stri
       const at = m.index! + m[0].length - 1;
       const shown = line.slice(m.index!, Math.min(line.length, m.index! + 80)).trim();
       if (first === "`") {
-        const body = line.slice(at + 1, line.indexOf("`", at + 1) < 0 ? undefined : line.indexOf("`", at + 1));
+        const end = line.indexOf("`", at + 1);
+        const body = line.slice(at + 1, end < 0 ? undefined : end);
         const sub = body.indexOf("${");
-        if (sub < 0) continue; // a plain template string: read as a string literal
-        const fixed = body.slice(0, sub);
-        const dir = fixed.slice(0, fixed.lastIndexOf("/") + 1);
-        const names = !["./", "../", "/"].includes(posix.normalize(dir));
-        if ((dir.startsWith("./") || dir.startsWith("../") || dir.startsWith("/")) && names) {
-          out.push({ line: i + 1, text: shown, dir });
-          continue;
+        if (sub < 0) {
+          if (end >= 0) continue; // a plain template string: read as a string literal
+        } else {
+          const fixed = body.slice(0, sub);
+          const dir = fixed.slice(0, fixed.lastIndexOf("/") + 1);
+          const names = !["./", "../", "/"].includes(posix.normalize(dir));
+          if ((dir.startsWith("./") || dir.startsWith("../") || dir.startsWith("/")) && names) {
+            out.push({ line: i + 1, text: shown, dir });
+            continue;
+          }
         }
       }
       out.push({ line: i + 1, text: shown });
@@ -278,10 +287,35 @@ function expandBraces(glob: string): string[] | undefined {
   return out;
 }
 
-/** Glob syntax {@link globToRegExp} does not read: a class, an extglob or a negation. */
-const UNREAD_GLOB = /[[\]()!+@]/;
+/** Glob syntax {@link globToRegExp} does not read: a class, an alternation group or an extglob. */
+const UNREAD_GLOB = /[[\]]|[*?!+@]\(|\([^()]*\|/;
+/** Glob metacharacters that split a fixed directory prefix from the pattern tail. */
+const GLOB_META = /[*?{[]|[!+@]\(|\([^()]*\|/;
+/** Pattern characters that distinguish a real glob from a route-parameter bracket such as `[id]`. */
+const REAL_GLOB_TAIL = /[*?{]|[!+@]\(|\([^()]*\|/;
+/** Pure parent-traversal prefix (`..`, `../..`): resolved only from the file's directory, never
+ *  above the project root (which would enclose the whole repository unintentionally). */
+const ONLY_PARENTS = /^\.\.(?:\/\.\.)*$/;
 
-/** A matcher for the part of a glob after its fixed directory; undefined matches everything. */
+/** True when `s` has whitespace outside `{...}`, `(...)` and `[...]`, as prose does, or leaves
+ *  one of them open, as a fragment of code does. */
+function isProseOrCode(s: string): boolean {
+  let brace = 0;
+  let paren = 0;
+  let bracket = 0;
+  for (const c of s) {
+    if (c === "{") brace++;
+    else if (c === "}" && brace > 0) brace--;
+    else if (c === "(") paren++;
+    else if (c === ")" && paren > 0) paren--;
+    else if (c === "[") bracket++;
+    else if (c === "]" && bracket > 0) bracket--;
+    else if (/\s/.test(c) && brace === 0 && paren === 0 && bracket === 0) return true;
+  }
+  return brace + paren + bracket > 0;
+}
+
+/** A matcher for the part of a glob after its fixed directory; undefined when unread syntax. */
 function globMatcher(rest: string): ((rel: string) => boolean) | undefined {
   const alts = UNREAD_GLOB.test(rest) ? undefined : expandBraces(rest);
   if (alts === undefined) return undefined;
@@ -335,33 +369,60 @@ class GeneratedIndex {
     });
   }
 
-  /** The generated files a path-like string names, read from `fromDir` and from `projectRoot`. */
-  resolvePath(value: string, fromDir: string, projectRoot: string): Set<string> {
+  /**
+   * The generated files a path-like string names, read from `fromDir` and from `projectRoot`.
+   * Sets `unreadable` when the string is a glob whose syntax the matcher does not read and whose
+   * base directory holds generated files it might reach, so the caller reports "could not check"
+   * rather than advising those categories off.
+   */
+  resolvePath(value: string, fromDir: string, projectRoot: string): { hits: Set<string>; unreadable?: boolean } {
     const hits = new Set<string>();
-    if (value.length === 0 || value.length > 300 || value.includes("\n")) return hits;
+    if (value.length === 0 || value.length > 300 || value.includes("\n")) return { hits };
     const path = value.replace(/^file:\/\//, "");
     // A glob names the directory before its first wildcard, and what follows it filters.
-    const wildcard = path.search(/[*?{[]/);
+    const wildcard = path.search(GLOB_META);
     const cut = wildcard < 0 ? path.length : path.lastIndexOf("/", wildcard) + 1;
     const v = path.slice(0, cut).replace(/[\\/]+$/, "");
-    if (v === "" || v === "." || v === "..") return hits;
+    const parentOnly = ONLY_PARENTS.test(posix.normalize(v));
+    if (wildcard < 0) {
+      if (v === "" || v === "." || v === "..") return { hits };
+      for (const base of parentOnly ? [fromDir] : [fromDir, projectRoot]) {
+        const abs = resolve(base, v);
+        // A directory that is a module (its index) is that module; an output directory a
+        // string names is read whole, subdirectories included (a plugin autoloader).
+        for (const f of this.byPath.get(stripCodeExt(abs)) ?? this.under(abs)) hits.add(f);
+      }
+      return { hits };
+    }
+    // A glob with no directory prefix needs a `/` after its first wildcard (e.g. `**/*.ts`, not `"**"` or `"/**"`).
     const rest = path.slice(cut);
-    const match = wildcard < 0 ? undefined : globMatcher(rest);
-    // Without `**` the matcher itself bounds the depth.
-    const bounded = match !== undefined && !rest.includes("**");
-    for (const base of [fromDir, projectRoot]) {
-      const abs = resolve(base, v);
-      if (wildcard >= 0) {
-        for (const f of this.under(abs, bounded || this.isOutput(abs))) {
-          if (match === undefined || match(relPosix(abs, f))) hits.add(f);
+    if (v === "" && !rest.includes("/")) return { hits };
+    const match = globMatcher(rest);
+    const roots = parentOnly
+      ? [resolve(fromDir, v)]
+      : v.startsWith("/")
+        ? [resolve(fromDir, v), resolve(projectRoot, v.slice(1))]
+        : [resolve(fromDir, v), resolve(projectRoot, v)];
+    let unreadable = false;
+    for (const abs of roots) {
+      if (match !== undefined) {
+        // Every glob — including `**` from the source root — checks generated files at any depth;
+        // `match` itself bounds depth when `rest` has no `**`.
+        for (const f of this.under(abs, true)) {
+          if (match(relPosix(abs, f))) hits.add(f);
         }
         continue;
       }
-      // A directory that is a module (its index) is that module; an output directory a
-      // string names is read whole, subdirectories included (a plugin autoloader).
-      for (const f of this.byPath.get(stripCodeExt(abs)) ?? this.under(abs)) hits.add(f);
+      // Unreadable glob syntax (`!(...)`, `[a-z]`, nested braces, >64 brace alternatives): skip
+      // dynamic-route strings like `src/[id]/page.tsx` outside output dirs, prose, code
+      // fragments and regular expressions (`/^`), and otherwise flag as unreadable whenever generated files exist within the
+      // depth the pattern can reach.
+      const deep = rest.includes("/") || rest.includes("**") || this.isOutput(abs);
+      if (!path.includes("/^") && !isProseOrCode(rest) && (this.isOutput(abs) || REAL_GLOB_TAIL.test(rest)) && this.under(abs, deep).length > 0) {
+        unreadable = true;
+      }
     }
-    return hits;
+    return unreadable ? { hits, unreadable } : { hits };
   }
 
   /** The generated files a bare (package or alias) specifier may name: by its last segment. */
@@ -383,27 +444,39 @@ function add<K, V>(map: Map<K, Set<V>>, key: K, value: V): void {
 
 /**
  * The generated files one source file references, by import or by a path-naming string, and
- * the first reference it makes that cannot be resolved (a computed dynamic import).
+ * the first reference it makes whose reach cannot be decided (a computed dynamic import or an
+ * unreadable glob).
  */
 function referencedFiles(
   file: AuthoredFile,
   index: GeneratedIndex,
   projectRoot: string,
-): { hits: Set<string>; unresolved?: { line: number; text: string } } {
+): { hits: Set<string>; unresolved?: Omit<UnresolvedReference, "file"> } {
   const hits = new Set<string>();
   const dir = dirname(file.abs);
-  for (const { value } of stringLiterals(file.text)) {
-    for (const f of index.resolvePath(value, dir, projectRoot)) hits.add(f);
+  let unresolved: Omit<UnresolvedReference, "file"> | undefined;
+  const recordUnresolved = (ref: Omit<UnresolvedReference, "file">): void => {
+    if (unresolved === undefined || ref.line < unresolved.line) unresolved = ref;
+  };
+  for (const { value, line } of stringLiterals(file.text)) {
+    const res = index.resolvePath(value, dir, projectRoot);
+    for (const f of res.hits) hits.add(f);
+    if (res.unreadable) {
+      const shown = value.length > 80 ? value.slice(0, 77) + "..." : value;
+      recordUnresolved({ line, text: JSON.stringify(shown), kind: "unreadable-glob" });
+    }
   }
-  if (file.json) return { hits };
+  if (file.json) return unresolved === undefined ? { hits } : { hits, unresolved };
   for (const spec of importSpecifiers(file.text)) {
     if (spec.startsWith(".") || spec.startsWith("/")) continue; // resolved above as a path
     for (const f of index.resolveBare(spec)) hits.add(f);
   }
-  let unresolved: { line: number; text: string } | undefined;
   for (const c of computedImports(file.text)) {
-    if (c.dir === undefined || index.holdsOutput(c.dir, dir, projectRoot)) unresolved ??= { line: c.line, text: c.text };
-    else for (const f of index.resolvePath(`${c.dir}**/*`, dir, projectRoot)) hits.add(f);
+    if (c.dir === undefined || index.holdsOutput(c.dir, dir, projectRoot)) {
+      recordUnresolved({ line: c.line, text: c.text, kind: "computed-import" });
+    } else {
+      for (const f of index.resolvePath(`${c.dir}**/*`, dir, projectRoot).hits) hits.add(f);
+    }
   }
   return unresolved === undefined ? { hits } : { hits, unresolved };
 }

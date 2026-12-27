@@ -144,7 +144,7 @@ def test_credential_is_on_neither_filter_nor_sort_allowlist() -> None:
 
     router = render_router(member, index)
     assert router is not None
-    start = router.index("_SORT_ALLOWLIST: set[str]")
+    start = router.index("sort={")
     sort_block = router[start:router.index("}", start)]
     assert '"name"' in sort_block
     assert "pinHash" not in sort_block
@@ -184,7 +184,7 @@ def test_a_column_any_sibling_subtype_hides_is_on_no_filter_or_sort_allowlist() 
 
         router = render_router(entities["Thing"], index)
         assert router is not None
-        start = router.index("_SORT_ALLOWLIST: set[str]")
+        start = router.index("sort={")
         sort_block = router[start:router.index("}", start)]
         assert '"label"' in sort_block
         assert "token" not in sort_block, credential_first
@@ -231,7 +231,7 @@ def test_secret_attr_without_view_password_hides_strips_and_excludes_from_allowl
     router = render_router(account, index)
     assert router is not None
     assert "apiKey" in router and "recoveryToken" in router
-    start = router.index("_SORT_ALLOWLIST: set[str]")
+    start = router.index("sort={")
     sort_block = router[start:router.index("}", start)]
     assert '"name"' in sort_block
     assert "apiKey" not in sort_block and "recoveryToken" not in sort_block
@@ -296,11 +296,11 @@ def test_a_generated_handler_raises_the_database_error_without_its_text(tmp_path
     try:
         router = importlib.import_module(dotted)
         with pytest.raises(RuntimeError) as caught:
-            router.delete_account(1, Repo(sqlite3.DatabaseError("Failing row contains (1, HUNTER2)")))
+            router.delete_account("1", Repo(sqlite3.DatabaseError("Failing row contains (1, HUNTER2)")))
         assert str(caught.value).startswith("Account write failed: DatabaseError.")
         assert "HUNTER2" not in str(caught.value) and caught.value.__suppress_context__
         with pytest.raises(LookupError, match="the application's own"):
-            router.delete_account(1, Repo(LookupError("the application's own")))
+            router.delete_account("1", Repo(LookupError("the application's own")))
     finally:
         for name in [m for m in sys.modules if m.split(".")[0] == "gen_redact"]:
             del sys.modules[name]

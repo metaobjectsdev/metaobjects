@@ -70,6 +70,8 @@ expect:
       # auths backs the FR-017 table-per-hierarchy (TPH) polymorphic corpus —
       # the discriminator base + its subtypes collapse to one physical table.
       - { table_name: "auths" }
+      # enrollments backs EnrollmentExtended (extended-object-read).
+      - { table_name: "enrollments" }
       # entries backs the decimal wire scenarios and the EntryTotals report (ADR-0019 Amendment 1).
       - { table_name: "entries" }
       - { table_name: "follows" }
@@ -93,6 +95,8 @@ expect:
       - { table_name: "programs" }
       # sessions: the fact table the multi-hop report scenarios read through two references.
       - { table_name: "sessions" }
+      # stamped_notes: @autoSet onCreate/onUpdate runtime timestamp stamping (auto-set-stamps).
+      - { table_name: "stamped_notes" }
       - { table_name: "tags" }
       - { table_name: "weeks" }
       # worksheets: a plain default beside two the database works out (roundtrip-db-default).

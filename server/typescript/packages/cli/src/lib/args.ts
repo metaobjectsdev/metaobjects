@@ -86,6 +86,8 @@ export interface AgentDocsFlags {
   noSkills: boolean;
   skillsDir: string | undefined;
   wireRoot: boolean;
+  /** Undefined leaves .claude/settings.json alone. */
+  endOfTurnCheck: "on" | "off" | undefined;
 }
 
 /** The flag table `parseAgentDocsArgs` parses. Exported so the help text can be gated against it. */
@@ -96,6 +98,7 @@ export const AGENT_DOCS_OPTIONS = {
   "no-skills": { type: "boolean", default: false },
   "skills-dir": { type: "string" },
   "no-wire-root": { type: "boolean", default: false },
+  "end-of-turn-check": { type: "string" },
 } as const;
 
 export function parseAgentDocsArgs(argv: string[]): AgentDocsFlags {
@@ -105,7 +108,12 @@ export function parseAgentDocsArgs(argv: string[]): AgentDocsFlags {
     strict: true,
     allowPositionals: false,
   });
+  const endOfTurnCheck = values["end-of-turn-check"] as string | undefined;
+  if (endOfTurnCheck !== undefined && endOfTurnCheck !== "on" && endOfTurnCheck !== "off") {
+    throw new Error(`--end-of-turn-check must be on or off (got '${endOfTurnCheck}')`);
+  }
   return {
+    endOfTurnCheck,
     servers: (values.server as string[] | undefined) ?? [],
     clients: (values.client as string[] | undefined) ?? [],
     out: values.out as string | undefined,
@@ -561,6 +569,11 @@ export interface VerifyFlags {
   /** Run the codegen-drift gate: is the GENERATED contribution of each file current? */
   codegen: boolean;
   /**
+   * With `--codegen`: exit 3 when the model or the generated code is wrong, a model that does
+   * not load or that a generator refuses included, so 1 and 2 are left to mean that the check could not run.
+   */
+  detailedExitcode: boolean;
+  /**
    * With `--codegen`: fail the build on any hand edit inside a generated file for THIS run,
    * whatever `verify.handEdits` in `.metaobjects/config.json` says. Refused without
    * `--codegen`: it modifies that gate and would otherwise parse cleanly and do nothing.
@@ -641,6 +654,10 @@ export interface VerifyFlags {
    * flag modifies a gate that is already selected.
    */
   requireImplementers: boolean;
+  /** JUnit XML test-results files to match against live L4/L5 functional requirements. */
+  requirementResults: string[];
+  /** Raise WARN_REQUIREMENT_LIVE_NOT_VERIFIED to severity "error" (and fail with no results). */
+  requireVerified: boolean;
   /**
    * Suppress the advisory overlay AUTHORING lint (FR-023 §11.1 item 4) — the
    * finding that an unflagged cross-file redeclaration works today only
@@ -667,9 +684,10 @@ export interface VerifyFlags {
   noDeprecationLint: boolean;
   /**
    * Suppress the advisory FIELD authoring lint — a reference identity whose
-   * `@fields` names a field the object lacks, and a field name declared twice in
-   * one children list. Advisory only, like its siblings: it has no gate half and
-   * can never fail the build.
+   * `@fields` names a field the object lacks, a field name declared twice in one
+   * children list, a field that restates another without `extends`, and copies
+   * whose lengths differ. Advisory only, like its siblings: it has no gate half
+   * and can never fail the build.
    */
   noFieldLint: boolean;
   /**
@@ -720,6 +738,7 @@ export const VERIFY_OPTIONS = {
   codegen: { type: "boolean", default: false },
   "forbid-hand-edits": { type: "boolean", default: false },
   "allow-hand-edits": { type: "boolean", default: false },
+  "detailed-exitcode": { type: "boolean", default: false },
   full: { type: "boolean", default: false },
   // Removed in 1.1.0 (ADR-0034 Amendment 9). Still parsed, so `meta verify --docs` prints
   // where the check went instead of an unknown-flag error.
@@ -731,6 +750,8 @@ export const VERIFY_OPTIONS = {
   "no-antipatterns": { type: "boolean", default: false },
   "no-requirement-lint": { type: "boolean", default: false },
   "require-implementers": { type: "boolean", default: false },
+  "requirement-results": { type: "string", multiple: true },
+  "require-verified": { type: "boolean", default: false },
   "no-overlay-lint": { type: "boolean", default: false },
   "no-name-lint": { type: "boolean", default: false },
   "no-deprecation-lint": { type: "boolean", default: false },
@@ -800,6 +821,12 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
   if (allowHandEdits && forbidHandEdits) {
     throw new Error("--allow-hand-edits and --forbid-hand-edits ask for opposite things; pass one of them.");
   }
+  const detailedExitcode = !!values["detailed-exitcode"];
+  if (detailedExitcode && !codegen) {
+    throw new Error(
+      "--detailed-exitcode only applies to the codegen gate. Run: meta verify --codegen --detailed-exitcode",
+    );
+  }
   const docs = !!values.docs;
   const deps = !!values.deps;
   const replay = !!values.replay;
@@ -831,6 +858,7 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
     codegen,
     forbidHandEdits,
     allowHandEdits,
+    detailedExitcode,
     full: !!values.full,
     docs,
     deps,
@@ -841,6 +869,8 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
     noAntipatterns: !!values["no-antipatterns"],
     noRequirementLint: !!values["no-requirement-lint"],
     requireImplementers: !!values["require-implementers"],
+    requirementResults: (values["requirement-results"] as string[] | undefined) ?? [],
+    requireVerified: !!values["require-verified"],
     noOverlayLint: !!values["no-overlay-lint"],
     noNameLint: !!values["no-name-lint"],
     noDeprecationLint: !!values["no-deprecation-lint"],
@@ -1006,16 +1036,16 @@ export function parseMigrateArgs(argv: string[]): MigrateFlags {
   };
 }
 
-/** `--rename-table [schema.]old=new` — the new name is bare: a rename never moves schemas. */
+/** `--rename-table [schema.]old_table=new_table` — database table names; the new name is bare (a rename never moves schemas). */
 function parseTableRename(v: string): DeclaredRename {
-  const { path, to } = splitRename(v, "--rename-table", "[schema.]old=new", 1, 2);
+  const { path, to } = splitRename(v, "--rename-table", "[schema.]old=new (database table names)", 1, 2);
   const from = path[path.length - 1]!;
   return path.length === 2 ? { kind: "table", schema: path[0]!, from, to } : { kind: "table", from, to };
 }
 
-/** `--rename-column [schema.]table.old=new` — `table` is the table's name in the metadata. */
+/** `--rename-column [schema.]table.old_column=new_column` — database table and column names; `table` is the target database table name (the new database name when the table is renamed in the same run). */
 function parseColumnRename(v: string): DeclaredRename {
-  const { path, to } = splitRename(v, "--rename-column", "[schema.]table.old=new", 2, 3);
+  const { path, to } = splitRename(v, "--rename-column", "[schema.]table.old=new (database table and column names)", 2, 3);
   const [from, table] = [path[path.length - 1]!, path[path.length - 2]!];
   return path.length === 3
     ? { kind: "column", schema: path[0]!, table, from, to }

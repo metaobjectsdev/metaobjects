@@ -1,7 +1,7 @@
 # UI catalog and component maps (TypeScript)
 
-The generated client tier is the form generator (`formFile()`), the grid generators
-(`tanstackGrid()`, `tanstackGridHook()`) and the hooks generator (`tanstackQuery()`). It writes
+The generated client tier is the React generators (`formFile()`, `recordFile()`, `screensModelFile()`), the grid generators
+(`tanstackGrid()`, `tanstackGridHook()`), the record-admin screen (`recordAdmin()`) and the hooks generator (`tanstackQuery()`). It writes
 its markup through a **component map**: one module in your app that names the component to use
 for each piece of the screen. Change the look by changing that module. You never edit a
 generator to restyle.
@@ -41,10 +41,32 @@ library's `name`, `onChange`, `onBlur` and `ref`, and must pass all of them to i
 element. A control that drops the `ref` does not show the initial value when the form edits an
 existing row.
 
-Pieces that need metadata the model does not carry yet are not in v0: a reference picker, a
-detail list and a confirm dialog. A delete action needs the confirm dialog, so v0 has no delete.
-They arrive with the UI vocabulary. Adding a name is a new catalog version
-(`UI_CATALOG_VERSION`).
+Pieces that need more than v0 carries are not in v0: a reference picker, a detail list and a
+confirm dialog. A delete action needs the confirm dialog, so v0 has no delete. Catalog v1 adds
+some of them (below). Adding a name is a new catalog version (`UI_CATALOG_VERSION`).
+
+## Catalog v1
+
+v1 extends v0 without changing it. `UI_CATALOG_VERSION` is `"1"`. The v1 names are
+`UI_CATALOG_V1_COMPONENTS`; `UI_CATALOG_COMPONENTS` is v0 plus v1. A v0 component map still
+compiles and draws unchanged.
+
+| Name | What it is |
+|---|---|
+| `Frame` | the app shell; receives the typed menu data (`UiMenuItem`, `UiBreadcrumbItem`) |
+| `Record` | a read-only record view: sections of labelled fields (`UiRecordSection`, `UiRecordField`) |
+| `RelatedList` | a list of rows that belong to another record |
+| `Action` | a named action on a page or row |
+| `ChoicePicker` | a choice among options (`UiChoiceOption`) |
+| `Notice` | a message with a tone (`UiNoticeTone`) |
+
+v1 also fixes `UiDataGridProps` to include `actions` and `emptyState`, and one optional `controls`
+that carries what a whole [list](screens-shared-file.md#lists) adds: column filters, paging, selection
+and column choice. A `DataGrid` of your own that ignores `controls` draws the plain grid.
+`defaultDataGrid` in `@metaobjectsdev/tanstack` forwards all three. The types live in `@metaobjectsdev/runtime-web`, and
+`@metaobjectsdev/react` draws the six parts by default in `defaultComponents`. How an app
+supplies them through its shared screen file is in
+[`screens-shared-file.md`](screens-shared-file.md).
 
 ## The component map module
 
@@ -81,9 +103,12 @@ recordAdmin({ componentMap: "./ui/component-map" }),
 ```
 
 With **no** `componentMap`, `formFile()` and `tanstackGrid()` emit what they emitted before
-the catalog existed, with three exceptions. A primary key the caller assigns (no `@generation`
-and no `@default`) now renders in the form, editable on create and disabled on edit, because a
-create must supply it. An int, long, double, float or currency member of a nested value object
+the catalog existed, with four exceptions. Field editability follows `takesInput(field, mode)`:
+fields that take no input (joined `origin.*` fields, `@autoSet` timestamps, and
+`@mutability: "readOnly"` fields) are not drawn on create and render as read-only values
+(`.metaobjects-field-value`, without an input control) on edit; a `@mutability: "writeOnce"`
+field or an assigned primary key (no `@generation` or `@generation: "assigned"`) renders as an
+input on create and as a read-only value on edit. An int, long, double, float or currency member of a nested value object
 now registers with `numberValueAs`, so it submits a number; a decimal member keeps its string.
 A top-level currency field that is not an array now renders `<CurrencyInput>` through react-hook-form's
 `<Controller>`, so it submits integer minor units, and a blank amount is omitted on create and
@@ -95,7 +120,7 @@ required only on edit, so the default can fill a blank on create. With a map:
   map's `Field`. A boolean is a `Checkbox` whether or not it declares `view.checkbox`;
 - the columns module also exports one `<Entity><Grid>DataGrid` component per grid. That
   component renders the map's `DataGrid` with the grid's columns and config, so you spread the
-  grid hook's result into it.
+  grid hook's result into it. Pass `columns` to draw columns of your own instead.
 
 ## The record-admin screen
 
@@ -106,7 +131,8 @@ list, create and edit screen, derived entirely from metadata the other generator
   first).
 - **New** opens the generated form in a `Panel` and saves with `useCreate<Entity>()`.
 - Clicking a row opens the same form, filled with that row, and saves with
-  `useUpdate<Entity>()`. A key the caller assigns is entered on create and locked on edit.
+  `useUpdate<Entity>()`. A key the caller assigns, a `@mutability: "writeOnce"` field, and any
+  joined, `@autoSet`, or `@mutability: "readOnly"` field render as read-only values on edit.
 - The form's submit button stays disabled while a save is in flight. Every **New** or row
   click opens a fresh form, and a save that finishes after you closed its panel or opened
   another one leaves the open panel alone.
@@ -138,6 +164,9 @@ other ports' client tiers are unchanged.
 
 ## See also
 
+- [`docs/features/screens-shared-file.md`](screens-shared-file.md) — shared screen file
+  (`defineScreens`, `Place`, `webOpen`, `GridState`, `PartState`, `words`) and the catalog v1
+  screen parts (`Frame`, `Record`, `RelatedList`, `Action`, `ChoicePicker`, `Notice`)
 - [`docs/recipes/screen-events.md`](../recipes/screen-events.md) — order of events and
   browser tests for hand-written screens around generated lists, forms, and record-admin
   screens

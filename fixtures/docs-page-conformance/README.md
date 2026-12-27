@@ -81,6 +81,10 @@ instead. The page contains:
   from the declaring side and the authored `@onDelete`.
 - **Enums**: every enum field of a table-backed object, its members and its storage
   (string-backed, or int-backed with the member map).
+- **View groups**: omitted when no concrete in-scope object declares or inherits a `group.views`;
+  when present, one short line per declared or inherited group (unwritten defaults omitted),
+  listing its ordered entries, the fields accepted on `create` and `update` saves, and any
+  validators attached to views named in the group.
 
 It leaves out the dialect facts: the SQL type and default columns, indexes (and the
 `unique` / `indexed` key roles they give), checks (and the Enums sentence that points at
@@ -106,6 +110,7 @@ the project's own migration tool, from the schema `meta schema` prints. A case s
 | `ledger-unclaimed` | One requirement (the singular count), no claim (the "No requirement resolves" paragraph), a disposition, a statement TOON must quote because it reads as a literal (`true`). |
 | `schema-model` | Tables with descriptions, an increment key, a TPH subtype's column on its base table, a foreign key, a view with passthrough and aggregate lineage, relationships both ways, string- and int-backed enums, a sourceless value's enum left out, a project that chose `meta migrate` (`hasMigrate`). |
 | `schema-report-view` | A report's view (the Views intro that names reports), the description nudge (naming `meta schema`: no migrate dialect), a `@default` left off the page. |
+| `schema-view-groups` | Declared, inherited, replaced and extended `group.views` on entities and a projection, the `accepts:` field list on `create` and `update` (excluding generated keys, `@autoSet`, `@mutability: readOnly`/`writeOnce`, `@formExclude`, `@secret`), view validators on named and default views, and a control entity with no groups (unwritten defaults omitted). |
 
 ## Runners
 

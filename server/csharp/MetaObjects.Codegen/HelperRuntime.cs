@@ -85,6 +85,7 @@ public static class HelperRuntime
         "FilterRules.cs",
         "FilterValueFormat.cs",
         "ListQuery.cs",
+        "ListMarker.cs",
         "EfCoreFilterDispatch.cs",
         "ValueObjectValidator.cs",
         "ConstraintErrors.cs",
