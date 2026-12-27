@@ -127,17 +127,20 @@ Central from `publish-java.yml` or a local deploy (see `docs/RELEASING.md`). `pu
 (To toggle it: `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=true` — `-F`
 for a TYPED boolean, since `-f` sends the string `"true"` and 422s.)
 
-**`scripts/ci-local.sh` is still the pre-PR gate**, and it is the single definition of the
-hosted checks — every check workflow in `.github/workflows/` is a thin wrapper that calls it.
-`--quick` covers `hygiene.yml` in full plus the TypeScript half of `conformance.yml`, and the
-flagless full run
-adds the C#/Java/Kotlin/Python conformance lanes, the Java reactor, the `packs` lane (ADR-0069) and
-`integration-tests.yml`'s Testcontainers matrix. Run `--quick` before opening a PR and the full script before a tag;
-`MO_CI_LIST_ONLY=1 scripts/ci-local.sh [flags]` prints what a selection would run without
-running it. The no-mistakes validation gate — see `.no-mistakes.yaml` — has a `test` command that
-builds the TypeScript workspace and runs `--affected` (the suites of every language the branch changed, side by
-side, no docker) and a `lint` command that runs `--only gates`. `pr-ci.yml` runs the tests again on the pull
-request, adding the docker suites and, for a shared path, every language; a failure there blocks the merge. That file is read from the **default branch**, so it does nothing until it is merged to `main`.
+**`pr-ci` on GitHub is the full test and is required to merge**, while `scripts/ci-local.sh`
+is the single definition of the hosted checks — every check workflow in `.github/workflows/` is a
+thin wrapper that calls it. Before a pull request, run the narrow tests of the changed files, the
+type check, and `scripts/ci-local.sh --only gates`. `--quick` (`hygiene.yml` in full plus the
+TypeScript half of `conformance.yml`), `--affected` (the affected language suites without docker)
+and the flagless full run (adding the C#/Java/Kotlin/Python conformance lanes, the Java reactor,
+the `packs` lane per ADR-0069 and `integration-tests.yml`'s Testcontainers matrix — used before a
+tag) stay available as local options; `MO_CI_LIST_ONLY=1 scripts/ci-local.sh [flags]` prints what
+a selection would run without running it. The no-mistakes validation gate — see `.no-mistakes.yaml`
+— has a `test` command that builds the TypeScript workspace (`bun install && bun run build`, no
+language test suites) and a `lint` command that runs `--only gates`. `pr-ci.yml` runs the full
+suites on the pull request, with docker and, for a shared path, every language; branch protection
+requires it to merge. That file is read from the **default branch**, so it does nothing until it is
+merged to `main`.
 
 **`leak-scan` is hosted again.** The protection on `main` and `release/1.3` requires it and `pr-ci`, and `hygiene.yml`
 is the only thing that publishes `leak-scan` — so while Actions was off, nothing could merge. Rather than
@@ -530,7 +533,8 @@ task. A database you mean to keep gets the label `dev.keep=true`.
 run (not once per file), and verify drift in memory rather than by rendering everything to a temp
 directory.
 - **Run the narrowest tests that prove the change** while iterating (one module, the affected test
-classes); run the full suite once, before the PR.
+classes); before a PR, run the narrow tests of the changed files, the type check, and
+`scripts/ci-local.sh --only gates` — `pr-ci` on GitHub runs the full suite once.
 - **No background processes outlive the task.** Kill test watchers, dev servers and sandboxes you
 started before you finish.
 
