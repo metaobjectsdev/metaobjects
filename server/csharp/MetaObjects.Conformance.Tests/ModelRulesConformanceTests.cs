@@ -175,6 +175,7 @@ public class ModelRulesConformanceTests
         Assert.Equal(
             [
                 ("credential-by-view", "metaobjects-core-types"),
+                ("append-only-cascade-delete", "metaobjects-core-types"),
                 ("default-is-expression", "metaobjects-db"),
                 ("apis", "metaobjects-systems-core"),
                 ("extracts", "metaobjects-systems-core"),
@@ -183,5 +184,21 @@ public class ModelRulesConformanceTests
                 ("triggers", "metaobjects-systems-core"),
             ],
             root.ModelRules.Select(r => (r.Rule.Id, r.ProviderId)).ToList());
+    }
+
+    [Fact]
+    public void The_append_only_cascade_delete_rule_flags_exactly_the_shared_cases()
+    {
+        using var shared = JsonDocument.Parse(File.ReadAllText(Path.Combine(CorpusDir, "append-only-cascade-delete.json")));
+        var loaded = MetaDataLoader.FromString(shared.RootElement.GetProperty("model").GetRawText(), MetaDataFormat.Json);
+        Assert.Empty(loaded.Errors);
+        Assert.Equal(
+            shared.RootElement.GetProperty("findings").EnumerateArray().Select(e => e.GetString()!).ToList(),
+            MetaObjects.Core.Object.AppendOnlyCascadeDeleteRule.Instance.Check(loaded.Root, ModelRuleContext.Empty)
+                .Select(f => f.Node is not null
+                    ? $"{f.Node.Parent!.Name}.{f.Node.Name}"
+                    : f.Path!.Split("::").Last())
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList());
     }
 }

@@ -229,16 +229,17 @@ Rules of the contract:
   `dotnet meta verify`, Python's `metaobjects verify` and a bare `cargo meta verify` print the
   same summary line and findings on stderr, and `metaobjects:verify` logs them and fails the build on an `error` finding. It is gated by
   [`fixtures/model-rules-conformance/`](../../fixtures/model-rules-conformance/README.md). Since
-  1.4.0 core registers seven rules across three providers: `credential-by-view` on
+  1.4.0 core registers eight rules across three providers: `append-only-cascade-delete` and `credential-by-view` on
   `metaobjects-core-types`, `default-is-expression` on `metaobjects-db`, and five over the systems vocabulary (`apis`, `extracts`, `schedules`,
   `security`, `triggers`;
   [ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules),
   the `security` rule in [ADR-0070 Amendment 8](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-8-2026-12-23-the-security-rules), and the `triggers` rule in [ADR-0070 Amendment 9](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-9-2026-12-25-job-triggers-held-tokens-and-the-triggers-rule)) on
   `metaobjects-systems-core`. So every project gets the gate row; a model that declares no system,
-  no `view.password` without `@secret` and no SQL expression in `@default` finds nothing:
+  no `view.password` without `@secret`, no SQL expression in `@default` and no `@appendOnly` finds nothing:
 
   | Rule | Code |
   |---|---|
+  | A delete rule that would delete the rows of an [`@appendOnly`](audit.md) object along with another record (advisory) | `WARN_APPEND_ONLY_CASCADE_DELETE` |
   | A field that carries `view.password` without effective `@secret: true` (advisory; marking a credential through a UI view is deprecated — add `@secret: true` or run `meta upgrade --apply`. On a value object's member the message says that the value **is sent**, and to move the secret to the entity) | `WARN_CREDENTIAL_BY_VIEW` |
   | A field whose `@default` is one of the [old spellings of a SQL expression](field-types.md#default-values--default-and-dbdefault) (advisory; run `meta upgrade --apply` to write it as `@dbDefault`) | `WARN_DEFAULT_IS_EXPRESSION` |
   | An API declared in the project's own sources (not a dependency's) is named in the `@provides` of exactly one app. Runs only when the own sources declare a `system.software` | `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS` |

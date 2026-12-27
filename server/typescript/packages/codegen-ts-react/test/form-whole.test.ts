@@ -1075,6 +1075,35 @@ const JOINED_RULES_MODEL: Json[] = [
   },
 ];
 
+describe("a joined section on an @appendOnly record", () => {
+  const model = (on: boolean): Json[] => {
+    const customer = JOINED_RULES_MODEL[1]!["object.entity"] as Json;
+    return [JOINED_RULES_MODEL[0]!, { "object.entity": { ...customer, ...(on ? { "@appendOnly": true } : {}) } }, JOINED_RULES_MODEL[2]!];
+  };
+
+  test("is only shown: no input, no update schema, and it compiles", async () => {
+    const off = await generateShop(model(false));
+    expect(readFileSync(join(off.outDir, "Order.form.tsx"), "utf8")).toContain("CustomerUpdateSchema");
+
+    const on = await generateShop(model(true));
+    const text = readFileSync(join(on.outDir, "Order.form.tsx"), "utf8");
+    expect(text).not.toContain("CustomerUpdateSchema");
+    expect(text).not.toContain("updateSchema:");
+    expect(text).toContain("editableFields: []");
+    expect(compile(on.outDir, ["Order.form.tsx"])).toEqual([]);
+
+    const OrderForm = on.load("Order.form").OrderForm as any;
+    const view = render(React.createElement(OrderForm, {
+      defaultValues: { id: 42, orderNumber: "ORD-042", customerId: 7 },
+      joinedValues: { "customer.contact": { id: 7, name: "Acme Corp", kind: "person" } },
+      onSubmit: () => {},
+    }));
+    const section = view.container.querySelector('[data-section="customer.contact"]')!;
+    expect(section.textContent).toContain("Acme Corp");
+    expect(section.querySelectorAll("input, select, textarea").length).toBe(0);
+  });
+});
+
 const ORDER_ROW = {
   id: 42,
   orderNumber: "ORD-042",

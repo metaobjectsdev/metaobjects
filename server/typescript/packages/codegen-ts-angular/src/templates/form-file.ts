@@ -6,8 +6,8 @@
 import {
   arr, json, props, str, TsWriter,
   assertNoProjectionWriteGroup, effectivePackage, entityModuleSpecifier, flatSurfaceFields,
-  GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkFields, isCredentialField, restPath,
-  VIEW_CONTEXT_FORM, viewForContext, type RenderContext,
+  GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkFields, isAppendOnlyObject, isCredentialField,
+  restPath, VIEW_CONTEXT_FORM, viewForContext, type RenderContext,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { currencyMetaForEntry, labelForEntry, viewKindForEntry } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import {
@@ -146,9 +146,10 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   }
 
   // Non-grouped entity form: honours `takesInput` + `viewForContext("form")` while keeping reactive FormBuilder ergonomics.
+  const appendOnly = isAppendOnlyObject(entity);
   const fields = defaultVisibleFields(entity);
   const createFields = fields.filter((f) => takesInput(f, "create", entity));
-  const updateReadOnly = fields.filter((f) => !takesInput(f, "update", entity));
+  const updateReadOnly = appendOnly ? [] : fields.filter((f) => !takesInput(f, "update", entity));
   for (const f of fields) viewForContext(f, VIEW_CONTEXT_FORM, entity); // enforces #356 view selection
 
   w.header(`// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`, `// Source metadata: ${entityName} (${entity.fqn()})`);
@@ -181,8 +182,10 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   }, "})");
   w.block(`export class ${entityName}FormComponent {`, () => {
     w.line(`private readonly fb = ${w.use("inject", "@angular/core")}(${w.use("FormBuilder", "@angular/forms")});`);
-    w.line(`readonly mode = ${w.use("input", "@angular/core")}<"create" | "update">("create");`);
-    w.line(`readonly entity = ${w.use("input", "@angular/core")}<${row} | null>(null);`);
+    if (!appendOnly) {
+      w.line(`readonly mode = ${w.use("input", "@angular/core")}<"create" | "update">("create");`);
+      w.line(`readonly entity = ${w.use("input", "@angular/core")}<${row} | null>(null);`);
+    }
     w.line(`readonly submitted = ${w.use("output", "@angular/core")}<Partial<${row}>>();`);
     w.line("readonly form = this.fb.group(", controls, ");");
     w.block("onSubmit(): void {", () => {
@@ -200,12 +203,13 @@ function writeWholeFormFile(
   isOpInput: boolean,
   ctx: RenderContext,
 ): void {
+  const editable = !isOpInput && !isAppendOnlyObject(entity);
   const defaults = defaultVisibleFields(entity);
   const createLayout = resolveWholeFormLayout(entity, "create", undefined, defaults);
-  const updateLayout = isOpInput ? createLayout : resolveWholeFormLayout(entity, "update", undefined, defaults);
+  const updateLayout = editable ? resolveWholeFormLayout(entity, "update", undefined, defaults) : createLayout;
   const createEntries = flattenLayoutFields(createLayout);
   const updateEntries = flattenLayoutFields(updateLayout);
-  const joinedSpecs = isOpInput ? [] : collectJoinedSections(updateLayout);
+  const joinedSpecs = !editable ? [] : collectJoinedSections(updateLayout);
   const pickers = extractReferencePickers(entity, ctx.loadedRoot);
   const fieldKeys = [...new Set([...createEntries, ...updateEntries].map((e) => e.key))];
   const sectionKeys = [...new Set([...collectLayoutSectionKeys(createLayout), ...collectLayoutSectionKeys(updateLayout)])];
@@ -224,7 +228,7 @@ function writeWholeFormFile(
     ...(isOpInput ? {} : { entityPath: restPath(entity) }),
     ...(pkField !== undefined ? { pkField } : {}),
     ...(lockField !== undefined ? { lockField } : {}),
-    editable: !isOpInput,
+    editable,
     ...(Object.keys(fieldTypes).length > 0 ? { fieldTypes } : {}),
     modelDefaults: extractModelDefaults(entity),
     dependentRules: extractDependentFieldRules(entity),
@@ -241,8 +245,8 @@ function writeWholeFormFile(
         targetChoiceFields: [...s.targetChoiceFields],
         ...(s.targetLockField ? { targetLockField: s.targetLockField } : {}),
         targetUpdatePermission: s.targetUpdatePermission, title: s.title,
-        editableFields: [...s.editableFields], blankFields: [...s.blankFields],
-        checks: fieldChecks(s.entries), dependentRules: [...s.dependentRules],
+        editableFields: s.editable ? [...s.editableFields] : [], blankFields: s.editable ? [...s.blankFields] : [],
+        checks: s.editable ? fieldChecks(s.entries) : [], dependentRules: [...s.dependentRules],
       })),
     } : {}),
   };

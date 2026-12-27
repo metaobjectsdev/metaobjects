@@ -67,7 +67,7 @@
         },
         {
           "typeSubType": "object.entity",
-          "attrs": "`@collectionName`, `@discriminator`, `@discriminatorValue`"
+          "attrs": "`@appendOnly`, `@collectionName`, `@discriminator`, `@discriminatorValue`"
         },
         {
           "typeSubType": "object.projection",

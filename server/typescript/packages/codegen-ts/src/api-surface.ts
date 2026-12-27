@@ -57,6 +57,7 @@ import {
   type MetaObject,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
+import { isAppendOnlyObject } from "./append-only.js";
 import { flatSurfaceFields } from "./flattened.js";
 import { CodegenError } from "./errors.js";
 import { flat } from "./writer/code-writer.js";
@@ -608,6 +609,7 @@ export function viewGroupLines(obj: MetaObject, prefix?: string): string[] {
     .map(({ name }) => {
       const entries = groupViews(obj, name);
       const accepts = (mode: "create" | "update") => (fieldName: string): boolean => {
+        if (mode === GROUP_NAME_UPDATE && isAppendOnlyObject(obj)) return false;
         const field = entries.find((e) => e.field?.name === fieldName)!.field!;
         return !(mode === GROUP_NAME_UPDATE && discriminator === fieldName) && takesInput(field, mode, obj) && !isApiWriteDenied(field);
       };

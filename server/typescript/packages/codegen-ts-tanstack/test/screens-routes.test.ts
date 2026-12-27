@@ -227,13 +227,12 @@ const ENTITIES_ONLY_YAML = `metadata:
           - identity.primary: { name: pk, fields: id, generation: increment }
 `;
 
-async function loadYaml(yaml: string, opts: { guarded?: boolean; appendOnly?: string[] } = {}): Promise<MetaRoot> {
+async function loadYaml(yaml: string, opts: { guarded?: boolean } = {}): Promise<MetaRoot> {
   const { root, errors } = await new MetaDataLoader().load([
     new InMemoryStringSource(yaml, { id: "meta.shop.yaml", format: "yaml" }),
   ]);
   expect(errors).toEqual([]);
   if (opts.guarded) root.apiGuard = "required";
-  if (opts.appendOnly) root.appendOnly = opts.appendOnly;
   return root;
 }
 

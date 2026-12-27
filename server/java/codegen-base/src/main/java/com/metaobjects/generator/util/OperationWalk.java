@@ -8,6 +8,7 @@ import com.metaobjects.api.RulesCheck;
 import com.metaobjects.config.RulesSettings;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.generator.GeneratorException;
+import com.metaobjects.object.AppendOnly;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.loader.References;
 import com.metaobjects.relationship.MetaRelationship;
@@ -165,6 +166,10 @@ public final class OperationWalk {
         MetaObject output = objectRef(op, ApiConstants.ATTR_OUTPUT_REF);
         boolean keyed = target != null && Lifecycles.operationIsKeyed(op);
         List<String> transitions = kind == Kind.COMMAND ? Lifecycles.stringList(op, ApiConstants.ATTR_TRANSITIONS) : List.of();
+        if (!transitions.isEmpty() && target != null && AppendOnly.isAppendOnly(target)) {
+            throw new GeneratorException(what + " lists @transitions " + transitions + " on @appendOnly entity \""
+                + target.getShortName() + "\": a lifecycle transition updates rows, which an append-only entity refuses (ADR-0074).");
+        }
         if (!transitions.isEmpty()) {
             throw new GeneratorException(what + " lists @transitions " + transitions + ": a move needs the JVM service layer "
                 + "(load the row under a lock, check its state, the guarded update), which is not built yet. "

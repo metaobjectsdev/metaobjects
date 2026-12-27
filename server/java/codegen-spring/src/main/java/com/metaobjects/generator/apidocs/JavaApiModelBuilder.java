@@ -19,6 +19,7 @@ import com.metaobjects.io.util.IOUtil;
 import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.generator.util.RestSurfaceGate;
+import com.metaobjects.object.AppendOnly;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.screens.GroupViewEntry;
 import com.metaobjects.screens.MetaGroup;
@@ -264,12 +265,13 @@ public final class JavaApiModelBuilder {
                 String discriminator = obj.hasMetaAttr("discriminator", true)
                     ? obj.getMetaAttr("discriminator", true).getValueAsString()
                     : null;
+                boolean refused = mode == InputMode.UPDATE && AppendOnly.isAppendOnly(obj);
                 List<String> accepted = new ArrayList<>();
                 Set<String> seen = new LinkedHashSet<>();
                 for (GroupViewEntry e : entries) {
                     if (!(e.field() instanceof MetaField<?> mf)) continue;
                     String fn = mf.getShortName();
-                    if (seen.contains(fn)) continue;
+                    if (refused || seen.contains(fn)) continue;
                     if (mode == InputMode.UPDATE && discriminator != null && !discriminator.isEmpty() && discriminator.equals(fn)) continue;
                     boolean formExcluded = false;
                     if (mf.hasMetaAttr("formExclude", true)) {
@@ -343,10 +345,12 @@ public final class JavaApiModelBuilder {
 
         addRest(symbols, controllerFqn, "GET " + base + "/{id}", "fetch one by id");
         addRest(symbols, controllerFqn, "POST " + base, "create");
-        addRest(symbols, controllerFqn, "PATCH " + base + "/{id}", "update");
-        // One handler serves both verbs (`method = { PATCH, PUT }` in the emitted controller).
-        addRest(symbols, controllerFqn, "PUT " + base + "/{id}", "update (PUT alias)");
-        addRest(symbols, controllerFqn, "DELETE " + base + "/{id}", "delete");
+        if (!AppendOnly.isAppendOnly(obj, loader.getRoot())) {
+            addRest(symbols, controllerFqn, "PATCH " + base + "/{id}", "update");
+            // One handler serves both verbs (`method = { PATCH, PUT }` in the emitted controller).
+            addRest(symbols, controllerFqn, "PUT " + base + "/{id}", "update (PUT alias)");
+            addRest(symbols, controllerFqn, "DELETE " + base + "/{id}", "delete");
+        }
         for (SpringM2mSupport.M2mNav nav : SpringM2mSupport.resolve(obj, loader)) {
             addRest(symbols, controllerFqn,
                 "GET " + base + "/{id}/" + nav.relationName(),
@@ -374,8 +378,10 @@ public final class JavaApiModelBuilder {
             } else {
                 w.line("Optional<" + dto + "> findById(Long id);");
                 w.line(dto + " create(" + dto + " dto);");
-                w.line("Optional<" + dto + "> update(Long id, " + dto + " dto);");
-                w.line("boolean delete(Long id);");
+                if (!AppendOnly.isAppendOnly(obj, loader.getRoot())) {
+                    w.line("Optional<" + dto + "> update(Long id, " + dto + " dto);");
+                    w.line("boolean delete(Long id);");
+                }
                 for (SpringM2mSupport.M2mNav nav : SpringM2mSupport.resolve(obj, loader)) {
                     w.line("List<" + nav.targetDtoType() + "> " + SpringGeneratorSupport.m2mFinderName(nav.relationName())
                         + "(Long sourceId" + SpringGeneratorSupport.targetSubtypeParam(nav) + ", int limit, int offset);");

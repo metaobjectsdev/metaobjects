@@ -1,8 +1,11 @@
 # Recipe: screen events and browser tests
 
-MetaObjects does not generate screen flows or navigation. Use this guide when you write
-screens by hand around generated lists (`<EntityGrid>`), forms (`<EntityForm>`), and
-record-admin screens (`recordAdmin()`).
+The model declares screen places (`place.page`) and moves (`@opens`), `screensRoutes()`
+generates the menu, `canOpen` checks and routes, and `screenMapFile()` / `docsSiteFile()`
+draw the whole screen map. Use this guide for the seven-step order of events and browser
+checks whenever screens coordinate live updates, multi-step flows, or hand-written pages
+around generated lists (`<EntityList>` / `<EntityGrid>`), forms (`<EntityForm>`), records
+(`<EntityRecord>`), and routes (`<ScreensApp>`).
 
 ## The order of events
 
@@ -245,6 +248,9 @@ test("Back and reload work before and after Start", async ({ page }) => {
 
 ## See also
 
+- [`docs/features/screens-shared-file.md`](../features/screens-shared-file.md) — shared screen
+  file (`defineScreens`), `screensRoutes()`, `screenMapFile()`, the docs-site Screens page,
+  and `meta verify` place advisories
 - [`docs/features/ui-catalog.md`](../features/ui-catalog.md) — UI catalog (v0 and v1),
   component maps, and the generated record-admin screen
 - [`docs/ports/typescript-client.md`](../ports/typescript-client.md) — generated React forms,

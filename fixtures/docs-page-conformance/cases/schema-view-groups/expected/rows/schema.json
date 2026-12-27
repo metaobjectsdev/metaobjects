@@ -1,6 +1,25 @@
 {
   "tables": [
     {
+      "name": "audit_notes",
+      "description": "An append-only record: its update group shows values and accepts none.",
+      "primaryKey": [
+        "id"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "nullable": false,
+          "identity": "increment"
+        },
+        {
+          "name": "message",
+          "nullable": false
+        }
+      ],
+      "foreignKeys": []
+    },
+    {
       "name": "customers",
       "description": "A customer who places orders.",
       "primaryKey": [
@@ -163,6 +182,7 @@
     }
   ],
   "declaredBy": {
+    "audit_notes": "acme::shop::AuditNote",
     "customers": "acme::shop::Customer",
     "orders": "acme::shop::Order",
     "priority_orders": "acme::shop::PriorityOrder",

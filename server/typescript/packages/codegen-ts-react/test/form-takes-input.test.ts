@@ -89,7 +89,7 @@ const EXTENDED_MODEL: Json[] = [
   },
 ];
 
-async function generateAndLoad(children: Json[], opts: { appendOnly?: string[]; componentMap?: string } = {}): Promise<{
+async function generateAndLoad(children: Json[], opts: { componentMap?: string } = {}): Promise<{
   load: (module: string) => Json;
   readText: (file: string) => string;
 }> {
@@ -97,7 +97,6 @@ async function generateAndLoad(children: Json[], opts: { appendOnly?: string[]; 
     new InMemoryStringSource(JSON.stringify({ "metadata.root": { package: "acme", children } })),
   ]);
   expect(errors.map((e) => e.message)).toEqual([]);
-  if (opts.appendOnly !== undefined) root.appendOnly = opts.appendOnly;
   await runGen({
     config: defineConfig({
       outDir: tmp, extStyle: "none", dbImport: "../db", dialect: "postgres", outputLayout: "flat",
@@ -243,6 +242,7 @@ describe("generated form — takesInput(field, mode)", () => {
       {
         "object.entity": {
           name: "AuditLog",
+          "@appendOnly": true,
           children: [
             { "source.rdb": { "@table": "audit_logs" } },
             { "field.long": { name: "id" } },
@@ -253,7 +253,7 @@ describe("generated form — takesInput(field, mode)", () => {
           ],
         },
       },
-    ], { appendOnly: ["acme::AuditLog"] });
+    ]);
     const src = readText("AuditLog.form.tsx");
     expect(src).toContain("form.input.event");
     expect(src).not.toContain("source");

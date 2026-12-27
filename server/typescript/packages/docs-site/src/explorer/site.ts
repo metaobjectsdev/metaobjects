@@ -51,6 +51,7 @@ import { TEMPLATE_ATTR_TEXT_REF } from "@metaobjectsdev/metadata/constants";
 import { checkLinks, checkLinksInMemory } from "../link-check.js";
 import { EXPLORER_APP_FILES, EXPLORER_ASSET_NAMES, EXPLORER_TEMPLATE_NAMES } from "../scaffold.js";
 import { CYTOSCAPE_ASSET, CYTOSCAPE_PATH, GRAPH3D_ASSET, GRAPH3D_PATH, createExplorer } from "./core.js";
+import type { ExplorerScreensData } from "../screen-map-svg.js";
 
 export { EXPLORER_APP_FILES, EXPLORER_ASSET_NAMES, EXPLORER_TEMPLATE_NAMES, CYTOSCAPE_PATH, GRAPH3D_PATH };
 
@@ -84,6 +85,8 @@ export interface ExplorerSiteOptions {
    *  `${assetBase}/3d-force-graph@1.77.0/dist/3d-force-graph.min.js`). Default: the copies the
    *  site ships in `assets/`. The app always uses its own copies. */
   assetBase?: string;
+  /** Optional screens data (places, arrows, frames, objects, component bindings) for the Screens page. */
+  screens?: ExplorerScreensData;
 }
 
 export interface ExplorerSiteResult {
@@ -153,6 +156,7 @@ export function generateExplorerSite(opts: ExplorerSiteOptions): ExplorerSiteRes
     assetBase: assetBase ?? "",
     cytoscapeSrc: (relRoot) => (assetBase !== undefined ? `${assetBase}/${CYTOSCAPE_PATH}` : `${relRoot}assets/${CYTOSCAPE_ASSET}`),
     graph3dSrc: (relRoot) => (assetBase !== undefined ? `${assetBase}/${GRAPH3D_PATH}` : `${relRoot}assets/${GRAPH3D_ASSET}`),
+    ...(opts.screens !== undefined && { screens: opts.screens }),
   });
   const pages = [...core.pages.keys()];
   const theme = (): void => {
@@ -195,6 +199,7 @@ export function generateExplorerSite(opts: ExplorerSiteOptions): ExplorerSiteRes
     texts: opts.texts ?? new Map(),
     ...(opts.stamp !== undefined && opts.stamp !== "" && { footer: opts.stamp }),
     templates: owned,
+    ...(opts.screens !== undefined && { screens: opts.screens }),
   });
   write(EXPLORER_MODEL_FILE, model.script);
   write(EXPLORER_STAMP_FILE, stampScript(model.stamp));
@@ -210,6 +215,8 @@ export interface ExplorerModelInput {
   footer?: string;
   /** Owned templates by basename; the app uses them in place of its own. */
   templates?: Readonly<Record<string, string>>;
+  /** Optional screens data for the Screens page. */
+  screens?: ExplorerScreensData;
 }
 
 /** The app's data file: one script setting `window.MO_MODEL`. Its `stamp` is the first 16 hex
@@ -221,7 +228,11 @@ export function explorerModelScript(m: ExplorerModelInput): { script: string; st
   for (const id of [...m.texts.keys()].sort()) texts[id] = m.texts.get(id)!;
   const templates: Record<string, string> = {};
   for (const name of Object.keys(m.templates ?? {}).sort()) templates[name] = m.templates![name]!;
-  const rest = JSON.stringify({ title: m.title, footer: m.footer ?? "", texts, templates, view: m.view });
+  const payload =
+    m.screens !== undefined
+      ? { title: m.title, footer: m.footer ?? "", texts, templates, view: m.view, screens: m.screens }
+      : { title: m.title, footer: m.footer ?? "", texts, templates, view: m.view };
+  const rest = JSON.stringify(payload);
   const stamp = createHash("sha256").update(rest).digest("hex").slice(0, 16);
   return { script: `window.MO_MODEL = {"stamp":${JSON.stringify(stamp)},${rest.slice(1)};\n`, stamp };
 }

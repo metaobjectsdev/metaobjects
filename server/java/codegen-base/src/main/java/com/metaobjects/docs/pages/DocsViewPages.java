@@ -675,6 +675,7 @@ public final class DocsViewPages {
 
     private static boolean fieldAcceptsSaveFromView(JsonObject node, JsonObject field, String mode) {
         if ("projection".equals(str(node, "subType"))) return false;
+        if ("update".equals(mode) && boolAttrTrue(node, "appendOnly")) return false;
         if (!directMembers(field, TYPE_ORIGIN).isEmpty()) return false;
         String autoSet = stringAttrVal(field, "autoSet");
         if ("onCreate".equals(autoSet) || "onUpdate".equals(autoSet)) return false;

@@ -2129,9 +2129,14 @@ function writeWholeFormFile(
   if (editable && updateViewChecks.length > 0) writeWholeViewValidatedSchema(w, UPDATE_VIEW_SCHEMA, baseUpdateSchema, updateViewChecks);
 
   // Per joined-section update schemas (picked to the target group's editable fields + view checks).
-  const joinedSchemaConstNames: string[] = [];
+  // An append-only record is only shown, so its section has none.
+  const joinedSchemaConstNames: (string | undefined)[] = [];
   for (let i = 0; i < joinedSections.length; i += 1) {
     const sec = joinedSections[i]!;
+    if (!sec.editable) {
+      joinedSchemaConstNames.push(undefined);
+      continue;
+    }
     const targetSpec = entityModuleSpecifier(
       ctx.selfTarget,
       ctx.entityModuleTarget,
@@ -2215,7 +2220,8 @@ function writeWholeFormFile(
             w.line(`title: ${str(sec.title)},`);
             w.line(`editableFields: ${JSON.stringify(sec.editableFields)},`);
             w.line(`blankFields: ${JSON.stringify(sec.blankFields)},`);
-            w.line(`updateSchema: ${joinedSchemaConstNames[i]!},`);
+            const schemaConst = joinedSchemaConstNames[i];
+            if (schemaConst !== undefined) w.line(`updateSchema: ${schemaConst},`);
             w.line(`fieldLabels: ${JSON.stringify(secLabels)},`);
             if (sec.dependentRules.length > 0) w.line(`dependentRules: ${JSON.stringify(sec.dependentRules)},`);
           }, "},");

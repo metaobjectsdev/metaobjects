@@ -90,6 +90,9 @@ public abstract class MetaObject extends MetaData {
      *  object.entity / projection / report. */
     public static final String ATTR_COLLECTION_NAME = "collectionName";
 
+    /** ADR-0074: rows of this entity are only ever added, never updated or deleted. */
+    public static final String ATTR_APPEND_ONLY = "appendOnly";
+
     /** ADR-0026: marks an {@code object.value} as externally provided — codegen writes no
      *  class, schema type or file for it and references the outside type instead. Default false. */
     public static final String ATTR_PROVIDED = "provided";
@@ -158,6 +161,8 @@ public abstract class MetaObject extends MetaData {
             // object.json declares it on entity / projection / report; the strict spec scoping
             // prunes it from the subtypes that do not.
             def.optionalAttributeWithConstraints(ATTR_COLLECTION_NAME).ofType(StringAttribute.SUBTYPE_STRING).asSingle();
+            // ADR-0074: object.json declares @appendOnly on object.entity; strict spec scoping prunes it from other subtypes.
+            def.optionalAttributeWithConstraints(ATTR_APPEND_ONLY).ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle();
 
             // Java-only runtime hint (never in the conformance corpus): the FQN of an
             // ObjectAdapter that takes over value access. Inherited by entity + value.
