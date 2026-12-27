@@ -249,10 +249,12 @@ describe("eject contract (typescript) — an owned generator owns what writes it
 
   test("each generator's copy count is stable: the closure is what the registry says it is", () => {
     // `requirement-tests` calls no template module (it renders its own stub and takes only
-    // types from the engine) and neither does `schema-module` (the DDL text comes from the
-    // migrate package); every other generator calls one (`metamodel-docs` the page
-    // render call, over data the metamodel package builds).
-    const callsNone = new Set(["requirement-tests", "schema-module"]);
+    // types from the engine), `schema-module` gets its DDL text from the migrate package, and
+    // `screen-map` renders its SVG through the engine's `buildScreensDocData` /
+    // `renderScreenMapSvg` (shared with `docs-site`, which is exempt as a builder); every other
+    // generator calls one (`metamodel-docs` the page render call, over data the metamodel package
+    // builds).
+    const callsNone = new Set(["requirement-tests", "schema-module", "screen-map"]);
     for (const [name, copy] of owned) {
       const templates = copy.files.filter((f) => f.includes(`${join("codegen", "templates")}`));
       expect(templates.length > 0, name).toBe(!callsNone.has(name));

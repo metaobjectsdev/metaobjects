@@ -9,6 +9,7 @@ export const EXPLORER_TEMPLATE_NAMES: readonly string[] = [
   "explorer-card.mustache",
   "explorer-overview.html.mustache",
   "explorer-map.html.mustache",
+  "explorer-screens.html.mustache",
   "explorer-object.html.mustache",
   "explorer-node.html.mustache",
   "explorer-prompt.html.mustache",

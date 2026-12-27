@@ -29,6 +29,7 @@ import {
   unenforcedLifecycleRows,
   routesUnguardedRows,
   hiddenFieldWritableRows,
+  screenPlaceRows,
   tenancyRows,
   starViewRows,
   advisoryHelpLines,
@@ -51,6 +52,11 @@ import { scanForStarViews, type ViewStarFinding } from "../lib/view-star-advisor
 import { scanForUnguardedRoutes, type UnguardedRoutesFinding } from "../lib/routes-unguarded-advisory.js";
 import { scanForTenancy, type TenancyFinding } from "../lib/tenancy-advisory.js";
 import { scanForWritableHiddenFields, type WritableHiddenFieldFinding } from "../lib/hidden-field-writable-advisory.js";
+import {
+  scanForUnboundWrittenPlaces,
+  scanForUnreachablePlaces,
+  type ScreenPlaceAdvisoryFinding,
+} from "../lib/screens-advisory.js";
 import { warnIfAgentContextMissesRequirements, warnIfAgentContextStale } from "../lib/agent-context-staleness.js";
 import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
 import { scanSourceForAntiPatterns } from "../lib/anti-patterns.js";
@@ -1405,6 +1411,29 @@ export async function verifyCommand(
       // advisory only — never breaks verify.
     }
 
+    // Screen-map advisories: places not reached by any arrow from a frame (WARN_PLACE_UNREACHABLE)
+    // and written places with no component bound in defineScreens({ pages }) (WARN_PLACE_NO_COMPONENT).
+    // Advisory only — never fails the build.
+    let unreachablePlaces: ScreenPlaceAdvisoryFinding[] = [];
+    let unboundWrittenPlaces: ScreenPlaceAdvisoryFinding[] = [];
+    const screensFallbackDir = sourceRootsOf(collection)[0];
+    try {
+      unreachablePlaces = scanForUnreachablePlaces(root, {
+        skip: collection.imported,
+        fallbackFile: screensFallbackDir,
+      });
+    } catch {
+      // advisory only — never breaks verify.
+    }
+    try {
+      unboundWrittenPlaces = scanForUnboundWrittenPlaces(root, projectRoot, {
+        skip: collection.imported,
+        fallbackFile: screensFallbackDir,
+      });
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
     // Self-cleanup: whole generator categories nothing uses, owned copies that are the shipped
     // reference, and literals that retype a generated name. Only with a loaded TypeScript config,
     // whose generator list and gen-state they read. Each is advisory, in its own try.
@@ -1533,6 +1562,8 @@ export async function verifyCommand(
       { rows: routesUnguardedRows(unguardedRoutes), header: () => `generated routes have no "api.guard" setting` },
       { rows: tenancyRows(tenancyFindings), header: (n) => `${n} key(s) tie the tenants of this project to one database` },
       { rows: hiddenFieldWritableRows(writableHiddenFields), header: (n) => `${n} view.hidden field(s) are still accepted on API write` },
+      { rows: screenPlaceRows(unreachablePlaces), header: (n) => `${n} screen place(s) are not reached by any arrow from a frame` },
+      { rows: screenPlaceRows(unboundWrittenPlaces), header: (n) => `${n} written screen place(s) have no component bound in defineScreens({ pages })` },
       {
         rows: unconsumed,
         header: (n) => `${n} generator categor(ies) whose output nothing outside generated code and tests imports`,

@@ -129,9 +129,9 @@ describe("catalog declarations are resolved against what the generators emit", (
     //   render-helper   needs an on-disk template root for its build-time drift gate
     //   shared-model    needs a `files` selection `meta gen` supplies at run time
     //   trace-helper    needs an entity extending metaobjects::ai::LlmCallBase
-    //   api-docs, metamodel-docs, docs-site   documentation: Markdown and HTML pages
-    //                   that import nothing, so there is no import evidence to read, and
-    //                   their entries declare no `requires` or runtime packages
+    //   api-docs, metamodel-docs, docs-site, screen-map   documentation: Markdown, HTML and
+    //                   SVG outputs that import nothing, so there is no import evidence to read,
+    //                   and their entries declare no `requires` or runtime packages
     //   requirements, agent-docs   documentation too, and neither writes a file for a model
     //                   with no `requirement.*` node, no UI tier and no physical schema,
     //                   which is this fixture
@@ -179,6 +179,7 @@ describe("catalog declarations are resolved against what the generators emit", (
       "render-helper",
       "requirements",
       "rules-names",
+      "screen-map",
       "screens-routes",
       "shared-model",
       "template",

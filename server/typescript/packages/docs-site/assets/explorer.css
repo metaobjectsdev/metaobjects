@@ -238,6 +238,16 @@ pre .var { color: var(--trace); }
 .m-PUT, .m-put, .m-PATCH, .m-patch { background: var(--partial-soft); color: var(--partial); }
 .m-DELETE, .m-delete { background: var(--bad-soft); color: var(--bad); }
 
+/* ── Screens map & table ────────────────────────────────────────────────── */
+.screen-map-card { padding: 12px; overflow: hidden; }
+.sm-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.sm-wrap svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.sm-arr-chip { display: inline-block; font-family: var(--mono); font-size: 12px; padding: 1px 6px; border-radius: 4px; margin: 1px 2px 1px 0; white-space: nowrap; }
+.sm-arr-free { background: var(--code); color: var(--muted); border: 1px solid var(--line); }
+.sm-arr-written { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); font-weight: 600; }
+.sm-pill-hand { color: var(--accent); border-color: var(--accent); }
+.sm-pill-frame { color: var(--value); border-color: var(--value); font-weight: 600; }
+
 /* ── The app following a running application (`index.html?source=<url>`) ── */
 .live-source { position: fixed; right: 12px; bottom: 12px; z-index: 20; max-width: min(520px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-lift); padding: 6px 10px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .live-source b { color: var(--live); font-weight: 600; }
@@ -285,7 +295,8 @@ pre .var { color: var(--trace); }
   .tree .stmt { margin-left: 0; }
   .tree ul { padding-left: 12px; margin-left: 4px; }
   /* Nothing under 13px on a phone. */
-  code.digest, #g3d .scene-nav-info, #results a small, .small, .chip, .glyph, .lvl, .pill, .kdot, .vals, .mx th.col div, .mx td.c, .count, .method, .live-source { font-size: 13px; }
+  code.digest, #g3d .scene-nav-info, #results a small, .small, .chip, .glyph, .lvl, .pill, .kdot, .vals, .mx th.col div, .mx td.c, .count, .method, .live-source, .sm-arr-chip { font-size: 13px; }
+  .screen-map-card { padding: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
