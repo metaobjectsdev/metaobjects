@@ -22,6 +22,7 @@
 import TEMPLATES from "explorer-templates";
 import type { DocsView } from "@metaobjectsdev/metadata";
 import { createExplorer, type ExplorerCore } from "../src/explorer/core.js";
+import type { ExplorerScreensData } from "../src/screen-map-svg.js";
 
 interface Model {
   stamp: string;
@@ -30,6 +31,7 @@ interface Model {
   texts: Record<string, string>;
   templates: Record<string, string>;
   view: DocsView;
+  screens?: ExplorerScreensData;
 }
 
 interface AppWindow {
@@ -53,6 +55,7 @@ function explorerFor(model: Model): ExplorerCore {
     cytoscapeSrc: () => "",
     // Relative to the shell, which every page is drawn into; the map loads it on demand.
     graph3dSrc: () => "assets/3d-force-graph.min.js",
+    ...(model.screens !== undefined && { screens: model.screens }),
   });
 }
 

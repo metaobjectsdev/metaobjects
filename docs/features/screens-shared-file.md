@@ -231,7 +231,87 @@ Wire `screensRoutes()` from `@metaobjectsdev/codegen-ts-tanstack` in `metaobject
   forms are whole (`formFile` above), they load and save by themselves, so a refused save stays on
   the form with the reason beside it. Other models get a plain table and field list.
 
+## Screen map, docs-site Screens page, and `meta verify` advisories
+
+All places and moves come once from `screenMap(root)` (`@metaobjectsdev/metadata`) and
+`screensPlacesModelOf(root)` (`@metaobjectsdev/codegen-ts/engine`):
+
+- **Free arrows (grey):** list row → record (`list → view`), list → create form, record → edit
+  form, saved form → record (`create`/`update → view`), delete → list, derived key / reference
+  / passthrough link views (`view.hotlink` without `@opens`), related rows and "See all"
+  (relationship entries in groups), and a page → its first nested step.
+- **Written arrows (colored, `@opens`):** frame menu entries, `place.page @opens`, step → step
+  `@opens`, explicit `view.hotlink @opens`, post-action `operation.command` /
+  `transition.action @opens`, and place button entries in a `group.views @views` list.
+- **`screenMapFile()` (`screen-map`).** A docs generator in `@metaobjectsdev/codegen-ts/generators`
+  (ejectable via `meta eject screen-map`) that writes a standalone, byte-stable SVG
+  (`screen-map.svg`) into the `docs` target with no external binary (no Graphviz). One box per
+  place, hand pages and frames marked, nested steps laid out inside their parent page, free
+  arrows grey, and written arrows colored. Held by `meta verify --codegen` and skipped when
+  unchanged.
+- **Screens page in `docsSiteFile()` and `agent/screens.md` in `agentDocsFile()`.** The
+  generated documents site includes a **Screens** page (`screens.html`) showing the SVG screen
+  map followed by one row per place: label, kind, address, who may open it, the component bound
+  in `defineScreens({ pages })`, and incoming/outgoing arrows. When an app has more than 60
+  places, the page opens scoped to one frame or one object at a time so the picture stays
+  readable, with a dropdown to switch scopes or view all screens. `agentDocsFile()` writes the
+  same data as text in `agent/screens.md` whenever the model declares places or frames.
+- **Build failures and advisories (`meta verify`).**
+  - **`ERR_PLACE_UNRESOLVED` (error — fails the build):** an `@opens` target names no place, or
+    names a place on an abstract or sourceless object.
+  - **`WARN_PLACE_UNREACHABLE` (advisory — exit 0):** a place on the screen map that no arrow
+    leads to from any `app.client @shell` frame. Advisory because a page may intentionally be
+    opened only from an outside link (such as an email).
+  - **`WARN_PLACE_NO_COMPONENT` (advisory — exit 0):** a written `place.page` (not a frame,
+    nested step, or pure menu section) with no component bound in `defineScreens({ pages })`.
+
+## Order of events and browser test checklist
+
+When hand-written pages, multi-step flows, or live screens sit beside the generated routes and
+parts, follow one deterministic order of events (nothing on a timer) and verify the browser
+checklist below. For the full worked code example (React Router, TanStack Query, Playwright, and
+notes for Angular, Blazor, and server-rendered apps), see
+[`docs/recipes/screen-events.md`](../recipes/screen-events.md).
+
+### Order of events (seven steps)
+
+1. **Something happens:** a click or submit, a URL change, a live message or reconnect, or a
+   child asking its parent to read again.
+2. **An action runs once:** check permission, read inputs, send the request; repeated clicks
+   while in flight do nothing.
+3. **Old answers are dropped:** apply an action answer only if the screen is still open with
+   the same URL parameters (otherwise skip the move and show a notice); for reads, keep only
+   the newest response.
+4. **A matching result updates state and moves:** run the move (it may lead the server record
+   as long as the destination is allowed to open).
+5. **Queries read again only when needed:** after a write, on a live message, on live
+   connection open and reconnect, or when a child asks to refresh. Open live connections on the
+   innermost screen that needs them.
+6. **Rules pick the open screen, outermost first:** a rule states only what forbids a screen;
+   keep the URL child if allowed, else open the first allowed child; show loading while pending
+   and gone (`404`) / refused (`403`) in place; never close a screen while its own action is in
+   flight.
+7. **The URL updates:** user-initiated moves push history unless marked replacing (e.g. Start or
+   sign-in); rule-driven redirects always replace history; closing a dialog goes back.
+
+### Browser test checklist
+
+1. **Others follow a change untouched:** two tabs open on a waiting screen; Tab A triggers the
+   change and Tab B moves and updates its URL without interaction.
+2. **Pages replace each other:** moving between sibling steps (by click or remote change)
+   unmounts the old step and closes its live connection instead of hiding it with CSS.
+3. **A missed message still lands right:** take Tab B offline while Tab A advances the record,
+   then reconnect Tab B; reconnect re-fetches and lands on the current screen without reload.
+4. **Back and reload work before and after a move:** reload before and after a replacing move
+   keeps the right screen open, and Browser Back returns to the list instead of the replaced
+   step.
+5. **Deep links and permissions:** opening a record URL directly (`/work_orders/1`) loads that
+   record, and opening a disallowed place shows the `"Not allowed"` notice while hiding
+   disallowed items (and empty sections) from the menu.
+
 ## See also
 
+- [`docs/recipes/screen-events.md`](../recipes/screen-events.md) — full order-of-events guide,
+  four browser tests, and worked Playwright example
 - [`docs/features/ui-catalog.md`](ui-catalog.md) — UI component catalog and component maps
 - [`docs/features/api-contract.md`](api-contract.md) — cross-port REST list filter, sort, pagination and error contract

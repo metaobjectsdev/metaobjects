@@ -426,6 +426,13 @@ export const WARNING_CODES = [
   // MALFORMED. Advisory: such a vocabulary is legal and unambiguous for exact
   // matching; `@normalize: collapse` is the fix when delimited input is possible.
   "WARN_ENUM_NORMALIZE_AMBIGUOUS",
+  // Screens flows: a place on the screen map that no arrow reaches from any
+  // `app.client @shell` frame. Advisory because a page may be opened only from
+  // an external link (such as an email).
+  "WARN_PLACE_UNREACHABLE",
+  // Screens flows: a written `place.page` (not a frame, step, or pure menu
+  // section) with no component bound in `defineScreens({ pages })`.
+  "WARN_PLACE_NO_COMPONENT",
 ] as const;
 export type WarningCode = (typeof WARNING_CODES)[number];
 

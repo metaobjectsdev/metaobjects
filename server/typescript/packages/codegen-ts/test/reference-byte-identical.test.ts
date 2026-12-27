@@ -86,6 +86,8 @@ import { requirementsFile as refRequirements } from "../src/reference/requiremen
 import { agentDocsFile as refAgentDocs } from "../src/reference/agent-docs.js";
 import { metamodelDocsFile as builtinMetamodelDocs } from "../src/generators/metamodel-docs-file.js";
 import { metamodelDocsFile as refMetamodelDocs } from "../src/reference/metamodel-docs.js";
+import { screenMapFile as builtinScreenMap } from "../src/generators/screen-map-file.js";
+import { screenMapFile as refScreenMap } from "../src/reference/screen-map.js";
 import { buildExpectedSchemaWithProvenance, columnTypeSql, qualifiedDbName } from "@metaobjectsdev/migrate-ts";
 import { buildProjectionViews } from "../src/index.js";
 import type { AgentSchemaInput, SchemaColumnLike } from "../src/index.js";
@@ -264,6 +266,7 @@ const PAIRS: Record<ReferenceGeneratorName, { builtin: () => Generator; ref: () 
   requirements: { builtin: builtinRequirements, ref: refRequirements },
   "agent-docs": { builtin: builtinAgentDocs, ref: refAgentDocs },
   "metamodel-docs": { builtin: builtinMetamodelDocs, ref: refMetamodelDocs },
+  "screen-map": { builtin: builtinScreenMap, ref: refScreenMap },
 };
 
 // The prompt tier emits nothing for the entity-shaped fixtures above — none declares a

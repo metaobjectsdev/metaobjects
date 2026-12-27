@@ -36,14 +36,29 @@ import {
   modelOperations,
   operationTarget,
   screenMap,
+  type DocsView,
   type MetaData,
   type MetaField,
   type MetaLayout,
   type MetaObject,
   type MetaRoot,
+  type ScreenArrow,
   type ScreenPlace,
   type ScreenPlaceKind,
 } from "@metaobjectsdev/metadata";
+import {
+  SCREEN_MAP_LARGE_THRESHOLD,
+  defaultScreenMapScope,
+  filterScreenMapScope,
+  renderScreenMapSvg,
+  type ExplorerScreenPlace,
+  type ExplorerScreensData,
+  type ScreenMapScopeEntry,
+  type ScreenMapSvgArrow,
+  type ScreenMapSvgOptions,
+  type ScreenMapSvgPlace,
+} from "@metaobjectsdev/docs-site";
+import { scanProjectScreensBindings, type ScreensPagesInspection } from "./view-context.js";
 import {
   hasGeneratedForm,
   hasItemRoute,
@@ -155,6 +170,8 @@ export interface ScreensFrameInfo {
 /** The complete screens-places model derived from a loaded `MetaRoot`. */
 export interface ScreensPlacesModel {
   readonly places: readonly ScreensPlaceInfo[];
+  /** Every directed move from `screenMap(root)` (free and written), in canonical order. */
+  readonly arrows: readonly ScreenArrow[];
   readonly objects: readonly ScreensObjectInfo[];
   readonly frames: readonly ScreensFrameInfo[];
   readonly clientFrames: Readonly<Record<string, string>>;
@@ -622,12 +639,217 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
     hasGroups: modelHasAnyGroup(root),
     hasWholeForms: drawsWholeForms(root.objects()),
     places,
+    arrows: map.arrows,
     objects,
     frames,
     clientFrames,
     guarded: apiGuardOf(root) === API_GUARD_REQUIRED,
     permissions: [...permSet].sort(),
     wordKeys,
+  };
+}
+
+/**
+ * Compute all place names reachable from `startPlaces` by following `arrows` (free and written).
+ */
+export function reachablePlacesFrom(
+  startPlaces: readonly string[],
+  arrows: readonly ScreenArrow[],
+): Set<string> {
+  const outgoing = new Map<string, string[]>();
+  for (const a of arrows) {
+    const list = outgoing.get(a.from);
+    if (list === undefined) outgoing.set(a.from, [a.to]);
+    else list.push(a.to);
+  }
+  const visited = new Set<string>(startPlaces);
+  const queue = [...startPlaces];
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const next of outgoing.get(cur) ?? []) {
+      if (!visited.has(next)) {
+        visited.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return visited;
+}
+
+/**
+ * Place names reachable from any `app.client @shell` frame along `model.arrows`.
+ * Returns all place names when the model declares no frames.
+ */
+export function reachablePlaceNames(
+  model: Pick<ScreensPlacesModel, "places" | "frames" | "arrows">,
+): Set<string> {
+  if (model.frames.length === 0) {
+    return new Set(model.places.map((p) => p.name));
+  }
+  return reachablePlacesFrom(
+    model.frames.map((f) => f.framePlace),
+    model.arrows,
+  );
+}
+
+/**
+ * Written places that act as menu sections under a frame (open child menu entries and own no steps).
+ */
+export function menuSectionPlaceNames(model: Pick<ScreensPlacesModel, "frames">): Set<string> {
+  const sections = new Set<string>();
+  const walk = (nodes: readonly ScreensMenuNode[]): void => {
+    for (const node of nodes) {
+      if (node.children.length > 0 && !node.hasSteps) sections.add(node.place);
+      walk(node.children);
+    }
+  };
+  for (const f of model.frames) walk(f.items);
+  return sections;
+}
+
+/** Human-readable access summary for a place on the Screens page and in `agent/screens.md`. */
+export function screenAccessDescription(place: ScreensPlaceInfo, guarded: boolean): string {
+  if (place.alwaysDenied) return "none (append-only)";
+  if (place.permission !== null) {
+    return guarded ? place.permission : `${place.permission} (open unless guarded)`;
+  }
+  if (place.isFrame) return "shell frame";
+  if (place.reachableDerivedPlaces.length > 0) {
+    return `anyone who can open ${place.reachableDerivedPlaces.join(", ")}`;
+  }
+  return "anyone";
+}
+
+export {
+  SCREEN_MAP_LARGE_THRESHOLD,
+  defaultScreenMapScope,
+  filterScreenMapScope,
+  renderScreenMapSvg,
+  type ExplorerScreenPlace,
+  type ExplorerScreensData,
+  type ScreenMapScopeEntry,
+  type ScreenMapSvgArrow,
+  type ScreenMapSvgOptions,
+  type ScreenMapSvgPlace,
+};
+
+export interface BuildScreensDocDataOpts {
+  /** Optional DocsView so places can carry the DocsView node id for linking to model pages. */
+  readonly view?: DocsView | undefined;
+  /** Optional project root to scan authored `defineScreens({ pages })` bindings. */
+  readonly projectRoot?: string | undefined;
+  /** Pre-scanned `defineScreens({ pages })` bindings; overrides scanning `projectRoot`. */
+  readonly bindings?: ScreensPagesInspection | undefined;
+}
+
+/**
+ * Build the canonical `ExplorerScreensData` shared by `screenMapFile()`, `docsSiteFile()`'s
+ * Screens page, and `agentDocsFile()`'s `agent/screens.md`.
+ *
+ * Reuses `screensPlacesModelOf(root)` (which reuses `screenMap(root)`) so places, arrows,
+ * addresses, permissions and reachability are computed once.
+ */
+export function buildScreensDocData(
+  root: MetaRoot,
+  opts: BuildScreensDocDataOpts = {},
+): ExplorerScreensData {
+  const model = screensPlacesModelOf(root);
+  const reachable = reachablePlaceNames(model);
+  const inspected =
+    opts.bindings ??
+    (opts.projectRoot !== undefined ? scanProjectScreensBindings(opts.projectRoot) : undefined);
+
+  // Map DocsView node ids for objects (by qualifier) and written places (by name).
+  const objectNodeIdByQual = new Map<string, string>();
+  const placeNodeIdByName = new Map<string, string>();
+  if (opts.view !== undefined) {
+    const drawn = mapDrawnObjects(root);
+    for (const [qual, obj] of drawn) {
+      const key = obj.resolutionKey();
+      const match = opts.view.nodes.find((n) => n.type === TYPE_OBJECT && (n.id === key || n.name === obj.name && n.id.endsWith(`::${obj.name}`)));
+      if (match !== undefined) objectNodeIdByQual.set(qual, match.id);
+    }
+    const written = mapWrittenPlaceNodes(root);
+    for (const [name, node] of written) {
+      const key = node.resolutionKey();
+      const match = opts.view.nodes.find(
+        (n) =>
+          n.type === TYPE_PLACE &&
+          (n.id === key || n.id.startsWith(`${key}[`) || (n.name === node.name && n.id.endsWith(`::${node.name}`))),
+      );
+      if (match !== undefined) placeNodeIdByName.set(name, match.id);
+    }
+  }
+
+  const arrowsInByPlace = new Map<string, { readonly from: string; readonly kind: ScreenArrow["kind"] }[]>();
+  const arrowsOutByPlace = new Map<string, { readonly to: string; readonly kind: ScreenArrow["kind"] }[]>();
+  for (const a of model.arrows) {
+    const outList = arrowsOutByPlace.get(a.from) ?? [];
+    outList.push({ to: a.to, kind: a.kind });
+    arrowsOutByPlace.set(a.from, outList);
+
+    const inList = arrowsInByPlace.get(a.to) ?? [];
+    inList.push({ from: a.from, kind: a.kind });
+    arrowsInByPlace.set(a.to, inList);
+  }
+
+  const places: ExplorerScreenPlace[] = model.places.map((p) => {
+    const binding = inspected?.bindings.get(p.name);
+    const address = binding?.path ?? p.defaultPath;
+    const component = binding?.component ?? null;
+    const nodeId =
+      p.object !== null
+        ? (objectNodeIdByQual.get(p.object) ?? null)
+        : (placeNodeIdByName.get(p.parent ?? p.name) ?? null);
+    return {
+      name: p.name,
+      label: p.defaultTitle,
+      kind: p.kind,
+      isFrame: p.isFrame,
+      parent: p.parent,
+      object: p.object,
+      group: p.group,
+      reachable: reachable.has(p.name),
+      address,
+      component,
+      nodeId,
+      whoMayOpen: screenAccessDescription(p, model.guarded),
+      arrowsIn: arrowsInByPlace.get(p.name) ?? [],
+      arrowsOut: arrowsOutByPlace.get(p.name) ?? [],
+    };
+  });
+
+  const placeByName = new Map(places.map((p) => [p.name, p]));
+  const frames: ScreenMapScopeEntry[] = model.frames.map((f) => {
+    const reached = reachablePlacesFrom([f.framePlace], model.arrows);
+    const framePlaces = places.filter((p) => reached.has(p.name)).map((p) => p.name);
+    const label = placeByName.get(f.framePlace)?.label ?? f.framePlace;
+    return {
+      id: `frame:${f.framePlace}`,
+      kind: "frame",
+      name: f.framePlace,
+      label,
+      places: framePlaces,
+    };
+  });
+
+  const objects: ScreenMapScopeEntry[] = model.objects.map((o) => {
+    const objPlaces = places.filter((p) => p.object === o.qualifier).map((p) => p.name);
+    return {
+      id: `object:${o.qualifier}`,
+      kind: "object",
+      name: o.qualifier,
+      label: o.name,
+      places: objPlaces,
+    };
+  });
+
+  return {
+    places,
+    arrows: model.arrows,
+    frames,
+    objects,
+    largeThreshold: SCREEN_MAP_LARGE_THRESHOLD,
   };
 }
 
