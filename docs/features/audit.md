@@ -196,7 +196,7 @@ is not tied to the `audit` library: mark any entity of yours.
   not add rows either.
 - Objects that share one table (a TPH hierarchy or entities targeting the same `source.rdb` table)
   are append-only together.
-- **Runtime `ObjectManager`s** (TypeScript, Java OMDB, Python) refuse update and delete of an
+- **Runtime `ObjectManager`s** (TypeScript, Java OMDB and XML, Python) refuse update and delete of an
   append-only object with a clear error.
 - **Database rights.** Generated role grants omit `UPDATE`, `DELETE` and `TRUNCATE` on an
   append-only table regardless of what the role asks for, and `meta verify --db` reports any role
