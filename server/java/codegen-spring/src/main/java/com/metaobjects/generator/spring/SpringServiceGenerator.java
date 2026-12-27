@@ -1,5 +1,6 @@
 package com.metaobjects.generator.spring;
 
+import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.config.ApiSettings;
 import com.metaobjects.generator.FileEmittingGenerator;
 import com.metaobjects.generator.spring.Fr019SharedEnum;
@@ -156,8 +157,9 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
     protected String bodies(OperationWalk.Package pkg, String javaPkg, String stem, String runtime) {
         SpringJavaWriter w = newWriter(javaPkg);
         String ctx = w.use(runtime + ".BodyContext");
-        w.doc("GENERATED — the declared operations of " + label(pkg) + " (ADR-0066 §1). Do not hand-edit;",
-            "regenerated from metadata. Implement this interface: the generated " + stem + "Service calls each",
+        w.doc("GENERATED — the declared operations of " + label(pkg) + " (ADR-0066 §1).",
+            GeneratorUtil.EDIT_NOTE,
+            "Implement this interface: the generated " + stem + "Service calls each",
             "method after the input is validated and the permission point is passed. {@code ctx.refuse(code)}",
             "answers one of the operation's {@code @errors} (409); a keyed operation finds its key in",
             "{@code ctx.key()} and answers {@code ctx.notFound()} (404) when it names no row.",
@@ -197,8 +199,9 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
     protected String policy(String pkgName, Set<String> policyPerms, String javaPkg, String stem, String runtime) {
         SpringJavaWriter w = newWriter(javaPkg);
         String request = w.use(runtime + ".PermissionRequest");
-        w.doc("GENERATED — the policy of " + label(pkgName) + " (ADR-0066 §1, Amendment 1). Do not hand-edit;",
-            "regenerated from metadata. Implement it: who holds a permission is data, and what the policy decides",
+        w.doc("GENERATED — the policy of " + label(pkgName) + " (ADR-0066 §1, Amendment 1).",
+            GeneratorUtil.EDIT_NOTE,
+            "Implement it: who holds a permission is data, and what the policy decides",
             "is code. Refusing answers 401 {@code unauthenticated} when no actor is present and 403",
             "{@code forbidden} when an actor is present.",
             "",
@@ -223,8 +226,9 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
         boolean hasPolicy = !permissions(pkg).isEmpty();
         String request = hasPolicy ? w.use(runtime + ".PermissionRequest") : null;
         String refusal = hasPolicy ? w.use(runtime + ".ServiceRefusal") : null;
-        w.doc("GENERATED — the service of " + label(pkg) + "'s declared operations (ADR-0067 layer 4). Do not",
-            "hand-edit; regenerated from metadata. Each operation asks the policy, then calls its body. Build",
+        w.doc("GENERATED — the service of " + label(pkg) + "'s declared operations (ADR-0067 layer 4).",
+            GeneratorUtil.EDIT_NOTE,
+            "Each operation asks the policy, then calls its body. Build",
             "it with the project's bodies" + (hasPolicy ? " and policy" : "") + "; the generated " + stem
                 + "ServiceRoutes serve it over HTTP.",
             "",

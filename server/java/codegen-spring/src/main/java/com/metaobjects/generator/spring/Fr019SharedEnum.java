@@ -224,7 +224,7 @@ public final class Fr019SharedEnum {
         for (SharedEnum shared : materializedSharedEnums(loader)) {
             JavaWriter w = new JavaWriter();
             if (!shared.javaPackage().isEmpty()) w.packageName(shared.javaPackage());
-            w.line("/** GENERATED — shared enum " + shared.name() + ". Do not hand-edit; regenerated from metadata. */");
+            w.line("/** GENERATED — shared enum " + shared.name() + ". " + GeneratorUtil.EDIT_NOTE + " */");
             SpringEnumWriter.write(
                 w, shared.name(), shared.values(), shared.intValueMap(), shared.stringValueMap());
             try {

@@ -1,5 +1,6 @@
 package com.metaobjects.generator.spring;
 
+import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.generator.FileEmittingGenerator;
 import com.metaobjects.generator.spring.Fr019SharedEnum;
@@ -124,8 +125,9 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
         if (redacts) w.use("java.util.List");
 
         String label = pkg.pkg().isEmpty() ? "the model's root package" : "package " + pkg.pkg();
-        w.doc("GENERATED — the REST routes of " + label + "'s declared operations (ADR-0067 layer 5). Do not",
-            "hand-edit; regenerated from metadata. Each route reads and validates the input, resolves the actor",
+        w.doc("GENERATED — the REST routes of " + label + "'s declared operations (ADR-0067 layer 5).",
+            GeneratorUtil.EDIT_NOTE,
+            "Each route reads and validates the input, resolves the actor",
             "and calls one operation of {@link " + stem + "Service}; it holds no rules. Register it with the",
             "service, the project's {@link Actors}, the ObjectMapper and the Validator.",
             "",

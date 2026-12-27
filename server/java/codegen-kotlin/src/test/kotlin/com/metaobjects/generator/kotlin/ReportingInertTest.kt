@@ -320,7 +320,9 @@ class ReportingInertTest {
             |import org.jetbrains.exposed.sql.Table
             |
             |/** READ-ONLY VIEW — generated from view metadata; do not insert/update/delete directly. */
-            |/** GENERATED — do not hand-edit. Regenerated from metadata. */
+            |/**
+            | * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
+            | */
             |object StoreTotalsTable : Table("v_store_totals") {
             |    val purchases = long("purchases")
             |    val buyers = long("buyers")

@@ -7,6 +7,7 @@ import com.metaobjects.config.WireFormat;
 import com.metaobjects.generator.Generator;
 import com.metaobjects.generator.GeneratorSuite;
 import com.metaobjects.generator.GeneratorBase;
+import com.metaobjects.generator.util.EditNote;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 import com.metaobjects.generator.util.HashManifest;
 import com.metaobjects.generator.util.OrphanSweep;
@@ -219,6 +220,9 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
 
     /** The last in-memory render, by normalized absolute path; {@code null} before one runs. */
     private Map<Path, byte[]> rendered;
+
+    /** Committed files that differ from a fresh render only in an earlier version's note. */
+    private final List<String> outdatedNotes = new ArrayList<>();
 
     /** Whether the fingerprint may answer at all: never in CI, never with {@code full}. */
     private boolean mayAnswerFromFingerprint() {
@@ -616,6 +620,109 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     }
 
     // ------------------------------------------------------------------------
+    // what agent-check calls, by name, on a configured goal
+    // ------------------------------------------------------------------------
+
+    /** {@code [hash]} of everything the generated code is made from, and of the generated files. */
+    String[] agentCheckInputs() throws Exception {
+        if (getLoader() == null) throw new MojoExecutionException("No <loader> element was defined");
+        Path base = getProjectBaseDir().toPath().toAbsolutePath().normalize();
+        List<GenFingerprint.Input> in = new ArrayList<>(fingerprintBaseInputs());
+
+        // The model's files, found without loading them, so a model that does not load still counts.
+        java.io.File srcDir = getSourceDir();
+        Path sourceBase = srcDir != null ? srcDir.toPath().toAbsolutePath().normalize() : base;
+        if (srcDir != null && !sourceBase.equals(base)) {
+            GenFingerprint.addTree(in, "model", "sourceDir", sourceBase, r -> false);
+        }
+        List<String> named = new ArrayList<>(resolveNeutralSourcesIfPomIsSilent(getLoader()));
+        named.addAll(resolveNeutralReferenceSourcesIfPomIsSilent(getLoader()));
+        if (getLoader().getSources() != null) named.addAll(getLoader().getSources());
+        if (getLoader().getReferenceSources() != null) named.addAll(getLoader().getReferenceSources());
+        for (String source : named) addIfThere(in, "model", source, sourceBase, base);
+
+        // A template file or directory a generator argument names.
+        Set<Path> outputs = new HashSet<>();
+        for (GeneratorParam g : getGenerators() != null ? getGenerators() : List.<GeneratorParam>of()) {
+            Map<String, String> args = mergeAndOverwriteArgs(g);
+            String out = args.get(ARG_OUTPUT_DIR);
+            if (out != null) outputs.add(base.resolve(out).normalize());
+            for (Map.Entry<String, String> arg : args.entrySet()) {
+                if (!ARG_OUTPUT_DIR.equals(arg.getKey())) addIfThere(in, "argument", arg.getValue(), base, base);
+            }
+        }
+
+        // What was generated: the manifest, and every file it lists.
+        Path genState = base.resolve(".metaobjects").resolve(".gen-state");
+        GenFingerprint.addTree(in, "manifest", ".hashes", genState.resolve(".hashes"), r -> false);
+        for (String rel : new java.util.TreeSet<>(HashManifest.load(genState).keySet())) {
+            Path file = base.resolve(rel);
+            in.add(Files.isRegularFile(file) ? GenFingerprint.fileInput("generated", rel, file)
+                    : new GenFingerprint.Input("generated", rel, "absent"));
+        }
+        return new String[] {GenFingerprint.fold(in)};
+    }
+
+    private static void addIfThere(List<GenFingerprint.Input> in, String kind, String name, Path first, Path base)
+            throws IOException {
+        if (name == null || name.isBlank()) return;
+        Path path;
+        try {
+            path = first.resolve(name).normalize();
+            if (!Files.exists(path)) path = base.resolve(name).normalize();
+        } catch (java.nio.file.InvalidPathException e) {
+            return;   // not a file: a classpath or URL source, or a plain value
+        }
+        // The module itself or a directory above it is a setting, not an input.
+        if (!Files.exists(path) || base.startsWith(path)) return;
+        GenFingerprint.addTree(in, kind, name, path, r -> false);
+    }
+
+    /**
+     * Codegen verify, as {@code [kind, text, gen command, verify command]}. {@code WRONG} is the
+     * model or the generated code; {@code COULD_NOT_CHECK} is everything else. Only findings are
+     * kept: the advisories and summaries of a run go nowhere.
+     */
+    String[] agentCheckVerify() {
+        List<String> errors = new ArrayList<>();
+        setLog(new org.apache.maven.plugin.logging.SystemStreamLog() {
+            @Override public boolean isDebugEnabled() { return false; }
+            @Override public void debug(CharSequence c) {}
+            @Override public void info(CharSequence c) {}
+            @Override public void warn(CharSequence c) {}
+            @Override public void warn(CharSequence c, Throwable t) {}
+            @Override public void error(CharSequence c) { errors.add(String.valueOf(c)); }
+            @Override public void error(CharSequence c, Throwable t) { errors.add(String.valueOf(c)); }
+        });
+        setMode(MODE_CODEGEN);
+        String kind = "CLEAN";
+        String text = "";
+        try {
+            execute();
+        } catch (MojoFailureException e) {
+            kind = "WRONG";
+            errors.add(e.getMessage());
+            text = String.join("\n", errors);
+        } catch (Exception | LinkageError e) {
+            kind = isModelError(e) ? "WRONG" : "COULD_NOT_CHECK";
+            text = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        }
+        String suffix = genGoal().substring(GEN_GOAL.length());
+        return new String[] {kind, text, "mvn " + genGoal(),
+                "mvn metaobjects:verify" + suffix + " -Dmeta.verify.mode=codegen"};
+    }
+
+    /** Whether the loader or a generator refused the model, rather than the run breaking. */
+    private static boolean isModelError(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof com.metaobjects.MetaDataException) {
+                return !String.valueOf(t.getMessage()).startsWith("Error getting ProjectClassLoader");
+            }
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------------
     // mode=codegen — regenerate-to-temp + diff vs committed (UNCHANGED)
     // ------------------------------------------------------------------------
 
@@ -735,6 +842,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                     : ownedBy(hashes, HashManifest.loadOwners(genStateDir), targets, projectRoot);
             List<String> drift = new ArrayList<>();
             List<String> editedOrphans = new ArrayList<>();
+            outdatedNotes.clear();
             for (GenTarget t : targets) {
                 drift.addAll(compareTrees(t, ownHashes, projectRoot, editedOrphans));
             }
@@ -742,6 +850,11 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                 drift.addAll(strandedOutsideTargets(ownHashes, targets, projectRoot, editedOrphans));
             }
 
+            // Taken before matchingWire below compares the trees again.
+            List<String> outdated = List.copyOf(outdatedNotes);
+            if (drift.isEmpty() && !outdated.isEmpty()) {
+                throw new MojoFailureException(outdatedNoteBlock(outdated));
+            }
             if (!drift.isEmpty()) {
                 // ADR-0019 Amendment 2: committed output generated under another `wire` setting is
                 // drift that regenerating would "fix" by changing the API's JSON. Name the setting.
@@ -770,6 +883,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                             .append("` will NOT delete them. Delete each one, or move your edits into a "
                                     + "file of your own first.");
                 }
+                if (!outdated.isEmpty()) sb.append("\n\n").append(outdatedNoteBlock(outdated));
                 throw new MojoFailureException(sb.toString());
             }
 
@@ -1006,7 +1120,11 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
             } else {
                 // Present in both — compare bytes.
                 if (!renderedEquals(t, rel, committedFile)) {
-                    drift.add("[content-differs] " + committedFile);
+                    if (differsOnlyInNote(t, rel, committedFile)) {
+                        outdatedNotes.add(committedFile.toString());
+                    } else {
+                        drift.add("[content-differs] " + committedFile);
+                    }
                 }
             }
         }
@@ -1037,6 +1155,28 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
         } catch (IOException e) {
             throw new MojoExecutionException("Could not read [" + committedFile + "]", e);
         }
+    }
+
+    /** Whether {@code committedFile} is what an earlier version generated from this same model. */
+    private boolean differsOnlyInNote(GenTarget t, String rel, Path committedFile) throws MojoExecutionException {
+        try {
+            byte[] fresh = rendered == null ? Files.readAllBytes(t.tempDir.resolve(rel))
+                    : rendered.get(t.tempDir.resolve(rel).toAbsolutePath().normalize());
+            return fresh != null && EditNote.differsOnlyInNote(
+                    new String(Files.readAllBytes(committedFile), StandardCharsets.UTF_8),
+                    new String(fresh, StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new MojoExecutionException("Could not read [" + committedFile + "]", e);
+        }
+    }
+
+    private String outdatedNoteBlock(List<String> files) {
+        StringBuilder sb = new StringBuilder().append(files.size())
+                .append(" generated file(s) carry the note from an earlier version of MetaObjects. "
+                        + "Nothing else in the generated code changed. Run 'mvn ")
+                .append(genGoal()).append("' once and commit:");
+        for (String f : files) sb.append("\n  ").append(f);
+        return sb.toString();
     }
 
     /** All regular files under {@code root}, as paths relative to {@code root}; empty if absent. */

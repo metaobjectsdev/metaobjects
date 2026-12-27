@@ -1,5 +1,6 @@
 package com.metaobjects.generator.kotlin
 
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.generator.GeneratorException
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
@@ -274,7 +275,7 @@ object KotlinNaming {
         w.use("jakarta.servlet.http.HttpServletRequest")
         w.doc(
             "GENERATED — who is calling: the project's own reading of a request (ADR-0067 §7).",
-            "Return `null` for an anonymous caller. Do not hand-edit; regenerated from metadata.",
+            "Return `null` for an anonymous caller. ${GeneratorUtil.EDIT_NOTE}",
             "",
             "@param A the actor type the project resolves from a request",
         )

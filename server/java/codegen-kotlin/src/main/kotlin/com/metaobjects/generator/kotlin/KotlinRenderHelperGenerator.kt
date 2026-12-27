@@ -4,6 +4,7 @@ package com.metaobjects.generator.kotlin
 // com.metaobjects.generator.kotlin when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinNaming
@@ -146,7 +147,7 @@ open class KotlinRenderHelperGenerator : MultiFileDirectGeneratorBase<MetaObject
         val isEmail = TemplateConstants.KIND_EMAIL.equals(kindOf(template), ignoreCase = true)
 
         val w = KotlinWriter().packageName(outPkg)
-        w.header("// GENERATED — DO NOT EDIT — render helper for template.${template.subType} `${template.name}`")
+        w.header("// GENERATED — DO NOT EDIT — render helper for template.${template.subType} `${template.name}`", "// " + GeneratorUtil.EDIT_NOTE)
         w.doc(
             "Typed render helper for the `$templateShort` template.${template.subType}. Wraps the JVM render() engine; the payload field tree is",
             "baked into the RenderRequest so render()'s runtime drift check matches the",

@@ -3,6 +3,7 @@ package com.metaobjects.generator.kotlin
 // Eject note (ADR-0034 Amendment 8): `mvn metaobjects:eject` copies this file with the generator
 // that calls it. The engine siblings stay in com.metaobjects.generator.kotlin, so each is imported
 // by name — a bare same-package reference would not resolve from the copy.
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinGenUtil
 import com.metaobjects.generator.kotlin.KotlinNaming
@@ -109,7 +110,7 @@ object KotlinExtractSchemaEmitter {
         val mirror = mirrorName(vo)
         val fields = vo.metaFields.toList()
         val w = KotlinWriter().packageName(pkg)
-        w.header("// GENERATED — DO NOT EDIT — lenient extraction mirror of value object `${vo.name}`")
+        w.header("// GENERATED — DO NOT EDIT — lenient extraction mirror of value object `${vo.name}`", "// " + GeneratorUtil.EDIT_NOTE)
         if (isProvided) w.use("com.fasterxml.jackson.module.kotlin.jacksonObjectMapper")
         w.use("com.metaobjects.render.extract.ExtractMap")
         w.doc(

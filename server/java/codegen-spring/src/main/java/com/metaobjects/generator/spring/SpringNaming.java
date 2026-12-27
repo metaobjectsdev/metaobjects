@@ -1,5 +1,6 @@
 package com.metaobjects.generator.spring;
 
+import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.generator.util.RestSurfaceGate;
 import com.metaobjects.generator.util.RouteNaming;
 import com.metaobjects.MetaData;
@@ -389,7 +390,7 @@ public final class SpringNaming {
         if (javaPkg != null && !javaPkg.isEmpty()) w.packageName(javaPkg);
         w.use("jakarta.servlet.http.HttpServletRequest");
         w.doc("GENERATED — who is calling: the project's own reading of a request (ADR-0067 §7).",
-            "{@code null} is an anonymous caller. Do not hand-edit; regenerated from metadata.",
+            "{@code null} is an anonymous caller. " + GeneratorUtil.EDIT_NOTE,
             "",
             "@param <A> the actor type the project resolves from a request");
         w.line("@FunctionalInterface");
