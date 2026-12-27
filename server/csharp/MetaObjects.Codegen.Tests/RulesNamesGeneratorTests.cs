@@ -246,7 +246,7 @@ public class RulesNamesGeneratorTests
             ] } }
             """)]);
         Assert.Empty(load.Errors);
-        var e = Assert.Throws<InvalidOperationException>(() => Emit(load.Root));
+        var e = Assert.Throws<ModelRefusedException>(() => Emit(load.Root));
         Assert.Contains("job \"feed_job\"", e.Message);
         Assert.Contains("job \"feedJob\"", e.Message);
         Assert.Contains("\"FeedJob\"", e.Message);

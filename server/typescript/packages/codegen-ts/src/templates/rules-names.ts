@@ -101,7 +101,7 @@ export function renderSystemJobs(group: SystemJobsGroup): string {
   const w = new TsWriter();
   const sysName = toPascalCase(group.system);
   w.header(
-    `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
+    `// ${GENERATED_HEADER} — ${NAMES_EDIT_NOTE}`,
     `// Source metadata: scheduled jobs of system ${group.system}${group.package === "" ? "" : ` (package ${group.package})`}`,
   );
 
