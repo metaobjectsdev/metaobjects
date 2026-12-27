@@ -55,6 +55,7 @@ import type { ColumnNamingStrategy, MetaField, MetaObject, MetaRoot } from "@met
 import type { Provider } from "@metaobjectsdev/render";
 import { compareCodeUnits } from "../code-unit-order.js";
 import { GENERATED_HEADER } from "../constants.js";
+import { viewGroupLines } from "../api-surface.js";
 import { enumValues, intValueMapOf } from "../enum-meta.js";
 import { isAbstract } from "../instance-artifacts.js";
 import { resolveObjectNames } from "../names.js";
@@ -364,6 +365,9 @@ export interface AgentSchemaPageData {
    *  `entity` generator exports. Absent from the page the ports share. */
   readonly hasEnumConstants?: boolean;
   readonly enums: readonly AgentSchemaEnumRow[];
+  /** Present only when at least one concrete in-scope object declares or inherits `group.views`. */
+  readonly hasViewGroups?: boolean;
+  readonly viewGroups?: readonly string[];
 }
 
 /**
@@ -377,6 +381,7 @@ interface ModelFacts {
   readonly reportViews: ReadonlySet<string>;
   readonly relationships: readonly string[];
   readonly enums: readonly AgentSchemaEnumRow[];
+  readonly viewGroups: readonly string[];
 }
 
 function modelFacts(
@@ -444,7 +449,10 @@ function modelFacts(
     }
     if (lineage.length > 0) viewLineage.set(key, lineage);
   }
-  return { declaredBy, viewLineage, reportViews, relationships: relationshipLines(objects), enums: enumRows(tableBacked, enumConstants) };
+  const viewGroups = objects
+    .filter((o) => !isAbstract(o))
+    .flatMap((o) => viewGroupLines(o, o.resolutionKey()));
+  return { declaredBy, viewLineage, reportViews, relationships: relationshipLines(objects), enums: enumRows(tableBacked, enumConstants), viewGroups };
 }
 
 function tableOf(
@@ -574,6 +582,7 @@ export function agentSchemaPageData(
     hasEnums: facts.enums.length > 0,
     ...(opts?.enumConstants !== undefined && { hasEnumConstants: true }),
     enums: facts.enums,
+    ...(facts.viewGroups.length > 0 && { hasViewGroups: true, viewGroups: facts.viewGroups }),
   };
 }
 

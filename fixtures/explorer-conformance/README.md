@@ -73,6 +73,13 @@ The systems vocabulary (ADR-0070): one company and one system of the fictional e
   Each target lists the referrer in `referencedBy`.
 - The system's role and app are both named `api`: `@runsAs` links the role.
 
+## `groups/`
+
+Declared, inherited, replaced and extended `group.views` alongside a validator under a view, an
+extended entity, a projection, and a control entity with no groups. No optional input, so
+`expected.json` pins `GET {apiPrefix}/_meta/docs` for view-group models (while `/_meta` serves
+the effective canonical JSON) across all six ports.
+
 ## `model-alone/`
 
 A model and no optional input: an abstract `BaseEntity` two entities extend, and a reference

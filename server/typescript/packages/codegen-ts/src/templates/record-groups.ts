@@ -59,6 +59,16 @@ export function modelHasAnyGroup(root: MetaRoot | undefined): boolean {
   return root.objects().some((obj) => obj.groups().length > 0);
 }
 
+/**
+ * True when the generated forms of a model made of `objects` are whole forms, which load and save
+ * by themselves: any object has a `group.views`, or a view carries a validator.
+ */
+export function drawsWholeForms(objects: readonly MetaObject[]): boolean {
+  return objects.some((obj) =>
+    obj.groups().length > 0
+    || obj.fields().some((field) => field.views().some((view) => view.validators().length > 0)));
+}
+
 /** One entry of a target entity's `choice` group. */
 export interface ChoiceEntryMeta {
   readonly key: string;

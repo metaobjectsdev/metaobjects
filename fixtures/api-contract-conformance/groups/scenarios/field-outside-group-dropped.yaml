@@ -1,0 +1,72 @@
+name: field-outside-group-dropped
+description: >
+  Contact's create group is [name, email.entry, note] and its update group is
+  [email.entry, note.tagged]. internalCode is a declared field outside both groups,
+  and name is outside update. Sending them is known (never unknown_fields) and dropped;
+  an undeclared key stays 400 unknown_fields.
+requests:
+  - id: create-drops-outside-field
+    method: POST
+    path: /api/contacts
+    body:
+      name: "Grace"
+      email: "grace@example.com"
+      note: "ok"
+      internalCode: "IGNORED"
+    expect:
+      status: 201
+      body:
+        hasId: true
+        row:
+          name: "Grace"
+          email: "grace@example.com"
+          note: "ok"
+        unset:
+          - internalCode
+  - id: create-rejects-undeclared-key
+    method: POST
+    path: /api/contacts
+    body:
+      name: "Grace"
+      email: "grace@example.com"
+      bogus: 1
+    expect:
+      status: 400
+      body:
+        error: unknown_fields
+  - id: patch-drops-outside-fields
+    method: PATCH
+    path: /api/contacts/100
+    body:
+      note: "updated note"
+      name: "Renamed"
+      internalCode: "IGNORED"
+    expect:
+      status: 200
+      body:
+        row:
+          name: "Ada"
+          note: "updated note"
+          internalCode: "SEED-1"
+  - id: patch-drops-null-on-required-outside-group
+    method: PATCH
+    path: /api/contacts/100
+    body:
+      name: null
+      internalCode: "IGNORED"
+    expect:
+      status: 200
+      body:
+        row:
+          name: "Ada"
+          note: "updated note"
+          internalCode: "SEED-1"
+  - id: patch-rejects-undeclared-key
+    method: PATCH
+    path: /api/contacts/100
+    body:
+      bogus: 1
+    expect:
+      status: 400
+      body:
+        error: unknown_fields

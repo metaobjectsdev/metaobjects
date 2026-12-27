@@ -104,7 +104,8 @@ from metaobjects.api_settings import (
     api_of,
 )
 from metaobjects.wire import WIRE_DURATIONS_ISO, WIRE_NATIVE, WireFormat, wire_of
-from metaobjects.shared.base_types import TYPE_IDENTITY
+from metaobjects.meta.core.validator import validator_constants as vc
+from metaobjects.shared.base_types import TYPE_IDENTITY, TYPE_VALIDATOR
 
 from ..runtime.fr010_field_mapping import is_required
 from ..runtime.m2m_codegen import (
@@ -118,6 +119,7 @@ from ..runtime.shared_predicates import (
     emits_router,
     has_duration_field,
     is_read_only_routed,
+    resolve_write_group,
 )
 
 #: Where the emitted router imports its helper runtime (``filter_parser``,
@@ -574,11 +576,27 @@ def _required_field_names(entity: MetaObject) -> list[str]:
     """Every @required field name — scalar AND object/jsonb (unlike
     _scalar_fields, which drops object fields for the sort allowlist). FR-035
     PATCH-2 guards present-null on any of these, and a @required jsonb column can
-    be nulled just like a scalar one."""
+    be nulled just like a scalar one. When an explicit ``update`` view group is
+    declared (ADR-0075), only fields inside that group are guarded; a field with
+    ``validator.required`` on its active update view is guarded too."""
     # #203/ADR-0045: an @autoSet field is server-owned — never a caller-facing PATCH field, so
     # it is not present-null-checked (a caller-sent null is ignored/stamped, not a 400). Mirrors
     # the Kotlin controller (which excludes @autoSet from its patch-settable set).
-    return [f.name for f in entity.fields() if is_required(f) and not _is_auto_set(f)]
+    update_group = resolve_write_group(entity, "update")
+    out: list[str] = []
+    for f in entity.fields():
+        if _is_auto_set(f):
+            continue
+        if update_group.allowed_fields is not None and f.name not in update_group.allowed_fields:
+            continue
+        view_vals = update_group.view_validators_by_field.get(f.name, ())
+        required_by_view = any(
+            v.type == TYPE_VALIDATOR and v.sub_type == vc.VALIDATOR_SUBTYPE_REQUIRED
+            for v in view_vals
+        )
+        if is_required(f) or required_by_view:
+            out.append(f.name)
+    return out
 
 
 # --- #203 / ADR-0045: @autoSet stamping in the generated router (above the repo seam) ----------
@@ -705,7 +723,13 @@ def _write_validated_input(w: PyWriter) -> None:
     ''')
 
 
-def _write_validated_check(w: PyWriter, model: str, *comment: str, patch: bool = False) -> None:
+def _write_validated_check(
+    w: PyWriter,
+    model: str,
+    *comment: str,
+    patch: bool = False,
+    required_expr: str = "_REQUIRED_FIELDS",
+) -> None:
     """Validate ``dto`` against the input *model*, then rebind it to what the model validated
     (see :func:`_write_validated_input`): the repository never sees any other key.
 
@@ -715,7 +739,7 @@ def _write_validated_check(w: PyWriter, model: str, *comment: str, patch: bool =
         w.line(f"# {line}")
     if patch:
         w.text(f"""
-            _issues = required_null_issues(dto, _REQUIRED_FIELDS)
+            _issues = required_null_issues(dto, {required_expr})
             try:
                 _valid = {model}(**dto)
             except ValidationError as _exc:
@@ -2499,12 +2523,18 @@ class RouterGenerator:
             _write_prelude(w, reject)
             denied_strip_tph(w)
             w.line(f'dto.pop("{plan.discriminator_field}", None)')
+            sub_req_expr = (
+                _py_set_literal(_required_field_names(st.entity), frozen=True)
+                if resolve_write_group(st.entity, "update").explicit
+                else "_REQUIRED_FIELDS"
+            )
             _write_validated_check(
                 w,
                 f"{sub}Patch",
                 "FR-035 PATCH-2: an explicit null on a @required field is a 400.",
                 "FR-036: validate PRESENT, non-null values with the subtype's create rules.",
                 patch=True,
+                required_expr=sub_req_expr,
             )
             # #203/ADR-0045: pop the write-once onCreate column(s), bump onUpdate — ABOVE
             # the repo seam (empty for a non-@autoSet hierarchy — unchanged output).

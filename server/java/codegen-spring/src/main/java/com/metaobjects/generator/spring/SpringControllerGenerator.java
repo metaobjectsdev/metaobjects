@@ -648,18 +648,21 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         // DTO (an explicit value, null included, is kept). An entity with no such field keeps the
         // direct DTO binding, byte-identical.
         List<MetaField> components = SpringGeneratorSupport.dtoComponentFields(entity);
+        SpringGeneratorSupport.WriteGroupResolution createGroup =
+            SpringGeneratorSupport.resolveWriteGroup(entity, com.metaobjects.screens.MetaGroup.NAME_CREATE);
+        SpringGeneratorSupport.checkCreateGroupRequiredFields(entity, createGroup);
         List<String> defaultPuts = createDefaultPuts(entity, components);
         // api.unknownFields = reject (the default) binds the raw body too: the undeclared keys are
         // read off the JSON itself, so the answer does not depend on how the host's ObjectMapper
         // treats an unknown property.
-        boolean bindsRaw = !defaultPuts.isEmpty() || api.rejectsUnknownFields();
+        boolean bindsRaw = !defaultPuts.isEmpty() || api.rejectsUnknownFields() || createGroup.explicit();
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         String head = bindsRaw
             ? "public ResponseEntity<?> create(@RequestBody JsonNode body" + reqParam + ") {"
             : "public ResponseEntity<?> create(@RequestBody " + dtoName + " dto" + reqParam + ") {";
         try (CodeWriter.Block m = w.block(head)) {
             writePermissionCheck(w, permission);
-            if (bindsRaw) writeFillDefaults(w, dtoName, defaultPuts, api.rejectsUnknownFields());
+            if (bindsRaw) writeFillDefaults(w, dtoName, defaultPuts, api.rejectsUnknownFields(), createGroup.allowedFields());
             // #484: a @formExclude / credential value is IGNORED (never rejected): the DTO is rebuilt
             // without it, so the column is left to the repository's default.
             // Also dropped (never rejected): a server-generated primary key, a readOnly field and a derived
@@ -697,6 +700,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                         + component + "\", dto." + component + "()), \"" + SpringGeneratorSupport.escapeJavaString(f.getName()) + "\");");
                 }
             }
+            writeCreateViewValidation(w, entity, components, createGroup);
             writeIssuesVerdict(w);
             // Issue #203: honor @autoSet — stamp EVERY onCreate AND onUpdate column with now() before
             // persisting (the caller's value is ignored; a fresh row's updated_at equals its created_at).
@@ -741,6 +745,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             writePermissionCheck(w, permission);
             writeUnknownFieldsGuard(w, api);
             writePatchBinding(w, patchName, dtoName);
+            writeUpdateViewValidation(w, entity, SpringGeneratorSupport.settableFields(entity),
+                SpringGeneratorSupport.resolveWriteGroup(entity, com.metaobjects.screens.MetaGroup.NAME_UPDATE));
             // Program D (spec section 0): validateValue does NOT cascade @Valid into a nested value
             // object's own constraints, so validate each PRESENT VO element EXPLICITLY. The property's
             // OWN constraints (@NotNull on a @required column, present-null tristate) are already
@@ -1960,7 +1966,10 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String stPrefix = stSplit[0].isEmpty() ? "" : stSplit[0] + ".";
         String subDto = stPrefix + SpringNaming.dtoName(stSplit[1]);
         String discField = TphPlan.discriminatorFieldOf(st.entity());
-        List<MetaField> createValidated = SpringGeneratorSupport.settableFields(st.entity(), discField);
+        SpringGeneratorSupport.WriteGroupResolution stCreateGroup =
+            SpringGeneratorSupport.resolveWriteGroup(st.entity(), com.metaobjects.screens.MetaGroup.NAME_CREATE);
+        SpringGeneratorSupport.checkCreateGroupRequiredFields(st.entity(), stCreateGroup);
+        List<MetaField> createValidated = SpringGeneratorSupport.tphCreateValidatedFields(st.entity(), discField);
         // The subtype's cross-field rules are class-level @AssertTrue methods on <Sub>Dto, which
         // the per-property validateValue below never reaches. They are evaluated here against the
         // bound union body instead, the discriminator read as this route's pinned value.
@@ -1974,14 +1983,14 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         // As the vanilla create — fill the subtype's omitted literal @default fields into
         // the raw body, then bind the union DTO. No such field: the direct binding, byte-identical.
         List<String> subDefaultPuts = createDefaultPuts(st.entity(), SpringGeneratorSupport.dtoComponentFields(st.entity()));
-        boolean bindsRaw = !subDefaultPuts.isEmpty() || api.rejectsUnknownFields();
+        boolean bindsRaw = !subDefaultPuts.isEmpty() || api.rejectsUnknownFields() || stCreateGroup.explicit();
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         String head = bindsRaw
             ? "public ResponseEntity<?> create" + suffix + "(@RequestBody JsonNode body" + reqParam + ") {"
             : "public ResponseEntity<?> create" + suffix + "(@RequestBody " + dtoName + " dto" + reqParam + ") {";
         try (CodeWriter.Block m = w.block(head)) {
             writePermissionCheck(w, permission);
-            if (bindsRaw) writeFillDefaults(w, dtoName, subDefaultPuts, api.rejectsUnknownFields());
+            if (bindsRaw) writeFillDefaults(w, dtoName, subDefaultPuts, api.rejectsUnknownFields(), stCreateGroup.allowedFields());
             w.line("ValidationIssues __issues = new ValidationIssues();");
             for (MetaField vf : createValidated) {
                 // Both the property STRING and the accessor take the escaped component name:
@@ -1994,6 +2003,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 w.line(present + "__issues.addAt(validator.validateValue(" + subDto + ".class, \"" + vc + "\", dto." + vc
                     + "()), \"" + SpringGeneratorSupport.escapeJavaString(vf.getName()) + "\");");
             }
+            writeCreateViewValidation(w, st.entity(), createValidated, stCreateGroup);
             for (Map.Entry<MetaValidator, String> rule : crossFieldRules) {
                 try (CodeWriter.Block b = w.block("if (!(" + rule.getValue() + ")) {")) {
                     w.line("__issues.add(ValidationIssues.CUSTOM, java.util.List.of(), \"a cross-field rule failed\");");
@@ -2070,6 +2080,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             writePermissionCheck(w, permission);
             writeUnknownFieldsGuard(w, api);
             writePatchBinding(w, subPatch, subDto);
+            writeUpdateViewValidation(w, st.entity(),
+                SpringGeneratorSupport.settableFields(st.entity(), TphPlan.discriminatorFieldOf(st.entity())),
+                SpringGeneratorSupport.resolveWriteGroup(st.entity(), com.metaobjects.screens.MetaGroup.NAME_UPDATE));
             writeValueObjectMapValidation(w, st.entity());
             writePatchVerdict(w);
             // ADR-0045 (#203/#229): bump every onUpdate @autoSet column on the per-subtype PATCH,
@@ -2268,14 +2281,19 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             .orElse(List.of());
 
         java.util.Set<String> denied = SpringGeneratorSupport.hierarchyWriteDeniedNames(entity);
+        SpringGeneratorSupport.WriteGroupResolution createGroup =
+            SpringGeneratorSupport.resolveWriteGroup(entity, com.metaobjects.screens.MetaGroup.NAME_CREATE);
         List<String> out = new ArrayList<>();
         // Every DTO component, not only scalars: the create strip (createDeniedNames) nulls a
         // readOnly / derived value-object jsonb component too, so its @NotNull must be ignored here.
         for (MetaField f : SpringGeneratorSupport.dtoComponentFields(entity)) {
             // #484: a write-denied field is IGNORED on create, so a @NotNull on it describes the
             // response shape and must not reject a body that (necessarily) omits it.
+            boolean excludedByCreateGroup = createGroup.allowedFields() != null
+                && !createGroup.allowedFields().contains(f.getName());
             if (pkFields.contains(f.getName()) || AutoSetSupport.isAutoSet(f)
-                    || denied.contains(f.getName()) || isNonSettableOnCreate(f)) {
+                    || denied.contains(f.getName()) || isNonSettableOnCreate(f)
+                    || excludedByCreateGroup) {
                 String component = SpringNaming.recordComponentName(f.getName());
                 if (!out.contains(component)) out.add(component);
             }
@@ -2369,10 +2387,15 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      */
     protected static List<String> createDefaultPuts(MetaObject entity, List<MetaField> components) {
         List<String> out = new ArrayList<>();
-        List<String> serverOwned = serverOwnedOnCreate(entity);
+        List<String> pkFields = entity.getIdentities(true).stream()
+            .filter(com.metaobjects.identity.MetaIdentity::isPrimary)
+            .findFirst()
+            .map(com.metaobjects.identity.MetaIdentity::getFields)
+            .orElse(List.of());
+        java.util.Set<String> denied = SpringGeneratorSupport.hierarchyWriteDeniedNames(entity);
         for (MetaField f : components) {
-            if (f.isArrayType() || serverOwned.contains(f.getName()) || AutoSetSupport.isAutoSet(f)) continue;
-            if (f.isDerived()) continue;
+            if (f.isArrayType() || pkFields.contains(f.getName()) || denied.contains(f.getName())
+                    || isNonSettableOnCreate(f) || AutoSetSupport.isAutoSet(f)) continue;
             // ADR-0039: resolving — @default may be inherited via extends.
             // A default the database works out (@dbDefault, now()) is the database's to fill.
             Object raw = com.metaobjects.database.DatabaseDefault.plainDefault(f);
@@ -2407,9 +2430,14 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     }
 
     /** The body of a create handler bound to the raw {@code JsonNode body}: refuse a
-     *  non-object body, fill the absent defaulted fields ({@link #createDefaultPuts}), bind
-     *  {@code dto}. */
+     *  non-object body, drop keys outside an explicit create group, fill the absent defaulted
+     *  fields ({@link #createDefaultPuts}), bind {@code dto}. */
     protected void writeFillDefaults(SpringJavaWriter w, String dtoName, List<String> puts, boolean rejectUnknown) {
+        writeFillDefaults(w, dtoName, puts, rejectUnknown, null);
+    }
+
+    protected void writeFillDefaults(SpringJavaWriter w, String dtoName, List<String> puts,
+                                     boolean rejectUnknown, Set<String> allowedCreateFields) {
         w.text("""
             if (!(body instanceof com.fasterxml.jackson.databind.node.ObjectNode given)) {
                 return ResponseEntity.badRequest().body(new ValidationIssues()
@@ -2418,6 +2446,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             """);
         if (rejectUnknown) writeUnknownFieldsGuard(w, true);
         w.line("com.fasterxml.jackson.databind.node.ObjectNode filled = given.deepCopy();");
+        if (allowedCreateFields != null) {
+            w.line("filled.retain(java.util.List.of(" + quotedList(allowedCreateFields) + "));");
+        }
         for (String put : puts) w.line(put);
         w.line(dtoName + " dto;");
         try (CodeWriter.Block t = w.block("try {",
@@ -2427,6 +2458,165 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         try (CodeWriter.Block c = w.bodyBlock()) {
             w.line("return ResponseEntity.badRequest().body(UnreadableBody.envelope(e));");
         }
+    }
+
+    /** ADR-0075: enforce view-level validators attached to the active {@code create} group views. */
+    protected void writeCreateViewValidation(
+            SpringJavaWriter w, MetaObject entity, List<MetaField> fields,
+            SpringGeneratorSupport.WriteGroupResolution createGroup) {
+        if (createGroup.viewValidatorsByField().isEmpty()) return;
+        for (MetaField f : fields) {
+            List<MetaValidator> vals = createGroup.viewValidatorsByField().get(f.getName());
+            if (vals == null || vals.isEmpty()) continue;
+            if (createGroup.allowedFields() != null && !createGroup.allowedFields().contains(f.getName())) continue;
+            if (f.isDerived() || isNonSettableOnCreate(f) || AutoSetSupport.isAutoSet(f)) continue;
+            String comp = SpringNaming.recordComponentName(f.getName());
+            String expr = "dto." + comp + "()";
+            String wire = javaLiteral(f.getName());
+            boolean isArray = f.isArrayType();
+            boolean isString = !isArray && com.metaobjects.field.StringField.SUBTYPE_STRING.equals(f.getSubType());
+            boolean hasAuthoredMinLen = hasAuthoredMinLength(f, vals);
+            boolean serverFilled = com.metaobjects.database.DatabaseDefault.hasStartingValue(f);
+            for (MetaValidator v : vals) {
+                if (v instanceof com.metaobjects.validator.RequiredValidator) {
+                    if (!serverFilled) {
+                        w.line("if (" + expr + " == null) __issues.addField(ValidationIssues.INVALID_TYPE, " + wire + ", \"must not be null\");");
+                    }
+                    if (isString && !hasAuthoredMinLen) {
+                        w.line("if (" + expr + " != null && " + expr + ".isEmpty()) __issues.addField(ValidationIssues.TOO_SMALL, " + wire + ", \"must not be empty\");");
+                    }
+                } else if (v instanceof com.metaobjects.validator.LengthValidator lv && isString) {
+                    Integer min = validatorIntAttr(lv, com.metaobjects.validator.LengthValidator.ATTR_MIN);
+                    Integer max = validatorIntAttr(lv, com.metaobjects.validator.LengthValidator.ATTR_MAX);
+                    if (min != null && min > 0) {
+                        w.line("if (" + expr + " != null && " + expr + ".length() < " + min + ") __issues.addField(ValidationIssues.TOO_SMALL, " + wire + ", \"size must be at least " + min + "\");");
+                    }
+                    if (max != null) {
+                        w.line("if (" + expr + " != null && " + expr + ".length() > " + max + ") __issues.addField(ValidationIssues.TOO_BIG, " + wire + ", \"size must be at most " + max + "\");");
+                    }
+                } else if (v instanceof com.metaobjects.validator.RegexValidator rv && isString) {
+                    String pat = validatorStringAttr(rv, com.metaobjects.validator.RegexValidator.ATTR_PATTERN);
+                    if (pat != null) {
+                        w.line("if (" + expr + " != null && !java.util.regex.Pattern.compile(" + javaLiteral(pat) + ").matcher(" + expr + ").matches()) __issues.addField(ValidationIssues.INVALID_FORMAT, " + wire + ", \"must match pattern\");");
+                    }
+                } else if (v instanceof com.metaobjects.validator.NumericValidator nv && !isArray) {
+                    Double min = validatorDoubleAttr(nv, com.metaobjects.validator.NumericValidator.ATTR_MIN);
+                    Double max = validatorDoubleAttr(nv, com.metaobjects.validator.NumericValidator.ATTR_MAX);
+                    if (min != null) {
+                        w.line("if (" + expr + " != null && ((Number) " + expr + ").doubleValue() < " + min + "d) __issues.addField(ValidationIssues.TOO_SMALL, " + wire + ", \"must be at least " + min + "\");");
+                    }
+                    if (max != null) {
+                        w.line("if (" + expr + " != null && ((Number) " + expr + ").doubleValue() > " + max + "d) __issues.addField(ValidationIssues.TOO_BIG, " + wire + ", \"must be at most " + max + "\");");
+                    }
+                } else if (v instanceof com.metaobjects.validator.ArrayValidator av && isArray) {
+                    Integer min = validatorIntAttr(av, com.metaobjects.validator.ArrayValidator.ATTR_MIN);
+                    Integer max = validatorIntAttr(av, com.metaobjects.validator.ArrayValidator.ATTR_MAX);
+                    if (min != null && min > 0) {
+                        w.line("if (" + expr + " != null && " + expr + ".size() < " + min + ") __issues.addField(ValidationIssues.TOO_SMALL, " + wire + ", \"size must be at least " + min + "\");");
+                    }
+                    if (max != null) {
+                        w.line("if (" + expr + " != null && " + expr + ".size() > " + max + ") __issues.addField(ValidationIssues.TOO_BIG, " + wire + ", \"size must be at most " + max + "\");");
+                    }
+                }
+            }
+        }
+    }
+
+    /** ADR-0075: enforce view-level validators attached to the active {@code update} group views on {@code __assigned}. */
+    protected void writeUpdateViewValidation(
+            SpringJavaWriter w, MetaObject entity, List<MetaField> settable,
+            SpringGeneratorSupport.WriteGroupResolution updateGroup) {
+        if (updateGroup.viewValidatorsByField().isEmpty()) return;
+        for (MetaField f : settable) {
+            List<MetaValidator> vals = updateGroup.viewValidatorsByField().get(f.getName());
+            if (vals == null || vals.isEmpty()) continue;
+            String wire = javaLiteral(f.getName());
+            boolean isArray = f.isArrayType();
+            boolean isString = !isArray && com.metaobjects.field.StringField.SUBTYPE_STRING.equals(f.getSubType());
+            boolean hasAuthoredMinLen = hasAuthoredMinLength(f, vals);
+            List<String> checks = new ArrayList<>();
+            for (MetaValidator v : vals) {
+                if (v instanceof com.metaobjects.validator.RequiredValidator && isString && !hasAuthoredMinLen) {
+                    checks.add("if (__v instanceof String __s && __s.isEmpty()) __issues.addField(ValidationIssues.TOO_SMALL, " + wire + ", \"must not be empty\");");
+                } else if (v instanceof com.metaobjects.validator.LengthValidator lv && isString) {
+                    Integer min = validatorIntAttr(lv, com.metaobjects.validator.LengthValidator.ATTR_MIN);
+                    Integer max = validatorIntAttr(lv, com.metaobjects.validator.LengthValidator.ATTR_MAX);
+                    if (min != null && min > 0) {
+                        checks.add("if (__v instanceof String __s && __s.length() < " + min + ") __issues.addField(ValidationIssues.TOO_SMALL, " + wire + ", \"size must be at least " + min + "\");");
+                    }
+                    if (max != null) {
+                        checks.add("if (__v instanceof String __s && __s.length() > " + max + ") __issues.addField(ValidationIssues.TOO_BIG, " + wire + ", \"size must be at most " + max + "\");");
+                    }
+                } else if (v instanceof com.metaobjects.validator.RegexValidator rv && isString) {
+                    String pat = validatorStringAttr(rv, com.metaobjects.validator.RegexValidator.ATTR_PATTERN);
+                    if (pat != null) {
+                        checks.add("if (__v instanceof String __s && !java.util.regex.Pattern.compile(" + javaLiteral(pat) + ").matcher(__s).matches()) __issues.addField(ValidationIssues.INVALID_FORMAT, " + wire + ", \"must match pattern\");");
+                    }
+                } else if (v instanceof com.metaobjects.validator.NumericValidator nv && !isArray) {
+                    Double min = validatorDoubleAttr(nv, com.metaobjects.validator.NumericValidator.ATTR_MIN);
+                    Double max = validatorDoubleAttr(nv, com.metaobjects.validator.NumericValidator.ATTR_MAX);
+                    if (min != null) {
+                        checks.add("if (__v instanceof Number __n && __n.doubleValue() < " + min + "d) __issues.addField(ValidationIssues.TOO_SMALL, " + wire + ", \"must be at least " + min + "\");");
+                    }
+                    if (max != null) {
+                        checks.add("if (__v instanceof Number __n && __n.doubleValue() > " + max + "d) __issues.addField(ValidationIssues.TOO_BIG, " + wire + ", \"must be at most " + max + "\");");
+                    }
+                } else if (v instanceof com.metaobjects.validator.ArrayValidator av && isArray) {
+                    Integer min = validatorIntAttr(av, com.metaobjects.validator.ArrayValidator.ATTR_MIN);
+                    Integer max = validatorIntAttr(av, com.metaobjects.validator.ArrayValidator.ATTR_MAX);
+                    if (min != null && min > 0) {
+                        checks.add("if (__v instanceof java.util.Collection<?> __c && __c.size() < " + min + ") __issues.addField(ValidationIssues.TOO_SMALL, " + wire + ", \"size must be at least " + min + "\");");
+                    }
+                    if (max != null) {
+                        checks.add("if (__v instanceof java.util.Collection<?> __c && __c.size() > " + max + ") __issues.addField(ValidationIssues.TOO_BIG, " + wire + ", \"size must be at most " + max + "\");");
+                    }
+                }
+            }
+            if (checks.isEmpty()) continue;
+            try (CodeWriter.Block b = w.block("if (__assigned.get(" + wire + ") != null) {")) {
+                w.line("Object __v = __assigned.get(" + wire + ");");
+                for (String c : checks) w.line(c);
+            }
+        }
+    }
+
+    private static boolean hasAuthoredMinLength(MetaField<?> f, List<MetaValidator> extra) {
+        for (MetaValidator v : f.getValidators()) {
+            if (v instanceof com.metaobjects.validator.LengthValidator lv
+                    && validatorIntAttr(lv, com.metaobjects.validator.LengthValidator.ATTR_MIN) != null) {
+                return true;
+            }
+        }
+        for (MetaValidator v : extra) {
+            if (v instanceof com.metaobjects.validator.LengthValidator lv
+                    && validatorIntAttr(lv, com.metaobjects.validator.LengthValidator.ATTR_MIN) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Integer validatorIntAttr(MetaValidator v, String attr) {
+        if (!v.hasMetaAttr(attr, true)) return null;
+        try {
+            return Integer.parseInt(v.getMetaAttr(attr, true).getValueAsString().trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Double validatorDoubleAttr(MetaValidator v, String attr) {
+        if (!v.hasMetaAttr(attr, true)) return null;
+        try {
+            return Double.parseDouble(v.getMetaAttr(attr, true).getValueAsString().trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String validatorStringAttr(MetaValidator v, String attr) {
+        if (!v.hasMetaAttr(attr, true)) return null;
+        return v.getMetaAttr(attr, true).getValueAsString();
     }
 
     /**

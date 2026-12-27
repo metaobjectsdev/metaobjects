@@ -312,6 +312,13 @@
       "eject": "full",
       "ports": ["typescript"]
     },
+    "screens-routes": {
+      "concept": "Application places, addresses, words keys, canOpen, per-frame menus from app.client @shell, typed useOpen, and React routes from the model's screen map.",
+      "tier": "native",
+      "layer": "client",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "client": {
       "concept": "A typed HTTP client (reqwest) for the REST surface the other ports' `routes` generators serve.",
       "tier": "native",
@@ -513,6 +520,7 @@
           "codegen-ts/src/requirement-walk.ts",
           "codegen-ts/src/routes-expose.ts",
           "codegen-ts/src/rules-walk.ts",
+          "codegen-ts/src/screens-places-walk.ts",
           "codegen-ts/src/security-tests-walk.ts",
           "codegen-ts/src/service-tenancy.ts",
           "codegen-ts/src/append-only.ts",
@@ -569,6 +577,8 @@
           "MetaObjects.Codegen.SourceNames",
           "MetaObjects.Codegen.SuperNames",
           "MetaObjects.Codegen.ValueObjectNames",
+          "MetaObjects.Codegen.WriteGroupResolution",
+          "MetaObjects.Codegen.WriteGroups",
           "MetaObjects.Codegen.Writer.CodeWriter",
           "MetaObjects.Codegen.Writer.CsWriter"
         ]

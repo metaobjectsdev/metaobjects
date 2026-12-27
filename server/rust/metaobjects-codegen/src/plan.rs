@@ -14,6 +14,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use metaobjects::collection::Collection;
 use metaobjects::default_expression::has_starting_value;
+use metaobjects::groups::{
+    GROUP_NAME_CREATE, GROUP_NAME_UPDATE, GROUP_SUBTYPE_VIEWS, TYPE_GROUP, group_views,
+};
 use metaobjects::naming::{
     NamingCtx, NamingRegistry, collection_segment, emits_instance_artifacts, is_tph_subtype,
     primary_rdb_source, source_effective_kind, source_is_read_only, source_role,
@@ -90,6 +93,7 @@ const ATTR_PAYLOAD_REF: &str = "payloadRef";
 const ATTR_RESPONSE_REF: &str = "responseRef";
 const ATTR_VALUE_TYPE: &str = "valueType";
 const ATTR_REQUIRED: &str = "required";
+const ATTR_FORM_EXCLUDE: &str = "formExclude";
 const ATTR_FIELDS: &str = "fields";
 const ATTR_GENERATION: &str = "generation";
 const ATTR_MUTABILITY: &str = "mutability";
@@ -300,8 +304,10 @@ pub struct Rules {
     pub max: Option<serde_json::Number>,
     pub min_items: Option<u64>,
     pub max_items: Option<u64>,
-    /// The `validator.regex` pattern, which the value must match in full.
+    /// The first `validator.regex` pattern, which the value must match in full.
     pub pattern: Option<String>,
+    /// Any additional `validator.regex` patterns (for example from a view validator on top of a field regex).
+    pub extra_patterns: Vec<String>,
     pub format: Option<Format>,
     /// The symbols a text member must be one of. Set only for an inline enum of a
     /// `@provided` value object; a generated enum type holds its own members.
@@ -354,8 +360,15 @@ pub struct FieldPlan {
     pub create: Presence,
     /// Whether the patch body carries the member (always optionally).
     pub patch: bool,
+    /// Whether an explicit `null` in a patch body is refused (`!optional`, or the update view
+    /// carries `validator.required`).
+    pub patch_not_null: bool,
     /// The rules of a value. For an array these hold only the item-count bounds.
     pub rules: Rules,
+    /// The rules of a value on create (field rules folded with active `create` view validators).
+    pub create_rules: Rules,
+    /// The rules of a value on patch (field rules folded with active `update` view validators).
+    pub patch_rules: Rules,
     /// The filter operators a list request may use on the member; empty unless the model
     /// marks it `@filterable`.
     pub filter_ops: Vec<&'static str>,
@@ -1049,7 +1062,107 @@ fn pinned_discriminator(tree: &Tree, obj: NodeId) -> Option<String> {
     None
 }
 
-/// The rules of one field, from its attributes and its `validator.*` children.
+/// Resolved `create` or `update` view group for an entity (ADR-0075).
+struct WriteGroupResolution {
+    explicit: bool,
+    allowed_fields: Option<HashSet<String>>,
+    view_validators_by_field: HashMap<String, Vec<NodeId>>,
+}
+
+impl WriteGroupResolution {
+    fn empty() -> Self {
+        Self {
+            explicit: false,
+            allowed_fields: None,
+            view_validators_by_field: HashMap::new(),
+        }
+    }
+}
+
+fn has_explicit_group(tree: &Tree, obj: NodeId, verb: &str) -> bool {
+    tree.children(obj).iter().any(|&c| {
+        let n = tree.node(c);
+        n.type_name == TYPE_GROUP && n.sub_type == GROUP_SUBTYPE_VIEWS && n.name == verb
+    })
+}
+
+fn resolve_write_group(
+    tree: &Tree,
+    obj: NodeId,
+    is_entity: bool,
+    verb: &str,
+) -> WriteGroupResolution {
+    if !is_entity {
+        return WriteGroupResolution::empty();
+    }
+    let explicit = has_explicit_group(tree, obj, verb);
+    let entries = group_views(tree, obj, verb);
+    let mut allowed = explicit.then(HashSet::new);
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut view_validators_by_field: HashMap<String, Vec<NodeId>> = HashMap::new();
+    for entry in entries {
+        let Some(field) = entry.field else {
+            continue;
+        };
+        let name = tree.node(field).name.clone();
+        if let Some(set) = allowed.as_mut() {
+            set.insert(name.clone());
+        }
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        if let Some(view) = entry.view {
+            let vals: Vec<NodeId> = tree
+                .children(view)
+                .iter()
+                .copied()
+                .filter(|&c| tree.node(c).type_name == TYPE_VALIDATOR)
+                .collect();
+            if !vals.is_empty() {
+                view_validators_by_field.insert(name, vals);
+            }
+        }
+    }
+    WriteGroupResolution {
+        explicit,
+        allowed_fields: allowed,
+        view_validators_by_field,
+    }
+}
+
+fn has_required_validator(tree: &Tree, validators: &[NodeId]) -> bool {
+    validators.iter().any(|&v| {
+        let n = tree.node(v);
+        n.type_name == TYPE_VALIDATOR && n.sub_type == "required"
+    })
+}
+
+fn stricter_num(
+    current: Option<serde_json::Number>,
+    next: Option<serde_json::Number>,
+    take_max: bool,
+) -> Option<serde_json::Number> {
+    match (current, next) {
+        (None, b) => b,
+        (a, None) => a,
+        (Some(a), Some(b)) => {
+            let af = a.as_f64();
+            let bf = b.as_f64();
+            match (af, bf) {
+                (Some(x), Some(y)) => {
+                    if (take_max && y > x) || (!take_max && y < x) {
+                        Some(b)
+                    } else {
+                        Some(a)
+                    }
+                }
+                _ => Some(a),
+            }
+        }
+    }
+}
+
+/// The rules of one field, from its attributes, its `validator.*` children, and any active view validators.
 fn field_rules(
     tree: &Tree,
     f: NodeId,
@@ -1057,38 +1170,61 @@ fn field_rules(
     array: bool,
     required: bool,
     lenient: bool,
+    extra_validators: &[NodeId],
 ) -> Rules {
     let mut rules = Rules::default();
     let mut authored_min_len = false;
+    let mut length_min: Option<u64> = None;
     let mut length_max: Option<u64> = None;
-    for &v in tree.children(f).iter() {
+    let mut seen_patterns: HashSet<String> = HashSet::new();
+    let mut effective_required = required;
+    for &v in tree.children(f).iter().chain(extra_validators.iter()) {
         let n = tree.node(v);
         if n.type_name != TYPE_VALIDATOR {
             continue;
         }
         match n.sub_type.as_str() {
+            "required" => {
+                effective_required = true;
+            }
             "length" if !array => {
                 if let Some(min) = u64_attr(tree, v, ATTR_MIN) {
                     authored_min_len = true;
-                    rules.min_len = (min > 0).then_some(min);
+                    length_min = Some(length_min.map_or(min, |cur| cur.max(min)));
                 }
-                length_max = length_max.or(u64_attr(tree, v, ATTR_MAX));
+                if let Some(max) = u64_attr(tree, v, ATTR_MAX) {
+                    length_max = Some(length_max.map_or(max, |cur| cur.min(max)));
+                }
             }
             "numeric" if !array && kind.is_numeric() => {
                 let bound = |name| tree.attr(v, name).and_then(Value::as_number).cloned();
-                rules.min = rules.min.or(bound(ATTR_MIN));
-                rules.max = rules.max.or(bound(ATTR_MAX));
+                rules.min = stricter_num(rules.min.take(), bound(ATTR_MIN), true);
+                rules.max = stricter_num(rules.max.take(), bound(ATTR_MAX), false);
             }
             "array" if array => {
-                rules.min_items = rules.min_items.or(u64_attr(tree, v, ATTR_MIN));
-                rules.max_items = rules.max_items.or(u64_attr(tree, v, ATTR_MAX));
+                if let Some(min) = u64_attr(tree, v, ATTR_MIN) {
+                    rules.min_items = Some(rules.min_items.map_or(min, |cur| cur.max(min)));
+                }
+                if let Some(max) = u64_attr(tree, v, ATTR_MAX) {
+                    rules.max_items = Some(rules.max_items.map_or(max, |cur| cur.min(max)));
+                }
             }
-            // The first pattern is the rule, as in every port.
-            "regex" if !array && rules.pattern.is_none() => {
-                rules.pattern = str_attr(tree, v, ATTR_PATTERN).map(str::to_string);
+            "regex" if !array => {
+                if let Some(pat) = str_attr(tree, v, ATTR_PATTERN)
+                    && seen_patterns.insert(pat.to_string())
+                {
+                    if rules.pattern.is_none() {
+                        rules.pattern = Some(pat.to_string());
+                    } else {
+                        rules.extra_patterns.push(pat.to_string());
+                    }
+                }
             }
             _ => {}
         }
+    }
+    if let Some(min) = length_min {
+        rules.min_len = (min > 0).then_some(min);
     }
     if array {
         return rules;
@@ -1098,6 +1234,7 @@ fn field_rules(
         // A length or a pattern is a rule of text; a number or a date has neither.
         rules.min_len = None;
         rules.pattern = None;
+        rules.extra_patterns.clear();
     } else {
         // `@maxLength` sizes an enum's column and is no rule of its value; on text the
         // tighter of it and the validator's bound wins.
@@ -1105,7 +1242,7 @@ fn field_rules(
         rules.max_len = attr_max.into_iter().chain(length_max).min();
         // A required string is not satisfied by the empty string, unless the model set a
         // minimum of its own (`@min: 0` says the empty string is fine).
-        if kind == Kind::String && required && !authored_min_len {
+        if kind == Kind::String && effective_required && !authored_min_len {
             rules.min_len = Some(1);
         }
     }
@@ -1338,16 +1475,19 @@ impl Plan {
         let mut provided_by_node: HashMap<NodeId, usize> = HashMap::new();
 
         for i in 0..structs.len() {
-            let (node, owner_crate, owner_type, owner_key, is_entity) = {
+            let (node, owner_crate, owner_type, owner_name, owner_key, is_entity) = {
                 let s = &structs[i];
                 (
                     s.node,
                     s.crate_name.clone(),
                     s.type_name.clone(),
+                    s.name.clone(),
                     s.key.clone(),
                     s.is_entity,
                 )
             };
+            let create_group = resolve_write_group(tree, node, is_entity, GROUP_NAME_CREATE);
+            let update_group = resolve_write_group(tree, node, is_entity, GROUP_NAME_UPDATE);
             let mut primary: HashSet<String> = HashSet::new();
             let mut generated_key: HashSet<String> = HashSet::new();
             for &c in tree.children(node).iter() {
@@ -1511,6 +1651,10 @@ impl Plan {
                 // A map is one value, never wrapped in a Vec.
                 let array = array && kind != Kind::Map;
                 let required = bool_attr(tree, f, ATTR_REQUIRED);
+                let field_has_required_validator = tree.children(f).iter().any(|&c| {
+                    let cn = tree.node(c);
+                    cn.type_name == TYPE_VALIDATOR && cn.sub_type == "required"
+                });
                 let is_primary = primary.contains(&fnode.name);
                 let derived = tree
                     .children(f)
@@ -1520,28 +1664,69 @@ impl Plan {
                 let is_pinned = pinned.as_deref() == Some(fnode.name.as_str());
                 let server_filled =
                     has_starting_value(tree, f) || tree.attr(f, ATTR_AUTO_SET).is_some();
+                let credential = is_credential(tree, f);
+                let form_excluded = bool_attr(tree, f, ATTR_FORM_EXCLUDE);
+                let create_excluded_by_group = create_group
+                    .allowed_fields
+                    .as_ref()
+                    .is_some_and(|allowed| !allowed.contains(&fnode.name));
+                if create_group.explicit
+                    && create_excluded_by_group
+                    && !generated_key.contains(&fnode.name)
+                    && mutability != MUTABILITY_READ_ONLY
+                    && !derived
+                    && !is_pinned
+                    && !server_filled
+                    && !credential
+                    && !form_excluded
+                    && (required || field_has_required_validator || is_primary)
+                {
+                    return Err(unsupported(format!(
+                        "Entity \"{owner_name}\" omits required field \"{}\" from its \"create\" group with no default or generated value.",
+                        fnode.name
+                    )));
+                }
+                let create_view_vals = create_group
+                    .view_validators_by_field
+                    .get(&fnode.name)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let update_view_vals = update_group
+                    .view_validators_by_field
+                    .get(&fnode.name)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let create_required_by_view = has_required_validator(tree, create_view_vals);
+                let update_required_by_view = has_required_validator(tree, update_view_vals);
                 let create = if !is_entity
                     || generated_key.contains(&fnode.name)
                     || mutability == MUTABILITY_READ_ONLY
                     || derived
                     || is_pinned
+                    || create_excluded_by_group
                 {
                     Presence::Absent
-                } else if (required || is_primary) && !server_filled {
+                } else if (required || create_required_by_view || is_primary) && !server_filled {
                     Presence::Required
                 } else {
                     Presence::Optional
                 };
+                let update_excluded_by_group = update_group
+                    .allowed_fields
+                    .as_ref()
+                    .is_some_and(|allowed| !allowed.contains(&fnode.name));
                 let patch = is_entity
                     && !is_primary
                     && !derived
                     && !is_pinned
-                    && !matches!(mutability, MUTABILITY_READ_ONLY | MUTABILITY_WRITE_ONCE);
+                    && !matches!(mutability, MUTABILITY_READ_ONLY | MUTABILITY_WRITE_ONCE)
+                    && !update_excluded_by_group;
+                let optional = !(required || is_primary);
+                let patch_not_null = !optional || update_required_by_view;
                 // A filter or an order on a secret leaks it, so a credential (a field carrying
                 // `@secret: true` or a `view.password`, or a column a sibling subtype marks as one)
                 // is on neither allowlist, whatever the model marks.
-                let credential =
-                    is_credential(tree, f) || sibling_credentials.contains(&fnode.name);
+                let credential = credential || sibling_credentials.contains(&fnode.name);
                 let filterable = bool_attr(tree, f, ATTR_FILTERABLE)
                     && !credential
                     && !matches!(kind, Kind::Object | Kind::Map);
@@ -1557,6 +1742,17 @@ impl Plan {
                         .attr(f, ATTR_SORTABLE)
                         .and_then(Value::as_bool)
                         .unwrap_or(bool_attr(tree, f, ATTR_FILTERABLE));
+                let base_rules = field_rules(tree, f, kind, array, required, lenient, &[]);
+                let create_rules = if create_view_vals.is_empty() {
+                    base_rules.clone()
+                } else {
+                    field_rules(tree, f, kind, array, required, lenient, create_view_vals)
+                };
+                let patch_rules = if update_view_vals.is_empty() {
+                    base_rules.clone()
+                } else {
+                    field_rules(tree, f, kind, array, required, lenient, update_view_vals)
+                };
                 fields.push(FieldPlan {
                     node: f,
                     wire: fnode.name.clone(),
@@ -1564,7 +1760,7 @@ impl Plan {
                     ty,
                     kind,
                     array,
-                    optional: !(required || is_primary),
+                    optional,
                     boxed,
                     doc: str_attr(tree, f, ATTR_DESCRIPTION).map(str::to_string),
                     required,
@@ -1573,7 +1769,10 @@ impl Plan {
                     local_time: bool_attr(tree, f, ATTR_LOCAL_TIME),
                     create,
                     patch,
-                    rules: field_rules(tree, f, kind, array, required, lenient),
+                    patch_not_null,
+                    rules: base_rules,
+                    create_rules,
+                    patch_rules,
                     filter_ops: if filterable {
                         ops_for_field(tree, f).to_vec()
                     } else if request_key {
@@ -1590,13 +1789,15 @@ impl Plan {
             }
             check_fields(&owner_key, &fields)?;
             for f in &fields {
-                if let Some(source) = &f.rules.pattern
-                    && let Err(e) = Pattern::parse(source)
-                {
-                    return Err(unsupported(format!(
-                        "{owner_key}.{}: the validator.regex pattern {source:?} uses a construct the generated matcher does not support ({e})",
-                        f.wire
-                    )));
+                for r in [&f.rules, &f.create_rules, &f.patch_rules] {
+                    for source in r.pattern.iter().chain(r.extra_patterns.iter()) {
+                        if let Err(e) = Pattern::parse(source) {
+                            return Err(unsupported(format!(
+                                "{owner_key}.{}: the validator.regex pattern {source:?} uses a construct the generated matcher does not support ({e})",
+                                f.wire
+                            )));
+                        }
+                    }
                 }
             }
             structs[i].cross = cross_rules(tree, node, &fields);
@@ -2231,7 +2432,10 @@ fn report_fields(
                     local_time: false,
                     create: Presence::Absent,
                     patch: false,
+                    patch_not_null: false,
                     rules: Rules::default(),
+                    create_rules: Rules::default(),
+                    patch_rules: Rules::default(),
                     filter_ops: Vec::new(),
                     sortable: false,
                 }
@@ -2247,7 +2451,10 @@ fn report_fields(
         plan.doc = None;
         plan.create = Presence::Absent;
         plan.patch = false;
+        plan.patch_not_null = false;
         plan.rules = Rules::default();
+        plan.create_rules = Rules::default();
+        plan.patch_rules = Rules::default();
         plan.filter_ops = if plan.credential || matches!(plan.kind, Kind::Object | Kind::Map) {
             Vec::new()
         } else {
@@ -2844,7 +3051,7 @@ fn plan_provided_vo(
         };
         let array = array && kind != Kind::Map;
         let required = bool_attr(tree, f, ATTR_REQUIRED);
-        let mut rules = field_rules(tree, f, kind, array, required, lenient);
+        let mut rules = field_rules(tree, f, kind, array, required, lenient, &[]);
         if kind == Kind::Enum && ty == Ty::Str {
             rules.one_of = enum_members(tree, f, &what)?;
         }
@@ -2864,19 +3071,22 @@ fn plan_provided_vo(
             local_time: bool_attr(tree, f, ATTR_LOCAL_TIME),
             create: Presence::Absent,
             patch: false,
+            patch_not_null: false,
             rules,
+            create_rules: Rules::default(),
+            patch_rules: Rules::default(),
             filter_ops: Vec::new(),
             sortable: false,
         });
     }
     for f in &fields {
-        if let Some(source) = &f.rules.pattern
-            && let Err(e) = Pattern::parse(source)
-        {
-            return Err(unsupported(format!(
-                "{owner_key}.{}: the validator.regex pattern {source:?} uses a construct the generated matcher does not support ({e})",
-                f.wire
-            )));
+        for source in f.rules.pattern.iter().chain(f.rules.extra_patterns.iter()) {
+            if let Err(e) = Pattern::parse(source) {
+                return Err(unsupported(format!(
+                    "{owner_key}.{}: the validator.regex pattern {source:?} uses a construct the generated matcher does not support ({e})",
+                    f.wire
+                )));
+            }
         }
     }
     let cross = cross_rules(tree, node, &fields);

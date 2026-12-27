@@ -22,19 +22,34 @@ import json
 import math
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 
-from metaobjects.codegen.generators.tph_plan import is_tph_subtype
-from metaobjects.codegen.instance_artifacts import emits_instance_artifacts
+from metaobjects.codegen.generators.tph_plan import is_tph_subtype, tph_subtype_binding
+from metaobjects.codegen.instance_artifacts import emits_instance_artifacts, is_abstract
 from metaobjects.codegen.type_map import field_is_array
+from metaobjects.loader.validate_field_mutability import is_read_only_mutability
 from metaobjects.meta.core.field import field_constants as fc
+from metaobjects.meta.core.field.credential import is_credential_field
 from metaobjects.meta.core.field.meta_field import MetaField
+from metaobjects.meta.core.identity.identity_constants import (
+    GENERATION_INCREMENT,
+    GENERATION_UUID,
+    IDENTITY_ATTR_FIELDS,
+    IDENTITY_ATTR_GENERATION,
+)
 from metaobjects.meta.core.object.meta_object import MetaObject
-from metaobjects.meta.persistence.db.default_expression import plain_default
+from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_ENTITY
+from metaobjects.meta.core.validator import validator_constants as vc
+from metaobjects.meta.meta_data import MetaData
+from metaobjects.meta.persistence.db.default_expression import has_starting_value, plain_default
 from metaobjects.meta.persistence.source.source_constants import (
     SOURCE_KIND_MATERIALIZED_VIEW,
     SOURCE_KIND_TABLE,
     SOURCE_KIND_VIEW,
 )
+from metaobjects.meta.presentation.screens.group_views import group_views
+from metaobjects.meta.presentation.screens.screens_constants import GROUP_SUBTYPE_VIEWS
+from metaobjects.shared.base_types import TYPE_GROUP, TYPE_VALIDATOR
 from metaobjects.source_resolution import primary_rdb_source
 
 
@@ -197,3 +212,125 @@ DURATION_WIRE_MODULE = "_duration_wire"
 def has_duration_field(objects: list[MetaObject]) -> bool:
     """True when any of *objects* has a ``field.duration`` (ADR-0039 resolving)."""
     return any(f.sub_type == fc.FIELD_SUBTYPE_DURATION for o in objects for f in o.fields())
+
+
+@dataclass(frozen=True)
+class WriteGroupResolution:
+    """Resolved ``create`` or ``update`` view group for an entity (ADR-0075)."""
+
+    explicit: bool
+    allowed_fields: frozenset[str] | None
+    view_validators_by_field: dict[str, tuple[MetaData, ...]]
+
+
+_EMPTY_WRITE_GROUP = WriteGroupResolution(
+    explicit=False, allowed_fields=None, view_validators_by_field={}
+)
+
+
+def _has_explicit_group(entity: MetaObject, verb: str) -> bool:
+    return any(
+        c.type == TYPE_GROUP and c.sub_type == GROUP_SUBTYPE_VIEWS and c.name == verb
+        for c in entity.children()
+    )
+
+
+def resolve_write_group(entity: MetaObject, verb: str) -> WriteGroupResolution:
+    """Resolve the reserved ``create`` or ``update`` view group for *entity* (ADR-0075).
+
+    Only writable ``object.entity`` declarations participate; value objects, projections and
+    reports return an empty resolution. When a field appears more than once in the group, its
+    first entry supplies any view-level validators.
+    """
+    if entity.sub_type != OBJECT_SUBTYPE_ENTITY or is_read_only_routed(entity):
+        return _EMPTY_WRITE_GROUP
+    explicit = _has_explicit_group(entity, verb)
+    entries = group_views(entity, verb)
+    allowed: set[str] | None = set() if explicit else None
+    seen: set[str] = set()
+    view_vals: dict[str, tuple[MetaData, ...]] = {}
+    for entry in entries:
+        if entry.field is None:
+            continue
+        name = entry.field.name
+        if allowed is not None:
+            allowed.add(name)
+        if name in seen:
+            continue
+        seen.add(name)
+        if entry.view is not None:
+            vals = tuple(c for c in entry.view.children() if c.type == TYPE_VALIDATOR)
+            if vals:
+                view_vals[name] = vals
+    return WriteGroupResolution(
+        explicit=explicit,
+        allowed_fields=frozenset(allowed) if allowed is not None else None,
+        view_validators_by_field=view_vals,
+    )
+
+
+def _pk_field_names(entity: MetaObject) -> list[str]:
+    primary = entity.primary_identity()
+    if primary is None:
+        return []
+    fields = primary.get_meta_attr(IDENTITY_ATTR_FIELDS)
+    if isinstance(fields, (list, tuple)):
+        return [str(f) for f in fields]
+    if isinstance(fields, str) and fields:
+        return [s.strip() for s in fields.split(",") if s.strip()]
+    return []
+
+
+def _auto_gen_pk_names(entity: MetaObject) -> set[str]:
+    primary = entity.primary_identity()
+    if primary is None:
+        return set()
+    gen = primary.get_meta_attr(IDENTITY_ATTR_GENERATION)
+    if gen not in (GENERATION_INCREMENT, GENERATION_UUID):
+        return set()
+    return set(_pk_field_names(entity))
+
+
+def _is_field_required_on_model(field: MetaField) -> bool:
+    if field.attrs().get(fc.FIELD_ATTR_REQUIRED) is True:
+        return True
+    return any(
+        c.type == TYPE_VALIDATOR and c.sub_type == vc.VALIDATOR_SUBTYPE_REQUIRED
+        for c in field.children()
+    )
+
+
+def check_create_group_required_fields(
+    entity: MetaObject, create_group: WriteGroupResolution
+) -> None:
+    """Refuse an explicit ``create`` group on a concrete entity that omits a required
+    caller-supplied field with no default or generated value (ADR-0075 §5.2)."""
+    if not create_group.explicit or create_group.allowed_fields is None:
+        return
+    if entity.sub_type != OBJECT_SUBTYPE_ENTITY or is_abstract(entity) or is_read_only_routed(entity):
+        return
+    auto_gen_pk = _auto_gen_pk_names(entity)
+    assigned_pk = {n for n in _pk_field_names(entity) if n not in auto_gen_pk}
+    binding = tph_subtype_binding(entity)
+    disc_field = binding[0] if binding is not None else None
+    for f in entity.fields():
+        if f.name in create_group.allowed_fields:
+            continue
+        if f.name in auto_gen_pk:
+            continue
+        if is_read_only_mutability(f) or f.is_derived():
+            continue
+        if disc_field is not None and f.name == disc_field:
+            continue
+        auto_set = f.attrs().get(fc.FIELD_ATTR_AUTO_SET)
+        if auto_set in (fc.AUTO_SET_ON_CREATE, fc.AUTO_SET_ON_UPDATE):
+            continue
+        if f.get_meta_attr(fc.FIELD_ATTR_FORM_EXCLUDE) is True or is_credential_field(f):
+            continue
+        if has_starting_value(f):
+            continue
+        if _is_field_required_on_model(f) or f.name in assigned_pk:
+            raise ValueError(
+                f'Entity "{entity.name}" omits required field "{f.name}" from its "create" group '
+                "with no default or generated value."
+            )

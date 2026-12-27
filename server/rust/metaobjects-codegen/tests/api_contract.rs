@@ -144,6 +144,50 @@ CREATE VIEW "v_order_listing" AS
     FROM "orders" o LEFT OUTER JOIN "customers" c ON c."id" = o."customerId";
 "#;
 
+const GROUPS_SCHEMA: &str = r#"CREATE TABLE "categories" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    "name" TEXT NOT NULL
+);
+CREATE TABLE "contacts" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    "name" TEXT NOT NULL,
+    "email" TEXT,
+    "note" TEXT,
+    "internalCode" TEXT
+);
+CREATE TABLE "articles" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    "categoryId" INTEGER NOT NULL REFERENCES "categories" ("id"),
+    "title" TEXT NOT NULL,
+    "tag" TEXT,
+    "internalFlag" TEXT,
+    "internalNote" TEXT
+);
+CREATE TABLE "plain_notes" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    "title" TEXT NOT NULL,
+    "body" TEXT
+);
+CREATE VIEW "v_article_listing" AS
+    SELECT a."id" AS "id", a."categoryId" AS "categoryId", a."title" AS "title",
+        a."tag" AS "tag", a."internalFlag" AS "internalFlag", a."internalNote" AS "internalNote",
+        c."name" AS "categoryName"
+    FROM "articles" a LEFT OUTER JOIN "categories" c ON c."id" = a."categoryId";
+"#;
+
+const GROUPS_MODULE: &str = r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("categories", &acme_groups_store::category::TABLE),
+    ("contacts", &acme_groups_store::contact::TABLE),
+    ("articles", &acme_groups_store::article::TABLE),
+    ("plain_notes", &acme_groups_store::plain_note::TABLE),
+];
+
+pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+    acme_groups_http::router(acme_groups_service::GroupsService::<_, ()>::new(pool), ())
+}
+"#;
+
 const REQUEST_KEY_FILTERS_SCHEMA: &str = r#"CREATE TABLE "programs" (
     "id" INTEGER PRIMARY KEY NOT NULL,
     "name" TEXT NOT NULL
@@ -635,6 +679,19 @@ fn corpora() -> Vec<Corpus> {
                 "acme_orders_store",
                 "acme_orders_service",
                 "acme_orders_http",
+            ],
+        },
+        Corpus {
+            tag: "groups",
+            dir: "groups",
+            config: Some(ROOT_CONFIG),
+            scenarios: "groups/scenarios",
+            schema: GROUPS_SCHEMA,
+            module: GROUPS_MODULE,
+            crates: &[
+                "acme_groups_store",
+                "acme_groups_service",
+                "acme_groups_http",
             ],
         },
         Corpus {

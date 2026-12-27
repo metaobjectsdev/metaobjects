@@ -622,6 +622,17 @@ public final class DocsViewPages {
             }
         }
 
+        // Every declared or inherited group.views on concrete in-scope objects, in declaration order.
+        List<String> viewGroups = new ArrayList<>();
+        for (JsonObject n : byOrder) {
+            if (!TYPE_OBJECT.equals(str(n, "type"))
+                    || (n.has("abstract") && n.get("abstract").isJsonPrimitive() && n.get("abstract").getAsBoolean())
+                    || !scoped.test(str(n, "id"))) {
+                continue;
+            }
+            viewGroups.addAll(viewGroupLinesForNode(n));
+        }
+
         boolean anyDescription = false;
         for (JsonObject t : tables) {
             if (!str(t, "description").isEmpty()) anyDescription = true;
@@ -645,7 +656,163 @@ public final class DocsViewPages {
         d.put("relationships", relationships);
         d.put("hasEnums", !enums.isEmpty());
         d.put("enums", enums);
+        if (!viewGroups.isEmpty()) {
+            d.put("hasViewGroups", true);
+            d.put("viewGroups", viewGroups);
+        }
         return d;
+    }
+
+    private static boolean boolAttrTrue(JsonObject owner, String name) {
+        JsonElement v = attrValue(owner, name);
+        return v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isBoolean() && v.getAsBoolean();
+    }
+
+    private static String stringAttrVal(JsonObject owner, String name) {
+        JsonElement v = attrValue(owner, name);
+        return v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isString() ? v.getAsString() : null;
+    }
+
+    private static boolean fieldAcceptsSaveFromView(JsonObject node, JsonObject field, String mode) {
+        if ("projection".equals(str(node, "subType"))) return false;
+        if (!directMembers(field, TYPE_ORIGIN).isEmpty()) return false;
+        String autoSet = stringAttrVal(field, "autoSet");
+        if ("onCreate".equals(autoSet) || "onUpdate".equals(autoSet)) return false;
+        String mut = stringAttrVal(field, "mutability");
+        if ("readOnly".equals(mut)) return false;
+        if ("update".equals(mode) && "writeOnce".equals(mut)) return false;
+        if (boolAttrTrue(field, "formExclude")) return false;
+        if (boolAttrTrue(field, "secret")) return false;
+        for (JsonObject v : directMembers(field, "view")) {
+            if ("password".equals(str(v, "subType"))) return false;
+        }
+        if ("update".equals(mode) && str(field, "name").equals(stringAttrVal(node, "discriminator"))) return false;
+        JsonObject primary = null;
+        for (JsonObject id : directMembers(node, "identity")) {
+            if ("primary".equals(str(id, "subType"))) {
+                primary = id;
+                break;
+            }
+        }
+        if (primary != null) {
+            List<String> pkFields = new ArrayList<>();
+            JsonElement rawFields = attrValue(primary, "fields");
+            if (rawFields != null && rawFields.isJsonArray()) {
+                for (JsonElement e : rawFields.getAsJsonArray()) pkFields.add(jsString(e));
+            } else if (rawFields != null && rawFields.isJsonPrimitive() && rawFields.getAsJsonPrimitive().isString()) {
+                pkFields.add(rawFields.getAsString());
+            }
+            if (pkFields.contains(str(field, "name"))) {
+                String gen = stringAttrVal(primary, "generation");
+                if ("increment".equals(gen) || "uuid".equals(gen)) return false;
+                if ("update".equals(mode)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<String> viewGroupLinesForNode(JsonObject node) {
+        List<JsonObject> groups = new ArrayList<>();
+        for (JsonObject g : directMembers(node, "group")) {
+            if ("views".equals(str(g, "subType"))) groups.add(g);
+        }
+        if (groups.isEmpty()) return List.of();
+        Map<String, JsonObject> fieldMap = new LinkedHashMap<>();
+        for (JsonObject f : directMembers(node, TYPE_FIELD)) fieldMap.put(str(f, "name"), f);
+
+        List<String> out = new ArrayList<>();
+        for (JsonObject g : groups) {
+            String groupName = str(g, "name");
+            List<String> texts = new ArrayList<>();
+            JsonElement raw = attrValue(g, "views");
+            if (raw != null && raw.isJsonArray()) {
+                for (JsonElement e : raw.getAsJsonArray()) {
+                    if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isString()) texts.add(e.getAsString());
+                }
+            }
+
+            List<String> entryTexts = new ArrayList<>();
+            List<JsonObject> entryFields = new ArrayList<>();
+            List<JsonObject> entryViews = new ArrayList<>();
+            for (String text : texts) {
+                int dot = text.indexOf('.');
+                JsonObject field = null;
+                JsonObject view = null;
+                if (dot == -1) {
+                    field = fieldMap.get(text);
+                    if (field != null) {
+                        List<JsonObject> views = directMembers(field, "view");
+                        if (!views.isEmpty()) view = views.get(0);
+                    }
+                } else {
+                    String fn = text.substring(0, dot);
+                    String vn = text.substring(dot + 1);
+                    if (!fn.isEmpty() && !vn.isEmpty() && vn.indexOf('.') < 0) {
+                        field = fieldMap.get(fn);
+                        if (field != null) {
+                            for (JsonObject v : directMembers(field, "view")) {
+                                if (vn.equals(str(v, "name"))) {
+                                    view = v;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                entryTexts.add(text);
+                entryFields.add(field);
+                entryViews.add(view);
+            }
+
+            List<String> quotedViews = new ArrayList<>();
+            for (String t : entryTexts) quotedViews.add("`" + t + "`");
+            String viewsPart = quotedViews.isEmpty() ? "none" : String.join(", ", quotedViews);
+            List<String> parts = new ArrayList<>();
+            parts.add("`" + str(node, "id") + "." + groupName + "`");
+            parts.add("views: " + viewsPart);
+
+            if ("create".equals(groupName) || "update".equals(groupName)) {
+                List<String> accepted = new ArrayList<>();
+                Set<String> seen = new LinkedHashSet<>();
+                for (JsonObject f : entryFields) {
+                    if (f == null) continue;
+                    String fn = str(f, "name");
+                    if (seen.contains(fn)) continue;
+                    if (fieldAcceptsSaveFromView(node, f, groupName)) {
+                        seen.add(fn);
+                        accepted.add("`" + fn + "`");
+                    }
+                }
+                parts.add("accepts: " + (accepted.isEmpty() ? "none" : String.join(", ", accepted)));
+            }
+
+            List<String> validatorItems = new ArrayList<>();
+            Set<String> seenViews = new LinkedHashSet<>();
+            for (int i = 0; i < entryViews.size(); i++) {
+                JsonObject v = entryViews.get(i);
+                if (v == null) continue;
+                JsonObject f = entryFields.get(i);
+                String vn = str(v, "name");
+                String viewRef = f != null && !vn.isEmpty() ? str(f, "name") + "." + vn : entryTexts.get(i);
+                if (seenViews.contains(viewRef)) continue;
+                List<JsonObject> validators = directMembers(v, "validator");
+                if (validators.isEmpty()) continue;
+                seenViews.add(viewRef);
+                List<String> vList = new ArrayList<>();
+                for (JsonObject val : validators) {
+                    String valName = str(val, "name");
+                    String sub = str(val, "subType");
+                    vList.add(valName.isEmpty() ? "`validator." + sub + "`" : "`" + valName + "` `validator." + sub + "`");
+                }
+                validatorItems.add("`" + viewRef + "` (" + String.join(", ", vList) + ")");
+            }
+            if (!validatorItems.isEmpty()) {
+                parts.add("view validators: " + String.join(", ", validatorItems));
+            }
+
+            out.add(String.join(" · ", parts));
+        }
+        return out;
     }
 
     /** {@code String(v)} of a JSON scalar as JavaScript prints it. */

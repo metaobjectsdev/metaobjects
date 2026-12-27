@@ -33,4 +33,19 @@ class MetaEndpointKtxTest {
         assertEquals(MetaEndpoint.metaDocsEtag(docs.body()), docs.etag())
         kotlin.test.assertTrue(docs.matches(docs.etag()))
     }
+
+    @Test fun `metaJson and metaDocsJson serve view groups and view validators from kotlin`() {
+        var dir = java.nio.file.Path.of("").toAbsolutePath()
+        while (!java.nio.file.Files.isDirectory(dir.resolve("fixtures"))) {
+            dir = dir.parent ?: error("repo root not found")
+        }
+        val caseDir = dir.resolve("fixtures/explorer-conformance/groups")
+        val content = java.nio.file.Files.readString(caseDir.resolve("project/metaobjects/meta.shop.json"))
+        val loader = loadString("meta-endpoint-groups-ktx", content)
+        val meta = MetaEndpoint.metaJson(loader.root)
+        kotlin.test.assertTrue(meta.contains("\"group.views\""))
+        kotlin.test.assertTrue(meta.contains("\"looksLikeEmail\""))
+        val expectedDocs = java.nio.file.Files.readString(caseDir.resolve("expected.json"))
+        assertEquals(expectedDocs, MetaEndpoint.metaDocsJson(loader.root))
+    }
 }

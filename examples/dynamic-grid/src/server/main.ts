@@ -33,9 +33,18 @@ await seed(runtime.current().om);
 const app = buildApp({ runtime, rules: businessRules });
 
 const bundle = await buildClientBundle();
-app.get("/", async (_req, reply) => reply.type("text/html; charset=utf-8").send(await readFile(CLIENT_INDEX_HTML, "utf8")));
+const serveIndex = async () => readFile(CLIENT_INDEX_HTML, "utf8");
+app.get("/", async (_req, reply) => reply.type("text/html; charset=utf-8").send(await serveIndex()));
 app.get("/app.css", async (_req, reply) => reply.type("text/css; charset=utf-8").send(await readFile(CLIENT_STYLESHEET, "utf8")));
 app.get("/app.js", async (_req, reply) => reply.type("text/javascript; charset=utf-8").send(bundle));
+// Client-side SPA fallback so outside deep links (e.g. `/work_orders/1`, `/clients`, `/today`)
+// load the browser app and resolve to their place through `webOpen`.
+app.setNotFoundHandler(async (req, reply) => {
+  if (req.method === "GET" && !req.url.startsWith(`${API_PREFIX}/`) && req.url !== API_PREFIX) {
+    return reply.type("text/html; charset=utf-8").send(await serveIndex());
+  }
+  return reply.code(404).send({ error: "not_found" });
+});
 
 // Where this project's metadata lives is the collection's answer, not a directory name
 // assumed here. The project config is watched too: `api.pagination` is read from it.
