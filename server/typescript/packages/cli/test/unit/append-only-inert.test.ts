@@ -83,6 +83,9 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
   "record-admin": ["Entry.admin.tsx"],
   // An append-only object has no update/delete actions or update screen, so its word keys drop them.
   "screens-model": ["screens-model.ts"],
+  // The docs-site Screens data records who may open each derived screen; an append-only object's
+  // update place switches to `none (append-only)`, moving the explorer payload and its stamp.
+  "docs-site": ["site/explorer-model.js", "site/explorer-stamp.js"],
 };
 /** The flat route generators mount every verb, so they refuse a listed object. */
 const REFUSED: ReadonlySet<string> = new Set(["routes", "routes-hono"]);
