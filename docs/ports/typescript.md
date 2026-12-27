@@ -622,10 +622,13 @@ off:
 
 ```ts
 import { timed } from "@metaobjectsdev/runtime-ts";
-import { Shipment } from "./generated/Shipment.js";
 
-const quote = await timed(Shipment, "priceCheck", () => priceOrder(order));
+const quote = await timed("acme::shipping::Shipment", "priceCheck", () => priceOrder(order));
 ```
+
+Pass the full name as a string so the row matches the generated rows, which use the
+fully qualified entity name. Passing the entity constant records under its short name, so two
+entities with the same short name share one row.
 
 ### Decimals and null members on the wire
 
