@@ -17,6 +17,7 @@
 // declared operations that act on a covered entity or on none.
 
 import type { ReferenceKeyPair } from "@metaobjectsdev/metadata";
+import { CodegenError } from "./errors.js";
 import {
   CONFIG_KEY_APPEND_ONLY,
   API_GUARD_REQUIRED,
@@ -401,7 +402,7 @@ function stringsOf(node: MetaData, attr: string): string[] {
 /** A point that asks about a derived name is refused under `rules.permissions.names: require`. */
 function requireDeclared(settings: RulesSettings, node: MetaData, what: string, derived: string | undefined): void {
   if (settings.permissionNames === "require" && needsPermissionName(node)) {
-    throw new Error(
+    throw new CodegenError(
       `service: ${what} declares no @permission and is not @public, and rules.permissions.names is "require"; declare its permission (it would derive "${derived}")`,
     );
   }
@@ -436,7 +437,7 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
   const names = new Set(kind === "command" ? stringsOf(op, OPERATION_ATTR_TRANSITIONS) : []);
   const transitions = lifecycles.flatMap((l) => l.transitions.filter((t) => names.has(t.name)).map((t) => transitionOf(t, l.field.name)));
   if (target?.appendOnly === true && transitions.length > 0) {
-    throw new Error(
+    throw new CodegenError(
       `service: command ${op.name} lists @transitions, and '${target.obj.resolutionKey()}' is listed in ${CONFIG_KEY_APPEND_ONLY} (.metaobjects/config.json), so no generated code may move its rows`,
     );
   }

@@ -1,3 +1,4 @@
+import { CodegenError } from "../errors.js";
 import {
   TYPE_FIELD,
   FIELD_ATTR_OBJECT_REF,
@@ -190,9 +191,9 @@ function resolveAggregateFilter(
     }
     const field = entity.fields().find((f) => f.name === key);
     // The loader resolves every key; one that reaches here unresolved would drop a predicate.
-    if (!field) throw new Error(`origin @filter key "${key}" names no field of "${entity.name}".`);
+    if (!field) throw new CodegenError(`origin @filter key "${key}" names no field of "${entity.name}".`);
     const filterOps = Object.entries(desugarClause(val));
-    if (filterOps.length === 0) throw new Error(`origin @filter on "${key}" has no operator.`);
+    if (filterOps.length === 0) throw new CodegenError(`origin @filter on "${key}" has no operator.`);
     // multi-op: a field clause may carry several ops (a range { gte: 1, lte: 5 }); each is its own
     // comparison, AND-composed. Keeping only the first widened the row set silently.
     const fieldClauses: ViewFilterClause[] = filterOps.map(([op, raw]) => ({
@@ -239,7 +240,7 @@ function isRelativeOperand(v: unknown): v is Record<string, unknown> {
 /** rc.19 `now`: a relative-date operand on `field`, as the value the emitters render. */
 function relativeNowOf(v: Record<string, unknown>, field: MetaData, key: string, where: string): RelativeNow {
   if (field.subType !== FIELD_SUBTYPE_DATE && field.subType !== FIELD_SUBTYPE_TIMESTAMP) {
-    throw new Error(`${where}: a relative-date value on "${key}" needs a field.date or field.timestamp.`);
+    throw new CodegenError(`${where}: a relative-date value on "${key}" needs a field.date or field.timestamp.`);
   }
   return {
     kind: "relativeNow",
@@ -267,21 +268,21 @@ function lowerFilterValue(
       // rc.21 part B (U4): a path operand reads the joined row at its end.
       const path = outer?.paths?.get(name);
       if (path === undefined) {
-        throw new Error(`${where}: "${key}" compares with the path "${name}", which the outer row did not join (a path operand is legal only on a projection's own origins).`);
+        throw new CodegenError(`${where}: "${key}" compares with the path "${name}", which the outer row did not join (a path operand is legal only on a projection's own origins).`);
       }
       if (path.field.isDerived()) {
-        throw new Error(`${where}: "${key}" compares with the path "${name}", a derived field; a path operand reads a stored column.`);
+        throw new CodegenError(`${where}: "${key}" compares with the path "${name}", a derived field; a path operand reads a stored column.`);
       }
       return { kind: "colRef", ref: `${path.alias}.${sourceColumnNameFor(path.field, ctx)}` } satisfies ColRef;
     }
     const other = outer?.entity.fields().find((f) => f.name === name);
     if (outer === undefined || other === undefined) {
-      throw new Error(`${where}: "${key}" compares with base-row field "${name}", which the base row does not have.`);
+      throw new CodegenError(`${where}: "${key}" compares with base-row field "${name}", which the base row does not have.`);
     }
     return { kind: "colRef", ref: `${outer.alias}.${sourceColumnNameFor(other, ctx)}` } satisfies ColRef;
   }
   if (op === FILTER_OP_IS_DISTINCT_FROM || op === FILTER_OP_IS_NOT_DISTINCT_FROM) {
-    throw new Error(`${where}: "${op}" on "${key}" needs a { field } operand.`);
+    throw new CodegenError(`${where}: "${op}" on "${key}" needs a { field } operand.`);
   }
   return encodeIntEnumFilterValue(
     raw, op, field.subType === FIELD_SUBTYPE_ENUM ? enumStorageMapOf(field as MetaField) : undefined, key, where,
@@ -345,7 +346,7 @@ export function encodeIntEnumFilterValue(
   if (intMap === undefined) return value;
   if (op === FILTER_OP_IS_NULL) return value;
   if (op === FILTER_OP_LIKE && Object.values(intMap).some((n) => typeof n === "number")) {
-    throw new Error(
+    throw new CodegenError(
       `${host} uses "like" on "${fieldName}", an ` +
         `int-backed field.enum (@intValueMap) — it stores as an integer column, so a ` +
         `substring match is not expressible. Use eq/ne/in.`,
@@ -355,7 +356,7 @@ export function encodeIntEnumFilterValue(
     if (typeof v !== "string") return v;
     const n = intMap[v];
     if (typeof n !== "number" && typeof n !== "string") {
-      throw new Error(
+      throw new CodegenError(
         `${host} value "${v}" for "${fieldName}" has no ` +
           `entry in @intValueMap / @stringValueMap.`,
       );
@@ -404,7 +405,7 @@ function resolveViewFilter(
       // aggregate-derived ref, so by codegen time a missing column means a DECLARED,
       // addressable field that buildSelectSpec could not resolve to a SELECT column
       // (an internal inconsistency) — report it as such, not as "dangling".
-      throw new Error(
+      throw new CodegenError(
         `Projection ${projectionName}: view @filter field "${key}" did not resolve to a view column.`,
       );
     }
@@ -431,7 +432,7 @@ function resolveViewFilter(
       } else if (col.kind === "computed") {
         clauses.push({ kind: "exprCmp", expr: col.expr, op, value });
       } else {
-        throw new Error(
+        throw new CodegenError(
           `Projection ${projectionName}: view @filter references "${key}", an aggregate-derived ` +
             `field — a WHERE cannot see aggregates. Filter on a passthrough or computed field instead.`,
         );
@@ -758,7 +759,7 @@ function baseEntityFor(
   if (targets.size === 0 && sup !== undefined && isMetaObject(sup) && sup.subType === OBJECT_SUBTYPE_PROJECTION) {
     return baseEntityFor(sup, root);
   }
-  throw new Error(
+  throw new CodegenError(
     `Projection ${projection.name}: cannot derive the base entity — declare an ` +
       `extends-bound identity (identity.primary { name, extends: "<Entity>.<identity>" }) ` +
       `to anchor the base (FR-024).`,
@@ -1091,17 +1092,17 @@ function functionCall(
   const params = rawParams === undefined ? [] : Array.isArray(rawParams) ? rawParams : [rawParams];
   const where = `origin.function "${name}" on "${field.name}"`;
   if (returns !== field.subType) {
-    throw new Error(`${where}: @returns ${String(returns)}, but the field is field.${field.subType}; the declared return type must be the field's type.`);
+    throw new CodegenError(`${where}: @returns ${String(returns)}, but the field is field.${field.subType}; the declared return type must be the field's type.`);
   }
   if (params.length !== names.length) {
-    throw new Error(`${where}: @params declares ${params.length} parameter type(s) for ${names.length} argument(s).`);
+    throw new CodegenError(`${where}: @params declares ${params.length} parameter type(s) for ${names.length} argument(s).`);
   }
   const args: ViewExprNode[] = [];
   for (const [i, n] of names.entries()) {
     const a = typeof n === "string" ? arg(n) : undefined;
     if (a === undefined) return undefined;
     if (a.subType !== params[i]) {
-      throw new Error(`${where}: argument ${i + 1} "${String(n)}" is a field.${a.subType}, but parameter ${i + 1} is declared ${String(params[i])}; cast it through an origin.computed field.`);
+      throw new CodegenError(`${where}: argument ${i + 1} "${String(n)}" is a field.${a.subType}, but parameter ${i + 1} is declared ${String(params[i])}; cast it through an origin.computed field.`);
     }
     args.push(a.expr);
   }
@@ -1340,7 +1341,7 @@ export function walkViaPath(via: string, root: MetaRoot, referrerPkg: string, ct
           : `it only consults "${holderName}"'s own identity.reference children, and "${holderName}" ` +
             `declares none targeting "${target.name}" -- every candidate above belongs to the other side ` +
             `of this join`;
-        throw new Error(
+        throw new CodegenError(
           `projection join hop "${relName}" from "${holderName}" to "${target.name}" is ambiguous: ` +
             `${resolvedRef.map((r) => r.referenceIdentity.name).join(", ")}. ` +
             `@sourceRefField cannot resolve this: ${whySourceRefFieldCannotHelp}. There is no attribute ` +
@@ -1546,7 +1547,7 @@ function aliasForVia(joinTree: JoinTree, path: Path, targetEntity: string): stri
  * by name: dropping the column would leave a view without a column the generated type declares.
  */
 function cannotLower(projection: MetaObject, field: MetaData, why: string): never {
-  throw new Error(
+  throw new CodegenError(
     `Projection ${projection.name}: field "${field.name}" cannot be lowered into the view: ${why}.`,
   );
 }
@@ -1846,7 +1847,7 @@ function buildSelectSpec(
   const resolveComputed = (name: string): ViewExprNode | undefined => {
     const pending = pendingComputed.get(name)!;
     if (resolving.has(name)) {
-      throw new Error(`Projection ${projection.name}: origin.computed "${name}" refers to itself through ${[...resolving].join(" → ")}.`);
+      throw new CodegenError(`Projection ${projection.name}: origin.computed "${name}" refers to itself through ${[...resolving].join(" → ")}.`);
     }
     resolving.add(name);
     const lookup = (ref: string): ResolvedRef | undefined => {
@@ -1871,7 +1872,7 @@ function buildSelectSpec(
       if (c.kind === "first") return { expr: { kind: "first", column: c }, field: f };
       // rc.21 part B (U13): a scalar aggregate (or any/all) is read on the grouped row.
       if (c.kind === "aggregate" || c.kind === "predicateAgg") return { expr: { kind: "agg", column: c }, field: f };
-      throw new Error(`Projection ${projection.name}: origin.computed "${name}" refers to "${ref}", a collect; a computed value cannot read an array.`);
+      throw new CodegenError(`Projection ${projection.name}: origin.computed "${name}" refers to "${ref}", a collect; a computed value cannot read an array.`);
     };
     const argOf = (arg: string): { expr: ViewExprNode; subType: string } | undefined => {
       const e = resolveExprNode({ field: arg }, base, joinTree.baseAlias, ctx, lookup);
@@ -1958,7 +1959,7 @@ function buildFirstColumn(
   );
   if (ambiguousHolder !== undefined) {
     const ambiguous = refs.filter((r) => r.holder === ambiguousHolder);
-    throw new Error(
+    throw new CodegenError(
       `origin.first correlation from "${base.name}" to "${childEntity.name}" is ambiguous: ` +
         `"${ambiguousHolder.name}" declares ${ambiguous.length} identity.reference nodes ` +
         `onto the other side (${ambiguous.map((r) => r.referenceIdentity.name).join(", ")}). ` +
@@ -2025,14 +2026,14 @@ function firstAlongPath(
   const hops = via.split(".").length - 1;
   const last = path[path.length - 1];
   if (path.length !== hops || last === undefined || last.targetEntity !== ofEntity.resolutionKey()) {
-    throw new Error(
+    throw new CodegenError(
       `origin.first @via "${via}" (field "${fieldName}"): the path does not walk to the @of entity ` +
         `"${ofEntity.name}", so the column cannot be lowered.`,
     );
   }
   const childPk = primaryKeyColumn(ofEntity, ctx);
   if (childPk === undefined) {
-    throw new Error(`origin.first @via "${via}" (field "${fieldName}"): "${ofEntity.name}" has no primary key column.`);
+    throw new CodegenError(`origin.first @via "${via}" (field "${fieldName}"): "${ofEntity.name}" has no primary key column.`);
   }
   const [first, ...rest] = path as [PathStep, ...PathStep[]];
   const childAlias = shortAliasFor(first.targetEntity, usedAliases);
@@ -2150,7 +2151,7 @@ export function inlineEntityDerived(
     });
     if (call !== undefined) return call;
   }
-  throw new Error(
+  throw new CodegenError(
     `${where}: "${entity.name}.${field.name}" is derived by ${origin === undefined ? "nothing" : `origin.${origin.subType}`}, ` +
       `which a view cannot inline where it reaches the entity; only origin.computed, origin.first and origin.function can be.`,
   );
@@ -2349,18 +2350,18 @@ export function extractViewSpec(
   const grainName = writeThrough ? undefined : projection.attr(OBJECT_PROJECTION_ATTR_GRAIN);
   const grainField = typeof grainName === "string" ? base.fields().find((f) => f.name === grainName) : undefined;
   if (typeof grainName === "string" && grainField === undefined) {
-    throw new Error(`Projection ${projection.name}: @grain "${grainName}" is not a field of "${base.name}".`);
+    throw new CodegenError(`Projection ${projection.name}: @grain "${grainName}" is not a field of "${base.name}".`);
   }
   // rc.21 part B (U15): the member bodies, each its own SELECT. ADR-0039: own — a union is ITS view.
   const unionNames = writeThrough || options.member === true ? undefined : projection.ownAttr(OBJECT_PROJECTION_ATTR_UNION);
   const members = unionNames === undefined ? [] : (Array.isArray(unionNames) ? unionNames : [unionNames]).map((name) => {
     const member = resolveEntityRef(root, String(name), packageOf(projection));
-    if (member === undefined) throw new Error(`Projection ${projection.name}: @union member "${String(name)}" does not resolve.`);
+    if (member === undefined) throw new CodegenError(`Projection ${projection.name}: @union member "${String(name)}" does not resolve.`);
     const spec = extractViewSpec(member, root, ctx, { member: true });
     const mine = selectSpec.columns.map((c) => c.dbColAlias).join(", ");
     const theirs = spec.selectSpec.columns.map((c) => c.dbColAlias).join(", ");
     if (mine !== theirs) {
-      throw new Error(`Projection ${projection.name}: @union member "${member.name}" has columns (${theirs}), not (${mine}).`);
+      throw new CodegenError(`Projection ${projection.name}: @union member "${member.name}" has columns (${theirs}), not (${mine}).`);
     }
     return spec;
   });

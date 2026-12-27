@@ -79,7 +79,7 @@ private fun AuthLeafOp(leaf: FilterLeaf): Op<Boolean> {
                 "eq" -> AuthTable.type.castTo<String>(TextColumnType()) eq (p.value as String)
                 "ne" -> AuthTable.type.castTo<String>(TextColumnType()) neq (p.value as String)
                 "in" -> AuthTable.type.castTo<String>(TextColumnType()) inList (p.value as List<String>)
-                "like" -> AuthTable.type.castTo<String>(TextColumnType()) like (p.value as String)
+                "like" -> listLike(AuthTable.type.castTo<String>(TextColumnType()), p.value as String)
                 "isNull" -> if (p.value as Boolean) AuthTable.type.isNull() else AuthTable.type.isNotNull()
                 else -> throw IllegalStateException("unsupported op for type: " + p.op)
             }
@@ -87,7 +87,7 @@ private fun AuthLeafOp(leaf: FilterLeaf): Op<Boolean> {
                 "eq" -> AuthTable.reference eq (p.value as String)
                 "ne" -> AuthTable.reference neq (p.value as String)
                 "in" -> AuthTable.reference inList (p.value as List<String>)
-                "like" -> AuthTable.reference like (p.value as String)
+                "like" -> listLike(AuthTable.reference, p.value as String)
                 "isNull" -> if (p.value as Boolean) AuthTable.reference.isNull() else AuthTable.reference.isNotNull()
                 else -> throw IllegalStateException("unsupported op for reference: " + p.op)
             }
@@ -117,7 +117,7 @@ private fun AuthLeafOp(leaf: FilterLeaf): Op<Boolean> {
                 "eq" -> AuthTable.permitNumber eq (p.value as String)
                 "ne" -> AuthTable.permitNumber neq (p.value as String)
                 "in" -> AuthTable.permitNumber inList (p.value as List<String>)
-                "like" -> AuthTable.permitNumber like (p.value as String)
+                "like" -> listLike(AuthTable.permitNumber, p.value as String)
                 "isNull" -> if (p.value as Boolean) AuthTable.permitNumber.isNull() else AuthTable.permitNumber.isNotNull()
                 else -> throw IllegalStateException("unsupported op for permitNumber: " + p.op)
             }

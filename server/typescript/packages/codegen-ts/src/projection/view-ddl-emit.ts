@@ -1,3 +1,4 @@
+import { CodegenError } from "../errors.js";
 import { DEFAULT_DB_SCHEMA_POSTGRES } from "@metaobjectsdev/metadata";
 import { pgType, type SqlType } from "@metaobjectsdev/migrate-ts/expected";
 import type {
@@ -168,7 +169,7 @@ function renderExpr(node: ViewExprNode, options: EmitOptions): string {
       return aggregateSql(node.column, options);
     case "call": {
       if (dialect !== "postgres") {
-        throw new Error(`view-ddl-emit: origin.function "${node.name}" calls a database function, which SQLite does not have.`);
+        throw new CodegenError(`view-ddl-emit: origin.function "${node.name}" calls a database function, which SQLite does not have.`);
       }
       const fn = `${quoteIfNeeded(node.schema ?? DEFAULT_DB_SCHEMA_POSTGRES)}.${quoteIfNeeded(node.name)}`;
       return `${fn}(${node.args.map((a) => renderExpr(a, options)).join(", ")})`;
@@ -219,7 +220,7 @@ function renderFn(name: string, args: readonly string[], nodes: readonly ViewExp
       // SQLite has no split_part. The first part is spelled with instr/substr; any other is refused.
       const n = nodes[2];
       if (n?.kind !== "lit" || n.value !== 1) {
-        throw new Error("view-ddl-emit: splitPart on SQLite is lowered only for the first part (a literal 1); SQLite has no split_part.");
+        throw new CodegenError("view-ddl-emit: splitPart on SQLite is lowered only for the first part (a literal 1); SQLite has no split_part.");
       }
       const [str, delim] = args;
       return `(CASE WHEN INSTR(${str}, ${delim}) = 0 THEN ${str} ELSE SUBSTR(${str}, 1, INSTR(${str}, ${delim}) - 1) END)`;

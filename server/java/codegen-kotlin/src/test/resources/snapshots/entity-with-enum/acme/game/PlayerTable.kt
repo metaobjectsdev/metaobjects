@@ -2,7 +2,9 @@ package acme.game
 
 import org.jetbrains.exposed.sql.Table
 
-/** GENERATED — do not hand-edit. Regenerated from metadata. */
+/**
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
+ */
 object PlayerTable : Table("players") {
     val id = long("id").autoIncrement()
     val username = varchar("username", 50).nullable()

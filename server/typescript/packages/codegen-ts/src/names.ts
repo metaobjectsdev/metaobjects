@@ -6,6 +6,7 @@
  * different arguments. That is the whole rule; a name computed twice is a name that can
  * disagree with itself.
  */
+import { CodegenError } from "./errors.js";
 import {
   primaryRdbSource,
   refTarget,
@@ -256,7 +257,7 @@ function sourcesOf(sources: readonly MetaSource[], where: string): Record<string
     // authority; this stays because it also covers the non-primary roles (two disagreeing
     // REPLICAs) and because it is what builds the keyed map.
     if (JSON.stringify(existing) !== JSON.stringify(resolved)) {
-      throw new Error(
+      throw new CodegenError(
         `${where} declares more than one source.rdb with @role: "${role}", and they ` +
         `disagree on the object's physical address: ${JSON.stringify(existing)} vs ` +
         `${JSON.stringify(resolved)}. The names artifact keys sources by role, so the ` +

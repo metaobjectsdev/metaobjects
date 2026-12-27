@@ -25,6 +25,7 @@
 //   • PayloadField — the verify() field-tree shape; serialized into the emitted
 //     `verify:` literal so render()'s runtime drift check runs too.
 
+import { CodegenError } from "../errors.js";
 import {
   type MetaData,
   TYPE_TEMPLATE,
@@ -124,7 +125,7 @@ function gateRef(
 ): string {
   const text = provider.resolve(ref);
   if (text === undefined) {
-    throw new Error(
+    throw new CodegenError(
       `render-helper drift: template "${templateName}" ref "${ref}" — unresolved (provider returned no text)`,
     );
   }
@@ -134,7 +135,7 @@ function gateRef(
   );
   if (errors.length > 0) {
     const e = errors[0]!;
-    throw new Error(
+    throw new CodegenError(
       `render-helper drift: template "${templateName}" ref "${ref}" — ${e.code}: ` +
         (e.code === ERR_VAR_NOT_ON_PAYLOAD ? `{{${e.path}}} not on payload VO` : e.path),
     );
@@ -179,22 +180,22 @@ export function renderRenderHelper(
 ): string {
   const tmpl = findTemplate(root, templateName);
   if (!tmpl) {
-    throw new Error(`template "${templateName}" not found in metadata root`);
+    throw new CodegenError(`template "${templateName}" not found in metadata root`);
   }
   if (tmpl.subType !== TEMPLATE_SUBTYPE_OUTPUT) {
-    throw new Error(
+    throw new CodegenError(
       `template "${templateName}" is not a template.output (got subtype "${tmpl.subType}")`,
     );
   }
   // ADR-0039: resolving — a template may inherit its @* refs/format/kind via extends.
   const payloadRef = tmpl.attr(TEMPLATE_ATTR_PAYLOAD_REF);
   if (typeof payloadRef !== "string") {
-    throw new Error(`template "${templateName}" missing @payloadRef`);
+    throw new CodegenError(`template "${templateName}" missing @payloadRef`);
   }
   // ADR-0059 R7: the value object the loader bound for @payloadRef.
   const vo = refTarget(tmpl, TEMPLATE_ATTR_PAYLOAD_REF);
   if (!vo) {
-    throw new Error(
+    throw new CodegenError(
       `template "${templateName}" @payloadRef "${payloadRef}" not found in metadata root`,
     );
   }
@@ -221,10 +222,10 @@ export function renderRenderHelper(
     const htmlBodyRef = tmpl.attr(TEMPLATE_ATTR_HTML_BODY_REF);
     const textBodyRef = tmpl.attr(TEMPLATE_ATTR_TEXT_BODY_REF);
     if (typeof subjectRef !== "string") {
-      throw new Error(`template "${templateName}" (email) missing @subjectRef`);
+      throw new CodegenError(`template "${templateName}" (email) missing @subjectRef`);
     }
     if (typeof htmlBodyRef !== "string") {
-      throw new Error(`template "${templateName}" (email) missing @htmlBodyRef`);
+      throw new CodegenError(`template "${templateName}" (email) missing @htmlBodyRef`);
     }
 
     // BUILD-TIME drift gate — every email part-ref is resolved + verified.
@@ -255,7 +256,7 @@ export function renderRenderHelper(
   // ADR-0039: resolving — a template may inherit its @* refs/format/kind via extends.
   const textRef = tmpl.attr(TEMPLATE_ATTR_TEXT_REF);
   if (typeof textRef !== "string") {
-    throw new Error(`template "${templateName}" (document) missing @textRef`);
+    throw new CodegenError(`template "${templateName}" (document) missing @textRef`);
   }
   // ADR-0039: resolving — a template may inherit its @* refs/format/kind via extends.
   const format = ((tmpl.attr(TEMPLATE_ATTR_FORMAT) as string | undefined) ?? "text").toLowerCase();

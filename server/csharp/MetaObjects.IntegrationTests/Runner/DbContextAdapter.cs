@@ -375,9 +375,10 @@ public static class DbContextAdapter
         if (op == "like")
         {
             var likeMethod = typeof(DbFunctionsExtensions)
-                .GetMethod(nameof(DbFunctionsExtensions.Like), [typeof(DbFunctions), typeof(string), typeof(string)])!;
+                .GetMethod(nameof(DbFunctionsExtensions.Like), [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)])!;
             var functions = Expression.Constant(EF.Functions);
-            return Expression.Call(likeMethod, functions, propExpr, Expression.Constant((string)rawValue!));
+            var normalized = MetaObjects.AspNetCore.EfCoreFilterDispatch.NormalizeLikePattern((string)rawValue!);
+            return Expression.Call(likeMethod, functions, propExpr, Expression.Constant(normalized), Expression.Constant("\\"));
         }
 
         // Scalar comparison ops.

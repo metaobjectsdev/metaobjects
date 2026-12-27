@@ -14,7 +14,10 @@ boundary sits inside the table. Four names differ only in case and position, so 
 ## The contract
 
 - **`?search=` ignores case; `like` does not** (ADR-0049). `search=pump` finds 7, 8, 9 and 10.
-  `filter[name][like]=Pump%` finds only 7, and `pump%` only 8. Search covers every filterable
+  `filter[name][like]=Pump%` finds only 7, and `pump%` only 8. In a `like` pattern, a backslash
+  makes the next `%`, `_`, or `\` literal (any other backslash, or a trailing one, is a plain
+  backslash); an escaped leading `\%` is allowed and matches rows starting with `%`, while an
+  unescaped leading `%` is refused. Search covers every filterable
   text field, so `sku-05` finds rows 50 to 59 by their sku. Search and filter are both applied,
   and `withCount=1` counts what they match.
 - **`filter[or]` / `filter[and]`** combine, and an `or` beside a plain condition is ANDed with

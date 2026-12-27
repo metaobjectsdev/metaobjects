@@ -1,0 +1,608 @@
+{
+  "commands": {
+    "gen": "tool gen",
+    "verify": "tool verify --codegen"
+  },
+  "cases": [
+    {
+      "name": "the first check of a project is clean",
+      "state": {},
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "clean"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "clean": "f2"
+        },
+        "output": null
+      }
+    },
+    {
+      "name": "nothing changed since the last clean check",
+      "state": {
+        "tool": "1.0.0",
+        "clean": "f2"
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": null,
+      "expect": null
+    },
+    {
+      "name": "a clean check in another session still counts",
+      "state": {
+        "tool": "1.0.0",
+        "clean": "f2"
+      },
+      "now": {
+        "session": "s2",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": null,
+      "expect": null
+    },
+    {
+      "name": "a change that is clean",
+      "state": {
+        "tool": "1.0.0",
+        "clean": "f1"
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "clean"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "clean": "f2"
+        },
+        "output": null
+      }
+    },
+    {
+      "name": "a clean check forgets the failures before it",
+      "state": {
+        "tool": "1.0.0",
+        "session": "s1",
+        "handed": [
+          "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+        ]
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "clean"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "clean": "f2"
+        },
+        "output": null
+      }
+    },
+    {
+      "name": "wrong generated code is handed back",
+      "state": {
+        "tool": "1.0.0",
+        "clean": "f1"
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "session": "s1",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+          ]
+        },
+        "output": {
+          "decision": "block",
+          "reason": "The MetaObjects check fails: the model or the generated code is wrong. Repair it before you finish.\n\ncodegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts\n\nGenerated files follow the model: undo any hand edit in them, make the change in the model, then run `tool gen`. Do not change `verify.handEdits` to make this pass unless the person asked for that. If you cannot repair it, say plainly what is wrong and finish: this same failure is not handed back again."
+        }
+      }
+    },
+    {
+      "name": "wrong generated code on the first check is handed back",
+      "state": {},
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "session": "s1",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+          ]
+        },
+        "output": {
+          "decision": "block",
+          "reason": "The MetaObjects check fails: the model or the generated code is wrong. Repair it before you finish.\n\ncodegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts\n\nGenerated files follow the model: undo any hand edit in them, make the change in the model, then run `tool gen`. Do not change `verify.handEdits` to make this pass unless the person asked for that. If you cannot repair it, say plainly what is wrong and finish: this same failure is not handed back again."
+        }
+      }
+    },
+    {
+      "name": "a model that does not load is handed back",
+      "state": {
+        "tool": "1.0.0",
+        "clean": "f1"
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "failed to load metadata: ERR_UNKNOWN_ATTR: unknown attribute '@maxLenght' on field.string 'name'"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "session": "s1",
+          "handed": [
+            "b08ef7fcafd8b02114b770a17ec57f0dd319264f10c19c4c04b1538cd05a009d"
+          ]
+        },
+        "output": {
+          "decision": "block",
+          "reason": "The MetaObjects check fails: the model or the generated code is wrong. Repair it before you finish.\n\nfailed to load metadata: ERR_UNKNOWN_ATTR: unknown attribute '@maxLenght' on field.string 'name'\n\nGenerated files follow the model: undo any hand edit in them, make the change in the model, then run `tool gen`. Do not change `verify.handEdits` to make this pass unless the person asked for that. If you cannot repair it, say plainly what is wrong and finish: this same failure is not handed back again."
+        }
+      }
+    },
+    {
+      "name": "the same failure again is one line",
+      "state": {
+        "tool": "1.0.0",
+        "session": "s1",
+        "handed": [
+          "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+        ]
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "settled": "s1 f2",
+          "session": "s1",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+          ]
+        },
+        "output": {
+          "systemMessage": "MetaObjects check still fails, and the agent was already asked to repair it. Run `tool verify --codegen` to see why."
+        }
+      }
+    },
+    {
+      "name": "a failure already reported, and nothing changed since",
+      "state": {
+        "tool": "1.0.0",
+        "settled": "s1 f2",
+        "session": "s1",
+        "handed": [
+          "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+        ]
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": null,
+      "expect": null
+    },
+    {
+      "name": "a failure already reported, then a change that fails the same way",
+      "state": {
+        "tool": "1.0.0",
+        "settled": "s1 f1",
+        "session": "s1",
+        "handed": [
+          "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+        ]
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "settled": "s1 f2",
+          "session": "s1",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+          ]
+        },
+        "output": {
+          "systemMessage": "MetaObjects check still fails, and the agent was already asked to repair it. Run `tool verify --codegen` to see why."
+        }
+      }
+    },
+    {
+      "name": "a different failure is handed back",
+      "state": {
+        "tool": "1.0.0",
+        "session": "s1",
+        "handed": [
+          "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+        ]
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Book.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "session": "s1",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665",
+            "0f3fca8ee132d4b843bbf1cf431a688a1fa0b384b5540e24df53a0d95917e81c"
+          ]
+        },
+        "output": {
+          "decision": "block",
+          "reason": "The MetaObjects check fails: the model or the generated code is wrong. Repair it before you finish.\n\ncodegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Book.ts\n\nGenerated files follow the model: undo any hand edit in them, make the change in the model, then run `tool gen`. Do not change `verify.handEdits` to make this pass unless the person asked for that. If you cannot repair it, say plainly what is wrong and finish: this same failure is not handed back again."
+        }
+      }
+    },
+    {
+      "name": "a fourth different failure in a row is one line",
+      "state": {
+        "tool": "1.0.0",
+        "session": "s1",
+        "handed": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Book.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "settled": "s1 f2",
+          "session": "s1",
+          "handed": [
+            "a",
+            "b",
+            "c"
+          ]
+        },
+        "output": {
+          "systemMessage": "MetaObjects check still fails, and the agent was already asked to repair it. Run `tool verify --codegen` to see why."
+        }
+      }
+    },
+    {
+      "name": "another session is handed the failure once more",
+      "state": {
+        "tool": "1.0.0",
+        "settled": "s1 f2",
+        "session": "s1",
+        "handed": [
+          "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+        ]
+      },
+      "now": {
+        "session": "s2",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "session": "s2",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+          ]
+        },
+        "output": {
+          "decision": "block",
+          "reason": "The MetaObjects check fails: the model or the generated code is wrong. Repair it before you finish.\n\ncodegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts\n\nGenerated files follow the model: undo any hand edit in them, make the change in the model, then run `tool gen`. Do not change `verify.handEdits` to make this pass unless the person asked for that. If you cannot repair it, say plainly what is wrong and finish: this same failure is not handed back again."
+        }
+      }
+    },
+    {
+      "name": "a retry after another session was handed the failure is one line",
+      "state": {
+        "tool": "1.0.0",
+        "settled": "s1 f2",
+        "session": "s1",
+        "handed": [
+          "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+        ]
+      },
+      "now": {
+        "session": "s2",
+        "fingerprint": "f2",
+        "tool": "1.0.0",
+        "stopHookActive": true
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "settled": "s2 f2",
+          "session": "s1",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+          ]
+        },
+        "output": {
+          "systemMessage": "MetaObjects check still fails, and the agent was already asked to repair it. Run `tool verify --codegen` to see why."
+        }
+      }
+    },
+    {
+      "name": "a retry with nothing handed back yet is handed the failure",
+      "state": {
+        "tool": "1.0.0"
+      },
+      "now": {
+        "session": "s2",
+        "fingerprint": "f2",
+        "tool": "1.0.0",
+        "stopHookActive": true
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "session": "s2",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+          ]
+        },
+        "output": {
+          "decision": "block",
+          "reason": "The MetaObjects check fails: the model or the generated code is wrong. Repair it before you finish.\n\ncodegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts\n\nGenerated files follow the model: undo any hand edit in them, make the change in the model, then run `tool gen`. Do not change `verify.handEdits` to make this pass unless the person asked for that. If you cannot repair it, say plainly what is wrong and finish: this same failure is not handed back again."
+        }
+      }
+    },
+    {
+      "name": "out-of-date code after an upgrade is one line",
+      "state": {
+        "tool": "0.9.0",
+        "clean": "f1"
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "settled": "s1 f2"
+        },
+        "output": {
+          "systemMessage": "MetaObjects check fails after an upgrade from 0.9.0 to 1.0.0. Run `tool verify --codegen` to see why. If only generated files are out of date, run `tool gen` once and commit the result."
+        }
+      }
+    },
+    {
+      "name": "a load error after an upgrade is one line",
+      "state": {
+        "tool": "0.9.0",
+        "clean": "f1"
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "failed to load metadata: ERR_UNKNOWN_ATTR: unknown attribute '@maxLenght' on field.string 'name'"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "settled": "s1 f2"
+        },
+        "output": {
+          "systemMessage": "MetaObjects check fails after an upgrade from 0.9.0 to 1.0.0. Run `tool verify --codegen` to see why. If only generated files are out of date, run `tool gen` once and commit the result."
+        }
+      }
+    },
+    {
+      "name": "the next failure after an upgrade was reported is handed back",
+      "state": {
+        "tool": "1.0.0",
+        "settled": "s1 f1"
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "session": "s1",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+          ]
+        },
+        "output": {
+          "decision": "block",
+          "reason": "The MetaObjects check fails: the model or the generated code is wrong. Repair it before you finish.\n\ncodegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts\n\nGenerated files follow the model: undo any hand edit in them, make the change in the model, then run `tool gen`. Do not change `verify.handEdits` to make this pass unless the person asked for that. If you cannot repair it, say plainly what is wrong and finish: this same failure is not handed back again."
+        }
+      }
+    },
+    {
+      "name": "a clean check after an upgrade",
+      "state": {
+        "tool": "0.9.0",
+        "clean": "f1"
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "clean"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "clean": "f2"
+        },
+        "output": null
+      }
+    },
+    {
+      "name": "the check could not run",
+      "state": {
+        "tool": "1.0.0",
+        "clean": "f1"
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "could-not-check",
+        "text": "tool verify --codegen took too long"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "clean": "f1",
+          "settled": "s1 f2"
+        },
+        "output": {
+          "systemMessage": "MetaObjects check skipped: tool verify --codegen took too long"
+        }
+      }
+    },
+    {
+      "name": "the check could not run, and nothing changed since",
+      "state": {
+        "tool": "1.0.0",
+        "clean": "f1",
+        "settled": "s1 f2"
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": null,
+      "expect": null
+    },
+    {
+      "name": "the check could not run after a failure was handed back",
+      "state": {
+        "tool": "1.0.0",
+        "session": "s1",
+        "handed": [
+          "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+        ]
+      },
+      "now": {
+        "session": "s1",
+        "fingerprint": "f2",
+        "tool": "1.0.0"
+      },
+      "verdict": {
+        "kind": "could-not-check",
+        "text": "no settings file"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "session": "s1",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+          ],
+          "settled": "s1 f2"
+        },
+        "output": {
+          "systemMessage": "MetaObjects check skipped: no settings file"
+        }
+      }
+    }
+  ]
+}

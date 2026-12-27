@@ -552,12 +552,14 @@ public static class AgentDocsCommand
 
     /// <summary>The usage line `dotnet meta agent-docs --help` prints.</summary>
     public const string Usage =
-        "usage: dotnet meta agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]\n" +
+        "usage: dotnet meta agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root] [--end-of-turn-check on|off]\n" +
         "  write .metaobjects/AGENTS.md and the metaobjects-* skills for this stack (default --server csharp);\n" +
         "  needs no Node. --server: typescript|java|kotlin|csharp|python|rust (repeatable);\n" +
         "  --client: react|tanstack|angular (repeatable); with neither, the stack the last run recorded.\n" +
         "  --out: the project directory (default: the current one); --no-wire-root: do not add the\n" +
-        "  @import to the root AGENTS.md / CLAUDE.md";
+        "  @import to the root AGENTS.md / CLAUDE.md\n" +
+        "  --end-of-turn-check: add (on) or remove (off) the Claude Code Stop hook in .claude/settings.json that\n" +
+        "  runs `dotnet meta agent-check` as the agent finishes; without the flag that file is not read";
 
     /// <summary>The command line: parse, run, report. 0 written, 2 refused.</summary>
     public static int Execute(string[] args, TextWriter stdout, TextWriter stderr)
@@ -566,10 +568,11 @@ public static class AgentDocsCommand
         var clients = new List<string>();
         string? outDir = null;
         var wireRoot = true;
+        string? endOfTurnCheck = null;
         for (int i = 0; i < args.Length; i++)
         {
             var a = args[i];
-            if (a is "--server" or "--client" or "--out")
+            if (a is "--server" or "--client" or "--out" or "--end-of-turn-check")
             {
                 if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
                 {
@@ -579,23 +582,30 @@ public static class AgentDocsCommand
                 var value = args[++i];
                 if (a == "--server") servers.Add(value);
                 else if (a == "--client") clients.Add(value);
-                else outDir = value;
+                else if (a == "--out") outDir = value;
+                else if (value is "on" or "off") endOfTurnCheck = value;
+                else
+                {
+                    stderr.WriteLine($"dotnet meta agent-docs: --end-of-turn-check must be on or off (got '{value}')\n{Usage}");
+                    return 2;
+                }
             }
             else if (a == "--no-wire-root") wireRoot = false;
             else
             {
-                stderr.WriteLine($"unknown flag {a} for `dotnet meta agent-docs`. Valid flags: --client, --no-wire-root, --out, --server (also accepted everywhere: --help)");
+                stderr.WriteLine($"unknown flag {a} for `dotnet meta agent-docs`. Valid flags: --client, --end-of-turn-check, --no-wire-root, --out, --server (also accepted everywhere: --help)");
                 return 2;
             }
         }
         try
         {
-            var (created, notes) = Run(servers, clients, Path.GetFullPath(outDir ?? Directory.GetCurrentDirectory()), wireRoot);
+            var dir = Path.GetFullPath(outDir ?? Directory.GetCurrentDirectory());
+            var (created, notes) = Run(servers, clients, dir, wireRoot);
             stdout.WriteLine($"Wrote the MetaObjects agent context ({created.Count} files changed): "
                 + ".metaobjects/AGENTS.md + the metaobjects-* skills.");
             foreach (var n in notes) stdout.WriteLine($"  {n}");
             stdout.WriteLine("Re-run agent-docs to update; --no-wire-root skips the root AGENTS.md/CLAUDE.md @import.");
-            return 0;
+            return endOfTurnCheck is null ? 0 : AgentCheckCommand.Switch(dir, endOfTurnCheck == "on", stdout, stderr);
         }
         catch (ShippedContextException e)
         {

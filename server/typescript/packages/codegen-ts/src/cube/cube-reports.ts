@@ -8,6 +8,7 @@
 // groups. A relative date is found on those LOWERED clauses (a `RelativeNow` operand), never by
 // reading the authored JSON.
 
+import { CodegenError } from "../errors.js";
 import {
   MEASURE_SUBTYPE_AGGREGATE,
   TIME_GRAINS,
@@ -138,13 +139,13 @@ export function reportContribution(shape: ReportShape, cube: string, mc: MemberC
     // reportShape sets `dimension` on a dimension field and `measure` on a measure field.
     if (f.role === "dimension") {
       const dim = f.dimension;
-      if (dim === undefined) throw new Error(`${where}: report field '${f.name}' names no dimension.`);
+      if (dim === undefined) throw new CodegenError(`${where}: report field '${f.name}' names no dimension.`);
       if (f.grain === undefined) dimensions.push(dim.name);
       else times.push({ dimension: dim.name, granularity: f.grain });
       continue;
     }
     const m = f.measure;
-    if (m === undefined) throw new Error(`${where}: report field '${f.name}' names no measure.`);
+    if (m === undefined) throw new CodegenError(`${where}: report field '${f.name}' names no measure.`);
     measures.push(m.name);
     // A ratio's condition is its operands' conditions: each is the full aggregate it divides.
     const aggregates: MetaMeasure[] = [m, ...measuresRead(from, m, where)].filter((a) => a.subType === MEASURE_SUBTYPE_AGGREGATE);

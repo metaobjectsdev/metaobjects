@@ -83,7 +83,7 @@ public class ServiceGeneratorTests
     }
 
     private static string Refusal(MetaRoot root) =>
-        Assert.Throws<InvalidOperationException>(() => Emit(root, new ServiceGenerator())).Message;
+        Assert.Throws<ModelRefusedException>(() => Emit(root, new ServiceGenerator())).Message;
 
     [Fact]
     public void The_corpus_model_writes_one_service_and_one_routes_file_that_compile()

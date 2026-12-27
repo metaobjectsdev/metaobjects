@@ -165,7 +165,7 @@ fn every_shared_list_query_case_parses_as_pinned() {
     let cases = cases["cases"].as_array().unwrap();
     assert_eq!(
         cases.len(),
-        125,
+        126,
         "the corpus changed size: review the new cases"
     );
     let mut faults = Vec::new();

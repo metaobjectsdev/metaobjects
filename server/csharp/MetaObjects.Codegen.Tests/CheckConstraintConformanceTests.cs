@@ -137,14 +137,14 @@ public class CheckConstraintConformanceTests
                 { "validator.comparison": { "name": "ac", "@left": "a", "@op": "lt", "@right": "c" } } ] } } ] } }
             """, id: "w.json")]);
         Assert.Empty(load.Errors);
-        var ex = Assert.Throws<InvalidOperationException>(() => CheckConstraints.For(load.Root.Objects().Single(), Ctx(load.Root, "postgres").Config));
+        var ex = Assert.Throws<ModelRefusedException>(() => CheckConstraints.For(load.Root.Objects().Single(), Ctx(load.Root, "postgres").Config));
         Assert.Contains("both named 'windows_a_cmp_chk'", ex.Message);
         Assert.Contains("Postgres requires each constraint on a table to have its own name", ex.Message);
         // rc.21 part B (N1): SQLite and D1 accept the pair (meta migrate keeps both), but EF's model
         // keys a check constraint by name and would keep only the last, so C# still refuses it there.
         foreach (var dialect in new[] { "sqlite", "d1" })
         {
-            var lite = Assert.Throws<InvalidOperationException>(() => CheckConstraints.For(load.Root.Objects().Single(), Ctx(load.Root, dialect).Config));
+            var lite = Assert.Throws<ModelRefusedException>(() => CheckConstraints.For(load.Root.Objects().Single(), Ctx(load.Root, dialect).Config));
             Assert.Contains("EF Core keeps one check constraint per name", lite.Message);
         }
     }

@@ -2,7 +2,7 @@ package acme;
 
 import jakarta.validation.constraints.*;
 
-/** GENERATED — wire DTO for Subscriber. Do not hand-edit; regenerated from metadata. */
+/** GENERATED — wire DTO for Subscriber. Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it. */
 @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
 public record SubscriberDto(
     Long id,

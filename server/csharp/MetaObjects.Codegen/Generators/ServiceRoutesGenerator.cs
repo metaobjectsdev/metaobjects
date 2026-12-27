@@ -233,7 +233,7 @@ public class ServiceRoutesGenerator : IGenerator
         "PUT" => "MapPut",
         "PATCH" => "MapPatch",
         "DELETE" => "MapDelete",
-        _ => throw new InvalidOperationException($"binding.rest @method \"{method}\" is not one the C# routes mount (GET, POST, PUT, PATCH, DELETE)"),
+        _ => throw new ModelRefusedException($"binding.rest @method \"{method}\" is not one the C# routes mount (GET, POST, PUT, PATCH, DELETE)"),
     };
 
     private static string Runtime(string type) => type;

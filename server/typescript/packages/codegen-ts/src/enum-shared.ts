@@ -21,6 +21,7 @@
 // no shared declaration on its extends chain) is UNCHANGED — it stays a per-entity
 // `<Entity><Field>` union.
 
+import { CodegenError } from "./errors.js";
 import type { MetaField, MetaRoot } from "@metaobjectsdev/metadata";
 import { FIELD_ATTR_PROVIDED, resolveSharedEnumDeclaration } from "@metaobjectsdev/metadata";
 import { effectivePackage } from "./docs-paths.js";
@@ -96,7 +97,7 @@ export function collectSharedEnums(
       else if (existing.declaration !== shared.declaration) {
         // One shared module holds every shared enum under its own name, so two declarations
         // with one name would keep the first and silently type the second's fields with it.
-        throw new Error(
+        throw new CodegenError(
           `${ERR_NAME_COLLISION}: "${existing.declaration}" and "${shared.declaration}" both generate the shared enum "${shared.name}" — rename one.`,
         );
       }

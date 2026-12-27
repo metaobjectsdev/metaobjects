@@ -498,3 +498,12 @@ public sealed class ParseException : System.Exception
 /// stable <see cref="ErrorCode"/> as ParseException for cross-language conformance.</summary>
 public sealed class MetaModelException(string message, ErrorCode code = ErrorCode.ERR_UNKNOWN)
     : System.Exception(message) { public ErrorCode Code => code; }
+
+/// <summary>A tool refuses a model that loaded: two names collide in the output, or the model asks for
+/// something that cannot be generated. The author has to change the model. A missing setting and a defect
+/// in a generator are other exceptions, so a caller can tell a wrong model from a check that could not run.</summary>
+public sealed class ModelRefusedException(string message, ErrorCode? code = null) : System.InvalidOperationException(message)
+{
+    /// <summary>The stable error code, when the refusal has one.</summary>
+    public ErrorCode? Code { get; } = code;
+}

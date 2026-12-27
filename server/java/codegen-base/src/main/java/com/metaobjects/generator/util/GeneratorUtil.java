@@ -16,6 +16,14 @@ import java.util.stream.Collectors;
 
 public class GeneratorUtil {
 
+    /**
+     * The sentence every Java and Kotlin generator writes into a generated file's "do not edit"
+     * note. It is here, on the engine surface, because an ejected generator writes it too. See
+     * {@link EditNote} before changing it.
+     */
+    public static final String EDIT_NOTE = "Change the model and run " + EditNote.GEN_COMMAND
+        + ". A hand edit here is not merged, and " + EditNote.VERIFY_COMMAND + " fails on it.";
+
     public static Collection<MetaData> getFilteredMetaData(MetaDataLoader loader, MetaDataFilters filters ) {
         List<MetaData> own = new ArrayList<>();
         for (MetaData md : loader.getChildren()) {

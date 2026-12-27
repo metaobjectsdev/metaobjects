@@ -2,6 +2,7 @@
 // Postgres, SQLite and MySQL. Kept apart from view-ddl-emit.ts on purpose: the projection
 // emitter quotes conditionally (`quoteIfNeeded`) and is Postgres/SQLite only; a report
 // quotes every identifier unconditionally, so a measure named `order` is valid DDL.
+import { CodegenError } from "../errors.js";
 import { tphScopeSql, viewDdlText, writeSelectList } from "./view-ddl-emit.js";
 import type { CodeWriter } from "../writer/code-writer.js";
 import { joinKeyPredicate, type JoinNode } from "./view-spec.js";
@@ -234,7 +235,7 @@ function writeSpineFrom(w: CodeWriter, spec: ReportViewSpec, depth: number, opti
     level = level[0]!.children;
   }
   if (depth < 1 || chain.length !== depth) {
-    throw new Error(
+    throw new CodegenError(
       `report-ddl-emit: view '${spec.viewName}' declares a @spine of ${depth} hop(s), but its join tree is not ` +
         `one chain of that many hops from @from, so the spine cannot be placed.`,
     );

@@ -1,6 +1,7 @@
 // Time-grain truncation (contract Table D) and relative-date values (Table E),
 // rendered as SQL for the three view dialects. Pure string functions: the report
 // DDL emitter supplies an already-quoted column reference and picks the dialect.
+import { CodegenError } from "../errors.js";
 import {
   GRAIN_DAY, GRAIN_HOUR, GRAIN_MONTH, GRAIN_QUARTER, GRAIN_WEEK, GRAIN_YEAR,
   ISO_DURATION_RE,
@@ -66,7 +67,7 @@ export function truncateToGrain(
   }
   if (grain === GRAIN_HOUR && temporal === "date") {
     // Rule D4 forbids this at load; a programmatic caller skips the loader.
-    throw new Error(`time-sql: the "hour" grain cannot truncate a date column (${ref}).`);
+    throw new CodegenError(`time-sql: the "hour" grain cannot truncate a date column (${ref}).`);
   }
   switch (dialect) {
     case "postgres":

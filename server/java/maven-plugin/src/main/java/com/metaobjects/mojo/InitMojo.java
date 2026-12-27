@@ -44,6 +44,7 @@ public class InitMojo extends AbstractMojo {
 
     static final String CONFIG = ".metaobjects/config.json";
     static final String METADATA = "metaobjects/meta.app.json";
+    static final String GITIGNORE = ".metaobjects/.gitignore";
 
     /** A loadable model with no entities in it. */
     static final String EMPTY_METADATA = "{\n  \"metadata.root\": {\n    \"package\": \"app\",\n    \"children\": []\n  }\n}\n";
@@ -108,7 +109,19 @@ public class InitMojo extends AbstractMojo {
             com.metaobjects.generator.util.GeneratedFileWriter.writeIfChanged(path, f[1]);
             wrote.add(f[0]);
         }
+        if (writeGitignore(root)) wrote.add(GITIGNORE);
         return new Result(wrote, kept);
+    }
+
+    /**
+     * Keep the generator's state out of git, except the hash manifest, which is committed. Writes
+     * only a file that is not there.
+     */
+    static boolean writeGitignore(Path root) throws IOException {
+        Path file = root.resolve(GITIGNORE);
+        if (Files.exists(file) || !Files.isDirectory(root.resolve(".metaobjects"))) return false;
+        com.metaobjects.generator.util.GeneratedFileWriter.writeIfChanged(file, ".gen-state/*\n!.gen-state/.hashes/\n");
+        return true;
     }
 
     /**

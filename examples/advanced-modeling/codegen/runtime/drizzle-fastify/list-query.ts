@@ -324,10 +324,12 @@ function leaf(field: string, rule: FilterFieldRule, op: string, operand: unknown
     }
     case "like": {
       const s = String(operand);
+      // Index 0 cannot be escaped, so a leading `%` here is always an unescaped leading wildcard;
+      // an escaped leading `\%` starts with `\` and passes through.
       if (s.startsWith("%") && !rule.leadingWildcard) {
         throw new FilterParseError("filter.leading_wildcard_disallowed", `Leading wildcard not allowed for field "${field}".`, { field });
       }
-      // `like` is case-SENSITIVE SQL LIKE (ADR-0049): the pattern is kept verbatim.
+      // `like` is case-SENSITIVE SQL LIKE (ADR-0049): the parse keeps the pattern, escapes included.
       return { field, op: filterOp, value: s };
     }
     case "isNull":
@@ -478,17 +480,53 @@ function parseSortKey(spec: string, sortAllowlist: SortAllowlist): ListSort {
 }
 
 /**
+ * Prepare a contract `like` pattern for SQL `LIKE ... ESCAPE '\'`.
+ *
+ * In the contract, a backslash escapes only `%`, `_`, or `\`; a backslash before any other
+ * character or at the end of the pattern is a plain backslash. SQL engines treat `\` before a
+ * plain character as escaping it (dropping the `\`) and Postgres rejects a trailing `\`, so
+ * every non-escaping backslash is doubled to `\\` before binding.
+ */
+export function normalizeLikePattern(pattern: string): string {
+  let out = "";
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    if (ch === "\\") {
+      const next = pattern[i + 1];
+      if (next === "%" || next === "_" || next === "\\") {
+        out += "\\" + next;
+        i += 1;
+      } else {
+        out += "\\\\";
+      }
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+/**
  * Translate a SQL LIKE pattern into an equivalent SQLite GLOB pattern:
- * `%` → `*`, `_` → `?`, and GLOB's own metacharacters (`*`, `?`, `[`) are
- * wrapped in single-character classes so they match literally. `]` is only
- * special inside a class, so it passes through. GLOB is case-sensitive,
- * which is why the sqlite `like` branch uses it (ADR-0049) — SQLite's
+ * `\%` → `%`, `\_` → `_`, `\\` → `\`, any other `\` stays a plain `\`; unescaped `%` → `*`
+ * and `_` → `?`; GLOB's own metacharacters (`*`, `?`, `[`) are wrapped in single-character
+ * classes so they match literally. `]` is only special inside a class, so it passes through.
+ * GLOB is case-sensitive, which is why the sqlite `like` branch uses it (ADR-0049) — SQLite's
  * native LIKE folds ASCII case by default.
  */
 export function likePatternToGlob(pattern: string): string {
   let out = "";
-  for (const ch of pattern) {
-    if (ch === "%") out += "*";
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    if (ch === "\\") {
+      const next = pattern[i + 1];
+      if (next === "%" || next === "_" || next === "\\") {
+        out += next;
+        i += 1;
+      } else {
+        out += "\\";
+      }
+    } else if (ch === "%") out += "*";
     else if (ch === "_") out += "?";
     else if (ch === "*") out += "[*]";
     else if (ch === "?") out += "[?]";

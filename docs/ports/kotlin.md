@@ -24,6 +24,10 @@ Two modules:
 
 ## Regeneration and hand edits
 
+Change the model and run `mvn metaobjects:generate`; do not edit a generated file. `mvn metaobjects:verify`
+fails on any hand edit. `mvn metaobjects:agent-docs -Dmetaobjects.endOfTurnCheck=on` has Claude Code run
+that check each time it finishes ([End-of-turn check](../features/end-of-turn-check.md)).
+
 There is no three-way merge on the JVM (that is TypeScript-only). Kotlin runs through the same
 `mvn metaobjects:generate` write path as Java, and the same committed manifest
 (`.metaobjects/.gen-state/.hashes/`) decides. The rules for every port are in
@@ -611,7 +615,7 @@ emits:
 ```kotlin
 // generated/acme/blog/Author.kt  (jakarta.validation imports elided)
 /**
- * GENERATED — do not hand-edit. Regenerated from metadata.
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
  */
 public data class Author(
     public val id: Long? = null,        // field.long PK → nullable, auto-assigned on insert

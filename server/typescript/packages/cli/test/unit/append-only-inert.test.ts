@@ -81,6 +81,8 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
   hooks: ["Entry.hooks.ts"],
   // It edits and deletes rows, so the listed object gets no screen.
   "record-admin": ["Entry.admin.tsx"],
+  // An append-only object has no update/delete actions or update screen, so its word keys drop them.
+  "screens-model": ["screens-model.ts"],
 };
 /** The flat route generators mount every verb, so they refuse a listed object. */
 const REFUSED: ReadonlySet<string> = new Set(["routes", "routes-hono"]);

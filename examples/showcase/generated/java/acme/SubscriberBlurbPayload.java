@@ -2,7 +2,7 @@ package acme;
 
 import jakarta.validation.constraints.*;
 
-/** GENERATED — value object SubscriberBlurbPayload. Do not hand-edit; regenerated from metadata. */
+/** GENERATED — value object SubscriberBlurbPayload. Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it. */
 public record SubscriberBlurbPayload(
     String name,
     @NotNull Status status

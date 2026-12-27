@@ -4,6 +4,7 @@ package com.metaobjects.generator.spring;
 // com.metaobjects.generator.spring when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.FindInbound;
 import com.metaobjects.generator.spring.OutputFormatSpecEmitter;
@@ -133,7 +134,7 @@ public class SpringOutputPromptGenerator extends MultiFileDirectGeneratorBase<Me
         String specLiteral = OutputFormatSpecEmitter.specLiteral(payloadVo, template, rootName);
 
         SpringJavaWriter w = new SpringJavaWriter();
-        w.header("// GENERATED — DO NOT EDIT — response-format fragment for template.prompt `" + template.getName() + "`");
+        w.header("// GENERATED — DO NOT EDIT — response-format fragment for template.prompt `" + template.getName() + "`", "// " + GeneratorUtil.EDIT_NOTE);
         if (!outPkg.isEmpty()) w.packageName(outPkg);
         for (String fqn : List.of("com.metaobjects.render.prompt.OutputFormatSpec",
                 "com.metaobjects.render.prompt.OutputFormatRenderer", "com.metaobjects.render.prompt.PromptField",

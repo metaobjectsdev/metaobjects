@@ -1,5 +1,6 @@
 package com.metaobjects.generator.kotlin
 
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 import com.metaobjects.generator.util.GeneratedFileWriter
 import java.nio.file.Path
@@ -60,7 +61,7 @@ object KotlinDurationWireEmitter {
         w.text(
             """
             /**
-             * GENERATED — do not hand-edit. The field.duration wire rule: a duration is written as the
+             * GENERATED — ${GeneratorUtil.EDIT_NOTE} The field.duration wire rule: a duration is written as the
              * canonical ISO-8601 string [-]PT[nH][nM][n[.f]S] (hours never folded into days, up to nine
              * fractional digits, zero as PT0S) and read from the accepted form only: an optional sign, P, an
              * optional week count (W = exactly 7 days), an optional day count (D = exactly 24 hours), T and

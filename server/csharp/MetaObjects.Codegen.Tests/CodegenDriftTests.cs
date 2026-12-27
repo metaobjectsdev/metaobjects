@@ -1,6 +1,7 @@
 using MetaObjects.Cli;
 using MetaObjects.Codegen;
 using MetaObjects.Loader;
+using MetaObjects.Meta;
 using Xunit;
 
 namespace MetaObjects.Codegen.Tests;
@@ -63,6 +64,28 @@ public sealed class CodegenDriftTests : IDisposable
         Assert.Empty(load.Errors);
         var config = new GenConfig { OutDir = OutDir, Namespace = "Acme.Generated" };
         CodegenRunner.Run(config, load.Root, DefaultGenerators());
+    }
+
+    private sealed class Throws(Exception error) : IGenerator
+    {
+        public string Name => "throws";
+        public IEnumerable<EmittedFile> Generate(GenContext ctx) => throw error;
+        public static bool AppliesTo(MetaObject entity, MetaRoot root) => true;
+    }
+
+    [Fact]
+    public void Only_a_refusal_of_the_model_is_marked_as_one()
+    {
+        CodegenDrift.Result With(Exception error) => CodegenDrift.Compute(
+            new GenConfig { OutDir = OutDir, Namespace = "Acme.Generated" },
+            MetaDataLoader.FromDirectory(MetaDir).Root, [new Throws(error)]);
+
+        var refused = With(new ModelRefusedException("two objects map to one file"));
+        Assert.Contains("two objects map to one file", refused.Error);
+        Assert.True(refused.ModelRefused);
+        var broken = With(new InvalidOperationException("a setting is missing"));
+        Assert.Contains("a setting is missing", broken.Error);
+        Assert.False(broken.ModelRefused);
     }
 
     private CodegenDrift.Result RunDrift()

@@ -214,7 +214,7 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
                 .map { if (it.targetPackage.isEmpty()) it.targetTable else "${it.targetPackage}.${it.targetTable}" }
         for (imp in crossPackageTables) w.use(imp)
 
-        w.doc("GENERATED — extension fns for `$ownerShort` to-many relationships. Do not hand-edit.")
+        w.doc("GENERATED — extension fns for `$ownerShort` to-many relationships. ${GeneratorUtil.EDIT_NOTE}")
         var first = true
         for (h in helpers) {
             if (!first) w.blank()

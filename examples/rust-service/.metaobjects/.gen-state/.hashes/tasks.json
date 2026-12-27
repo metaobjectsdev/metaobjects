@@ -1,21 +1,21 @@
 {
   "generated/tasks/src/task.rs": {
-    "hash": "c9494e046f1d9ec89cd5441247211303e2b26191bc4eed85f78f415b50a2b2e9",
+    "hash": "bf91be2bd53452eb85cd51935b88b4966aeed1241df4d2a88cfeb9f4a47fe8a8",
     "generatedBy": "entity",
     "sourceNode": "tasks::Task"
   },
   "generated/tasks_http/src/task.rs": {
-    "hash": "c8a5e96d0de74b043bd33fad34714df192d2ad1a9d0f45f21b8cdd681888dbf2",
+    "hash": "00224863f6214c00f8b4c9853bf4449c7d8381a2d51c71b90e0f220d2f518d16",
     "generatedBy": "service-routes",
     "sourceNode": "tasks::Task"
   },
   "generated/tasks_service/src/task.rs": {
-    "hash": "d358e74eb81ce3da7e5499f62fdf420640c11c327b6170f6b84f0775bbcfdddf",
+    "hash": "5f9987151d7fad4d08e01de163a857edf24f7ee9bf4c1743f809dd4f538803a6",
     "generatedBy": "service",
     "sourceNode": "tasks::Task"
   },
   "generated/tasks_store/src/task.rs": {
-    "hash": "755d4721c7c406aadddfc575aee0b042f5d7e8ae76541b1861876bdff1bb96dc",
+    "hash": "110a08b31b9a0487987dfe805c29ae02429a9046b90250bfa6f98c1783e9ca5d",
     "generatedBy": "repository",
     "sourceNode": "tasks::Task"
   }

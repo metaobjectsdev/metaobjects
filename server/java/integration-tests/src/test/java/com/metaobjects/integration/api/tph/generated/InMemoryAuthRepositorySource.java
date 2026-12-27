@@ -256,16 +256,26 @@ final class InMemoryAuthRepositorySource {
                 return String.valueOf(col).compareTo(operand);
             }
 
-            /** SQL LIKE with `%` (any run) and `_` (any single char), anchored full-string match. */
+            /** SQL LIKE with `%` (any run), `_` (any single char), and backslash escape, anchored full-string match. */
             private static boolean sqlLike(String value, String pattern) {
                 StringBuilder re = new StringBuilder("^");
                 for (int i = 0; i < pattern.length(); i++) {
                     char ch = pattern.charAt(i);
-                    if (ch == '%') re.append(".*");
+                    if (ch == '\\\\') {
+                        if (i + 1 < pattern.length()) {
+                            char next = pattern.charAt(i + 1);
+                            if (next == '%' || next == '_' || next == '\\\\') {
+                                re.append(java.util.regex.Pattern.quote(String.valueOf(next)));
+                                i++;
+                                continue;
+                            }
+                        }
+                        re.append(java.util.regex.Pattern.quote("\\\\"));
+                    } else if (ch == '%') re.append(".*");
                     else if (ch == '_') re.append('.');
                     else re.append(java.util.regex.Pattern.quote(String.valueOf(ch)));
                 }
-                return value.matches(re.append("$").toString());
+                return java.util.regex.Pattern.compile(re.append("$").toString(), java.util.regex.Pattern.DOTALL).matcher(value).matches();
             }
 
             private static List<AuthDto> sorted(List<AuthDto> in, SortClause sort) {

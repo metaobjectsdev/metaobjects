@@ -109,3 +109,19 @@ The written record, however, was not silent:
 - The de-blinded fixtures are the regression gate: any port re-introducing a
   case-folding `like` fails `filter-like` (api-contract) and
   `filter-like-and-ne` (persistence) on real Postgres.
+
+## Amendment 1 (2026-12-26): backslash escape
+
+Decision 1 gave a pattern no way to match `%` or `_` as text. The contract now has one escape
+character, the backslash, on every port and engine. This amends Decisions 1 and 2.
+
+- A backslash makes an immediately following `%`, `_` or `\` a literal character.
+- A backslash before any other character, or at the end of the pattern, is a literal backslash.
+- An unescaped `%` or `_` keeps its wildcard meaning.
+- Every server names the escape character to the database, or applies the same rule when it
+  lowers to GLOB or matches in memory.
+- On MySQL the comparison is `LIKE ? COLLATE utf8mb4_bin`: case-sensitive, with `_` matching one
+  whole character.
+- The leading-wildcard refusal applies to an unescaped leading `%` only.
+- `?search=` is unchanged.
+
