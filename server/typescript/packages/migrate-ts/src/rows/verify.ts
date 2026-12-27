@@ -16,7 +16,7 @@ import {
 import { intValueMapOf } from "../expected-schema.js";
 import { quoteIdent } from "../unique-duplicate-sql.js";
 import { show } from "./encode.js";
-import { deleteAdvice } from "./lines.js";
+import { deleteAdvice, type LineValue } from "./lines.js";
 import { renderIsSame } from "./literal.js";
 import { sqlTable } from "./model.js";
 import {
@@ -182,11 +182,11 @@ function leaves(shape: KeyValue, alias: string, depth: number): Leaf[] {
   });
 }
 
-function decode(field: MetaField, value: string): RecordValue {
+function decode(field: MetaField, value: string): LineValue {
   switch (field.subType) {
     case FIELD_SUBTYPE_INT:
     case FIELD_SUBTYPE_LONG:
-    case FIELD_SUBTYPE_CURRENCY: return Number.isSafeInteger(Number(value)) ? Number(value) : value;
+    case FIELD_SUBTYPE_CURRENCY: return Number.isSafeInteger(Number(value)) ? Number(value) : BigInt(value);
     case FIELD_SUBTYPE_DOUBLE:
     case FIELD_SUBTYPE_FLOAT: return Number(value);
     case FIELD_SUBTYPE_BOOLEAN: return value === "1" || value.startsWith("t");
@@ -201,7 +201,7 @@ function decode(field: MetaField, value: string): RecordValue {
 }
 
 /** The key as a `delete:` line gives it, from the leaves in order. */
-function fromLeaves(shape: KeyValue, values: RecordValue[]): Record<string, RecordValue> {
+function fromLeaves(shape: KeyValue, values: LineValue[]): Record<string, LineValue> {
   return Object.fromEntries(shape.key.parts.map((part, i) => {
     if (part.kind === "field") return [part.name, values.shift()!];
     const inner = fromLeaves(shape.values[i] as KeyValue, values);

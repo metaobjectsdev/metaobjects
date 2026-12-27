@@ -1,9 +1,16 @@
 // The committed record of the fixed rows, and the one question it answers: was a row in a file
 // at the last migration, and is it now in neither list?
 
-import { RENAMED_FROM_KEY_NAME, oldNamesOf, type MetaObject } from "@metaobjectsdev/metadata";
+import {
+  FIELD_SUBTYPE_CURRENCY,
+  FIELD_SUBTYPE_INT,
+  FIELD_SUBTYPE_LONG,
+  RENAMED_FROM_KEY_NAME,
+  oldNamesOf,
+  type MetaObject,
+} from "@metaobjectsdev/metadata";
 import { objectNames } from "../expected-renames.js";
-import { deleteAdvice } from "./lines.js";
+import { deleteAdvice, type LineValue } from "./lines.js";
 import type { RowsModel } from "./model.js";
 import { keyRecord, recordId, type PlannedEntity, type RowsPlan } from "./plan.js";
 import type { RecordValue, RowsRecord, RowsRecords } from "./types.js";
@@ -83,6 +90,22 @@ export function findRemovedRows(plan: RowsPlan, records: RowsRecords | undefined
   const planned = new Map(plan.entities.map((e) => [e.entity.fqn, e]));
   const renamed = renameMaps(plan);
 
+  // The record keeps a whole number past 2^53 as text; a `delete:` line takes the number.
+  const lineKey = (object: MetaObject, key: Rec): Record<string, LineValue> => {
+    const entity = model.entity(object);
+    return Object.fromEntries(Object.entries(key).map(([name, value]): [string, LineValue] => {
+      const target = entity?.references.find((r) => r.name === name)?.target;
+      if (target !== undefined) {
+        if (value !== null && typeof value === "object" && !Array.isArray(value)) return [name, lineKey(target, value)];
+        const names = planned.get(target.resolutionKey())?.key.parts.map((p) => p.name) ?? previousRecord(target, records)?.key;
+        return [name, names?.length === 1 ? lineKey(target, { [names[0]!]: value })[names[0]!]! : value];
+      }
+      const subType = entity?.columns.get(name)?.field.subType;
+      const whole = subType === FIELD_SUBTYPE_INT || subType === FIELD_SUBTYPE_LONG || subType === FIELD_SUBTYPE_CURRENCY;
+      return [name, whole && typeof value === "string" && /^-?\d+$/.test(value) ? BigInt(value) : value];
+    }));
+  };
+
   for (const object of model.objects) {
     const was = previousRecord(object, records);
     if (was === undefined || was.rows.length === 0) continue;
@@ -105,7 +128,7 @@ export function findRemovedRows(plan: RowsPlan, records: RowsRecords | undefined
       if (now.has(recordId(at))) continue;
       const shown = Object.values(at).map(showRecord).join(" ");
       problems.push(
-        `${name}: the row ${shown} was in this file before and is now in neither list.\n${deleteAdvice(at, e?.format ?? "yaml")}${e !== undefined ? `\n(${e.files.join(", ")})` : ""}`,
+        `${name}: the row ${shown} was in this file before and is now in neither list.\n${deleteAdvice(lineKey(object, at), e?.format ?? "yaml")}${e !== undefined ? `\n(${e.files.join(", ")})` : ""}`,
       );
     }
   }

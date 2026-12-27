@@ -15,7 +15,8 @@ const reference = (name: string, column: string, target: string): Node =>
 const entity = (name: string, ...children: Node[]): Node => ({ "object.entity": { name, children: [{ "source.rdb": {} }, ...children] } });
 
 const MODEL = JSON.stringify({ "metadata.root": { package: "shop", children: [
-  { "object.value": { name: "Size", children: [required("int", "width"), field("int", "height")] } },
+  { "object.value": { name: "Size", children: [required("int", "width"), field("int", "height"), field("string", "unit", { "@maxLength": 2 })] } },
+  entity("Barcode", ...id, required("long", "number"), unique("barcodeByNumber", "number")),
   entity("OrderStatus", ...id, required("string", "code", { "@maxLength": 5 }), field("string", "label"), unique("orderStatusByCode", "code")),
   entity("ShippingRule", ...id, required("string", "name"), required("long", "statusId"), field("int", "days"),
     unique("shippingRuleByName", "name"), reference("status", "statusId", "OrderStatus")),
@@ -326,6 +327,13 @@ describe("a rows file the model does not fit", () => {
   });
 });
 
+describe("a value inside a JSON column", () => {
+  test("is held to its member's length", () => {
+    expect(problems(() => read(file({ "shop::Parcel": { rows: [{ code: "p", size: { width: 1n, unit: "inch" } }] } }))))
+      .toContain("size unit holds 2 characters, and inch has 4");
+  });
+});
+
 describe("what the last migration loaded", () => {
   const plan = (data: Data, previous?: RowsRecords) => planRowsMigration({ plan: read(file(data)), previous });
 
@@ -338,6 +346,13 @@ describe("what the last migration loaded", () => {
     const reread = JSON.parse(JSON.stringify(first.records)) as RowsRecords;
     expect(plan(status({ code: "open" }), reread).recordChanged).toBe(false);
     expect(plan(status({ code: "open", label: "Open" }), first.records).statements).not.toEqual([]);
+  });
+
+  test("a key past 2^53 is suggested as a whole number the file takes back", () => {
+    const barcode = (rows: unknown[], removed: unknown[] = []): Data => ({ "shop::Barcode": { rows, delete: removed } });
+    const { records } = plan(barcode([{ number: 9007199254740993n }]));
+    expect(problems(() => plan(barcode([{ number: 1n }]), records))).toContain("- { number: 9007199254740993 }");
+    expect(problems(() => plan(barcode([{ number: 1n }], [{ number: 9007199254740993n }]), records))).toBe("(accepted)");
   });
 
   test("a row that left the file needs a delete line or its new name", () => {

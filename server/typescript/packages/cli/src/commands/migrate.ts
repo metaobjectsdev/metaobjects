@@ -1167,7 +1167,13 @@ export async function migrateCommand(
     }
     const live = kysely.db;
     const committedPath = snapshotPath(resolvePath(metaRoot, config.outDir), kysely.dialect);
-    const committedSnapshot = await readSnapshot(committedPath).catch(() => null);
+    let committedSnapshot: SchemaSnapshot | null;
+    try {
+      committedSnapshot = await readSnapshot(committedPath);
+    } catch (err) {
+      log.error(`migrate: cannot read schema snapshot at ${committedPath}: ${describeError(err)}`);
+      return 2;
+    }
     const rows = await planFixedRows({
       collection, root: metadata, dialect: kysely.dialect, expected, changes: diffResult.changes,
       previous: committedSnapshot?.rows,
@@ -1619,6 +1625,15 @@ export async function runBaseline(
     snapshot = baselineFromMetadata(metadata, config.dialect, baselineViews, schema);
   }
 
+  // A baseline restates the schema. The rows the migrations loaded are still the rows they loaded.
+  let loaded: SchemaSnapshot["rows"];
+  try {
+    loaded = (await readSnapshot(path))?.rows;
+  } catch (err) {
+    log.error(`migrate: cannot read schema snapshot at ${path}: ${describeError(err)}`);
+    return 2;
+  }
+
   if (config.dryRun) {
     finishMigrate(fmt, [`migrate baseline (dry-run): would write schema snapshot ${path}`], {
       snapshot: path, written: [], summary: "baseline preview only (nothing written)", help: ["re-run without --dry-run to write the snapshot"],
@@ -1626,8 +1641,6 @@ export async function runBaseline(
     return 0;
   }
 
-  // A baseline restates the schema. The rows the migrations loaded are still the rows they loaded.
-  const loaded = (await readSnapshot(path).catch(() => null))?.rows;
   await writeSnapshot(path, withRowsRecord(snapshot, loaded));
   finishMigrate(fmt, [`migrate: wrote schema snapshot ${path}`], {
     snapshot: path, written: [path], summary: "wrote schema snapshot", help: ["commit the snapshot; later runs diff against it"],

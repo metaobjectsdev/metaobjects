@@ -32,8 +32,9 @@ import {
   refTarget,
   storedEnumValue,
   type MetaField,
+  type MetaObject,
 } from "@metaobjectsdev/metadata";
-import { arrayElementSqlType, intValueMapOf } from "../expected-schema.js";
+import { arrayElementSqlType, fieldSqlType, intValueMapOf } from "../expected-schema.js";
 import type { SqlType } from "../sql-type.js";
 import type { Dialect } from "../types.js";
 import type { Literal } from "./literal.js";
@@ -168,72 +169,79 @@ function anyJson(raw: unknown): RecordValue {
 
 /** A field's value inside a JSON column: the wire form. */
 function jsonOf(field: MetaField, raw: unknown, path: string, dialect: Dialect): RecordValue {
-  const at = (e: unknown): never => {
-    if (e instanceof ValueRefused) throw new ValueRefused(`${path} ${e.message}`.trim());
-    throw e;
-  };
   if (field.resolvedIsArray()) {
     if (!Array.isArray(raw)) return refuse(`${path} is a list, and the file gives ${show(raw)}`.trim());
-    return raw.map((item, i) => jsonItem(field, item, `${path}[${i}]`, dialect, at));
+    return raw.map((item, i) => jsonItem(field, item, `${path}[${i}]`, dialect));
   }
-  return jsonItem(field, raw, path, dialect, at);
+  return jsonItem(field, raw, path, dialect);
 }
 
-function jsonItem(field: MetaField, raw: unknown, path: string, dialect: Dialect, at: (e: unknown) => never): RecordValue {
+/** Runs `read`; a refused value is told under its path inside the column. */
+function within<T>(path: string, read: () => T): T {
+  try {
+    return read();
+  } catch (e) {
+    if (e instanceof ValueRefused) throw new ValueRefused(`${path} ${e.message}`.trim());
+    throw e;
+  }
+}
+
+function jsonObject(target: MetaObject, raw: unknown, path: string, dialect: Dialect): RecordValue {
+  if (!isPlainMap(raw)) return refuse(`${path} is an object, and the file gives ${show(raw)}`.trim());
+  const members = new Map(target.fields().map((f) => [f.name, f]));
+  const out: Record<string, RecordValue> = {};
+  for (const [name, value] of Object.entries(raw)) {
+    const member = members.get(name);
+    const inner = path === "" ? name : `${path}.${name}`;
+    if (member === undefined) return refuse(`${inner} is not a field of ${target.name}`);
+    if (value === null) {
+      if (member.isRequired) return refuse(`${inner} is required, and the file empties it`);
+      out[name] = null;
+    } else out[name] = jsonOf(member, value, inner, dialect);
+  }
+  for (const member of members.values()) {
+    if (member.isRequired && !(member.name in raw)) {
+      return refuse(`${path === "" ? member.name : `${path}.${member.name}`} is required, and the file does not give it`);
+    }
+  }
+  return out;
+}
+
+function jsonItem(field: MetaField, raw: unknown, path: string, dialect: Dialect): RecordValue {
   if (field.subType === FIELD_SUBTYPE_OBJECT) {
-    if (!isPlainMap(raw)) return refuse(`${path} is an object, and the file gives ${show(raw)}`.trim());
     const target = refTarget(field, FIELD_ATTR_OBJECT_REF);
-    if (target === undefined || !isMetaObject(target)) return anyJson(raw);
-    const members = new Map(target.fields().map((f) => [f.name, f]));
-    const out: Record<string, RecordValue> = {};
-    for (const [name, value] of Object.entries(raw)) {
-      const member = members.get(name);
-      const inner = path === "" ? name : `${path}.${name}`;
-      if (member === undefined) return refuse(`${inner} is not a field of ${target.name}`);
-      if (value === null) {
-        if (member.isRequired) return refuse(`${inner} is required, and the file empties it`);
-        out[name] = null;
-      } else out[name] = jsonOf(member, value, inner, dialect);
-    }
-    for (const member of members.values()) {
-      if (member.isRequired && !(member.name in raw)) {
-        return refuse(`${path === "" ? member.name : `${path}.${member.name}`} is required, and the file does not give it`);
-      }
-    }
-    return out;
+    if (target !== undefined && isMetaObject(target)) return jsonObject(target, raw, path, dialect);
+    if (!isPlainMap(raw)) return refuse(`${path} is an object, and the file gives ${show(raw)}`.trim());
+    return anyJson(raw);
   }
   if (field.subType === FIELD_SUBTYPE_MAP) {
     if (!isPlainMap(raw)) return refuse(`${path} is a map, and the file gives ${show(raw)}`.trim());
     const target = refTarget(field, FIELD_ATTR_OBJECT_REF);
-    const valueType = field.attr(FIELD_ATTR_VALUE_TYPE);
+    const valueType = field.attr(FIELD_ATTR_VALUE_TYPE) as string | undefined;
     return Object.fromEntries(Object.entries(raw).map(([k, v]) => {
       const inner = path === "" ? k : `${path}.${k}`;
-      if (target !== undefined && !isPlainMap(v)) return refuse(`${inner} is an object, and the file gives ${show(v)}`);
-      if (valueType === FIELD_SUBTYPE_STRING && typeof v !== "string") return refuse(`${inner} is a text; write ${show(v)} in quotes`);
-      return [k, anyJson(v)];
+      if (target !== undefined && isMetaObject(target)) return [k, jsonObject(target, v, inner, dialect)];
+      if (valueType === undefined) return [k, anyJson(v)];
+      return [k, within(inner, () => encodeScalar(field, { kind: "text" }, v, dialect, valueType).record)];
     }));
   }
-  if (field.subType === FIELD_SUBTYPE_ENUM) {
-    try { return enumMember(field, raw); } catch (e) { return at(e); }
-  }
-  try {
-    const record = encodeScalar(field, { kind: "text" }, raw, dialect).record;
-    // In JSON a decimal is written as the author wrote it.
-    return record;
-  } catch (e) { return at(e); }
+  if (field.subType === FIELD_SUBTYPE_ENUM) return within(path, () => enumMember(field, raw));
+  const type = field.resolvedIsArray() ? arrayElementSqlType(field) ?? { kind: "text" as const } : fieldSqlType(field);
+  // In JSON a decimal is written as the author wrote it.
+  return within(path, () => encodeScalar(field, type, raw, dialect).record);
 }
 
-function encodeScalar(field: MetaField, type: SqlType, raw: unknown, dialect: Dialect): Encoded {
+function encodeScalar(field: MetaField, type: SqlType, raw: unknown, dialect: Dialect, subType: string = field.subType): Encoded {
   const text = (value: string): Encoded => ({ literal: { kind: "text", text: value }, record: value });
-  if (type.kind === "uuid" || field.subType === FIELD_SUBTYPE_UUID) {
+  if (type.kind === "uuid" || subType === FIELD_SUBTYPE_UUID) {
     const value = textOf(raw);
     return UUID.test(value) ? text(value.toLowerCase()) : refuse(`is a UUID, and ${show(value)} is not one`);
   }
-  switch (field.subType) {
+  switch (subType) {
     case FIELD_SUBTYPE_INT:
     case FIELD_SUBTYPE_LONG:
     case FIELD_SUBTYPE_CURRENCY: {
-      const value = integer(raw, field.subType === FIELD_SUBTYPE_INT ? 32 : 64);
+      const value = integer(raw, subType === FIELD_SUBTYPE_INT ? 32 : 64);
       return { literal: { kind: "number", text: String(value) }, record: recordInt(value) };
     }
     case FIELD_SUBTYPE_DOUBLE:
