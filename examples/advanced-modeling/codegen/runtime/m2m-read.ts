@@ -6,6 +6,7 @@ import { and, asc, eq, exists, or, sql, type SQL } from "drizzle-orm";
 import { coerceIdForColumn } from "./drizzle-fastify/util.js";
 import { limitTooLargeError, parseM2mPage, type M2mPage, type PageSize } from "./drizzle-fastify/list-params.js";
 import { InvalidIdError } from "./read-only-read.js";
+import { fromTableRow, type ColumnMap } from "./column-map.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic Drizzle tables and driver handles
 type Any = any;
@@ -33,6 +34,8 @@ export interface M2mSpec {
   readonly sourceDiscriminator?: { readonly table: Any; readonly pkColumn: string; readonly column: string; readonly value: string };
   /** Project `api.pagination` setting (`maxLimit` governs the M:N ceiling; default 1000). */
   readonly pagination?: PageSize;
+  /** Logical-field -> Drizzle-table-property mapping for colliding TPH target columns. */
+  readonly columnMap?: ColumnMap;
 }
 
 /** Conditions the rows of one traversal meet besides the join: the tenant the caller acts for. */
@@ -110,7 +113,7 @@ export async function m2mRelated(
   if (resolvedPage.unbounded && rows.length > resolvedPage.maxLimit) {
     throw limitTooLargeError(resolvedPage.maxLimit);
   }
-  return rows;
+  return spec.columnMap === undefined ? rows : rows.map((r) => fromTableRow(r, spec.columnMap));
 }
 
 function isM2mPage(v: M2mPage | Record<string, unknown>): v is M2mPage {

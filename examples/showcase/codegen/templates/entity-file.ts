@@ -344,6 +344,6 @@ export class EntityFileWriter extends TsWriter {
    * type, its guards and the parse<Base>(row) dispatcher; nothing otherwise.
    */
   protected writeTphUnion(): void {
-    writeTphDiscriminatorUnion(this, this.entity, this.ctx.loadedRoot);
+    writeTphDiscriminatorUnion(this, this.entity, this.ctx.loadedRoot, this.ctx.columnNamingStrategy);
   }
 }

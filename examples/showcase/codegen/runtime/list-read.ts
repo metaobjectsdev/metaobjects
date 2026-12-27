@@ -25,6 +25,7 @@ import {
 } from "./drizzle-fastify/report-export.js";
 import { isTruthyFlag } from "./drizzle-fastify/list-params.js";
 import { columnsOf } from "./drizzle-fastify/util.js";
+import { tableKeyFor, type ColumnMap } from "./column-map.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic dispatch over user-supplied tables and driver handles
 type Any = any;
@@ -49,6 +50,8 @@ export interface ListReadSpec {
   readonly reportMaxRows?: number | undefined;
   /** The export writers (`report-export` wired): `?format=` answers the rows in that shape. */
   readonly export?: ReportExportSpec | undefined;
+  /** Logical-field -> Drizzle-table-property mapping for colliding TPH subtype columns. */
+  readonly columnMap?: ColumnMap | undefined;
 }
 
 /** The identity fields of `src` a list ends its sort with: those the source has a column for, or none. */
@@ -77,6 +80,7 @@ export async function readListPage(db: Any, src: Any, request: Record<string, un
     sortAllowlist: (searchable ? spec.sortAllowlist : undefined) ?? {},
     dialect,
     ...(searchable ? {} : { bareFields: false }),
+    ...(spec.columnMap === undefined ? {} : { columnMap: spec.columnMap }),
   });
   const limit = capped?.limit ?? pageLimit(parsed.limit, spec.pagination);
   const offset = capped?.offset ?? parsed.offset;
@@ -86,7 +90,7 @@ export async function readListPage(db: Any, src: Any, request: Record<string, un
     throw noIdentityError(parsed.after === undefined ? "withNext" : "after");
   }
   const keys = withIdentity(parsed.sort, spec.identity);
-  const columns = byMarker ? keys.map((k) => keyColumn(src, k, spec.identity, dialect)) : [];
+  const columns = byMarker ? keys.map((k) => keyColumn(src, k, spec.identity, dialect, spec.columnMap)) : [];
   const start = parsed.after === undefined
     ? undefined
     : behind(columns, decodeMarker(parsed.after, keys, (i, v) => {
@@ -105,7 +109,10 @@ export async function readListPage(db: Any, src: Any, request: Record<string, un
   // The named keys carry the null order of the contract; the identity is never null.
   const order = [
     ...(parsed.orderBy ?? []),
-    ...keys.slice(parsed.sort.length).map((k) => (k.order === "asc" ? asc(src[k.field]) : desc(src[k.field]))),
+    ...keys.slice(parsed.sort.length).map((k) => {
+      const col = src[tableKeyFor(k.field, spec.columnMap)];
+      return k.order === "asc" ? asc(col) : desc(col);
+    }),
   ];
   if (order.length > 0) q = q.orderBy(...order);
   // One row past the page says whether another follows.
@@ -159,8 +166,8 @@ interface KeyColumn {
   readonly read: SQL;
 }
 
-function keyColumn(src: Any, key: ListSort, identity: readonly string[], dialect: SqlDialect): KeyColumn {
-  const col = src[key.field] as { getSQLType?: () => string; notNull?: boolean };
+function keyColumn(src: Any, key: ListSort, identity: readonly string[], dialect: SqlDialect, columnMap?: ColumnMap): KeyColumn {
+  const col = src[tableKeyFor(key.field, columnMap)] as { getSQLType?: () => string; notNull?: boolean };
   const sqlType = col.getSQLType?.().toLowerCase() ?? "";
   const kind = markerKindOf(sqlType);
   const rawColumn = sql`${col}`;
