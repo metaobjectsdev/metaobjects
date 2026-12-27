@@ -13,6 +13,7 @@ import com.metaobjects.generator.util.HashManifest;
 import com.metaobjects.generator.util.OrphanSweep;
 import com.metaobjects.generator.verify.TemplateVerify;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.api.RenamesCheck;
 import com.metaobjects.api.RulesCheck;
 import com.metaobjects.config.RulesSettings;
 import com.metaobjects.requirement.RequirementCheck;
@@ -250,6 +251,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
 
         advisoriesDone = false;
         routesUnguardedAdvisoryDone = false;
+        renamesAdvisoryDone = false;
         String m = mode == null ? "" : mode.trim();
         if (m.isEmpty()) {
             verifyDefaultSet();
@@ -321,6 +323,9 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     /** Set once the field lint and requirement gate have run, so a two-gate run reports them once. */
     private boolean advisoriesDone;
 
+    /** Set once the renames advisory has run, so a two-gate run reports it once. */
+    private boolean renamesAdvisoryDone;
+
     /** Set once the {@code WARN_ROUTES_UNGUARDED} advisory has run, so a two-gate run reports it once. */
     private boolean routesUnguardedAdvisoryDone;
 
@@ -367,6 +372,7 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
      */
     private void runFieldLintAdvisory(MetaDataLoader loader) {
         runRoutesUnguardedAdvisory(loader);
+        runRenamesAdvisory(loader);
         if (advisoriesDone || noFieldLint || "1".equals(System.getenv(FieldLint.ENV_OPT_OUT))) return;
         List<FieldLint.Finding> findings = new ArrayList<>();
         try {
@@ -411,6 +417,33 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
                     + "or \"guard\": \"open\" to silence this warning.");
         } catch (RuntimeException e) {
             // an advisory never breaks verify
+        }
+    }
+
+    /**
+     * What a rename in the model leaves for a person to do (ADR-0076): an old name no tool here
+     * renames. Warnings ONLY: never fails the build.
+     */
+    private void runRenamesAdvisory(MetaDataLoader loader) {
+        if (renamesAdvisoryDone) return;
+        renamesAdvisoryDone = true;
+        try {
+            RulesSettings settings = RulesSettings.DEFAULT;
+            try {
+                settings = resolveProjectConfig(getSourceDir()).map(NeutralConfig::getRulesSettings)
+                        .orElse(RulesSettings.DEFAULT);
+            } catch (MetaDataException e) {
+                // A bad config is reported once, by the rules gate.
+            }
+            List<RequirementCheck.Diagnostic> found = RenamesCheck.check(loader.getRoot(), settings);
+            if (found.isEmpty()) return;
+            getLog().warn(PREFIX + "renames: " + found.size()
+                    + " warning(s) (advisory — does not fail the build):");
+            for (RequirementCheck.Diagnostic d : found) {
+                getLog().warn(RequirementCheck.formatDiagnostic(d));
+            }
+        } catch (RuntimeException e) {
+            getLog().debug(PREFIX + "renames: the check did not run: " + e.getMessage());
         }
     }
 

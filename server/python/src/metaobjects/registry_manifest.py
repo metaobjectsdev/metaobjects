@@ -151,6 +151,9 @@ def _to_manifest_attr(attr: AttrSchema) -> dict[str, object]:
     # The reference facet (spec/metamodel-definitions.md), ONLY when the attr has one.
     if attr.ref is not None:
         out["ref"] = _to_manifest_ref(attr.ref)
+    # The name facet, ONLY when the attr has one.
+    if attr.names is not None:
+        out["names"] = {"form": attr.names.form}
     out["description"] = attr.description
     if attr.rules is not None:
         out["rules"] = attr.rules

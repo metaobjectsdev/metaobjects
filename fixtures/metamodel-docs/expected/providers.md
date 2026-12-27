@@ -128,6 +128,12 @@ Prompt / AI + serialization domain — @xmlText / @example / @instruction field 
 - `field.uuid`: `@example`, `@instruction`, `@xmlText`
 - `object.value`: `@normalize`
 
+## metaobjects-renames
+
+The rename record: the universal @renamedFrom attribute, accepted on every metatype.
+
+**Universal attributes (every node):** `@renamedFrom`
+
 ## metaobjects-reporting
 
 Reporting (FR-044): object.report, dimension / measure / segment on an entity, and @segment on origin.aggregate and origin.first.

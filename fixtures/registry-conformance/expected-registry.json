@@ -686,6 +686,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -838,6 +841,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -991,6 +997,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -1161,6 +1170,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -1314,6 +1326,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -1480,6 +1495,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -1632,6 +1650,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -1792,6 +1813,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -2025,6 +2049,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -2177,6 +2204,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -2336,6 +2366,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -2488,6 +2521,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -2641,6 +2677,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -2812,6 +2851,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -2994,6 +3036,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -3174,6 +3219,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -3337,6 +3385,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -3496,6 +3547,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -3655,6 +3709,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table.column"
+          },
           "description": "Physical column name for this field on an rdb source. Defaults to the field name under the project's naming.columns rule (the \"naming\" setting in .metaobjects/config.json)."
         },
         {
@@ -4736,6 +4793,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "collection"
+          },
           "description": "The name of this object's collection, in the object's own casing (e.g. 'CaseHistory', 'Queues'): the REST collection segment (snake_cased) in every port, the reverse-finder names in C#, TypeScript and Python, the C# DbSet property, and the TypeScript list function, list hook and Drizzle table variable. It need not be a grammatical plural. Absent, the project's pluralizer derives it from the object's name (naming.collections in .metaobjects/config.json; built in: standard, none; an application may register its own)."
         },
         {
@@ -4874,6 +4934,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "collection"
+          },
           "description": "The name of this object's collection, in the object's own casing (e.g. 'CaseHistory', 'Queues'): the REST collection segment (snake_cased) in every port, the reverse-finder names in C#, TypeScript and Python, the C# DbSet property, and the TypeScript list function, list hook and Drizzle table variable. It need not be a grammatical plural. Absent, the project's pluralizer derives it from the object's name (naming.collections in .metaobjects/config.json; built in: standard, none; an application may register its own)."
         },
         {
@@ -5017,6 +5080,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "collection"
+          },
           "description": "The name of this object's collection, in the object's own casing (e.g. 'CaseHistory', 'Queues'): the REST collection segment (snake_cased) in every port, the reverse-finder names in C#, TypeScript and Python, the C# DbSet property, and the TypeScript list function, list hook and Drizzle table variable. It need not be a grammatical plural. Absent, the project's pluralizer derives it from the object's name (naming.collections in .metaobjects/config.json; built in: standard, none; an application may register its own)."
         },
         {
@@ -6881,6 +6947,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.table"
+          },
           "description": "Physical SQL table name for source.rdb @kind: \"table\" (default). FR-016: Defaults from the source's bare structural `name` under the project's naming.tables rule (the \"naming\" setting in .metaobjects/config.json) when omitted, then from the owning entity's name. Pre-1.0 legacy spelling for view/materializedView/storedProc/tableFunction kinds during the transition; canonical-serializer rewrites to the kind-matching alias."
         },
         {
@@ -6895,6 +6964,9 @@
           "valueType": "string",
           "isArray": false,
           "required": false,
+          "names": {
+            "form": "schema.view"
+          },
           "description": "Physical SQL view name for source.rdb @kind: \"view\". Same internal slot as @table."
         }
       ],
@@ -8112,6 +8184,16 @@
       "isArray": false,
       "required": false,
       "description": "Internal-only rationale, never emitted to user-facing docs — the slot for what you had to look OUTSIDE the model to learn: evidence, measurements, citations, the control that proved an absence was real, and what breaks if this changes. It is NOT a longer @description, and restating the description here is the failure mode this slot invites. Mechanical test: a sentence belongs in @notes exactly when it would have to change because the IMPLEMENTATION changed while the model did not."
+    },
+    {
+      "name": "renamedFrom",
+      "valueType": "properties",
+      "isArray": false,
+      "required": false,
+      "description": "The names this item had before: a map from a kind of name to its old value. The key `name` is the item's own name, and its old value is written in full: `pkg::Object` on an object, `pkg::Object.member` on a member. Any other key is an attribute of this item that holds a name (`column`, `table`, `view`, `collectionName`, or an attribute an application's provider marks with `names`), and its old value has the full form that attribute declares: `public.customers.email` for a column, `public.customers` for a table. `meta migrate` renames the column or table instead of dropping it and adding a new one.",
+      "rules": "Each value is one string. Two or more old names go in that one string, separated by commas; their order means nothing, spaces round a comma are dropped, and a name part that holds a dot or a comma goes in double quotes. The schema is always written, `public` when the model names none. Read only where it is written, never through `extends`. An entry is used only when the new name is missing and the old one is present, so leaving it costs nothing; it must be deleted only when its old name is in use again (ERR_RENAMED_FROM_IN_USE). A member's old name is a member of the same object (ERR_RENAMED_FROM_OTHER_OWNER).",
+      "example": "{ \"name\": \"acme::crm::Customer.email\" }",
+      "whenToUse": "You rename a field, an object, a column, a table or any other name in the model, and a database, a stored document or a published interface still has the old one."
     },
     {
       "name": "replacedBy",

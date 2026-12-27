@@ -177,7 +177,7 @@ pub(crate) fn derived_permission_name(tree: &Tree, owner: NodeId, path: &str) ->
     }
 }
 
-fn needs_permission_name(tree: &Tree, node: NodeId) -> bool {
+pub(crate) fn needs_permission_name(tree: &Tree, node: NodeId) -> bool {
     tree.attr(node, A_PERMISSION).is_none() && !is_true(tree, node, A_PUBLIC)
 }
 

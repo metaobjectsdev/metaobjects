@@ -172,6 +172,9 @@ public class YamlTwinConformanceTest {
         if (f.hasProvidersJson && f.requiredProviders.contains("example-app-own-groups")) {
             extraProviders.add(ConformanceTestProviders.EXAMPLE_APP_OWN_GROUPS);
         }
+        if (f.hasProvidersJson && f.requiredProviders.contains("example-marked-name")) {
+            extraProviders.add(ConformanceTestProviders.EXAMPLE_MARKED_NAME);
+        }
         if (!extraProviders.isEmpty()) {
             opts.setProviders(extraProviders);
         }

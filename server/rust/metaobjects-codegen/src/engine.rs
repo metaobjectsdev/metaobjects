@@ -22,12 +22,16 @@ use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use metaobjects::config::ApiGuardMode;
 use metaobjects::config::VerifyRequirementsVerified;
 use metaobjects::errors::{ERR_UNKNOWN_ATTR, ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE, MetaError};
 use metaobjects::model_rules::{
     ModelRuleContext, ModelRulesCheckResult, ModelView, check_model_rules,
 };
+use metaobjects::naming::{NamingCtx, NamingRegistry, strip_package};
+use metaobjects::node::{NodeId, Tree};
 use metaobjects::providers::Provider;
+use metaobjects::renames_check::{RenamesCheckOptions, check_renames};
 use metaobjects::requirement_check::{
     RequirementCheckResult, RequirementScanOptions, check_requirements, scan_requirements,
     summarise_requirements,
@@ -37,6 +41,7 @@ use metaobjects::rules_check::{Diagnostic, RulesCheckResult, Severity, check_rul
 use metaobjects::sources::{CONFIG_FILE, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::LoadTimings;
 use metaobjects::validate::util::ObjectIndex;
+use metaobjects::{old_names_of, validate::renamed_from::RENAMED_FROM_KEY_NAME};
 
 use crate::edit_note::differs_in_note_alone;
 use crate::fingerprint::{
@@ -249,6 +254,9 @@ pub struct Refusal {
     pub edited: Vec<String>,
     /// Recorded files the run no longer emits that were edited by hand. They were not deleted.
     pub orphans: Vec<String>,
+    /// What to say after the orphan message: one sentence per renamed object whose old name
+    /// is in an orphan's file name ([`renamed_object_notes`]), else empty.
+    pub rename_notes: String,
 }
 
 impl Refusal {
@@ -304,10 +312,12 @@ impl std::fmt::Display for RunError {
                     write!(
                         f,
                         "{} generated file(s) are no longer generated but have been edited by hand, \
-                         so they were NOT deleted: {}. Delete each one, or move your edits into a \
-                         file of your own first.",
+                         so they were NOT deleted: {}. Delete each one, or, if what produced \
+                         it was renamed, move your edits into the newly generated file first and \
+                         then delete it (regeneration cannot follow a rename).{}",
                         r.orphans.len(),
-                        r.orphans.join(", ")
+                        r.orphans.join(", "),
+                        r.rename_notes
                     )?;
                 }
                 Ok(())
@@ -318,6 +328,58 @@ impl std::fmt::Display for RunError {
 }
 
 impl std::error::Error for RunError {}
+
+/// The words of an identifier or a file name: `OrderLine.queries.ts` and `order_line` share
+/// two.
+fn words_of(name: &str) -> String {
+    let mut spaced = String::with_capacity(name.len() + 8);
+    let mut previous = ' ';
+    for c in name.chars() {
+        if c.is_ascii_uppercase() && (previous.is_ascii_lowercase() || previous.is_ascii_digit()) {
+            spaced.push(' ');
+        }
+        spaced.push(c);
+        previous = c;
+    }
+    let words: Vec<&str> = spaced
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    format!(" {} ", words.join(" ").to_ascii_lowercase())
+}
+
+/// One sentence per renamed root-level object whose old name is in one of the file names. A
+/// name holding two of them (`CustomerOrder.ts` for `Customer` and `CustomerOrder`) counts
+/// for the longest.
+fn renamed_object_notes(tree: &Tree, root: NodeId, paths: &[String]) -> String {
+    let mut renamed: Vec<(String, String)> = Vec::new();
+    for &node in tree.children(root).iter() {
+        for old in old_names_of(tree, node, RENAMED_FROM_KEY_NAME) {
+            let Some(old) = old.first() else {
+                continue;
+            };
+            renamed.push((
+                words_of(strip_package(old)),
+                format!(
+                    " '{old}' was renamed to '{}': its files are now generated under that name.",
+                    tree.resolution_key(node)
+                ),
+            ));
+        }
+    }
+    let mut notes: Vec<&str> = Vec::new();
+    for path in paths {
+        let file = words_of(path.rsplit('/').next().unwrap_or(path));
+        let held = || renamed.iter().filter(|(words, _)| file.contains(words));
+        let longest = held().map(|(words, _)| words.len()).max();
+        for (words, note) in held() {
+            if Some(words.len()) == longest && !notes.contains(&note.as_str()) {
+                notes.push(note);
+            }
+        }
+    }
+    notes.concat()
+}
 
 fn rel_key(root: &Path, path: &Path) -> Option<String> {
     let rel = path.strip_prefix(root).ok()?;
@@ -1194,6 +1256,10 @@ pub fn run(opts: &RunOptions, generators: &[Box<dyn Generator>]) -> Result<RunRe
         .manifest
         .save()
         .map_err(|e| io_error("writing", &p.gen_state.join(HASHES_DIR), &e))?;
+    if !refusal.orphans.is_empty() {
+        let result = &p.loaded.result;
+        refusal.rename_notes = renamed_object_notes(&result.tree, result.root, &refusal.orphans);
+    }
     if !refusal.is_empty() {
         return Err(RunError::Refused(refusal));
     }
@@ -1270,6 +1336,8 @@ pub struct VerifyReport {
     /// (the bundled systems provider registers three, ADR-0070 Amendment 5), run once over the
     /// loaded model. Like the rules gate, part of every `verify`, rendered or not.
     pub model_rules: ModelRulesCheckResult,
+    /// Old names no tool here renames (ADR-0076). Warnings only: never changes the exit code.
+    pub renames: Vec<Diagnostic>,
 }
 
 impl VerifyReport {
@@ -1332,6 +1400,7 @@ pub fn verify(
                 requirements: requirements_of(&p.loaded, opts),
                 routes_unguarded: routes_unguarded_of(&p.loaded, p.transport_wired),
                 model_rules: model_rules_of(&p.loaded),
+                renames: renames_of(&p.loaded),
                 warnings: p.warnings,
                 project_root: p.project_root,
             });
@@ -1390,6 +1459,7 @@ pub fn verify(
         requirements: requirements_of(&p.loaded, opts),
         routes_unguarded: routes_unguarded_of(&p.loaded, p.transport_wired),
         model_rules: model_rules_of(&p.loaded),
+        renames: renames_of(&p.loaded),
         warnings: p.warnings,
         project_root: p.project_root,
     })
@@ -1404,6 +1474,24 @@ fn rules_of(loaded: &LoadedProject) -> RulesCheckResult {
         result.root,
         &objects,
         &loaded.collection.config.rules,
+    )
+}
+
+/// The `@renamedFrom` advisories over a loaded project (ADR-0076).
+pub fn renames_of(loaded: &LoadedProject) -> Vec<Diagnostic> {
+    let result = &loaded.result;
+    let collection = &loaded.collection;
+    let naming = NamingRegistry::builtin();
+    let objects = ObjectIndex::build(&result.tree, result.root);
+    check_renames(
+        &result.tree,
+        result.root,
+        &objects,
+        &RenamesCheckOptions {
+            rules: &collection.config.rules,
+            guard_required: collection.config.api_guard() == Some(ApiGuardMode::Required),
+            naming: NamingCtx::new(&naming, &collection.physical_naming),
+        },
     )
 }
 
@@ -1589,5 +1677,41 @@ mod tests {
         );
         assert_eq!(deps.paths, ["../linked", "next"]);
         assert!(!deps.inherits_workspace);
+    }
+
+    #[test]
+    fn the_refusal_names_the_object_an_orphaned_file_was_renamed_from() {
+        const CRM: &str = r#"{ "metadata.root": { "package": "acme::crm", "children": [
+          { "object.value": { "name": "Client", "@renamedFrom": { "name": "acme::crm::Customer" }, "children": [ { "field.string": { "name": "label" } } ] } },
+          { "object.value": { "name": "SalesOrder", "@renamedFrom": { "name": "acme::shop::CustomerOrder" }, "children": [ { "field.string": { "name": "label" } } ] } },
+          { "object.value": { "name": "Label", "children": [ { "field.string": { "name": "label" } } ] } }
+        ] } }"#;
+        let mut registry = metaobjects::providers::default_registry().expect("composes");
+        registry.seal();
+        let loaded = metaobjects::loader::Loader::new(&registry)
+            .load_sources(&[("meta.crm.json".into(), CRM.into())]);
+        assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+        let notes = |paths: &[&str]| {
+            let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
+            super::renamed_object_notes(&loaded.tree, loaded.root, &paths)
+        };
+        let client = " 'acme::crm::Customer' was renamed to 'acme::crm::Client': its files are now generated under that name.";
+        let order = " 'acme::shop::CustomerOrder' was renamed to 'acme::crm::SalesOrder': its files are now generated under that name.";
+        for path in [
+            "crm/Customer.queries.ts",
+            "crm/customer_queries.py",
+            "useCustomers/CustomerApi.java",
+        ] {
+            assert_eq!(notes(&[path]), client, "{path}");
+        }
+        assert_eq!(
+            notes(&["CustomerOrder.ts", "CustomerOrder.routes.ts"]),
+            order
+        );
+        assert_eq!(
+            notes(&["Customer.ts", "CustomerOrder.ts"]),
+            format!("{client}{order}")
+        );
+        assert_eq!(notes(&["Customer/Label.ts", "Customerless.ts"]), "");
     }
 }

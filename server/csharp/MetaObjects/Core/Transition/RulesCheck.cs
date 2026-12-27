@@ -76,19 +76,19 @@ public static class RulesCheck
 
     /// <summary>The permission name a node gets when it declares none, <c>&lt;package&gt;.&lt;path&gt;</c>: the path is
     /// <c>&lt;operation&gt;</c> for an operation and <c>&lt;Entity&gt;.&lt;transition&gt;</c> for a transition's derived command.</summary>
-    private static string DerivedPermissionName(MetaData owner, string path)
+    internal static string DerivedPermissionName(MetaData owner, string path)
     {
         var pkg = NamingRefs.EffectivePackageOf(NamingRefs.TopLevelNodeOf(owner));
         return pkg.Length == 0 ? path : $"{pkg}.{path}";
     }
 
-    private static bool NeedsPermissionName(MetaData node) =>
+    internal static bool NeedsPermissionName(MetaData node) =>
         node.Attr(OPERATION_ATTR_PERMISSION) is null && node.Attr(OPERATION_ATTR_PUBLIC) is not true;
 
     private static List<MetaData> Entities(MetaData root) =>
         root.Children().Where(c => c.Type == TYPE_OBJECT && c.SubType == OBJECT_SUBTYPE_ENTITY).ToList();
 
-    private static List<MetaData> Operations(MetaData root) =>
+    internal static List<MetaData> Operations(MetaData root) =>
         root.Children().Where(c => c.Type == TYPE_API && c.SubType == API_SUBTYPE_OPERATIONAL)
             .SelectMany(api => api.Children().Where(c => c.Type == TYPE_OPERATION)).ToList();
 
@@ -189,7 +189,7 @@ public static class RulesCheck
         };
 
     /// <summary>The entities a transition can derive a command on: concrete, with a source.</summary>
-    private static List<MetaData> CommandEntities(MetaData root) =>
+    internal static List<MetaData> CommandEntities(MetaData root) =>
         Entities(root).Where(e => !e.IsAbstract && Lifecycles.LifecycleIsLive(e)).ToList();
 
     /// <summary>A transition's @permission or @public is read only by the command derived from it. One that

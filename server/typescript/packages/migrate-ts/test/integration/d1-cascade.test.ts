@@ -37,7 +37,7 @@ import { emit } from "../../src/emit/index.js";
 import { renderSqlite } from "../../src/emit/sqlite.js";
 import { applyD1SafetyPass } from "../../src/emit/d1-safety-pass.js";
 // Imported from the PACKAGE ROOT to prove the #241 re-export of the cycle error.
-import { D1CyclicForeignKeyError, D1RenamedTableRebuildError } from "../../src/index.js";
+import { D1CyclicForeignKeyError, D1RenamedTableRebuildError, renderD1Files } from "../../src/index.js";
 import type { AllowOptions, Change, SchemaSnapshot, TableDescriptor } from "../../src/types.js";
 
 // D1 is SQLite at the SQL level; snake_case matches the runtime ObjectManager strategy.
@@ -585,7 +585,7 @@ describe("#241 D1 FK-cascade — real-engine gate (libSQL, one transaction = rem
   });
 
   // Scenario 9 --------------------------------------------------------------
-  test("a table renamed AND rebuilt while referenced: refused, not emitted in the wrong order", async () => {
+  test("a table renamed AND rebuilt while referenced: one file is refused, two files keep the rows", async () => {
     // Emitted, this rebuilt only the child in the cascade and then the renamed parent
     // natively with `PRAGMA foreign_keys = OFF` — a no-op inside D1's transaction, so the
     // parent's DROP TABLE fails exactly as #226 did. Refused with a split-it instruction.
@@ -611,6 +611,10 @@ describe("#241 D1 FK-cascade — real-engine gate (libSQL, one transaction = rem
       { "identity.reference": { name: "ref_parent", "@fields": ["parentId"], "@references": "Parent" } },
     ]);
     await applyV1(rootMeta([parentV("parents", false), child]));
+    await execEach([
+      "INSERT INTO parents (id, name) VALUES (1, 'one')",
+      "INSERT INTO notes (id, parent_id) VALUES (10, 1)",
+    ]);
 
     const expected2 = await build(rootMeta([parentV("folders", true), child]));
     const actual = await introspectDb();
@@ -622,5 +626,14 @@ describe("#241 D1 FK-cascade — real-engine gate (libSQL, one transaction = rem
       actualSchema: actual,
       ...(actual.meta ? { actualMeta: actual.meta } : {}),
     })).toThrow(D1RenamedTableRebuildError);
+
+    const files = renderD1Files(d.changes, expected2, actual.meta, actual);
+    expect(files.length).toBe(2);
+    expect(files[0]!.up).toContain('RENAME TO "folders"');
+    for (const f of files) expect(await applyInImplicitTxn(splitSql(f.up))).toEqual({ ok: true });
+    expect(await queryRows("SELECT f.name, n.id FROM folders f JOIN notes n ON n.parent_id = f.id"))
+      .toMatchObject([{ name: "one", id: 10 }]);
+    expect(await insertIsRejected("INSERT INTO notes (id, parent_id) VALUES (11, 99)")).toBe(true);
+    expect((await diff({ expected: expected2, actual: await introspectDb(), dialect: "d1" })).changes).toEqual([]);
   });
 });

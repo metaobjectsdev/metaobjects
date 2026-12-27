@@ -108,7 +108,8 @@
         "isArray": { "type": "boolean" },
         "ports": { "$ref": "#/$defs/portList" },
         "implementedIn": { "$ref": "#/$defs/portList" },
-        "ref": { "$ref": "#/$defs/referenceFacet" }
+        "ref": { "$ref": "#/$defs/referenceFacet" },
+        "names": { "$ref": "#/$defs/nameFacet" }
       },
       "allOf": [
         {
@@ -131,8 +132,34 @@
               "subType": { "const": "string" }
             }
           }
+        },
+        {
+          "description": "The name facet is carried only by a single-valued string attribute that is not a reference.",
+          "if": { "required": ["names"], "properties": { "names": true } },
+          "then": {
+            "required": ["subType"],
+            "not": { "required": ["ref"], "properties": { "ref": true } },
+            "properties": {
+              "type": { "const": "attr" },
+              "subType": { "const": "string" },
+              "isArray": { "const": false }
+            }
+          }
         }
       ]
+    },
+    "nameFacet": {
+      "description": "The attribute holds a name of the item it is written on, so @renamedFrom may carry an old value of it (spec/metamodel-definitions.md, 'The name facet'). Read by every port's spec reader and enforced by its loader.",
+      "type": "object",
+      "required": ["form"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {
+          "description": "The full form of an old name: labels joined by dots (`schema.table.column`). An old value has one part per label.",
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$"
+        }
+      }
     },
     "referenceTargetType": {
       "description": "One type a reference may resolve to. Never the `*` wildcard.",

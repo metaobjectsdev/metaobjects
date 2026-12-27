@@ -446,6 +446,31 @@ fn verify_is_clean_after_gen_names_drift_and_writes_nothing() {
 }
 
 #[test]
+fn verify_warns_about_an_old_name_no_tool_renames_and_still_succeeds() {
+    let renamed = MODEL.replace(
+        "] } }\n] } }",
+        "] } },\n  { \"object.entity\": { \"name\": \"Tag\", \"@collectionName\": \"tags\", \"@renamedFrom\": { \"collectionName\": \"labels\" }, \"children\": [ { \"field.long\": { \"name\": \"id\" } }, { \"identity.primary\": { \"name\": \"id\", \"@fields\": [\"id\"] } } ] } }\n] } }",
+    );
+    assert_ne!(renamed, MODEL);
+    let p = Project::new("renames");
+    p.write("metaobjects/meta.shop.json", &renamed);
+    ok(&p.run(&["meta", "gen"]));
+    for args in [
+        &["meta", "verify"][..],
+        &["meta", "verify", "--templates"][..],
+    ] {
+        let r = p.run(args);
+        let err = text(&r.stderr);
+        assert_eq!(r.status.code(), Some(0), "{err}");
+        assert_eq!(
+            err.matches("  WARN_RENAMED_FROM_NOT_APPLIED: ").count(),
+            1,
+            "{err}"
+        );
+    }
+}
+
+#[test]
 fn an_object_that_goes_away_has_its_files_removed_unless_one_was_edited() {
     let two = MODEL.replace(
         "] } }\n] } }",

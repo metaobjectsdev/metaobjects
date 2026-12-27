@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.metaobjects.validation.NameFacet;
 import com.metaobjects.validation.ReferenceFacet;
 
 /**
@@ -74,11 +75,11 @@ public final class SpecMetamodelReader {
     /** Classpath directory the metadata jar embeds the spec files under. */
     public static final String EMBED_DIR = "spec/metamodel";
 
-    /** The 23 shared provider-definition file names (keep in lockstep with {@code spec/metamodel/}). */
+    /** The 25 shared provider-definition file names (keep in lockstep with {@code spec/metamodel/}). */
     public static final List<String> SPEC_FILES = List.of(
             "api.json", "attr.json", "db.json", "documentation.json", "field.json", "identity.json",
             "index.json", "layout.json", "object.json", "origin.json", "prompt.json",
-            "relationship.json", "reporting.json", "requirement.json", "screens.json", "source.json",
+            "relationship.json", "renames.json", "reporting.json", "requirement.json", "screens.json", "source.json",
             "systems.json", "template.json", "transition.json", "ui.json", "ui-web.json", "validator.json", "view.json",
             "view-expressions.json");
 
@@ -112,7 +113,9 @@ public final class SpecMetamodelReader {
                             /* The ports that implement this cross-port attr so far; null = every port. */
                             java.util.List<String> implementedIn,
                             /* The reference facet; null when the attr is not a reference. */
-                            ReferenceFacet ref) {
+                            ReferenceFacet ref,
+                            /* The name facet; null when the attr does not hold a name. */
+                            NameFacet names) {
     }
 
     /**
@@ -156,10 +159,10 @@ public final class SpecMetamodelReader {
      * it on the matching subtype via the builder DSL.
      */
     public record ExtendsAttr(String name, String valueType, boolean isArray, boolean required,
-                              ReferenceFacet ref) {
-        /** An attr that is not a reference. */
+                              ReferenceFacet ref, NameFacet names) {
+        /** An attr that is neither a reference nor a name. */
         public ExtendsAttr(String name, String valueType, boolean isArray, boolean required) {
-            this(name, valueType, isArray, required, null);
+            this(name, valueType, isArray, required, null, null);
         }
     }
 
@@ -300,7 +303,7 @@ public final class SpecMetamodelReader {
                     attrs.put(a.name(), a);
                     // min==1 ⇒ required (matches the cross-port golden's required flag).
                     boolean required = a.min() != null && a.min() == 1;
-                    directiveAttrs.add(new ExtendsAttr(a.name(), a.subType(), a.isArray(), required, a.ref()));
+                    directiveAttrs.add(new ExtendsAttr(a.name(), a.subType(), a.isArray(), required, a.ref(), a.names()));
                 }
                 List<StructChild> structChildren = parseStructChildren(e, providerName, type);
                 extendsBlocks.add(new ExtendsBlock(type, subTypes, wildcard, attrs));
@@ -350,6 +353,9 @@ public final class SpecMetamodelReader {
                     c.has(REF_KEY)
                             ? toReferenceFacet(c.get(REF_KEY), nullable(c, "subType"),
                                     where(provider, "attr", str(c, "name"), typeKey))
+                            : null,
+                    c.has(NAMES_KEY)
+                            ? toNameFacet(c, where(provider, "attr", str(c, "name"), typeKey))
                             : null));
         }
         return out;
@@ -375,6 +381,9 @@ public final class SpecMetamodelReader {
                 throw new IllegalStateException(where(provider, "child", str(c, "name"), typeKey)
                         + " has an invalid reference facet: only an attr may be a reference.");
             }
+            if (c.has(NAMES_KEY)) {
+                throw invalidNames(where(provider, "child", str(c, "name"), typeKey), ONLY_STRING_NAMES);
+            }
             String childSubType = c.has("subType") && !c.get("subType").isJsonNull()
                     ? c.get("subType").getAsString() : WILDCARD;
             String childName = c.has("name") && !c.get("name").isJsonNull()
@@ -392,6 +401,41 @@ public final class SpecMetamodelReader {
     // ------------------------------------------------------------------
     // The reference facet
     // ------------------------------------------------------------------
+
+    // ------------------------------------------------------------------
+    // The name facet
+    // ------------------------------------------------------------------
+
+    /** The child-entry key that carries the name facet, and the facet's one key. */
+    private static final String NAMES_KEY = "names";
+    private static final String FORM_KEY = "form";
+
+    /** Why a list, a non-string attr or a structural child cannot hold a name. */
+    private static final String ONLY_STRING_NAMES = "only a single-valued string attr may hold a name";
+
+    private static IllegalStateException invalidNames(String where, String why) {
+        return new IllegalStateException(where + " has an invalid name facet: " + why + ".");
+    }
+
+    /** Read an attr entry's name facet, refusing one the format does not allow. */
+    private static NameFacet toNameFacet(JsonObject attr, String where) {
+        JsonElement el = attr.get(NAMES_KEY);
+        if (el == null || !el.isJsonObject()) throw invalidNames(where, "names must be an object");
+        JsonObject names = el.getAsJsonObject();
+        for (String key : names.keySet()) {
+            if (!FORM_KEY.equals(key)) throw invalidNames(where, "unknown key \"" + key + "\"");
+        }
+        boolean isArray = attr.has("isArray") && !attr.get("isArray").isJsonNull() && attr.get("isArray").getAsBoolean();
+        if (!STRING_VALUE_TYPE.equals(nullable(attr, "subType")) || isArray) {
+            throw invalidNames(where, ONLY_STRING_NAMES);
+        }
+        if (attr.has(REF_KEY)) throw invalidNames(where, "an attr is a name or a reference, never both");
+        JsonElement form = names.get(FORM_KEY);
+        if (form == null || !isString(form) || !NameFacet.isForm(form.getAsString())) {
+            throw invalidNames(where, NameFacet.FORM_RULE);
+        }
+        return new NameFacet(form.getAsString());
+    }
 
     /** The child-entry key that carries the reference facet. */
     private static final String REF_KEY = "ref";

@@ -1,0 +1,28 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_RENAMED_FROM_PERMISSION",
+      "path": "acme::crm::OrdersApi.placeOrder",
+      "message": "acme::crm::OrdersApi.placeOrder now asks for permission \"acme::crm.placeOrder\", which was \"acme::crm.submitOrder\" before the rename. Grant the new name to everybody who holds the old one, or keep the old one with @permission."
+    },
+    {
+      "severity": "warn",
+      "code": "WARN_RENAMED_FROM_PERMISSION",
+      "path": "acme::crm::Order.status.settle",
+      "message": "acme::crm::Order.status.settle now asks for permission \"acme::crm.Order.settle\", which was \"acme::shop.Purchase.pay\" before the rename. Grant the new name to everybody who holds the old one, or keep the old one with @permission."
+    },
+    {
+      "severity": "warn",
+      "code": "WARN_RENAMED_FROM_PERMISSION",
+      "path": "acme::crm::Order.status.cancel",
+      "message": "acme::crm::Order.status.cancel now asks for permission \"acme::crm.Order.cancel\", which was \"acme::shop.Purchase.cancel\" before the rename. Grant the new name to everybody who holds the old one, or keep the old one with @permission."
+    },
+    {
+      "severity": "warn",
+      "code": "WARN_RENAMED_FROM_PERMISSION",
+      "path": "acme::crm::Order",
+      "message": "acme::crm::Order now asks for permission \"acme::crm.Order.<verb>\", which was \"acme::shop.Purchase.<verb>\" before the rename. Grant the new name to everybody who holds the old one."
+    }
+  ]
+}

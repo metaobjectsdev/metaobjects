@@ -1,5 +1,8 @@
 package com.metaobjects.generator.util;
 
+import com.metaobjects.MetaData;
+import com.metaobjects.renames.RenamedFrom;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -9,9 +12,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -260,6 +265,52 @@ public final class OrphanSweep {
             + "edited by hand, so they were NOT deleted: " + String.join(", ", paths) + ". Delete each "
             + "one, or, if what produced it was renamed, move your edits into the newly generated file "
             + "first and then delete it (regeneration cannot follow a rename).";
+    }
+
+    /**
+     * {@link #refusedMessage(List, String)} plus, when the loaded model says an object was
+     * renamed ({@code @renamedFrom}), the new name for each file that carries the old one.
+     */
+    public static String refusedMessage(List<String> paths, String owner, MetaData root) {
+        return refusedMessage(paths, owner) + renamedObjectNotes(paths, root);
+    }
+
+    private static final Pattern CAMEL_BOUNDARY = Pattern.compile("([a-z0-9])([A-Z])");
+
+    private static final Pattern NOT_ALPHANUMERIC = Pattern.compile("[^A-Za-z0-9]+");
+
+    /** The words of an identifier or a file name: {@code OrderLine.queries.ts} and {@code order_line} share two. */
+    private static String wordsOf(String name) {
+        String words = NOT_ALPHANUMERIC.matcher(CAMEL_BOUNDARY.matcher(name).replaceAll("$1 $2")).replaceAll(" ");
+        return " " + words.strip().toLowerCase(Locale.ROOT) + " ";
+    }
+
+    private record RenamedObject(String words, String note) {}
+
+    /**
+     * One sentence per renamed root-level object whose old name is in one of the file names. A name
+     * holding two of them ({@code CustomerOrder.java} for {@code Customer} and {@code CustomerOrder})
+     * counts for the longest.
+     */
+    private static String renamedObjectNotes(List<String> paths, MetaData root) {
+        List<RenamedObject> renamed = new ArrayList<>();
+        for (MetaData node : root.getChildren(MetaData.class, true)) {
+            for (List<String> names : RenamedFrom.oldNamesOf(node, RenamedFrom.KEY_NAME)) {
+                String old = names.get(0);
+                int at = old.lastIndexOf(MetaData.PKG_SEPARATOR);
+                renamed.add(new RenamedObject(
+                    wordsOf(at < 0 ? old : old.substring(at + MetaData.PKG_SEPARATOR.length())),
+                    " '" + old + "' was renamed to '" + node.getName() + "': its files are now generated under that name."));
+            }
+        }
+        Set<String> notes = new LinkedHashSet<>();
+        for (String path : paths) {
+            String file = wordsOf(path.substring(path.lastIndexOf('/') + 1));
+            List<RenamedObject> held = renamed.stream().filter(r -> file.contains(r.words())).toList();
+            int longest = held.stream().mapToInt(r -> r.words().length()).max().orElse(0);
+            for (RenamedObject r : held) if (r.words().length() == longest) notes.add(r.note());
+        }
+        return String.join("", notes);
     }
 
     /** The per-file notice for an edited orphan deleted under {@code handEdits=overwrite}. */

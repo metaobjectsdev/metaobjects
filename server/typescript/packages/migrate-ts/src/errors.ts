@@ -1,5 +1,6 @@
 import type { AllowOptions, Change, ChangeKind, DeclaredRename, RenameChoices } from "./types.js";
 import { dropsAutoSequenceDefault } from "./pg-identity-default.js";
+import { qualifiedDbName, renameSource } from "./qualified-name.js";
 import {
   columnRenameChoices,
   columnRenameDecl,
@@ -136,7 +137,7 @@ function changeLocator(c: Change): string {
       return `${c.table}.${c.column.name}`;
     case "drop-table":
     case "rename-table":
-      return c.kind === "drop-table" ? c.table : `${c.from}→${c.to}`;
+      return c.kind === "drop-table" ? c.table : `${c.fromSchema !== undefined ? qualifiedDbName(renameSource(c)) : c.from}→${c.fromSchema !== undefined ? qualifiedDbName({ name: c.to, schema: c.schema }) : c.to}`;
     case "rename-constraints":
       return `${c.table}: ${[...(c.constraintRenames ?? []), ...(c.indexRenames ?? [])].map((r) => `${r.from}→${r.to}`).join(", ")}`;
     case "create-table":
@@ -316,6 +317,19 @@ export class DeclaredRenameError extends Error {
     super(message);
     if (suggestedFlag !== undefined) this.suggestedFlag = suggestedFlag;
   }
+}
+
+// ---------------------------------------------------------------------------
+// ModelRenameError — a `@renamedFrom` that this database cannot settle
+// ---------------------------------------------------------------------------
+
+/**
+ * Thrown by `diff()` when the old names in the model point at more than one table or column
+ * of this database, or two items of the model point at the same one. Picking one would leave
+ * the other's data behind, so nothing is planned.
+ */
+export class ModelRenameError extends Error {
+  override readonly name = "ModelRenameError";
 }
 
 // ---------------------------------------------------------------------------
@@ -502,6 +516,11 @@ export function isUnknownSchemaConventionsError(err: unknown): err is UnknownSch
 /** Is `err` the {@link FkTargetNotUniqueError} from FKs whose targets are not unique keys? */
 export function isFkTargetNotUniqueError(err: unknown): err is FkTargetNotUniqueError {
   return err instanceof Error && err.name === "FkTargetNotUniqueError";
+}
+
+/** Is `err` the {@link ModelRenameError} from old names in the model that this database cannot settle? */
+export function isModelRenameError(err: unknown): err is ModelRenameError {
+  return err instanceof Error && err.name === "ModelRenameError";
 }
 
 /** Is `err` the {@link DeclaredRenameError} from a declared rename that does not apply? */

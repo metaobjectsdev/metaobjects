@@ -12,6 +12,7 @@ using System.Text.RegularExpressions;
 using MetaObjects.Core.Attr;
 using MetaObjects.Core.Field;
 using MetaObjects.Core.Relationship;
+using MetaObjects.Core.Renames;
 using MetaObjects.Core.Requirement;
 using MetaObjects.Meta;
 using MetaObjects.Persistence.Source;
@@ -2867,7 +2868,9 @@ public static partial class ValidationPasses
                 // Skip allowedValues check when type is already wrong.
                 continue;
             }
+            // @renamedFrom has its own check, which says how to write several old names (ADR-0076).
             if (effectiveValueType == ATTR_SUBTYPE_PROPERTIES
+                && attrName != RenamesConstants.ATTR_RENAMED_FROM
                 && value is IReadOnlyDictionary<string, object?> propsMap)
             {
                 bool hasListEntry = false;

@@ -17,8 +17,9 @@ describe("serialize with checks + snapshot format version", () => {
   // Postgres's deparsed output — which never matches — and re-propose every view on
   // every migrate. So the version must be bumped, to hard-fail instead of misread.
   // v4: comments and a GENERATED identity are recorded as the database holds them.
-  test("format version is 4", () => {
-    expect(SNAPSHOT_FORMAT_VERSION).toBe(4);
+  // v5: a table and a column carry the model item they came from (`origin`, ADR-0076).
+  test("format version is 5", () => {
+    expect(SNAPSHOT_FORMAT_VERSION).toBe(5);
   });
 
   // Before v4 a `baseline --from-db` left comments and identity out, so in a v3 file an absent
@@ -27,7 +28,7 @@ describe("serialize with checks + snapshot format version", () => {
     const body = { tables: [], views: [] };
     const v3 = parseSnapshot(JSON.stringify({ formatVersion: 3, snapshot: body }));
     expect(v3.meta?.identityAndCommentsUnknown).toBe(true);
-    expect(JSON.parse(serializeSnapshot(v3))).toEqual({ formatVersion: 4, snapshot: body });
+    expect(JSON.parse(serializeSnapshot(v3))).toEqual({ formatVersion: 5, snapshot: body });
     expect(parseSnapshot(JSON.stringify({ formatVersion: 4, snapshot: body })).meta).toBeUndefined();
   });
 
@@ -71,7 +72,7 @@ describe("serialize with checks + snapshot format version", () => {
     const parsed = parseSnapshot(older);
     expect(parsed.views).toEqual([{ name: "v_orders", sql: "SELECT 1 AS n", fingerprint: "a".repeat(64) }]);
     expect(JSON.parse(serializeSnapshot(parsed))).toEqual({
-      formatVersion: 4,
+      formatVersion: 5,
       snapshot: { tables: [], views: [{ name: "v_orders", sql: "SELECT 1 AS n", fingerprint: "a".repeat(64) }] },
     });
   });

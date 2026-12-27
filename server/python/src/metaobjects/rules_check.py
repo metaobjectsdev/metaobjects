@@ -110,7 +110,7 @@ def rules_address(node: MetaData) -> str:
     return ".".join(parts) if pkg == "" else f"{pkg}{PACKAGE_SEP}{'.'.join(parts)}"
 
 
-def _derived_permission_name(owner: MetaData, path: str) -> str:
+def derived_permission_name(owner: MetaData, path: str) -> str:
     """The permission name a node gets when it declares none, ``<package>.<path>``: the path is
     ``<operation>`` for a declared operation and ``<Entity>.<transition>`` for a transition's
     derived command, so two entities' transitions of one name ask about different permissions."""
@@ -118,7 +118,7 @@ def _derived_permission_name(owner: MetaData, path: str) -> str:
     return path if pkg == "" else f"{pkg}.{path}"
 
 
-def _needs_permission_name(node: MetaData) -> bool:
+def needs_permission_name(node: MetaData) -> bool:
     return (
         node.get_meta_attr(OPERATION_ATTR_PERMISSION) is None
         and node.get_meta_attr(OPERATION_ATTR_PUBLIC) is not True
@@ -211,7 +211,7 @@ class _Claim:
     op: MetaData
 
 
-def _claimed_transitions(root: MetaData) -> dict[MetaData, list[_Claim]]:
+def claimed_transitions(root: MetaData) -> dict[MetaData, list[_Claim]]:
     """Each transition node the declared commands claim, with the claims on it in model order."""
     claimed: dict[MetaData, list[_Claim]] = {}
     for op in _operations(root):
@@ -234,7 +234,7 @@ def _claims_on(claimed: dict[MetaData, list[_Claim]], entity: MetaData, t: MetaD
     return [c for c in claimed.get(t, []) if c.target in lineage]
 
 
-def _derives_command(
+def derives_command(
     claimed: dict[MetaData, list[_Claim]], settings: RulesSettings, entity: MetaData, t: MetaData
 ) -> bool:
     """Whether ``t``, carried by ``entity``, derives a command of its own under the setting."""
@@ -245,7 +245,7 @@ def _derives_command(
     return not _claims_on(claimed, entity, t)
 
 
-def _command_entities(root: MetaData) -> list[MetaData]:
+def command_entities(root: MetaData) -> list[MetaData]:
     """The entities a transition can derive a command on: concrete, with a source."""
     return [e for e in _entities(root) if not e.is_abstract and lifecycle_is_live(e)]
 
@@ -255,9 +255,9 @@ def _check_shadowed_permissions(root: MetaData, settings: RulesSettings, out: li
     derives no command for any concrete entity carrying it declares an attribute nothing reads."""
     if settings.lifecycle_commands == "all":
         return
-    claimed = _claimed_transitions(root)
+    claimed = claimed_transitions(root)
     carriers: dict[MetaData, list[MetaData]] = {}
-    for entity in _command_entities(root):
+    for entity in command_entities(root):
         for t in entity_transitions(entity):
             carriers.setdefault(t, []).append(entity)
     for t, entities_with_t in carriers.items():
@@ -265,7 +265,7 @@ def _check_shadowed_permissions(root: MetaData, settings: RulesSettings, out: li
         is_public = t.get_meta_attr(OPERATION_ATTR_PUBLIC) is True
         if permission is None and not is_public:
             continue
-        if any(_derives_command(claimed, settings, e, t) for e in entities_with_t):
+        if any(derives_command(claimed, settings, e, t) for e in entities_with_t):
             continue
         declared = f'@permission "{permission}"' if permission is not None else "@public: true"
         claimers = list(dict.fromkeys(
@@ -297,8 +297,8 @@ def _check_derived_bypasses_declared(root: MetaData, settings: RulesSettings, ou
     of its own as well, which makes the transition without running the declared command's body."""
     if settings.lifecycle_commands != "all":
         return
-    claimed = _claimed_transitions(root)
-    for entity in _command_entities(root):
+    claimed = claimed_transitions(root)
+    for entity in command_entities(root):
         for t in entity_transitions(entity):
             claimers = list(dict.fromkeys(
                 f"{c.op.parent.name if c.op.parent is not None else ''}.{c.op.name}"
@@ -336,14 +336,14 @@ def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[D
         return f"which changes if the {kind} is renamed. Declare @permission, or @public: true."
 
     if settings.lifecycle_commands != "none":
-        claimed = _claimed_transitions(root)
-        for entity in _command_entities(root):
+        claimed = claimed_transitions(root)
+        for entity in command_entities(root):
             for t in entity_transitions(entity):
                 if _declared_by_dependency(entity) and _declared_by_dependency(t):
                     continue
-                if not _derives_command(claimed, settings, entity, t):
+                if not derives_command(claimed, settings, entity, t):
                     continue
-                if not _needs_permission_name(t):
+                if not needs_permission_name(t):
                     continue
                 field_name = t.parent.name if t.parent is not None else ""
                 out.append(Diagnostic(
@@ -352,13 +352,13 @@ def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[D
                     path=f"{rules_address(entity)}.{field_name}.{t.name}",
                     message=(
                         f'the command derived from transition "{t.name}" of "{entity.name}" has no @permission, '
-                        f'so it asks the policy about the derived name "{_derived_permission_name(entity, f"{entity.name}.{t.name}")}", '
+                        f'so it asks the policy about the derived name "{derived_permission_name(entity, f"{entity.name}.{t.name}")}", '
                         f'{advice("transition")}'
                     ),
                 ))
 
     for op in _operations(root):
-        if not _needs_permission_name(op):
+        if not needs_permission_name(op):
             continue
         if _declared_by_dependency(op):
             continue
@@ -368,7 +368,7 @@ def _check_permission_names(root: MetaData, settings: RulesSettings, out: list[D
             path=rules_address(op),
             message=(
                 f'operation.{op.sub_type} "{op.name}" has no @permission, so it asks the policy about the '
-                f'derived name "{_derived_permission_name(op, op.name)}", {advice("operation")}'
+                f'derived name "{derived_permission_name(op, op.name)}", {advice("operation")}'
             ),
         ))
 

@@ -280,7 +280,7 @@ public static class CodegenRunner
             foreach (var path in swept.Removed) results.Add(new WriteResult(path, "removed"));
             foreach (var path in swept.Discarded)
                 warnings.Add($"deleted hand-edited {path}, which no generator emits any more (handEdits: Overwrite)");
-            if (swept.Refused.Count > 0) { sweepRefused = true; warnings.Add(OrphanSweep.RefusedMessage(swept.Refused)); }
+            if (swept.Refused.Count > 0) { sweepRefused = true; warnings.Add(OrphanSweep.RefusedMessage(swept.Refused, root: root)); }
         }
 
         if (untracked > 0)
