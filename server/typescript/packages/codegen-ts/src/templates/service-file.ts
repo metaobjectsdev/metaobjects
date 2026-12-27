@@ -759,6 +759,8 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
       `sourceColumn: ${str(physicalColumn(r.junction, r.sourceJoinField, ctx))},`,
       `targetColumn: ${str(physicalColumn(r.junction, r.targetJoinField, ctx))},`,
       `targetPkColumn: ${str(physicalColumn(r.target, pkInfoOf(r.target)?.fieldName ?? "id", ctx))},`,
+      ...(r.targetKeyPairs === undefined ? [] : [`targetKey: [${r.targetKeyPairs.map((p) =>
+        `{ junction: ${str(physicalColumn(r.junction, p.field, ctx))}, target: ${str(physicalColumn(r.target, p.targetField, ctx))} }`).join(", ")}],`]),
       `symmetric: ${r.symmetric},`,
       ...paginationMembers(e.obj, ctx.loadedRoot),
       ...(relColMap === undefined ? [] : [`columnMap: ${relColMap},`]),

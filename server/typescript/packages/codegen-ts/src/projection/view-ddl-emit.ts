@@ -3,6 +3,7 @@ import { pgType, type SqlType } from "@metaobjectsdev/migrate-ts/expected";
 import type {
   JoinNode, ViewSpec, ViewFilterClause, ViewExprNode, ViewOrderKey, SelectColumn, ColRef, CastTarget, AggregateColumn, GrainColumn,
 } from "./view-spec.js";
+import { joinKeyPredicate } from "./view-spec.js";
 import { isRelativeNow } from "./report-spec.js";
 import { relativeNowSql } from "./time-sql.js";
 import { CodeWriter } from "../writer/code-writer.js";
@@ -296,23 +297,15 @@ function firstSubquery(
   for (const j of c.innerJoins ?? []) {
     const table = options.joinTables[j.entity];
     if (!table) throw new Error(`view-ddl-emit: no table name registered for origin.first hop entity "${j.entity}".`);
-    const on = j.referenceHolder === "source"
-      ? `${j.alias}.${quoteIfNeeded(j.pkColumn)} = ${prev}.${quoteIfNeeded(j.fkColumn)}`
-      : `${j.alias}.${quoteIfNeeded(j.fkColumn)} = ${prev}.${quoteIfNeeded(j.pkColumn)}`;
+    const on = joinKeyPredicate(j, j.alias, prev, quoteIfNeeded);
     const scope = j.tphScope !== undefined
       ? ` AND ${j.alias}.${quoteIfNeeded(j.tphScope.column)}${tphScopeSql(j.tphScope.values, (v) => sqlLiteral(v, options.dialect))}`
       : "";
     joins += ` INNER JOIN ${viewRelation(j.entity, table, options)} ${j.alias} ON ${on}${scope}`;
     prev = j.alias;
   }
-  const fk = quoteIfNeeded(c.fkColumn);
-  const pk = quoteIfNeeded(c.pkColumn);
-  // Mirror renderJoin's ON clause, with the child in the subquery and the base outside.
-  //   referenceHolder "source" → FK on base:  child.pk = base.fk   (belongs-to)
-  //   referenceHolder "target" → FK on child: child.fk = base.pk   (has-many)
-  const correlation = c.referenceHolder === "source"
-    ? `${c.childAlias}.${pk} = ${baseAlias}.${fk}`
-    : `${c.childAlias}.${fk} = ${baseAlias}.${pk}`;
+  // The ON clause of a join, with the child in the subquery and the base outside.
+  const correlation = joinKeyPredicate(c, c.childAlias, baseAlias, quoteIfNeeded);
   const filterClause = c.filter ? ` AND ${renderFilterCond(c.filter, options)}` : "";
   // The @orderBy keys carry the nulls-last pin; the appended PK tie-breaker never does
   // (a primary key is non-null, so NULLS LAST would be noise). Its ASC direction makes
@@ -586,14 +579,8 @@ function writeJoin(
   // JoinNode carries physical column names already resolved by extractViewSpec
   // (naming strategy + @column applied); quote them if the strategy produced a
   // case-sensitive identifier.
-  const fkCol = quoteIfNeeded(node.fkColumn);
-  const pkCol = quoteIfNeeded(node.pkColumn);
   const childAlias = node.alias;
-  // referenceHolder = "source" → FK on parent (source): child.pk = parent.fk  (belongs-to)
-  // referenceHolder = "target" → FK on child  (target): child.fk = parent.pk  (has-many)
-  const onClause = node.referenceHolder === "source"
-    ? `${childAlias}.${pkCol} = ${parentAlias}.${fkCol}`
-    : `${childAlias}.${fkCol} = ${parentAlias}.${pkCol}`;
+  const onClause = joinKeyPredicate(node, childAlias, parentAlias, quoteIfNeeded);
   // Every generated view join is LEFT OUTER.
   const joinKw = "LEFT OUTER JOIN";
   // A join onto a TPH level keeps only its rows of the shared table.
