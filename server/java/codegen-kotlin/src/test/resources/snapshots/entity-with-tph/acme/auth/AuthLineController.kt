@@ -70,7 +70,7 @@ private fun AuthLineLeafOp(leaf: FilterLeaf): Op<Boolean> {
                 "eq" -> AuthLineTable.label eq (p.value as String)
                 "ne" -> AuthLineTable.label neq (p.value as String)
                 "in" -> AuthLineTable.label inList (p.value as List<String>)
-                "like" -> AuthLineTable.label like (p.value as String)
+                "like" -> listLike(AuthLineTable.label, p.value as String)
                 "isNull" -> if (p.value as Boolean) AuthLineTable.label.isNull() else AuthLineTable.label.isNotNull()
                 else -> throw IllegalStateException("unsupported op for label: " + p.op)
             }

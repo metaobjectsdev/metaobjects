@@ -226,15 +226,78 @@ public record ListQuerySql(String where, List<Object> parameters, String orderBy
                 for (Object value : values) params.add(convert.apply(bound(value, leaf)));
                 return column + " IN (" + String.join(", ", Collections.nCopies(values.size(), "?")) + ")";
             }
-            case ListQuery.LIKE:
-                params.add(leaf.value());
-                return column + " LIKE ?";
+            case ListQuery.LIKE: {
+                String pattern = String.valueOf(leaf.value());
+                if (dialect == Dialect.SQLITE) {
+                    params.add(likePatternToGlob(pattern));
+                    return column + " GLOB ?";
+                }
+                params.add(normalizeLikePattern(pattern));
+                if (dialect == Dialect.MYSQL) {
+                    return column + " LIKE ? COLLATE utf8mb4_bin ESCAPE '\\\\'";
+                }
+                return column + " LIKE ? ESCAPE '\\'";
+            }
             default:
                 Object value = leaf.operand() instanceof java.math.BigDecimal
                     ? leaf.operand() : bound(leaf.value(), leaf);
                 params.add(convert.apply(value));
                 return column + " " + operator(leaf.op()) + " ?";
         }
+    }
+
+    /**
+     * Prepare a contract {@code like} pattern for SQL {@code LIKE ... ESCAPE '\'}.
+     * A backslash escapes only {@code %}, {@code _}, or {@code \}; any other backslash (including
+     * a trailing one) is a plain backslash and is doubled so SQL engines match it literally.
+     */
+    public static String normalizeLikePattern(String pattern) {
+        StringBuilder out = new StringBuilder(pattern.length());
+        for (int i = 0; i < pattern.length(); i++) {
+            char ch = pattern.charAt(i);
+            if (ch == '\\') {
+                if (i + 1 < pattern.length()) {
+                    char next = pattern.charAt(i + 1);
+                    if (next == '%' || next == '_' || next == '\\') {
+                        out.append('\\').append(next);
+                        i++;
+                        continue;
+                    }
+                }
+                out.append("\\\\");
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.toString();
+    }
+
+    /** Translate a contract {@code like} pattern to a case-sensitive SQLite {@code GLOB} pattern. */
+    public static String likePatternToGlob(String pattern) {
+        StringBuilder out = new StringBuilder(pattern.length());
+        for (int i = 0; i < pattern.length(); i++) {
+            char ch = pattern.charAt(i);
+            if (ch == '\\') {
+                if (i + 1 < pattern.length()) {
+                    char next = pattern.charAt(i + 1);
+                    if (next == '%' || next == '_' || next == '\\') {
+                        out.append(next);
+                        i++;
+                        continue;
+                    }
+                }
+                out.append('\\');
+            } else if (ch == '%') {
+                out.append('*');
+            } else if (ch == '_') {
+                out.append('?');
+            } else if (ch == '*' || ch == '?' || ch == '[') {
+                out.append('[').append(ch).append(']');
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.toString();
     }
 
     /** A decimal travels as canonical text in {@code value}; bind it as a number. */

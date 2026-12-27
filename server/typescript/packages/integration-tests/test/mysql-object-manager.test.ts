@@ -184,6 +184,19 @@ for (const { name, build } of DRIVERS) {
       }
     });
 
+    test("like matches `_` as one whole multi-byte character", async () => {
+      for (const stmt of DDL) await admin.query(stmt);
+      const { driver, close } = build();
+      try {
+        const om = new ObjectManager({ metadata, driver });
+        await om.create("Author", { name: "né", email: "ne@example.com", active: true });
+        const rows = await om.findMany("Author", { name: { $like: "n_" } });
+        expect(rows.map((r) => r.name)).toEqual(["né"]);
+      } finally {
+        await close();
+      }
+    });
+
     test("unique and foreign-key violations surface as ConstraintViolationError", async () => {
       for (const stmt of DDL) await admin.query(stmt);
       const { driver, close } = build();

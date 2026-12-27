@@ -35,8 +35,9 @@ public class Expression
     public final static int EQUALS_IGNORE_CASE = 12;
 
     /**
-     * Case-sensitive SQL {@code LIKE} with the pattern passed through VERBATIM — the
-     * caller supplies its own {@code %} / {@code _} wildcards and controls anchoring.
+     * Case-sensitive SQL {@code LIKE} — the caller supplies its own {@code %} / {@code _}
+     * wildcards and controls anchoring. A backslash makes a following {@code %}, {@code _}
+     * or backslash literal; any other backslash is itself literal (ADR-0049).
      *
      * Distinct from {@link #CONTAIN} / {@link #START_WITH} / {@link #END_WITH}, which wrap
      * both column and value in {@code UPPER(...)} (case-INsensitive) and add the wildcards

@@ -234,11 +234,11 @@ function truth(row: Row, where: WhereClause): boolean | null {
     case "in":
       return where.values.some((v) => sameValue(row[where.column], v));
     case "like":
-      return likeMatch(row[where.column], where.pattern);
+      return likeMatch(row[where.column], where.pattern, true);
     case "ilike": {
-      // ASCII case folding, as SQLite's LIKE does.
+      // ASCII case folding, as SQLite's LIKE does; `?search=` keeps its own unescaped matching.
       const v = row[where.column];
-      return typeof v === "string" && likeMatch(foldAscii(v), foldAscii(where.pattern));
+      return typeof v === "string" && likeMatch(foldAscii(v), foldAscii(where.pattern), false);
     }
     case "isNull": {
       const isNull = row[where.column] === null || row[where.column] === undefined;
@@ -381,11 +381,28 @@ function foldAscii(s: string): string {
   return s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 }
 
-// SQL LIKE: % → .*, _ → ., case-sensitive. Other regex metacharacters in `pattern` are escaped first.
-function likeMatch(value: unknown, pattern: string): boolean {
+// SQL LIKE: % → .*, _ → ., case-sensitive. When `escape` is true (the `like` operator),
+// a backslash escapes `%`, `_`, or `\`; any other backslash (including trailing) is literal.
+function likeMatch(value: unknown, pattern: string, escape = true): boolean {
   if (typeof value !== "string") return false;
-  const re = new RegExp("^" + pattern.replace(/[.+*?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".") + "$");
-  return re.test(value);
+  let body = "";
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    if (escape && ch === "\\") {
+      const next = pattern[i + 1];
+      if (next === "%" || next === "_" || next === "\\") {
+        body += next === "\\" ? "\\\\" : next;
+        i += 1;
+        continue;
+      }
+      body += "\\\\";
+      continue;
+    }
+    if (ch === "%") body += ".*";
+    else if (ch === "_") body += ".";
+    else body += ch.replace(/[.+*?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp("^" + body + "$", "s").test(value);
 }
 
 function snapshotState(state: State): State {

@@ -638,6 +638,33 @@ describe("a whole list: columns, state, export and slots", () => {
     view.rerender(element({ refresh: 2 }));
     await waitFor(() => expect(calls.length).toBe(before + 1));
   });
+
+  test("typing % or _ in the starts-with column filter sends it escaped and shows returned rows", async () => {
+    const specialRows: Row[] = [
+      { id: 101, name: "%off deal", status: "OPEN", cents: 500, site: "/help/orders" },
+      { id: 102, name: "A_10 kit", status: "OPEN", cents: 600, site: "/help/orders" },
+    ];
+    const { calls } = setup({
+      answer: (call) => {
+        if (call.path.includes("filter[name][like]=\\%off%")) {
+          return { rows: [specialRows[0]], total: 1 };
+        }
+        if (call.path.includes("filter[name][like]=A\\_1%")) {
+          return { rows: [specialRows[1]], total: 1 };
+        }
+        return undefined;
+      },
+    });
+    await ready();
+    fireEvent.click(button("Filters"));
+    const input = screen.getByLabelText<HTMLInputElement>("Name filter value");
+    fireEvent.change(input, { target: { value: "%off" } });
+    await waitFor(() => expect(calls.some((c) => c.path.includes("filter[name][like]=\\%off%"))).toBe(true));
+    expect(await screen.findByText("%off deal")).toBeDefined();
+    fireEvent.change(input, { target: { value: "A_1" } });
+    await waitFor(() => expect(calls.some((c) => c.path.includes("filter[name][like]=A\\_1%"))).toBe(true));
+    expect(await screen.findByText("A_10 kit")).toBeDefined();
+  });
 });
 
 describe("a whole list: the five states", () => {

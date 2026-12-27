@@ -161,3 +161,32 @@ describe("a column filter: a date and time covers the whole minute", () => {
     expect(shown({ or: [{ gte: START, lt: NEXT }, { gte: NEXT, lt: "2026-01-31T10:32:00" }] })).toEqual(["in", `${M}, 2026-01-31T10:31`]);
   });
 });
+
+describe("a column filter: starts with escapes LIKE wildcards", () => {
+  const TEXT_OPS = ["eq", "ne", "in", "like", "isNull"];
+
+  test.each([
+    ["Pump", "Pump%"],
+    ["A_1", "A\\_1%"],
+    ["100%", "100\\%%"],
+    ["%off", "\\%off%"],
+    ["a\\b", "a\\\\b%"],
+    ["end\\", "end\\\\%"],
+    ["%_\\", "\\%\\_\\\\%"],
+  ] as const)("typing %s sends { like: %s } and reads back as typed", (typed, wire) => {
+    const { send } = setup("text", { ops: TEXT_OPS });
+    expect(send("like", typed)).toEqual({ like: wire });
+    cleanup();
+    setup("text", { ops: TEXT_OPS, value: { like: wire } });
+    expect(screen.getByLabelText<HTMLSelectElement>("When filter rule").value).toBe("like");
+    expect(screen.getByLabelText<HTMLInputElement>("When filter value").value).toBe(typed);
+  });
+
+  test("an existing hand-written like value with plain backslash or no trailing wildcard reads cleanly", () => {
+    setup("text", { ops: TEXT_OPS, value: { like: "100\\%" } });
+    expect(screen.getByLabelText<HTMLInputElement>("When filter value").value).toBe("100%");
+    cleanup();
+    setup("text", { ops: TEXT_OPS, value: { like: "a\\x%" } });
+    expect(screen.getByLabelText<HTMLInputElement>("When filter value").value).toBe("a\\x");
+  });
+});

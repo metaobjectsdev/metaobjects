@@ -287,4 +287,15 @@ public class SQLiteDriver extends GenericSQLDriver {
     protected String orderTerm(String expr, boolean desc, boolean distinct) {
         return expr + (desc ? " DESC NULLS FIRST" : " ASC NULLS LAST");
     }
+
+    /** SQLite LIKE folds ASCII case; GLOB with the translated pattern is case-sensitive. */
+    @Override
+    protected String likeSqlClause() {
+        return "GLOB ?";
+    }
+
+    @Override
+    protected Object likeSqlPattern(Object value) {
+        return value == null ? null : likePatternToGlob(value.toString());
+    }
 }

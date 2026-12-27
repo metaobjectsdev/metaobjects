@@ -57,6 +57,7 @@ public class AppDbContext : DbContext
     public DbSet<RecentPrograms> RecentPrograms { get; set; } = default!;
     public DbSet<Session> Sessions { get; set; } = default!;
     public DbSet<SessionsByProgram> SessionsByPrograms { get; set; } = default!;
+    public DbSet<StampedNote> StampedNotes { get; set; } = default!;
     public DbSet<Tag> Tags { get; set; } = default!;
     public DbSet<Week> Weeks { get; set; } = default!;
     public DbSet<WeekShapes> WeekShapes { get; set; } = default!;
@@ -137,6 +138,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Program>().HasIndex(x => x.Title, ProgramNames.IdentityByTitleIndex).IsUnique().HasDatabaseName(ProgramNames.IdentityByTitleIndex);
         modelBuilder.Entity<Program>().HasIndex(x => new { x.Title, x.Status }, ProgramNames.IndexIdxProgramsTitleStatusIndex).HasDatabaseName(ProgramNames.IndexIdxProgramsTitleStatusIndex);
         modelBuilder.Entity<Session>().HasOne<Week>().WithMany().HasForeignKey(e => e.WeekId).OnDelete(DeleteBehavior.NoAction);
+        modelBuilder.Entity<StampedNote>().Property(x => x.CreatedAt).HasColumnType("timestamp with time zone");
+        modelBuilder.Entity<StampedNote>().Property(x => x.UpdatedAt).HasColumnType("timestamp with time zone");
         modelBuilder.Entity<Week>().HasOne<Program>().WithMany().HasForeignKey(e => e.ProgramId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<Worksheet>().Property(x => x.Title).HasDefaultValue("Untitled()").HasSentinel("Untitled()");
         modelBuilder.Entity<Worksheet>().Property(x => x.Region).IsRequired().HasDefaultValueSql("upper('eu')");

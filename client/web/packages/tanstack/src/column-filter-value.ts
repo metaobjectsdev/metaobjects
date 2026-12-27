@@ -42,6 +42,29 @@ export function manySeparator(kind: UiColumnFilterKind): string {
   return COMMA_KINDS.has(kind) ? ", " : "; ";
 }
 
+/** Escape SQL LIKE wildcards (`%`, `_`) and the escape character (`\`) so typed text matches literally. */
+export function escapeLikeLiteral(text: string): string {
+  return text.replace(/[\\%_]/g, "\\$&");
+}
+
+/** Inverse of `${escapeLikeLiteral(text)}%`: drop an unescaped trailing `%` and unescape `\%`, `\_`, `\\`. */
+function readLikePrefix(pattern: string): string {
+  const parts: { readonly ch: string; readonly escaped: boolean }[] = [];
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    const next = pattern[i + 1];
+    if (ch === "\\" && (next === "%" || next === "_" || next === "\\")) {
+      parts.push({ ch: next, escaped: true });
+      i += 1;
+    } else {
+      parts.push({ ch, escaped: false });
+    }
+  }
+  const last = parts.at(-1);
+  if (last !== undefined && !last.escaped && last.ch === "%") parts.pop();
+  return parts.map((p) => p.ch).join("");
+}
+
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
@@ -193,7 +216,7 @@ export function draftToFilter(spec: UiColumnFilterSpec, draft: Draft): DraftFilt
     const values = given.map((s) => s.start);
     return { filter: values.some((v) => v.includes(",")) ? { or: values.map((eq) => ({ eq })) } : { in: values } };
   }
-  return { filter: { [rule]: rule === "like" ? `${given[0]!.start}%` : given[0]!.start } };
+  return { filter: { [rule]: rule === "like" ? `${escapeLikeLiteral(given[0]!.start)}%` : given[0]!.start } };
 }
 
 /** The values `{gte, lt}` covers: one typed value, or the first and the last. */
@@ -231,7 +254,7 @@ export function readDraft(spec: UiColumnFilterSpec, value: unknown, fallback: Ru
   for (const rule of ["like", "eq", "ne", "gte", "lte", "gt", "lt"] as const) {
     if (rec[rule] === undefined) continue;
     const text = toInput(spec, rec[rule]);
-    return { ...none, rule, from: rule === "like" ? text.replace(/%$/, "") : text };
+    return { ...none, rule, from: rule === "like" ? readLikePrefix(text) : text };
   }
   return none;
 }

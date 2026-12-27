@@ -467,6 +467,8 @@ def _leaf(name: str, rule: FilterRule, op: str, operand: str) -> FilterLeaf:
             raise ListQueryRefusal(ERROR_IN_TOO_LARGE, field=name, limit=MAX_IN_LIST)
         return FilterLeaf(name, op, values, raw)
     if op == "like":
+        # Index 0 cannot be escaped, so startswith("%") refuses only an unescaped leading wildcard;
+        # an escaped leading `\%` starts with `\` and passes through.
         if operand.startswith("%") and not rule.leading_wildcard:
             raise ListQueryRefusal(ERROR_LEADING_WILDCARD, field=name)
         return FilterLeaf(name, op, operand, operand)
