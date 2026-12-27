@@ -261,7 +261,7 @@ gated by the cross-port conformance corpora, though they are not uniformly deep.
 ranking is **drift > codegen > prompts > runtime metadata** (the youngest of the four). The
 prompt pillar's library-side building blocks are complete in all six ports; MCP exposure of
 declared prompts/tools is the one remaining roadmap item. The fifth ships its vocabulary in
-all six ports and its `verify` gate and `requirement-tests` generator in all six, dogfooded on maintainer-owned projects only; the sixth ships three libraries across
+all six ports and its `verify` gate and `requirement-tests` generator in all six, dogfooded on maintainer-owned projects only; the sixth ships four libraries across
 all six ports at their own stability labels:
 
 1. **Codegen** *(generators you write and own, in every port)* — on the core, you build
@@ -347,7 +347,8 @@ metaobjects/
 ├── library/                        # shipped libraries, opt-in per project via `libraries: [...]`
 │   ├── ai/                         #   the LLM-call trace envelope (stable)
 │   ├── audit/                      #   who changed what, with the values before and after (preview)
-│   └── iam/                        #   users, groups, roles, grants; optional sign-in records (preview)
+│   ├── iam/                        #   users, groups, roles, grants; optional sign-in records (preview)
+│   └── timers/                     #   one guarded read address for recorded call timings (preview)
 ├── packs/                          # independent packs, outside the default bundle, each with its
 │                                   #   own version (ADR-0069; listed in packs/README.md)
 ├── templates/                      # canonical api/docs Mustache templates (the SSOT the

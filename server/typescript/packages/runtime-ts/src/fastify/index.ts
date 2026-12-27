@@ -419,6 +419,10 @@ import {
   META_ROUTE_PATH, META_CONTENT_TYPE, metaJson,
   META_DOCS_ROUTE_PATH, metaDocsJson, metaDocsEtag, metaDocsHeaders, etagMatches, type MetaDocsOptions,
 } from "../meta-endpoint.js";
+import {
+  TIMERS_ROUTE_PATH, createTimersGuard, evaluateTimersRequest,
+  type TimersKeyOptions, type TimersQueryOptions,
+} from "../timers-endpoint.js";
 
 export interface MetaRouteOptions {
   fastify: FastifyInstance;
@@ -488,5 +492,31 @@ export function mountMetaDocsRoute(opts: MetaDocsRouteOptions): void {
     const inm = req.headers["if-none-match"];
     if (etagMatches(Array.isArray(inm) ? inm.join(",") : inm, cached.etag)) return reply.code(304).send();
     return reply.code(200).send(cached.body);
+  });
+}
+
+export interface TimersRouteOptions extends TimersKeyOptions, TimersQueryOptions {
+  fastify: FastifyInstance;
+  /** Mounted under this prefix; defaults to "" (the bare `/timers`). */
+  prefix?: string;
+}
+
+/**
+ * Mount `GET {prefix}/timers` for the `timers` library (`metaobjects::timers`).
+ *
+ * When the secret named by `keyEnv` is unset or empty, nothing is registered so the address does
+ * not exist. When set, callers present `Authorization: Bearer <key>`; a missing or wrong key is
+ * compared in constant time and answered through `reply.callNotFound()`, byte-for-byte identical
+ * to any unknown address. Answers compact text by default, or JSON when `Accept` requests it.
+ */
+export function mountTimersRoute(opts: TimersRouteOptions): void {
+  const guard = createTimersGuard(opts);
+  if (!guard.enabled) return;
+  opts.fastify.get(`${opts.prefix ?? ""}${TIMERS_ROUTE_PATH}`, withContractErrorHandler(undefined), async (req, reply) => {
+    const accept = Array.isArray(req.headers.accept) ? req.headers.accept.join(",") : req.headers.accept;
+    const out = await evaluateTimersRequest(guard, req.headers.authorization, rawQueryOf(req.raw.url), accept, opts);
+    if (out.kind === "not_found") return reply.callNotFound();
+    if (out.kind === "bad_request") return reply.code(400).header("cache-control", "no-store").send(out.body);
+    return reply.code(200).header("content-type", out.contentType).header("cache-control", "no-store").send(out.body);
   });
 }

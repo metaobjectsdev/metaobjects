@@ -224,6 +224,36 @@ public class LibraryLoadTest {
         }
     }
 
+    /** {@code timers} declares TimerQuestion, TimerRow and the GET /timers query with permission
+     *  {@code timers.read}, and declares no storage source. */
+    @Test
+    public void timersDeclaresQuestionRowAndGuardedReadQuery() throws IOException {
+        MetaDataLoader loader = loadIam("purchasing.approve", "timers");
+        assertTrue("no load errors expected: " + loader.getErrors(), loader.getErrors().isEmpty());
+        List<String> objects = new java.util.ArrayList<>();
+        for (MetaObject object : loader.getChildren(MetaObject.class)) {
+            objects.add(object.getShortName());
+            long sources = object.getChildren().stream().filter(c -> "source".equals(c.getType())).count();
+            assertEquals(0, sources);
+            List<String> fields = new java.util.ArrayList<>();
+            object.getMetaFields().forEach(field -> fields.add(field.getShortName()));
+            if ("TimerQuestion".equals(object.getShortName())) {
+                assertEquals(Arrays.asList("includeZero", "slowerThanMs", "minCalls", "changedSince", "top"), fields);
+            } else if ("TimerRow".equals(object.getShortName())) {
+                assertEquals(Arrays.asList("name", "kind", "calls", "failed", "totalMs", "p50Ms", "p95Ms", "maxMs"), fields);
+            }
+        }
+        assertEquals(Arrays.asList("TimerQuestion", "TimerRow"), objects);
+        boolean hasTimersOp = loader.getChildren().stream()
+            .filter(c -> "api".equals(c.getType()) && "operational".equals(c.getSubType()) && "Timers".equals(c.getShortName()))
+            .flatMap(api -> api.getChildren().stream())
+            .anyMatch(op -> "operation".equals(op.getType()) && "query".equals(op.getSubType())
+                && "timers".equals(op.getShortName())
+                && op.hasMetaAttr("permission")
+                && "timers.read".equals(op.getMetaAttr("permission").getValueAsString()));
+        assertTrue("expected Timers.timers query with permission timers.read", hasTimersOp);
+    }
+
     /** Each object's child names, by the object's short name. */
     private static Map<String, List<String>> members(MetaDataLoader loader) {
         assertTrue("no load errors expected: " + loader.getErrors(), loader.getErrors().isEmpty());
