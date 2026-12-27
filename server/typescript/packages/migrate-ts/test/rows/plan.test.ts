@@ -2,7 +2,7 @@
 // The scripts themselves run on real databases in integration-tests/test/fixed-rows.test.ts.
 import { beforeAll, describe, expect, test } from "bun:test";
 import { InMemoryStringSource, MetaDataLoader, type MetaData } from "@metaobjectsdev/metadata";
-import { buildExpectedSchema, planRowsMigration, readRows, type RowsRecords } from "../../src/index.js";
+import { buildExpectedSchema, planRowsMigration, readRows, verifyRows, type RowsRecords } from "../../src/index.js";
 import { isRowsFileError } from "../../src/rows/types.js";
 
 type Node = Record<string, unknown>;
@@ -445,6 +445,15 @@ describe("the rows of an append-only table", () => {
       (rows/log.yaml)"
     `);
     expect(problems(() => plan({}, records))).not.toContain("delete:");
+  });
+
+  test("that are in no file get no delete line from verify", async () => {
+    const rows = readRows({ files: [file(reasons({ rows: [{ code: "login" }] }), "rows/log.yaml")], root: log, dialect: "postgres", expected: buildExpectedSchema(log, { dialect: "postgres" }) });
+    const query = async (sql: string) => (sql.includes("COUNT(*)") ? [{ k0: "lost", total: 1 }] : [{ r0: "1" }]);
+    const { failures, lines } = await verifyRows({ plan: rows, query, maxStatementBytes: 1_000_000 });
+    expect(failures).toEqual([]);
+    expect(lines).toContain("Reason: the row lost is in the database and in no file.\nIts table is append-only, so the row stays there. Put it back in the file.");
+    expect(lines.join("\n")).not.toContain("delete:");
   });
 
   test("stop a rename that the database would carry into them", () => {

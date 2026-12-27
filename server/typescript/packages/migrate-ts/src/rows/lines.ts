@@ -40,6 +40,8 @@ function nested(key: Record<string, LineValue>): Record<string, LineValue> {
   return out;
 }
 
+export const APPEND_ONLY_ROW_STAYS = "Its table is append-only, so the row stays there. Put it back in the file.";
+
 /** `To delete it everywhere, add under delete:` and the line. */
 export function deleteAdvice(key: Record<string, LineValue>, format: RowsFile["format"]): string {
   const map = nested(key);

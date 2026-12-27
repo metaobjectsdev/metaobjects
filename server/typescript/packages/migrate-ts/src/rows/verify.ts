@@ -10,13 +10,14 @@ import {
   FIELD_SUBTYPE_INT,
   FIELD_SUBTYPE_LONG,
   FIELD_SUBTYPE_TIMESTAMP,
+  isAppendOnly,
   storedEnumValue,
   type MetaField,
 } from "@metaobjectsdev/metadata";
 import { intValueMapOf } from "../expected-schema.js";
 import { quoteIdent } from "../unique-duplicate-sql.js";
 import { show } from "./encode.js";
-import { deleteAdvice, type LineValue } from "./lines.js";
+import { APPEND_ONLY_ROW_STAYS, deleteAdvice, type LineValue } from "./lines.js";
 import { renderIsSame } from "./literal.js";
 import { sqlTable } from "./model.js";
 import {
@@ -237,7 +238,8 @@ async function undeclared(plan: RowsPlan, e: PlannedEntity, query: RowsQuery, ma
     });
     if (values.includes(null)) continue; // no `delete:` line can name it
     const shown = values.map(String).join(" ");
-    lines.push(`${e.name}: the row ${shown} is in the database and in no file.\n${deleteAdvice(fromLeaves(shape, [...values]), e.format)}`);
+    const advice = isAppendOnly(e.entity.object) ? APPEND_ONLY_ROW_STAYS : deleteAdvice(fromLeaves(shape, [...values]), e.format);
+    lines.push(`${e.name}: the row ${shown} is in the database and in no file.\n${advice}`);
   }
   const total = Number(found[0]?.total ?? 0);
   if (total > LISTED_ROWS) lines.push(`${e.name}: ${total - LISTED_ROWS} more rows are in the database and in no file`);

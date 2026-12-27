@@ -11,7 +11,7 @@ import {
   type MetaObject,
 } from "@metaobjectsdev/metadata";
 import { objectNames } from "../expected-renames.js";
-import { deleteAdvice, type LineValue } from "./lines.js";
+import { APPEND_ONLY_ROW_STAYS, deleteAdvice, type LineValue } from "./lines.js";
 import type { RowsModel } from "./model.js";
 import { keyRecord, recordId, type PlannedEntity, type RowsPlan } from "./plan.js";
 import type { RecordValue, RowsRecord, RowsRecords } from "./types.js";
@@ -129,7 +129,7 @@ export function findRemovedRows(plan: RowsPlan, records: RowsRecords | undefined
       if (now.has(recordId(at))) continue;
       const shown = Object.values(at).map(showRecord).join(" ");
       const advice = isAppendOnly(object)
-        ? "Its table is append-only, so the row stays there. Put it back in the file."
+        ? APPEND_ONLY_ROW_STAYS
         : deleteAdvice(lineKey(object, at), e?.format ?? "yaml");
       problems.push(
         `${name}: the row ${shown} was in this file before and is now in neither list.\n${advice}${e !== undefined ? `\n(${e.files.join(", ")})` : ""}`,
