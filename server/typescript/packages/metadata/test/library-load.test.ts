@@ -103,6 +103,7 @@ describe("library manifests", () => {
     expect(tokens).toContain("iam/db");
     expect(tokens).toContain("iam/signin");
     expect(tokens).toContain("iam/signin-db");
+    expect(tokens).toContain("timers");
     expect([...tokens].sort()).toEqual(tokens);
   });
 });
@@ -376,4 +377,30 @@ describe("audit: one table, and the view people read it through", () => {
       }
     });
   }
+});
+
+describe("timers: filter shape, row shape and guarded GET /timers query", () => {
+  test("`timers` loads clean with no sources and declares TimerQuestion, TimerRow and Timers", async () => {
+    const { root, errors, warnings } = await new MetaDataLoader({ strict: true }).load(librarySources(["timers"]));
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+    expect(root.objects().map((o) => `${o.subType} ${o.name}`)).toEqual(["value TimerQuestion", "value TimerRow"]);
+    expect(root.findObject("TimerQuestion")!.fields().map((f) => f.name)).toEqual([
+      "includeZero", "slowerThanMs", "minCalls", "changedSince", "top",
+    ]);
+    expect(root.findObject("TimerRow")!.fields().map((f) => f.name)).toEqual([
+      "name", "kind", "calls", "failed", "totalMs", "p50Ms", "p95Ms", "maxMs",
+    ]);
+    const api = root.children().find((c) => c.type === "api" && c.subType === "operational" && c.name === "Timers");
+    expect(api).toBeDefined();
+    const op = api!.children().find((c) => c.type === "operation" && c.subType === "query" && c.name === "timers");
+    expect(op).toBeDefined();
+    expect(op!.attr("inputRef")).toBe("metaobjects::timers::TimerQuestion");
+    expect(op!.attr("outputRef")).toBe("metaobjects::timers::TimerRow");
+    expect(op!.attr("many")).toBe(true);
+    expect(op!.attr("permission")).toBe("timers.read");
+    const binding = op!.children().find((c) => c.type === "binding" && c.subType === "rest");
+    expect(binding?.attr("method")).toBe("GET");
+    expect(binding?.attr("path")).toBe("/timers");
+  });
 });

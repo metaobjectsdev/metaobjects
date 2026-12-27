@@ -450,6 +450,11 @@ import {
   META_ROUTE_PATH, META_CONTENT_TYPE, metaJson,
   META_DOCS_ROUTE_PATH, metaDocsJson, metaDocsEtag, metaDocsHeaders, etagMatches, type MetaDocsOptions,
 } from "../meta-endpoint.js";
+import {
+  TIMERS_ROUTE_PATH, createTimersGuard, evaluateTimersRequest,
+  type TimersKeyOptions, type TimersQueryOptions,
+} from "../timers-endpoint.js";
+import { rawQueryOf } from "../drizzle-fastify/list-query.js";
 
 export interface HonoMetaRouteOptions {
   app: AnyHono;
@@ -498,5 +503,30 @@ export function mountMetaDocsRouteHono(opts: HonoMetaDocsRouteOptions): void {
     const headers = metaDocsHeaders(cached.etag, opts.allowOrigin);
     if (etagMatches(c.req.header("if-none-match"), cached.etag)) return c.body(null, 304, headers);
     return c.body(cached.body, 200, headers);
+  }));
+}
+
+export interface HonoTimersRouteOptions extends TimersKeyOptions, TimersQueryOptions {
+  app: AnyHono;
+  /** Mounted under this prefix; defaults to "" (the bare `/timers`). */
+  prefix?: string;
+}
+
+/**
+ * Mount `GET {prefix}/timers` on Hono for the `timers` library (`metaobjects::timers`).
+ *
+ * When the secret named by `keyEnv` is unset or empty, nothing is registered so the address does
+ * not exist. When set, callers present `Authorization: Bearer <key>`; a missing or wrong key is
+ * compared in constant time and answered through `c.notFound()`, byte-for-byte identical to any
+ * unknown address. Answers compact text by default, or JSON when `Accept` requests it.
+ */
+export function mountTimersRouteHono(opts: HonoTimersRouteOptions): void {
+  const guard = createTimersGuard(opts);
+  if (!guard.enabled) return;
+  opts.app.get(`${opts.prefix ?? ""}${TIMERS_ROUTE_PATH}`, guardRoute(async (c) => {
+    const out = await evaluateTimersRequest(guard, c.req.header("authorization"), rawQueryOf(c.req.url), c.req.header("accept"), opts);
+    if (out.kind === "not_found") return c.notFound();
+    if (out.kind === "bad_request") return c.json(out.body, 400, { "cache-control": "no-store" });
+    return c.body(out.body, 200, { "content-type": out.contentType, "cache-control": "no-store" });
   }));
 }

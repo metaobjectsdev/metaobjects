@@ -129,7 +129,7 @@ fn the_shipped_libraries_load_clean_from_their_embedded_yaml() {
     let s = Scratch::new();
     s.write(
         ".metaobjects/config.json",
-        &json!({ "schema_version": 1, "libraries": ["iam", "iam/db", "iam/signin", "iam/signin-db", "ai", "ai/db", "audit", "audit/db"] }).to_string(),
+        &json!({ "schema_version": 1, "libraries": ["iam", "iam/db", "iam/signin", "iam/signin-db", "ai", "ai/db", "audit", "audit/db", "timers"] }).to_string(),
     );
     s.write("metaobjects/meta.users.yaml", USERS_YAML);
     let result = load(&s);
@@ -324,4 +324,70 @@ fn audit_is_one_table_and_the_view_people_read_it_through() {
             assert_eq!(named("identity"), ["pk"]);
         }
     }
+}
+
+/// `timers` declares TimerQuestion, TimerRow and the GET /timers query with permission
+/// `timers.read`, and declares no storage source.
+#[test]
+fn timers_declares_question_row_and_guarded_read_query() {
+    let result = load_iam_layer("timers", "purchasing.approve");
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let tree = &result.tree;
+    let objects: Vec<_> = tree
+        .children(result.root)
+        .iter()
+        .copied()
+        .filter(|&c| tree.node(c).type_name == "object")
+        .collect();
+    let names: Vec<&str> = objects
+        .iter()
+        .map(|&o| tree.node(o).name.as_str())
+        .collect();
+    assert_eq!(names, ["TimerQuestion", "TimerRow"]);
+    for &object in &objects {
+        assert!(
+            tree.children(object)
+                .iter()
+                .all(|&m| tree.node(m).type_name != "source")
+        );
+    }
+    let fields_of = |name: &str| -> Vec<&str> {
+        let obj = *objects
+            .iter()
+            .find(|&&o| tree.node(o).name == name)
+            .unwrap();
+        tree.children(obj)
+            .iter()
+            .filter(|&&m| tree.node(m).type_name == "field")
+            .map(|&m| tree.node(m).name.as_str())
+            .collect()
+    };
+    assert_eq!(
+        fields_of("TimerQuestion"),
+        [
+            "includeZero",
+            "slowerThanMs",
+            "minCalls",
+            "changedSince",
+            "top"
+        ]
+    );
+    assert_eq!(
+        fields_of("TimerRow"),
+        [
+            "name", "kind", "calls", "failed", "totalMs", "p50Ms", "p95Ms", "maxMs"
+        ]
+    );
+    let api = *tree
+        .children(result.root)
+        .iter()
+        .find(|&&c| tree.node(c).type_name == "api" && tree.node(c).name == "Timers")
+        .expect("Timers api.operational");
+    let op = *tree
+        .children(api)
+        .iter()
+        .find(|&&c| tree.node(c).type_name == "operation" && tree.node(c).name == "timers")
+        .expect("timers operation.query");
+    assert_eq!(tree.attr(op, "permission"), Some(&json!("timers.read")));
+    assert_eq!(tree.attr(op, "many"), Some(&json!(true)));
 }

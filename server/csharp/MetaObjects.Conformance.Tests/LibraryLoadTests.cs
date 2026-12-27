@@ -201,6 +201,30 @@ public class LibraryLoadTests
         }
     }
 
+    /// <summary><c>timers</c> declares TimerQuestion, TimerRow and the GET /timers query with
+    /// permission <c>timers.read</c>, and declares no storage source.</summary>
+    [Fact]
+    public void TimersDeclaresQuestionRowAndGuardedReadQuery()
+    {
+        var result = LoadIam("purchasing.approve", "timers");
+        Assert.Empty(result.Errors);
+        Assert.Equal(new[] { "TimerQuestion", "TimerRow" }, result.Root.Objects().Select(o => o.Name));
+        var question = result.Root.Objects().Single(o => o.Name == "TimerQuestion");
+        Assert.Equal(
+            new[] { "includeZero", "slowerThanMs", "minCalls", "changedSince", "top" },
+            question.Fields().Select(f => f.Name));
+        var row = result.Root.Objects().Single(o => o.Name == "TimerRow");
+        Assert.Equal(
+            new[] { "name", "kind", "calls", "failed", "totalMs", "p50Ms", "p95Ms", "maxMs" },
+            row.Fields().Select(f => f.Name));
+        foreach (var obj in result.Root.Objects())
+            Assert.Equal(0, obj.Children().Count(c => c.Type == "source"));
+        var api = Assert.Single(result.Root.Children().Where(c => c.Type == "api" && c.SubType == "operational" && c.Name == "Timers"));
+        var op = Assert.Single(api.Children().Where(c => c.Type == "operation" && c.SubType == "query" && c.Name == "timers"));
+        Assert.Equal("timers.read", op.Attr("permission"));
+        Assert.Equal(true, op.Attr("many"));
+    }
+
     [Fact]
     public void AnUnknownPackageContributesNoSourcesAndIsNotAnError()
     {
