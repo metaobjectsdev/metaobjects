@@ -501,13 +501,14 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ### `fixtures/yaml-conformance/` (25)
 
-All 24 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
-splits into 15 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
+All 25 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
+splits into 17 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
 block scalars, mixed bare-and-prefixed, quoted leading zero, an overlay declared
 before its base in one file, parent-relative and root-escape `ref`s, a bare `of`
-on a reporting measure, etc.) and 7 `error-yaml-*` fixtures that pin the
-YAML 1.1 coercion guards (bool / null / hex in string contexts; numeric in enum
-contexts; reserved-as-attr).
+on a reporting measure, etc.) and 8 `error-yaml-*` fixtures that pin the
+YAML 1.1 coercion guards (bool / null / hex in string contexts; bool in int and
+string-array contexts; numeric in enum contexts), reserved-as-attr, and a nested
+object in a map attribute.
 
 ### `fixtures/render-conformance/` (26)
 
