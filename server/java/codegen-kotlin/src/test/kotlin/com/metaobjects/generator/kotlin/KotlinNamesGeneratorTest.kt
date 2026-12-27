@@ -722,4 +722,35 @@ class KotlinNamesGeneratorTest {
             }
         }
     }
+
+    @Test fun `scheduled jobs emit system jobs constants and compile`() {
+        val model = """{
+          "metadata.root": { "package": "acme::parcels", "children": [
+            { "system.software": { "name": "Parcels", "children": [
+              { "app.job": { "name": "manifestExport", "@schedule": "30 17 * * *", "@timeZone": "America/New_York" } },
+              { "app.job": { "name": "nightlyCleanup", "@schedule": "0 3 * * *" } },
+              { "app.job": { "name": "manualBackfill" } }
+            ] } }
+          ] }
+        }""".trimIndent()
+        val files = emit(model).filterKeys { it.endsWith(".kt") }
+        assertEquals(setOf("acme/parcels/ParcelsJobs.kt"), files.keys)
+        val src = files.getValue("acme/parcels/ParcelsJobs.kt")
+        assertTrue("object ParcelsJobs {" in src, src)
+        assertTrue("object ManifestExport {" in src, src)
+        assertTrue("const val NAME: String = \"manifestExport\"" in src, src)
+        assertTrue("const val SCHEDULE: String = \"30 17 * * *\"" in src, src)
+        assertTrue("const val TIME_ZONE: String = \"America/New_York\"" in src, src)
+        assertTrue("object NightlyCleanup {" in src, src)
+        assertTrue("const val TIME_ZONE: String = \"UTC\"" in src, src)
+        assertFalse("ManualBackfill" in src, src)
+
+        val comp = KotlinCompilation().apply {
+            sources = listOf(SourceFile.kotlin("ParcelsJobs.kt", src))
+            inheritClassPath = true
+            allWarningsAsErrors = true
+            messageOutputStream = System.out
+        }.compile()
+        assertEquals(KotlinCompilation.ExitCode.OK, comp.exitCode, comp.messages)
+    }
 }

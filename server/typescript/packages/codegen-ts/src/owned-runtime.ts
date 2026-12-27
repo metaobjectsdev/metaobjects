@@ -50,6 +50,8 @@ export const HTTP_RUNTIME_MODULES = {
   "service-fastify": { subpath: "service/fastify", file: "service/fastify" },
   // Its Hono twin, so a Hono app imports no Fastify.
   "service-hono": { subpath: "service/hono", file: "service/hono" },
+  // In-process call timers (`timers.generate: true`), zero external dependencies.
+  timers: { subpath: "timers", file: "timers" },
 } as const;
 
 export type HttpRuntimeModule = keyof typeof HTTP_RUNTIME_MODULES;

@@ -11,6 +11,7 @@ import { DEFAULT_PHYSICAL_NAMING, type PhysicalNaming } from "../naming.js";
 import { DEFAULT_WIRE_FORMAT, type WireFormat } from "../wire.js";
 import { DEFAULT_ENUM_DEFAULTS, type EnumDefaults } from "../enum-length.js";
 import type { ApiGuardMode, ApiPagination, ApiRowCheckMode, UnknownFieldsMode } from "../api-pagination.js";
+import type { TimersConfig } from "../timers-config.js";
 import type { TenancySettings } from "../tenancy.js";
 import { DEFAULT_RULES_SETTINGS, type RulesSettings } from "../rules-settings.js";
 import { PACKAGE_SEPARATOR } from "./structural.js";
@@ -72,6 +73,12 @@ export class MetaRoot extends MetaData {
    * none, and then no generator's output changes.
    */
   tenancy: TenancySettings | undefined = undefined;
+
+  /**
+   * Whether generated code records timings (`timers` in `.metaobjects/config.json`), set by the
+   * project-aware load and read through `timersGenerateOf`. Undefined when absent (off).
+   */
+  timers: TimersConfig | undefined = undefined;
 
   /**
    * The project's business-rules settings (`rules` and `verify.lifecycle` in

@@ -50,6 +50,7 @@ import {
   wireFormatOf,
   apiPaginationOf,
   apiUnknownFieldsOf,
+  timersGenerateOf,
   UNKNOWN_FIELDS_REJECT,
   type MetaData,
   type MetaField,
@@ -623,6 +624,11 @@ export function viewGroupLines(obj: MetaObject, prefix?: string): string[] {
         name === GROUP_NAME_CREATE || name === GROUP_NAME_UPDATE ? accepts(name) : undefined,
       );
     });
+}
+
+/** `timerName: "<fqn>",` for a route mount when `timers.generate` is true; empty when off. */
+export function timerNameMembers(entity: MetaObject, root?: MetaData): string[] {
+  return timersGenerateOf(root ?? entity) ? [`timerName: ${JSON.stringify(entity.resolutionKey())},`] : [];
 }
 
 /**

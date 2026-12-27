@@ -25,6 +25,8 @@ import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.source.MetaSource;
 import com.metaobjects.source.SourceResolution;
+import com.metaobjects.systems.SystemsConstants;
+import com.metaobjects.systems.SystemsNode;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -160,6 +162,127 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
                 emit(sup, outRoot, strategy,
                     SourceResolution.primaryRdbSource(sup) == null);
             }
+        }
+        // Pass 3 — one `<System>Jobs.java` per own `system.software` with at least one
+        // scheduled `app.job`.
+        emitSystemJobs(loader, outRoot);
+    }
+
+    private static final String UTC_TIME_ZONE = "UTC";
+
+    private void emitSystemJobs(MetaDataLoader loader, Path outRoot) {
+        var root = loader.getRoot();
+        Set<String> refNodes = root.getReferenceNodes();
+        var deps = root.getDependencySet();
+        for (MetaData node : root.getChildren()) {
+            if (!SystemsNode.TYPE_SYSTEM.equals(node.getType())
+                    || !SystemsConstants.SYSTEM_SUBTYPE_SOFTWARE.equals(node.getSubType())) {
+                continue;
+            }
+            String fqn = node.getName();
+            if (refNodes.contains(fqn)) continue;
+            if (!deps.isEmpty() && !deps.inScope(fqn)) continue;
+            List<MetaData> jobs = new ArrayList<>();
+            for (MetaData child : node.getChildren()) {
+                if (SystemsConstants.TYPE_APP.equals(child.getType())
+                        && SystemsConstants.APP_SUBTYPE_JOB.equals(child.getSubType())
+                        && nonEmptyStringAttr(child, SystemsConstants.APP_ATTR_SCHEDULE) != null) {
+                    jobs.add(child);
+                }
+            }
+            if (jobs.isEmpty()) continue;
+            writeSystemJobs(node, jobs, outRoot);
+        }
+    }
+
+    private static String nonEmptyStringAttr(MetaData node, String attrName) {
+        if (!node.hasMetaAttr(attrName)) return null;
+        Object v = node.getMetaAttr(attrName).getValue();
+        return (v instanceof String s && !s.isEmpty()) ? s : null;
+    }
+
+    private static String pascalIdent(String raw) {
+        StringBuilder sb = new StringBuilder();
+        boolean cap = true;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (!Character.isLetterOrDigit(c)) {
+                cap = true;
+                continue;
+            }
+            sb.append(cap ? Character.toUpperCase(c) : c);
+            cap = false;
+        }
+        if (sb.length() == 0) return "_";
+        if (Character.isDigit(sb.charAt(0))) sb.insert(0, '_');
+        return sb.toString();
+    }
+
+    private static String javaStringLiteral(String value) {
+        StringBuilder sb = new StringBuilder(value.length() + 2);
+        sb.append('"');
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '\\' -> sb.append("\\\\");
+                case '"' -> sb.append("\\\"");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> sb.append(c);
+            }
+        }
+        sb.append('"');
+        return sb.toString();
+    }
+
+    private void writeSystemJobs(MetaData system, List<MetaData> jobs, Path outRoot) {
+        String[] split = SpringNaming.splitFqn(system.getName());
+        String pkg = split[0];
+        String shortName = split[1];
+        String className = pascalIdent(shortName) + "Jobs";
+
+        Map<String, String> seen = new LinkedHashMap<>();
+        SpringJavaWriter w = new SpringJavaWriter();
+        if (!pkg.isEmpty()) w.packageName(pkg);
+        w.line("/**");
+        w.commentLine(" * GENERATED — scheduled jobs of system " + shortName + ": name, cron schedule and time zone.");
+        w.commentLine(" */");
+        try (var cls = w.block("public final class " + className + " {")) {
+            w.line("private " + className + "() {}");
+            for (MetaData job : jobs) {
+                String jobName = job.getShortName();
+                String member = pascalIdent(jobName);
+                if (member.equals(className)) {
+                    throw new GeneratorException(
+                        system.getName() + ": job '" + jobName + "' yields the nested class '" + member
+                            + "', the name of the class that holds it. Rename one.");
+                }
+                String first = seen.putIfAbsent(member, jobName);
+                if (first != null) {
+                    throw new GeneratorException(
+                        system.getName() + ": jobs '" + first + "' and '" + jobName
+                            + "' both yield the nested class '" + member + "'. Rename one.");
+                }
+                String schedule = nonEmptyStringAttr(job, SystemsConstants.APP_ATTR_SCHEDULE);
+                String tz = nonEmptyStringAttr(job, SystemsConstants.APP_ATTR_TIME_ZONE);
+                if (tz == null) tz = UTC_TIME_ZONE;
+                w.blank();
+                try (var nested = w.block("public static final class " + member + " {")) {
+                    w.line("private " + member + "() {}");
+                    w.line("public static final String NAME = " + javaStringLiteral(jobName) + ";");
+                    w.line("public static final String SCHEDULE = " + javaStringLiteral(schedule) + ";");
+                    w.line("public static final String TIME_ZONE = " + javaStringLiteral(tz) + ";");
+                }
+            }
+        }
+
+        try {
+            Path outFile = outRoot.resolve(pkg.replace('.', '/')).resolve(className + ".java");
+            GeneratedFileWriter.write(outFile, w.toString(), system);
+        } catch (IOException e) {
+            throw new GeneratorException(
+                "Failed to write " + className + ".java for system " + system.getName(), e);
         }
     }
 

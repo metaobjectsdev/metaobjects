@@ -22,6 +22,7 @@ import {
   APP_ATTR_ON_MESSAGES,
   APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
+  APP_ATTR_TIME_ZONE,
   APP_SUBTYPE_CLIENT,
   APP_SUBTYPE_JOB,
   GRANT_ATTR_ACCESS,
@@ -719,9 +720,10 @@ function appService(p: Project, a: App, u: Unit, stack: Stack, byAddress: Readon
   const { process } = u;
   const role = roleOf(app);
   const schedule = stringAttr(app, APP_ATTR_SCHEDULE);
+  const zone = stringAttr(app, APP_ATTR_TIME_ZONE);
   lines.push(
     "",
-    `  # app.${app.subType} ${local(app)}${u === a.units[0] ? "" : `, process ${process!.name}`}${role !== undefined ? `, runs as role.${role.subType} ${role.name}` : ""}${schedule !== undefined ? `, schedule "${schedule}"` : ""}.`,
+    `  # app.${app.subType} ${local(app)}${u === a.units[0] ? "" : `, process ${process!.name}`}${role !== undefined ? `, runs as role.${role.subType} ${role.name}` : ""}${schedule !== undefined ? `, schedule "${schedule}"${zone !== undefined ? ` in ${zone}` : ""}` : ""}.`,
   );
   if (job) lines.push(`  # A job: \`docker compose run --rm ${u.service}\` starts it; nothing here starts it on its schedule.`);
   const page = job || process === undefined ? undefined : pageOf(process);
@@ -1640,6 +1642,7 @@ function collectFacts(p: Project, settings: Settings, estateKept: readonly Resou
     }
     processFacts(p, a);
     const schedule = stringAttr(a.node, APP_ATTR_SCHEDULE);
+    const zone = stringAttr(a.node, APP_ATTR_TIME_ZONE);
     if (isJob(a)) {
       const triggers = [
         ...refList(a.node, APP_ATTR_ON_MESSAGES).map((x) => `@onMessages ${x}`),
@@ -1653,7 +1656,7 @@ function collectFacts(p: Project, settings: Settings, estateKept: readonly Resou
       }
       if (schedule !== undefined || triggers.length === 0) {
         p.facts.push(
-          `app.job ${local(a.node)}${schedule !== undefined ? ` runs on "${schedule}"` : ""}: nothing starts it on a schedule; a host timer runs \`docker compose run --rm ${a.service}\`.`,
+          `app.job ${local(a.node)}${schedule !== undefined ? ` runs on "${schedule}"${zone !== undefined ? ` in ${zone}` : ""}` : ""}: nothing starts it on a schedule; a host timer runs \`docker compose run --rm ${a.service}\`.`,
         );
       }
     }

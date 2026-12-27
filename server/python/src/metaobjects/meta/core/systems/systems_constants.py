@@ -3,6 +3,8 @@ rules read. The type names live in ``shared/base_types.py`` beside every other b
 Mirrors ``server/typescript/packages/metadata/src/core/systems/systems-constants.ts``."""
 from __future__ import annotations
 
+SYSTEM_SUBTYPE_SOFTWARE = "software"
+
 APP_SUBTYPE_SERVICE = "service"
 APP_SUBTYPE_CLIENT = "client"
 APP_SUBTYPE_JOB = "job"
@@ -20,8 +22,10 @@ GRANT_SUBTYPE_API = "api"
 APP_ATTR_RUNS_AS = "runsAs"
 #: The APIs an app serves.
 APP_ATTR_PROVIDES = "provides"
-#: A job's five-field cron line, in UTC.
+#: A job's five-field cron line, in the zone of ``@timeZone`` (UTC when absent).
 APP_ATTR_SCHEDULE = "schedule"
+#: The IANA time zone a job's ``@schedule`` is read in; absent means UTC.
+APP_ATTR_TIME_ZONE = "timeZone"
 #: The queues of the job's own system whose messages start it.
 APP_ATTR_ON_MESSAGES = "onMessages"
 #: The events whose arrival starts the job.

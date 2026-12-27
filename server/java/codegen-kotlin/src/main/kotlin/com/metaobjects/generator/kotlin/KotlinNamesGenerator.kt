@@ -20,6 +20,9 @@ import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.reporting.ReportReadModel
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.`object`.MetaObject
+import com.metaobjects.MetaData
+import com.metaobjects.systems.SystemsConstants
+import com.metaobjects.systems.SystemsNode
 import java.io.OutputStream
 import java.io.PrintWriter
 import java.nio.file.Path
@@ -135,6 +138,84 @@ open class KotlinNamesGenerator :
                 sup = KotlinGenUtil.namesArtifactSuperOf(sup)
             }
         }
+        // Pass 3 — one `<System>Jobs.kt` per own `system.software` with at least one
+        // scheduled `app.job`.
+        emitSystemJobs(loader, outRoot)
+    }
+
+    private fun emitSystemJobs(loader: MetaDataLoader, outRoot: Path) {
+        val root = loader.root
+        val refNodes = root.referenceNodes
+        val deps = root.dependencySet
+        for (node in root.children) {
+            if (node.type != SystemsNode.TYPE_SYSTEM || node.subType != SystemsConstants.SYSTEM_SUBTYPE_SOFTWARE) {
+                continue
+            }
+            val fqn = node.name
+            if (fqn in refNodes) continue
+            if (!deps.isEmpty && !deps.inScope(fqn)) continue
+            val jobs = node.children.filter { child ->
+                child.type == SystemsConstants.TYPE_APP &&
+                    child.subType == SystemsConstants.APP_SUBTYPE_JOB &&
+                    nonEmptyStringAttr(child, SystemsConstants.APP_ATTR_SCHEDULE) != null
+            }
+            if (jobs.isEmpty()) continue
+            writeSystemJobs(node, jobs, outRoot)
+        }
+    }
+
+    private fun nonEmptyStringAttr(node: MetaData, attrName: String): String? {
+        if (!node.hasMetaAttr(attrName)) return null
+        val v = node.getMetaAttr(attrName).value
+        return if (v is String && v.isNotEmpty()) v else null
+    }
+
+    private fun pascalIdent(raw: String): String {
+        val sb = StringBuilder()
+        var cap = true
+        for (c in raw) {
+            if (!c.isLetterOrDigit()) {
+                cap = true
+                continue
+            }
+            sb.append(if (cap) c.uppercaseChar() else c)
+            cap = false
+        }
+        if (sb.isEmpty()) return "_"
+        if (sb[0].isDigit()) sb.insert(0, '_')
+        return sb.toString()
+    }
+
+    private fun writeSystemJobs(system: MetaData, jobs: List<MetaData>, outRoot: Path) {
+        val (pkg, shortName) = PackageMapping.splitFqn(system.name)
+        val objectName = "${pascalIdent(shortName)}Jobs"
+        val seen = linkedMapOf<String, String>()
+
+        val w = KotlinWriter().packageName(pkg)
+        w.doc("GENERATED — scheduled jobs of system $shortName: name, cron schedule and time zone.")
+        w.block("object $objectName {") {
+            var first = true
+            for (job in jobs) {
+                val jobName = job.shortName
+                val member = pascalIdent(jobName)
+                val prev = seen.putIfAbsent(member, jobName)
+                if (prev != null) {
+                    throw GeneratorException(
+                        "${system.name}: jobs '$prev' and '$jobName' both yield the nested object '$member'. Rename one."
+                    )
+                }
+                val schedule = requireNotNull(nonEmptyStringAttr(job, SystemsConstants.APP_ATTR_SCHEDULE))
+                val tz = nonEmptyStringAttr(job, SystemsConstants.APP_ATTR_TIME_ZONE) ?: UTC_TIME_ZONE
+                if (!first) w.blank()
+                first = false
+                w.block("object $member {") {
+                    w.line("const val NAME: String = ", KotlinWriter.str(jobName))
+                    w.line("const val SCHEDULE: String = ", KotlinWriter.str(schedule))
+                    w.line("const val TIME_ZONE: String = ", KotlinWriter.str(tz))
+                }
+            }
+        }
+        GeneratedFileWriter.write(outRoot.resolve(pkg.replace('.', '/')).resolve("$objectName.kt"), w.toString())
     }
 
     /**
@@ -380,5 +461,6 @@ open class KotlinNamesGenerator :
 
     private companion object {
         val LOG = LoggerFactory.getLogger(KotlinNamesGenerator::class.java)
+        const val UTC_TIME_ZONE = "UTC"
     }
 }

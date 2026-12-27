@@ -595,6 +595,44 @@ each change in the `audit` library's table, in the transaction of the change. It
 `service`. `AuditEntry` already carries `appendOnly: true` in the `audit` library. See
 [audit history](../features/audit.md).
 
+### Call timers: the `timers` block
+
+Off by default. Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits call
+timers into generated TypeScript routes (`routesFile()`, `routesFileHono()`), services
+(`serviceFile()`) and queries (`queriesFile()`), at the shared mount, scope and query helpers they
+already call. Absent or `false` leaves generated code byte-identical. Nothing about timers is
+metadata.
+
+```json
+{
+  "timers": { "generate": true }
+}
+```
+
+Timers live in `@metaobjectsdev/runtime-ts` (and the zero-dependency subpath
+`@metaobjectsdev/runtime-ts/timers`). Each `(name, kind)` pair keeps one fixed-size record — calls,
+failures, total, fastest, slowest and 100 logarithmic buckets for `p50Ms`, `p95Ms` and `p99Ms` —
+capped at 10,000 distinct names per process with a single overflow row for any beyond the cap.
+A failing or throwing call is counted and its error passes through unchanged; timer internals never
+cause a call to fail. Reading via `getTimerSnapshot()` never resets counters.
+
+`timed()` adds about 0.16 microseconds (158 ns) to a synchronous call and 0.21 microseconds
+(213 ns) to an asynchronous one: the 5-round median overhead over an untimed baseline across
+1,000,000 sync and 200,000 async JIT-warmed calls on Bun 1.4.5, Linux x64, AMD Ryzen 9 9950X.
+
+Hand-written code can time any sync or async step in one line, whether `timers.generate` is on or
+off:
+
+```ts
+import { timed } from "@metaobjectsdev/runtime-ts";
+
+const quote = await timed("acme::shipping::Shipment", "priceCheck", () => priceOrder(order));
+```
+
+Pass the full name as a string so the row matches the generated rows, which use the
+fully qualified entity name. Passing the entity constant records under its short name, so two
+entities with the same short name share one row.
+
 ### Decimals and null members on the wire
 
 What the generated routes write is the project setting `wire` in `.metaobjects/config.json`

@@ -74,6 +74,7 @@ import {
   APP_ATTR_PROVIDES,
   APP_ATTR_RUNS_AS,
   APP_ATTR_SCHEDULE,
+  APP_ATTR_TIME_ZONE,
   APP_SUBTYPE_CLIENT,
   APP_SUBTYPE_JOB,
   APP_SUBTYPE_SERVICE,
@@ -523,6 +524,9 @@ function breach(cron: Cron, frequency: Frequency, by: string | undefined): strin
   return undefined;
 }
 
+/** The default time zone of a scheduled job when `@timeZone` is absent. */
+const UTC_TIME_ZONE = "UTC";
+
 export function* schedulesFindings(root: MetaRoot): Iterable<ModelRuleFinding> {
   for (const job of ownJobs(root)) {
     const schedule = stringAttr(job, APP_ATTR_SCHEDULE);
@@ -530,6 +534,9 @@ export function* schedulesFindings(root: MetaRoot): Iterable<ModelRuleFinding> {
     const cron = readCron(schedule);
     // A schedule with no one meaning is not judged: the platform packs refuse it with the reason.
     if ("why" in cron) continue;
+    const zone = stringAttr(job, APP_ATTR_TIME_ZONE);
+    // An export's @availableBy is a UTC time and is not judged against a schedule in another zone (ADR-0070).
+    const utc = zone === undefined || zone === UTC_TIME_ZONE;
     for (const api of resolveAll(job, APP_ATTR_PROVIDES, TYPE_API)) {
       if (api.subType !== API_SUBTYPE_BATCH) continue;
       // ADR-0039: resolving, the API's effective operations.
@@ -540,7 +547,7 @@ export function* schedulesFindings(root: MetaRoot): Iterable<ModelRuleFinding> {
         const f = frequency as Frequency;
         const raw = op.subType === OPERATION_SUBTYPE_EXPORT ? stringAttr(op, OPERATION_ATTR_AVAILABLE_BY) : undefined;
         // A malformed @availableBy is the loader's to refuse; here it is read only in its own form.
-        const by = raw !== undefined && AVAILABLE_BY_PATTERNS[f].test(raw) ? raw : undefined;
+        const by = utc && raw !== undefined && AVAILABLE_BY_PATTERNS[f].test(raw) ? raw : undefined;
         const why = breach(cron, f, by);
         if (why === undefined) continue;
         const promise =

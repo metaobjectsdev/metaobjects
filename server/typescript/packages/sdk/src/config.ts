@@ -48,6 +48,9 @@ import {
   TENANCY_KEY_SHARED,
   TENANCY_KEY_SHARED_DEFAULTS,
   TENANCY_KEY_TENANT,
+  CONFIG_KEY_TIMERS,
+  TIMERS_KEY_GENERATE,
+  type TimersConfig,
   type TenancySettings,
   type ApiPagination,
   type UnknownFieldsMode,
@@ -471,6 +474,21 @@ export const ConfigSchema = z.strictObject({
     })
     .optional(),
   /**
+   * Call timing in generated code. `generate: true` emits timer hooks in generated routes,
+   * services and queries; absent or `false` leaves generated code byte-identical.
+   */
+  timers: z
+    .strictObject({
+      generate: z.boolean({
+        error: `"${CONFIG_KEY_TIMERS}.${TIMERS_KEY_GENERATE}" must be a boolean`,
+      }).optional(),
+    }, {
+      error: (iss) => iss.code === "unrecognized_keys"
+        ? `"${CONFIG_KEY_TIMERS}" has an unknown key "${iss.keys[0]}" (expected "${TIMERS_KEY_GENERATE}")`
+        : iss.code === "invalid_type" ? `"${CONFIG_KEY_TIMERS}" must be an object` : undefined,
+    })
+    .optional(),
+  /**
    * How a string-stored `field.enum` is stored. `maxLength` is the column length (VARCHAR(n))
    * of an enum that declares no `@maxLength` of its own; every member must fit. Absent means
    * no default: such an enum is an unbounded text column, as before. An `@intValueMap` enum is
@@ -568,6 +586,11 @@ export function tenancyFromConfig(cfg: Pick<Config, "tenancy">): TenancySettings
   const t = cfg.tenancy;
   if (t === undefined) return undefined;
   return { tenant: t.tenant, shared: t.shared ?? [], ownedBy: t.ownedBy ?? {}, sharedDefaults: t.sharedDefaults ?? [] };
+}
+
+/** The timers setting a config declares (`timers`); undefined when absent. */
+export function timersFromConfig(cfg: Pick<Config, "timers">): TimersConfig | undefined {
+  return cfg.timers === undefined ? undefined : { generate: cfg.timers.generate === true };
 }
 
 /** The keys a config declares global across tenants (`verify.tenancy.globalKeys`); none when absent. */

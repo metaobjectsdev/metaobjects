@@ -17,6 +17,7 @@ import {
   APP_ATTR_ON_MESSAGES,
   APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
+  APP_ATTR_TIME_ZONE,
   APP_SUBTYPE_CLIENT,
   APP_SUBTYPE_JOB,
   APP_SUBTYPE_SERVICE,
@@ -238,6 +239,7 @@ const OUTPUT_ADDRESS = "address";
 const SHELL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Cloudflare's Cron Triggers number Sunday 1 to Saturday 7; the names say the same thing everywhere. */
 const CRON_WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+const UTC_TIME_ZONE = "UTC";
 /** A Worker's or a Pages project's name: what Cloudflare accepts. */
 const CF_NAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -721,6 +723,14 @@ class Planner {
       if (!hasTriggers) {
         e.facts.push(`${what(job.app)} has no schedule: a Worker runs only on a request, a queue consumer or a Cron Trigger, so nothing starts it. Give it @schedule or @onMessages, or run it by hand.`);
       }
+      return;
+    }
+    const zone = stringAttr(job.app, APP_ATTR_TIME_ZONE);
+    if (zone !== undefined && zone !== UTC_TIME_ZONE) {
+      this.problem(
+        ERR_CLOUDFLARE_SCHEDULE,
+        `${what(job.app)}: Cloudflare runs schedules in UTC only, and @timeZone is ${JSON.stringify(zone)}: remove @timeZone and give @schedule in UTC, or run the job on a platform that keeps a zone`,
+      );
       return;
     }
     const c = readCron(schedule);

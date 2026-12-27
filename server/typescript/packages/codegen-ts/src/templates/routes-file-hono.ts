@@ -40,6 +40,7 @@ import {
   writeDeniedColumnsMembers,
   idColumnMembers,
   listExportOption,
+  timerNameMembers,
 } from "../api-surface.js";
 import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers } from "../routes-expose.js";
 import { effectivePackage } from "../docs-paths.js";
@@ -153,6 +154,7 @@ export function writeRoutesFileHono(
       `dialect: ${str(ctx.dialect)},`,
       ...readOnlyMountMembers(entity, ctx.loadedRoot, { reportMaxRows, exportRef }),
       ...(guarded ? guardMembersHono(entity, readOnlyVerbs) : []),
+      ...timerNameMembers(entity, ctx.loadedRoot),
     ]);
     return;
   }
@@ -209,6 +211,7 @@ export function writeRoutesFileHono(
     ...paginationMembers(entity, ctx.loadedRoot),
     ...exposeMembers(expose),
     ...(guarded ? guardMembersHono(entity, mountedVerbs) : []),
+    ...timerNameMembers(entity, ctx.loadedRoot),
   ]);
 }
 

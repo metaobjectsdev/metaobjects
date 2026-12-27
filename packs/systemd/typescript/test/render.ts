@@ -6,9 +6,13 @@ import { join } from "node:path";
 import { defineConfig, runGen } from "@metaobjectsdev/codegen-ts";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
 import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE } from "@metaobjectsdev/sdk";
-import { systemdFiles } from "../src/index.js";
+import { systemdFiles, type SystemdGeneratorOptions } from "../src/index.js";
 
-export async function render(metadata: MetaRoot, settingsJson: string | undefined): Promise<Map<string, string>> {
+export async function render(
+  metadata: MetaRoot,
+  settingsJson: string | undefined,
+  options?: SystemdGeneratorOptions,
+): Promise<Map<string, string>> {
   const project = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-systemd-"));
   try {
     if (settingsJson !== undefined) {
@@ -17,7 +21,7 @@ export async function render(metadata: MetaRoot, settingsJson: string | undefine
     }
     const out = join(project, "out");
     const res = await runGen({
-      config: defineConfig({ outDir: out, extStyle: "none", dbImport: "../db", dialect: "sqlite", generators: [systemdFiles()] }),
+      config: defineConfig({ outDir: out, extStyle: "none", dbImport: "../db", dialect: "sqlite", generators: [systemdFiles(options)] }),
       metadata,
       projectRoot: project,
       dryRun: true,

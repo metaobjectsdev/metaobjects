@@ -16,6 +16,7 @@ import {
   APP_ATTR_ON_MESSAGES,
   APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
+  APP_ATTR_TIME_ZONE,
   APP_SUBTYPE_CLIENT,
   APP_SUBTYPE_JOB,
   BUILD_SUBTYPE_IMAGE,
@@ -124,6 +125,8 @@ import {
   FILE_DEPLOY,
 } from "./constants.js";
 import { cronSchedule, volumeBackup } from "./schedule.js";
+
+const UTC_TIME_ZONE = "UTC";
 
 export interface RailwayProblem {
   readonly code: typeof ERR_RAILWAY_SETTING | typeof ERR_RAILWAY_SCHEDULE | typeof ERR_RAILWAY_NAME_CLASH | typeof ERR_RAILWAY_VOLUME;
@@ -684,11 +687,19 @@ class Planner {
       fact(`declares ${triggers.join(", ")}: Railway cannot start a job from a queue message, event or new file. Run an app.service worker that polls, or trigger it from outside.`);
     }
     if (schedule !== undefined) {
-      const read = cronSchedule(schedule);
-      if ("why" in read) this.problem(ERR_RAILWAY_SCHEDULE, `${what}: Railway cannot keep @schedule "${schedule}": ${read.why}`);
-      else {
-        cron = read.cron;
-        fact(`runs on "${schedule}" in UTC. Railway may start a run some minutes late, and skips one that is due while the last is still going; the job has to exit when it is done.`);
+      const zone = stringAttr(node, APP_ATTR_TIME_ZONE);
+      if (zone !== undefined && zone !== UTC_TIME_ZONE) {
+        this.problem(
+          ERR_RAILWAY_SCHEDULE,
+          `${what}: Railway runs schedules in UTC only, and @timeZone is ${JSON.stringify(zone)}: remove @timeZone and give @schedule in UTC, or run the job on a platform that keeps a zone`,
+        );
+      } else {
+        const read = cronSchedule(schedule);
+        if ("why" in read) this.problem(ERR_RAILWAY_SCHEDULE, `${what}: Railway cannot keep @schedule "${schedule}": ${read.why}`);
+        else {
+          cron = read.cron;
+          fact(`runs on "${schedule}" in UTC. Railway may start a run some minutes late, and skips one that is due while the last is still going; the job has to exit when it is done.`);
+        }
       }
     } else if (job && triggers.length === 0) fact("has no schedule: Railway runs it once at each deployment. Run it again with `railway redeploy`.");
 

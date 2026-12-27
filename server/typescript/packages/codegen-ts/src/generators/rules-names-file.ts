@@ -3,8 +3,9 @@ import { isMetaObject, type MetaObject } from "@metaobjectsdev/metadata";
 import type { EmittedFile, GenContext, Generator } from "../generator.js";
 import { packageToPath } from "../import-path.js";
 import { NAMES_FILE_SUFFIX } from "../constants.js";
-import { rulesNamesOf, warnUnplacedOperations } from "../rules-walk.js";
-import { renderRulesNames } from "../templates/rules-names.js";
+import { toPascalCase } from "../naming.js";
+import { rulesNamesOf, systemJobsOf, warnUnplacedOperations } from "../rules-walk.js";
+import { renderRulesNames, renderSystemJobs } from "../templates/rules-names.js";
 
 /**
  * `rules.names.ts`: the rules names of one metadata package (ADR-0067 §1, layer 0) — its
@@ -34,7 +35,8 @@ export function rulesNamesFile(opts?: RulesNamesFileOpts): Generator {
     generate: (ctx: GenContext): EmittedFile[] => {
       const matches = (obj: MetaData): boolean => isMetaObject(obj) && ctx.matches(obj);
       warnUnplacedOperations(ctx, generator);
-      return rulesNamesOf(ctx.loadedRoot, { matches, filtered: opts?.filter !== undefined }).map((pkg) => {
+      const walkOpts = { matches, filtered: opts?.filter !== undefined };
+      const rulesFiles = rulesNamesOf(ctx.loadedRoot, walkOpts).map((pkg) => {
         // One file per PACKAGE, under the package's directory in either layout: under the flat
         // layout two packages would otherwise both write `rules.names.ts`. The `.names.ts`
         // suffix is what makes `meta verify --codegen` hold it fail-closed, like `<Entity>.names.ts`.
@@ -42,6 +44,12 @@ export function rulesNamesFile(opts?: RulesNamesFileOpts): Generator {
         const file = `rules${NAMES_FILE_SUFFIX}`;
         return { path: dir === "" ? file : `${dir}/${file}`, content: renderRulesNames(pkg) };
       });
+      const jobFiles = systemJobsOf(ctx.loadedRoot, walkOpts).map((sys) => {
+        const dir = packageToPath(sys.package);
+        const file = `${toPascalCase(sys.system)}Jobs${NAMES_FILE_SUFFIX}`;
+        return { path: dir === "" ? file : `${dir}/${file}`, content: renderSystemJobs(sys) };
+      });
+      return [...rulesFiles, ...jobFiles];
     },
   };
   if (opts?.filter) generator.filter = opts.filter;

@@ -24,6 +24,9 @@ import { ReportExportError, type ReportExportSpec } from "../drizzle-fastify/rep
 import { InvalidIdError } from "../read-only-read.js";
 import { identityOf, readListPage, type ListReadPage } from "../list-read.js";
 import { fromTableRow, toTableRow, type ColumnMap } from "../column-map.js";
+import { defaultTimers, timerElapsed, timerNow, type TimerLabel } from "../timers.js";
+
+export type { TimerLabel } from "../timers.js";
 
 export type { SqlDialect } from "../sql-dialect.js";
 export type { PageSize } from "../drizzle-fastify/list-params.js";
@@ -100,32 +103,58 @@ export interface OpOptions<A = unknown> {
  * database refused on a constraint. Any other failure is logged and rethrown redacted, with no
  * SQL in it.
  */
+async function withServiceTimer<T>(
+  timer: TimerLabel | undefined,
+  run: () => Promise<OpResult<T>>,
+): Promise<OpResult<T>> {
+  if (timer === undefined) return run();
+  const start = timerNow();
+  try {
+    const res = await run();
+    defaultTimers.record(timer.name, timer.op, timerElapsed(start), !res.ok && res.status >= 500);
+    return res;
+  } catch (err) {
+    defaultTimers.record(timer.name, timer.op, timerElapsed(start), true);
+    throw err;
+  }
+}
+
 export async function inWriteTransaction<T>(
   db: unknown,
   tx: unknown,
   fn: (tx: Drizzle) => Promise<T>,
+  timer?: TimerLabel,
 ): Promise<OpResult<T>> {
-  const scope: Drizzle = tx ?? db;
-  try {
-    const value = isSyncSqlite(scope)
-      ? await syncSqliteTransaction(scope, tx !== undefined, fn)
-      : await scope.transaction(fn);
-    return { ok: true, value };
-  } catch (e) {
-    return failure(e);
-  }
+  return withServiceTimer<T>(timer, async (): Promise<OpResult<T>> => {
+    const scope: Drizzle = tx ?? db;
+    try {
+      const value = isSyncSqlite(scope)
+        ? await syncSqliteTransaction(scope, tx !== undefined, fn)
+        : await scope.transaction(fn);
+      return { ok: true, value };
+    } catch (e) {
+      return failure(e);
+    }
+  });
 }
 
 /** Run a read operation on `tx` when the caller passed one, else on `db`. A query opens no write transaction. */
-export async function inReadScope<T>(db: unknown, tx: unknown, fn: (db: Drizzle) => Promise<T>): Promise<OpResult<T>> {
-  try {
-    // On a sync SQLite handle a read with no transaction of its own waits for the one in flight:
-    // the connection is shared, so reading mid-transaction would see writes that may roll back.
-    const value = tx === undefined && isSyncSqlite(db) ? await serialized(db, () => fn(db)) : await fn(tx ?? db);
-    return { ok: true, value };
-  } catch (e) {
-    return failure(e);
-  }
+export async function inReadScope<T>(
+  db: unknown,
+  tx: unknown,
+  fn: (db: Drizzle) => Promise<T>,
+  timer?: TimerLabel,
+): Promise<OpResult<T>> {
+  return withServiceTimer<T>(timer, async (): Promise<OpResult<T>> => {
+    try {
+      // On a sync SQLite handle a read with no transaction of its own waits for the one in flight:
+      // the connection is shared, so reading mid-transaction would see writes that may roll back.
+      const value = tx === undefined && isSyncSqlite(db) ? await serialized(db, () => fn(db)) : await fn(tx ?? db);
+      return { ok: true, value };
+    } catch (e) {
+      return failure(e);
+    }
+  });
 }
 
 /**
@@ -133,12 +162,19 @@ export async function inReadScope<T>(db: unknown, tx: unknown, fn: (db: Drizzle)
  * (Cloudflare D1; the service generator's `interactiveTransactions: false`). Each statement commits
  * on its own; a refusal or a constraint failure is answered as `inWriteTransaction` answers it.
  */
-export async function withoutTransaction<T>(db: unknown, tx: unknown, fn: (db: Drizzle) => Promise<T>): Promise<OpResult<T>> {
-  try {
-    return { ok: true, value: await fn(tx ?? db) };
-  } catch (e) {
-    return failure(e);
-  }
+export async function withoutTransaction<T>(
+  db: unknown,
+  tx: unknown,
+  fn: (db: Drizzle) => Promise<T>,
+  timer?: TimerLabel,
+): Promise<OpResult<T>> {
+  return withServiceTimer<T>(timer, async (): Promise<OpResult<T>> => {
+    try {
+      return { ok: true, value: await fn(tx ?? db) };
+    } catch (e) {
+      return failure(e);
+    }
+  });
 }
 
 /**

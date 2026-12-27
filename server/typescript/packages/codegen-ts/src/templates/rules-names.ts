@@ -9,7 +9,7 @@
 
 import { NAMES_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { toPascalCase } from "../naming.js";
-import { SHELL_ERROR_CODES, type RulesNamesEntity, type RulesNamesPackage } from "../rules-walk.js";
+import { SHELL_ERROR_CODES, type RulesNamesEntity, type RulesNamesPackage, type SystemJobsGroup } from "../rules-walk.js";
 import { TsWriter, arr, key, props, str } from "../writer/ts-writer.js";
 
 const strings = (values: readonly string[]) => arr(values.map(str));
@@ -92,6 +92,30 @@ export function renderRulesNames(pkg: RulesNamesPackage): string {
   w.blank().doc("The business errors this package's commands declare (`@errors`).");
   w.line("export const BusinessErrors = ", strings(pkg.errors), " as const;");
   w.line("export type BusinessError = (typeof BusinessErrors)[number];");
+
+  return w.toString();
+}
+
+/** The text of one system's `<System>Jobs.names.ts`. */
+export function renderSystemJobs(group: SystemJobsGroup): string {
+  const w = new TsWriter();
+  const sysName = toPascalCase(group.system);
+  w.header(
+    `// ${GENERATED_HEADER} — ${NAMES_EDIT_NOTE}`,
+    `// Source metadata: scheduled jobs of system ${group.system}${group.package === "" ? "" : ` (package ${group.package})`}`,
+  );
+
+  w.doc(`The scheduled jobs of system ${group.system}: each job's name, cron schedule and time zone.`);
+  w.block(`export const ${sysName}Jobs = {`, () => {
+    for (const j of group.jobs) {
+      const body = props()
+        .set("name", str(j.name))
+        .set("schedule", str(j.schedule))
+        .set("timeZone", str(j.timeZone));
+      w.line(`${key(j.name)}: `, body, ",");
+    }
+  }, "} as const;");
+  w.line(`export type ${sysName}Job = keyof typeof ${sysName}Jobs;`);
 
   return w.toString();
 }
