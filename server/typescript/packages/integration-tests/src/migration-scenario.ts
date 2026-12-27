@@ -37,7 +37,7 @@ export async function runMigrationScenario(scenario: MigrationScenario, connecti
   try {
     await runScenario(scenario, connectionUri);
   } finally {
-    await dropRolesCreatedSince(connectionUri, before);
+    await dropRolesCreatedSince(connectionUri, before, scenario.provision);
   }
 }
 
@@ -125,9 +125,9 @@ async function roleNames(connectionUri: string): Promise<Set<string>> {
   return new Set(rows.map((r) => String(r["rolname"])));
 }
 
-/** Drop every role that did not exist in `before`, handing what it owns to the administrator first. */
-async function dropRolesCreatedSince(connectionUri: string, before: Set<string>): Promise<void> {
-  const created = [...(await roleNames(connectionUri))].filter((r) => !before.has(r));
+/** Drop only roles created since `before` whose name appears in `provision`, so concurrent tests on the shared CI server keep theirs. */
+export async function dropRolesCreatedSince(connectionUri: string, before: Set<string>, provision: string): Promise<void> {
+  const created = [...(await roleNames(connectionUri))].filter((r) => !before.has(r) && provision.includes(r));
   if (created.length === 0) return;
   const names = created.map((r) => `"${r.replace(/"/g, '""')}"`).join(", ");
   await executeSql(
