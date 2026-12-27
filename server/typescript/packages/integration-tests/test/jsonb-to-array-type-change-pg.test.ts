@@ -20,6 +20,7 @@ import { Pool } from "pg";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 
 /** The project setting `"naming": { "columns": "literal" }` (ADR-0058), set where the
@@ -59,16 +60,18 @@ function meta(typed: boolean): string {
 let runningPg: RunningPg;
 let pool: Pool;
 let k: Kysely<any>;
+let closeK: (() => Promise<void>) | undefined;
 let dir: string;
 
 beforeAll(async () => {
   runningPg = await startPostgres();
   pool = new Pool({ connectionString: runningPg.connectionUri });
   k = new Kysely<any>({ dialect: new PostgresDialect({ pool }) });
+  closeK = pgPoolCloser(pool, () => k.destroy());
 }, 120_000);
 
 afterAll(async () => {
-  await k?.destroy();
+  await closeK?.();
   await runningPg?.stop();
 });
 

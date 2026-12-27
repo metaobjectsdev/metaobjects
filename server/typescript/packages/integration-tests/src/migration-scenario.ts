@@ -23,6 +23,7 @@ import { Pool } from "pg";
 
 import { applyNearestNaming, loadMetadataDir } from "./load-metadata.ts";
 import { canonicalJson, normalizeRow } from "./normalization.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { executeSql, queryRows } from "./postgres-sql.ts";
 import type { MigrationScenario, MigrationSchemaSettings } from "./scenario.ts";
 
@@ -70,11 +71,11 @@ async function runScenario(scenario: MigrationScenario, connectionUri: string): 
   assertRefused(scenario, run.refused);
   if (run.refused !== undefined) return;
 
-  // Kysely owns its pool exclusively — calling pool.end() ourselves on a pool
-  // shared with kysely produces a "Called end on pool more than once" hang.
+  const pool = new Pool({ connectionString: run.uri });
   const kysely = new Kysely<Record<string, unknown>>({
-    dialect: new PostgresDialect({ pool: new Pool({ connectionString: run.uri }) }),
+    dialect: new PostgresDialect({ pool }),
   });
+  const closePool = pgPoolCloser(pool, () => kysely.destroy());
   try {
     if (run.owner !== undefined) await assertConnectedAsOwner(kysely, run.owner);
     await assertSessionUser(scenario, kysely);
@@ -111,7 +112,7 @@ async function runScenario(scenario: MigrationScenario, connectionUri: string): 
       assertRows(scenario.sourcePath, "apply-up-then-query", scenario.expect.applyUpThenQuery.rows, actualRows);
     }
   } finally {
-    await kysely.destroy();
+    await closePool();
   }
 }
 

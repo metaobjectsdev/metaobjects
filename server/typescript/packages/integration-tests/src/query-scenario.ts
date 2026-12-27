@@ -26,6 +26,7 @@ import { readCanonicalSchemaSql } from "./canonical-schema.ts";
 import { reportDecimalFields, toWireRow, type WireEngine } from "./engine-wire.ts";
 import { loadMetadataDir } from "./load-metadata.ts";
 import { canonicalJson, normalizeRow } from "./normalization.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { executeSql } from "./postgres-sql.ts";
 import type { QueryScenario, QuerySpec } from "./scenario.ts";
 import { registerTemporalParsers } from "./temporal-parsers.ts";
@@ -51,15 +52,14 @@ export async function runQueryScenario(
   if (scenario.seedData && scenario.seedData.trim().length > 0)
     await executeSql(connectionUri, scenario.seedData);
 
-  // Kysely owns its pool exclusively (see migration-scenario.ts for why).
   // Pin the session timezone to UTC so TIMESTAMPTZ wire text always renders a
   // `+00` offset; canonicalTimestamptz converts any offset to UTC regardless,
   // but UTC sessions keep the read deterministic across host timezones.
+  const pool = new Pool({ connectionString: connectionUri, options: "-c timezone=UTC" });
   const kysely = new Kysely<Record<string, never>>({
-    dialect: new PostgresDialect({
-      pool: new Pool({ connectionString: connectionUri, options: "-c timezone=UTC" }),
-    }),
+    dialect: new PostgresDialect({ pool }),
   });
+  const closePool = pgPoolCloser(pool, () => kysely.destroy());
   try {
     // kyselyDriver wants Kysely<Record<string, Row>>; the actual row types are
     // resolved per-query so the placeholder generic is harmless.
@@ -70,7 +70,7 @@ export async function runQueryScenario(
     const om = new ObjectManager({ metadata: root, driver });
     await runScenarioQueries(scenario, om, root, "postgres");
   } finally {
-    await kysely.destroy();
+    await closePool();
   }
 }
 

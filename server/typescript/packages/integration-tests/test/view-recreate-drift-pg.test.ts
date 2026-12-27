@@ -17,6 +17,7 @@ import type { MetaRoot } from "@metaobjectsdev/metadata";
 import { isViewChange } from "../src/drift-residue.ts";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { Pool } from "pg";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 import { loadMetadataDir } from "../src/load-metadata.ts";
 import { CANONICAL_DIR } from "../src/paths.ts";
@@ -30,19 +31,22 @@ function literalColumns<T>(root: T): T {
 
 let pg: RunningPg;
 let k: Kysely<Record<string, unknown>>;
+let closeK: (() => Promise<void>) | undefined;
 let canonical: MetaRoot;
 
 beforeAll(async () => {
   pg = await startPostgres();
+  const pool = new Pool({ connectionString: pg.connectionUri });
   k = new Kysely<Record<string, unknown>>({
-    dialect: new PostgresDialect({ pool: new Pool({ connectionString: pg.connectionUri }) }),
+    dialect: new PostgresDialect({ pool }),
   });
+  closeK = pgPoolCloser(pool, () => k.destroy());
   canonical = await loadMetadataDir(CANONICAL_DIR);
 }, 120_000);
 
 afterAll(async () => {
-  await k.destroy();
-  await pg.stop();
+  await closeK?.();
+  await pg?.stop();
 }, 60_000);
 
 beforeEach(async () => {

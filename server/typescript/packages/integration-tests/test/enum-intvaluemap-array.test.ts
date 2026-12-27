@@ -30,6 +30,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 
 /** The adopter shape: the map on a shared abstract enum, a scalar and an array field inheriting it. */
@@ -163,6 +164,7 @@ describe("int-backed enum array — real Postgres", () => {
   let runningPg: RunningPg;
   let pool: pg.Pool;
   let k: Kysely<any>;
+  let closeK: (() => Promise<void>) | undefined;
   let table: any;
   let cleanup: () => void;
   let db: any;
@@ -171,6 +173,7 @@ describe("int-backed enum array — real Postgres", () => {
     runningPg = await startPostgres();
     pool = new pg.Pool({ connectionString: runningPg.connectionUri });
     k = new Kysely<any>({ dialect: new PostgresDialect({ pool }) });
+    closeK = pgPoolCloser(pool, () => k.destroy());
     const expected = buildExpectedSchema(await loadRoot(), { dialect: "postgres" });
     const result = await diff({ expected, actual: await introspectPostgres(k), dialect: "postgres" });
     expect(result.blocked).toEqual([]);
@@ -186,7 +189,7 @@ describe("int-backed enum array — real Postgres", () => {
   }, 180_000);
 
   afterAll(async () => {
-    await k?.destroy();
+    await closeK?.();
     await runningPg?.stop();
     cleanup?.();
   });

@@ -22,6 +22,7 @@ import { executeSql } from "../src/postgres-sql.ts";
 setDefaultTimeout(120_000);
 
 const GEN_TMP = join(dirname(fileURLToPath(import.meta.url)), "..", ".gen-tmp");
+const PG_POOL_CLOSE_URL = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "pg-pool-close.ts")).href;
 mkdirSync(GEN_TMP, { recursive: true });
 
 type Dialect = "postgres" | "sqlite" | "mysql";
@@ -118,10 +119,13 @@ interface Store {
 /** Everything the library promises, over one store. */
 async function proveOn(dialect: Dialect, store: Store, tenancy = true): Promise<void> {
   const dir = await generate(await loadShop(tenancy), dialect);
+  let close: (() => Promise<void>) | undefined;
   try {
     writeFileSync(join(dir, "db.ts"), store.dbModule, "utf8");
     const load = async (path: string): Promise<any> => import(pathToFileURL(join(dir, path)).href);
-    const { db, close } = await load("db.ts");
+    const dbMod = await load("db.ts");
+    const { db } = dbMod;
+    close = dbMod.close;
     const { createShopService } = await load("acme/shop/service/index.ts");
     const { auditShopEvents } = await load("acme/shop/audit/events.ts");
     const { createAuditService } = await load("metaobjects/audit/service/index.ts");
@@ -293,8 +297,8 @@ async function proveOn(dialect: Dialect, store: Store, tenancy = true): Promise<
     } finally {
       await app.close();
     }
-    await close();
   } finally {
+    await close?.();
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -336,9 +340,10 @@ describe("the audit rows on Postgres", () => {
         dbModule: `
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
+import { pgPoolCloser } from ${JSON.stringify(PG_POOL_CLOSE_URL)};
 const pool = new pg.Pool({ connectionString: ${JSON.stringify(pg.connectionUri)}, idleTimeoutMillis: 100 });
 export const db = drizzle(pool);
-export const close = () => pool.end();
+export const close = pgPoolCloser(pool);
 `,
         rows: async (db, q) => (await db.execute(q)).rows,
       }, tenancy);
