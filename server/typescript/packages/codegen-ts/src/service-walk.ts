@@ -554,7 +554,8 @@ export function modelPermissionsOf(root: MetaRoot): string[] {
       if (!servesReadApi(obj)) continue;
       // An object the service leaves out (a composite key) is still served by the flat routes.
       const verbs = hasServiceOperations(obj) ? shapeOf(obj, root).verbs : DERIVED_OPERATIONS;
-      for (const v of verbs) out.add(crudPermission(obj, v));
+      const appendOnly = isAppendOnlyObject(obj);
+      for (const v of verbs) if (!appendOnly || (v !== "update" && v !== "delete")) out.add(crudPermission(obj, v));
       for (const r of relationMap.get(obj.name) ?? []) if (r.junction !== undefined) out.add(crudPermission(r.target, "list"));
     }
   }

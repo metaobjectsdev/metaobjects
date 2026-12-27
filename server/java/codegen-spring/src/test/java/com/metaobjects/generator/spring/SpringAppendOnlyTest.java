@@ -1,5 +1,6 @@
 package com.metaobjects.generator.spring;
 
+import com.metaobjects.generator.util.CrudPermissions;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.InMemoryStringSource;
@@ -18,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 
@@ -97,6 +99,12 @@ public class SpringAppendOnlyTest extends SharedRegistryTestBase {
         assertTrue(controller.contains("METHOD_NOT_ALLOWED"));
         assertFalse(controller.contains("repository.patch("));
         assertFalse(controller.contains("repository.delete("));
+
+        assertEquals(Set.of(
+                "acme::ledger.Entry.list", "acme::ledger.Entry.get", "acme::ledger.Entry.create",
+                "acme::ledger.Note.list", "acme::ledger.Note.get", "acme::ledger.Note.create",
+                "acme::ledger.Note.update", "acme::ledger.Note.delete"),
+            CrudPermissions.permissionsByPackage(withWord).get("acme::ledger"));
     }
 
     @Test
@@ -124,6 +132,12 @@ public class SpringAppendOnlyTest extends SharedRegistryTestBase {
         assertTrue(AppendOnly.isAppendOnly(loader.getMetaObjectByName("acme::BaseEvent")));
         assertTrue(AppendOnly.isAppendOnly(loader.getMetaObjectByName("acme::Login")));
         assertTrue(AppendOnly.isAppendOnly(loader.getMetaObjectByName("acme::Logout")));
+
+        assertEquals(Set.of(
+                "acme.BaseEvent.list", "acme.BaseEvent.get",
+                "acme.Login.list", "acme.Login.get", "acme.Login.create",
+                "acme.Logout.list", "acme.Logout.get", "acme.Logout.create"),
+            CrudPermissions.permissionsByPackage(loader).get("acme"));
 
         Map<String, String> files = generateAll(loader);
         assertFalse(files.keySet().stream().anyMatch(k -> k.endsWith("Patch.java")));
