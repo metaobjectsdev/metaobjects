@@ -18,14 +18,14 @@ import { cliVersion } from "../lib/version.js";
 const COMMANDS = { gen: "meta gen", verify: "meta verify --codegen" };
 /** `verify --codegen --detailed-exitcode`: the model or the generated code is wrong. */
 const EXIT_WRONG = 3;
-const NOT_A_FINDING = /\bWARN_|advisory|^meta verify — (not run:|every file|model rules: \d+ rule|rules: \d+ operation|requirements: \d+ (?!error))|^ +\(listed in the /;
+const NOT_A_FINDING = /^ *(warning: )?WARN_|\(advisory — |^meta verify — (not run:|every file|model rules: \d+ rule|rules: \d+ operation|requirements: \d+ (?!error))|^ +\(listed in the /;
 
 export async function agentCheckCommand(cwd: string): Promise<number> {
   try {
-    const event = JSON.parse(readFileSync(0, "utf8")) as { session_id?: unknown; cwd?: unknown };
+    const event = JSON.parse(readFileSync(0, "utf8")) as { session_id?: unknown; cwd?: unknown; stop_hook_active?: unknown };
     const project = projectOf(cwd, typeof event.cwd === "string" ? event.cwd : cwd);
     const session = typeof event.session_id === "string" ? event.session_id : "";
-    const output = await check(project, session);
+    const output = await check(project, session, event.stop_hook_active === true);
     if (output !== undefined) console.log(JSON.stringify(output));
   } catch (err) {
     console.log(JSON.stringify({ systemMessage: `MetaObjects check skipped: ${oneLine(describeError(err))}` }));
@@ -33,7 +33,7 @@ export async function agentCheckCommand(cwd: string): Promise<number> {
   return 0;
 }
 
-async function check(project: string, session: string): Promise<object | undefined> {
+async function check(project: string, session: string, stopHookActive: boolean): Promise<object | undefined> {
   let inputs: { genDir: string; fingerprint: string };
   let unreadable: string | undefined;
   try {
@@ -43,7 +43,7 @@ async function check(project: string, session: string): Promise<object | undefin
     unreadable = describeError(err);
     inputs = { genDir: project, fingerprint: createHash("sha256").update(unreadable).digest("hex") };
   }
-  const now: CheckNow = { session, fingerprint: inputs.fingerprint, tool: cliVersion() };
+  const now: CheckNow = { session, fingerprint: inputs.fingerprint, tool: cliVersion(), stopHookActive };
   const toolDir = join(inputs.genDir, ".metaobjects");
   const stateFile = join(toolDir, ".gen-state", "agent-check-typescript.json");
   const state = readState(stateFile);

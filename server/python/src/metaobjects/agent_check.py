@@ -37,7 +37,7 @@ MOST_TEXT = 6000
 
 #: Lines of ``verify``'s stderr that are advice or a summary, never a finding.
 _NOT_A_FINDING = re.compile(
-    r"\bWARN_|advisory|^metaobjects verify — "
+    r"^ *(warning: )?WARN_|\(advisory — |^metaobjects verify — "
     r"(model rules: \d+ rule|rules: \d+ operation|requirements: \d+ (?!error))"
 )
 #: ``.metaobjects/.gitignore``: everything local under ``.gen-state`` but the committed manifest.
@@ -154,14 +154,14 @@ def ensure_state_ignored(project: Path) -> None:
         ignore.write_text(_IGNORE, encoding="utf-8")
 
 
-def needs_check(state: dict[str, Any], now: dict[str, str]) -> bool:
+def needs_check(state: dict[str, Any], now: dict[str, Any]) -> bool:
     """False when nothing changed since the last clean check, or since the last thing we said."""
     settled = f"{now['session']} {now['fingerprint']}"
     return state.get("clean") != now["fingerprint"] and state.get("settled") != settled
 
 
 def decide(
-    state: dict[str, Any], now: dict[str, str], verdict: dict[str, str], commands: dict[str, str]
+    state: dict[str, Any], now: dict[str, Any], verdict: dict[str, str], commands: dict[str, str]
 ) -> tuple[dict[str, Any], dict[str, str] | None]:
     """``(new state, what the hook prints)``. ``verdict["kind"]`` is ``clean``, ``wrong`` or
     ``could-not-check``; the last two carry ``text``."""
@@ -186,8 +186,9 @@ def decide(
         }
     handed = list(state.get("handed") or []) if state.get("session") == session else []
     failure = hashlib.sha256(verdict["text"].encode("utf-8", "replace")).hexdigest()
-    if failure in handed or len(handed) >= MOST_HAND_BACKS:
-        return {"tool": tool, "settled": settled, "session": session, "handed": handed}, {
+    taken = bool(now.get("stopHookActive")) and state.get("session") not in (None, session)
+    if taken or failure in handed or len(handed) >= MOST_HAND_BACKS:
+        return {**state, "tool": tool, "settled": settled}, {
             "systemMessage": (
                 "MetaObjects check still fails, and the agent was already asked to repair it. "
                 f"Run `{commands['verify']}` to see why."
@@ -315,7 +316,7 @@ def _project_of(hook_dir: str, event_dir: str) -> str:
     return os.path.normpath(moved) if os.path.exists(moved) else hook_dir
 
 
-def _check(project: Path, session: str) -> dict[str, str] | None:
+def _check(project: Path, session: str, stop_hook_active: bool) -> dict[str, str] | None:
     from metaobjects.agent_context.scaffold import installed_metaobjects_version
 
     unreadable: str | None = None
@@ -325,7 +326,7 @@ def _check(project: Path, session: str) -> dict[str, str] | None:
         unreadable = str(exc) or type(exc).__name__
         fingerprint = hashlib.sha256(unreadable.encode("utf-8", "replace")).hexdigest()
     now = {"session": session, "fingerprint": fingerprint,
-           "tool": installed_metaobjects_version()}
+           "tool": installed_metaobjects_version(), "stopHookActive": stop_hook_active}
     state_file = project / ".metaobjects" / ".gen-state" / "agent-check-python.json"
     try:
         state = json.loads(state_file.read_text(encoding="utf-8"))
@@ -355,7 +356,11 @@ def run_agent_check() -> int:
         project = _project_of(hook_dir, event_dir if isinstance(event_dir, str) else hook_dir)
         # The CLI helpers resolve against the working directory, and stdout is ours alone.
         with contextlib.chdir(project), contextlib.redirect_stdout(sys.stderr):
-            output = _check(Path(project), session if isinstance(session, str) else "")
+            output = _check(
+                Path(project),
+                session if isinstance(session, str) else "",
+                event.get("stop_hook_active") is True,
+            )
     except Exception as exc:  # noqa: BLE001 - never a held agent, always one line
         output = {"systemMessage": f"MetaObjects check skipped: {_one_line(str(exc))}"}
     if output is not None:

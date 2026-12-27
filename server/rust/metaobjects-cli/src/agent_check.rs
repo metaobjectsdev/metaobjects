@@ -151,6 +151,7 @@ pub struct Now<'a> {
     pub session: &'a str,
     pub fingerprint: &'a str,
     pub tool: &'a str,
+    pub stop_hook_active: bool,
 }
 
 impl Now<'_> {
@@ -208,9 +209,16 @@ pub fn decide(state: &Value, now: &Now<'_>, verdict: &Verdict) -> (Value, Option
         _ => Vec::new(),
     };
     let failure = json!(sha256_hex(text.as_bytes()));
-    if handed.contains(&failure) || handed.len() >= MOST_HAND_BACKS {
+    let taken = now.stop_hook_active
+        && state["session"]
+            .as_str()
+            .is_some_and(|s| s != now.session);
+    if taken || handed.contains(&failure) || handed.len() >= MOST_HAND_BACKS {
+        let mut next: Map<String, Value> = state.as_object().cloned().unwrap_or_default();
+        next.insert("tool".to_string(), json!(now.tool));
+        next.insert("settled".to_string(), json!(settled));
         return (
-            json!({"tool": now.tool, "settled": settled, "session": now.session, "handed": handed}),
+            Value::Object(next),
             message(format!(
                 "MetaObjects check still fails, and the agent was already asked to repair it. Run `{VERIFY}` to see why."
             )),
@@ -291,6 +299,7 @@ fn check(
         session: event["session_id"].as_str().unwrap_or_default(),
         fingerprint: &fingerprint,
         tool: env!("CARGO_PKG_VERSION"),
+        stop_hook_active: event["stop_hook_active"] == true,
     };
     let tool_dir = root.join(DEFAULT_METAOBJECTS_DIR);
     let state_file = tool_dir.join(".gen-state").join(STATE_FILE);
@@ -493,7 +502,7 @@ fn verify(project: &Path) -> Verdict {
 
 /// False for an advisory or a gate's summary line.
 fn is_finding(line: &str) -> bool {
-    if line.contains("WARN_") || line.contains("advisory") || line.starts_with("warning:") {
+    if line.trim_start().starts_with("WARN_") || line.starts_with("warning:") {
         return false;
     }
     let Some(rest) = line.strip_prefix("cargo meta verify — ") else {

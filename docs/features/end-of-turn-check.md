@@ -52,7 +52,9 @@ Each time the agent finishes:
   agent sees which files are wrong and is told to undo a hand edit, change the model and run
   `gen`. A model that does not load is handed back too, with the loader's own message.
 - **The same failure again:** it lets the agent finish and tells you in one line. It also stops
-  after three different failures in a row in one session. The agent is never held in a loop.
+  after three different failures in a row in one session. When two sessions share a folder, a
+  session that is already continuing after a Stop hook, and finds the other one was handed a
+  failure since, is let finish with the same line. The agent is never held in a loop.
 - **It could not check** (the tool is missing, the project does not build, or `verify` crashed
   or took too long): it tells you in one line and lets the agent finish.
 - **The first failure after a MetaObjects upgrade** goes to you, not to the agent. A new version

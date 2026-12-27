@@ -34,7 +34,7 @@ public static partial class AgentCheckCommand
     };
 
     // Findings go to stderr, and so do advisories, which never fail a run, and the summaries.
-    [GeneratedRegex(@"\bWARN_|advisory|^dotnet meta verify — (codegen gate skipped|overlays:|names:|deprecations:|rules: \d+ operation|model rules: \d+ rule|requirements: \d+ (?!error))|^  warning:|^ +\(listed in the |agent context")]
+    [GeneratedRegex(@"^ *(warning: )?WARN_|\(advisory — |^dotnet meta verify — (codegen gate skipped|overlays:|names:|deprecations:|rules: \d+ operation|model rules: \d+ rule|requirements: \d+ (?!error))|^  warning:|^ +\(listed in the |^MetaObjects agent context ")]
     private static partial Regex NotAFinding();
 
     public static int Execute(TextReader stdin, TextWriter stdout)
@@ -47,7 +47,8 @@ public static partial class AgentCheckCommand
                 root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             var here = Directory.GetCurrentDirectory();
             var project = ProjectOf(here, Text("cwd") ?? here);
-            if (Check(project, Text("session_id") ?? "") is { } output) stdout.WriteLine(output.ToJsonString());
+            var stopHookActive = root.TryGetProperty("stop_hook_active", out var active) && active.ValueKind == JsonValueKind.True;
+            if (Check(project, Text("session_id") ?? "", stopHookActive) is { } output) stdout.WriteLine(output.ToJsonString());
         }
         catch (Exception e)
         {
@@ -56,7 +57,7 @@ public static partial class AgentCheckCommand
         return 0;
     }
 
-    private static System.Text.Json.Nodes.JsonObject? Check(string project, string session)
+    private static System.Text.Json.Nodes.JsonObject? Check(string project, string session, bool stopHookActive)
     {
         string fingerprint;
         string? unreadable = null;
@@ -70,7 +71,7 @@ public static partial class AgentCheckCommand
             unreadable = e.Message;
             fingerprint = AgentCheck.Hash(Encoding.UTF8.GetBytes(unreadable));
         }
-        var now = new AgentCheck.Now(session, fingerprint, EjectCommand.ToolVersion());
+        var now = new AgentCheck.Now(session, fingerprint, EjectCommand.ToolVersion(), stopHookActive);
         var toolDir = Path.Combine(project, ".metaobjects");
         var statePath = Path.Combine(toolDir, ".gen-state", StateFile);
         var state = ReadState(statePath);

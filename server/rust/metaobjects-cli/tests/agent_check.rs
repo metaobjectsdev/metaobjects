@@ -78,6 +78,7 @@ fn every_shared_decision_case() {
             session: text(&c["now"]["session"]),
             fingerprint: text(&c["now"]["fingerprint"]),
             tool: text(&c["now"]["tool"]),
+            stop_hook_active: c["now"]["stopHookActive"] == true,
         };
         if c["verdict"].is_null() {
             assert!(!needs_check(&c["state"], &now), "{name}");

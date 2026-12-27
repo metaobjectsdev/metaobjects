@@ -146,7 +146,7 @@ public static class AgentCheck
         public IReadOnlyList<string>? Handed { get; init; }
     }
 
-    public sealed record Now(string Session, string Fingerprint, string Tool);
+    public sealed record Now(string Session, string Fingerprint, string Tool, bool StopHookActive = false);
 
     public enum Kind
     {
@@ -185,9 +185,10 @@ public static class AgentCheck
 
         var handed = state.Session == now.Session ? state.Handed ?? [] : [];
         var failure = Hash(Encoding.UTF8.GetBytes(verdict.Text));
-        if (handed.Contains(failure) || handed.Count >= MostHandBacks)
+        var taken = now.StopHookActive && state.Session is not null && state.Session != now.Session;
+        if (taken || handed.Contains(failure) || handed.Count >= MostHandBacks)
             return new Result(
-                new State { Tool = now.Tool, Settled = settled, Session = now.Session, Handed = handed },
+                state with { Tool = now.Tool, Settled = settled },
                 Message(
                     "MetaObjects check still fails, and the agent was already asked to repair it. " +
                     $"Run `{verify}` to see why."));

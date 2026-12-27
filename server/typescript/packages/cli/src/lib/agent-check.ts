@@ -109,6 +109,7 @@ export interface CheckNow {
   session: string;
   fingerprint: string;
   tool: string;
+  stopHookActive?: boolean;
 }
 
 export type Verdict =
@@ -159,9 +160,10 @@ export function decide(
 
   const handed = state.session === now.session ? (state.handed ?? []) : [];
   const failure = createHash("sha256").update(verdict.text).digest("hex");
-  if (handed.includes(failure) || handed.length >= MOST_HAND_BACKS) {
+  const taken = now.stopHookActive === true && state.session !== undefined && state.session !== now.session;
+  if (taken || handed.includes(failure) || handed.length >= MOST_HAND_BACKS) {
     return {
-      state: { tool: now.tool, settled, session: now.session, handed },
+      state: { ...state, tool: now.tool, settled },
       output: {
         systemMessage:
           "MetaObjects check still fails, and the agent was already asked to repair it. " +

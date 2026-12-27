@@ -159,7 +159,7 @@ final class AgentCheck {
         static final State EMPTY = new State(null, null, null, null, null);
     }
 
-    record Now(String session, String fingerprint, String tool) {}
+    record Now(String session, String fingerprint, String tool, boolean stopHookActive) {}
 
     enum Kind { CLEAN, WRONG, COULD_NOT_CHECK }
 
@@ -199,8 +199,9 @@ final class AgentCheck {
         List<String> handed = Objects.equals(state.session(), now.session()) && state.handed() != null
                 ? state.handed() : List.of();
         String failure = sha256(verdict.text());
-        if (handed.contains(failure) || handed.size() >= MOST_HAND_BACKS) {
-            return new Result(new State(now.tool(), null, settled, now.session(), handed), Map.of("systemMessage",
+        boolean taken = now.stopHookActive() && state.session() != null && !state.session().equals(now.session());
+        if (taken || handed.contains(failure) || handed.size() >= MOST_HAND_BACKS) {
+            return new Result(new State(now.tool(), state.clean(), settled, state.session(), state.handed()), Map.of("systemMessage",
                     "MetaObjects check still fails, and the agent was already asked to repair it. "
                             + "Run `" + commands.verify() + "` to see why."));
         }

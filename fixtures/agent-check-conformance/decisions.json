@@ -368,6 +368,69 @@
       }
     },
     {
+      "name": "a retry after another session was handed the failure is one line",
+      "state": {
+        "tool": "1.0.0",
+        "settled": "s1 f2",
+        "session": "s1",
+        "handed": [
+          "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+        ]
+      },
+      "now": {
+        "session": "s2",
+        "fingerprint": "f2",
+        "tool": "1.0.0",
+        "stopHookActive": true
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "settled": "s2 f2",
+          "session": "s1",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+          ]
+        },
+        "output": {
+          "systemMessage": "MetaObjects check still fails, and the agent was already asked to repair it. Run `tool verify --codegen` to see why."
+        }
+      }
+    },
+    {
+      "name": "a retry with nothing handed back yet is handed the failure",
+      "state": {
+        "tool": "1.0.0"
+      },
+      "now": {
+        "session": "s2",
+        "fingerprint": "f2",
+        "tool": "1.0.0",
+        "stopHookActive": true
+      },
+      "verdict": {
+        "kind": "wrong",
+        "text": "codegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts"
+      },
+      "expect": {
+        "state": {
+          "tool": "1.0.0",
+          "session": "s2",
+          "handed": [
+            "f72d82494c91af80b194889fd89489a7b71791a8963657a625219c564ab73665"
+          ]
+        },
+        "output": {
+          "decision": "block",
+          "reason": "The MetaObjects check fails: the model or the generated code is wrong. Repair it before you finish.\n\ncodegen drift (1 file(s) differ from a fresh regen):\n  ~ src/generated/Author.ts\n\nGenerated files follow the model: undo any hand edit in them, make the change in the model, then run `tool gen`. Do not change `verify.handEdits` to make this pass unless the person asked for that. If you cannot repair it, say plainly what is wrong and finish: this same failure is not handed back again."
+        }
+      }
+    },
+    {
       "name": "out-of-date code after an upgrade is one line",
       "state": {
         "tool": "0.9.0",

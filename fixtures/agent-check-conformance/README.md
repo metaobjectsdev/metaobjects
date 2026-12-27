@@ -24,8 +24,8 @@ is handed back to the agent once. Every port runs these cases against its own tw
 `needsCheck(state, now)` and `decide(state, now, verdict, commands)`.
 
 - `state` is what the last check left in `.metaobjects/.gen-state/agent-check-<port>.json`.
-- `now` is the session, a fingerprint of the model, the settings and the generated files, and
-  the tool's version.
+- `now` is the session, a fingerprint of the model, the settings and the generated files, the
+  tool's version, and `stopHookActive`, the Stop event's `stop_hook_active` (false when absent).
 - `verdict` is `null` when the check must not run at all, and then `expect` is `null` too.
   `wrong` means the model or the generated code is wrong, a model that does not load included.
   `could-not-check` means the check itself could not run.

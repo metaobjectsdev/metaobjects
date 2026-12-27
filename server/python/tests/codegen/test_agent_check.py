@@ -150,6 +150,18 @@ def test_hand_edit_is_handed_back_once_then_one_line(project, monkeypatch, capsy
     assert _check(project, monkeypatch, capsys) is None
 
 
+def test_a_drifted_file_named_like_advice_is_still_named(project, monkeypatch, capsys) -> None:
+    model = project / "metaobjects" / "meta.app.yaml"
+    model.write_text(model.read_text().replace("name: Author", "name: SecurityAdvisory"))
+    assert main(["gen"]) == 0, capsys.readouterr().err
+    capsys.readouterr()
+    assert _check(project, monkeypatch, capsys) is None
+    with next((project / "generated").rglob("security_advisory_names.py")).open("a") as handle:
+        handle.write("# mine\n")
+    handed = _check(project, monkeypatch, capsys)
+    assert "security_advisory_names.py" in handed["reason"]
+
+
 @pytest.mark.parametrize(
     ("old", "new", "finding"),
     [

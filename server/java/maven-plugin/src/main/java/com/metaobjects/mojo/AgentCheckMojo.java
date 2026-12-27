@@ -136,7 +136,8 @@ public class AgentCheckMojo extends AbstractMojo {
             }
         }
 
-        AgentCheck.Now now = new AgentCheck.Now(sessionId, fingerprint, toolVersion());
+        AgentCheck.Now now = new AgentCheck.Now(sessionId, fingerprint, toolVersion(),
+                event.has("stop_hook_active") && event.get("stop_hook_active").getAsBoolean());
         Path home = stateHome(root, runs);
         Path stateFile = home.resolve(STATE_FILE);
         AgentCheck.State state = readState(stateFile);
