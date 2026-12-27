@@ -1,0 +1,71 @@
+name: like-backslash-escape
+description: >
+  In a `like` pattern, `\\` matches a literal backslash, a backslash before any character other
+  than `%`, `_`, or `\` is a plain backslash, and a trailing backslash is a plain backslash rather
+  than a database error.
+requests:
+  - id: s1
+    method: PATCH
+    path: "/api/parts/1"
+    body: {"name": "a\\b"}
+    expect:
+      status: 200
+  - id: s2
+    method: PATCH
+    path: "/api/parts/2"
+    body: {"name": "a\\_b"}
+    expect:
+      status: 200
+  - id: s3
+    method: PATCH
+    path: "/api/parts/3"
+    body: {"name": "a\\xb"}
+    expect:
+      status: 200
+  - id: s4
+    method: PATCH
+    path: "/api/parts/4"
+    body: {"name": "axb"}
+    expect:
+      status: 200
+  - id: s5
+    method: PATCH
+    path: "/api/parts/5"
+    body: {"name": "end\\"}
+    expect:
+      status: 200
+  - id: r1
+    method: GET
+    path: "/api/parts?filter[name][like]=a%5C%5Cb&sort=id:asc"
+    expect:
+      status: 200
+      body:
+        ids: [1]
+  - id: r2
+    method: GET
+    path: "/api/parts?filter[name][like]=a%5C%5C_b&sort=id:asc"
+    expect:
+      status: 200
+      body:
+        ids: [2, 3]
+  - id: r3
+    method: GET
+    path: "/api/parts?filter[name][like]=a%5C%5C%5C_b&sort=id:asc"
+    expect:
+      status: 200
+      body:
+        ids: [2]
+  - id: r4
+    method: GET
+    path: "/api/parts?filter[name][like]=a%5Cxb&sort=id:asc"
+    expect:
+      status: 200
+      body:
+        ids: [3]
+  - id: r5
+    method: GET
+    path: "/api/parts?filter[name][like]=end%5C&sort=id:asc"
+    expect:
+      status: 200
+      body:
+        ids: [5]

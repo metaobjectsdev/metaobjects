@@ -40,7 +40,7 @@ const chosen = useCustomer(selectedId ?? 0, {
 
 Two details of `like` and `search`:
 
-- `like` is case-sensitive SQL `LIKE` in every port, and a leading `%` is refused with
+- `like` is case-sensitive SQL `LIKE` in every port, and a leading unescaped `%` is refused with
   `400 filter.leading_wildcard_disallowed`. Put `%` at the end (`Ada%`, encoded as `Ada%25`)
   so the database can use an index on `name`.
 - In every port (TypeScript, C#, Java, Kotlin, Python and Rust; see
@@ -207,7 +207,7 @@ Every generated list route enforces bounds across all six ports (see
 - **View-backed reports (`GET /<apiPrefix>/<report>`):** with no `limit`, returns all rows up
   to **10,000** and refuses above that with `400 report_too_large` (configurable via
   `reportMaxRows`).
-- **Filter safety caps:** a leading `%` in `like` is refused
+- **Filter safety caps:** a leading unescaped `%` in `like` is refused
   (`400 filter.leading_wildcard_disallowed`), and an `in` list caps at 100 values.
 
 ## Limit sorting to marked fields

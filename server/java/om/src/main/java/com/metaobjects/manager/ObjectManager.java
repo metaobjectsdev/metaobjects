@@ -22,7 +22,9 @@ package com.metaobjects.manager;
 import com.metaobjects.MetaData;
 import com.metaobjects.MetaDataException;
 import com.metaobjects.MetaDataNotFoundException;
+import com.metaobjects.field.DateField;
 import com.metaobjects.field.MetaField;
+import com.metaobjects.field.TimeField;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.util.MetaDataUtil;
 import com.metaobjects.manager.exp.*;
@@ -31,6 +33,10 @@ import com.metaobjects.identity.PrimaryIdentity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,6 +60,12 @@ public abstract class ObjectManager
 	public final static String AUTO         = "auto";
 	public final static String AUTO_CREATE  = "create";
 	public final static String AUTO_UPDATE  = "update";
+
+	public final static String AUTO_SET           = MetaField.ATTR_AUTO_SET;
+	public final static String AUTO_SET_ON_CREATE = "onCreate";
+	public final static String AUTO_SET_ON_UPDATE = "onUpdate";
+
+	private static final ThreadLocal<Instant> CURRENT_STAMP = new ThreadLocal<>();
 
 	public final static int CREATE = 1;
 	public final static int UPDATE = 2;
@@ -376,17 +388,79 @@ public abstract class ObjectManager
 		String cacheKey = mc.getName() + ":autoFields";
 		return autoFieldsCache.computeIfAbsent(cacheKey, key -> 
 			mc.getMetaFields().stream()
-				.filter(f -> f.hasMetaAttr(AUTO))
+				.filter(f -> f.hasMetaAttr(AUTO_SET) || f.hasMetaAttr(AUTO))
 				.collect(Collectors.toList())
 		);
 	}
 
+	/** Resolving read of {@code @autoSet} policy on {@code mf}, or {@code null} when absent. */
+	protected static String getAutoSetPolicy(MetaField mf) {
+		if (!mf.hasMetaAttr(AUTO_SET)) return null;
+		Object raw = mf.getMetaAttr(AUTO_SET).getValue();
+		return raw == null ? null : raw.toString().trim();
+	}
+
+	/** True iff {@code mf} declares {@code @autoSet: onCreate}. */
+	protected static boolean isAutoSetOnCreate(MetaField mf) {
+		return AUTO_SET_ON_CREATE.equals(getAutoSetPolicy(mf));
+	}
+
+	/** True iff {@code mf} declares {@code @autoSet: onUpdate}. */
+	protected static boolean isAutoSetOnUpdate(MetaField mf) {
+		return AUTO_SET_ON_UPDATE.equals(getAutoSetPolicy(mf));
+	}
+
+	/** True iff {@code mf} declares {@code @autoSet: onCreate} or {@code onUpdate}. */
+	protected static boolean isAutoSetField(MetaField mf) {
+		String p = getAutoSetPolicy(mf);
+		return AUTO_SET_ON_CREATE.equals(p) || AUTO_SET_ON_UPDATE.equals(p);
+	}
+
+	/** The {@code @autoSet: onCreate} fields of {@code mc}: written on create, never by an update. */
+	protected static List<MetaField> getOnCreateFields(MetaObject mc) {
+		List<MetaField> fields = new ArrayList<>();
+		for (MetaField f : mc.getMetaFields()) {
+			if (isAutoSetOnCreate(f)) fields.add(f);
+		}
+		return fields;
+	}
+
+	/** Replaces the {@code @autoSet: onCreate} values of {@code obj} with those of {@code stored}. */
+	protected static void keepStoredOnCreate(MetaObject mc, Object stored, Object obj) {
+		for (MetaField f : getOnCreateFields(mc)) {
+			f.setObject(obj, f.getObject(stored));
+		}
+	}
+
+	/** True iff {@code mf} stamps on every update ({@code @autoSet: onUpdate} or legacy {@code auto: update}). */
+	protected static boolean isAutoUpdateField(MetaField mf) {
+		if (isAutoSetOnUpdate(mf)) return true;
+		return mf.hasMetaAttr(AUTO) && AUTO_UPDATE.equals(mf.getMetaAttr(AUTO).getValue());
+	}
+
+	private static Object resolveAutoPolicy(MetaField f) {
+		String autoSet = getAutoSetPolicy(f);
+		if (autoSet != null) return autoSet;
+		return f.hasMetaAttr(AUTO) ? f.getMetaAttr(AUTO).getValue() : null;
+	}
+
 	protected void handleAutoFields( ObjectConnection c, MetaObject mc, Object obj, int state, int action ) throws MetaDataException
 	{
-		for( MetaField f : getAutoFields( mc ))
-		{
-			Object auto = f.getMetaAttr( AUTO ).getValue();
-			handleAutoField( c, mc, f, obj, auto, state, action );
+		List<MetaField> autoFields = getAutoFields( mc );
+		if ( autoFields.isEmpty() ) return;
+		Instant prev = CURRENT_STAMP.get();
+		if ( state == AUTO_PRIOR ) {
+			CURRENT_STAMP.set( Instant.now() );
+		}
+		try {
+			for( MetaField f : autoFields )
+			{
+				Object auto = resolveAutoPolicy( f );
+				handleAutoField( c, mc, f, obj, auto, state, action );
+			}
+		} finally {
+			if ( prev == null ) CURRENT_STAMP.remove();
+			else CURRENT_STAMP.set( prev );
 		}
 	}
 
@@ -395,13 +469,25 @@ public abstract class ObjectManager
 	 */
 	public void handleAutoField(ObjectConnection c, MetaObject mc, MetaField mf, Object obj, Object auto, int state, int action) throws MetaDataException {
 		if (state == AUTO_PRIOR) {
-			long currentTime = System.currentTimeMillis();
-			
-			if (AUTO_CREATE.equals(auto) && action == CREATE) {
-				mf.setLong(obj, currentTime);
-			} else if (AUTO_UPDATE.equals(auto)) {
-				mf.setLong(obj, currentTime);
+			boolean isCreateStamp = (AUTO_CREATE.equals(auto) || AUTO_SET_ON_CREATE.equals(auto)) && action == CREATE;
+			boolean isUpdateStamp = AUTO_UPDATE.equals(auto)
+				|| (AUTO_SET_ON_UPDATE.equals(auto) && (action == CREATE || action == UPDATE));
+			if ((isCreateStamp || isUpdateStamp) && !mf.isArrayType()) {
+				Instant now = CURRENT_STAMP.get();
+				if (now == null) now = Instant.now();
+				stampAutoField(mf, obj, now);
 			}
+		}
+	}
+
+	private static void stampAutoField(MetaField mf, Object obj, Instant now) {
+		if (mf instanceof TimeField) {
+			mf.setObject(obj, now.atZone(ZoneOffset.UTC).toLocalTime().truncatedTo(ChronoUnit.MILLIS));
+		} else if (mf instanceof DateField) {
+			LocalDate today = now.atZone(ZoneOffset.UTC).toLocalDate();
+			mf.setDate(obj, Date.from(today.atStartOfDay(ZoneOffset.UTC).toInstant()));
+		} else {
+			mf.setLong(obj, now.toEpochMilli());
 		}
 	}
 

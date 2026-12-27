@@ -343,6 +343,7 @@ public class ObjectManagerXML extends ObjectManager
     if ( !isUpdateableClass( mc ))
       throw new MetaDataException( "Object of class [" + mc + "] is not persistable" );
 
+    keepStoredOnCreate( mc, list.get( i ), obj );
     prePersistence( c, mc, obj, UPDATE );
 
     list.set( i, obj );

@@ -1197,15 +1197,23 @@ fn where_filter(sql: &mut Sql, table: &Table, f: &Filter) -> Result<(), StoreErr
                         return Err(bad(field, "`like` applies to text"));
                     }
                     // `like` is case-sensitive (ADR-0049). SQLite's LIKE ignores ASCII case,
-                    // so there the pattern runs as the GLOB it means.
+                    // so there the pattern runs as the GLOB it means. On Postgres, ESCAPE '\'
+                    // is explicit and non-escaping backslashes are doubled so `\x` and trailing
+                    // `\` match a plain backslash without raising 22025.
                     match (sql.engine, scalar_bind(sql.engine, field, c.kind, value)?) {
                         (Engine::Sqlite, Bind::Text(pattern)) => {
                             sql.push(&format!("{col} GLOB "));
                             sql.param(Bind::Text(like_to_glob(&pattern)), &c);
                         }
+                        (_, Bind::Text(pattern)) => {
+                            sql.push(&format!("{col} LIKE "));
+                            sql.param(Bind::Text(normalize_like_pattern(&pattern)), &c);
+                            sql.push(" ESCAPE '\\'");
+                        }
                         (_, b) => {
                             sql.push(&format!("{col} LIKE "));
                             sql.param(b, &c);
+                            sql.push(" ESCAPE '\\'");
                         }
                     }
                 }
@@ -1220,10 +1228,45 @@ fn where_filter(sql: &mut Sql, table: &Table, f: &Filter) -> Result<(), StoreErr
     Ok(())
 }
 
+/// Prepare a contract `like` pattern for SQL `LIKE ... ESCAPE '\'`.
+///
+/// Backslash escapes only `%`, `_`, or `\`; any other backslash (or a trailing one) is a plain
+/// backslash and is doubled so SQL engines match it literally.
+fn normalize_like_pattern(pattern: &str) -> String {
+    let mut out = String::with_capacity(pattern.len());
+    let mut chars = pattern.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.peek().copied() {
+                Some(next @ ('%' | '_' | '\\')) => {
+                    chars.next();
+                    out.push('\\');
+                    out.push(next);
+                }
+                _ => out.push_str("\\\\"),
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 /// A `LIKE` pattern as the GLOB that matches the same text, case-sensitively.
 fn like_to_glob(pattern: &str) -> String {
     let mut out = String::with_capacity(pattern.len());
-    for ch in pattern.chars() {
+    let mut chars = pattern.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.peek().copied() {
+                Some(next @ ('%' | '_' | '\\')) => {
+                    chars.next();
+                    out.push(next);
+                }
+                _ => out.push('\\'),
+            }
+            continue;
+        }
         match ch {
             '%' => out.push('*'),
             '_' => out.push('?'),

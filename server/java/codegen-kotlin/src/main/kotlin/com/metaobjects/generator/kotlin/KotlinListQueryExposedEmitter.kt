@@ -22,14 +22,14 @@ object KotlinListQueryExposedEmitter {
     fun render(pkg: String, api: ExposedApi, withTextSortCase: Boolean = false): String {
         val w = KotlinWriter().packageName(pkg)
         val v1 = api == ExposedApi.V1
-        for (name in listOf("Column", "Expression", "Op", "SortOrder", "TextColumnType", "and", "compoundAnd", "compoundOr", "lowerCase", "or")) {
+        for (name in listOf("Column", "Expression", "Op", "QueryBuilder", "QueryParameter", "SortOrder", "TextColumnType", "and", "compoundAnd", "compoundOr", "lowerCase", "or")) {
             w.use(ExposedImports.core(api, name))
         }
+        w.use(ExposedImports.vendors(api, "currentDialect"))
         if (withTextSortCase) {
-            for (name in listOf("EqOp", "GreaterEqOp", "GreaterOp", "LessEqOp", "LessOp", "QueryBuilder", "QueryParameter")) {
+            for (name in listOf("EqOp", "GreaterEqOp", "GreaterOp", "LessEqOp", "LessOp")) {
                 w.use(ExposedImports.core(api, name))
             }
-            w.use(ExposedImports.vendors(api, "currentDialect"))
         }
         w.use(ExposedImports.core(api, "castTo"))
         // `like`, `isNull` and `isNotNull` are top-level under 1.x and SqlExpressionBuilder members before it.
@@ -58,6 +58,76 @@ object KotlinListQueryExposedEmitter {
         w.close("}")
         w.line("return if (filter != null && search != null) filter and search else filter ?: search")
         w.close("}").blank()
+
+        w.doc(
+            "GENERATED — case-sensitive contract `like` with backslash escaping (`\\%`, `\\_`, `\\\\`;",
+            "any other backslash is literal). SQLite lowers to `GLOB`; MySQL uses `utf8mb4_bin`.",
+        )
+        w.open("private fun normalizeLikePattern(pattern: String): String {")
+        w.line("val out = StringBuilder(pattern.length)")
+        w.line("var i = 0")
+        w.open("while (i < pattern.length) {")
+        w.line("val ch = pattern[i]")
+        w.open("if (ch == '\\\\') {")
+        w.open("if (i + 1 < pattern.length && (pattern[i + 1] == '%' || pattern[i + 1] == '_' || pattern[i + 1] == '\\\\')) {")
+        w.line("out.append('\\\\').append(pattern[++i])")
+        w.reopen("} else {")
+        w.line("out.append(\"\\\\\\\\\")")
+        w.close("}")
+        w.reopen("} else {")
+        w.line("out.append(ch)")
+        w.close("}")
+        w.line("i++")
+        w.close("}")
+        w.line("return out.toString()")
+        w.close("}").blank()
+
+        w.open("private fun likePatternToGlob(pattern: String): String {")
+        w.line("val out = StringBuilder(pattern.length)")
+        w.line("var i = 0")
+        w.open("while (i < pattern.length) {")
+        w.line("val ch = pattern[i]")
+        w.open("if (ch == '\\\\') {")
+        w.open("if (i + 1 < pattern.length && (pattern[i + 1] == '%' || pattern[i + 1] == '_' || pattern[i + 1] == '\\\\')) {")
+        w.line("out.append(pattern[++i])")
+        w.reopen("} else {")
+        w.line("out.append('\\\\')")
+        w.close("}")
+        w.reopen("} else when (ch) {")
+        w.line("'%' -> out.append('*')")
+        w.line("'_' -> out.append('?')")
+        w.line("'*', '?', '[' -> out.append('[').append(ch).append(']')")
+        w.line("else -> out.append(ch)")
+        w.close("}")
+        w.line("i++")
+        w.close("}")
+        w.line("return out.toString()")
+        w.close("}").blank()
+
+        w.open("private class ContractLikeOp(private val col: Expression<*>, private val pattern: String) : Op<Boolean>() {")
+        w.open("override fun toQueryBuilder(queryBuilder: QueryBuilder) {")
+        w.line("val name = currentDialect.name.lowercase()")
+        w.line("queryBuilder.append(col)")
+        w.open("when {")
+        w.open("\"sqlite\" in name -> {")
+        w.line("queryBuilder.append(\" GLOB \")")
+        w.line("queryBuilder.append(QueryParameter(likePatternToGlob(pattern), TextColumnType()))")
+        w.close("}")
+        w.open("\"mysql\" in name || \"mariadb\" in name -> {")
+        w.line("queryBuilder.append(\" LIKE \")")
+        w.line("queryBuilder.append(QueryParameter(normalizeLikePattern(pattern), TextColumnType()))")
+        w.line("queryBuilder.append(\" COLLATE utf8mb4_bin ESCAPE '\\\\\\\\'\")")
+        w.close("}")
+        w.open("else -> {")
+        w.line("queryBuilder.append(\" LIKE \")")
+        w.line("queryBuilder.append(QueryParameter(normalizeLikePattern(pattern), TextColumnType()))")
+        w.line("queryBuilder.append(\" ESCAPE '\\\\'\")")
+        w.close("}")
+        w.close("}")
+        w.close("}")
+        w.close("}").blank()
+
+        w.line("internal fun listLike(col: Expression<*>, pattern: String): Op<Boolean> = ContractLikeOp(col, pattern)").blank()
 
         if (withTextSortCase) {
             // textCase "insensitive" folds A to Z only; the order is by binary value on every dialect.

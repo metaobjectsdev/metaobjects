@@ -62,6 +62,9 @@ final class ObjectManagerDbAdapter {
         if ("create".equals(spec.op())) {
             return executeCreate(omdb, conn, mc, spec, columnSqlTypes);
         }
+        if ("createMany".equals(spec.op())) {
+            return executeCreateMany(omdb, conn, mc, spec, columnSqlTypes);
+        }
         if ("update".equals(spec.op())) {
             return executeUpdate(omdb, conn, mc, spec, columnSqlTypes);
         }
@@ -163,6 +166,29 @@ final class ObjectManagerDbAdapter {
         Object reread = loadByKey(omdb, conn, mc, Map.of(pk.getName(), vo.get(pk.getName())));
         if (reread == null) return null;
         return toRowMap(mc, reread, columnSqlTypes); // PK retained (create expect includes id)
+    }
+
+    /** op:createMany — bulk-INSERT rows via {@code createObjects} and read each back by PK. */
+    private static Object executeCreateMany(ObjectManagerDB omdb, ObjectConnection conn, MetaObject mc,
+                                            QuerySpec spec, Map<String, Integer> columnSqlTypes) throws Exception {
+        if (spec.rows() == null) {
+            throw new AssertionError("op:createMany / " + spec.name() + " requires a `rows` list");
+        }
+        List<ValueObject> vos = new ArrayList<>(spec.rows().size());
+        for (Map<String, Object> row : spec.rows()) {
+            ValueObject vo = (ValueObject) mc.newInstance();
+            RoundtripWriter.applyValues(mc, vo, row);
+            vos.add(vo);
+        }
+        omdb.createObjects(conn, vos);
+
+        MetaField<?> pk = RoundtripWriter.primaryKey(mc);
+        List<Map<String, Object>> out = new ArrayList<>(vos.size());
+        for (ValueObject vo : vos) {
+            Object reread = loadByKey(omdb, conn, mc, Map.of(pk.getName(), vo.get(pk.getName())));
+            if (reread != null) out.add(toRowMap(mc, reread, columnSqlTypes));
+        }
+        return out;
     }
 
     /**

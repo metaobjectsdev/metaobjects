@@ -309,5 +309,46 @@ internal static class EfCoreFilterDispatchDbAssertions
         Assert.Equal(0, searchRotating);
 
         output.WriteLine($"[{label}] Compilation check passed: eq(1+0), in(cached+0), like(1+0), search(1+0).");
+
+        // Verify backslash escape in `like` across SQLite, Postgres, and MySQL.
+        using (var seed = new DispatchTestDbContext(options))
+        {
+            seed.Rows.AddRange(
+                new DispatchTestRow { Id = 101, Sku = "A_10", Stock = 1, Notes = null },
+                new DispatchTestRow { Id = 102, Sku = "AX10", Stock = 1, Notes = null },
+                new DispatchTestRow { Id = 103, Sku = "100%Pure", Stock = 1, Notes = null },
+                new DispatchTestRow { Id = 104, Sku = "1000Pure", Stock = 1, Notes = null },
+                new DispatchTestRow { Id = 105, Sku = "%off-deal", Stock = 1, Notes = null },
+                new DispatchTestRow { Id = 106, Sku = "xoff-deal", Stock = 1, Notes = null },
+                new DispatchTestRow { Id = 107, Sku = @"a\b", Stock = 1, Notes = null },
+                new DispatchTestRow { Id = 108, Sku = @"a\_b", Stock = 1, Notes = null },
+                new DispatchTestRow { Id = 109, Sku = @"a\xb", Stock = 1, Notes = null },
+                new DispatchTestRow { Id = 110, Sku = "axb", Stock = 1, Notes = null },
+                new DispatchTestRow { Id = 111, Sku = @"end\", Stock = 1, Notes = null }
+            );
+            seed.SaveChanges();
+        }
+        foreach (var (pat, expected) in new (string, long[])[]
+        {
+            (@"A\_1%", new long[] { 101 }),
+            (@"A_1%", new long[] { 101, 102 }),
+            (@"100\%%", new long[] { 103 }),
+            (@"100%", new long[] { 103, 104 }),
+            (@"\%off%", new long[] { 105 }),
+            (@"a\\b", new long[] { 107 }),
+            (@"a\\_b", new long[] { 108, 109 }),
+            (@"a\\\_b", new long[] { 108 }),
+            (@"a\xb", new long[] { 109 }),
+            (@"end\", new long[] { 111 }),
+        })
+        {
+            using var db = new DispatchTestDbContext(options);
+            var ids = EfCoreFilterDispatch.Apply(db.Rows.AsNoTracking(),
+                new ListQuery(new FilterLeaf("sku", "like", pat), null, null, null, null), Rules)
+                .OrderBy(r => r.Id)
+                .Select(r => r.Id)
+                .ToArray();
+            Assert.Equal(expected, ids);
+        }
     }
 }

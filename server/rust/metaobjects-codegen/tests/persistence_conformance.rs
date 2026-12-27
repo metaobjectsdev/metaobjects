@@ -32,6 +32,10 @@ const CORPUS: &str = "../../../fixtures/persistence-conformance";
 /// Scenarios not run yet, with what is missing. Shrink-only.
 const LEDGER: &[(&str, &str)] = &[
     (
+        "auto-set-stamps",
+        "the generated store (repository) does not stamp @autoSet (stamping lives in the generated service) and has no bulk createMany or filtered updateMany",
+    ),
+    (
         "tph-delete-many-one-subtype",
         "the generated store deletes one row by key; it has no filtered delete",
     ),

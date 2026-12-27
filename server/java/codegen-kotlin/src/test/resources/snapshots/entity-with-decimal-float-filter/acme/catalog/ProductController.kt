@@ -78,7 +78,7 @@ private fun ProductLeafOp(leaf: FilterLeaf): Op<Boolean> {
                 "eq" -> ProductTable.name eq (p.value as String)
                 "ne" -> ProductTable.name neq (p.value as String)
                 "in" -> ProductTable.name inList (p.value as List<String>)
-                "like" -> ProductTable.name like (p.value as String)
+                "like" -> listLike(ProductTable.name, p.value as String)
                 "isNull" -> if (p.value as Boolean) ProductTable.name.isNull() else ProductTable.name.isNotNull()
                 else -> throw IllegalStateException("unsupported op for name: " + p.op)
             }

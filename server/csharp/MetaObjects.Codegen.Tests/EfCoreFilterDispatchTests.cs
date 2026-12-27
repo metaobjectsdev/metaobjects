@@ -36,11 +36,11 @@ public sealed class EfCoreFilterDispatchTests
             ["state"] = new FilterFieldRule(FilterValueKind.String, "eq", "in", "isNull") { EnumValues = new[] { "Draft", "Live", "Gone" } },
         };
 
-    private static readonly MethodInfo LikeMatchesMethod =
-        typeof(EfCoreFilterDispatch).GetMethod("LikeMatches", BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo SearchMatchesMethod =
+        typeof(EfCoreFilterDispatch).GetMethod("SearchMatches", BindingFlags.NonPublic | BindingFlags.Static)!;
 
-    private static bool InvokeLikeMatches(string value, string pattern) =>
-        (bool)LikeMatchesMethod.Invoke(null, new object[] { value, pattern })!;
+    private static bool InvokeSearchMatches(string value, string pattern) =>
+        (bool)SearchMatchesMethod.Invoke(null, new object[] { value, pattern })!;
 
     [Theory]
     [InlineData("%abc", "%c", true)]
@@ -51,9 +51,20 @@ public sealed class EfCoreFilterDispatchTests
     [InlineData("a_c", "A_C", true)]
     [InlineData("abc", "a_c", true)]
     [InlineData("ac", "a_c", false)]
-    public void LikeMatches_handles_literal_percent_in_value_and_wildcards(string value, string pattern, bool expected)
+    public void SearchMatches_handles_literal_percent_in_value_and_wildcards(string value, string pattern, bool expected)
     {
-        Assert.Equal(expected, InvokeLikeMatches(value, pattern));
+        Assert.Equal(expected, InvokeSearchMatches(value, pattern));
+    }
+
+    [Theory]
+    [InlineData(@"A\_1%", @"A\_1%")]
+    [InlineData(@"\%off%", @"\%off%")]
+    [InlineData(@"a\\b", @"a\\b")]
+    [InlineData(@"a\xb", @"a\\xb")]
+    [InlineData(@"end\", @"end\\")]
+    public void NormalizeLikePattern_doubles_only_non_escaping_backslashes(string input, string expected)
+    {
+        Assert.Equal(expected, EfCoreFilterDispatch.NormalizeLikePattern(input));
     }
 
     [Fact]

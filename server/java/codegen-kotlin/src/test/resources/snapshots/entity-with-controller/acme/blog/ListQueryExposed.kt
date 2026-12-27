@@ -3,6 +3,8 @@ package acme.blog
 import org.jetbrains.exposed.sql.Column
 import org.jetbrains.exposed.sql.Expression
 import org.jetbrains.exposed.sql.Op
+import org.jetbrains.exposed.sql.QueryBuilder
+import org.jetbrains.exposed.sql.QueryParameter
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
 import org.jetbrains.exposed.sql.TextColumnType
@@ -12,6 +14,7 @@ import org.jetbrains.exposed.sql.compoundAnd
 import org.jetbrains.exposed.sql.compoundOr
 import org.jetbrains.exposed.sql.lowerCase
 import org.jetbrains.exposed.sql.or
+import org.jetbrains.exposed.sql.vendors.currentDialect
 
 /**
  * GENERATED — the WHERE of a list: the filter tree, ANDed with the search (a case-insensitive
@@ -30,6 +33,76 @@ internal fun listWhere(query: ListQuery, columns: Map<String, Column<*>>, leaf: 
     }
     return if (filter != null && search != null) filter and search else filter ?: search
 }
+
+/**
+ * GENERATED — case-sensitive contract `like` with backslash escaping (`\%`, `\_`, `\\`;
+ * any other backslash is literal). SQLite lowers to `GLOB`; MySQL uses `utf8mb4_bin`.
+ */
+private fun normalizeLikePattern(pattern: String): String {
+    val out = StringBuilder(pattern.length)
+    var i = 0
+    while (i < pattern.length) {
+        val ch = pattern[i]
+        if (ch == '\\') {
+            if (i + 1 < pattern.length && (pattern[i + 1] == '%' || pattern[i + 1] == '_' || pattern[i + 1] == '\\')) {
+                out.append('\\').append(pattern[++i])
+            } else {
+                out.append("\\\\")
+            }
+        } else {
+            out.append(ch)
+        }
+        i++
+    }
+    return out.toString()
+}
+
+private fun likePatternToGlob(pattern: String): String {
+    val out = StringBuilder(pattern.length)
+    var i = 0
+    while (i < pattern.length) {
+        val ch = pattern[i]
+        if (ch == '\\') {
+            if (i + 1 < pattern.length && (pattern[i + 1] == '%' || pattern[i + 1] == '_' || pattern[i + 1] == '\\')) {
+                out.append(pattern[++i])
+            } else {
+                out.append('\\')
+            }
+        } else when (ch) {
+            '%' -> out.append('*')
+            '_' -> out.append('?')
+            '*', '?', '[' -> out.append('[').append(ch).append(']')
+            else -> out.append(ch)
+        }
+        i++
+    }
+    return out.toString()
+}
+
+private class ContractLikeOp(private val col: Expression<*>, private val pattern: String) : Op<Boolean>() {
+    override fun toQueryBuilder(queryBuilder: QueryBuilder) {
+        val name = currentDialect.name.lowercase()
+        queryBuilder.append(col)
+        when {
+            "sqlite" in name -> {
+                queryBuilder.append(" GLOB ")
+                queryBuilder.append(QueryParameter(likePatternToGlob(pattern), TextColumnType()))
+            }
+            "mysql" in name || "mariadb" in name -> {
+                queryBuilder.append(" LIKE ")
+                queryBuilder.append(QueryParameter(normalizeLikePattern(pattern), TextColumnType()))
+                queryBuilder.append(" COLLATE utf8mb4_bin ESCAPE '\\\\'")
+            }
+            else -> {
+                queryBuilder.append(" LIKE ")
+                queryBuilder.append(QueryParameter(normalizeLikePattern(pattern), TextColumnType()))
+                queryBuilder.append(" ESCAPE '\\'")
+            }
+        }
+    }
+}
+
+internal fun listLike(col: Expression<*>, pattern: String): Op<Boolean> = ContractLikeOp(col, pattern)
 
 /** GENERATED — ORDER BY pairs for the effective sort list; NULLs sort as larger. */
 internal fun listOrderBy(sorts: List<ListSort>, columns: Map<String, Column<*>>): Array<Pair<Expression<*>, SortOrder>> =

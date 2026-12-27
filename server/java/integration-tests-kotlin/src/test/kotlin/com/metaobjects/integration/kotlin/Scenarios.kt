@@ -13,6 +13,7 @@ object Scenarios {
      * auto-fails, forcing a deliberate entry here.
      */
     val DEFERRED: Map<String, String> = mapOf(
+        "auto-set-stamps" to "Exposed Table codegen does not stamp @autoSet, and KotlinRepositoryGenerator emits only single-row insert/update/patch (no bulk createMany or filtered updateMany)",
         "guarded-update" to "op: guardedUpdate: the Kotlin guarded update is not built yet (1.3.0 row L-KT-2)",
     )
 

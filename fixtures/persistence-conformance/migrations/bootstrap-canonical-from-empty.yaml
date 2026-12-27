@@ -95,6 +95,8 @@ expect:
       - { table_name: "programs" }
       # sessions: the fact table the multi-hop report scenarios read through two references.
       - { table_name: "sessions" }
+      # stamped_notes: @autoSet onCreate/onUpdate runtime timestamp stamping (auto-set-stamps).
+      - { table_name: "stamped_notes" }
       - { table_name: "tags" }
       - { table_name: "weeks" }
       # worksheets: a plain default beside two the database works out (roundtrip-db-default).

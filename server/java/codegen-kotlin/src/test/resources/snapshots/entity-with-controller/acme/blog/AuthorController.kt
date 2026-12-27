@@ -70,7 +70,7 @@ private fun AuthorLeafOp(leaf: FilterLeaf): Op<Boolean> {
                 "eq" -> AuthorTable.name eq (p.value as String)
                 "ne" -> AuthorTable.name neq (p.value as String)
                 "in" -> AuthorTable.name inList (p.value as List<String>)
-                "like" -> AuthorTable.name like (p.value as String)
+                "like" -> listLike(AuthorTable.name, p.value as String)
                 "isNull" -> if (p.value as Boolean) AuthorTable.name.isNull() else AuthorTable.name.isNotNull()
                 else -> throw IllegalStateException("unsupported op for name: " + p.op)
             }

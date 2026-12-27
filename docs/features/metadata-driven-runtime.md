@@ -281,7 +281,8 @@ port has an equivalent.
   revision and the pagination limits). It has only been run against the TypeScript server.
 - The server half stands on `ObjectManager`. Python, Java and Kotlin have metadata-driven
   data access of their own, and nobody has built or tested a dynamic route mount on any of
-  them.
+  them. The `ObjectManager` in Java, TypeScript and Python stamps `@autoSet` `onCreate` and
+  `onUpdate` times on writes; see [generated-mutations.md](generated-mutations.md#autoset-timestamp-stamping).
 - **C# has no `ObjectManager`.** Its data access is generated EF Core code and runtime
   metadata access is on the roadmap, so there is nothing for a mount like this to stand on.
 

@@ -227,9 +227,10 @@ describe("parseFilterParams — happy path", () => {
       table, allowlist, sortAllowlist, dialect: "postgres",
     });
     expect(r.where).toBeDefined();
-    // Structural check: Drizzle's like places " like " as a queryChunk value.
+    // Structural check: Postgres emits case-sensitive LIKE with explicit ESCAPE '\'.
     const sqlText = collectSqlText(r.where);
-    expect(sqlText).toContain(" like ");
+    expect(sqlText).toContain(" LIKE ");
+    expect(sqlText).toContain("ESCAPE '\\'");
     expect(sqlText).not.toContain("ilike");
   });
 
@@ -333,6 +334,31 @@ describe("parseFilterParams — error paths", () => {
       query: parsedQs("?filter[email][like]=" + encodeURIComponent("%foo")),
       table, allowlist, sortAllowlist, dialect: "sqlite",
     }), "filter.leading_wildcard_disallowed");
+  });
+
+  test("escaped leading % in like is allowed; normalizeLikePattern and likePatternToGlob honour backslash escape", async () => {
+    const { likePatternToGlob, normalizeLikePattern } = await import("../../src/drizzle-fastify/list-query.js");
+    const ok = parseFilterParams({
+      query: parsedQs("?filter[email][like]=" + encodeURIComponent("\\%off%")),
+      table, allowlist, sortAllowlist, dialect: "postgres",
+    });
+    expect(ok.where).toBeDefined();
+
+    expect(normalizeLikePattern("A\\_1%")).toBe("A\\_1%");
+    expect(normalizeLikePattern("\\%off%")).toBe("\\%off%");
+    expect(normalizeLikePattern("a\\\\b")).toBe("a\\\\b");
+    expect(normalizeLikePattern("a\\xb")).toBe("a\\\\xb");
+    expect(normalizeLikePattern("end\\")).toBe("end\\\\");
+
+    expect(likePatternToGlob("A\\_1%")).toBe("A_1*");
+    expect(likePatternToGlob("100\\%%")).toBe("100%*");
+    expect(likePatternToGlob("\\%off%")).toBe("%off*");
+    expect(likePatternToGlob("a\\\\b")).toBe("a\\b");
+    expect(likePatternToGlob("a\\\\_b")).toBe("a\\?b");
+    expect(likePatternToGlob("a\\\\\\_b")).toBe("a\\_b");
+    expect(likePatternToGlob("a\\xb")).toBe("a\\xb");
+    expect(likePatternToGlob("end\\")).toBe("end\\");
+    expect(likePatternToGlob("a\\*b")).toBe("a\\[*]b");
   });
 
   test("excessive nesting → throws", () => {
