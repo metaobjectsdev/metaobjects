@@ -897,7 +897,7 @@ a port that disagrees with one is wrong. The case list, and what each pins, is i
 
 ### `fixtures/list-query-conformance/` (126 cases)
 
-All 125 cases → [features/api-contract.md](features/api-contract.md) ("The list query: search,
+All 126 cases → [features/api-contract.md](features/api-contract.md) ("The list query: search,
 combinators and refusals", "Sort + pagination", and the bad-request responses). Each case is a raw query string, and
 what it pins is the answer a list route gives before any store is reached: the parsed query
 (a filter tree in neutral values, the search term and the fields it covers, up to three sort keys,
