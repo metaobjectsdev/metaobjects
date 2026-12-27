@@ -127,6 +127,7 @@ metadata:
         children:
           - field.string: { name: receiptNumber, required: true }
           - field.date: { name: refundedOn, required: true }
+          - field.currency: { name: refundedCents, required: true, currency: USD }
 
     - api.operational:
         name: CatalogApi

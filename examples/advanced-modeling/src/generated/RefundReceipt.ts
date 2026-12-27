@@ -7,11 +7,13 @@ import { z } from "zod";
 export interface RefundReceipt {
   receiptNumber: string;
   refundedOn: string;
+  refundedCents: number;
 }
 
 export const RefundReceiptInsertSchema = z.object({
   receiptNumber: z.string().min(1),
   refundedOn: z.string().regex(/^(?:\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)$/, "must be an ISO date (YYYY-MM-DD)"),
+  refundedCents: z.number().int(),
 });
 
 /**
@@ -33,5 +35,13 @@ export const RefundReceipt = {
     view: "date",
     htmlType: "date",
     rules: { required: "Refunded On is required" },
+  },
+  refundedCents: {
+    name: "refundedCents",
+    label: "Refunded Cents",
+    view: "currency",
+    rules: { required: "Refunded Cents is required" },
+    currency: "USD",
+    locale: "en-US",
   },
 } as const;

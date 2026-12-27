@@ -70,6 +70,7 @@ export const purchaseActions: RecordActionsSpec = {
       confirm: true,
       when: { "field": "status", "in": ["completed"] },
       showResult: true,
+      money: { "refundedCents": { "currency": "USD", "locale": "en-US" } },
       form: RefundPurchaseInputForm,
     },
     {

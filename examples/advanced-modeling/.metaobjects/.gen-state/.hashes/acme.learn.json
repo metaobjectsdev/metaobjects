@@ -96,7 +96,7 @@
     "sourceNode": "acme::learn::ProgramSummary"
   },
   "src/generated/Purchase.columns.tsx": {
-    "hash": "92a301aa933401b8f088a1fedaad8146c4f8cceb8abd05f9da98331460bc0d1f",
+    "hash": "ead5cf7a727b933404fdaf0e5120fbfa2fa9cd59f25ebf876de1652862ecb93d",
     "generatedBy": "tanstack-grid",
     "sourceNode": "acme::learn::Purchase"
   },
@@ -122,7 +122,7 @@
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/Purchase.record.tsx": {
-    "hash": "1d455d3753e7f95708e0371d46c4dde52ca27fbca0e48ac08f29ab97eae6ae0c",
+    "hash": "da354d99aa1b3c8c13abef681aaf20f2bdf74d68bc1a3ae7a480bc611ab11477",
     "generatedBy": "record-file",
     "sourceNode": "acme::learn::Purchase"
   },
@@ -147,7 +147,7 @@
     "sourceNode": "acme::learn::RefundPurchaseInput"
   },
   "src/generated/RefundReceipt.ts": {
-    "hash": "01fa2221526c37742a9428ab3d602cd0f372aab5cd6e4bba3a10bae2cd22c21d",
+    "hash": "0fda6e7eff2fcb98b8574491391774f7e23885993915670ab35f5ad4a06f3c17",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::RefundReceipt"
   },

@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { BunPlugin } from "bun";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import Fastify, { type FastifyInstance, type FastifyPluginAsync } from "fastify";
 import { defineConfig, runGen } from "@metaobjectsdev/codegen-ts";
@@ -127,7 +127,11 @@ const stored = (id: string): Record<string, unknown> | null =>
 interface Shipped { readonly page: string }
 
 /** What the two bodies written by hand here use of the generated service's context. */
-interface RefundContext { readonly row: { readonly purchasedAt: string }; refuse(code: string): never }
+interface RefundContext {
+  readonly tx: ReturnType<typeof drizzle>;
+  readonly row: { readonly id: string; readonly purchasedAt: string; readonly amountCents: number };
+  refuse(code: string): never;
+}
 interface ArchiveContext { readonly tx: ReturnType<typeof drizzle>; readonly rows: readonly { readonly id: string }[] }
 
 async function startApp({ page }: Shipped): Promise<void> {
@@ -143,9 +147,13 @@ async function startApp({ page }: Shipped): Promise<void> {
     db: drizzle(sqlite),
     policy: { allows: () => true },
     bodies: {
-      refundPurchase(_input: unknown, ctx: RefundContext) {
+      async refundPurchase(input: { readonly reason: string }, ctx: RefundContext) {
         if (String(ctx.row.purchasedAt) < "2026-11-01") ctx.refuse("refund_window_closed");
-        return { transition: "refund", output: { receiptNumber: "R-1042", refundedOn: "2026-12-02" } };
+        await ctx.tx.update(purchases).set({ refundReason: input.reason }).where(eq(purchases.id, ctx.row.id));
+        return {
+          transition: "refund",
+          output: { receiptNumber: "R-1042", refundedOn: "2026-12-02", refundedCents: ctx.row.amountCents },
+        };
       },
       async archivePurchases(_input: unknown, ctx: ArchiveContext) {
         await ctx.tx.delete(purchases).where(inArray(purchases.id, ctx.rows.map((row) => row.id)));
@@ -262,6 +270,8 @@ describe.skipIf(!RUN)("the generated purchase screens in a browser", () => {
     await picture("2-record-pending");
     await press("Edit");
     await at(`#/Purchase.update/${PURCHASE.pending}`);
+    // The state is read here: only its actions move it.
+    expect(await view.evaluate<boolean>(`document.querySelector('form [name="status"]') === null`)).toBe(true);
     await fill("promoNote", "summer offer");
     await picture("3-edit");
     await press("Submit");
@@ -279,12 +289,14 @@ describe.skipIf(!RUN)("the generated purchase screens in a browser", () => {
     await picture("4-state-changed");
   });
 
-  test("a move the server refuses says why, in place", async () => {
+  test("a move the server refuses says why, and the record reads again", async () => {
     await open(`#/Purchase.view/${PURCHASE.pending}`);
     await says("Mark as completed");
     sqlite.run("UPDATE purchases SET status = 'refunded' WHERE id = ?", [PURCHASE.pending]);
     await press("Mark as completed");
+    await until("the record is read again", async () => !(await buttons("main")).includes("Mark as completed"));
     await says("The record has changed in the meantime");
+    await picture("10-move-refused");
   });
 
   test("operation: asks, takes its input, and shows what it answered", async () => {
@@ -297,7 +309,9 @@ describe.skipIf(!RUN)("the generated purchase screens in a browser", () => {
     await press("Refund", "form");
     await says("R-1042");
     await says("2026-12-02");
-    expect(stored(PURCHASE.completed)?.status).toBe("refunded");
+    await says("$45.00");
+    await says("Bought twice");
+    expect(stored(PURCHASE.completed)).toMatchObject({ status: "refunded", refund_reason: "Bought twice" });
     expect(await buttons("main")).not.toContain("Refund");
     await picture("6-refund-answer");
   });
