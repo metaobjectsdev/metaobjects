@@ -7,14 +7,14 @@
 //! Whether an old column or table is still in a database is NOT a loader question: a
 //! migration decides it. The loader checks only what the model alone can answer.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
 
 use crate::errors::{ERR_BAD_ATTR_VALUE, ERR_RENAMED_FROM_IN_USE, ERR_RENAMED_FROM_OTHER_OWNER};
 use crate::naming::{
     NamingCtx, is_rdb_source, resolve_column_name, source_effective_kind, source_physical_name,
-    source_role,
+    source_role, strip_package,
 };
 use crate::node::{NodeId, PACKAGE_SEP, Tree};
 use crate::registry::{NameFacet, TypeRegistry};
@@ -512,6 +512,237 @@ pub fn validate_renamed_from(ctx: &Ctx<'_>, out: &mut Findings) {
     let mut claims = Claims::new();
     for node in preorder(ctx.tree, ctx.root) {
         check_node(ctx, node, &mut claims, out);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// What an old name is called now, for any error that quotes one.
+// ---------------------------------------------------------------------------
+
+/// The names in use and the old ones, each old one with what it is called now.
+#[derive(Default)]
+struct FormerNames {
+    /// Old full name, or old name without its package, to the present full name.
+    paths: HashMap<String, String>,
+    /// A member's old name alone, with the owner's present short name.
+    members: Vec<FormerMember>,
+    in_use: HashSet<String>,
+}
+
+struct FormerMember {
+    owner: String,
+    old_name: String,
+    now: String,
+}
+
+fn without_package(full_name: &str) -> String {
+    let (head, rest) = full_name.split_at(full_name.find('.').unwrap_or(full_name.len()));
+    format!("{}{rest}", strip_package(head))
+}
+
+/// The old names of a node itself: the last part of each `name` entry.
+fn old_own_names(tree: &Tree, node: NodeId) -> Vec<String> {
+    old_names_of(tree, node, RENAMED_FROM_KEY_NAME)
+        .into_iter()
+        .filter_map(|mut n| n.pop())
+        .collect()
+}
+
+impl FormerNames {
+    /// `names` holds every full name the node has or had, the present one first.
+    fn visit(&mut self, tree: &Tree, node: NodeId, names: &[String]) {
+        let now = &names[0];
+        self.in_use.insert(now.clone());
+        self.in_use.insert(without_package(now));
+        for old in &names[1..] {
+            for key in [old.clone(), without_package(old)] {
+                self.paths.entry(key).or_insert_with(|| now.clone());
+            }
+        }
+        // Resolving: a reference may name an inherited member under any object that has it.
+        let children: Vec<NodeId> = tree
+            .children(node)
+            .iter()
+            .copied()
+            .filter(|&c| !tree.node(c).name.is_empty())
+            .collect();
+        let present: HashSet<&str> = children
+            .iter()
+            .map(|&c| tree.node(c).name.as_str())
+            .collect();
+        for &child in &children {
+            let name = tree.node(child).name.as_str();
+            let own = old_own_names(tree, child);
+            for old_name in &own {
+                if !present.contains(old_name.as_str()) {
+                    self.members.push(FormerMember {
+                        owner: tree.node(node).name.clone(),
+                        old_name: old_name.clone(),
+                        now: format!("{now}.{name}"),
+                    });
+                }
+            }
+            let child_names: Vec<String> = names
+                .iter()
+                .flat_map(|p| {
+                    std::iter::once(name)
+                        .chain(own.iter().map(String::as_str))
+                        .map(move |n| format!("{p}.{n}"))
+                })
+                .collect();
+            self.visit(tree, child, &child_names);
+        }
+    }
+
+    /// The renamed item a quoted reference names: itself, or the nearest owner on its path.
+    fn renamed_to<'a>(&'a self, reference: &'a str) -> Option<(&'a str, &'a str)> {
+        let mut path = reference;
+        loop {
+            // A name that exists is not an old one, whatever an item elsewhere was called.
+            if self.in_use.contains(path) {
+                return None;
+            }
+            if let Some(now) = self.paths.get(path) {
+                return Some((path, now));
+            }
+            path = &path[..path.rfind('.')?];
+        }
+    }
+}
+
+fn is_reference_char(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$' | b'-')
+}
+
+/// The end of the dotted or `::`-joined name starting at `from`, if one starts there.
+fn name_end(bytes: &[u8], from: usize) -> Option<usize> {
+    let word = |mut i: usize| {
+        let start = i;
+        while i < bytes.len() && is_reference_char(bytes[i]) {
+            i += 1;
+        }
+        (i > start).then_some(i)
+    };
+    let mut end = word(from)?;
+    loop {
+        let after = if bytes[end..].starts_with(PACKAGE_SEP.as_bytes()) {
+            end + PACKAGE_SEP.len()
+        } else if bytes[end..].starts_with(b".") {
+            end + 1
+        } else {
+            return Some(end);
+        };
+        match word(after) {
+            Some(next) => end = next,
+            None => return Some(end),
+        }
+    }
+}
+
+/// The quoted references of a message (`"Customer"`, `'acme::Customer.email'`,
+/// `"..::x::Y"`): each with whether it is written relative to a package.
+fn quoted_references(message: &str) -> Vec<(bool, &str)> {
+    let bytes = message.as_bytes();
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let quote = bytes[i];
+        i += 1;
+        if quote != b'\'' && quote != b'"' {
+            continue;
+        }
+        let mut start = i;
+        loop {
+            if bytes[start..].starts_with(b"..::") {
+                start += 4;
+            } else if bytes[start..].starts_with(PACKAGE_SEP.as_bytes()) {
+                start += PACKAGE_SEP.len();
+            } else {
+                break;
+            }
+        }
+        if let Some(end) = name_end(bytes, start)
+            && bytes.get(end) == Some(&quote)
+        {
+            found.push((start > i, &message[start..end]));
+            i = end + 1;
+        }
+    }
+    found
+}
+
+/// Gives the sentence to put after a message that quotes a former name. One rule for every
+/// check that reports a name it cannot find, so no check has to know about renames.
+pub struct FormerNameHints(FormerNames);
+
+/// The former names of a loaded model.
+pub fn former_name_hints(tree: &Tree, root: NodeId) -> FormerNameHints {
+    let mut former = FormerNames::default();
+    for &node in tree.children(root).iter() {
+        if tree.node(node).name.is_empty() {
+            continue;
+        }
+        let mut names = vec![tree.resolution_key(node)];
+        names.extend(
+            old_names_of(tree, node, RENAMED_FROM_KEY_NAME)
+                .into_iter()
+                .filter_map(|n| n.into_iter().next()),
+        );
+        former.visit(tree, node, &names);
+    }
+    FormerNameHints(former)
+}
+
+impl FormerNameHints {
+    /// The sentence for `message`, or "" when it quotes no former name. A member's old name
+    /// written alone counts only when the message also names its owner. A message about
+    /// `@renamedFrom` itself gets nothing.
+    pub fn hint(&self, message: &str) -> String {
+        let former = &self.0;
+        if former.paths.is_empty() || message.contains(&format!("@{ATTR_RENAMED_FROM}")) {
+            return String::new();
+        }
+        let words: HashSet<&str> = message
+            .split(|c: char| !c.is_ascii() || !is_reference_char(c as u8))
+            .collect();
+        let mut found: Vec<(String, String)> = Vec::new();
+        let mut add = |old: &str, now: &str| {
+            if !found.iter().any(|(o, _)| o == old) {
+                found.push((old.to_string(), now.to_string()));
+            }
+        };
+        for (relative, name) in quoted_references(message) {
+            // A relative reference has no full name of its own: look it up without its package.
+            let reference = if relative {
+                without_package(name)
+            } else {
+                name.to_string()
+            };
+            if let Some((old, now)) = former.renamed_to(&reference) {
+                add(old, now);
+            } else if !reference.contains('.')
+                && !reference.contains(PACKAGE_SEP)
+                && let Some(member) = former
+                    .members
+                    .iter()
+                    .find(|m| m.old_name == reference && words.contains(m.owner.as_str()))
+            {
+                add(&reference, &member.now);
+            }
+        }
+        if found.is_empty() {
+            return String::new();
+        }
+        let mut out = String::new();
+        if !message.ends_with(['.', '!', '?']) {
+            out.push('.');
+        }
+        for (old, now) in found {
+            out.push_str(&format!(
+                " '{old}' is an old name: it was renamed to '{now}'."
+            ));
+        }
+        out
     }
 }
 

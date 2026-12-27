@@ -17,12 +17,15 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+mod marked_name;
+use marked_name::register_marked_name;
+
 use metaobjects::errors::{MetaError, WARN_LEGACY};
 use metaobjects::json::{safe_whole_i64, to_js_pretty};
 use metaobjects::loader::Loader;
 use metaobjects::node::{NodeId, Tree};
 use metaobjects::providers::{Provider, builtin_provider, compose_registry};
-use metaobjects::registry::{AttrSchema, ChildRule, NameFacet, TypeDefinition, TypeRegistry};
+use metaobjects::registry::{AttrSchema, ChildRule, TypeDefinition, TypeRegistry};
 use metaobjects::serializer::{canonical_serialize_effective, to_canonical_value};
 use metaobjects::source::ErrorSource;
 
@@ -111,17 +114,6 @@ fn register_app_own_groups(r: &mut TypeRegistry) -> Result<(), MetaError> {
         )?;
     }
     Ok(())
-}
-
-/// A project's own `source.topic`, whose `@topic` holds a name.
-fn register_marked_name(r: &mut TypeRegistry) -> Result<(), MetaError> {
-    let mut def = TypeDefinition::new("source", "topic", "");
-    let mut topic = required("topic", "string");
-    topic.names = Some(NameFacet {
-        form: "topic".to_string(),
-    });
-    def.attributes = vec![topic];
-    r.register(def)
 }
 
 fn provider(id: &str) -> Provider {

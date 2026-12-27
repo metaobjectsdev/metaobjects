@@ -31,6 +31,7 @@ pub mod places;
 pub mod providers;
 pub mod reference;
 pub mod registry;
+pub mod renames_check;
 pub mod report_shape;
 pub mod requirement_check;
 pub mod requirement_results;
@@ -60,6 +61,6 @@ pub use places::{ScreenArrow, ScreenMap, ScreenPlace, screen_map};
 pub use providers::{Provider, compose_registry, core_providers, default_registry};
 pub use registry::{NameFacet, TypeRegistry};
 pub use validate::renamed_from::{
-    OldName, RenamedFromEntry, format_old_name, name_keys, old_names_of, parse_old_names,
-    present_full_name, present_name_path, renamed_from_entries,
+    FormerNameHints, OldName, RenamedFromEntry, format_old_name, former_name_hints, name_keys,
+    old_names_of, parse_old_names, present_full_name, present_name_path, renamed_from_entries,
 };

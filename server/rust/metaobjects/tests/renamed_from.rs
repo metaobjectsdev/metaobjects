@@ -6,7 +6,7 @@ use metaobjects::errors::MetaError;
 use metaobjects::loader::Loader;
 use metaobjects::providers::{Provider, apply_provider_definition, registry_with};
 use metaobjects::registry::TypeRegistry;
-use metaobjects::{NameFacet, old_names_of};
+use metaobjects::{NameFacet, former_name_hints, old_names_of};
 use serde_json::{Value, json};
 
 fn topic_definition(names: Option<Value>) -> Value {
@@ -103,4 +103,80 @@ fn the_definition_reader_refuses_a_name_facet_the_format_does_not_allow() {
             .expect_err("refused");
         assert!(error.message.contains(why), "{}", error.message);
     }
+}
+
+// ---- what an old name is called now, for any error that quotes one ----------------
+
+const CRM: &str = r#"{ "metadata.root": { "package": "acme::crm", "children": [
+  { "object.value": { "name": "Client", "@renamedFrom": { "name": "acme::crm::Customer" }, "children": [
+    { "field.string": { "name": "workEmail", "@renamedFrom": { "name": "acme::crm::Client.email" } } },
+    { "field.string": { "name": "phone" } }
+  ] } },
+  { "object.value": { "name": "Lead", "extends": "Client", "children": [ { "field.int": { "name": "score" } } ] } },
+  { "object.value": { "name": "Order", "children": [ { "field.int": { "name": "total" } } ] } }
+] } }"#;
+
+fn hints(files: &[&str], message: &str) -> String {
+    let mut registry = registry_with(&[]).expect("composes");
+    registry.seal();
+    let sources: Vec<(String, String)> = files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (format!("meta.{i}.json"), f.to_string()))
+        .collect();
+    let result = Loader::new(&registry).load_sources(&sources);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    former_name_hints(&result.tree, result.root).hint(message)
+}
+
+#[test]
+fn a_quoted_former_name_gets_the_name_it_has_now() {
+    let object = " 'Customer' is an old name: it was renamed to 'acme::crm::Client'.";
+    let email = " 'email' is an old name: it was renamed to 'acme::crm::Client.workEmail'.";
+    for (message, expected) in [
+        (r#""Customer" does not resolve."#, object.to_string()),
+        ("'..::crm::Customer' does not resolve.", object.to_string()),
+        (
+            r#""Customer.phone" does not resolve."#,
+            " 'Customer.phone' is an old name: it was renamed to 'acme::crm::Client.phone'."
+                .to_string(),
+        ),
+        (
+            r#""Client.email.size" does not resolve."#,
+            " 'Client.email' is an old name: it was renamed to 'acme::crm::Client.workEmail'."
+                .to_string(),
+        ),
+        (r#""Client" has no field "email""#, format!(".{email}")),
+        (
+            r#""Lead" has no field "email"."#,
+            " 'email' is an old name: it was renamed to 'acme::crm::Lead.workEmail'.".to_string(),
+        ),
+        (r#""Order" has no field "email"."#, String::new()),
+        (r#""Client" has no field "fax"."#, String::new()),
+        ("Client has no email.", String::new()),
+        (
+            "'@renamedFrom' key 'name' names 'acme::crm::Client.email'.",
+            String::new(),
+        ),
+    ] {
+        assert_eq!(hints(&[CRM], message), expected, "{message}");
+    }
+}
+
+#[test]
+fn a_name_that_is_in_use_gets_no_hint() {
+    const SHOP: &str = r#"{ "metadata.root": { "package": "acme::shop", "children": [
+      { "object.value": { "name": "Customer", "children": [ { "field.string": { "name": "nick" } } ] } }
+    ] } }"#;
+    assert_eq!(hints(&[CRM, SHOP], r#""Customer" is an object.value."#), "");
+    let hint = hints(&[CRM, SHOP], r#""acme::crm::Customer" does not resolve."#);
+    assert!(hint.contains("'acme::crm::Client'"), "{hint}");
+}
+
+#[test]
+fn a_model_with_no_renames_gets_no_hint() {
+    const PLAIN: &str = r#"{ "metadata.root": { "package": "acme", "children": [
+      { "object.value": { "name": "A", "children": [ { "field.string": { "name": "b" } } ] } }
+    ] } }"#;
+    assert_eq!(hints(&[PLAIN], r#""A" has no field "c"."#), "");
 }
