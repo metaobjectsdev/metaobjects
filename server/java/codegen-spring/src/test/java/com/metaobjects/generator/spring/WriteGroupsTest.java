@@ -4,9 +4,10 @@ import com.metaobjects.generator.GeneratorException;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.uri.URIHelper;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import com.metaobjects.registry.SharedRegistryTestBase;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.net.URI;
 import java.nio.file.Files;
@@ -14,18 +15,17 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
-@DisplayName("ADR-0075 write groups — Spring codegen rules")
-final class WriteGroupsTest {
+/** ADR-0075 write groups — Spring codegen rules. */
+public class WriteGroupsTest extends SharedRegistryTestBase {
 
-    @TempDir
-    Path tempDir;
+    @Rule
+    public TemporaryFolder tempFolder = new TemporaryFolder();
 
     private MetaDataLoader loadJson(String fileName, String json) throws Exception {
-        Path file = tempDir.resolve(fileName);
+        Path file = tempFolder.getRoot().toPath().resolve(fileName);
         Files.writeString(file, json);
         URI uri = URIHelper.toURI("model:file:" + file.toAbsolutePath().toString().replace('\\', '/'));
         MetaDataLoader loader = new MetaDataLoader(
@@ -38,7 +38,7 @@ final class WriteGroupsTest {
     }
 
     @Test
-    void refusesWhenCreateGroupOmitsRequiredCallerSuppliedField() throws Exception {
+    public void refusesWhenCreateGroupOmitsRequiredCallerSuppliedField() throws Exception {
         MetaDataLoader loader = loadJson("missing-req.json", """
             {
               "metadata.root": {
@@ -60,19 +60,19 @@ final class WriteGroupsTest {
             }
             """);
 
-        Path outDir = tempDir.resolve("out-missing");
+        Path outDir = tempFolder.getRoot().toPath().resolve("out-missing");
         SpringControllerGenerator gen = new SpringControllerGenerator();
         gen.setArgs(Map.of("outputDir", outDir.toString()));
 
         GeneratorException ex = assertThrows(GeneratorException.class, () -> gen.execute(loader));
         String msg = ex.getMessage();
-        assertTrue(msg.contains("Account"), "message should name entity: " + msg);
-        assertTrue(msg.contains("email"), "message should name field: " + msg);
-        assertTrue(msg.contains("create"), "message should name create group: " + msg);
+        assertTrue("message should name entity: " + msg, msg.contains("Account"));
+        assertTrue("message should name field: " + msg, msg.contains("email"));
+        assertTrue("message should name create group: " + msg, msg.contains("create"));
     }
 
     @Test
-    void acceptsWhenOmittedRequiredFieldsHaveDefaultOrDbDefaultOrAutoSet() throws Exception {
+    public void acceptsWhenOmittedRequiredFieldsHaveDefaultOrDbDefaultOrAutoSet() throws Exception {
         MetaDataLoader loader = loadJson("covered-req.json", """
             {
               "metadata.root": {
@@ -96,9 +96,9 @@ final class WriteGroupsTest {
             }
             """);
 
-        Path outDir = tempDir.resolve("out-covered");
+        Path outDir = tempFolder.getRoot().toPath().resolve("out-covered");
         SpringControllerGenerator gen = new SpringControllerGenerator();
         gen.setArgs(Map.of("outputDir", outDir.toString()));
-        assertDoesNotThrow(() -> gen.execute(loader));
+        gen.execute(loader);
     }
 }
