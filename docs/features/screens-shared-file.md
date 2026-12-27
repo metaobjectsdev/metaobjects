@@ -116,7 +116,7 @@ When an object declares or inherits one or more `group.views` nodes (ADR-0075), 
 | Search | The entity has a searchable field. The server is asked once, after a short pause in typing |
 | Sorting | The field is `@sortable`, or `@filterable` without `@sortable: false`. Click a header, or press Enter on it. Hold Shift to add a second and a third column. [`@textSortCase`](api-contract.md) on the grid sets the letter case order of text columns |
 | Paging | `grid.paging`: `"count"` (total, first, last, jump), `"more"` (previous and next, no counting) or `"cursor"` (previous and next, steady while rows are added). `grid.pageSizes` offers page sizes. No page is larger than [`api.pagination.maxLimit`](api-contract.md) when you set it |
-| Row actions | Commands on the entity, `Update` and `Delete`. `grid.rowActions` is `"declared"` (the default: only what a `list` group names), `"all"` or `"none"` |
+| Row actions | Edit, each state change, each command on the entity, and Delete (see [Actions](#actions)). `grid.rowActions` is `"declared"` (the default: only what a `list` group names), `"all"` or `"none"` |
 | Selection | Appears when a command takes the keys of several rows: one whose input has an array field that `extends` the entity's key, or an array field of the key's type named `ids` or `<entity>Ids` |
 | CSV | `exports={["csv"]}` on the list draws **Download CSV**: every row that matches, in the current order. Your `fetcher` asks for the file, so its headers are sent, and it must return the text of an answer that is not JSON, as in the example above. The server needs [`reportExport()`](api-contract.md#entity-and-projection-list-export-formatcsv) for that entity |
 | Hide and reorder columns | The Columns button |
@@ -147,12 +147,75 @@ layout of your own.
 
 Limits:
 
-- The list draws no buttons for state changes. `meta gen` names a transition that a `list` group asks for.
 - A command whose input borrows one key (`extends` the target's key, not as a list) is served on one row, so it is not
   offered on a selection. Make the field a list to offer it as a bulk action.
 - The CSV file is held in the browser's memory before it is saved.
 - An entity without a `list` group keeps the plain grid of `layout.dataGrid`. Add a `list` group to get the
   list above.
+
+## Actions
+
+Generated screens offer a button for every action the model has: edit, delete, each state change
+(`transition.action`) and each `operation.command`. Nothing is declared twice; the place of a button follows
+from the shape of the command's input.
+
+| The input | Where the button is |
+|---|---|
+| Has a field that `extends` the entity's key | On the record and on each row |
+| Has a list of keys | On the rows chosen in the list |
+| Has no key, or there is no input | On the list's toolbar |
+
+```yaml
+- field.enum:
+    name: status
+    values: [pending, completed, refunded]
+    default: pending
+    children:
+      - transition.action: { name: complete, from: [pending], to: completed, title: Mark as completed }
+      - transition.action: { name: refund, from: [completed], to: refunded }
+# in an api.operational:
+- operation.command:
+    name: refundPurchase
+    inputRef: RefundRequest        # purchaseId extends Purchase.id; reason
+    outputRef: RefundReceipt
+    transitions: [refund]
+    errors: [refund_window_closed]
+```
+
+`<PurchaseRecord id={1} />` now shows **Edit**, **Mark as completed** while the purchase is pending,
+**Refund Purchase** while it is completed, and **Delete**.
+
+- **State.** Only the moves that the record's present state allows are offered. A transition that a command
+  claims (`refund` above) is offered as that command. When the record moved in the meantime, the server's
+  refusal is said beside the button.
+- **Input.** A command that takes input opens its generated form. The key of the record, or of the chosen rows,
+  is already known and is not asked for. This needs `formFile()` on the same target; without it `meta gen`
+  leaves the action out and names it.
+- **Asking first.** `@confirm: true` asks before it runs. Delete always asks.
+- **The answer.** A declared `@outputRef` is shown field by field. A refusal shows the sentence in `words`
+  under `<Object>.<action>.<error>`, then the server's own message. A form stays open and keeps what was typed.
+- **Afterwards** the screen reads again and stays where it is, and a deleted record leads to its list.
+  `@opens` on the command leads somewhere else.
+- **Permissions.** An action a person may not do is not offered. It follows the same `can` as `canOpen`. The
+  server stays the real guard.
+- **Choosing.** A `view` or `list` group that names one or more actions offers exactly those. In code,
+  `<PurchaseRecord actions={null} />` draws none, and `grid.rowActions` sets it for all lists.
+
+**On a page of your own.** `tanstackQuery()` writes a typed function and a hook for each command and state change:
+
+```tsx
+const refund = useRefundPurchase();
+refund.mutate({ id: purchase.id, input: { reason: "Damaged" } });
+```
+
+A success tells the generated lists and records on the page to read again, and TanStack Query to refresh its
+queries. A generated button tells generated parts only; a page that reads with TanStack Query listens with
+`onRecordsChanged(() => queryClient.invalidateQueries())` from `@metaobjectsdev/runtime-web`.
+
+The server must mount the routes: `serviceFile()` with `serviceRoutesFile()` serves state changes and commands.
+`routesFile()` serves create, read, update and delete only.
+
+See [`examples/advanced-modeling/src/app.tsx`](../../examples/advanced-modeling/src/app.tsx) for a page with each kind.
 
 ## Generating places, menus, `canOpen`, and routes (`screens-routes`)
 
