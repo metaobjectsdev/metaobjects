@@ -142,7 +142,7 @@ export function actionDone(
 
 /** The two refusals every state change can meet, said for a person. */
 const STATE_REFUSALS: Readonly<Record<string, string>> = {
-  invalid_transition: "This is no longer possible. The record has changed in the meantime. Reload the page to see it.",
+  invalid_transition: "This is no longer possible. The record has changed in the meantime.",
   transition_condition_failed: "This is not possible yet.",
 };
 

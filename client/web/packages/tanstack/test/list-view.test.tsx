@@ -408,7 +408,8 @@ describe("a whole list: actions", () => {
     await waitFor(() => expect(document.title).toBe("Already refunded"));
     refuse = false;
     fireEvent.click(button("Send Refund"));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Send Refund" })).toBeNull());
+    // Counted: a failed comparison of an element prints the whole page, longer than the wait lasts.
+    await waitFor(() => expect(screen.queryAllByRole("button", { name: "Send Refund" }).length).toBe(0));
     expect(calls.filter((c) => c.method === "POST").at(-1)).toEqual({
       path: "/orders/2/refund", method: "POST", body: { reason: "late" },
     });
