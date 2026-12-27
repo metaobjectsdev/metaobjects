@@ -44,7 +44,7 @@ public class CallableGenerator : PerEntityGenerator
     protected override EmittedFile GenerateOne(MetaObject entity, GenContext ctx)
     {
         var source = CallableSource(entity)
-            ?? throw new InvalidOperationException(
+            ?? throw new ModelRefusedException(
                 $"{Name}: entity \"{entity.Name}\" has no callable source.rdb (storedProc / tableFunction).");
 
         var cls = CSharpNaming.Pascal(entity.Name);

@@ -86,6 +86,8 @@ export interface AgentDocsFlags {
   noSkills: boolean;
   skillsDir: string | undefined;
   wireRoot: boolean;
+  /** Undefined leaves .claude/settings.json alone. */
+  endOfTurnCheck: "on" | "off" | undefined;
 }
 
 /** The flag table `parseAgentDocsArgs` parses. Exported so the help text can be gated against it. */
@@ -96,6 +98,7 @@ export const AGENT_DOCS_OPTIONS = {
   "no-skills": { type: "boolean", default: false },
   "skills-dir": { type: "string" },
   "no-wire-root": { type: "boolean", default: false },
+  "end-of-turn-check": { type: "string" },
 } as const;
 
 export function parseAgentDocsArgs(argv: string[]): AgentDocsFlags {
@@ -105,7 +108,12 @@ export function parseAgentDocsArgs(argv: string[]): AgentDocsFlags {
     strict: true,
     allowPositionals: false,
   });
+  const endOfTurnCheck = values["end-of-turn-check"] as string | undefined;
+  if (endOfTurnCheck !== undefined && endOfTurnCheck !== "on" && endOfTurnCheck !== "off") {
+    throw new Error(`--end-of-turn-check must be on or off (got '${endOfTurnCheck}')`);
+  }
   return {
+    endOfTurnCheck,
     servers: (values.server as string[] | undefined) ?? [],
     clients: (values.client as string[] | undefined) ?? [],
     out: values.out as string | undefined,
@@ -561,6 +569,11 @@ export interface VerifyFlags {
   /** Run the codegen-drift gate: is the GENERATED contribution of each file current? */
   codegen: boolean;
   /**
+   * With `--codegen`: exit 3 when the model or the generated code is wrong, a model that does
+   * not load or that a generator refuses included, so 1 and 2 are left to mean that the check could not run.
+   */
+  detailedExitcode: boolean;
+  /**
    * With `--codegen`: fail the build on any hand edit inside a generated file for THIS run,
    * whatever `verify.handEdits` in `.metaobjects/config.json` says. Refused without
    * `--codegen`: it modifies that gate and would otherwise parse cleanly and do nothing.
@@ -725,6 +738,7 @@ export const VERIFY_OPTIONS = {
   codegen: { type: "boolean", default: false },
   "forbid-hand-edits": { type: "boolean", default: false },
   "allow-hand-edits": { type: "boolean", default: false },
+  "detailed-exitcode": { type: "boolean", default: false },
   full: { type: "boolean", default: false },
   // Removed in 1.1.0 (ADR-0034 Amendment 9). Still parsed, so `meta verify --docs` prints
   // where the check went instead of an unknown-flag error.
@@ -807,6 +821,12 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
   if (allowHandEdits && forbidHandEdits) {
     throw new Error("--allow-hand-edits and --forbid-hand-edits ask for opposite things; pass one of them.");
   }
+  const detailedExitcode = !!values["detailed-exitcode"];
+  if (detailedExitcode && !codegen) {
+    throw new Error(
+      "--detailed-exitcode only applies to the codegen gate. Run: meta verify --codegen --detailed-exitcode",
+    );
+  }
   const docs = !!values.docs;
   const deps = !!values.deps;
   const replay = !!values.replay;
@@ -838,6 +858,7 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
     codegen,
     forbidHandEdits,
     allowHandEdits,
+    detailedExitcode,
     full: !!values.full,
     docs,
     deps,

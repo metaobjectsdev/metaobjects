@@ -4,6 +4,7 @@
 // conditions render through its own `cond`, with the Cube renderer (cube-sql.ts). Which members a cube has, and
 // in what order, is build-cube-model.ts's concern.
 
+import { CodegenError } from "../errors.js";
 import {
   AGG_ALL,
   AGG_ANY,
@@ -217,7 +218,7 @@ function withDefault(sql: string, n: number, boolean: boolean, d: ReportDialect)
  */
 function derivedOperands(entity: MetaObject, m: MetaMeasure, where: string): MetaMeasure[] {
   const expr = m.expr();
-  if (expr === undefined) throw new Error(`${where}: measure '${m.name}' @expr is not an arithmetic expression.`);
+  if (expr === undefined) throw new CodegenError(`${where}: measure '${m.name}' @expr is not an arithmetic expression.`);
   return derivedExprFields(expr).map((name) => {
     const operand = declared(entity, TYPE_MEASURE, name) as MetaMeasure | undefined;
     if (operand === undefined) {
@@ -302,9 +303,9 @@ function aggregateSpec(
   const cols = columns.map((c) => cubeColumn(c, d, renderer));
   const c = condition === undefined ? undefined : cond(condition, d, renderer);
   // Only @agg any / all may omit @of (rule M0); they are handled below.
-  if (cols.length === 0 && agg !== AGG_ANY && agg !== AGG_ALL) throw new Error(`${where}: has no @of.`);
+  if (cols.length === 0 && agg !== AGG_ANY && agg !== AGG_ALL) throw new CodegenError(`${where}: has no @of.`);
   if (cols.length > 1) {
-    if (agg !== AGG_COUNT || !distinct) throw new Error(`${where}: a column tuple needs @agg: count with @distinct.`);
+    if (agg !== AGG_COUNT || !distinct) throw new CodegenError(`${where}: a column tuple needs @agg: count with @distinct.`);
     if (d === "mysql") {
       // The view's own MySQL form (report-ddl-emit.ts): the multi-argument COUNT(DISTINCT a, b),
       // which skips a tuple with a NULL component and compares each component by its column's
@@ -326,7 +327,7 @@ function aggregateSpec(
     const fn = d === "postgres" ? (agg === AGG_ANY ? "bool_or" : "bool_and") : agg === AGG_ANY ? "MAX" : "MIN";
     // No @of (rule M0): the condition is the quantified predicate, as in the view.
     if (col === undefined) {
-      if (c === undefined) throw new Error(`${where}: @agg '${agg}' has neither @of nor a condition.`);
+      if (c === undefined) throw new CodegenError(`${where}: @agg '${agg}' has neither @of nor a condition.`);
       return { sql: `${fn}(COALESCE(${c}, ${d === "postgres" ? "FALSE" : "0"}))`, type: "boolean" };
     }
     if (d === "postgres") {
@@ -341,6 +342,6 @@ function aggregateSpec(
 /** A `segment.filter`: its filter over `entity`'s fields. */
 export function segmentSpec(entity: MetaObject, s: MetaSegment, where: string, mc: MemberContext): CubeSegmentSpec {
   const clause = resolveReportFilter(s.filter(), entity, CUBE_SELF, mc.extract, where);
-  if (clause === undefined) throw new Error(`${where}: declares no @filter.`);
+  if (clause === undefined) throw new CodegenError(`${where}: declares no @filter.`);
   return { name: s.name, sql: cond(clause, mc.dialect, cubeSqlRenderer(where)), ...docOf(s) };
 }

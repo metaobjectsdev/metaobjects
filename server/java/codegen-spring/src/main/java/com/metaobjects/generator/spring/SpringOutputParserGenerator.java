@@ -4,6 +4,7 @@ package com.metaobjects.generator.spring;
 // com.metaobjects.generator.spring when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.FindInbound;
 import com.metaobjects.generator.spring.SpringNaming;
@@ -201,7 +202,7 @@ public class SpringOutputParserGenerator extends MultiFileDirectGeneratorBase<Me
         boolean hasProvidedInClosure = hasProvidedVoInClosure(payloadVo);
 
         SpringJavaWriter w = new SpringJavaWriter();
-        w.header("// GENERATED — DO NOT EDIT — response parser for template.prompt `" + template.getName() + "`");
+        w.header("// GENERATED — DO NOT EDIT — response parser for template.prompt `" + template.getName() + "`", "// " + GeneratorUtil.EDIT_NOTE);
         if (!outPkg.isEmpty()) w.packageName(outPkg);
         // ADR-0053: the reply's syntax is @responseFormat (json|xml, default json) — never
         // @format, which is the syntax of the rendered prompt BODY. The old @format gate is

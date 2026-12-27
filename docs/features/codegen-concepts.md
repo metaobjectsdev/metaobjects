@@ -98,7 +98,9 @@ did render.
 
 ## 5. Preserving hand edits — one shipped strategy, and two you would build
 
-Generated code is regenerated, but people *do* edit it. **MetaObjects ships exactly one
+Change the model or the generator, not the generated file: `verify --codegen` fails on a hand
+edit unless a TypeScript project allows them ([the rule](own-your-codegen.md#hand-edits-and-the-hash-manifest-every-port)).
+People still edit generated files, so this section is about what happens then. **MetaObjects ships exactly one
 of the three strategies below. The other two are patterns you can build with your own
 generators — no shipped generator on any port emits a base/extension or a partial
 pair, and no write path is write-if-absent.** Treat 2 and 3 as design options for
@@ -106,11 +108,11 @@ generators you author, not as behaviour to expect from `meta gen`.
 
 1. **Three-way merge — SHIPPED (TypeScript only).** Edit the generated file in place; a
    snapshot baseline + `git merge-file --diff3` re-applies your edits on every regen.
-   Best when edits are small and scattered through otherwise-generated files. The
+   It keeps an edit from being lost; it does not make one pass `meta verify`. The
    baseline lives in `.metaobjects/.gen-state/` and its **bodies are gitignored**, so
    on a fresh clone the baseline is rebuilt from the metadata at HEAD; when it cannot be
    (the generators or config changed, or the result does not match the committed hash)
-   an edited file is refused rather than merged. C#, Python, Java and Kotlin refuse rather
+   an edited file is refused rather than merged. C#, Python, Java, Kotlin and Rust refuse rather
    than merge (see [own-your-codegen.md](own-your-codegen.md)). Say which of those you mean whenever you
    say "hand edits survive".
 2. **Generated base class + your extension — a pattern, not a feature.** Generate a base

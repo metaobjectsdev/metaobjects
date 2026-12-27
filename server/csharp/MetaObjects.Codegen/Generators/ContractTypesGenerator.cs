@@ -150,7 +150,7 @@ public class ContractTypesGenerator : PerEntityGenerator
         var name = UpdateName(entity);
         foreach (var f in fields)
             if (ReservedUpdateMembers.Contains(CSharpNaming.PropertyName(f, ctx.Config)))
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"contract-types: {entity.Name}.{f.Name} becomes the C# member \"{CSharpNaming.PropertyName(f, ctx.Config)}\", " +
                     $"which {name} already declares ({string.Join(", ", ReservedUpdateMembers)}). Rename the field.");
         w.DocSummary($"GENERATED — the body that changes a {CSharpNaming.Pascal(entity.Name)}. Every member is optional: " +

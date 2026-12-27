@@ -165,7 +165,7 @@ public sealed class DbContextForeignKeyConfigTests
     {
         // The expected-error replacement for the old "...still_compiles" test: the two
         // land in one context, which refuses the DbSet name they share.
-        var ex = Assert.Throws<InvalidOperationException>(
+        var ex = Assert.Throws<ModelRefusedException>(
             () => new DbContextGenerator().Generate(Ctx(Load(DbSetNameCollisionModel))).ToList());
         Assert.Contains("Address", ex.Message);
         Assert.Contains("ERR_COLLECTION_NAME_COLLISION", ex.Message);
@@ -178,7 +178,7 @@ public sealed class DbContextForeignKeyConfigTests
         // Integration-level: the context's check runs on the real entry point (CodegenRunner.Run).
         var root = Load(DbSetNameCollisionModel);
         var config = new GenConfig { OutDir = Path.Combine(Path.GetTempPath(), "mo-" + Guid.NewGuid().ToString("N")), Namespace = "Acme.Generated" };
-        Assert.Throws<InvalidOperationException>(
+        Assert.Throws<ModelRefusedException>(
             () => CodegenRunner.Run(config, root, [new EntityGenerator(), new DbContextGenerator(), new NamesGenerator()]));
     }
 

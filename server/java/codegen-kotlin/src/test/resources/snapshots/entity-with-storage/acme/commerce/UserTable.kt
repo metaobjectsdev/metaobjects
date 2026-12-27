@@ -3,7 +3,9 @@ package acme.commerce
 import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.json.jsonb
 
-/** GENERATED — do not hand-edit. Regenerated from metadata. */
+/**
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
+ */
 object UserTable : Table("users") {
     val id = long("id").autoIncrement()
     val email = varchar("email", 255).nullable()

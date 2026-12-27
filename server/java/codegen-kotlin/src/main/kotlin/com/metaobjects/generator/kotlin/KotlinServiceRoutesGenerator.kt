@@ -4,6 +4,7 @@ package com.metaobjects.generator.kotlin
 // com.metaobjects.generator.kotlin when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinCrossFieldRules
 import com.metaobjects.generator.kotlin.KotlinDecimalWireEmitter
@@ -106,8 +107,9 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
 
         val label = if (pkg.pkg().isEmpty()) "the model's root package" else "package ${pkg.pkg()}"
         w.doc(
-            "GENERATED — the REST routes of $label's declared operations (ADR-0067 layer 5). Do not",
-            "hand-edit; regenerated from metadata. Each route reads and validates the input, resolves the actor",
+            "GENERATED — the REST routes of $label's declared operations (ADR-0067 layer 5).",
+            GeneratorUtil.EDIT_NOTE,
+            "Each route reads and validates the input, resolves the actor",
             "and calls one operation of [${stem}Service]; it holds no rules. Register it with the service, the",
             "project's [Actors], the ObjectMapper and the Validator.",
             "",

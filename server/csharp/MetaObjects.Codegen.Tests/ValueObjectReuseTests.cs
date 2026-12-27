@@ -188,10 +188,10 @@ public sealed class ValueObjectReuseTests
         ctx.Claim("scope", "Name", "a", "remedy");
         ctx.Claim("scope", "Name", "a", "remedy");
         ctx.Claim("another scope", "Name", "b", "remedy");
-        var ex = Assert.Throws<InvalidOperationException>(() => ctx.Claim("scope", "Name", "b", "rename one"));
+        var ex = Assert.Throws<ModelRefusedException>(() => ctx.Claim("scope", "Name", "b", "rename one"));
         Assert.Equal("ERR_NAME_COLLISION: \"a\" and \"b\" both generate \"Name\" in scope — rename one.", ex.Message);
         // A narrowed context shares the run's registry.
-        Assert.Throws<InvalidOperationException>(() => ctx.Narrow(_ => true).Claim("scope", "Name", "c", "remedy"));
+        Assert.Throws<ModelRefusedException>(() => ctx.Narrow(_ => true).Claim("scope", "Name", "c", "remedy"));
     }
 
     // ---- the template tier references it ----

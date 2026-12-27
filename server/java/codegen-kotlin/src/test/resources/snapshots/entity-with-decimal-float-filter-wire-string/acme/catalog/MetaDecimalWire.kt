@@ -18,7 +18,7 @@ import java.math.MathContext
 import java.math.RoundingMode
 
 /**
- * GENERATED (ADR-0019 Amendment 1) — do not hand-edit. The decimal wire rule: a decimal is
+ * GENERATED (ADR-0019 Amendment 1) — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it. The decimal wire rule: a decimal is
  * written as a canonical string (plain notation, no trailing fraction zeros, zero as "0"),
  * and read from a string or number in the JSON-number grammar, exactly, never through a
  * binary float. Dependency-free (Jackson only).

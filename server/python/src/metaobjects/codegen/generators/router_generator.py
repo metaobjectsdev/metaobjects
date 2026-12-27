@@ -50,7 +50,7 @@ from metaobjects.apidocs.naming import collection_segment as _collection_segment
 from metaobjects.apidocs.naming import crud_permission, reverse_finder_fn, reverse_finder_in_fn
 from metaobjects.apidocs.naming import service_module_name, service_stem
 from metaobjects.apidocs.naming import snake_case as _snake_case
-from metaobjects.codegen.constants import GENERATED_MARKER, generated_header_lines
+from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER, generated_header_lines
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
 from metaobjects.codegen.generators.tph_plan import (
     TphPlan,
@@ -196,7 +196,7 @@ def _owned_runtime_files(export: bool = False, guarded: bool = False) -> list[Em
     files = [EmittedFile(
         path=f"{RUNTIME_SUBPACKAGE}/__init__.py",
         content=_comment_lines(
-            f"{GENERATED_MARKER} — DO NOT EDIT.",
+            f"{GENERATED_MARKER} — {GENERATED_EDIT_NOTE}",
             "Helper runtime for the generated routers. Its source is codegen/runtime/.",
         ),
     )]
@@ -217,7 +217,7 @@ def _owned_runtime_files(export: bool = False, guarded: bool = False) -> list[Em
         files.append(EmittedFile(
             path=f"{RUNTIME_SUBPACKAGE}/{module}.py",
             content=_comment_lines(
-                f"{GENERATED_MARKER} — DO NOT EDIT. Copied from "
+                f"{GENERATED_MARKER} — {GENERATED_EDIT_NOTE} Copied from "
                 f"codegen/runtime/{module}.py: edit that file and regenerate."
             )
             + src.read_text(encoding="utf-8"),

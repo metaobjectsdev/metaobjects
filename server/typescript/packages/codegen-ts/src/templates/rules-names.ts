@@ -7,7 +7,7 @@
 // reads the same derivations `meta verify`'s rules gate checks; change the file's shape here
 // and keep that walk, so a constant and a verify message never name two different things.
 
-import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
+import { NAMES_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { toPascalCase } from "../naming.js";
 import { SHELL_ERROR_CODES, type RulesNamesEntity, type RulesNamesPackage, type SystemJobsGroup } from "../rules-walk.js";
 import { TsWriter, arr, key, props, str } from "../writer/ts-writer.js";
@@ -60,7 +60,7 @@ function writeEntity(w: TsWriter, e: RulesNamesEntity): void {
 export function renderRulesNames(pkg: RulesNamesPackage): string {
   const w = new TsWriter();
   w.header(
-    `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
+    `// ${GENERATED_HEADER} — ${NAMES_EDIT_NOTE}`,
     `// Source metadata: rules of ${pkg.package === "" ? "the model" : `package ${pkg.package}`}`,
   );
 

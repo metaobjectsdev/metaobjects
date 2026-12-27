@@ -353,7 +353,7 @@ public class RulesNamesGenerator : IGenerator
         public string Add(string member, string node)
         {
             if (_seen.TryGetValue(member, out var first))
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"rules-names: {scope}: {first} and {node} both become the C# member \"{member}\". Rename one.");
             _seen[member] = node;
             return member;

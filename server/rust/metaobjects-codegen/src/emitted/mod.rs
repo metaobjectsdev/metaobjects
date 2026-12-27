@@ -9,6 +9,9 @@
 //! They are laid out for the `rustfmt.toml` a generated crate carries, not for this
 //! workspace's, so `cargo fmt` skips them here and the compile gate checks them there.
 
+/// The header sentence every generated file opens with, for a generator to stamp.
+pub use crate::generated_header;
+
 #[rustfmt::skip]
 pub mod list_query;
 #[rustfmt::skip]

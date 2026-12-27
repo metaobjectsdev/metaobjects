@@ -66,7 +66,7 @@ public sealed record DeclaredOperation(
         get
         {
             var clr = CSharpNaming.ScalarFor(KeyField!.SubType)
-                ?? throw new InvalidOperationException($"operation \"{Name}\": the key field {Target!.Name}.{KeyField.Name} has no C# key type");
+                ?? throw new ModelRefusedException($"operation \"{Name}\": the key field {Target!.Name}.{KeyField.Name} has no C# key type");
             return clr == "Guid" ? "global::System.Guid" : clr;
         }
     }
@@ -290,7 +290,7 @@ public static class OperationWalk
         var what = $"operation.{kind} \"{op.Name}\" ({RulesCheck.Address(op)})";
         var permission = RulesCheck.OperationPermission(op);
         if (requireNames && op.Attr(OPERATION_ATTR_PERMISSION) is null && permission is not null)
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"{what} declares no @permission and is not @public, and rules.permissions.names is \"require\"; " +
                 $"declare its permission (it would derive \"{permission}\")");
         var input = ObjectRef(op, OPERATION_ATTR_INPUT_REF);
@@ -298,7 +298,7 @@ public static class OperationWalk
         var keyed = target is not null && Lifecycles.OperationIsKeyed(op);
         var transitions = kind == OPERATION_SUBTYPE_COMMAND ? Lifecycles.StringList(op, OPERATION_ATTR_TRANSITIONS) : [];
         if (transitions.Count > 0)
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"{what} lists @transitions [{string.Join(", ", transitions)}]: a move needs the C# service layer " +
                 "(load the row under a lock, check its state, the guarded update), which is not built yet. " +
                 "Generate this operation with the TypeScript or Rust service, or leave @transitions off and make the " +
@@ -306,10 +306,10 @@ public static class OperationWalk
         if (kind == OPERATION_SUBTYPE_COMMAND && target is not null && ReferenceEquals(output, target))
         {
             if (!keyed)
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"{what} addresses no row by key and answers one {target.Name} (@outputRef); " +
                     "answer a value object instead");
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"{what} answers its target's row (@outputRef \"{target.Name}\"): the shell reads that row back after " +
                 "the body, which needs the C# service layer, not built yet. Answer a value object instead, or " +
                 "generate it with the TypeScript or Rust service (FR-024, the ports' service work).");
@@ -317,7 +317,7 @@ public static class OperationWalk
         var keyName = keyed ? Lifecycles.PrimaryKeyFields(target!)[0] : null;
         var keyField = keyName is null ? null : target!.Fields().FirstOrDefault(f => f.Name == keyName);
         if (keyed && keyField is null)
-            throw new InvalidOperationException($"{what} is keyed by {target!.Name}.{keyName}, which declares no such field");
+            throw new ModelRefusedException($"{what} is keyed by {target!.Name}.{keyName}, which declares no such field");
 
         var binding = op.Children().FirstOrDefault(c => c.Type == TYPE_BINDING && c.SubType == BINDING_SUBTYPE_REST);
         var method = StringAttr(binding, BINDING_ATTR_METHOD)?.ToUpperInvariant() ?? (kind == OPERATION_SUBTYPE_QUERY ? "GET" : "POST");
@@ -331,7 +331,7 @@ public static class OperationWalk
             path = keyed ? $"{basePath}/{{{keyName}}}/{op.Name}" : $"{basePath}/{op.Name}";
         }
         if (keyed && !PathVariables(path).Contains(keyName!))
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"{what} is keyed by {target!.Name}.{keyName}, but its path \"{path}\" has no {{{keyName}}} to read the key from");
 
         return new DeclaredOperation(
@@ -367,12 +367,12 @@ public static class OperationWalk
             var member = o.MemberName;
             if (member.Length == 0 || !(char.IsLetter(member[0]) || member[0] == '_')
                 || !member.All(c => char.IsLetterOrDigit(c) || c == '_'))
-                throw new InvalidOperationException($"operation \"{o.Name}\" does not make a C# member name (\"{member}\"); rename it");
+                throw new ModelRefusedException($"operation \"{o.Name}\" does not make a C# member name (\"{member}\"); rename it");
             if (ReservedMembers.Contains(member))
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"operation \"{o.Name}\" would be generated as \"{member}Async\", a member the generated service already declares; rename it");
             if (seen.TryGetValue(member, out var first))
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"operations \"{first}\" and \"{o.Name}\" are both generated as \"{member}Async\"; rename one");
             seen[member] = o.Name;
         }
@@ -394,7 +394,7 @@ public static class OperationWalk
         }
         foreach (var o in ops)
             if (Mount(mounted, o.Method, o.Path, $"operation \"{o.Name}\"") is { } prior)
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"{prior} and operation \"{o.Name}\" are both mounted on {o.Method} {o.Path}; " +
                     "give the operation a binding.rest @path of its own");
     }

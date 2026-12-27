@@ -49,7 +49,7 @@ public class SecretAnswersTests
     private static void Refuses(IGenerator generator, string subject, string member, string owner, string path, params string[] objects)
     {
         var ctx = Load(objects);
-        var e = Assert.Throws<InvalidOperationException>(() => generator.Generate(ctx).ToList());
+        var e = Assert.Throws<ModelRefusedException>(() => generator.Generate(ctx).ToList());
         Assert.Equal($"{subject} would send the @secret member \"{member}\" of \"{owner}\" ({path}): an object inside an answer, " +
             "or a value object, is sent whole. Move the secret to the entity, as a field of its own, where the generated " +
             "routes leave it out.", e.Message);

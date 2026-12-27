@@ -201,7 +201,7 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
         // for omitted null members; native and emit leave Jackson's own null-with-key behaviour.
         boolean omitNulls = wire.omitNullMembers();
         if (omitNulls) w.use("com.fasterxml.jackson.annotation.JsonInclude");
-        w.line("/** GENERATED — value object " + recordName + ". Do not hand-edit; regenerated from metadata. */");
+        w.line("/** GENERATED — value object " + recordName + ". " + GeneratorUtil.EDIT_NOTE + " */");
         if (omitNulls) w.line("@JsonInclude(JsonInclude.Include.NON_NULL)");
         // A member the value object does not declare is DROPPED, never rejected, whatever
         // FAIL_ON_UNKNOWN_PROPERTIES the host's ObjectMapper carries: api.unknownFields judges a

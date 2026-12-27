@@ -4,6 +4,7 @@ package com.metaobjects.generator.kotlin
 // com.metaobjects.generator.kotlin when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinNaming
 import com.metaobjects.generator.kotlin.KotlinTypeMapper
@@ -121,8 +122,9 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
     protected open fun bodies(pkg: OperationWalk.Package, ktPkg: String, stem: String): String {
         val w = newWriter(ktPkg)
         w.doc(
-            "GENERATED — the declared operations of ${label(pkg)} (ADR-0066 §1). Do not hand-edit;",
-            "regenerated from metadata. Implement this interface: the generated ${stem}Service calls each",
+            "GENERATED — the declared operations of ${label(pkg)} (ADR-0066 §1).",
+            GeneratorUtil.EDIT_NOTE,
+            "Implement this interface: the generated ${stem}Service calls each",
             "function after the input is validated and the permission point is passed. `ctx.refuse(code)`",
             "answers one of the operation's `@errors` (409); a keyed operation finds its key in `ctx.key()`",
             "and answers `ctx.notFound()` (404) when it names no row.",
@@ -162,8 +164,9 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
     protected open fun policy(pkgName: String, policyPerms: Set<String>, ktPkg: String, stem: String): String {
         val w = newWriter(ktPkg)
         w.doc(
-            "GENERATED — the policy of ${label(pkgName)} (ADR-0066 §1, Amendment 1). Do not hand-edit;",
-            "regenerated from metadata. Implement it: who holds a permission is data, and what the policy",
+            "GENERATED — the policy of ${label(pkgName)} (ADR-0066 §1, Amendment 1).",
+            GeneratorUtil.EDIT_NOTE,
+            "Implement it: who holds a permission is data, and what the policy",
             "decides is code. Refusing answers 401 `unauthenticated` when no actor is present and 403",
             "`forbidden` when an actor is present.",
             "",
@@ -186,8 +189,9 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
         val w = newWriter(ktPkg)
         val hasPolicy = permissions(pkg).isNotEmpty()
         w.doc(
-            "GENERATED — the service of ${label(pkg)}'s declared operations (ADR-0067 layer 4). Do not",
-            "hand-edit; regenerated from metadata. Each operation asks the policy, then calls its body. Build",
+            "GENERATED — the service of ${label(pkg)}'s declared operations (ADR-0067 layer 4).",
+            GeneratorUtil.EDIT_NOTE,
+            "Each operation asks the policy, then calls its body. Build",
             "it with the project's bodies" + (if (hasPolicy) " and policy" else "") + "; the generated ${stem}ServiceRoutes",
             "serve it over HTTP.",
             "",
@@ -246,7 +250,7 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
         w.text(
             """
             /**
-             * GENERATED — do not hand-edit. An answer an operation gives instead of its output: the status and the
+             * GENERATED — ${GeneratorUtil.EDIT_NOTE} An answer an operation gives instead of its output: the status and the
              * body, `error` first.
              */
             class ServiceRefusal(val status: Int, body: Map<String, Any?>) : RuntimeException(body["error"]?.toString()) {
@@ -273,7 +277,7 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
             }
 
             /**
-             * GENERATED — do not hand-edit. What an operation's body is handed beside its input: the actor, the key a
+             * GENERATED — ${GeneratorUtil.EDIT_NOTE} What an operation's body is handed beside its input: the actor, the key a
              * keyed operation addresses, and the errors it may refuse with.
              */
             open class BodyContext<A>(val actor: A, private val keyValue: Any?, val errors: Set<String>) {
@@ -292,7 +296,7 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
             }
 
             /**
-             * GENERATED — do not hand-edit. One question to the policy: may [actor] pass [permission], for the
+             * GENERATED — ${GeneratorUtil.EDIT_NOTE} One question to the policy: may [actor] pass [permission], for the
              * operation's [key] (null when it is not keyed) and its validated [input] (null when it has none).
              */
             data class PermissionRequest<A>(val permission: String, val actor: A, val key: Any?, val input: Any?)

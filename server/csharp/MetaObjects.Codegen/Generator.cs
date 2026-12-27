@@ -611,7 +611,7 @@ public sealed class NameClaims
             if (_owners.TryAdd((scope, name), claimant)) return;
             var existing = _owners[(scope, name)];
             if (existing == claimant) return;
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"{code ?? ERR_NAME_COLLISION}: \"{existing}\" and \"{claimant}\" both generate \"{name}\" in {scope} — {remedy}.");
         }
     }

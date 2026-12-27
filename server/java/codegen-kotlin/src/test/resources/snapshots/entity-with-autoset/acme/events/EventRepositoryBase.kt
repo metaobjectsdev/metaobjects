@@ -16,7 +16,7 @@ import org.jetbrains.exposed.sql.vendors.SQLiteDialect
 import org.jetbrains.exposed.sql.vendors.currentDialect
 
 /**
- * GENERATED — persistence repository base for Event. Do not hand-edit.
+ * GENERATED — persistence repository base for Event. Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
  *
  * `open` so a consumer can subclass and override; NOT `@Repository` (a subclass
  * would create an ambiguous bean — wiring is the consumer's, per FR-035 §8.2).

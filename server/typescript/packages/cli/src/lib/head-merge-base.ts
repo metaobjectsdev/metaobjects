@@ -106,14 +106,14 @@ function repoPath(top: string, path: string): string | undefined {
 }
 
 /**
- * True when every file in the generator half of the skip key (ADR-0064: both configs, the
- * config's local import graph, `codegen/`, `templates/`, manifests and lockfiles) and every
- * declared generator input is what HEAD holds. Content is compared, not timestamps, through
+ * True when every file that shapes the output (both configs, the config's local import graph,
+ * `codegen/`, `templates/`) and every declared generator input is what HEAD holds. Content is compared, not timestamps, through
  * the repository's own filters, so a line-ending setting is not a change. An untracked or
  * deleted file is one.
  *
- * Installed packages are not compared (their version moves with the lockfile, and git does
- * not hold them); the recorded hash still rejects output a different version wrote.
+ * Installed packages, the manifest and the lockfile are not compared: an upgrade changes them
+ * and is run before it is committed. The recorded hash is what rejects output a different
+ * version wrote differently.
  */
 function generatorHalfMatchesHead(top: string, env: Record<string, string>, opts: HeadMergeBaseOptions): boolean {
   const { projectRoot, discovered, collection, generatorInputs } = opts;
@@ -122,7 +122,7 @@ function generatorHalfMatchesHead(top: string, env: Record<string, string>, opts
     { entities: [], generators: undefined, strict: false, baseline: "default" },
     [],
   );
-  const FILE_KINDS = new Set(["config", "generator-source", "templates", "project", "extra"]);
+  const FILE_KINDS = new Set(["config", "generator-source", "templates", "extra"]);
   const inputs = [...entries, ...extraEntries(projectRoot, generatorInputs)]
     // An import that resolves to no file is named `<file> -> <specifier>`; the importing file
     // has its own entry, and that one is compared.

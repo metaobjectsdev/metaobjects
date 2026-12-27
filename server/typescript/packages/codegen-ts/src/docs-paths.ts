@@ -12,6 +12,7 @@
 // two names in ONE package that differ only in case — turning that data loss
 // into a clear error.
 
+import { CodegenError } from "./errors.js";
 import { PACKAGE_SEPARATOR } from "@metaobjectsdev/metadata";
 import { relative as posixRelative } from "node:path/posix";
 import { packageToPath, type OutputLayout } from "./import-path.js";
@@ -143,7 +144,7 @@ export function assertNoDuplicateDocPaths(placements: DocPagePlacement[]): void 
     const key = path.toLowerCase();
     const prior = seen.get(key);
     if (prior !== undefined) {
-      throw new Error(
+      throw new CodegenError(
         prior.path === path
           ? `docs: duplicate output path "${path}" from nodes ${prior.fqn} and ${fqn} — ` +
               `rename one of them.`

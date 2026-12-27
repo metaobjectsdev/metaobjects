@@ -17,7 +17,8 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use metaobjects::collection::discover_collection_root;
+use agent_check::Switch;
+use metaobjects::collection::{discover_collection_root, resolve_collection};
 use metaobjects::config::{VerifyRequirementsVerified, load_config};
 use metaobjects::dependencies::read_lock;
 use metaobjects::dependency_check::{
@@ -37,6 +38,7 @@ use metaobjects_codegen::engine::{
 use metaobjects_codegen::generator_list::{self, GENERATOR_LIST_FILE};
 use metaobjects_codegen::{Generator, run, shipped_generators, verify};
 
+pub mod agent_check;
 pub mod agent_docs;
 pub mod templates;
 
@@ -50,11 +52,14 @@ USAGE:
     cargo meta init   [--project <dir>] [--transport]
     cargo meta gen    [OPTIONS] [ENTITY...]
     cargo meta verify [--codegen] [--templates] [--deps] [--full] [OPTIONS]
+    cargo meta verify --codegen --detailed-exitcode [OPTIONS]
     cargo meta eject  <generator>... [--force] [--engine <source>]
     cargo meta eject  --undo [<generator>...] [--force]
     cargo meta eject  --provider [--engine <source>]
     cargo meta eject  --list
     cargo meta agent-docs [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]
+                          [--end-of-turn-check on|off]
+    cargo meta agent-check
 
 COMMANDS:
     init       Scaffold a project: .metaobjects/config.json, a first metadata file, the
@@ -83,6 +88,14 @@ COMMANDS:
                one), --no-wire-root to leave the root AGENTS.md / CLAUDE.md alone. A re-run
                writes nothing for an unchanged file and puts fresh text beside a hand-edited
                one as <file>.new.
+               --end-of-turn-check on|off switches the end-of-turn check for Claude Code
+               (default: leave it as it is; it starts off). When on, `verify --codegen`
+               runs as the agent finishes, if the model or a generated file changed, and a
+               failure goes back to the agent once. Written to .claude/settings.json in
+               the --out directory.
+    agent-check
+               What that hook runs. It reads the event on stdin, prints one JSON object,
+               prints nothing when all is well, and always exits 0.
 
 OPTIONS (gen and verify):
     --project <dir>      The project root (the directory holding .metaobjects/config.json).
@@ -102,6 +115,9 @@ OPTIONS (gen):
                          owned copy compares.
 
 OPTIONS (verify):
+    --detailed-exitcode  With --codegen: exit 3 when the model or the generated code is
+                         wrong (a model that does not load, or that a generator refuses,
+                         included), so that 1 and 2 mean the check could not run.
     --codegen            The generated-code gate only: no business-rules or model-rules gate.
     --templates          The template gate only: each template.* body against its payload
                          value object (unknown variables, unresolved partials, missing
@@ -173,6 +189,7 @@ const fn valued(name: &'static str) -> Flag {
 
 const AGENT_DOCS_FLAGS: &[Flag] = &[
     valued("--client"),
+    valued("--end-of-turn-check"),
     switch("--no-wire-root"),
     valued("--out"),
     valued("--server"),
@@ -189,6 +206,7 @@ const GEN_FLAGS: &[Flag] = &[
 ];
 const VERIFY_FLAGS: &[Flag] = &[
     switch("--codegen"),
+    switch("--detailed-exitcode"),
     switch("--db"),
     switch("--deps"),
     switch("--full"),
@@ -575,6 +593,16 @@ fn verify_lines(r: &VerifyReport) -> (Vec<String>, Vec<String>) {
         });
         return (out, err);
     }
+    if !r.outdated_notes.is_empty() {
+        err.push(format!(
+            "{TOOL} verify — {} generated file(s) carry the note from an earlier version of MetaObjects. Nothing else in the generated code changed. Run '{TOOL} gen' once and commit:",
+            r.outdated_notes.len()
+        ));
+        err.extend(r.outdated_notes.iter().map(|k| format!("  ~ {k}")));
+        if r.drifted.is_empty() && r.missing.is_empty() && r.extra.is_empty() {
+            return (out, err);
+        }
+    }
     err.push("error: generated code is out of sync with metadata.".to_string());
     for k in &r.drifted {
         err.push(format!("  drifted: {k}"));
@@ -737,6 +765,17 @@ fn cmd_verify(
             "`{TOOL} verify --db` does not exist: checking a schema against a live database is the reference migration helper's (`meta migrate`, `meta verify --db`), one option; a native tool is equally good (ADR-0015 Amendment 2)."
         )));
     }
+    if s.has("--detailed-exitcode") && !s.has("--codegen") {
+        return Err(Usage(format!(
+            "--detailed-exitcode only applies to the codegen gate. Run: {TOOL} verify --codegen --detailed-exitcode"
+        )));
+    }
+    // What a failed gate exits with: the model or the generated code is wrong.
+    let wrong = if s.has("--detailed-exitcode") {
+        agent_check::EXIT_WRONG
+    } else {
+        1
+    };
     let mut options = run_options(&s, cwd, tools)?;
     options.force = s.has("--full") || ci_forces_render(std::env::var_os("CI"));
     options.require_implementers = s.has("--require-implementers")
@@ -763,6 +802,7 @@ fn cmd_verify(
             &options,
             wants_requirements,
             tools.generators,
+            wrong,
             out,
             err,
         ));
@@ -771,13 +811,9 @@ fn cmd_verify(
     }
     if s.has("--templates") || !named {
         let prompts = s.value("--prompts").map(PathBuf::from);
-        code = code.max(verify_templates(
-            &options,
-            prompts.as_deref(),
-            s.has("--templates"),
-            out,
-            err,
-        ));
+        let templates =
+            verify_templates(&options, prompts.as_deref(), s.has("--templates"), out, err);
+        code = code.max(if templates == 1 { wrong } else { templates });
     }
     Ok(code)
 }
@@ -897,6 +933,7 @@ fn verify_codegen(
     options: &RunOptions,
     wants_requirements: bool,
     generators: &[Box<dyn Generator>],
+    wrong: i32,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
@@ -940,12 +977,24 @@ fn verify_codegen(
             {
                 0
             } else {
-                1
+                wrong
             }
         }
         Err(e) => {
             let _ = writeln!(err, "{TOOL} verify failed:\n{e}");
-            1
+            // A model that does not load, or that a generator refuses, is wrong; settings that do
+            // not resolve, and every other failure, mean the check could not run.
+            let bad_model = match &e {
+                RunError::Load(_) => resolve_collection(
+                    &options.start_dir,
+                    options.project_dir.as_deref(),
+                    &NamingRegistry::builtin(),
+                )
+                .is_ok(),
+                RunError::Generator(g) => g.refuses_model(),
+                _ => false,
+            };
+            if bad_model { wrong } else { 1 }
         }
     }
 }
@@ -1008,6 +1057,16 @@ fn cmd_agent_docs(
         Some(dir) => cwd.join(dir),
         None => cwd.to_path_buf(),
     };
+    let check = match s.value("--end-of-turn-check") {
+        None => None,
+        Some("on") => Some(Switch::On),
+        Some("off") => Some(Switch::Off),
+        Some(other) => {
+            return Err(Usage(format!(
+                "--end-of-turn-check takes on or off (got {other})"
+            )));
+        }
+    };
     match agent_docs::run_agent_docs(
         &s.values("--server"),
         &s.values("--client"),
@@ -1028,13 +1087,60 @@ fn cmd_agent_docs(
                 out,
                 "Re-run agent-docs to update; --no-wire-root skips the root AGENTS.md/CLAUDE.md @import."
             );
-            Ok(0)
+            Ok(check.map_or(0, |to| switch_end_of_turn_check(&root, to, out, err)))
         }
         Err(e) => {
             let _ = writeln!(err, "{TOOL} agent-docs: {e}");
             Ok(2)
         }
     }
+}
+
+/// Put the end-of-turn check into `.claude/settings.json` under `root`, or take it out.
+fn switch_end_of_turn_check(
+    root: &Path,
+    to: Switch,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    use agent_check::{COMMAND, MARKER, SETTINGS_FILE};
+    let path = root.join(SETTINGS_FILE);
+    let before = match std::fs::read_to_string(&path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(agent_check::Refused),
+    };
+    let edit = before.and_then(|b| agent_check::edit_settings(b.as_deref(), to, COMMAND, MARKER));
+    let Ok(write) = edit else {
+        let fix = match to {
+            Switch::On => format!(
+                "Add this to it by hand:\n{}",
+                agent_check::settings_by_hand(COMMAND)
+            ),
+            Switch::Off => format!("Remove the Stop hook that runs \"{MARKER}\" by hand."),
+        };
+        let _ = writeln!(
+            err,
+            "{TOOL} agent-docs: {SETTINGS_FILE} is not valid JSON, or its hooks have a shape this version does not know, so it was left alone. {fix}"
+        );
+        return 1;
+    };
+    if let Some(text) = write {
+        let written = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&path, text));
+        if let Err(e) = written {
+            let _ = writeln!(err, "{TOOL} agent-docs: writing {SETTINGS_FILE}: {e}");
+            return 1;
+        }
+    }
+    let state = if to == Switch::On { "on" } else { "off" };
+    let _ = writeln!(
+        out,
+        "End-of-turn check for Claude Code: {state} ({SETTINGS_FILE})."
+    );
+    0
 }
 
 /// What `init` writes when it is missing: a path from the project root and its text.
@@ -1125,19 +1231,21 @@ enum Host {
 
 /// What this command exits with when the project's `codegen/` crate exited with `code`
 /// (`None`: a signal ended it). The owned crate runs this same command line, so 0, 1 and 2
-/// are its answers and pass through. Anything else is a build that failed or a generator
+/// are its answers and pass through, and so is 3 when `--detailed-exitcode` asked for it
+/// (an older owned crate refuses the flag with 2). Anything else is a build that failed or a generator
 /// that panicked (cargo and a panic both exit 101), and that is a failure, 1: the documented
 /// codes are 0, 1 and 2, and a script reading them must not meet a fourth.
-pub fn owned_exit_code(code: Option<i32>) -> i32 {
+pub fn owned_exit_code(code: Option<i32>, detailed: bool) -> i32 {
     match code {
         Some(0) => 0,
+        Some(agent_check::EXIT_WRONG) if detailed => agent_check::EXIT_WRONG,
         Some(2) => 2,
         _ => 1,
     }
 }
 
 /// Build and run the project's `codegen/` crate with the same arguments. Its exit status is
-/// this command's, held to 0, 1 or 2 by [`owned_exit_code`].
+/// this command's, held to the documented codes by [`owned_exit_code`].
 fn hand_off(project: &Path, rest: &[String], cwd: &Path, err: &mut dyn Write) -> i32 {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
     let status = std::process::Command::new(cargo)
@@ -1150,7 +1258,7 @@ fn hand_off(project: &Path, rest: &[String], cwd: &Path, err: &mut dyn Write) ->
         .current_dir(cwd)
         .status();
     match status {
-        Ok(s) => owned_exit_code(s.code()),
+        Ok(s) => owned_exit_code(s.code(), rest.iter().any(|a| a == "--detailed-exitcode")),
         Err(e) => {
             let _ = writeln!(
                 err,
@@ -1215,7 +1323,15 @@ fn dispatch(
         ("init", Host::Shipped) => cmd_init(tail, cwd, out, err),
         ("eject", Host::Shipped) => cmd_eject(tail, cwd, out, err),
         ("agent-docs", Host::Shipped) => cmd_agent_docs(tail, cwd, out, err),
-        ("init" | "eject" | "agent-docs", Host::Owned) => Err(Usage(format!(
+        ("agent-check", Host::Shipped) => match split(tail, command, &[]) {
+            Ok(s) if s.words.is_empty() => {
+                agent_check::run(&mut std::io::stdin().lock(), cwd, tools.generators, out);
+                Ok(0)
+            }
+            Ok(_) => Err(Usage(format!("`{TOOL} agent-check` takes no argument"))),
+            Err(usage) => Err(usage),
+        },
+        ("init" | "eject" | "agent-docs" | "agent-check", Host::Owned) => Err(Usage(format!(
             "`{command}` is not a command of a project's codegen crate; run `{TOOL} {command}`"
         ))),
         (flag, _) if flag.starts_with('-') => Err(Usage(format!(
