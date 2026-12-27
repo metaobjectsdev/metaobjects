@@ -323,6 +323,20 @@ export function formatPolymorphicColumnMap(plan: TphColumnPlan): string | undefi
   return `{ discriminator: ${JSON.stringify(plan.discriminatorField)}, byValue: { ${byValue.join(", ")} } }`;
 }
 
+/** The `columnMap` literal for M:N target rows read from `storage`'s table, or undefined when none is needed. */
+export function formatTargetColumnMap(
+  storage: MetaObject,
+  targetObjects: readonly MetaObject[],
+  pinned: boolean,
+  root: MetaRoot,
+  strategy?: ColumnNamingStrategy,
+): string | undefined {
+  const plan = tphColumnPlan(storage, root, strategy);
+  return pinned && targetObjects.length === 1
+    ? formatSubtypeColumnMap(plan, targetObjects[0]!)
+    : formatPolymorphicColumnMap(plan);
+}
+
 /** True when {@link writeTphDiscriminatorUnion} writes a section for `base`. */
 export function hasTphDiscriminatorUnion(base: MetaObject, root: MetaRoot): boolean {
   // ADR-0039: own — TPH super-resolution walk; @discriminator identifies the base level.

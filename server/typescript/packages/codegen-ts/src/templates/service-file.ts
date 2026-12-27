@@ -52,7 +52,7 @@ import {
 import { TsWriter, str } from "../writer/ts-writer.js";
 import { CodegenError } from "../errors.js";
 import { readsBuiltIns, stampsTenant, type TenantReferenceModel } from "../service-tenancy.js";
-import { formatPolymorphicColumnMap, formatSubtypeColumnMap, tphColumnPlan } from "./tph-discriminator.js";
+import { formatPolymorphicColumnMap, formatSubtypeColumnMap, formatTargetColumnMap, tphColumnPlan } from "./tph-discriminator.js";
 
 /** One emitted file of the service or transport layer. */
 export interface ServiceFile {
@@ -729,11 +729,7 @@ function physicalColumn(obj: MetaObject, fieldName: string, ctx: RenderContext):
 
 /** The TPH `columnMap` literal for an M:N target, or undefined when the target table has no colliding columns. */
 function relationTargetColumnMap(r: ServiceRelation, ctx: RenderContext): string | undefined {
-  const colPlan = tphColumnPlan(r.target, ctx.loadedRoot, ctx.columnNamingStrategy);
-  if (!colPlan.hasCollisions) return undefined;
-  return r.targetDiscriminator !== undefined && r.targetObjects.length === 1
-    ? formatSubtypeColumnMap(colPlan, r.targetObjects[0]!)
-    : formatPolymorphicColumnMap(colPlan);
+  return formatTargetColumnMap(r.target, r.targetObjects, r.targetDiscriminator !== undefined, ctx.loadedRoot, ctx.columnNamingStrategy);
 }
 
 /** A many-to-many traversal of `e`: the target rows the junction links a source row to. */

@@ -423,8 +423,8 @@ function writeTphSubtypeFns(
     tenant.checkInsert();
     let valuesExpr = `{ ...validated${tenant.stamp}, ${discField}: ${valueLit} }`;
     if (remapped.length > 0) {
-      const destruct = remapped.map(([f]) => `${f}: _${f}`).join(", ");
-      const assigns = remapped.map(([f, k]) => `...(_${f} === undefined ? {} : { ${k}: _${f} })`).join(", ");
+      const destruct = remapped.map(([f]) => `${f}: _col_${f}`).join(", ");
+      const assigns = remapped.map(([f, k]) => `...(_col_${f} === undefined ? {} : { ${k}: _col_${f} })`).join(", ");
       w.line(`const { ${destruct}, ...rest } = validated;`);
       valuesExpr = `{ ...rest${tenant.stamp}, ${assigns}, ${discField}: ${valueLit} }`;
     }
@@ -448,8 +448,8 @@ function writeTphSubtypeFns(
     if (remapped.length === 0) {
       w.line(`const { [${str(discField)}]: _disc, ...safe } = validated;`);
     } else {
-      const destruct = remapped.map(([f]) => `${f}: _${f}`).join(", ");
-      const assigns = remapped.map(([f, k]) => `...(_${f} === undefined ? {} : { ${k}: _${f} })`).join(", ");
+      const destruct = remapped.map(([f]) => `${f}: _col_${f}`).join(", ");
+      const assigns = remapped.map(([f, k]) => `...(_col_${f} === undefined ? {} : { ${k}: _col_${f} })`).join(", ");
       w.line(`const { [${str(discField)}]: _disc, ${destruct}, ...safeRest } = validated;`);
       w.line(`const safe: Record<string, unknown> = { ...safeRest, ${assigns} };`);
     }

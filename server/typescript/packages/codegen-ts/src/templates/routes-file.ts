@@ -50,6 +50,7 @@ import {
   formatSubtypeColumnMap,
   isTphDiscriminatorBase,
   tphColumnPlan,
+  formatTargetColumnMap,
   tphPlan,
 } from "./tph-discriminator.js";
 import { createBodySchema } from "./zod-validators.js";
@@ -429,6 +430,8 @@ function writeM2mMount(
   // A subtype-declared M:N hangs under the subtype's segment; everything else hangs at
   // the source entity's own path. `$path` is read from the BASE const either way — a TPH
   // subtype's module exports no entity const of its own.
+  const targetObjects = m2mTargetObjects(entry.target, ctx);
+  const columnMap = formatTargetColumnMap(target, targetObjects, pin !== undefined, ctx.loadedRoot, ctx.columnNamingStrategy);
   const path = tphSource === undefined
     ? `${source.name}.$path`
     : `${source.name}.$path + ${str(tphSource.pathSuffix)}`;
@@ -443,8 +446,9 @@ function writeM2mMount(
     ["targetColumn: ", targetColumn, ","],
     ["targetPkColumn: ", targetPkColumn, ","],
     `symmetric: ${entry.symmetric ? "true" : "false"},`,
-    ...decimalColumnsMembers(m2mTargetObjects(entry.target, ctx), ctx.loadedRoot),
+    ...decimalColumnsMembers(targetObjects, ctx.loadedRoot),
     ...paginationMembers(source, ctx.loadedRoot),
+    ...(columnMap === undefined ? [] : [`columnMap: ${columnMap},`]),
     ...(pin !== undefined
       ? [["targetDiscriminator: { column: ", resolveJunctionColumn(target, pin.fieldName, ctx, sourcePkg), `, value: ${str(pin.value)} },`]]
       : []),
