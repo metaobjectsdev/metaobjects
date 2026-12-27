@@ -55,6 +55,8 @@ describe("generated code-file header wording", () => {
       expect(note).toStartWith("Change the model and run meta gen.");
       expect(note).toContain("A hand edit is merged, but meta verify --codegen");
     }
+    // True for both `verify.handEdits` settings: always reported, a failure only when asked for.
+    expect(GENERATED_EDIT_NOTE).toContain("reports it, and fails on it if verify.handEdits is fail.");
   });
 
   test("every emitted code file carries the truthful header", async () => {

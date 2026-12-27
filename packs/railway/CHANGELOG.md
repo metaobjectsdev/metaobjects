@@ -4,6 +4,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Requires core 1.4 (`>=1.4.0-0 <2.0.0`).** The range was `>=1.3.0 <2.0.0`; `-0` lets a 1.4.0 release candidate in.
+  Upgrading: move every pack you use in the same change as core. `pack-config` `0.1.0-rc.1` does not load on core 1.4.
+
 - **Refused: `app.job @timeZone` other than `UTC` (`ERR_RAILWAY_SCHEDULE`).** Railway runs schedules in UTC only.
 
 - **An app's volume is mounted.** A `grant.volume` on the role an app runs as declares the volume in `railway.ts`,

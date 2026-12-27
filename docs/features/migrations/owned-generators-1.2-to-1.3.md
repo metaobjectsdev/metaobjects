@@ -5,6 +5,8 @@
 
 ## Owned 1.2 generator copies no longer load
 
+This applies to copies made by any earlier version, 1.0 and 1.1 included.
+
 Through 1.2 a generator could say what it provided with single-purpose markers, and the runner
 also guessed from a generator's name. Both are gone.
 

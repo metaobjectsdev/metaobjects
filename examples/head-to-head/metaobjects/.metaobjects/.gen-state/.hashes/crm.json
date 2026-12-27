@@ -1,11 +1,11 @@
 {
   "api/src/generated/Customer.ts": {
-    "hash": "b6c029a2bf93f13606a02c7fdd535a5c733d4ef43e5d7bff543f67b2bd56c2bc",
+    "hash": "594171e3c959521eb06daa198cceb4524984accc0415e9ade11e13be331a3a9d",
     "generatedBy": "entity-file",
     "sourceNode": "crm::Customer"
   },
   "api/src/generated/WelcomePayload.ts": {
-    "hash": "432e84ac6f2619dc5c30647a2c0a74ba58ea61bb37108ce213ea715a75f5319d",
+    "hash": "50a7f28d49ce5f15a2ad63a6776feca4d163ff8b467a5c0a2bdc807022dfcf73",
     "generatedBy": "entity-file",
     "sourceNode": "crm::WelcomePayload"
   },

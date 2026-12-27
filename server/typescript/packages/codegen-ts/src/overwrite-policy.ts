@@ -505,6 +505,15 @@ export function listGeneratedPaths(genStateDir: string): string[] {
 }
 
 /**
+ * Every recorded path with the hash recorded for it: {@link listGeneratedPaths} and
+ * {@link readGeneratedHash} answered by ONE read of the manifest. A caller that asks about many
+ * files uses this, because each of those two reads and parses every package's manifest file.
+ */
+export function readGeneratedHashes(genStateDir: string): ReadonlyMap<string, string> {
+  return new Map(Object.entries(loadHashes(genStateDir)));
+}
+
+/**
  * sha-256 of `content`, hex — the same function that produces the manifest's hashes.
  *
  * Exported so a caller can ask the one question the manifest exists to answer
