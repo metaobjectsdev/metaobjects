@@ -7,8 +7,16 @@
 // (`Purchase.record.tsx`) all read `screens`.
 
 import type { ReactNode } from "react";
-import { addressState, defineScreens, sessionDraft, type EntityFetcher, type OpenOptions } from "@metaobjectsdev/runtime-web";
-import type { ScreensModel } from "./generated/screens-model";
+import {
+  addressState,
+  defineScreens,
+  sessionDraft,
+  type EntityFetcher,
+  type OpenOptions,
+  type ScreensConfig,
+  type WordsTable,
+} from "@metaobjectsdev/runtime-web";
+import type { ScreenWordKey, ScreenWordRecords, ScreensModel } from "./generated/screens-model";
 
 const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(path, init);
@@ -36,6 +44,32 @@ function placeAddress(place: string, key?: unknown): string {
   return key === undefined ? `#/${place}` : `#/${place}/${encodeURIComponent(String(key))}`;
 }
 
+export const enWords: WordsTable<ScreenWordKey, ScreenWordRecords> = {
+  "Purchase.update.stale_write": "Someone else updated this purchase. Your edits are still here — reload before saving.",
+  "Purchase.refundPurchase.label": "Refund",
+  "Purchase.refundPurchase.confirm": (p) => `Refund purchase ${p.id} (${p.status})?`,
+  "Purchase.refundPurchase.done": (p) => `Purchase ${p.id} was refunded.`,
+  "Purchase.refundPurchase.refund_window_closed": "This purchase is older than 30 days and can no longer be refunded.",
+  "Purchase.archivePurchases.label": "Archive",
+  "Purchase.promoNote.hint": (p) => `Required while status is ${p.status}.`,
+  "Purchase.update.done": (p) => `Saved purchase ${p.id} (${p.status}).`,
+  "Purchase.amountCents.label": "Amount",
+  "Purchase.list.empty": "No purchases found.",
+};
+
+export const frWords: WordsTable<ScreenWordKey, ScreenWordRecords> = {
+  "Purchase.update.stale_write": "Quelqu'un d'autre a modifié cet achat. Vos modifications sont conservées — rechargez avant d'enregistrer.",
+  "Purchase.refundPurchase.label": "Rembourser",
+  "Purchase.refundPurchase.confirm": (p) => `Rembourser l'achat ${p.id} (${p.status}) ?`,
+  "Purchase.refundPurchase.done": (p) => `L'achat ${p.id} a été remboursé.`,
+  "Purchase.refundPurchase.refund_window_closed": "Cet achat date de plus de 30 jours et ne peut plus être remboursé.",
+  "Purchase.archivePurchases.label": "Archiver",
+  "Purchase.promoNote.hint": (p) => `Obligatoire tant que le statut est ${p.status}.`,
+  "Purchase.update.done": (p) => `Achat ${p.id} enregistré (${p.status}).`,
+  "Purchase.amountCents.label": "Montant",
+  "Purchase.list.empty": "Aucun achat trouvé.",
+};
+
 export const screens = defineScreens<ScreensModel>({
   fetcher,
   baseUrl: "/api",
@@ -60,13 +94,11 @@ export const screens = defineScreens<ScreensModel>({
     draft: sessionDraft(),
     warnUnsaved: true,
   },
-  words: {
-    "Purchase.update.stale_write": "Someone else updated this purchase. Your edits are still here — reload before saving.",
-    "Purchase.refundPurchase.label": "Refund",
-    "Purchase.refundPurchase.confirm": "Give the money back? This cannot be undone.",
-    "Purchase.refundPurchase.refund_window_closed": "This purchase is older than 30 days and can no longer be refunded.",
-    "Purchase.archivePurchases.label": "Archive",
-    "Purchase.create.duplicate_purchase": "A purchase with this reference already exists.",
-    "Purchase.promoNote.hint": "Required while status is pending.",
-  },
+  words: enWords,
 });
+
+/** Second language: the same shared screens file with a French words table. */
+export const frScreens: ScreensConfig<ScreensModel> = {
+  ...screens,
+  words: frWords,
+};

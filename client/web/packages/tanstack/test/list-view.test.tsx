@@ -662,6 +662,33 @@ describe("a whole list: columns, state, export and slots", () => {
     view.rerender(element({ refresh: 2 }));
     await waitFor(() => expect(calls.length).toBe(before + 1));
   });
+
+  test("typing % or _ in the starts-with column filter sends it escaped and shows returned rows", async () => {
+    const specialRows: Row[] = [
+      { id: 101, name: "%off deal", status: "OPEN", cents: 500, site: "/help/orders" },
+      { id: 102, name: "A_10 kit", status: "OPEN", cents: 600, site: "/help/orders" },
+    ];
+    const { calls } = setup({
+      answer: (call) => {
+        if (call.path.includes("filter[name][like]=\\%off%")) {
+          return { rows: [specialRows[0]], total: 1 };
+        }
+        if (call.path.includes("filter[name][like]=A\\_1%")) {
+          return { rows: [specialRows[1]], total: 1 };
+        }
+        return undefined;
+      },
+    });
+    await ready();
+    fireEvent.click(button("Filters"));
+    const input = screen.getByLabelText<HTMLInputElement>("Name filter value");
+    fireEvent.change(input, { target: { value: "%off" } });
+    await waitFor(() => expect(calls.some((c) => c.path.includes("filter[name][like]=\\%off%"))).toBe(true));
+    expect(await screen.findByText("%off deal")).toBeDefined();
+    fireEvent.change(input, { target: { value: "A_1" } });
+    await waitFor(() => expect(calls.some((c) => c.path.includes("filter[name][like]=A\\_1%"))).toBe(true));
+    expect(await screen.findByText("A_10 kit")).toBeDefined();
+  });
 });
 
 describe("a whole list: the five states", () => {
@@ -686,5 +713,43 @@ describe("a whole list: the five states", () => {
     expect(await screen.findByText("You do not have permission to see this list.")).toBeDefined();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("button", { name: "New" })).toBeNull();
+  });
+
+  test("row texts with record values, column headings, and done notice switch cleanly with a second words table", async () => {
+    const en = {
+      "Order.name.label": "Order Name",
+      "Order.status.PAID": "Paid",
+      "Order.refund.confirm": (r: Row) => `Refund ${r.name} (${r.status})?`,
+      "Order.refund.done": (r: Row) => `${r.name} was refunded.`,
+    };
+    const fr = {
+      "Order.name.label": "Nom de commande",
+      "Order.status.PAID": "Payée",
+      "Order.refund.confirm": (r: Row) => `Rembourser ${r.name} (${r.status}) ?`,
+      "Order.refund.done": (r: Row) => `${r.name} a été remboursée.`,
+    };
+    const { view, element } = setup({
+      screens: { grid: { rowActions: "all" }, words: en as never },
+      answer: (c) => (c.method === "POST" ? { id: 2 } : undefined),
+    });
+    await ready();
+    expect(screen.getByRole("columnheader", { name: /Order Name/ })).toBeDefined();
+    fireEvent.click(screen.getAllByRole("button", { name: "Refund" })[0]!);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("Refund Order 2 (PAID)?");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refund" }));
+    expect(await screen.findByText("Order 2 was refunded.")).toBeDefined();
+
+    // Switch to the second language words table: column header, open done notice, and next dialog all switch.
+    const frScreens = defineScreens({
+      fetcher: (async () => ({ rows: ROWS.slice(0, 5), total: ROWS.length })) as EntityFetcher,
+      grid: { rowActions: "all" },
+      words: fr as never,
+    } as never) as ScreensConfig<any>;
+    view.rerender(element({ screens: frScreens }));
+    expect(screen.getByRole("columnheader", { name: /Nom de commande/ })).toBeDefined();
+    expect(screen.getByText("Order 2 a été remboursée.")).toBeDefined();
+    fireEvent.click(screen.getAllByRole("button", { name: "Refund" })[0]!);
+    expect(screen.getByRole("dialog").textContent).toContain("Rembourser Order 2 (PAID) ?");
   });
 });

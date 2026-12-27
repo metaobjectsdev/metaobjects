@@ -2473,11 +2473,28 @@ function writeWholeFormFile(
         }, ")}");
       };
 
+      const writeSavedNotice = (): void => {
+        fw.block("{wf.savedNotice !== undefined && (", () => {
+          if (ui !== undefined) {
+            const defaultComponentsRef = w.use("defaultComponents", "@metaobjectsdev/react");
+            fw.block("{(() => {", () => {
+              fw.line(`const NoticePart = ${ui}.Notice ?? ${defaultComponentsRef}.Notice;`);
+              fw.line(`return <NoticePart tone="success" message={wf.savedNotice} />;`);
+            }, "})()}");
+          } else {
+            fw.block(`<div className="metaobjects-notice metaobjects-notice-success" role="status" data-notice="saved">`, () => {
+              fw.line(`<p className="metaobjects-notice-message">{wf.savedNotice}</p>`);
+            }, "</div>");
+          }
+        }, ")}");
+      };
+
       writeDraft();
       writeOverwrites();
       writeConflict();
       writePartialSave();
       writeRefusal();
+      writeSavedNotice();
     };
 
     const writeBody = (fw: TsWriter): void => {

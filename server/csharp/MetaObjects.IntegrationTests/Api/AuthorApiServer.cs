@@ -461,7 +461,12 @@ internal sealed class AuthorApiServer : IAsyncDisposable
             if (!first) sb.Append(" AND ");
             first = false;
             string col = "\"" + p.Field + "\"";
-            if (ScalarOpSql.TryGetValue(p.Op, out var sqlOp))
+            if (p.Op == "like")
+            {
+                sb.Append(col).Append(" LIKE @p").Append(bindParams.Count).Append(" ESCAPE '\\'");
+                bindParams.Add(MetaObjects.AspNetCore.EfCoreFilterDispatch.NormalizeLikePattern((string)p.Value!));
+            }
+            else if (ScalarOpSql.TryGetValue(p.Op, out var sqlOp))
             {
                 sb.Append(col).Append(' ').Append(sqlOp).Append(" @p").Append(bindParams.Count);
                 bindParams.Add(p.Value);

@@ -577,6 +577,16 @@
           { "field.string": { "name": "memo", "@maxLength": 40 } },
           { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } } ] } },
 
+      { "object.entity": {
+        "name": "StampedNote",
+        "children": [
+          { "source.rdb": { "@table": "stamped_notes" } },
+          { "field.long": { "name": "id" } },
+          { "field.string": { "name": "title", "@required": true, "@maxLength": 80 } },
+          { "field.timestamp": { "name": "createdAt", "@required": true, "@autoSet": "onCreate" } },
+          { "field.timestamp": { "name": "updatedAt", "@required": true, "@autoSet": "onUpdate" } },
+          { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } } ] } },
+
       { "template.prompt": {
         "name": "coachNote",
         "@payloadRef": "ProgramBrief",

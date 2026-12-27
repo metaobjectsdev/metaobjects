@@ -182,7 +182,7 @@ public static class EfCoreFilterDispatch
             if (underlying.IsEnum)
             {
                 var members = rules.TryGetValue(field, out var rule) && rule.EnumValues is { } declared ? declared : Enum.GetNames(underlying);
-                var matched = members.Where(m => LikeMatches(m, pattern)).ToList();
+                var matched = members.Where(m => SearchMatches(m, pattern)).ToList();
                 parts.Add(LeafBody(x, entityType, field, "in", matched.Cast<object>().ToList(), propertyByField));
                 continue;
             }
@@ -199,6 +199,11 @@ public static class EfCoreFilterDispatch
 
     private static readonly MethodInfo LikeMethod = typeof(DbFunctionsExtensions).GetMethod(
         nameof(DbFunctionsExtensions.Like), new[] { typeof(DbFunctions), typeof(string), typeof(string) })!;
+
+    private static readonly MethodInfo LikeEscapeMethod = typeof(DbFunctionsExtensions).GetMethod(
+        nameof(DbFunctionsExtensions.Like), new[] { typeof(DbFunctions), typeof(string), typeof(string), typeof(string) })!;
+
+    private static readonly Expression EscapeCharConstant = Expression.Constant("\\");
 
     private static readonly MethodInfo ObjectToStringMethod = typeof(object).GetMethod(nameof(object.ToString))!;
 
@@ -254,8 +259,39 @@ public static class EfCoreFilterDispatch
     private static Expression ParamExpression(Type memberType, object? value) =>
         GetTypeHelpers(memberType).MakeParam(value);
 
-    // A SQL LIKE pattern (`%` any run, `_` one character) matched case-insensitively in memory.
-    private static bool LikeMatches(string value, string pattern)
+    /// <summary>
+    /// Prepare a contract <c>like</c> pattern for SQL <c>LIKE ... ESCAPE '\'</c>.
+    /// A backslash escapes only <c>%</c>, <c>_</c>, or <c>\</c>; any other backslash (including
+    /// a trailing one) is a plain backslash and is doubled so SQL engines match it literally
+    /// and Postgres never raises 22025.
+    /// </summary>
+    public static string NormalizeLikePattern(string pattern)
+    {
+        var sb = new System.Text.StringBuilder(pattern.Length);
+        for (int i = 0; i < pattern.Length; i++)
+        {
+            char ch = pattern[i];
+            if (ch == '\\')
+            {
+                if (i + 1 < pattern.Length && (pattern[i + 1] == '%' || pattern[i + 1] == '_' || pattern[i + 1] == '\\'))
+                {
+                    sb.Append('\\').Append(pattern[++i]);
+                }
+                else
+                {
+                    sb.Append("\\\\");
+                }
+            }
+            else
+            {
+                sb.Append(ch);
+            }
+        }
+        return sb.ToString();
+    }
+
+    // `?search=` keeps its own unescaped LIKE matching on enum members.
+    private static bool SearchMatches(string value, string pattern)
     {
         var re = new System.Text.StringBuilder("^");
         foreach (var ch in pattern)
@@ -318,12 +354,12 @@ public static class EfCoreFilterDispatch
 
             case "like":
             {
-                // EF.Functions.Like(x.Property, pattern) — member must be string.
+                // EF.Functions.Like(x.Property, pattern, "\\") — explicit ESCAPE across Postgres, SQLite, MySQL.
                 var memberStr = (underlying == typeof(string))
                     ? member
                     : Expression.Call(member, ObjectToStringMethod);
-                var pattern = ParamExpression(typeof(string), OperandText(value));
-                return Expression.Call(LikeMethod, EfFunctions, memberStr, pattern);
+                var pattern = ParamExpression(typeof(string), NormalizeLikePattern(OperandText(value)));
+                return Expression.Call(LikeEscapeMethod, EfFunctions, memberStr, pattern, EscapeCharConstant);
             }
 
             default:

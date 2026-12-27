@@ -97,6 +97,11 @@ function LessonFormFields(props: LessonFormProps): ReactElement {
             <p className="metaobjects-notice-message">{wf.error.message}</p>
           </div>
         )}
+        {wf.savedNotice !== undefined && (
+          <div className="metaobjects-notice metaobjects-notice-success" role="status" data-notice="saved">
+            <p className="metaobjects-notice-message">{wf.savedNotice}</p>
+          </div>
+        )}
         {wf.status === "loading" && <p className="metaobjects-form-loading" data-form-state="loading">Loading…</p>}
         {wf.status === "failed" && <p className="metaobjects-field-error" role="alert" data-form-state="failed">{wf.error?.message ?? "Could not load record."}</p>}
         {wf.isEdit && wf.status === "none" && <p className="metaobjects-form-none" data-form-state="none">{wf.word("Lesson.view.empty", "Record not found.", recordObj)}</p>}

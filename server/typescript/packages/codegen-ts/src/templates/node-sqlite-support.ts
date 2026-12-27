@@ -357,7 +357,28 @@ function writeListQuery(w: TsWriter): void {
       if (pattern.startsWith("%")) {
         return refuse(field, "a pattern that does not start with %");
       }
-      return pattern.replace(/[*?[%_]/g, (c) => (c === "%" ? "*" : c === "_" ? "?" : "[" + c + "]"));
+      let out = "";
+      for (let i = 0; i < pattern.length; i += 1) {
+        const ch = pattern[i]!;
+        if (ch === "\\\\") {
+          const next = pattern[i + 1];
+          if (next === "%" || next === "_" || next === "\\\\") {
+            out += next;
+            i += 1;
+          } else {
+            out += "\\\\";
+          }
+        } else if (ch === "%") {
+          out += "*";
+        } else if (ch === "_") {
+          out += "?";
+        } else if (ch === "*" || ch === "?" || ch === "[") {
+          out += "[" + ch + "]";
+        } else {
+          out += ch;
+        }
+      }
+      return out;
     }
 
     function operand(rules: SqliteListRules, field: string, column: SqliteColumn, value: unknown): SqliteValue {

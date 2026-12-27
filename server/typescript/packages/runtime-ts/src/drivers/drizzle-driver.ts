@@ -36,7 +36,7 @@ import {
 import { extractRowCount } from "../drizzle-fastify/util.js";
 import type { TextSortCaseValue } from "@metaobjectsdev/metadata";
 import { sortKeyExpr } from "../drizzle-fastify/filter-parser.js";
-import { likePatternToGlob } from "../drizzle-fastify/list-query.js";
+import { likePatternToGlob, normalizeLikePattern } from "../drizzle-fastify/list-query.js";
 import { isIntegerMarkerKind, readMarkerAsText, type MarkerKind } from "../drizzle-fastify/list-marker.js";
 import type {
   PersistenceDriver,
@@ -502,8 +502,8 @@ function buildExpression(w: WhereClause, cols: Map<string, AnyColumn>, dialect: 
     case "like": {
       const c = cols.get(w.column);
       if (dialect === "sqlite") return sql`${c} GLOB ${likePatternToGlob(w.pattern)}`;
-      if (dialect === "mysql") return sql`${c} LIKE ${w.pattern} COLLATE utf8mb4_bin`;
-      return drzLike(c, w.pattern);
+      if (dialect === "mysql") return sql`${c} LIKE ${normalizeLikePattern(w.pattern)} COLLATE utf8mb4_bin ESCAPE '\\\\'`;
+      return sql`${c} LIKE ${normalizeLikePattern(w.pattern)} ESCAPE '\\'`;
     }
     // Case-insensitive: Postgres ILIKE, SQLite's native LIKE, MySQL with both sides folded.
     case "ilike": {

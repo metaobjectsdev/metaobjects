@@ -73,9 +73,10 @@ interface ActionParts {
 }
 
 interface Done {
-  readonly message: string;
+  readonly action: RecordActionSpec;
+  /** The record the action ran on, which its sentence may quote. */
+  readonly record: object;
   readonly result?: unknown;
-  readonly money?: RecordActionSpec["money"];
 }
 
 /** The form of an action. The focus goes into it, and back to where it was when it closes. */
@@ -150,8 +151,9 @@ export function useRecordActions(
     const result = await sendAction(fetcher, action, { recordKey, values });
     setAsked(undefined);
     setDone({
-      message: actionDone(action, words, t, record),
-      ...(action.showResult === true && result !== undefined && result !== null ? { result, money: action.money } : {}),
+      action,
+      record,
+      ...(action.showResult === true && result !== undefined && result !== null ? { result } : {}),
     });
     options.onDone?.(action.name, result);
     // Leave first: a deleted record must not be read again on the way out.
@@ -211,8 +213,8 @@ export function useRecordActions(
     <>
       {done !== undefined && (
         <div ref={notice} tabIndex={-1}>
-          <parts.Notice tone="success" message={done.message} onDismiss={() => setDone(undefined)}>
-            {done.result !== undefined && <ActionResult value={done.result} money={done.money} />}
+          <parts.Notice tone="success" message={actionDone(done.action, words, t, done.record)} onDismiss={() => setDone(undefined)}>
+            {done.result !== undefined && <ActionResult value={done.result} money={done.action.money} />}
           </parts.Notice>
         </div>
       )}
@@ -249,7 +251,7 @@ export function useRecordActions(
   return { buttons, panel };
 }
 
-function ActionResult({ value, money }: Pick<Done, "money"> & { readonly value: unknown }): ReactElement {
+function ActionResult({ value, money }: Pick<RecordActionSpec, "money"> & { readonly value: unknown }): ReactElement {
   if (typeof value !== "object" || value === null) return <span>{String(value)}</span>;
   return (
     <dl>

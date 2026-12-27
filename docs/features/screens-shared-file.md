@@ -78,10 +78,40 @@ export const t = createWords<WorkshopWordKey, { WorkOrder: WorkOrder }>({ words:
 | `Place<P>`, `RecordKey`, `webOpen`, `scopeOpen` | `runtime-web` | Typed place names (`today`, `WorkOrder.list`, `WorkOrder.create`), single or multi-field composite keys, and router-free navigation (`open(place, key?, values?)`, `open.href`, `open.parse`) over an `AddressAdapter` (`browserAddress` / `memoryAddress`). List filters travel in the address in the list API's bracketed `qs` form (`filter[...]=...`). |
 | `GridState`, `addressState`, `localStorageState` | `runtime-web` | One typed grid state (sort keys, filters, search, page or cursor marker, page size, hidden columns, column order, selection) and two persistence adapters. Older stored states always read with defaults, and future optional fields (saved views, pinned/resized columns) extend the shape without breaking stored snapshots. |
 | `PartState<T>`, `partStateFromResult`, `partStateFromError`, `toPartState` | `runtime-web` | The five states every part reports (`reading`, `ready`, `gone`, `refused`, `failed`), derived from a fetcher answer or query result. |
-| `createWords`, `WordsTable` | `runtime-web` | Typed lookup for `<Object>.<group>.title\|description\|empty`, `<Object>.<field>.label\|hint\|placeholder`, `<Object>.<field>.<enum>`, and `<Object>.<action>.label\|confirm\|done\|pending\|<error>` with text or record-function values, `@title`/`@description` model defaults, humanized fallbacks, and second-language tables (`locales` / `forLocale` / `withTable`). |
+| `createWords`, `WordsTable` | `runtime-web` | Typed lookup for `<Object>.<group>.title\|description\|empty`, `<Object>.<field>.label\|hint\|placeholder`, `<Object>.<field>.<enum>`, and `<Object>.<action>.label\|confirm\|done\|pending\|<error>` with text or model-typed record-function values (recordless keys such as empty states and column headings stay plain `string`), `@title`/`@description` model defaults, humanized fallbacks, and second-language tables (`locales` / `forLocale` / `withTable`). |
 | `UiCatalogProps`, `defaultComponents` | `runtime-web`, `react` | The catalog's v1 parts (`Frame`, `Record`, `RelatedList`, `Action`, `ChoicePicker`, `Notice`) are listed in [`ui-catalog.md`](ui-catalog.md#catalog-v1). `defaultComponents` draws them by default. |
 | `ScreensProvider`, `useScreens`, `useOptionalScreens`, `createUseOpen`, `renderRecordFieldValue` | `react` | Wires the shared file into a React tree, exposes a model-typed `useOpen('<place>')` hook, and lets generated grids (`EntityGrid`), forms (`<Entity>Form`) and records (`<Entity>Record`) read `screens.draw` (falling back to today's drawing when no shared file is mounted). |
-| `screensRoutes()` (`screens-routes`) | `codegen-ts-tanstack` | Generates `screens.places.ts` and `screens.routes.tsx`: typed places (`Place`, `RoutePlace`, `StepPlace`), `PlaceOpens`, `AppPermission`, `ScreenWordKey`, `ScreensModel`, `PLACE_PATHS`, `PLACE_WORDS`, `MENUS` per `app.client @shell`, `canOpen(place, can)`, `buildMenu()`, `landingPlace()`, typed `useOpen`, and `<ScreensApp>` routes. |
+| `screensRoutes()` (`screens-routes`) | `codegen-ts-tanstack` | Generates `screens.places.ts` and `screens.routes.tsx`: typed places (`Place`, `RoutePlace`, `StepPlace`), `PlaceOpens`, `AppPermission`, `ScreenWordKey`, `ScreenWordRecords`, `ScreensModel`, `PLACE_PATHS`, `PLACE_WORDS`, `MENUS` per `app.client @shell`, `canOpen(place, can)`, `buildMenu()`, `landingPlace()`, typed `useOpen`, and `<ScreensApp>` routes. |
+
+## Texts with values from the record and a second language (`words`)
+
+A sentence that quotes values from the record is one line in `words`, taking the typed record from the model (no new model word, component, or hook). Keys drawn where there is no record — an empty list (`Order.list.empty`), a column heading (`Order.amountCents.label`), a list title, or a written place title — accept plain `string` only, enforced by `WordsTable` and the generated `ScreenWordRecords`. A second language is a second `WordsTable` passed through `<ScreensProvider>`:
+
+```tsx
+import { defineScreens, type ScreensConfig, type WordsTable } from "@metaobjectsdev/runtime-web";
+import type { ScreenWordKey, ScreenWordRecords, ScreensModel } from "./generated/screens-model";
+
+export const enWords: WordsTable<ScreenWordKey, ScreenWordRecords> = {
+  "Order.ship.done": (o) => `Order ${o.id} was sent on ${o.shippedOn}.`,
+  "Order.notes.hint": (o) => `Notes for order ${o.id} (${o.status}).`,
+  "Order.update.done": (o) => `Saved order ${o.id}.`,
+  "Order.list.empty": "No orders yet.",
+  "Order.status.label": "Status",
+};
+
+export const frWords: WordsTable<ScreenWordKey, ScreenWordRecords> = {
+  "Order.ship.done": (o) => `La commande ${o.id} a été envoyée le ${o.shippedOn}.`,
+  "Order.notes.hint": (o) => `Notes pour la commande ${o.id} (${o.status}).`,
+  "Order.update.done": (o) => `Commande ${o.id} enregistrée.`,
+  "Order.list.empty": "Aucune commande pour le moment.",
+  "Order.status.label": "Statut",
+};
+
+export const screens = defineScreens<ScreensModel>({ fetcher, words: enWords });
+export const frScreens: ScreensConfig<ScreensModel> = { ...screens, words: frWords };
+```
+
+Generated lists (`<Entity>List`) call row-action words (`label`, `confirm`, `pending`, `done`, refusals) with the row and read column headings from `words`; generated forms (`<Entity>Form`) call field hints, placeholders, section titles, refusals, and saved notices (`<Entity>.create.done` / `<Entity>.update.done`) with the live/saved record. Mounting `<ScreensProvider screens={frScreens}>` switches every generated list, form, and record to the second table. See [`examples/advanced-modeling/src/screens.tsx`](../../examples/advanced-modeling/src/screens.tsx).
 
 ## Application-owned view types (`view.<name>`) and `draw`
 

@@ -43,7 +43,7 @@ export const screensRoutes = function screensRoutes(opts?: ScreensRoutesOpts): G
       return [
         {
           path: "screens.places.ts",
-          content: renderScreensPlacesFile(model),
+          content: renderScreensPlacesFile(model, ctx.renderContext),
         },
         {
           path: "screens.routes.tsx",

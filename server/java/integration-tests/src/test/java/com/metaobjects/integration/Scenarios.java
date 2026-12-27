@@ -33,6 +33,7 @@ public final class Scenarios {
         String relation,                          // op:relate — the M:N relationship name to traverse
         Map<String, Object> insert,               // op:roundtrip — the field-keyed row to WRITE
         Map<String, Object> data,                 // op:create / op:update — the field-keyed row/patch to WRITE
+        List<Map<String, Object>> rows,           // op:createMany — the field-keyed rows to bulk-CREATE
         Object expect,
         boolean expectError                       // when true, the op MUST throw (cross-subtype write rejection)
     ) {}

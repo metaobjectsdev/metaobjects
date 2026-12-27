@@ -304,11 +304,12 @@ describe.skipIf(!RUN)("the generated purchase screens in a browser", () => {
   test("operation: asks, takes its input, and shows what it answered", async () => {
     await open(`#/Purchase.view/${PURCHASE.completed}`);
     await press("Refund");
-    await says("Give the money back? This cannot be undone.");
+    await says(`Refund purchase ${PURCHASE.completed} (completed)?`);
     await fill("contactEmail", "ada@example.com");
     await fill("reason", "Bought twice");
     await picture("5-refund-form");
     await press("Refund", "form");
+    await says(`Purchase ${PURCHASE.completed} was refunded.`);
     await says("R-1042");
     await says("2026-12-02");
     // The receipt writes its amount as the record does.

@@ -35,6 +35,7 @@ import {
   type ScreensConfig,
   type UiActionProps,
   type UiCellRenderer,
+  type UiColumnFilterSpec,
   type UiDataGridProps,
   type UiNoticeProps,
   type UiPanelProps,
@@ -433,6 +434,32 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     () => createWords({ words: words as never }) as unknown as (key: string, record?: unknown) => string,
     [words],
   );
+  const titledColumns = useMemo<readonly ColumnDef<Row>[]>(() => {
+    if (words === undefined) return props.baseColumns;
+    return props.baseColumns.map((col) => {
+      const accessorKey = typeof (col as { accessorKey?: unknown }).accessorKey === "string"
+        ? (col as { accessorKey: string }).accessorKey
+        : undefined;
+      const nextHeader = typeof col.header === "string" && accessorKey !== undefined
+        ? (lookupWordOverride(words, `${spec.object}.${accessorKey}.label`) ?? col.header)
+        : undefined;
+      const meta = col.meta as { filter?: UiColumnFilterSpec | undefined } | undefined;
+      const filter = meta?.filter;
+      const nextOptions = filter?.kind === "choice" && filter.options !== undefined
+        ? filter.options.map((opt) => ({
+            ...opt,
+            label: lookupWordOverride(words, `${spec.object}.${filter.field}.${opt.value}`) ?? opt.label,
+          }))
+        : undefined;
+      const headerChanged = nextHeader !== undefined && nextHeader !== col.header;
+      if (!headerChanged && nextOptions === undefined) return col;
+      return {
+        ...col,
+        ...(headerChanged ? { header: nextHeader } : {}),
+        ...(nextOptions !== undefined ? { meta: { ...meta, filter: { ...filter!, options: nextOptions } } } : {}),
+      } as ColumnDef<Row>;
+    });
+  }, [props.baseColumns, spec.object, words]);
   const allowed = (permission: string | undefined): boolean =>
     permission === undefined || can === undefined || can(permission);
 
@@ -458,7 +485,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     screens,
   });
   const fetcher = useResolvedGridFetcher(screens);
-  const [done, setDone] = useState<{ message: string; result?: unknown; money?: ListActionSpec["money"] }>();
+  const [done, setDone] = useState<{ action: ListActionSpec; row?: unknown; result?: unknown }>();
   const [asked, setAsked] = useState<ActionTarget>();
   const [rowRefusal, setRowRefusal] = useState<RowRefusal>();
   const section = useRef<HTMLElement>(null);
@@ -478,8 +505,9 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     acted.current = true;
     setAsked(undefined);
     setDone({
-      message: actionDone(action, words, t, row),
-      ...(action.showResult === true && result !== undefined && result !== null ? { result, money: action.money } : {}),
+      action,
+      ...(row !== undefined ? { row } : {}),
+      ...(action.showResult === true && result !== undefined && result !== null ? { result } : {}),
     });
     // A row the action may have taken away must not stay selected.
     if (row === undefined) list.controls.selection?.clear();
@@ -580,8 +608,8 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
         <div className="metaobjects-list-toolbar" role="group" aria-label="List actions">{toolbar}</div>
       )}
       {done !== undefined && (
-        <Notice tone="success" message={done.message} onDismiss={() => setDone(undefined)}>
-          {done.result !== undefined ? <ResultBody value={done.result} money={done.money} /> : undefined}
+        <Notice tone="success" message={actionDone(done.action, words, t, done.row)} onDismiss={() => setDone(undefined)}>
+          {done.result !== undefined ? <ResultBody value={done.result} money={done.action.money} /> : undefined}
         </Notice>
       )}
       {failed && (
@@ -600,7 +628,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
         </div>
       )}
       <DataGrid
-        columns={props.columns !== undefined ? props.columns(props.baseColumns) : [...props.baseColumns]}
+        columns={props.columns !== undefined ? props.columns(titledColumns) : [...titledColumns]}
         grid={{ name: group, pageSize: props.pageSize ?? spec.pageSize ?? 25, filterable: spec.filterable }}
         data={list.data}
         rowCount={list.rowCount}

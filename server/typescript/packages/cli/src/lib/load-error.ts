@@ -1,5 +1,8 @@
 import type { LoaderError } from "@metaobjectsdev/metadata";
 
+/** Standard prefix for metadata load failures, shared across CLI commands. */
+export const FAILED_TO_LOAD_METADATA = "failed to load metadata";
+
 /**
  * One rendering of a metadata LOAD failure, for every command that can hit one.
  *

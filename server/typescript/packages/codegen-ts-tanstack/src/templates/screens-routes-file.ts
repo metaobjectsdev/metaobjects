@@ -125,9 +125,10 @@ export function writeScreensRoutesFile(
   const frameNameType = w.useType("FrameName", placesSpec);
   const placeOpensType = w.useType("PlaceOpens", placesSpec);
   const screenWordKeyType = w.useType("ScreenWordKey", placesSpec);
+  const screenWordRecordsType = w.useType("ScreenWordRecords", placesSpec);
   const screensModelType = w.useType("ScreensModel", placesSpec);
   const screensConfigType = `${w.useType("ScreensConfig", RUNTIME_WEB)}<${screensModelType}>`;
-  const wordsLookupType = `${w.useType("WordsLookup", RUNTIME_WEB)}<${screenWordKeyType}>`;
+  const wordsLookupType = `${w.useType("WordsLookup", RUNTIME_WEB)}<${screenWordKeyType}, ${screenWordRecordsType}>`;
   const webOpenType = `${w.useType("WebOpen", RUNTIME_WEB)}<${routePlaceType}>`;
   const resolvedPlaceType = `${w.useType("ResolvedPlace", RUNTIME_WEB)}<${routePlaceType}>`;
 
@@ -605,7 +606,6 @@ function writeObjectDerivedScreens(
         w.line(`return ${notFound("This view has no single-record route.")};`);
         return;
       }
-      writeTitle();
       writeKey();
       w.line(`const query = ${useRecord ?? useDetail!}(id, { enabled: validKey });`);
       if (useDelete !== undefined) {
@@ -615,6 +615,9 @@ function writeObjectDerivedScreens(
       w.line(useRecord !== undefined ? "const state = query.state;" : `const state = ${refs.partStateFromResult()}(query);`);
       writeUnreadStates();
       w.line(useRecord !== undefined ? "const record = state.data;" : `const record = state.data as ${rowType};`);
+      w.line(
+        `const title = place === ${viewPlaceStr} ? ctx.words(${str(`${obj.qualifier}.view.title`)}, record) : ctx.words(\`\${place}.title\` as ${refs.screenWordKeyType});`,
+      );
       if (recordComp === undefined) {
         w.block("const fields = [", () => {
           for (const f of obj.viewFields) {
@@ -631,7 +634,7 @@ function writeObjectDerivedScreens(
           w.block("<>", () => {
             if (canUpdate) {
               w.line(
-                `{allowUpdate && <ctx.ui.Button type="button" variant="primary" onClick={() => ctx.open(${updatePlaceStr}, recordKey)}>{ctx.words(${str(`${obj.qualifier}.update.title`)})}</ctx.ui.Button>}`,
+                `{allowUpdate && <ctx.ui.Button type="button" variant="primary" onClick={() => ctx.open(${updatePlaceStr}, recordKey)}>{ctx.words(${str(`${obj.qualifier}.update.title`)}, record)}</ctx.ui.Button>}`,
               );
             }
             if (canDelete) {
@@ -689,7 +692,7 @@ function writeObjectDerivedScreens(
     w.block(
       `function ${updateFn}({ place, recordKey, presentation, ${parts.form ? "values, " : ""}ctx }: { readonly place: ${refs.routePlaceType}; readonly recordKey?: ${refs.recordKeyType} | undefined; readonly presentation: "page" | "panel"; ${valuesProp}; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
       () => {
-        writeTitle();
+        if (parts.form) writeTitle();
         writeKey();
         if (!parts.form) w.line(`const query = ${useDetail!}(id, { enabled: validKey });`);
         w.line(parts.form ? `const queryClient = ${useQueryClient!}();` : `const update = ${useUpdate!}();`);
@@ -697,6 +700,9 @@ function writeObjectDerivedScreens(
         if (!parts.form) {
           w.line(`const state = ${refs.partStateFromResult()}(query);`);
           writeUnreadStates();
+          w.line(
+            `const title = place === ${updatePlaceStr} ? ctx.words(${str(`${obj.qualifier}.update.title`)}, state.data as ${rowType}) : ctx.words(\`\${place}.title\` as ${refs.screenWordKeyType});`,
+          );
         }
         w.block("const form = (", () => {
           w.open(`<${formComp!}`);

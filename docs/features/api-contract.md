@@ -298,17 +298,24 @@ and only these nine.
 
 **`like` is case-SENSITIVE SQL LIKE**
 ([ADR-0049](../../spec/decisions/ADR-0049-filter-like-is-case-sensitive-sql-like.md)):
-the author-supplied pattern binds verbatim — `%` (any run) and `_` (any
+in the author-supplied pattern, `%` (any run) and `_` (any
 single character) are the only wildcards, there is no `%`-wrapping and no
-case folding — identically on every port and every engine. Engines whose
+case folding — identically on every port and every engine. **Backslash
+escape:** a backslash (`\`) makes the immediately following `%`, `_`, or `\`
+a plain literal character (`\%`, `\_`, `\\`); a backslash before anything
+else, or at the end of the pattern, is a plain backslash; an unescaped `%`
+or `_` keeps its wildcard meaning. Every server passes the escape character
+to the database explicitly (or lowers to SQLite `GLOB` with the same rule)
+and in-memory drivers follow the same rule. Engines whose
 native LIKE is not case-sensitive are lowered around, not deferred to: on
 SQLite/D1 (whose built-in LIKE folds ASCII case) the TS runtime lowers
 `like` to GLOB with an exactly-translated pattern; on MySQL, whose LIKE follows the column's
-collation, it compares the binary value. Case-insensitive
+collation, the comparison names `utf8mb4_bin`. Case-insensitive
 matching is deliberately NOT in the operator vocabulary (FR-009 §7 /
 ADR-0036 reserve `ilike` as a future additive operator, gated on real
 consumer demand); until then, normalize case in the data or the pattern —
-or use `?search`, which IS case-insensitive.
+or use `?search`, which IS case-insensitive (and keeps its own unescaped
+behaviour).
 
 ### The list query: search, combinators and refusals
 
@@ -333,13 +340,13 @@ both corpora against real databases ([`docs/CONFORMANCE.md`](../CONFORMANCE.md))
 | `?search=<term>` | ORs a case-INSENSITIVE substring match (`%term%`) across the entity's `@filterable` text fields whose operator band includes `like`. That is plain strings and string-backed enums; it excludes a uuid or other formatted string and an int-backed enum, whose columns have no text match. It is deliberately looser than the case-sensitive `like` operator, because it is a human search box: ILIKE on Postgres, LIKE on SQLite, `LOWER() LIKE LOWER()` on MySQL. An empty `search` is no search. With `withCount`, the total counts the rows the search and filter match |
 | `filter[or][N]` / `filter[and][N]` | Boolean combinators, nesting recursively. Branches are taken in index order, not the order sent. A combinator with one branch is that branch. Conditions side by side (`filter[a][eq]=1&filter[or][0]…`) AND together. A branch that names no field (`filter[or][0]=x`) or an `or` that is not a list → `400 { "error": "invalid_filter_value", "field": "or" }` |
 | filter nesting-depth cap | Five levels of `or`/`and` are served; the sixth → `400 { "error": "filter.nesting_too_deep", "limit": 5 }`. A query-string parser has to be able to reach the cap: `qs`'s default depth of 5 keeps the sixth bracket pair as part of the key, so before 1.3.0 an over-deep TypeScript filter answered an unknown field named `[0][a][eq]` |
-| leading-wildcard gating | A `like` pattern starting with `%` → `400 { "error": "filter.leading_wildcard_disallowed", "field": "<field>" }` |
+| leading-wildcard gating | A `like` pattern starting with an **unescaped** `%` → `400 { "error": "filter.leading_wildcard_disallowed", "field": "<field>" }`. An escaped leading `\%` is allowed and matches rows starting with a literal `%` |
 | bare field parameter | `?priority=low` where `priority` is in the allowlist → HTTP 400 `{ "error": "filter.bare_field", "field": "priority", "expected": "filter[priority][eq]=low" }` instead of silently returning every row. A bare parameter named after a field of the entity that is NOT filterable (a column of the table or view the mount reads, off the allowlist) → HTTP 400 `{ "error": "filter.bare_field", "field": "kind", "filterable": false, "expected": "a filterable field — \"kind\" is not @filterable", "allowed": [<the filterable fields>] }` — declare `@filterable: true` on the field to filter by it. Any other unknown parameter (a cache-buster, a tracking tag) is still ignored, and the reserved list parameters (`filter`, `sort`, `limit`, `offset`, `search`, `withCount`, `withMore`, `withNext`, `after`) are never claimed |
 | filter-value format check | a comparison value (`eq`/`ne`/`gt`/`gte`/`lt`/`lte`, and every element of an `in` list) that cannot be the field's type → HTTP 400 `{ "error": "invalid_filter_value", "field": "publishedOn", "op": "gte", "expected": "date (YYYY-MM-DD)" }` instead of reaching SQL, where SQLite compared the text and silently returned `[]` and Postgres failed the cast. Checked per field: `field.date` (a real calendar day), `field.time` (`HH:MM[:SS[.fff]]`), `field.timestamp` (a date, optionally with a time and a `Z`/offset), `field.uuid` (`8-4-4-4-12` hex), `field.enum` (a declared member — the response adds `allowed`), numbers (an empty value is not `0`; on `field.int` / `field.long` / `field.currency` a fractional value such as `40.5` → `"expected": "integer (a whole number)"`) and booleans. A timestamp value whose offset arrived as a space — `…T00:00:00+00:00` sent unencoded, where `+` decodes to a space — adds `"hint"` saying to URL-encode the `+` as `%2B` or to use `Z`. A comparison value on a `field.timestamp` that is not `@localTime` is compared as an instant in the stored UTC spelling: a zoned value at its instant, a zoneless one read as UTC and a date alone as midnight UTC — the same rule the generated insert/update schemas store such a field by (`"2026-10-06"` is stored as `2026-10-06T00:00:00Z`: the canonical wire spelling, no fraction when it is zero; a value already spelled `YYYY-MM-DDTHH:MM:SS[.f]Z` is kept byte-for-byte), because SQLite and D1 compare the text; an `@localTime` value is kept as sent on both paths. The generated `<Entity>FilterAllowlist` carries the `format` / `enumValues` / `instant` / `integer` this needs; an allowlist generated before them still has a temporal value checked against all three temporal formats and an enum checked against the Drizzle column's own members. Before 1.3.0 only TypeScript refused a malformed comparison value; the other ports passed it through to the database |
 
 **Leading-wildcard gating is fail-closed with no metadata opt-in.** The
-generated filter allowlist refuses a leading `%` on every field, because an unanchored LIKE
-(`"%@example.com"`) cannot use a btree index. The runtime honours a per-field opt-in
+generated filter allowlist refuses an unescaped leading `%` on every field, because an unanchored LIKE
+(`"%@example.com"`) cannot use a btree index; an escaped leading `\%` (`"\%off%"`) is anchored on a literal `%` and is allowed. The runtime honours a per-field opt-in
 (`leadingWildcard: true` in TypeScript's `<Entity>FilterAllowlist`), but codegen never emits
 it. To opt a field in, hand-edit that field's entry in the generated allowlist; hand edits
 inside generated files survive regeneration through the three-way merge. There is

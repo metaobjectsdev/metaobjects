@@ -168,6 +168,16 @@ final class MySqlObjectManagerTest {
             // --- delete ---------------------------------------------------------------------
             omdb.deleteObject(oc, reread);
             assertEquals(2, omdb.getObjects(oc, product, new QueryOptions()).size());
+
+            // --- LIKE: `_` is one whole character, however many bytes it takes ------------
+            ValueObject accented = (ValueObject) product.newInstance();
+            accented.setString("title", "né");
+            accented.setInt("rank", 1);
+            accented.setBoolean("active", true);
+            accented.setDate("createdAt", new Date(CREATED_MS));
+            omdb.createObject(oc, accented);
+            assertEquals("né", only(omdb.getObjects(oc, product,
+                new QueryOptions(new Expression("title", "n_", Expression.LIKE)))).getString("title"));
         } finally {
             omdb.releaseConnection(oc);
         }

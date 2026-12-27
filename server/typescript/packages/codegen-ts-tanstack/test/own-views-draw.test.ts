@@ -1012,4 +1012,156 @@ export const screens = defineScreens<ScreensModel>({
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("worked example (examples/advanced-modeling): record-valued words on generated list and form compile from the model and render in two languages", async () => {
+    const dir = scratchDir("own-views-words-");
+    try {
+      const genDir = join(dir, "generated");
+      mkdirSync(genDir, { recursive: true });
+      writeFileSync(join(dir, "db.ts"), "export const db: unknown = undefined;\n");
+      const screensSrc = readFileSync(join(ADVANCED_EXAMPLE, "src", "screens.tsx"), "utf8");
+      writeFileSync(join(dir, "screens.tsx"), screensSrc);
+
+      const root = await loadAdvancedModeling();
+      await runGen({
+        projectRoot: dir,
+        config: defineConfig({
+          outDir: "generated",
+          extStyle: "none",
+          dbImport: "../db",
+          outputLayout: "flat",
+          dialect: "postgres",
+          generators: [
+            entityFile({ allowlists: false }),
+            screensModelFile(),
+            formFile({ screens: "../screens" }),
+            tanstackGrid({ filter: (e) => e.name === "Purchase", screens: "../screens" }),
+            recordFile({ filter: (e) => e.name === "Purchase", screens: "../screens" }),
+          ],
+        }),
+        metadata: root,
+      });
+
+      // 1. Model-typed words in screens.tsx (enWords + frWords) compile clean.
+      expect(compile(dir, ["screens.tsx", "generated/screens-model.ts"])).toEqual([]);
+
+      // 2. A wrong field name on a record-valued word fails to compile.
+      writeFileSync(
+        join(dir, "bad-word-field.tsx"),
+        `import { defineScreens, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import type { ScreensModel } from "./generated/screens-model";
+const fetcher: EntityFetcher = async <T,>() => ({} as T);
+export const s = defineScreens<ScreensModel>({
+  fetcher,
+  words: { "Purchase.promoNote.hint": (p) => String(p.nonExistentField) },
+});
+`,
+      );
+      const badFieldDiags = compile(dir, ["bad-word-field.tsx", "generated/screens-model.ts"]);
+      expect(badFieldDiags.length).toBeGreaterThan(0);
+      expect(badFieldDiags.join("\n")).toMatch(/nonExistentField/);
+
+      // 3. Recordless words (empty list, column heading, bulk action) reject functions at compile time.
+      writeFileSync(
+        join(dir, "bad-recordless.tsx"),
+        `import { defineScreens, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import type { ScreensModel } from "./generated/screens-model";
+const fetcher: EntityFetcher = async <T,>() => ({} as T);
+export const s1 = defineScreens<ScreensModel>({ fetcher, words: { "Purchase.list.empty": () => "Empty" } });
+export const s2 = defineScreens<ScreensModel>({ fetcher, words: { "Purchase.amountCents.label": () => "Amount" } });
+export const s3 = defineScreens<ScreensModel>({ fetcher, words: { "Purchase.archivePurchases.confirm": () => "Archive?" } });
+`,
+      );
+      const badRecordlessDiags = compile(dir, ["bad-recordless.tsx", "generated/screens-model.ts"]);
+      expect(badRecordlessDiags).toHaveLength(3);
+      for (const diag of badRecordlessDiags) expect(diag).toMatch(/not assignable to type 'string'/);
+
+      // 4. Live render of generated PurchaseList and PurchaseForm in English and French (zero hand components/hooks).
+      const screensJs = ts.transpileModule(screensSrc, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+      }).outputText;
+      const screensExports: Record<string, unknown> = {};
+      new Function("exports", "require", screensJs)(screensExports, (spec: string) => {
+        if (spec === "@metaobjectsdev/runtime-web") return runtimeWeb;
+        return fromReact(spec);
+      });
+      const programId = "11111111-1111-4111-8111-111111111111";
+      const sampleRow = {
+        id: "p-12",
+        programId,
+        amountCents: 4900,
+        status: "completed" as const,
+        purchasedAt: "2026-12-25T10:00:00Z",
+        promoNote: "WELCOME",
+        createdAt: "2026-12-25T10:00:00Z",
+        updatedAt: "2026-12-25T10:00:00Z",
+      };
+      const fakeFetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
+        const method = init?.method ?? "GET";
+        if (method === "GET" && path.includes("/purchases")) return { rows: [sampleRow], total: 1 } as T;
+        if (method === "GET" && path.includes(`/programs/${programId}`)) return { id: programId, title: "Course", summary: "Intro", updatedAt: "v1" } as T;
+        if (method === "GET" && path.includes("/programs")) return { rows: [{ id: programId, title: "Course" }], total: 1 } as T;
+        if (method === "PATCH") return { ...sampleRow, ...JSON.parse(String(init?.body ?? "{}")) } as T;
+        return sampleRow as T;
+      };
+      const enScreens = { ...(screensExports.screens as Record<string, unknown>), fetcher: fakeFetcher };
+      const frScreens = { ...(screensExports.frScreens as Record<string, unknown>), fetcher: fakeFetcher };
+
+      const load = makeModuleEvaluator(genDir, { screens: enScreens });
+      const { PurchaseList } = load("Purchase.columns") as { PurchaseList: any };
+      const { PurchaseForm } = load("Purchase.form") as { PurchaseForm: any };
+      const { ScreensProvider } = reactRuntime;
+
+      const tree = (activeScreens: unknown) =>
+        React.createElement(
+          ScreensProvider,
+          { screens: activeScreens },
+          React.createElement(
+            "div",
+            null,
+            React.createElement("section", { "data-surface": "list" }, React.createElement(PurchaseList, { gridState: false })),
+            React.createElement(
+              "section",
+              { "data-surface": "form" },
+              React.createElement(PurchaseForm, { defaultValues: sampleRow, joinedValues: { "program.listing": null } }),
+            ),
+          ),
+        );
+
+      const view = render(tree(enScreens));
+      await waitFor(() => expect(view.container.querySelector('[data-surface="list"] button')).not.toBeNull());
+      // List: column header + row action confirm dialog with values from the row (English).
+      expect(view.container.querySelector('[data-surface="list"] thead')?.textContent).toContain("Amount");
+      const refundBtnEn = [...view.container.querySelectorAll('[data-surface="list"] button')].find((b) =>
+        b.textContent?.includes("Refund"),
+      )!;
+      fireEvent.click(refundBtnEn);
+      await waitFor(() => expect(view.container.querySelector('[data-surface="list"] dialog')?.textContent).toContain("Refund purchase p-12 (completed)?"));
+
+      // Form: record-valued hint + saved notice (English).
+      expect(view.container.querySelector('[data-surface="form"] .metaobjects-field-hint')?.textContent).toBe(
+        "Required while status is completed.",
+      );
+      fireEvent.change(view.container.querySelector('[data-surface="form"] input[name="promoNote"]')!, { target: { value: "SPRING" } });
+      fireEvent.submit(view.container.querySelector('[data-surface="form"] form')!);
+      await waitFor(() =>
+        expect(view.container.querySelector('[data-surface="form"] [data-notice="saved"]')?.textContent).toContain(
+          "Saved purchase p-12 (completed).",
+        ),
+      );
+
+      // Switch to French words table via ScreensProvider (no hand component, hook, or page).
+      view.rerender(tree(frScreens));
+      expect(view.container.querySelector('[data-surface="list"] thead')?.textContent).toContain("Montant");
+      expect(view.container.querySelector('[data-surface="list"] dialog')?.textContent).toContain("Rembourser l'achat p-12 (completed) ?");
+      expect(view.container.querySelector('[data-surface="form"] .metaobjects-field-hint')?.textContent).toBe(
+        "Obligatoire tant que le statut est completed.",
+      );
+      expect(view.container.querySelector('[data-surface="form"] [data-notice="saved"]')?.textContent).toContain(
+        "Achat p-12 enregistré (completed).",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

@@ -119,6 +119,7 @@ public final class ScenarioLoader {
             (String) q.get("relation"),
             (Map<String, Object>) q.get("insert"),
             (Map<String, Object>) q.get("data"),
+            (List<Map<String, Object>>) q.get("rows"),
             q.get("expect"),
             Boolean.TRUE.equals(q.get("expect-error")));
     }
