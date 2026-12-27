@@ -14,6 +14,7 @@ import {
   FIELD_SUBTYPE_LONG,
   OBJECT_ATTR_DISCRIMINATOR,
   OBJECT_SUBTYPE_ENTITY,
+  isAppendOnly,
   parseOldNames,
   type MetaField,
   type MetaObject,
@@ -428,7 +429,21 @@ class Planner {
     return this.keyValue(target, this.targetKey(target, value), value);
   }
 
+  /** ADR-0074: a rows file may add rows to an append-only table, and nothing else. */
+  private refuseChanges(raw: RawEntity): void {
+    if (!isAppendOnly(raw.object)) return;
+    const only = `${raw.name}: its table is append-only, so`;
+    const filesOf = (entries: readonly RawEntry[]): string[] => entries.map((e) => e.file);
+    if (raw.rows.length > 0 && raw.once !== true) {
+      this.problem(`${only} a rows file may add rows and never change one. Add ${WORD_ONCE}: true.`, ...raw.files);
+    }
+    const renamed = raw.rows.filter((r) => r.renamedFrom !== undefined);
+    if (renamed.length > 0) this.problem(`${only} no row can get a new key. Take out ${WORD_RENAMED_FROM}.`, ...filesOf(renamed));
+    if (raw.deletes.length > 0) this.problem(`${only} no row can be deleted. Take out ${WORD_DELETE}:.`, ...filesOf(raw.deletes));
+  }
+
   private planEntity(raw: RawEntity): PlannedEntity | undefined {
+    this.refuseChanges(raw);
     const key = this.matchKey(raw);
     if (key === undefined) return undefined;
     const rows: PlannedRow[] = [];
