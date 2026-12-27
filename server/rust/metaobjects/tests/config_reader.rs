@@ -689,7 +689,8 @@ fn the_shipped_tokens_and_manifests_are_embedded() {
             "iam",
             "iam/db",
             "iam/signin",
-            "iam/signin-db"
+            "iam/signin-db",
+            "timers"
         ]
     );
     assert_eq!(library_manifests()["iam"].name, "iam");

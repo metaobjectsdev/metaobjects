@@ -1,0 +1,15 @@
+{
+  "$comment": "Library manifest (FR-043 §4). Embedded beside the YAML in every port. Every fact here is RESOLVED by a test, never trusted: `packages` against the library loaded standalone, `layers[].refs` against the embedded set, `generators[].name` against the generator registry, `generators[].anchor` against the library's own nodes, and `name` against the last package segment.",
+  "name": "timers",
+  "kind": "feature",
+  "stability": "preview",
+  "since": "1.4.0",
+  "description": "One read address for a process's recorded call timings, guarded by a declared secret and filtered to the calls that matter.",
+  "useWhen": "the application records call timings and needs one guarded read address to inspect them",
+  "packages": ["metaobjects::timers"],
+  "layers": {
+    "": { "refs": ["timers/model", "timers/requirements"], "description": "the filter shape, row shape, GET /timers query and its requirements — sourceless, so it adds no tables" }
+  },
+  "generators": [],
+  "runtime": { "typescript": ["@metaobjectsdev/runtime-ts"] }
+}

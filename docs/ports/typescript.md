@@ -633,6 +633,47 @@ Pass the full name as a string so the row matches the generated rows, which use 
 fully qualified entity name. Passing the entity constant records under its short name, so two
 entities with the same short name share one row.
 
+### Reading timings: the `timers` library
+
+Opt into `"libraries": ["timers"]` in `.metaobjects/config.json` to add the `metaobjects::timers`
+read surface (`TimerQuestion`, `TimerRow`, and `GET /timers` on `api.operational` `Timers` with
+permission `timers.read`). It declares no tables and no new metadata words, loads in all six
+ports, and is independent of `"timers": { "generate": true }` — it works with hand-written
+`timed()` calls alone.
+
+Mount the TypeScript answering route with `mountTimersRoute` (`@metaobjectsdev/runtime-ts/fastify`)
+or `mountTimersRouteHono` (`@metaobjectsdev/runtime-ts/hono`), passing the **name** of the
+environment variable that holds a declared secret of the project (`credential.secret` or a
+`@secret: true` field on `object.settings`):
+
+```ts
+import { mountTimersRoute } from "@metaobjectsdev/runtime-ts/fastify";
+
+mountTimersRoute({ fastify: app, keyEnv: "TIMERS_KEY", prefix: "/api" });
+```
+
+When the variable named by `keyEnv` is unset or empty, the route is not registered at all, so the
+address does not exist. When it is set, callers send `Authorization: Bearer <key>`; a missing or
+wrong key is compared in constant time and answered through the framework's own 404 handler
+(byte-for-byte identical to any unknown address), and no key is ever logged. `createTimersGuard`
+exposes the same constant-time `timers.read` check for generated services or custom transports.
+
+Five optional query filters narrow the answer — `includeZero` (default `false`), `slowerThanMs`
+(95th percentile strictly above the threshold), `minCalls`, `changedSince` (ISO-8601 timestamp or
+UTC `HH:MM`), and `top` (default `50`, ordered by share of total time descending). An unknown
+filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_value`). Reading
+never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
+`Accept: application/json` for a `TimerRow[]` JSON array:
+
+```
+timers[20 of 1,230 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:
+  quillhaven::parcels::ShipmentView,list,11520,23,210,1900,41%
+  quillhaven::parcels::Shipment,create,4310,4,88,240,18%
+  quillhaven::rates::Rates,rateLookup,3720,260,410,1200,15%
+since: 2026-12-27 12:04 (process start)   copy: 7c1e
+more: top=50 · slowerThanMs=500 · changedSince=13:55
+```
+
 ### Decimals and null members on the wire
 
 What the generated routes write is the project setting `wire` in `.metaobjects/config.json`

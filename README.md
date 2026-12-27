@@ -347,7 +347,8 @@ metaobjects/
 ├── library/                        # shipped libraries, opt-in per project via `libraries: [...]`
 │   ├── ai/                         #   the LLM-call trace envelope (stable)
 │   ├── audit/                      #   who changed what, with the values before and after (preview)
-│   └── iam/                        #   users, groups, roles, grants; optional sign-in records (preview)
+│   ├── iam/                        #   users, groups, roles, grants; optional sign-in records (preview)
+│   └── timers/                     #   one guarded read address for recorded call timings (preview)
 ├── packs/                          # independent packs, outside the default bundle, each with its
 │                                   #   own version (ADR-0069; listed in packs/README.md)
 ├── templates/                      # canonical api/docs Mustache templates (the SSOT the
