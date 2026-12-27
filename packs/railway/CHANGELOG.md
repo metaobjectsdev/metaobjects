@@ -4,6 +4,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Refused: `app.job @timeZone` other than `UTC` (`ERR_RAILWAY_SCHEDULE`).** Railway runs schedules in UTC only.
+
 - **An app's volume is mounted.** A `grant.volume` on the role an app runs as declares the volume in `railway.ts`,
   mounts it on the app's service at `/mnt/<volume>` and sets `<VOLUME>_PATH`. `mountPath` changes the path, `sizeMB`
   the size and `name` the volume's name. Two apps on one volume, two volumes on one app and several copies of an app

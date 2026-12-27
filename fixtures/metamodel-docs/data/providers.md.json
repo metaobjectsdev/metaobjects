@@ -578,7 +578,7 @@
         },
         {
           "typeSubType": "app.job",
-          "attrs": "`@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`"
+          "attrs": "`@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`, `@timeZone`"
         },
         {
           "typeSubType": "app.service",

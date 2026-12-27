@@ -625,6 +625,8 @@ public final class SystemsRules {
         return null;
     }
 
+    private static final String UTC_TIME_ZONE = "UTC";
+
     public static List<ModelRuleFinding> schedulesFindings(MetaRoot root) {
         Model model = new Model(root);
         List<ModelRuleFinding> out = new ArrayList<>();
@@ -634,6 +636,9 @@ public final class SystemsRules {
             // A schedule with no one meaning is not judged: the platform packs refuse it with the reason.
             Cron.Schedule cron = Cron.read(schedule).schedule();
             if (cron == null) continue;
+            String zone = stringAttr(job, APP_ATTR_TIME_ZONE);
+            // An export's @availableBy is a UTC time and is not judged against a schedule in another zone (ADR-0070).
+            boolean utc = zone == null || UTC_TIME_ZONE.equals(zone);
             for (MetaData api : resolveAll(model, job, APP_ATTR_PROVIDES, ApiConstants.TYPE_API)) {
                 if (!ApiConstants.API_SUBTYPE_BATCH.equals(api.getSubType())) continue;
                 // ADR-0039: resolving, the API's effective operations.
@@ -644,7 +649,7 @@ public final class SystemsRules {
                     if (frequency == null || !ApiConstants.FREQUENCIES.contains(frequency)) continue;
                     String raw = export ? stringAttr(op, ApiConstants.ATTR_AVAILABLE_BY) : null;
                     // A malformed @availableBy is the loader's to refuse; here it is read only in its own form.
-                    String by = raw != null && ApiConstants.AVAILABLE_BY_PATTERNS.get(frequency).matcher(raw).matches() ? raw : null;
+                    String by = utc && raw != null && ApiConstants.AVAILABLE_BY_PATTERNS.get(frequency).matcher(raw).matches() ? raw : null;
                     String why = breach(cron, frequency, by);
                     if (why == null) continue;
                     String promise = export

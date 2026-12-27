@@ -507,6 +507,8 @@ public static class SystemsRules
         return null;
     }
 
+    private const string UtcTimeZone = "UTC";
+
     public static IEnumerable<ModelRuleFinding> SchedulesFindings(MetaRoot root)
     {
         foreach (var job in OwnJobs(root))
@@ -515,6 +517,9 @@ public static class SystemsRules
             if (schedule is null) continue;
             // A schedule with no one meaning is not judged: the platform packs refuse it with the reason.
             if (CronReader.Read(schedule).Cron is not { } cron) continue;
+            var zone = StringAttr(job, APP_ATTR_TIME_ZONE);
+            // An export's @availableBy is a UTC time and is not judged against a schedule in another zone (ADR-0070).
+            var utc = zone is null || zone == UtcTimeZone;
             foreach (var api in ResolveAll(job, APP_ATTR_PROVIDES, TYPE_API))
             {
                 if (api.SubType != API_SUBTYPE_BATCH) continue;
@@ -526,7 +531,7 @@ public static class SystemsRules
                     if (frequency is null || !FREQUENCIES.Contains(frequency)) continue;
                     var raw = op.SubType == OPERATION_SUBTYPE_EXPORT ? StringAttr(op, OPERATION_ATTR_AVAILABLE_BY) : null;
                     // A malformed @availableBy is the loader's to refuse; here it is read only in its own form.
-                    var by = raw is not null && AVAILABLE_BY_PATTERNS[frequency].IsMatch(raw) ? raw : null;
+                    var by = utc && raw is not null && AVAILABLE_BY_PATTERNS[frequency].IsMatch(raw) ? raw : null;
                     var why = Breach(cron, frequency, by);
                     if (why is null) continue;
                     var promise = op.SubType == OPERATION_SUBTYPE_EXPORT

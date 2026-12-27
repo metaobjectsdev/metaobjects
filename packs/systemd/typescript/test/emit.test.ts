@@ -24,3 +24,11 @@ test("the generator writes the golden tree, and only it", async () => {
 test("a project with no settings file gets no tree", async () => {
   expect((await render(await lighthouse(), undefined)).size).toBe(0);
 });
+
+test("systemdFiles({ write: 'job-units' }) writes only scheduled jobs' service and timer", async () => {
+  const files = await render(await lighthouse(), SETTINGS, { write: "job-units" });
+  expect([...files.keys()].sort()).toEqual([
+    "deploy/host/production/beacon/beacon-01/tidy/release/units/beacon-production-tidy.service",
+    "deploy/host/production/beacon/beacon-01/tidy/release/units/beacon-production-tidy.timer",
+  ]);
+});

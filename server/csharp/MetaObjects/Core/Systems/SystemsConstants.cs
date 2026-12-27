@@ -6,6 +6,8 @@ namespace MetaObjects.Core.Systems;
 
 public static class SystemsConstants
 {
+    public const string SYSTEM_SUBTYPE_SOFTWARE = "software";
+
     public const string APP_SUBTYPE_SERVICE = "service";
     public const string APP_SUBTYPE_CLIENT = "client";
     public const string APP_SUBTYPE_JOB = "job";
@@ -23,8 +25,10 @@ public static class SystemsConstants
     public const string APP_ATTR_RUNS_AS = "runsAs";
     /// <summary>The APIs an app serves.</summary>
     public const string APP_ATTR_PROVIDES = "provides";
-    /// <summary>A job's five-field cron line, in UTC.</summary>
+    /// <summary>A job's five-field cron line, in the zone of @timeZone (UTC when absent).</summary>
     public const string APP_ATTR_SCHEDULE = "schedule";
+    /// <summary>The IANA time zone a job's @schedule is read in; absent means UTC.</summary>
+    public const string APP_ATTR_TIME_ZONE = "timeZone";
     /// <summary>The queues of the job's own system whose messages start it.</summary>
     public const string APP_ATTR_ON_MESSAGES = "onMessages";
     /// <summary>The events whose arrival starts the job.</summary>

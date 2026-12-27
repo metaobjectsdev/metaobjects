@@ -14,15 +14,22 @@
 
 import type { GenContext, Generator } from "./generator.js";
 import {
+  APP_ATTR_SCHEDULE,
+  APP_ATTR_TIME_ZONE,
+  APP_SUBTYPE_JOB,
   OPERATION_ATTR_ERRORS,
   OPERATION_ATTR_TRANSITIONS,
   OPERATION_SUBTYPE_COMMAND,
   RESERVED_ERROR_CODES,
+  SYSTEM_SUBTYPE_SOFTWARE,
+  TYPE_APP,
+  TYPE_SYSTEM,
   claimedTransitions,
   commandPermission,
   derivedCommandsOf,
   effectivePackageOf,
   isMetaObject,
+  isOwnTopLevel,
   isPublicPoint,
   lifecyclesOf,
   modelEntities,
@@ -36,7 +43,11 @@ import {
   transitionTo,
   type MetaData,
   type MetaObject,
+  type MetaRoot,
 } from "@metaobjectsdev/metadata";
+
+/** The default time zone of a scheduled job when `@timeZone` is absent. */
+const UTC_TIME_ZONE = "UTC";
 
 /** The wire codes the enforcing shell answers on its own (ADR-0066 §6): the first five of the
  *  reserved codes. The rest of `RESERVED_ERROR_CODES` belongs to the API contract's transport. */
@@ -234,6 +245,54 @@ export function rulesNamesOf(root: MetaData, opts: RulesNamesOpts = {}): RulesNa
       errors: [...errors].sort(),
     };
   });
+}
+
+/** One scheduled `app.job` of a `system.software`. */
+export interface SystemJobSchedule {
+  readonly name: string;
+  readonly schedule: string;
+  readonly timeZone: string;
+}
+
+/** The scheduled jobs of one own `system.software`. */
+export interface SystemJobsGroup {
+  readonly package: string;
+  readonly system: string;
+  readonly jobs: readonly SystemJobSchedule[];
+}
+
+function nonEmptyString(node: MetaData, attr: string): string | undefined {
+  const v = node.attr(attr);
+  return typeof v === "string" && v !== "" ? v : undefined;
+}
+
+/**
+ * Every own `system.software` with at least one `app.job` declaring `@schedule`, in model order.
+ * A model with no scheduled job yields `[]`.
+ */
+export function systemJobsOf(root: MetaData, opts: RulesNamesOpts = {}): SystemJobsGroup[] {
+  const matches = opts.matches ?? (() => true);
+  const out: SystemJobsGroup[] = [];
+  const metaRoot = root as MetaRoot;
+  for (const node of root.children()) {
+    if (node.type !== TYPE_SYSTEM || node.subType !== SYSTEM_SUBTYPE_SOFTWARE) continue;
+    if (!isOwnTopLevel(metaRoot, node)) continue;
+    const pkg = packageOf(node);
+    if (opts.filtered === true && !untargetedOperationPlaced(root, pkg, matches)) continue;
+    const jobs: SystemJobSchedule[] = [];
+    for (const child of node.children()) {
+      if (child.type !== TYPE_APP || child.subType !== APP_SUBTYPE_JOB) continue;
+      const schedule = nonEmptyString(child, APP_ATTR_SCHEDULE);
+      if (schedule === undefined) continue;
+      jobs.push({
+        name: child.name,
+        schedule,
+        timeZone: nonEmptyString(child, APP_ATTR_TIME_ZONE) ?? UTC_TIME_ZONE,
+      });
+    }
+    if (jobs.length > 0) out.push({ package: pkg, system: node.name, jobs });
+  }
+  return out;
 }
 
 /**

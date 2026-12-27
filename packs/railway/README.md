@@ -167,9 +167,10 @@ against a stand-in.
 Railway's [cron jobs](https://docs.railway.com/cron-jobs) take a five-field expression in UTC
 ([`deploy.cronSchedule`](https://docs.railway.com/config-as-code/reference)) and start runs no less
 than five minutes apart. A schedule with runs closer than that, across the hour included (`*/7` runs
-at :56 and :00), or one cron reads more than one way, is refused (`ERR_RAILWAY_SCHEDULE`). Railway
-may start a run some minutes late and skips one that is due while the last is still going;
-`unexpressed.md` says so for each job.
+at :56 and :00), or one cron reads more than one way, is refused (`ERR_RAILWAY_SCHEDULE`). Any
+`@timeZone` other than `UTC` is refused (`ERR_RAILWAY_SCHEDULE`) because Railway runs schedules in
+UTC only. Railway may start a run some minutes late and skips one that is due while the last is
+still going; `unexpressed.md` says so for each job.
 
 ## Which release is running
 
