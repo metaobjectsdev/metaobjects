@@ -25,6 +25,7 @@ import {
   type UiColumnFilterSpec,
   type UiGridControls,
 } from "@metaobjectsdev/runtime-web";
+import { EntityFetcherToken } from "./entity-fetcher.token.js";
 import { ReferenceBatchController } from "./record.controller.js";
 import { resolveGridCellValue, ScreensToken, type ResolvedGridCell } from "./screens.js";
 
@@ -128,6 +129,12 @@ const MAX_GRID_SORT_KEYS = 3;
       <table [attr.aria-busy]="isLoading">
         <thead>
           <tr>
+            <th *ngIf="selectable" scope="col">
+              <input type="checkbox"
+                     aria-label="Select all on page"
+                     [checked]="allOnPageSelected()"
+                     (change)="onToggleAllSelect($event)" />
+            </th>
             <th *ngFor="let col of visibleColumns(); trackBy: trackById"
                 scope="col"
                 [style.width.px]="col.meta?.width ?? null"
@@ -139,6 +146,7 @@ const MAX_GRID_SORT_KEYS = 3;
               </button>
               <ng-template #plainHeader>{{ col.header }}</ng-template>
             </th>
+            <th *ngIf="rowActionsFor" scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -146,6 +154,12 @@ const MAX_GRID_SORT_KEYS = 3;
               [attr.tabindex]="rowClick.observed ? 0 : null"
               (click)="onRowClickInternal(row)"
               (keydown)="onRowKeyDown($event, row)">
+            <td *ngIf="selectable" (click)="$event.stopPropagation()">
+              <input type="checkbox"
+                     [attr.aria-label]="'Select row ' + (i + 1)"
+                     [checked]="isSelected ? isSelected(row) : false"
+                     (change)="onToggleRowSelect(row, $event)" />
+            </td>
             <td *ngFor="let col of visibleColumns(); trackBy: trackById">
               <ng-container *ngIf="resolveCell(col, row) as cell">
                 <a *ngIf="cell.href; else plainCell"
@@ -157,6 +171,19 @@ const MAX_GRID_SORT_KEYS = 3;
                 </ng-template>
               </ng-container>
             </td>
+            <td *ngIf="rowActionsFor" (click)="$event.stopPropagation()">
+              <span class="metaobjects-row-actions">
+                <button *ngFor="let act of rowActionsFor(row)"
+                        type="button"
+                        [attr.data-action]="act.name"
+                        [attr.data-danger]="act.danger ? 'true' : null"
+                        (click)="rowAction.emit({ name: act.name, row })">{{ act.label }}</button>
+              </span>
+              <span *ngIf="rowRefusalFor && rowRefusalFor(row) as refused" role="alert" class="metaobjects-row-refusal">
+                {{ refused.message }}
+                <button type="button" (click)="dismissRowRefusal.emit()">Dismiss</button>
+              </span>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -165,13 +192,28 @@ const MAX_GRID_SORT_KEYS = 3;
         <span *ngIf="emptyState">{{ emptyState }}</span>
         <ng-content select="[empty]"></ng-content>
       </div>
-      <div *ngIf="canPreviousPage() || canNextPage()" [class]="paginationClassName ?? ''">
+      <div *ngIf="showPager()" [class]="paginationClassName ?? ''">
+        <button *ngIf="controls?.paging" type="button" (click)="firstPage()" [disabled]="!canPreviousPage()">First</button>
         <button type="button" (click)="previousPage()" [disabled]="!canPreviousPage()">Prev</button>
         <ng-container *ngIf="!controls || controls.paging.mode === 'count'">
           <span>Page {{ pageIndex + 1 }} of {{ pageCount() }}</span>
           <span>{{ rowCount }} total</span>
+          <input *ngIf="controls?.paging?.goTo"
+                 type="number"
+                 aria-label="Go to page"
+                 [min]="1"
+                 [max]="pageCount()"
+                 [value]="pageIndex + 1"
+                 (change)="onJumpPage($event)" />
         </ng-container>
         <button type="button" (click)="nextPage()" [disabled]="!canNextPage()">Next</button>
+        <button *ngIf="controls?.paging?.last" type="button" (click)="lastPage()" [disabled]="!canNextPage()">Last</button>
+        <select *ngIf="controls?.paging && controls.paging.pageSizes.length > 0"
+                aria-label="Page size"
+                [value]="effectivePageSize()"
+                (change)="onPageSizeChange($event)">
+          <option *ngFor="let sz of controls.paging.pageSizes" [value]="sz" [selected]="sz === effectivePageSize()">{{ sz }}</option>
+        </select>
       </div>
     </div>
   `,
@@ -191,24 +233,34 @@ export class EntityGridComponent implements OnChanges {
   @Input() draw?: ScreenDraw<string, DrawRenderer<any, unknown>>;
   @Input() screens?: ScreensConfig<any>;
   @Input() controls?: UiGridControls<Record<string, unknown>>;
+  @Input() references?: ReferenceBatchController;
+  @Input() selectable = false;
+  @Input() isSelected?: (row: Record<string, unknown>) => boolean;
+  @Input() rowActionsFor?: (row: Record<string, unknown>) => readonly { readonly name: string; readonly label: string; readonly danger?: boolean | undefined }[];
+  @Input() rowRefusalFor?: (row: Record<string, unknown>) => { readonly message: string } | undefined;
   @Input() className?: string;
   @Input() paginationClassName?: string;
   @Output() rowClick = new EventEmitter<Record<string, unknown>>();
   @Output() pageChange = new EventEmitter<EntityGridPageChange>();
   @Output() sortChange = new EventEmitter<readonly GridSortKey[]>();
+  @Output() toggleRowSelect = new EventEmitter<{ readonly row: Record<string, unknown>; readonly selected: boolean }>();
+  @Output() toggleAllSelect = new EventEmitter<boolean>();
+  @Output() rowAction = new EventEmitter<{ readonly name: string; readonly row: Record<string, unknown> }>();
+  @Output() dismissRowRefusal = new EventEmitter<void>();
 
   readonly columnsSig = signal<EntityGridColumn[]>([]);
   readonly dataSig = signal<Record<string, unknown>[]>([]);
   readonly resolvedColumns = computed(() => this.columnsSig());
 
   private readonly injectedScreens = inject(ScreensToken, { optional: true }) ?? undefined;
+  private readonly injectedFetcher = inject(EntityFetcherToken, { optional: true }) ?? undefined;
   private refBatch: ReferenceBatchController | undefined;
   private refBatchScreens: ScreensConfig<any> | undefined;
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes["columns"]) this.columnsSig.set(this.columns);
     if (changes["data"]) this.dataSig.set(this.data);
-    if (changes["columns"] || changes["data"] || changes["screens"]) {
+    if (!this.references && (changes["columns"] || changes["data"] || changes["screens"])) {
       void this.syncReferences();
     }
   }
@@ -222,11 +274,12 @@ export class EntityGridComponent implements OnChanges {
   }
 
   private ensureRefBatch(): ReferenceBatchController | undefined {
+    if (this.references !== undefined) return this.references;
     const screens = this.effectiveScreens();
-    if (screens?.fetcher === undefined) return undefined;
+    if (screens?.fetcher === undefined && this.injectedFetcher === undefined) return undefined;
     if (this.refBatch === undefined || this.refBatchScreens !== screens) {
       this.refBatchScreens = screens;
-      this.refBatch = new ReferenceBatchController({ screens });
+      this.refBatch = new ReferenceBatchController({ screens, fetcher: this.injectedFetcher });
     }
     return this.refBatch;
   }
@@ -303,6 +356,44 @@ export class EntityGridComponent implements OnChanges {
 
   canNextPage(): boolean {
     return this.controls?.paging.hasNext ?? this.pageIndex + 1 < this.pageCount();
+  }
+
+  showPager(): boolean {
+    return this.canPreviousPage() || this.canNextPage() || (this.controls?.paging.pageSizes.length ?? 0) > 0;
+  }
+
+  firstPage(): void {
+    if (!this.canPreviousPage() || this.isLoading) return;
+    this.controls?.paging.first();
+  }
+
+  lastPage(): void {
+    if (!this.canNextPage() || this.isLoading) return;
+    this.controls?.paging.last?.();
+  }
+
+  onJumpPage(event: Event): void {
+    const raw = Number((event.target as HTMLInputElement | null)?.value);
+    if (!Number.isFinite(raw) || raw < 1) return;
+    this.controls?.paging.goTo?.(Math.floor(raw));
+  }
+
+  onPageSizeChange(event: Event): void {
+    const raw = Number((event.target as HTMLSelectElement | null)?.value);
+    if (!Number.isFinite(raw) || raw < 1) return;
+    this.controls?.paging.setPageSize(Math.floor(raw));
+  }
+
+  allOnPageSelected(): boolean {
+    return this.data.length > 0 && this.isSelected !== undefined && this.data.every((r) => this.isSelected!(r));
+  }
+
+  onToggleAllSelect(event: Event): void {
+    this.toggleAllSelect.emit(Boolean((event.target as HTMLInputElement | null)?.checked));
+  }
+
+  onToggleRowSelect(row: Record<string, unknown>, event: Event): void {
+    this.toggleRowSelect.emit({ row, selected: Boolean((event.target as HTMLInputElement | null)?.checked) });
   }
 
   previousPage(): void {

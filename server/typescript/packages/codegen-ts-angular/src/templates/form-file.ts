@@ -9,7 +9,7 @@ import {
   GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkFields, isCredentialField, restPath,
   VIEW_CONTEXT_FORM, viewForContext, type RenderContext,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { labelForEntry, viewKindForEntry } from "@metaobjectsdev/codegen-ts/templates/field-meta";
+import { currencyMetaForEntry, labelForEntry, viewKindForEntry } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import {
   collectJoinedSections, collectLayoutSectionKeys, collectWholeViewValidatorChecks,
   extractDependentFieldRules, extractModelDefaults, extractReferencePickers, findLockField,
@@ -18,7 +18,9 @@ import {
 } from "@metaobjectsdev/codegen-ts/templates/form-whole";
 import {
   databaseDefaultExpression, FIELD_ATTR_FORM_EXCLUDE, FIELD_ATTR_MAX_LENGTH,
-  FIELD_ATTR_REQUIRED, FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_OBJECT,
+  FIELD_ATTR_REQUIRED, FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DATE,
+  FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_INT,
+  FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_TIME, FIELD_SUBTYPE_TIMESTAMP,
   isCurrentTimestampExpression, takesInput, tenantOwnerFieldOf,
   VIEW_SUBTYPE_CHECKBOX, VIEW_SUBTYPE_IMAGE, type MetaField, type MetaObject,
 } from "@metaobjectsdev/metadata";
@@ -65,16 +67,50 @@ function blankFieldsOf(entries: readonly WholeFormFieldEntry[]): string[] {
   return out;
 }
 
+const NUMERIC_SUBTYPES = new Set<string>([
+  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_CURRENCY, "decimal",
+]);
+
+function fieldInputType(f: MetaField): string {
+  if (f.subType === FIELD_SUBTYPE_CURRENCY) return "currency";
+  if (f.subType === FIELD_SUBTYPE_BOOLEAN) return "boolean";
+  if (f.subType === FIELD_SUBTYPE_DATE) return "date";
+  if (f.subType === FIELD_SUBTYPE_TIME) return "time";
+  if (f.subType === FIELD_SUBTYPE_TIMESTAMP) return "timestamp";
+  if (f.subType === FIELD_SUBTYPE_ENUM) return "enum";
+  if (NUMERIC_SUBTYPES.has(f.subType)) return "number";
+  if (f.subType === FIELD_SUBTYPE_OBJECT) return "object";
+  return "string";
+}
+
+function serializeFieldEntry(e: WholeFormFieldEntry) {
+  const f = e.field;
+  const currency = currencyMetaForEntry(f, e.view);
+  const rawVals = f.subType === FIELD_SUBTYPE_ENUM ? f.attr("values") : undefined;
+  const options = Array.isArray(rawVals) ? rawVals.map((v) => String(v)) : undefined;
+  return {
+    kind: "field" as const,
+    key: e.key,
+    field: f.name,
+    mode: e.mode,
+    duplicateOfInput: e.duplicateOfInput,
+    view: viewKindForEntry(f, e.view),
+    label: labelForEntry(f, e.view),
+    fieldType: fieldInputType(f),
+    ...(f.isRequired ? { required: true } : {}),
+    ...(options && options.length > 0 ? { options } : {}),
+    ...(currency ? { currency } : {}),
+    ...(f.resolvedIsArray() ? { isArray: true } : {}),
+  };
+}
+
 function serializeLayoutNode(node: FormLayoutNode): unknown {
-  if (node.kind === "field") {
-    const e = node.entry;
-    return { kind: "field", key: e.key, field: e.field.name, mode: e.mode, duplicateOfInput: e.duplicateOfInput, view: viewKindForEntry(e.field, e.view), label: labelForEntry(e.field, e.view) };
-  }
+  if (node.kind === "field") return serializeFieldEntry(node.entry);
   if (node.kind === "section") return { kind: "section", key: node.key, title: node.title, items: node.items.map(serializeLayoutNode) };
   return {
     kind: "joinedSection", key: node.spec.key, title: node.spec.title, fkField: node.spec.fkField,
     targetEntity: node.spec.target.name,
-    entries: node.spec.entries.map((e) => ({ key: e.key, field: e.field.name, mode: e.mode, duplicateOfInput: e.duplicateOfInput, view: viewKindForEntry(e.field, e.view), label: labelForEntry(e.field, e.view) })),
+    entries: node.spec.entries.map(serializeFieldEntry),
   };
 }
 
@@ -177,12 +213,19 @@ function writeWholeFormFile(
   const pkField = isOpInput ? undefined : getPkFields(entity)[0];
   const lockField = isOpInput ? undefined : findLockField(entity);
 
+  const fieldTypes: Record<string, "number" | "boolean"> = {};
+  for (const f of entity.fields()) {
+    if (f.subType === FIELD_SUBTYPE_BOOLEAN) fieldTypes[f.name] = "boolean";
+    else if (NUMERIC_SUBTYPES.has(f.subType)) fieldTypes[f.name] = "number";
+  }
+
   const descriptor = {
     entityName,
     ...(isOpInput ? {} : { entityPath: restPath(entity) }),
     ...(pkField !== undefined ? { pkField } : {}),
     ...(lockField !== undefined ? { lockField } : {}),
     editable: !isOpInput,
+    ...(Object.keys(fieldTypes).length > 0 ? { fieldTypes } : {}),
     modelDefaults: extractModelDefaults(entity),
     dependentRules: extractDependentFieldRules(entity),
     createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
@@ -206,22 +249,29 @@ function writeWholeFormFile(
 
   w.header(`// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`, `// Source metadata: ${entityName} (${entity.fqn()})`);
   const row = w.useType(entityName, entityFileSpec, `${entityName}Row`);
+  const layoutType = w.useType("WholeFormLayout", ANGULAR);
+  const draftAdapterType = w.useType("FormDraftAdapter", ANGULAR);
   w.blank();
   w.line(`export type ${entityName}FormFieldKey = ${fieldKeys.length === 0 ? "never" : fieldKeys.map(str).join(" | ")};`);
   w.line(`export type ${entityName}FormSectionKey = ${sectionKeys.length === 0 ? "never" : sectionKeys.map(str).join(" | ")};`);
   w.blank();
   w.line(`export const ${camel}FormDescriptor: ${w.useType("WholeFormDescriptor", ANGULAR)} = `, json(descriptor), ";");
-  w.line(`export const ${camel}FormLayout = `, json({ create: createLayout.map(serializeLayoutNode), update: updateLayout.map(serializeLayoutNode) }), " as const;");
+  w.line(`export const ${camel}FormLayout: ${layoutType} = `, json({ create: createLayout.map(serializeLayoutNode), update: updateLayout.map(serializeLayoutNode) }), ";");
   if (pickers.size > 0) {
-    w.line(`export const ${camel}FormPickers = `, json(Object.fromEntries([...pickers.entries()].map(([k, p]) => [k, { targetPath: p.targetPath, pkField: p.pkField, choiceFields: [...p.choiceFields], numericKey: p.numericKey, ...(p.maxLimit !== undefined ? { maxLimit: p.maxLimit } : {}) }]))), " as const;");
+    const pickerType = w.useType("WholeFormPickerMeta", ANGULAR);
+    w.line(`export const ${camel}FormPickers: Readonly<Record<string, ${pickerType}>> = `, json(Object.fromEntries([...pickers.entries()].map(([k, p]) => [k, { targetPath: p.targetPath, pkField: p.pkField, choiceFields: [...p.choiceFields], numericKey: p.numericKey, ...(p.maxLimit !== undefined ? { maxLimit: p.maxLimit } : {}) }]))), ";");
   }
 
   const injectFn = w.use("inject", "@angular/core");
-  const inputFn = w.use("input", "@angular/core");
-  const outputFn = w.use("output", "@angular/core");
+  const inputDec = w.use("Input", "@angular/core");
+  const outputDec = w.use("Output", "@angular/core");
+  const eventEmitter = w.use("EventEmitter", "@angular/core");
   const onInit = w.useType("OnInit", "@angular/core");
+  const onChanges = w.useType("OnChanges", "@angular/core");
   const onDestroy = w.useType("OnDestroy", "@angular/core");
+  const simpleChanges = w.useType("SimpleChanges", "@angular/core");
   const ctrl = w.use("WholeFormController", ANGULAR);
+  const viewComp = w.use("WholeFormViewComponent", ANGULAR);
   const screensTok = w.use("ScreensToken", ANGULAR);
   const fetcherTok = w.use("EntityFetcherToken", ANGULAR);
 
@@ -229,24 +279,42 @@ function writeWholeFormFile(
   w.block(`@${w.use("Component", "@angular/core")}({`, () => {
     w.line(`selector: ${str(`${entityName.toLowerCase()}-form`)},`);
     w.line("standalone: true,");
-    w.line("imports: ", arr([w.use("CommonModule", "@angular/common"), w.use("CurrencyInputComponent", ANGULAR)]), ",");
-    w.line(`template: \`<form (ngSubmit)="onSubmit()"><button type="submit" [disabled]="controller.isSaving()">Save</button></form>\`,`);
+    w.line("imports: ", arr([w.use("CommonModule", "@angular/common"), viewComp]), ",");
+    w.line(
+      `template: \`<mo-whole-form entityName="${entityName}" [controller]="controller" [layout]="formLayout"${pickers.size > 0 ? ' [pickers]="formPickers"' : ""} [screens]="screens" [fetcher]="fetcher" [fields]="$any(fields)" [sections]="$any(sections)" [submitLabel]="submitLabel" [given]="$any(given)" [hideGiven]="${String(isOpInput)}"></mo-whole-form>\`,`,
+    );
   }, "})");
-  w.block(`export class ${entityName}FormComponent implements ${onInit}, ${onDestroy} {`, () => {
-    w.line(`private readonly screens = ${injectFn}(${screensTok}, { optional: true }) ?? undefined;`);
-    w.line(`private readonly fetcher = ${injectFn}(${fetcherTok}, { optional: true }) ?? undefined;`);
-    w.line(`readonly mode = ${inputFn}<"create" | "update" | undefined>(undefined);`);
-    w.line(`readonly id = ${inputFn}<string | number | undefined>(undefined);`);
-    w.line(`readonly defaultValues = ${inputFn}<Partial<${row}> | undefined>(undefined);`);
-    w.line(`readonly parent = ${inputFn}<Partial<${row}> | undefined>(undefined);`);
-    w.line(`readonly initialValues = ${inputFn}<Partial<${row}> | undefined>(undefined);`);
-    w.line(`readonly given = ${inputFn}<Partial<${row}> | undefined>(undefined);`);
-    w.line(`readonly done = ${outputFn}<${row}>();`);
+  w.block(`export class ${entityName}FormComponent implements ${onInit}, ${onChanges}, ${onDestroy} {`, () => {
+    w.line(`readonly screens = ${injectFn}(${screensTok}, { optional: true }) ?? undefined;`);
+    w.line(`readonly fetcher = ${injectFn}(${fetcherTok}, { optional: true }) ?? undefined;`);
+    w.line(`readonly formLayout = ${camel}FormLayout;`);
+    if (pickers.size > 0) w.line(`readonly formPickers = ${camel}FormPickers;`);
+    w.line(`@${inputDec}() mode?: "create" | "update";`);
+    w.line(`@${inputDec}() id?: string | number;`);
+    w.line(`@${inputDec}() defaultValues?: Partial<${row}>;`);
+    w.line(`@${inputDec}() parent?: Partial<${row}>;`);
+    w.line(`@${inputDec}() initialValues?: Partial<${row}>;`);
+    w.line(`@${inputDec}() given?: Partial<${row}>;`);
+    w.line(`@${inputDec}() onSubmit?: (values: Partial<${row}>) => unknown;`);
+    w.line(`@${inputDec}() draft?: ${draftAdapterType} | false${isOpInput ? " = false" : ""};`);
+    w.line(`@${inputDec}() submitLabel?: string;`);
+    w.line(`@${inputDec}() fields?: Partial<Record<${entityName}FormFieldKey, (ctx: unknown) => unknown>>;`);
+    w.line(`@${inputDec}() sections?: Partial<Record<${entityName}FormSectionKey, (ctx: unknown) => unknown>>;`);
+    w.line(`@${outputDec}() readonly done = new ${eventEmitter}<${row}>();`);
     w.line(`controller!: ${ctrl}<${row}>;`);
+    w.block("private buildOptions() {", () => {
+      w.line(`return { mode: this.mode, id: this.id, defaultValues: this.defaultValues, parent: this.parent, initialValues: this.initialValues, given: this.given, onSubmit: this.onSubmit, draft: ${isOpInput ? "this.draft ?? false" : "this.draft"}, screens: this.screens, fetcher: this.fetcher, onDone: (saved: ${row}) => this.done.emit(saved) };`);
+    });
     w.block("ngOnInit(): void {", () => {
-      w.line(`this.controller = new ${ctrl}<${row}>(${camel}FormDescriptor, { mode: this.mode(), id: this.id(), defaultValues: this.defaultValues(), parent: this.parent(), initialValues: this.initialValues(), given: this.given(), screens: this.screens, fetcher: this.fetcher, onDone: (saved) => this.done.emit(saved) });`);
+      w.line(`this.controller = new ${ctrl}<${row}>(${camel}FormDescriptor, this.buildOptions());`);
+    });
+    w.block(`ngOnChanges(changes: ${simpleChanges}): void {`, () => {
+      w.line("if (!this.controller) return;");
+      w.block('if (changes["mode"] || changes["id"] || changes["defaultValues"] || changes["parent"] || changes["initialValues"] || changes["given"] || changes["onSubmit"] || changes["draft"]) {', () => {
+        w.line("this.controller.open(this.buildOptions());");
+      });
     });
     w.block("ngOnDestroy(): void {", () => { w.line("this.controller?.destroy();"); });
-    w.block("onSubmit(): Promise<boolean> {", () => { w.line("return this.controller.submit();"); });
+    w.block("submit(): Promise<boolean> {", () => { w.line("return this.controller.submit();"); });
   });
 }

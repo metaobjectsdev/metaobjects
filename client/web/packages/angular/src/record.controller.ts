@@ -101,7 +101,7 @@ export class RelatedListController<Row = Readonly<Record<string, unknown>>> {
   private readonly unsub: () => void;
   private readonly spec: WritableSignal<RelatedListFetchSpec>;
 
-  readonly screensSig = signal<ScreensConfig<any> | undefined>(undefined);
+  readonly screensSig: WritableSignal<ScreensConfig<any> | undefined>;
   readonly state = signal<PartState<readonly Row[]>>({ status: "reading" });
   readonly total = signal<number | undefined>(undefined);
   readonly hasMore = signal(false);
@@ -134,7 +134,7 @@ export class RelatedListController<Row = Readonly<Record<string, unknown>>> {
 
   constructor(spec: RelatedListFetchSpec, private readonly opts: RelatedListMetaOptions) {
     this.spec = signal(spec);
-    this.screensSig.set(opts.screens);
+    this.screensSig = signal<ScreensConfig<any> | undefined>(opts.screens);
     this.fetcher = resolveAngularFetcher(opts.screens, opts.fetcher);
     this.unsub = onRecordsChanged(() => { void this.load(); });
   }

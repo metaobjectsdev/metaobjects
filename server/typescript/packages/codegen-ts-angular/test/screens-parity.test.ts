@@ -122,7 +122,7 @@ async function loadYaml(yaml: string) {
   return root;
 }
 
-async function generateAll(yaml: string, opts: { forms?: boolean; grids?: boolean } = {}) {
+async function generateAll(yaml: string, opts: { forms?: boolean; grids?: boolean; records?: boolean } = {}) {
   const root = await loadYaml(yaml);
   const out = new Map<string, string>();
   const dir = mkdtempSync(join(tmpdir(), "ng-screens-"));
@@ -135,7 +135,7 @@ async function generateAll(yaml: string, opts: { forms?: boolean; grids?: boolea
           entityFile(),
           angularServiceFile(),
           ...(opts.forms === false ? [] : [angularFormFile()]),
-          angularRecordFile(),
+          ...(opts.records === false ? [] : [angularRecordFile()]),
           ...(opts.grids === false ? [] : [angularGridFile()]),
           barrel(),
         ],
@@ -528,5 +528,186 @@ describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs
         "views: [orderNumber, secretNote.customer]",
       );
     await expect(generateAll(badLink)).rejects.toThrow(/secretNote\.customer.*Customer\.view/s);
+  });
+
+  test("barrel gates record/form/grid re-exports on configured generators (review-1)", async () => {
+    const { files } = await generateAll(LIST_AND_VO_MODEL, { records: false });
+    const idx = files.get("index.ts")!;
+    expect(idx).toContain("./Order.service");
+    expect(idx).toContain("./Order.form.component");
+    expect(idx).toContain("./Order.grid.component");
+    expect(idx).not.toContain(".record.component");
+  });
+
+  test("generated Angular screens render real DOM controls (form inputs/sections/picker, record sections/VOs/actions, list search/filters/export/New) and respond to ngOnChanges (review-5/7)", async () => {
+    const { files } = await generateAll(LIST_AND_VO_MODEL);
+    const formSrc = files.get("Order.form.component.ts")!;
+    const cancelFormSrc = files.get("CancelInput.form.component.ts")!;
+    const recSrc = files.get("Order.record.component.ts")!;
+    const gridSrc = files.get("Order.grid.component.ts")!;
+
+    // Verify review-5 & review-7 wiring on generated components
+    expect(formSrc).toContain("<mo-whole-form");
+    expect(formSrc).toContain("ngOnChanges(");
+    expect(cancelFormSrc).toContain("@Input() onSubmit?:");
+    expect(cancelFormSrc).toContain('[hideGiven]="true"');
+    expect(recSrc).toContain("<mo-entity-record");
+    expect(recSrc).toContain("ngOnChanges(");
+    expect(gridSrc).toContain("<mo-entity-list");
+    expect(gridSrc).toContain("ngOnChanges(");
+
+    // Transpile and mount the ACTUAL generated Angular components in JSDOM + Angular TestBed!
+    const { createRequire } = await import("node:module");
+    const repoRoot = resolve(import.meta.dir, "../../../../..");
+    const angularPkg = join(repoRoot, "client/web/packages/angular");
+    const runtimeWebPkg = join(repoRoot, "client/web/packages/runtime-web");
+    const reactPkg = join(repoRoot, "client/web/packages/react");
+    const fromAngular = createRequire(join(angularPkg, "package.json"));
+    const fromReact = createRequire(join(reactPkg, "package.json"));
+    await import(join(angularPkg, "node_modules/@angular/compiler/fesm2022/compiler.mjs"));
+    fromAngular("zone.js");
+
+    const g = globalThis as Record<string, unknown>;
+    if (g.document === undefined) {
+      const { JSDOM } = fromReact("jsdom") as { JSDOM: new (html: string, opts?: Record<string, unknown>) => { window: Record<string, unknown> } };
+      const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>", { url: "http://localhost/" });
+      g.window = dom.window;
+      g.document = dom.window.document;
+      for (const k of [
+        "HTMLElement", "Element", "Node", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent",
+        "HTMLInputElement", "HTMLSelectElement", "HTMLTextAreaElement", "HTMLButtonElement",
+        "HTMLAnchorElement", "DocumentFragment", "Text", "Comment", "MutationObserver",
+        "DOMParser", "getComputedStyle", "NodeFilter", "navigator",
+      ]) {
+        if (g[k] === undefined && (dom.window as unknown as Record<string, unknown>)[k] !== undefined) {
+          g[k] = (dom.window as unknown as Record<string, unknown>)[k];
+        }
+      }
+    }
+
+    const { TestBed } = await import(join(angularPkg, "node_modules/@angular/core/fesm2022/testing.mjs"));
+    const { BrowserDynamicTestingModule, platformBrowserDynamicTesting } = await import(
+      join(angularPkg, "node_modules/@angular/platform-browser-dynamic/fesm2022/testing.mjs")
+    );
+    try { TestBed.initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting()); } catch { /* already init */ }
+
+    const ngRuntime = await import(join(angularPkg, "src/index.ts"));
+    const specMap: Record<string, string> = {
+      "@angular/core": join(angularPkg, "node_modules/@angular/core/fesm2022/core.mjs"),
+      "@angular/common": join(angularPkg, "node_modules/@angular/common/fesm2022/common.mjs"),
+      "@metaobjectsdev/angular": join(angularPkg, "src/index.ts"),
+      "@metaobjectsdev/runtime-web": join(runtimeWebPkg, "src/index.ts"),
+    };
+
+    const dir = mkdtempSync(join(tmpdir(), "ng-gen-render-"));
+    try {
+      for (const [rel, raw] of files) {
+        if (!rel.endsWith(".ts")) continue;
+        let rewritten = raw;
+        for (const [pkg, target] of Object.entries(specMap)) {
+          rewritten = rewritten.replaceAll(`from "${pkg}"`, `from ${JSON.stringify(target)}`);
+        }
+        rewritten = rewritten.replace(/from "\.\/([^"]+)"/g, (_, m: string) => `from "./${m}.mjs"`);
+        const js = ts.transpileModule(rewritten, {
+          compilerOptions: {
+            target: ts.ScriptTarget.ES2022,
+            module: ts.ModuleKind.ESNext,
+            experimentalDecorators: true,
+            useDefineForClassFields: false,
+          },
+        }).outputText;
+        const abs = join(dir, rel.replace(/\.ts$/, ".mjs"));
+        mkdirSync(dirname(abs), { recursive: true });
+        writeFileSync(abs, js, "utf-8");
+      }
+
+      const { OrderFormComponent } = await import(join(dir, "Order.form.component.mjs"));
+      const { CancelInputFormComponent } = await import(join(dir, "CancelInput.form.component.mjs"));
+      const { OrderRecordComponent } = await import(join(dir, "Order.record.component.mjs"));
+      const { OrderGridComponent } = await import(join(dir, "Order.grid.component.mjs"));
+
+      const calls: string[] = [];
+      const fetcher = async (rawPath: string, init?: RequestInit) => {
+        const path = decodeURIComponent(rawPath);
+        calls.push(`${init?.method ?? "GET"} ${path}`);
+        if (path.startsWith("/customers?")) return { rows: [{ id: 7, name: "Acme" }], total: 1 };
+        if (path.startsWith("/orders?")) return { rows: [{ id: 1, orderNumber: "ORD-1", customerId: 7, status: "open", totalCents: 1200, dueOn: "2026-01-01", gift: false, secretNote: "x" }], total: 1 };
+        if (path === "/orders/1") return { id: 1, orderNumber: "ORD-1", customerId: 7, status: "open", shipping: { city: "Boston", zip: "02101" }, lines: [{ sku: "A1", unitCents: 500 }] };
+        if (path === "/orders/2") return { id: 2, orderNumber: "ORD-2", customerId: 7, status: "shipped", shipping: { city: "Austin", zip: "78701" }, lines: [] };
+        return {};
+      };
+      const screens = ngRuntime.defineScreens({ fetcher, open: Object.assign(() => {}, { href: (p: string) => `#/${p}` }), grid: { rowActions: "all" } });
+
+      // 1. Mount generated OrderFormComponent -> real input & picker controls rendered!
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ imports: [OrderFormComponent], providers: [ngRuntime.provideScreens(screens)] });
+      const formFix = TestBed.createComponent(OrderFormComponent);
+      formFix.detectChanges();
+      const formEl = formFix.nativeElement as any;
+      expect(formEl.querySelector('input[name="orderNumber"]')).not.toBeNull();
+      expect(formEl.querySelector('[data-picker="customerId"] input[role="combobox"]')).not.toBeNull();
+
+      // 2. Mount generated CancelInputFormComponent with given + onSubmit (review-5) -> hides orderId, submits reason!
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ imports: [CancelInputFormComponent], providers: [ngRuntime.provideScreens(screens)] });
+      const cancelFix = TestBed.createComponent(CancelInputFormComponent);
+      let submittedPayload: unknown;
+      cancelFix.componentRef.setInput("given", { orderId: 1 });
+      cancelFix.componentRef.setInput("onSubmit", (v: unknown) => { submittedPayload = v; return {}; });
+      cancelFix.detectChanges();
+      const cancelEl = cancelFix.nativeElement as any;
+      expect(cancelEl.querySelector('input[name="orderId"]')).toBeNull();
+      const reasonInput = cancelEl.querySelector('input[name="reason"]') as any;
+      reasonInput.value = "duplicate";
+      const WinEvent = (reasonInput.ownerDocument?.defaultView?.Event ?? Event) as typeof Event;
+      reasonInput.dispatchEvent(new WinEvent("input", { bubbles: true }));
+      cancelFix.detectChanges();
+      await cancelFix.componentInstance.submit();
+      expect(submittedPayload).toEqual({ orderId: 1, reason: "duplicate" });
+
+      // 3. Mount generated OrderRecordComponent -> renders nested/repeated VOs & action buttons, updates on id change (review-7)!
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ imports: [OrderRecordComponent], providers: [ngRuntime.provideScreens(screens)] });
+      const recFix = TestBed.createComponent(OrderRecordComponent);
+      recFix.componentRef.setInput("id", 1);
+      recFix.detectChanges();
+      await new Promise((r) => setTimeout(r, 20));
+      recFix.detectChanges();
+      const recEl = recFix.nativeElement as any;
+      expect(recEl.textContent).toContain("ORD-1");
+      expect(recEl.textContent).toContain("Boston");
+      expect(recEl.textContent).toContain("$5.00");
+      expect(recEl.querySelector('[data-action="cancelOrder"]')).not.toBeNull();
+      recFix.componentRef.setInput("id", 2);
+      recFix.detectChanges();
+      await new Promise((r) => setTimeout(r, 20));
+      recFix.detectChanges();
+      expect(recEl.textContent).toContain("ORD-2");
+      expect(recEl.textContent).toContain("Austin");
+
+      // 4. Mount generated OrderGridComponent -> renders search, filters, New, export CSV, row actions, reacts to refresh (review-7)!
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ imports: [OrderGridComponent], providers: [ngRuntime.provideScreens(screens)] });
+      const gridFix = TestBed.createComponent(OrderGridComponent);
+      gridFix.componentRef.setInput("exports", ["csv"]);
+      gridFix.componentRef.setInput("refresh", 1);
+      gridFix.detectChanges();
+      await new Promise((r) => setTimeout(r, 20));
+      gridFix.detectChanges();
+      const gridEl = gridFix.nativeElement as any;
+      expect(gridEl.querySelector('input[type="search"]')).not.toBeNull();
+      expect(gridEl.querySelector('[data-filter-field="orderNumber"]')).not.toBeNull();
+      expect(gridEl.querySelector('[data-action="export-csv"]')).not.toBeNull();
+      expect(gridEl.querySelector('[data-action="recountOrders"]')).not.toBeNull();
+      expect(gridEl.textContent).toContain("ORD-1");
+      const beforeRefresh = calls.filter((c) => c.startsWith("GET /orders?")).length;
+      gridFix.componentRef.setInput("refresh", 2);
+      gridFix.detectChanges();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(calls.filter((c) => c.startsWith("GET /orders?")).length).toBeGreaterThan(beforeRefresh);
+      TestBed.resetTestingModule();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

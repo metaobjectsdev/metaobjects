@@ -152,8 +152,8 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
     w.line(`export type ${name}RecordSectionKey = ${layout.sectionKeys.length === 0 ? "never" : layout.sectionKeys.map(str).join(" | ")};`);
   }
   w.blank();
-  const fieldDescType = w.useType("RecordFieldDescriptor", ANGULAR);
-  w.line(`export const ${camel}RecordLayout: { readonly entity: string; readonly path: string; readonly pkField?: string; readonly maxLimit?: number; readonly leadingFields: readonly ${fieldDescType}[]; readonly blocks: readonly unknown[] } = `, json({
+  const layoutType = w.useType("EntityRecordLayout", ANGULAR);
+  w.line(`export const ${camel}RecordLayout: ${layoutType} = `, json({
     entity: name, path, ...(pk ? { pkField: pk.fieldName } : {}), ...(maxLimit !== undefined ? { maxLimit } : {}),
     leadingFields: layout.leadingFields.map((e) => serializeField(e, entity, ctx.loadedRoot)),
     blocks: layout.blocks.map((b) => serializeBlock(b, entity, ctx.loadedRoot)),
@@ -170,11 +170,15 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
   }
 
   const injectFn = w.use("inject", "@angular/core");
+  const inputDec = w.use("Input", "@angular/core");
   const onInit = w.useType("OnInit", "@angular/core");
+  const onChanges = w.useType("OnChanges", "@angular/core");
   const onDestroy = w.useType("OnDestroy", "@angular/core");
-  const inputFn = w.use("input", "@angular/core");
+  const simpleChanges = w.useType("SimpleChanges", "@angular/core");
   const recCtrl = w.use("RecordController", ANGULAR);
   const refCtrl = w.use("ReferenceBatchController", ANGULAR);
+  const collectFields = w.use("collectRecordFieldDescriptors", ANGULAR);
+  const viewComp = w.use("EntityRecordViewComponent", ANGULAR);
   const screensTok = w.use("ScreensToken", ANGULAR);
   const fetcherTok = w.use("EntityFetcherToken", ANGULAR);
   const resolveNested = w.use("resolveNestedRecordValue", ANGULAR);
@@ -185,18 +189,21 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
   w.block(`@${w.use("Component", "@angular/core")}({`, () => {
     w.line(`selector: ${str(`${name.toLowerCase()}-record`)},`);
     w.line("standalone: true,");
-    w.line("imports: ", arr([w.use("CommonModule", "@angular/common")]), ",");
-    w.line("template: `<article [attr.data-entity]=\"'${name}'\"><p *ngIf=\"notice() as n\">{{ n.message }}</p><dl *ngIf=\"controller.record()\"><ng-container *ngFor=\"let f of fieldEntries()\"><dt>{{ f.label }}</dt><dd>{{ f.text }}</dd></ng-container></dl></article>`,".replace("${name}", name));
+    w.line("imports: ", arr([w.use("CommonModule", "@angular/common"), viewComp]), ",");
+    w.line(
+      `template: \`<mo-entity-record [layout]="recordLayout" [controller]="controller" [references]="references"${offered !== undefined ? ' [actions]="actions"' : ""} [screens]="screens" [fetcher]="fetcher" [title]="title"${layout.hasViewGroup ? ' [fields]="$any(fields)" [sections]="$any(sections)"' : ""}></mo-entity-record>\`,`,
+    );
   }, "})");
-  w.block(`export class ${name}RecordComponent implements ${onInit}, ${onDestroy} {`, () => {
-    w.line(`private readonly screens = ${injectFn}(${screensTok}, { optional: true }) ?? undefined;`);
-    w.line(`private readonly fetcher = ${injectFn}(${fetcherTok}, { optional: true }) ?? undefined;`);
-    w.line(`readonly record = ${inputFn}<${row} | undefined>(undefined);`);
-    if (pk) w.line(`readonly id = ${inputFn}<${pk.tsType} | undefined>(undefined);`);
-    w.line(`readonly title = ${inputFn}<string | undefined>(undefined);`);
+  w.block(`export class ${name}RecordComponent implements ${onInit}, ${onChanges}, ${onDestroy} {`, () => {
+    w.line(`readonly screens = ${injectFn}(${screensTok}, { optional: true }) ?? undefined;`);
+    w.line(`readonly fetcher = ${injectFn}(${fetcherTok}, { optional: true }) ?? undefined;`);
+    w.line(`readonly recordLayout = ${camel}RecordLayout;`);
+    w.line(`@${inputDec}() record?: ${row};`);
+    if (pk) w.line(`@${inputDec}() id?: ${pk.tsType};`);
+    w.line(`@${inputDec}() title?: string;`);
     if (layout.hasViewGroup) {
-      w.line(`readonly fields = ${inputFn}<Partial<Record<${name}RecordEntryKey, (record: ${row}, value: unknown) => unknown>> | undefined>(undefined);`);
-      w.line(`readonly sections = ${inputFn}<Partial<Record<${name}RecordSectionKey, (record: ${row}) => unknown>> | undefined>(undefined);`);
+      w.line(`@${inputDec}() fields?: Partial<Record<${name}RecordEntryKey, (record: ${row}, value: unknown) => unknown>>;`);
+      w.line(`@${inputDec}() sections?: Partial<Record<${name}RecordSectionKey, (record: ${row}) => unknown>>;`);
     }
     w.line(`readonly controller = new ${recCtrl}<${row}>(${str(path)}, { screens: this.screens, fetcher: this.fetcher });`);
     w.line(`readonly references = new ${refCtrl}({ screens: this.screens, fetcher: this.fetcher });`);
@@ -208,14 +215,19 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
         w.line("const rec = this.controller.record() as Record<string, unknown> | undefined;");
         w.block(`${w.use("untracked", "@angular/core")}(() => {`, () => {
           if (offered !== undefined) w.line("this.actions.setRecord(rec);");
-          w.line(`void this.references.load(rec === undefined ? [] : ${camel}RecordLayout.leadingFields.flatMap((e) => e.reference ? [{ target: e.reference, ids: [rec[e.field]] }] : []));`);
+          w.line(`void this.references.load(rec === undefined ? [] : ${collectFields}(${camel}RecordLayout).flatMap((e) => e.reference ? [{ target: e.reference, ids: [rec[e.field]] }] : []));`);
         }, "});");
       }, "}, { allowSignalWrites: true });");
     });
+    w.block("private syncRecord(): void {", () => {
+      w.line("if (this.record !== undefined) { this.controller.setInitialRecord(this.record); }");
+      if (pk) w.line("else if (this.id !== undefined) { void this.controller.load(this.id); }");
+    });
     w.block("ngOnInit(): void {", () => {
-      w.line("const rec = this.record();");
-      w.line("if (rec !== undefined) { this.controller.setInitialRecord(rec); }");
-      if (pk) w.line("else if (this.id() !== undefined) { void this.controller.load(this.id()); }");
+      w.line("this.syncRecord();");
+    });
+    w.block(`ngOnChanges(changes: ${simpleChanges}): void {`, () => {
+      w.line(`if (changes["record"]${pk ? ' || changes["id"]' : ""}) this.syncRecord();`);
     });
     w.block("ngOnDestroy(): void {", () => { w.line("this.controller.destroy();"); });
     w.block("notice() {", () => {
@@ -229,9 +241,9 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
       w.block(`return ${camel}RecordLayout.leadingFields.map((e) => {`, () => {
         w.line("const val = rec[e.field];");
         if (layout.hasViewGroup) {
-          w.line(`const custom = this.fields()?.[e.key as ${name}RecordEntryKey];`);
+          w.line(`const custom = this.fields?.[e.key as ${name}RecordEntryKey];`);
           w.line(`const out = custom?.(rec as unknown as ${row}, val);`);
-        w.line(`const resolved = custom ? { kind: "custom" as const, value: out, text: String(out ?? "") } : (e.reference ? { kind: "text" as const, text: this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text } : ${resolveNested}(this.screens?.draw as never, e, val, e.key, rec));`);
+          w.line(`const resolved = custom ? { kind: "custom" as const, value: out, text: String(out ?? "") } : (e.reference ? { kind: "text" as const, text: this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text } : ${resolveNested}(this.screens?.draw as never, e, val, e.key, rec));`);
         } else {
           w.line(`const resolved = e.reference ? { kind: "text" as const, text: this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text } : ${resolveNested}(this.screens?.draw as never, e, val, e.key, rec);`);
         }

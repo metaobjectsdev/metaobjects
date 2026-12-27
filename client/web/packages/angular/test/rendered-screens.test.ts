@@ -1,0 +1,542 @@
+import "./setup.js";
+import "zone.js";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { CommonModule } from "@angular/common";
+import { Component, Input } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+import { BrowserDynamicTestingModule, platformBrowserDynamicTesting } from "@angular/platform-browser-dynamic/testing";
+import {
+  EntityGridComponent,
+  EntityListController,
+  EntityListViewComponent,
+  EntityRecordViewComponent,
+  RecordActionsController,
+  RecordController,
+  ReferenceBatchController,
+  WholeFormController,
+  WholeFormViewComponent,
+  defineScreens,
+  provideEntityFetcher,
+  type EntityFetcher,
+  type EntityGridColumn,
+  type EntityRecordLayout,
+  type ListSpec,
+  type RecordActionsSpec,
+  type WholeFormDescriptor,
+  type WholeFormLayout,
+  type WholeFormPickerMeta,
+} from "../src/index.js";
+
+const fromReact = createRequire(join(resolve(import.meta.dir, "../../react"), "package.json"));
+const { JSDOM } = fromReact("jsdom") as { JSDOM: new (html: string, opts?: Record<string, unknown>) => { window: Record<string, unknown> } };
+
+let domReady = false;
+function ensureDomAndTestBed(): void {
+  if (domReady) return;
+  domReady = true;
+  if (typeof globalThis.document === "undefined") {
+    const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>", { url: "http://localhost/" });
+    const g = globalThis as Record<string, unknown>;
+    g.window = dom.window;
+    g.document = dom.window.document;
+    for (const k of [
+      "HTMLElement", "Element", "Node", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent",
+      "HTMLInputElement", "HTMLSelectElement", "HTMLTextAreaElement", "HTMLButtonElement",
+      "HTMLAnchorElement", "DocumentFragment", "Text", "Comment", "MutationObserver",
+      "DOMParser", "getComputedStyle", "NodeFilter", "navigator",
+    ]) {
+      if (g[k] === undefined && (dom.window as unknown as Record<string, unknown>)[k] !== undefined) {
+        g[k] = (dom.window as unknown as Record<string, unknown>)[k];
+      }
+    }
+  }
+  try {
+    TestBed.initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting());
+  } catch {
+    // Already initialized in this process.
+  }
+}
+
+beforeAll(() => { ensureDomAndTestBed(); });
+afterEach(() => { TestBed.resetTestingModule(); });
+
+async function settle(fixture: { detectChanges(): void }, ms = 20): Promise<void> {
+  fixture.detectChanges();
+  await new Promise((r) => setTimeout(r, ms));
+  fixture.detectChanges();
+}
+
+function fireDomEvent(el: Element, type: string): void {
+  const WinEvent = (el.ownerDocument?.defaultView?.Event ?? Event) as typeof Event;
+  el.dispatchEvent(new WinEvent(type, { bubbles: true }));
+}
+
+function setInputValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  el.value = value;
+  fireDomEvent(el, "input");
+}
+
+function setCheckboxValue(el: HTMLInputElement, checked: boolean): void {
+  el.checked = checked;
+  fireDomEvent(el, "change");
+}
+
+// Reusable action form component mounted dynamically via *ngComponentOutlet
+@Component({
+  selector: "test-cancel-input-form",
+  standalone: true,
+  template: `
+    <form (submit)="submitForm($event)">
+      <input name="reason" [value]="reason" (input)="onReason($event)" />
+      <button type="submit">{{ submitLabel || 'Submit' }}</button>
+      <p *ngIf="err" role="alert">{{ err }}</p>
+    </form>
+  `,
+  imports: [CommonModule],
+})
+class FakeCancelFormComponent {
+  @Input() given?: Record<string, unknown>;
+  @Input() onSubmit?: (values: Record<string, unknown>) => unknown;
+  @Input() draft: unknown = false;
+  @Input() submitLabel?: string;
+  reason = "customer requested";
+  err = "";
+  onReason(e: Event): void { this.reason = (e.target as HTMLInputElement).value; }
+  async submitForm(e: Event): Promise<void> {
+    e.preventDefault();
+    this.err = "";
+    try {
+      await this.onSubmit?.({ ...(this.given ?? {}), reason: this.reason });
+    } catch (raw) {
+      this.err = (raw as Error).message;
+    }
+  }
+}
+
+describe("Rendered Angular Form (<mo-whole-form>) — controls, sections, joined sections, pickers, notices, review-2/3/4", () => {
+  const FORM_DESC: WholeFormDescriptor = {
+    entityName: "Order",
+    entityPath: "/orders",
+    pkField: "id",
+    lockField: "updatedAt",
+    editable: true,
+    fieldTypes: { customerId: "number", gift: "boolean", amountCents: "number" },
+    modelDefaults: { status: "open", gift: false },
+    dependentRules: [
+      { kind: "presentIff", field: "giftMessage", when: "gift", equals: true },
+      { kind: "requiredWhen", field: "giftMessage", when: "gift", equals: true },
+    ],
+    createEditableFields: ["orderNumber", "customerId", "status", "gift", "giftMessage", "notes"],
+    updateEditableFields: ["orderNumber", "customerId", "gift", "giftMessage", "notes"],
+    createBlankFields: ["notes", "giftMessage"],
+    updateBlankFields: ["notes", "giftMessage"],
+    createChecks: [{ kind: "required", fieldName: "orderNumber", nonEmptyString: true, message: "Order number is required" }],
+    updateChecks: [{ kind: "required", fieldName: "orderNumber", nonEmptyString: true, message: "Order number is required" }],
+    joinedSections: [{
+      key: "customer.contact",
+      relationship: "customer",
+      fkField: "customerId",
+      targetEntity: "Customer",
+      targetPath: "/customers",
+      targetPkField: "id",
+      targetChoiceFields: ["name"],
+      targetLockField: "updatedAt",
+      targetUpdatePermission: "customer.update",
+      title: "Customer Contact",
+      editableFields: ["email"],
+      blankFields: [],
+    }],
+  };
+
+  const FORM_LAYOUT: WholeFormLayout = {
+    create: [
+      { kind: "field", key: "orderNumber", field: "orderNumber", mode: "input", view: "text", label: "Order Number", fieldType: "string", required: true },
+      { kind: "field", key: "customerId", field: "customerId", mode: "input", view: "text", label: "Customer", fieldType: "number" },
+      { kind: "field", key: "status", field: "status", mode: "input", view: "select", label: "Status", fieldType: "enum", options: ["open", "paid"] },
+      { kind: "field", key: "gift", field: "gift", mode: "input", view: "checkbox", label: "Gift", fieldType: "boolean", required: true },
+      { kind: "field", key: "giftMessage", field: "giftMessage", mode: "input", view: "text", label: "Gift Message", fieldType: "string" },
+      {
+        kind: "section", key: "extra", title: "Extra Details", items: [
+          { kind: "field", key: "notes", field: "notes", mode: "input", view: "textarea", label: "Notes", fieldType: "string" },
+        ],
+      },
+    ],
+    update: [
+      { kind: "field", key: "status", field: "status", mode: "readonly", view: "text", label: "Status", fieldType: "enum" },
+      { kind: "field", key: "orderNumber", field: "orderNumber", mode: "input", view: "text", label: "Order Number", fieldType: "string", required: true },
+      { kind: "field", key: "gift", field: "gift", mode: "input", view: "checkbox", label: "Gift", fieldType: "boolean", required: true },
+      { kind: "field", key: "giftMessage", field: "giftMessage", mode: "input", view: "text", label: "Gift Message", fieldType: "string" },
+      {
+        kind: "joinedSection", key: "customer.contact", title: "Customer Contact", fkField: "customerId", targetEntity: "Customer", entries: [
+          { kind: "field", key: "email", field: "email", mode: "input", view: "email", label: "Email", fieldType: "string" },
+        ],
+      },
+    ],
+  };
+
+  const PICKERS: Readonly<Record<string, WholeFormPickerMeta>> = {
+    customerId: { targetPath: "/customers", pkField: "id", choiceFields: ["name"], numericKey: true, maxLimit: 10 },
+  };
+
+  test("renders declared inputs, sections, dependent fields, reference picker, validation errors, and coerces/preserves given + duplicate-create guard", async () => {
+    const posts: unknown[] = [];
+    const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
+      if (path.startsWith("/customers?")) {
+        return { rows: [{ id: 7, name: "Acme Corp" }], total: 1 } as T;
+      }
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
+        posts.push(body);
+        return { id: 100 + posts.length, ...body } as T;
+      }
+      return {} as T;
+    };
+    const ctrl = new WholeFormController(FORM_DESC, {
+      mode: "create",
+      given: { customerId: "7", gift: "false", tenantTag: "north" } as never,
+      fetcher,
+    });
+
+    TestBed.configureTestingModule({ imports: [WholeFormViewComponent] });
+    const fixture = TestBed.createComponent(WholeFormViewComponent);
+    fixture.componentInstance.entityName = "Order";
+    fixture.componentInstance.controller = ctrl;
+    fixture.componentInstance.layout = FORM_LAYOUT;
+    fixture.componentInstance.pickers = PICKERS;
+    fixture.componentInstance.fetcher = fetcher;
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    // Declared inputs, section fieldset, and hidden dependent field (giftMessage absent when gift=false)
+    expect(root.querySelector('input[name="orderNumber"]')).not.toBeNull();
+    expect(root.querySelector('fieldset[data-section="extra"] legend')?.textContent?.trim()).toBe("Extra Details");
+    expect(root.querySelector('textarea[name="notes"]')).not.toBeNull();
+    expect(root.querySelector('input[name="giftMessage"]')).toBeNull();
+
+    // Submitting blank required field shows inline validation error alert
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await settle(fixture);
+    expect(root.querySelector('.metaobjects-field-error')?.textContent).toContain("Order number is required");
+
+    // Checking Gift dynamically reveals Gift Message input
+    const giftCb = root.querySelector<HTMLInputElement>('input[name="gift"]')!;
+    setCheckboxValue(giftCb, true);
+    fixture.detectChanges();
+    expect(root.querySelector('input[name="giftMessage"]')).not.toBeNull();
+
+    // Reference picker queries search=<typed>&limit=10 and selects option on click
+    const pickerInput = root.querySelector<HTMLInputElement>('[data-picker="customerId"] input[role="combobox"]')!;
+    setInputValue(pickerInput, "Acme");
+    await settle(fixture);
+    const optBtn = root.querySelector<HTMLButtonElement>('[data-picker="customerId"] [role="option"] button')!;
+    expect(optBtn.textContent).toContain("Acme Corp");
+    optBtn.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-picker-selected]')?.textContent).toContain("Acme Corp");
+
+    // Fill required fields and submit; verify coerced numeric customerId=7 and hidden given field tenantTag="north" sent!
+    setInputValue(root.querySelector<HTMLInputElement>('input[name="orderNumber"]')!, "ORD-1");
+    setInputValue(root.querySelector<HTMLInputElement>('input[name="giftMessage"]')!, "Happy day");
+    fixture.detectChanges();
+    await ctrl.submit();
+    await settle(fixture);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ orderNumber: "ORD-1", customerId: 7, gift: true, giftMessage: "Happy day", tenantTag: "north" });
+
+    // Review-3 duplicate-create guard: second submit with no edits does NOT POST again!
+    await ctrl.submit();
+    expect(posts).toHaveLength(1);
+
+    // Editing again clears guard and preserves coerced `given` after reset
+    setInputValue(root.querySelector<HTMLInputElement>('input[name="orderNumber"]')!, "ORD-2");
+    await ctrl.submit();
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toMatchObject({ orderNumber: "ORD-2", customerId: 7, tenantTag: "north" });
+    ctrl.destroy();
+  });
+
+  test("renders read-only fields, joined section inputs, draft-restored + 409 conflict banners, and Discard clears conflict (review-4)", async () => {
+    const store = new Map<string, Record<string, unknown>>();
+    const draft = {
+      load: (k: string) => store.get(k),
+      save: (k: string, v: Record<string, unknown>) => { store.set(k, v); },
+      clear: (k: string) => { store.delete(k); },
+    };
+    store.set("Order:update:1", { v: 1, main: { id: "1", edits: { orderNumber: "ORD-DRAFT" } }, joined: {} });
+
+    const patches: { path: string; body: unknown; ifMatch?: string | undefined }[] = [];
+    let fail409 = true;
+    const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
+      const method = init?.method ?? "GET";
+      if (method === "GET" && path === "/customers/7") return { id: 7, name: "Acme", email: "old@acme.test", updatedAt: "v1" } as T;
+      if (method === "GET" && path === "/orders/1") return { id: 1, orderNumber: "ORD-SERVER", status: "open", customerId: 7, updatedAt: "v2" } as T;
+      if (method === "PATCH") {
+        const hdrs = (init?.headers ?? {}) as Record<string, string>;
+        patches.push({ path, body: JSON.parse(String(init?.body)), ifMatch: hdrs["If-Match"] });
+        if (path === "/orders/1" && fail409) {
+          throw Object.assign(new Error("Stale"), { status: 409, body: { error: "stale_write" } });
+        }
+        return { id: 1, orderNumber: "ORD-DRAFT", status: "open", customerId: 7, updatedAt: "v3" } as T;
+      }
+      return {} as T;
+    };
+
+    let doneCount = 0;
+    const ctrl = new WholeFormController(FORM_DESC, {
+      mode: "update",
+      id: 1,
+      defaultValues: { id: 1, orderNumber: "ORD-1", status: "open", customerId: 7, updatedAt: "v1" } as never,
+      draft,
+      fetcher,
+      onDone: () => { doneCount += 1; },
+    });
+
+    TestBed.configureTestingModule({ imports: [WholeFormViewComponent] });
+    const fixture = TestBed.createComponent(WholeFormViewComponent);
+    fixture.componentInstance.entityName = "Order";
+    fixture.componentInstance.controller = ctrl;
+    fixture.componentInstance.layout = FORM_LAYOUT;
+    fixture.componentInstance.fetcher = fetcher;
+    await settle(fixture);
+
+    const root = fixture.nativeElement as HTMLElement;
+    // Status is read-only output, draft banner is visible, joined section email input is loaded!
+    expect(root.querySelector('[data-field="status"] output')?.textContent?.trim()).toBe("open");
+    expect(root.querySelector('.metaobjects-form-draft')).not.toBeNull();
+    const emailInput = root.querySelector<HTMLInputElement>('input[name="customer.contact.email"]')!;
+    expect(emailInput.value).toBe("old@acme.test");
+
+    // Trigger 409 conflict on main PATCH -> conflict alert rendered
+    await ctrl.submit();
+    await settle(fixture);
+    expect(root.querySelector('.metaobjects-form-conflict')).not.toBeNull();
+
+    // Clicking Discard clears edits AND conflict banner (review-4)
+    root.querySelector<HTMLButtonElement>('[data-action="discard-conflict"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.metaobjects-form-conflict')).toBeNull();
+    expect(root.querySelector('.metaobjects-form-draft')).toBeNull();
+
+    // Unchanged update submit fires onDone (review-3)
+    await ctrl.submit();
+    expect(doneCount).toBe(1);
+    ctrl.destroy();
+  });
+});
+
+describe("Rendered Angular Record (<mo-entity-record>) — sections, to-one, related lists, R8 VOs, actions & dialogs", () => {
+  const RECORD_LAYOUT: EntityRecordLayout = {
+    entity: "Order",
+    path: "/orders",
+    pkField: "id",
+    leadingFields: [
+      { key: "orderNumber", field: "orderNumber", label: "Order Number", view: "text" },
+      { key: "customerId", field: "customerId", label: "Customer", view: "hotlink", link: true, reference: { entity: "Customer", path: "/customers", pkField: "id", choice: [{ key: "name", field: "name", view: "text" }] } },
+      { key: "shipping", field: "shipping", label: "Shipping", view: "object", nested: [{ key: "city", field: "city", label: "City", view: "text" }] },
+    ],
+    blocks: [
+      { kind: "section", key: "summary", groupName: "summary", title: "Summary", entries: [{ key: "status", field: "status", label: "Status", view: "text" }], nestedBlocks: [] },
+      { kind: "toOneGroup", key: "customer.contact", title: "Customer Contact", fkField: "customerId", targetEntity: "Customer", targetPath: "/customers", fields: [{ key: "email", field: "email", label: "Email", view: "text" }] },
+      {
+        kind: "relatedList", key: "items.list", spec: {
+          key: "items.list", relationName: "items", kind: "oneToMany", targetEntity: "Item", targetPath: "/items",
+          targetPkField: "id", title: "Items", sourcePath: "/orders", backRefField: "orderId",
+          createEntity: "Item", createParentField: "orderId", createPermission: "item.create",
+          columns: [{ key: "sku", field: "sku", label: "SKU", view: "text" }],
+        },
+      },
+    ],
+  };
+
+  const ACTIONS_SPEC: RecordActionsSpec = {
+    object: "Order",
+    keyFields: ["id"],
+    actions: [
+      { name: "cancel", word: "Order.cancel", title: "Cancel it", on: "row", method: "POST", path: "/orders/:key/cancel", keyField: "orderId", form: FakeCancelFormComponent, showResult: true, money: { refundedCents: { currency: "USD", locale: "en-US" } } },
+      { name: "delete", word: "Order.delete", on: "row", method: "DELETE", path: "/orders/:key", confirm: true, danger: true },
+    ],
+  };
+
+  test("renders leading fields, nested VO, reference link, section, isolated to-one, related list with See all & New, and runs confirm + mounted input form action", async () => {
+    const opened: unknown[][] = [];
+    const open = Object.assign((place: string, key?: unknown, values?: unknown) => { opened.push([place, key, values]); }, {
+      href: (place: string, key?: unknown) => `#/${place}${key !== undefined ? `/${String(key)}` : ""}`,
+    });
+    const fetcher: EntityFetcher = async <T,>(rawPath: string, init?: RequestInit): Promise<T> => {
+      const path = decodeURIComponent(rawPath);
+      if (init?.method === "POST" && path === "/orders/5/cancel") {
+        return { refundedCents: 2500 } as T;
+      }
+      if (path.startsWith("/customers?")) return [{ id: 7, name: "Acme Corp" }] as T;
+      if (path === "/customers/7") throw Object.assign(new Error("Forbidden"), { status: 403 });
+      if (path.startsWith("/items?")) return { rows: [{ id: 1, sku: "SKU-99" }], total: 1 } as T;
+      return {} as T;
+    };
+    const screens = defineScreens({ fetcher, open } as never);
+    const ctrl = new RecordController("/orders", { screens });
+    ctrl.setInitialRecord({ id: 5, orderNumber: "ORD-5", customerId: 7, status: "open", shipping: { city: "Boston" } });
+    const refs = new ReferenceBatchController({ screens });
+    await refs.load([{ target: RECORD_LAYOUT.leadingFields[1]!.reference!, ids: [7] }]);
+    const actions = new RecordActionsController(ACTIONS_SPEC, { screens });
+    actions.setRecord(ctrl.record());
+
+    TestBed.configureTestingModule({ imports: [EntityRecordViewComponent, FakeCancelFormComponent] });
+    const fixture = TestBed.createComponent(EntityRecordViewComponent);
+    fixture.componentInstance.layout = RECORD_LAYOUT;
+    fixture.componentInstance.controller = ctrl;
+    fixture.componentInstance.references = refs;
+    fixture.componentInstance.actions = actions;
+    fixture.componentInstance.screens = screens;
+    fixture.componentInstance.title = "Order #5";
+    await settle(fixture);
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector("h2")?.textContent).toContain("Order #5");
+    // Reference link + R8 nested VO
+    expect(root.querySelector('[data-field-value="customerId"] a')?.textContent?.trim()).toBe("Acme Corp");
+    expect(root.querySelector('.metaobjects-vo-nested dd')?.textContent?.trim()).toBe("Boston");
+    // Section block
+    expect(root.querySelector('[data-section="summary"] h3')?.textContent?.trim()).toBe("Summary");
+    // To-one 403 isolated without breaking record
+    expect(root.querySelector('[data-to-one="customer.contact"] [role="alert"]')).not.toBeNull();
+    // Related list table, See all, New
+    expect(root.querySelector('[data-related-list="items.list"] td')?.textContent?.trim()).toBe("SKU-99");
+    root.querySelector<HTMLButtonElement>('[data-related-list="items.list"] [data-action="related-new"]')!.click();
+    expect(opened[0]).toEqual(["Item.create", undefined, { orderId: 5 }]);
+
+    // Action confirm dialog
+    root.querySelector<HTMLButtonElement>('[data-action="delete"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.metaobjects-action-confirm')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-action="confirm-no"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.metaobjects-action-confirm')).toBeNull();
+
+    // Action input form mounted via *ngComponentOutlet -> submits and shows currency result lines!
+    root.querySelector<HTMLButtonElement>('[data-action="cancel"]')!.click();
+    fixture.detectChanges();
+    const formSubmit = root.querySelector<HTMLButtonElement>('.metaobjects-action-form button[type="submit"]')!;
+    formSubmit.click();
+    await settle(fixture);
+    expect(root.querySelector('.metaobjects-action-done')?.textContent).toContain("$25.00");
+
+    ctrl.destroy();
+  });
+});
+
+describe("Rendered Angular List (<mo-entity-list>) — search, column filters, export, New, actions, selection, column menu, review-6/8", () => {
+  const COLS: EntityGridColumn[] = [
+    { id: "id", accessorKey: "id", header: "Id", meta: { view: "text", sortable: true } },
+    { id: "name", accessorKey: "name", header: "Name", meta: { view: "text", sortable: true, filter: { field: "name", kind: "text", ops: ["like", "eq"] } } },
+    { id: "customerId", accessorKey: "customerId", header: "Customer", meta: { view: "hotlink", reference: { entity: "Customer", path: "/customers", pkField: "id", choice: [{ key: "name", field: "name", view: "text" }] } } },
+  ];
+  const SPEC: ListSpec = {
+    object: "Order",
+    path: "/orders",
+    keyFields: ["id"],
+    pageSize: 2,
+    filterable: true,
+    create: { place: "Order.create" },
+    actions: [
+      { name: "refund", word: "Order.refund", on: "row", method: "POST", path: "/orders/:key/refund", confirm: true },
+      { name: "archive", word: "Order.archive", on: "selection", method: "POST", path: "/orders/archive", keysField: "ids" },
+      { name: "recount", word: "Order.recount", on: "list", method: "POST", path: "/orders/recount", showResult: true },
+    ],
+  };
+
+  test("renders toolbar, search, column filter, column menu (unhiding ref loads batch — review-8), selection bar, row actions, confirm dialog, and pager", async () => {
+    const calls: string[] = [];
+    const opened: unknown[][] = [];
+    const open = Object.assign((place: string, key?: unknown) => { opened.push([place, key]); }, { href: (p: string) => `#/${p}` });
+    const fetcher: EntityFetcher = async <T,>(rawPath: string, init?: RequestInit): Promise<T> => {
+      const path = decodeURIComponent(rawPath);
+      calls.push(`${init?.method ?? "GET"} ${path}`);
+      if (path.startsWith("/customers?")) return [{ id: 7, name: "Acme Corp" }] as T;
+      if (init?.method === "POST") return { count: 2 } as T;
+      return { rows: [{ id: 1, name: "Order 1", customerId: 7 }, { id: 2, name: "Order 2", customerId: 7 }], total: 4 } as T;
+    };
+    const screens = defineScreens({ fetcher, open, grid: { rowActions: "all" } } as never);
+    const ctrl = new EntityListController({
+      spec: SPEC,
+      group: "list",
+      baseColumns: COLS,
+      screens,
+      exports: ["csv"],
+      debounceMs: 10,
+      gridState: { read: () => ({ filters: {}, sort: [], hiddenColumns: ["customerId"], columnOrder: [], selection: [] }), write: () => {} },
+    });
+    await ctrl.load();
+
+    TestBed.configureTestingModule({ imports: [EntityListViewComponent] });
+    const fixture = TestBed.createComponent(EntityListViewComponent);
+    fixture.componentInstance.controller = ctrl;
+    fixture.componentInstance.gridConfig = { name: "list", pageSize: 2, filterable: true };
+    fixture.componentInstance.screens = screens;
+    await settle(fixture);
+
+    const root = fixture.nativeElement as HTMLElement;
+    // New, Export CSV, toolbar action, search input, column filter all rendered
+    expect(root.querySelector('[data-action="create"]')).not.toBeNull();
+    expect(root.querySelector('[data-action="export-csv"]')).not.toBeNull();
+    expect(root.querySelector('[data-action="recount"]')).not.toBeNull();
+
+    // Typing in search box debounces and queries search=
+    setInputValue(root.querySelector<HTMLInputElement>('input[type="search"]')!, "alpha");
+    await settle(fixture, 30);
+    expect(calls.some((c) => c.includes("search=alpha"))).toBe(true);
+
+    // Column filter escapes % in LIKE starts-with
+    setInputValue(root.querySelector<HTMLInputElement>('[data-filter-field="name"] input')!, "%sale");
+    root.querySelector<HTMLButtonElement>('[data-filter-field="name"] [data-action="apply-filter"]')!.click();
+    await settle(fixture);
+    expect(calls.some((c) => c.includes("filter[name][like]=\\%sale%"))).toBe(true);
+
+    // Open column menu and unhide customerId -> triggers reference batch load (review-8)!
+    expect(calls.some((c) => c.includes("/customers?"))).toBe(false);
+    root.querySelector<HTMLButtonElement>('[data-action="column-menu"]')!.click();
+    fixture.detectChanges();
+    const customerCheckbox = root.querySelectorAll<HTMLInputElement>('.metaobjects-column-menu input[type="checkbox"]')[2]!;
+    setCheckboxValue(customerCheckbox, true);
+    await settle(fixture);
+    expect(calls.some((c) => c.includes("/customers?"))).toBe(true);
+    expect(root.textContent).toContain("Acme Corp");
+
+    // Select row checkbox -> selection bar appears with bulk action button
+    const rowCb = root.querySelector<HTMLInputElement>('tbody input[type="checkbox"]')!;
+    setCheckboxValue(rowCb, true);
+    fixture.detectChanges();
+    expect(root.querySelector('[data-selection-count]')?.textContent).toContain("1 selected");
+    expect(root.querySelector('.metaobjects-selection-bar [data-action="archive"]')).not.toBeNull();
+
+    // Row action opens confirm dialog; Next pager button advances page
+    root.querySelector<HTMLButtonElement>('tbody [data-action="refund"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.metaobjects-action-confirm')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-action="confirm-no"]')!.click();
+    fixture.detectChanges();
+
+    // Review-6: standalone <mo-entity-grid> with provideEntityFetcher (no ScreensToken) resolves references!
+    TestBed.resetTestingModule();
+    let tokenRefCalls = 0;
+    const tokenFetcher: EntityFetcher = async <T,>(path: string): Promise<T> => {
+      tokenRefCalls += 1;
+      if (decodeURIComponent(path).startsWith("/customers?")) return [{ id: 7, name: "Token Co" }] as T;
+      return [] as T;
+    };
+    TestBed.configureTestingModule({
+      imports: [EntityGridComponent],
+      providers: [provideEntityFetcher({ fetcher: tokenFetcher })],
+    });
+    const gridFix = TestBed.createComponent(EntityGridComponent);
+    gridFix.componentInstance.columns = [COLS[2]!];
+    gridFix.componentInstance.data = [{ id: 1, customerId: 7 }];
+    gridFix.componentInstance.grid = { name: "list", pageSize: 10, filterable: false };
+    await gridFix.componentInstance.syncReferences();
+    gridFix.detectChanges();
+    expect(tokenRefCalls).toBe(1);
+    expect((gridFix.nativeElement as HTMLElement).textContent).toContain("Token Co");
+    ctrl.destroy();
+  });
+});

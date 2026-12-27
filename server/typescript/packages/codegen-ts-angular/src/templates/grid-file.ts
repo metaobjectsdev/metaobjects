@@ -472,12 +472,14 @@ function writeGroupedListComponent(
   w.line(`export const ${lcEntity}List: ${listSpecType} = `, spec, ";");
 
   const injectFn = w.use("inject", "@angular/core");
-  const inputFn = w.use("input", "@angular/core");
+  const inputDec = w.use("Input", "@angular/core");
   const onInit = w.useType("OnInit", "@angular/core");
+  const onChanges = w.useType("OnChanges", "@angular/core");
   const onDestroy = w.useType("OnDestroy", "@angular/core");
+  const simpleChanges = w.useType("SimpleChanges", "@angular/core");
   const screensTok = w.use("ScreensToken", ANGULAR);
   const fetcherTok = w.use("EntityFetcherToken", ANGULAR);
-  const gridComp = w.use("EntityGridComponent", ANGULAR);
+  const listViewComp = w.use("EntityListViewComponent", ANGULAR);
   const pagingModeType = w.useType("GridPagingMode", ANGULAR);
   const exportFmtType = w.useType("GridExportFormat", ANGULAR);
   const stateAdapterType = w.useType("GridStateAdapter", ANGULAR);
@@ -489,62 +491,64 @@ function writeGroupedListComponent(
   w.block(`@${w.use("Component", "@angular/core")}({`, () => {
     w.line(`selector: ${str(`${entityName.toLowerCase()}-grid`)},`);
     w.line("standalone: true,");
-    w.line("imports: ", arr([w.use("CommonModule", "@angular/common"), gridComp]), ",");
-    w.block("template: `", () => {
-      w.block(`<section class="metaobjects-list" [attr.aria-label]="controller.title()" [attr.data-state]="controller.partState().status">`, () => {
-        w.line(`<p *ngIf="controller.notice() as n" role="alert">{{ n.message }}</p>`);
-        w.block(`<ng-container *ngIf="!controller.notice()?.blocking">`, () => {
-          w.line(`<mo-entity-grid [columns]="controller.visibleColumns()" [data]="asRecords(controller.data())" [grid]="gridConfig" [rowCount]="controller.rowCount()" [pageIndex]="controller.page() - 1" [pageSize]="controller.pageSize()" [isLoading]="controller.isLoading()" [sorting]="controller.gridState().sort" [controls]="controller.controls()" [draw]="draw()" [cells]="$any(cells())" [emptyState]="controller.emptyMessage()" (rowClick)="controller.openRow($any($event))" (sortChange)="controller.setSort($event)"></mo-entity-grid>`);
-        }, "</ng-container>");
-      }, "</section>");
-    }, "`,");
+    w.line("imports: ", arr([w.use("CommonModule", "@angular/common"), listViewComp]), ",");
+    w.line(
+      `template: \`<mo-entity-list [controller]="controller" [gridConfig]="gridConfig" [draw]="draw" [cells]="$any(cells)" [screens]="screens"></mo-entity-list>\`,`,
+    );
   }, "})");
-  w.block(`export class ${entityName}GridComponent<G extends ${entityName}ListGroupName = "list"> implements ${onInit}, ${onDestroy} {`, () => {
-    w.line(`private readonly screens = ${injectFn}(${screensTok}, { optional: true }) ?? undefined;`);
+  w.block(`export class ${entityName}GridComponent<G extends ${entityName}ListGroupName = "list"> implements ${onInit}, ${onChanges}, ${onDestroy} {`, () => {
+    w.line(`readonly screens = ${injectFn}(${screensTok}, { optional: true }) ?? undefined;`);
     w.line(`private readonly fetcher = ${injectFn}(${fetcherTok}, { optional: true }) ?? undefined;`);
-    w.line(`readonly group = ${inputFn}<G>("list" as G);`);
-    w.line(`readonly filter = ${inputFn}<${filterType} | undefined>(undefined);`);
-    w.line(`readonly columns = ${inputFn}<((columns: readonly ${colType}[]) => ${colType}[]) | undefined>(undefined);`);
-    w.line(`readonly cells = ${inputFn}<Partial<Record<${entityName}ListGroupColumnKey<G>, (row: ${row}, value: unknown) => unknown>> | undefined>(undefined);`);
-    w.line(`readonly draw = ${inputFn}<${drawType}<string, ${drawRendererType}<any, unknown>> | undefined>(undefined);`);
-    w.line(`readonly pageSize = ${inputFn}<number | undefined>(undefined);`);
-    w.line(`readonly paging = ${inputFn}<${pagingModeType} | undefined>(undefined);`);
-    w.line(`readonly exports = ${inputFn}<readonly ${exportFmtType}[] | undefined>(undefined);`);
-    w.line(`readonly selectable = ${inputFn}<boolean | undefined>(undefined);`);
-    w.line(`readonly gridKey = ${inputFn}<string | undefined>(undefined);`);
-    w.line(`readonly gridState = ${inputFn}<${stateAdapterType} | false | undefined>(undefined);`);
-    w.line(`readonly refresh = ${inputFn}<string | number | undefined>(undefined);`);
-    w.line(`readonly emptyState = ${inputFn}<string | undefined>(undefined);`);
-    w.line(`readonly onDone = ${inputFn}<((action: string, result: unknown) => void) | undefined>(undefined);`);
-    w.line(`readonly onRowClick = ${inputFn}<((row: ${row}) => void) | undefined>(undefined);`);
+    w.line(`@${inputDec}() group: G = "list" as G;`);
+    w.line(`@${inputDec}() filter?: ${filterType};`);
+    w.line(`@${inputDec}() columns?: (columns: readonly ${colType}[]) => ${colType}[];`);
+    w.line(`@${inputDec}() cells?: Partial<Record<${entityName}ListGroupColumnKey<G>, (row: ${row}, value: unknown) => unknown>>;`);
+    w.line(`@${inputDec}() draw?: ${drawType}<string, ${drawRendererType}<any, unknown>>;`);
+    w.line(`@${inputDec}() pageSize?: number;`);
+    w.line(`@${inputDec}() paging?: ${pagingModeType};`);
+    w.line(`@${inputDec}() exports?: readonly ${exportFmtType}[];`);
+    w.line(`@${inputDec}() selectable?: boolean;`);
+    w.line(`@${inputDec}() gridKey?: string;`);
+    w.line(`@${inputDec}() gridState?: ${stateAdapterType} | false;`);
+    w.line(`@${inputDec}() refresh?: string | number;`);
+    w.line(`@${inputDec}() emptyState?: string;`);
+    w.line(`@${inputDec}() onDone?: (action: string, result: unknown) => void;`);
+    w.line(`@${inputDec}() onRowClick?: (row: ${row}) => void;`);
     w.blank();
     w.line(`readonly gridConfig: ${w.useType("GridConfig", ANGULAR)} = { name: ${str(primary.name)}, pageSize: ${primary.pageSize}, filterable: ${String(primary.filterable)} };`);
     w.line(`controller!: ${listCtrl}<${row}, ${filterType}>;`);
     w.blank();
     w.block("ngOnInit(): void {", () => {
-      w.line(`const groupName = this.group();`);
+      w.line(`const groupName = this.group;`);
       w.block(`this.controller = new ${listCtrl}<${row}, ${filterType}>({`, () => {
         w.line(`spec: ${lcEntity}List,`);
         w.line("group: groupName,");
         w.line(`baseColumns: ${lcEntity}GroupColumns[groupName],`);
         w.line("screens: this.screens,");
         w.line("fetcher: this.fetcher,");
-        w.line("filter: this.filter(),");
-        w.line("columns: this.columns(),");
-        w.line(`cells: this.cells() as Partial<Record<string, (row: ${row}, value: unknown) => unknown>> | undefined,`);
-        w.line("draw: this.draw(),");
-        w.line("pageSize: this.pageSize(),");
-        w.line("paging: this.paging(),");
-        w.line("exports: this.exports(),");
-        w.line("selectable: this.selectable(),");
-        w.line("gridKey: this.gridKey(),");
-        w.line("gridState: this.gridState(),");
-        w.line("refresh: this.refresh(),");
-        w.line("emptyState: this.emptyState(),");
-        w.line("onDone: this.onDone(),");
-        w.line("onRowClick: this.onRowClick(),");
+        w.line("filter: this.filter,");
+        w.line("columns: this.columns,");
+        w.line(`cells: this.cells as Partial<Record<string, (row: ${row}, value: unknown) => unknown>> | undefined,`);
+        w.line("draw: this.draw,");
+        w.line("pageSize: this.pageSize,");
+        w.line("paging: this.paging,");
+        w.line("exports: this.exports,");
+        w.line("selectable: this.selectable,");
+        w.line("gridKey: this.gridKey,");
+        w.line("gridState: this.gridState,");
+        w.line("refresh: this.refresh,");
+        w.line("emptyState: this.emptyState,");
+        w.line("onDone: this.onDone,");
+        w.line("onRowClick: this.onRowClick,");
       }, "});");
       w.line("void this.controller.load();");
+    });
+    w.blank();
+    w.block(`ngOnChanges(changes: ${simpleChanges}): void {`, () => {
+      w.line("if (!this.controller) return;");
+      w.line('if (changes["group"]) { const g = this.group; this.controller.setGroup(g, ' + `${lcEntity}GroupColumns[g]` + "); }");
+      w.line('if (changes["filter"]) this.controller.setFilter(this.filter);');
+      w.line('if (changes["refresh"]) this.controller.setRefresh(this.refresh);');
     });
     w.blank();
     w.block("ngOnDestroy(): void {", () => {

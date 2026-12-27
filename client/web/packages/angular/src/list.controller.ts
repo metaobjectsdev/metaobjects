@@ -350,6 +350,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
   readonly rowActions = computed<readonly ListActionSpec[]>(() => this.offeredActions().filter((a) => a.on === "row"));
   readonly listActions = computed<readonly ListActionSpec[]>(() => this.offeredActions().filter((a) => a.on === "list"));
   readonly bulkActions = computed<readonly ListActionSpec[]>(() => this.offeredActions().filter((a) => a.on === "selection"));
+  readonly isSelectable = computed<boolean>(() => this.options.selectable ?? this.bulkActions().length > 0);
 
   readonly offersNew = computed<boolean>(() => {
     const create = this.spec.create;
@@ -734,7 +735,11 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
   }
 
   setHiddenColumns(hiddenColumns: readonly string[]): void {
+    const prev = this.gridState().hiddenColumns;
     this.patchState({ hiddenColumns: [...hiddenColumns] });
+    if (prev.some((id) => !hiddenColumns.includes(id)) && this.data().length > 0) {
+      void this.loadReferences(this.data());
+    }
   }
 
   toggleColumnVisibility(columnId: string): void {
@@ -760,7 +765,9 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
   }
 
   resetColumns(): void {
+    const hadHidden = this.gridState().hiddenColumns.length > 0;
     this.patchState({ hiddenColumns: [], columnOrder: [] });
+    if (hadHidden && this.data().length > 0) void this.loadReferences(this.data());
   }
 
   // ---- Selection across pages ----

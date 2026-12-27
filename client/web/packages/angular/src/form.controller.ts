@@ -33,6 +33,7 @@ export interface JoinedSectionDescriptor {
 export interface WholeFormDescriptor {
   readonly entityName: string; readonly entityPath?: string | undefined; readonly pkField?: string | undefined;
   readonly lockField?: string | undefined; readonly editable: boolean;
+  readonly fieldTypes?: Readonly<Record<string, "number" | "boolean">> | undefined;
   readonly modelDefaults?: Readonly<Record<string, unknown>> | undefined;
   readonly dependentRules?: readonly DependentFieldRule[] | undefined;
   readonly createEditableFields: readonly string[]; readonly updateEditableFields: readonly string[];
@@ -62,6 +63,27 @@ export interface PartialSaveSummary {
 
 const toIdStr = (v: unknown): string | undefined => (v == null || v === "" ? undefined : String(v));
 
+function coerceTypedValues(
+  fieldTypes: Readonly<Record<string, "number" | "boolean">> | undefined,
+  values: Readonly<Record<string, unknown>> | undefined,
+): Record<string, unknown> | undefined {
+  if (values === undefined) return undefined;
+  if (fieldTypes === undefined) return { ...values };
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(values)) {
+    const kind = fieldTypes[k];
+    if (kind === "number" && typeof v === "string" && v.trim() !== "") {
+      const n = Number(v);
+      out[k] = Number.isNaN(n) ? v : n;
+    } else if (kind === "boolean" && typeof v === "string") {
+      out[k] = v === "true" || v === "1" ? true : v === "false" || v === "0" ? false : v;
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 function runChecks(values: Readonly<Record<string, unknown>>, checks: readonly WholeFormCheck[], hidden: ReadonlySet<string>, req: ReadonlySet<string>): Record<string, string> {
   const errors: Record<string, string> = {};
   for (const f of req) if (!hidden.has(f) && (values[f] == null || values[f] === "")) errors[f] = "Required";
@@ -88,6 +110,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
   private opts: WholeFormControllerOptions<TRow>;
   private destroyed = false;
   private saving = false;
+  private createdSinceLastEdit = false;
   private nextToken = 1;
   private lastSaved: Readonly<Record<string, unknown>> | undefined;
 
@@ -153,10 +176,19 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
     return evaluateDependentFields(sec?.dependentRules ?? [], slot ? slotValues(slot) : {});
   }
 
+  private mergedInitial(opts: WholeFormControllerOptions<TRow>): Record<string, unknown> | undefined {
+    if (opts.initialValues === undefined && opts.given === undefined) return undefined;
+    return coerceTypedValues(this.desc.fieldTypes, {
+      ...(opts.initialValues as Record<string, unknown> | undefined),
+      ...(opts.given as Record<string, unknown> | undefined),
+    });
+  }
+
   open(opts: WholeFormControllerOptions<TRow>): void {
     this.opts = opts;
+    this.createdSinceLastEdit = false;
     this.screensSig.set(opts.screens ?? this.screensSig()); this.wordsSig.set(opts.words ?? this.wordsSig());
-    const mode = opts.mode ?? (opts.id !== undefined || opts.defaultValues !== undefined ? "update" : "create");
+    const mode = !this.desc.editable ? "create" : (opts.mode ?? (opts.id !== undefined || opts.defaultValues !== undefined ? "update" : "create"));
     this.modeSig.set(mode);
     const pk = this.desc.pkField ?? "id";
     const idStr = mode === "update" ? toIdStr(opts.id ?? (opts.defaultValues as Record<string, unknown> | undefined)?.[pk]) : undefined;
@@ -167,15 +199,15 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
     const stored = parseStoredDraft(rawDraft);
     if (rawDraft !== undefined && stored === undefined) adapter?.clear(dKey);
 
+    const starting = this.mergedInitial(opts);
     let mainSlot: RecordSlot;
     let draftApplied = false;
     if (mode === "create") {
-      mainSlot = openSlot(undefined, mergeFormDefaults(this.desc.modelDefaults, opts.parent as Record<string, unknown> | undefined), this.nextToken++);
-      const starting = mergeFormDefaults(undefined, undefined, opts.initialValues as Record<string, unknown> | undefined, opts.given as Record<string, unknown> | undefined);
-      if (Object.keys(starting).length > 0) mainSlot = edit(mainSlot, { ...slotValues(mainSlot), ...starting }, this.desc.createEditableFields);
+      const defaults = mergeFormDefaults(this.desc.modelDefaults, opts.parent as Record<string, unknown> | undefined, starting);
+      mainSlot = openSlot(undefined, defaults, this.nextToken++);
     } else if (opts.defaultValues !== undefined) {
       mainSlot = openSlot(idStr, opts.defaultValues as Record<string, unknown>, this.nextToken++);
-      if (opts.initialValues !== undefined) mainSlot = edit(mainSlot, { ...slotValues(mainSlot), ...opts.initialValues as Record<string, unknown> }, this.desc.updateEditableFields);
+      if (starting !== undefined) mainSlot = edit(mainSlot, { ...slotValues(mainSlot), ...starting }, this.desc.updateEditableFields);
     } else {
       mainSlot = openSlot(idStr, undefined, this.nextToken++);
     }
@@ -237,8 +269,9 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
         if (!cur || cur.token !== token) return s;
         const hadPending = cur.pendingDraft !== undefined;
         let nextSlot = rebase(cur, fresh as Record<string, unknown>);
-        if (isMain && !isReload && this.opts.initialValues !== undefined && Object.keys(nextSlot.edits).length === 0) {
-          nextSlot = edit(nextSlot, { ...slotValues(nextSlot), ...(this.opts.initialValues as Record<string, unknown>) }, this.desc.updateEditableFields);
+        const starting = isMain && !isReload ? this.mergedInitial(this.opts) : undefined;
+        if (starting !== undefined && Object.keys(nextSlot.edits).length === 0) {
+          nextSlot = edit(nextSlot, { ...slotValues(nextSlot), ...starting }, this.desc.updateEditableFields);
         }
         const draftApplied = s.draftApplied || (hadPending && Object.keys(nextSlot.edits).length > 0);
         if (!isMain) return { ...s, joined: { ...s.joined, [slotKey]: nextSlot }, draftApplied };
@@ -280,6 +313,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
   }
 
   setValue(field: string, value: unknown): void {
+    this.createdSinceLastEdit = false;
     const s = this.state();
     const editable = this.isEdit() ? this.desc.updateEditableFields : this.desc.createEditableFields;
     const nextMain = edit(s.main, { ...slotValues(s.main), [field]: value }, editable);
@@ -333,7 +367,12 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
     if (this.saving || this.isSaving()) return;
     this.draft()?.clear(this.draftKey());
     const s = this.state();
-    const clear = (slot: RecordSlot): RecordSlot => ({ ...slot, edits: {}, overwrites: [], errors: {}, pendingDraft: undefined });
+    const clear = (slot: RecordSlot): RecordSlot => ({
+      ...slot, edits: {}, overwrites: [], errors: {}, refusal: undefined, isConflict: false, pendingDraft: undefined,
+    });
+    this.lastError.set(undefined);
+    this.partialSave.set(undefined);
+    this.savedTick.set(0);
     this.state.set({ ...s, main: clear(s.main), joined: Object.fromEntries(Object.entries(s.joined).map(([k, v]) => [k, clear(v)])), draftApplied: false });
   }
 
@@ -341,6 +380,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
     if (this.saving || this.isSaving() || this.state().main.status !== "ready") return false;
     const s = this.state();
     const isEdit = this.isEdit();
+    if (!isEdit && this.createdSinceLastEdit && Object.keys(s.main.edits).length === 0) return false;
     const editable = isEdit ? this.desc.updateEditableFields : this.desc.createEditableFields;
     const blanks = isEdit ? this.desc.updateBlankFields : this.desc.createBlankFields;
     const vals = slotValues(s.main);
@@ -403,12 +443,28 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
         });
       }
     }
-    if (requests.length === 0) return true;
+    if (requests.length === 0) {
+      this.savedTick.update((n) => n + 1);
+      this.opts.onDone?.(s.main.baseline as TRow);
+      return true;
+    }
 
     const identity = s.identity;
     const run: SaveRun = { draft: this.draft(), draftKey: this.draftKey(), requests };
     this.saving = true; this.lastError.set(undefined); this.partialSave.set(undefined);
-    this.state.set({ ...s, main: { ...s.main, token: this.nextToken++ }, save: { phase: "saving", saved: [] } });
+    const saveToken = this.nextToken++;
+    const clearedJoined: Record<string, RecordSlot> = {};
+    for (const [k, slot] of Object.entries(s.joined)) {
+      clearedJoined[k] = slot.status === "ready"
+        ? { ...slot, token: saveToken, refusal: undefined, isConflict: false, errors: {} }
+        : slot;
+    }
+    this.state.set({
+      ...s,
+      main: { ...s.main, token: saveToken, refusal: undefined, isConflict: false, errors: {} },
+      joined: clearedJoined,
+      save: { phase: "saving", saved: [] },
+    });
     let ok = false;
     const savedLabels: string[] = [];
     const entityFields = [...new Set([...this.desc.createEditableFields, ...this.desc.updateEditableFields, ...(this.desc.lockField ? [this.desc.lockField] : []), ...(this.desc.pkField ? [this.desc.pkField] : [])])];
@@ -458,7 +514,20 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
         ok = true;
         if (!live) return;
         const cur = this.state();
-        const nextMain = !isEdit ? openSlot(undefined, mergeFormDefaults(this.desc.modelDefaults, this.opts.parent as Record<string, unknown> | undefined), this.nextToken++) : cur.main;
+        let nextMain = cur.main;
+        if (!isEdit) {
+          const createDefaults = mergeFormDefaults(
+            this.desc.modelDefaults,
+            this.opts.parent as Record<string, unknown> | undefined,
+            this.mergedInitial(this.opts),
+          );
+          nextMain = edit(
+            openSlot(undefined, createDefaults, this.nextToken++),
+            cur.main.edits,
+            Object.keys(cur.main.edits),
+          );
+          this.createdSinceLastEdit = Object.keys(nextMain.edits).length === 0;
+        }
         this.state.set({ ...cur, main: nextMain, draftApplied: false, save: { phase: "idle", saved: [] } });
         this.savedTick.update((n) => n + 1);
         this.persistDraft();

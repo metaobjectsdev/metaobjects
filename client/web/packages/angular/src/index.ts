@@ -34,6 +34,17 @@ export {
   type GridCellLink, type EntityGridColumnMeta, type EntityGridColumn,
   type EntityGridPageChange, type RenderedGridCell,
 } from "./entity-grid.component.js";
+export {
+  WholeFormViewComponent,
+  type WholeFormFieldNode, type WholeFormSectionNode, type WholeFormJoinedSectionNode,
+  type WholeFormLayoutNode, type WholeFormLayout, type WholeFormPickerMeta,
+} from "./whole-form-view.component.js";
+export {
+  EntityRecordViewComponent, collectRecordFieldDescriptors,
+  type EntityRecordLayout, type RecordLayoutBlock,
+  type RecordRelatedColumnSpec, type RecordRelatedListSpec,
+} from "./record-view.component.js";
+export { EntityListViewComponent } from "./list-view.component.js";
 
 // Re-exports from runtime-web — single import path for consumers.
 export type {
