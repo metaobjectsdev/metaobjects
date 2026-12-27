@@ -92,7 +92,7 @@ import {
   tokensToAllowOptions, ambiguousHintLines, blockedEntriesFor, blockedHintLines, viewRecreateNote,
   columnChoicesText, tableChoicesText, tableRenameNote,
 } from "../lib/allow.js";
-import { reportLoadError } from "../lib/load-error.js";
+import { FAILED_TO_LOAD_METADATA, reportLoadError } from "../lib/load-error.js";
 import { decimalPrecisionWarnings } from "../lib/decimal-precision-advisory.js";
 import { schemaAdvisoryLines } from "../lib/schema-advisories.js";
 import { scanForReferentialActionConflicts } from "../lib/referential-action-advisory.js";
@@ -198,7 +198,10 @@ EXAMPLES:
   meta migrate status --db postgresql://localhost/mydb
 `;
 
-/** Emit a structured error on stdout (not stderr) in the active format, per axi. */
+/** Shared load-error prefixes for `meta migrate` subcommands (derived from `FAILED_TO_LOAD_METADATA`). */
+const MIGRATE_LOAD_ERROR_PREFIX = `migrate: ${FAILED_TO_LOAD_METADATA}`;
+const MIGRATE_BASELINE_LOAD_ERROR_PREFIX = `migrate baseline: ${FAILED_TO_LOAD_METADATA}`;
+
 /** Flyway's conventional migrations location for a JVM project (#192). */
 const FLYWAY_DEFAULT_OUT_DIR = "src/main/resources/db/migration";
 
@@ -340,6 +343,7 @@ function warnDecimalPrecision(metadata: MetaData, collection: Collection, dialec
   }
 }
 
+/** Emit a structured error on stdout (not stderr) in the active format, per axi. */
 function emitStructuredError(error: string, hint: string, fmt: OutputFormat): void {
   const payload = { error, hint };
   if (fmt === "json") {
@@ -900,7 +904,7 @@ export async function migrateCommand(
         emitStructuredError(`migrate: ${err.message}`, "check the owner's password and that the provisioning step created its role", fmt);
         return 2;
       }
-      reportLoadError(log, "migrate: cannot tell which role owns the database", err);
+      reportLoadError(log, FAILED_TO_LOAD_METADATA, err);
       return 1;
     }
   }
@@ -992,7 +996,7 @@ export async function migrateCommand(
       ...postgresLoadOptions,
     });
   } catch (err) {
-    reportLoadError(log, "failed to load metadata", err);
+    reportLoadError(log, FAILED_TO_LOAD_METADATA, err);
     return 1;
   }
   // rc.21 part B (I2): an extender whose view now returns every row of a TPH base.
@@ -1599,7 +1603,7 @@ export async function runBaseline(
         refuseEngineError(err, SCHEMA_CONVENTIONS_HINT, fmt);
         return 2;
       }
-      reportLoadError(log, "migrate baseline: failed to load metadata", err);
+      reportLoadError(log, MIGRATE_BASELINE_LOAD_ERROR_PREFIX, err);
       return 1;
     }
     const baselineViews = buildProjectionViews(metadata, { dialect: config.dialect });
@@ -2145,7 +2149,7 @@ export async function runOfflineGenerate(
       ...offlineLoadOptions,
     });
   } catch (err) {
-    reportLoadError(log, "migrate: failed to load metadata", err);
+    reportLoadError(log, MIGRATE_LOAD_ERROR_PREFIX, err);
     return 1;
   }
   // rc.21 part B (I2): an extender whose view now returns every row of a TPH base.
@@ -2473,7 +2477,7 @@ async function runD1Migrate(
       ...d1LoadOptions,
     });
   } catch (err) {
-    reportLoadError(log, "migrate: failed to load metadata", err);
+    reportLoadError(log, MIGRATE_LOAD_ERROR_PREFIX, err);
     return 1;
   }
   // rc.21 part B (I2): an extender whose view now returns every row of a TPH base.

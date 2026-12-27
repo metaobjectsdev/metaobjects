@@ -28,7 +28,7 @@ import { packageOfResolutionKey } from "@metaobjectsdev/metadata";
 import { warnWidenedExtenders } from "../lib/widened-extenders.js";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
 import type { Collection } from "@metaobjectsdev/sdk";
-import { describeLoadError, reportLoadError } from "../lib/load-error.js";
+import { describeLoadError, FAILED_TO_LOAD_METADATA, reportLoadError } from "../lib/load-error.js";
 import { STRICT_GEN_HINT, UNKNOWN_ATTR_GEN_ADVICE, unknownAttrWarnings } from "../lib/unknown-attr-warnings.js";
 import { stockCopyNotice } from "./eject.js";
 import { applyDeclines, parseAdvisoryIgnore } from "../lib/advisory-baseline.js";
@@ -231,7 +231,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
     // run before anything is written, instead of being warned about and generated anyway.
     loaded = await loadMemoryWithFindings(genCollection.configDir, flags.strict ? { ...loadOptions, strict: true } : loadOptions);
   } catch (err) {
-    reportLoadError(log, "failed to load metadata", err);
+    reportLoadError(log, FAILED_TO_LOAD_METADATA, err);
     // The hint explains the strict-only rejection (an undeclared attribute); any other load
     // failure is not something `--strict` caused, so it gets no hint.
     if (flags.strict && describeLoadError(err).code === "ERR_UNKNOWN_ATTR") {
@@ -691,7 +691,7 @@ async function listCatalogCommand(
         ...loadMemoryOptionsFrom(forgeConfig),
       });
     } catch (err) {
-      reportLoadError(log, "failed to load metadata", err);
+      reportLoadError(log, FAILED_TO_LOAD_METADATA, err);
       return 1;
     }
     const schemaOptions = schemaBuildOptionsOrWarn(genCollection, forgeConfig, () => {});
