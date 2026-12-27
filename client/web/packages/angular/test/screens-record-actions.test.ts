@@ -13,9 +13,11 @@ import { EntityFetcherToken } from "../src/entity-fetcher.token.js";
 import {
   ScreensToken,
   provideScreens,
+  resolveNestedRecordValue,
   resolvePartNotice,
   resolveRecordFieldValue,
   scopeAngularOpen,
+  type RecordFieldDescriptor,
 } from "../src/screens.js";
 import {
   RecordController,
@@ -406,4 +408,95 @@ test("recordsChanged notifies subscribed RecordController", async () => {
   await Promise.resolve();
   expect(ctrl.record()).toEqual({ id: 1, n: 2 });
   ctrl.destroy();
+});
+
+describe("R8: nested and repeated value objects on Angular record", () => {
+  const shippingDesc: RecordFieldDescriptor = {
+    key: "shipping",
+    field: "shipping",
+    label: "Shipping",
+    view: "addressCard",
+    nested: [
+      { key: "city", field: "city", label: "City", view: "text" },
+      {
+        key: "geo",
+        field: "geo",
+        label: "Geo",
+        view: "object",
+        nested: [
+          { key: "lat", field: "lat", label: "Lat", view: "text" },
+          { key: "lng", field: "lng", label: "Lng", view: "text" },
+        ],
+      },
+    ],
+  };
+
+  const linesDesc: RecordFieldDescriptor = {
+    key: "lines",
+    field: "lines",
+    label: "Lines",
+    view: "object",
+    isArray: true,
+    nested: [
+      { key: "sku", field: "sku", label: "Sku", view: "text" },
+      { key: "amountCents", field: "amountCents", label: "Amount", view: "currency", currency: { currency: "USD", locale: "en-US" } },
+    ],
+  };
+
+  test("single nested VO recursively expands members (incl. nested VO inside VO) when no draw claims it, and defers to draw when supplied", () => {
+    const record = { id: 1, shipping: { city: "Boston", geo: { lat: 42.36, lng: -71.06 } } };
+
+    // Without draw.addressCard: recursively expands members.
+    const nested = resolveNestedRecordValue(undefined, shippingDesc, record.shipping, "shipping", record);
+    expect(nested.kind).toBe("nested");
+    if (nested.kind === "nested") {
+      expect(nested.fields.map((f) => f.label)).toEqual(["City", "Geo"]);
+      expect(nested.fields[0]!.value).toEqual({ kind: "text", text: "Boston" });
+      expect(nested.fields[1]!.value.kind).toBe("nested");
+      expect(nested.fields[1]!.value.text).toBe("Lat: 42.36, Lng: -71.06");
+    }
+
+    // With draw.addressCard on record surface: draw wins over nested expansion.
+    const draw: ScreenDraw<string, DrawRenderer<any, unknown>> = {
+      addressCard: { record: (v: { city: string }, ctx) => `${ctx?.field ?? ""}:${v.city}` },
+    };
+    const drawn = resolveNestedRecordValue(draw, shippingDesc, record.shipping, "shipping", record);
+    expect(drawn).toEqual({ kind: "custom", value: "shipping:Boston", text: "shipping:Boston" });
+
+    // Null/missing single VO produces empty text without throwing.
+    expect(resolveNestedRecordValue(undefined, shippingDesc, null, "shipping", record)).toEqual({ kind: "text", text: "" });
+  });
+
+  test("repeated VO array expands each element with formatted members (currency, nested paths) and honors draw override", () => {
+    const record = {
+      id: 1,
+      lines: [
+        { sku: "A-1", amountCents: 1500 },
+        { sku: "B-2", amountCents: 250 },
+      ],
+    };
+    const paths: string[] = [];
+    const memberDraw: ScreenDraw<string, DrawRenderer<any, unknown>> = {
+      text: (v, ctx) => { paths.push(ctx?.field ?? ""); return String(v); },
+    };
+    const expanded = resolveNestedRecordValue(memberDraw, linesDesc, record.lines, "lines", record);
+    expect(expanded.kind).toBe("nestedList");
+    if (expanded.kind === "nestedList") {
+      expect(expanded.items).toHaveLength(2);
+      expect(expanded.items[0]![0]!.value.text).toBe("A-1");
+      expect(expanded.items[0]![1]!.value.text).toBe("$15.00");
+      expect(expanded.items[1]![1]!.value.text).toBe("$2.50");
+      expect(paths).toEqual(["lines.0.sku", "lines.1.sku"]);
+    }
+
+    // Whole-array draw override on the field view wins over element expansion.
+    const listDraw: ScreenDraw<string, DrawRenderer<any, unknown>> = {
+      object: (arr: unknown[]) => `${arr.length} lines`,
+    };
+    expect(resolveNestedRecordValue(listDraw, linesDesc, record.lines, "lines", record)).toEqual({
+      kind: "custom",
+      value: "2 lines",
+      text: "2 lines",
+    });
+  });
 });

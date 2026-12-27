@@ -38,8 +38,8 @@ import {
   type RenderContext,
   type ScreenActionEntry,
   type TsWriter,
-} from "@metaobjectsdev/codegen-ts/engine";
-import type { FilterAllowlistRule } from "@metaobjectsdev/codegen-ts/templates/filter-allowlist";
+} from "../engine.js";
+import type { FilterAllowlistRule } from "./filter-allowlist.js";
 
 type ColumnFilterKind = "text" | "number" | "currency" | "date" | "datetime" | "instant" | "time" | "boolean" | "choice";
 

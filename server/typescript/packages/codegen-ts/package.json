@@ -110,6 +110,11 @@
       "bun": "./src/templates/form-whole.ts",
       "types": "./dist/templates/form-whole.d.ts",
       "default": "./dist/templates/form-whole.js"
+    },
+    "./templates/list-surface": {
+      "bun": "./src/templates/list-surface.ts",
+      "types": "./dist/templates/list-surface.d.ts",
+      "default": "./dist/templates/list-surface.js"
     }
   },
   "files": [

@@ -1,7 +1,7 @@
 // What a whole list draws around its table: the column menu and the pager.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import type { UiGridPaging } from "@metaobjectsdev/runtime-web";
+import { orderGridColumns, type UiGridPaging } from "@metaobjectsdev/runtime-web";
 
 export interface ColumnChoice {
   readonly id: string;
@@ -9,14 +9,7 @@ export interface ColumnChoice {
 }
 
 /** Columns in the person's order; a column the stored order does not know keeps the end. */
-export function orderColumns<C>(columns: readonly C[], order: readonly string[], idOf: (c: C) => string | undefined): C[] {
-  if (order.length === 0) return [...columns];
-  const rank = (c: C): number => {
-    const at = order.indexOf(idOf(c) ?? "");
-    return at === -1 ? order.length : at;
-  };
-  return [...columns].sort((a, b) => rank(a) - rank(b));
-}
+export const orderColumns = orderGridColumns;
 
 export interface ColumnMenuProps {
   /** Every column, in the order drawn. */

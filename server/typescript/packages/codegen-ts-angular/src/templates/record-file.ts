@@ -1,20 +1,30 @@
 // Angular 18 record template — emits `<Entity>.record.component.ts` driven by the same
-// `buildRecordLayout` and `recordActionsOf` rules as React's `<Entity>.record.tsx`.
+// `buildRecordLayout` and `recordActionsOf` rules as React's `<Entity>.record.tsx`,
+// including recursive single and repeated value objects (R8, `MAX_RECORD_VO_DEPTH = 5`).
 
 import {
   arr, json, props, str, TsWriter,
   assertNoProjectionWriteGroup, crossEntitySpecifier, effectivePackage, entityModuleSpecifier,
-  GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkInfo, hasItemRoute, recordActionsOf, restPath,
+  GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkInfo, hasItemRoute, isCredentialField,
+  recordActionsOf, restPath, viewForContext, VIEW_CONTEXT_RECORD,
   type HasInputForm, type Props, type RenderContext, type ScreenActionEntry,
 } from "@metaobjectsdev/codegen-ts/engine";
+import {
+  currencyMetaFor, inferViewKind, labelFor, valueObjectFor,
+} from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import {
   buildRecordLayout, type RecordFieldEntryMeta, type RecordSectionBlock,
   type ReferenceTargetMeta, type RelatedListMeta,
 } from "@metaobjectsdev/codegen-ts/templates/record-groups";
 import { isTphDiscriminatorBase } from "@metaobjectsdev/codegen-ts/templates/tph-discriminator";
-import { apiPaginationOf, type MetaObject } from "@metaobjectsdev/metadata";
+import {
+  apiPaginationOf, FIELD_SUBTYPE_OBJECT, VIEW_SUBTYPE_HIDDEN,
+  type MetaField, type MetaObject, type MetaRoot,
+} from "@metaobjectsdev/metadata";
 
 const ANGULAR = "@metaobjectsdev/angular";
+/** Max recursion depth when expanding nested value objects on a record view (matches React). */
+const MAX_RECORD_VO_DEPTH = 5;
 
 export interface AngularRecordRenderOpts {
   hasInputForm?: HasInputForm | undefined;
@@ -26,12 +36,56 @@ const serializeRef = (ref: ReferenceTargetMeta) => ({
   ...(ref.maxLimit !== undefined ? { maxLimit: ref.maxLimit } : {}),
 });
 
-const serializeField = (e: RecordFieldEntryMeta) => ({
-  key: e.key, field: e.field.name, label: e.label, view: e.viewKind,
-  ...(e.currency ? { currency: e.currency } : {}),
-  ...(e.reference ? { reference: serializeRef(e.reference) } : {}),
-  ...(e.link ? { link: true } : {}),
-});
+function defaultRecordViewKind(field: MetaField, owner: MetaObject): string {
+  return (
+    viewForContext(field, VIEW_CONTEXT_RECORD, owner)?.subType ??
+    (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : inferViewKind(field, VIEW_CONTEXT_RECORD, owner))
+  );
+}
+
+function serializeNestedVoFields(
+  vo: MetaObject,
+  root: MetaRoot,
+  visited: Set<string>,
+  depth: number,
+): unknown[] | undefined {
+  const voKey = vo.fqn();
+  if (visited.has(voKey) || depth >= MAX_RECORD_VO_DEPTH) return undefined;
+  const nextVisited = new Set(visited);
+  nextVisited.add(voKey);
+  const out: unknown[] = [];
+  for (const sub of vo.fields()) {
+    if (isCredentialField(sub)) continue;
+    const view = defaultRecordViewKind(sub, vo);
+    if (view === VIEW_SUBTYPE_HIDDEN) continue;
+    const currency = currencyMetaFor(sub, VIEW_CONTEXT_RECORD, vo);
+    const subVo = valueObjectFor(sub, root);
+    const nested = subVo !== undefined ? serializeNestedVoFields(subVo, root, nextVisited, depth + 1) : undefined;
+    out.push({
+      key: sub.name,
+      field: sub.name,
+      label: labelFor(sub, VIEW_CONTEXT_RECORD, vo),
+      view,
+      ...(currency ? { currency } : {}),
+      ...(sub.resolvedIsArray() ? { isArray: true } : {}),
+      ...(nested !== undefined && nested.length > 0 ? { nested } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+const serializeField = (e: RecordFieldEntryMeta, owner: MetaObject, root: MetaRoot) => {
+  const vo = valueObjectFor(e.field, root);
+  const nested = vo !== undefined ? serializeNestedVoFields(vo, root, new Set<string>([owner.fqn()]), 0) : undefined;
+  return {
+    key: e.key, field: e.field.name, label: e.label, view: e.viewKind,
+    ...(e.currency ? { currency: e.currency } : {}),
+    ...(e.reference ? { reference: serializeRef(e.reference) } : {}),
+    ...(e.link ? { link: true } : {}),
+    ...(e.field.resolvedIsArray() ? { isArray: true } : {}),
+    ...(nested !== undefined ? { nested } : {}),
+  };
+};
 
 const serializeRelated = (spec: RelatedListMeta) => ({
   key: spec.entryKey, relationName: spec.relationName, kind: spec.kind,
@@ -49,9 +103,9 @@ const serializeRelated = (spec: RelatedListMeta) => ({
   })),
 });
 
-function serializeBlock(block: RecordSectionBlock): unknown {
-  if (block.kind === "fields") return { kind: "fields", key: block.key, entries: block.entries.map(serializeField) };
-  if (block.kind === "section") return { kind: "section", key: block.key, groupName: block.groupName, title: block.title, entries: block.entries.map(serializeField), nestedBlocks: block.nestedBlocks.map(serializeBlock) };
+function serializeBlock(block: RecordSectionBlock, owner: MetaObject, root: MetaRoot): unknown {
+  if (block.kind === "fields") return { kind: "fields", key: block.key, entries: block.entries.map((e) => serializeField(e, owner, root)) };
+  if (block.kind === "section") return { kind: "section", key: block.key, groupName: block.groupName, title: block.title, entries: block.entries.map((e) => serializeField(e, owner, root)), nestedBlocks: block.nestedBlocks.map((b) => serializeBlock(b, owner, root)) };
   if (block.kind === "relatedList") return { kind: "relatedList", key: block.key, spec: serializeRelated(block.spec) };
   return {
     kind: "toOneGroup", key: block.key, title: block.title, fkField: block.fkField,
@@ -98,11 +152,11 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
     w.line(`export type ${name}RecordSectionKey = ${layout.sectionKeys.length === 0 ? "never" : layout.sectionKeys.map(str).join(" | ")};`);
   }
   w.blank();
-  const fieldDescType = w.useType("ReferenceTargetSpec", ANGULAR);
-  w.line(`export const ${camel}RecordLayout: { readonly entity: string; readonly path: string; readonly pkField?: string; readonly maxLimit?: number; readonly leadingFields: readonly { readonly key: string; readonly field: string; readonly label: string; readonly view: string; readonly currency?: { readonly currency: string; readonly locale: string }; readonly reference?: ${fieldDescType}; readonly link?: boolean }[]; readonly blocks: readonly unknown[] } = `, json({
+  const fieldDescType = w.useType("RecordFieldDescriptor", ANGULAR);
+  w.line(`export const ${camel}RecordLayout: { readonly entity: string; readonly path: string; readonly pkField?: string; readonly maxLimit?: number; readonly leadingFields: readonly ${fieldDescType}[]; readonly blocks: readonly unknown[] } = `, json({
     entity: name, path, ...(pk ? { pkField: pk.fieldName } : {}), ...(maxLimit !== undefined ? { maxLimit } : {}),
-    leadingFields: layout.leadingFields.map(serializeField),
-    blocks: layout.blocks.map(serializeBlock),
+    leadingFields: layout.leadingFields.map((e) => serializeField(e, entity, ctx.loadedRoot)),
+    blocks: layout.blocks.map((b) => serializeBlock(b, entity, ctx.loadedRoot)),
   }), ";");
 
   if (offered !== undefined) {
@@ -123,7 +177,7 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
   const refCtrl = w.use("ReferenceBatchController", ANGULAR);
   const screensTok = w.use("ScreensToken", ANGULAR);
   const fetcherTok = w.use("EntityFetcherToken", ANGULAR);
-  const resolveVal = w.use("resolveRecordFieldValue", ANGULAR);
+  const resolveNested = w.use("resolveNestedRecordValue", ANGULAR);
   const resolveNotice = w.use("resolvePartNotice", ANGULAR);
   const wordsOverride = w.use("lookupWordOverride", "@metaobjectsdev/runtime-web");
 
@@ -168,11 +222,11 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
         w.line("const val = rec[e.field];");
         if (layout.hasViewGroup) {
           w.line(`const custom = this.fields()?.[e.key as ${name}RecordEntryKey];`);
-          w.line(`const text = custom ? String(custom(rec as unknown as ${row}, val) ?? "") : (e.reference ? this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text : ${resolveVal}(this.screens?.draw as never, e.view, val, { field: e.key, record: rec }, e.currency).text);`);
+          w.line(`const resolved = custom ? { kind: "custom" as const, value: custom(rec as unknown as ${row}, val), text: String(custom(rec as unknown as ${row}, val) ?? "") } : (e.reference ? { kind: "text" as const, text: this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text } : ${resolveNested}(this.screens?.draw as never, e, val, e.key, rec));`);
         } else {
-          w.line(`const text = e.reference ? this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text : ${resolveVal}(this.screens?.draw as never, e.view, val, { field: e.key, record: rec }, e.currency).text;`);
+          w.line(`const resolved = e.reference ? { kind: "text" as const, text: this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text } : ${resolveNested}(this.screens?.draw as never, e, val, e.key, rec);`);
         }
-        w.line(`return { key: e.key, label: ${wordsOverride}(words, \`${name}.\${e.field}.label\`, rec) ?? e.label, text };`);
+        w.line(`return { key: e.key, label: ${wordsOverride}(words, \`${name}.\${e.field}.label\`, rec) ?? e.label, text: resolved.text, resolved };`);
       }, "});");
     });
   });

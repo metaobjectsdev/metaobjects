@@ -11,6 +11,7 @@ import {
 import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
 import {
   angularFormFile,
+  angularGridFile,
   angularRecordFile,
   angularServiceFile,
   barrel,
@@ -121,20 +122,29 @@ async function loadYaml(yaml: string) {
   return root;
 }
 
-async function generateAll(yaml: string) {
+async function generateAll(yaml: string, opts: { forms?: boolean; grids?: boolean } = {}) {
   const root = await loadYaml(yaml);
   const out = new Map<string, string>();
   const dir = mkdtempSync(join(tmpdir(), "ng-screens-"));
+  const warnings: string[] = [];
   try {
     const res = await runGen({
       config: defineConfig({
         outDir: dir, extStyle: "none", dbImport: "../db", outputLayout: "flat", dialect: "postgres",
-        generators: [entityFile(), angularServiceFile(), angularFormFile(), angularRecordFile(), barrel()],
+        generators: [
+          entityFile(),
+          angularServiceFile(),
+          ...(opts.forms === false ? [] : [angularFormFile()]),
+          angularRecordFile(),
+          ...(opts.grids === false ? [] : [angularGridFile()]),
+          barrel(),
+        ],
       }),
       metadata: root,
     });
+    warnings.push(...(res.warnings ?? []));
     for (const f of res.files) out.set(relative(dir, f.path), readFileSync(f.path, "utf-8"));
-    return out;
+    return { files: out, warnings };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -187,7 +197,7 @@ metadata.root:
   });
 
   test("grouped model emits whole forms (sections, repeat-read-only, view validators, joined section, pickers, lifecycle state read-only, @inputRef form)", async () => {
-    const files = await generateAll(MODEL_GROUPED);
+    const { files } = await generateAll(MODEL_GROUPED);
 
     const orderForm = files.get("Order.form.component.ts")!;
     expect(orderForm).toBeDefined();
@@ -216,7 +226,7 @@ metadata.root:
   });
 
   test("grouped model emits record with view group (same field twice, sections, 1:N related list omitting back-ref, to-one section, references, and actions)", async () => {
-    const files = await generateAll(MODEL_GROUPED);
+    const { files } = await generateAll(MODEL_GROUPED);
 
     const orderRec = files.get("Order.record.component.ts")!;
     expect(orderRec).toBeDefined();
@@ -241,7 +251,7 @@ metadata.root:
   });
 
   test("grouped model emits typed state-change and command methods plus recordsChanged() on Angular service", async () => {
-    const files = await generateAll(MODEL_GROUPED);
+    const { files } = await generateAll(MODEL_GROUPED);
     const svc = files.get("Order.service.ts")!;
     expect(svc).toContain("recordsChanged()");
     expect(svc).toContain("async payOrder(id: number): Promise<OrderRow>");
@@ -282,8 +292,8 @@ metadata.root:
     await expect(generateAll(badToMany)).rejects.toThrow(/items/);
   });
 
-  test("generated Angular artifacts for grouped model compile cleanly under strict TypeScript", async () => {
-    const files = await generateAll(MODEL_GROUPED);
+  test("generated Angular artifacts for grouped model (incl. list & R8 nested/repeated VOs) compile cleanly under strict TypeScript", async () => {
+    const { files } = await generateAll(MODEL_GROUPED);
     const dir = mkdtempSync(join(tmpdir(), "ng-tsc-"));
     try {
       const entryFiles: string[] = [];
@@ -325,5 +335,198 @@ metadata.root:
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+const LIST_AND_VO_MODEL = `
+metadata.root:
+  package: desk
+  children:
+    - object.value:
+        name: Address
+        children:
+          - field.string: { name: city }
+          - field.string: { name: zip }
+          - field.string: { name: secretCode, children: [{ view.password: {} }] }
+          - field.string: { name: internalTag, children: [{ view.hidden: {} }] }
+    - object.value:
+        name: LineItem
+        children:
+          - field.string: { name: sku }
+          - field.currency: { name: unitCents, currency: USD, locale: en-US }
+    - object.value:
+        name: ShipInput
+        children:
+          - field.long: { name: orderId, extends: "desk::Order.id", children: [{ view.text: { name: form } }] }
+    - object.value:
+        name: CancelInput
+        children:
+          - field.long: { name: orderId, extends: "desk::Order.id", children: [{ view.text: { name: form } }] }
+          - field.string: { name: reason, required: true }
+    - object.value:
+        name: ArchiveInput
+        children:
+          - field.long: { name: ids, isArray: true, required: true }
+    - object.entity:
+        name: Customer
+        children:
+          - source.rdb: { role: primary, table: customers }
+          - field.long: { name: id }
+          - field.string: { name: name, required: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - group: { name: choice, views: [name] }
+          - group: { name: view, views: [id, name] }
+    - object.entity:
+        name: Order
+        children:
+          - source.rdb: { role: primary, table: orders }
+          - field.long:
+              name: id
+              children:
+                - view.text: { name: plain }
+                - view.hotlink: { name: link, title: Open }
+          - field.string: { name: orderNumber, filterable: true, sortable: true }
+          - field.long:
+              name: customerId
+              children:
+                - view.hotlink: { name: customer, title: Customer }
+          - field.enum: { name: status, values: [open, shipped, cancelled], filterable: true, sortable: true }
+          - field.currency: { name: totalCents, currency: USD, locale: en-US, filterable: true, sortable: true }
+          - field.date: { name: dueOn, filterable: true, sortable: true }
+          - field.boolean: { name: gift, filterable: true, sortable: true }
+          - field.string: { name: secretNote, sortable: false }
+          - field.object: { name: shipping, objectRef: desk::Address, storage: jsonb }
+          - field.object: { name: lines, objectRef: desk::LineItem, isArray: true, storage: jsonb }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - identity.reference: { name: fkCustomer, fields: [customerId], references: desk::Customer }
+          - layout.dataGrid: { name: list, filterable: true, defaultSortField: orderNumber, textSortCase: sensitive }
+          - group: { name: list, views: [id, id.link, orderNumber, customerId.customer, status, totalCents, dueOn, gift, secretNote] }
+          - group: { name: desk, views: [orderNumber, status, cancelOrder, importOrders] }
+          - group: { name: view, views: [orderNumber, shipping, lines] }
+          - group: { name: create, views: [orderNumber, customerId] }
+    - api.operational:
+        name: OrderApi
+        children:
+          - operation.command: { name: shipOrder, inputRef: desk::ShipInput, outputRef: desk::Order, opens: Order.view }
+          - operation.command: { name: cancelOrder, inputRef: desk::CancelInput, confirm: true, title: Cancel it }
+          - operation.command: { name: archiveOrders, objectRef: desk::Order, inputRef: desk::ArchiveInput }
+          - operation.command: { name: recountOrders, objectRef: desk::Order }
+    - place.page: { name: importOrders, title: Import orders }
+`;
+
+describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs)", () => {
+  test("list emits groupColumns (same field twice, filter specs, links, sortable), ListSpec (actions, textSort, groupActions), and strict TS compiles", async () => {
+    const { files, warnings } = await generateAll(LIST_AND_VO_MODEL);
+    expect(warnings.filter((w) => w.includes("no screen offers"))).toEqual([]);
+
+    const grid = files.get("Order.grid.component.ts")!;
+    expect(grid).toBeDefined();
+    expect(grid).toContain('export type OrderListGroupName = "list" | "desk" | "view";');
+    expect(grid).toContain("export const orderGroupColumns:");
+    expect(grid).toContain("export const orderList: ListSpec =");
+    // Same field twice (`id` and `id.link`)
+    expect(grid).toContain('id: "id"');
+    expect(grid).toContain('id: "id.link"');
+    // Filter specs by kind (text, choice, currency, date, boolean)
+    expect(grid).toContain('"kind": "text"');
+    expect(grid).toContain('"kind": "choice"');
+    expect(grid).toContain('"kind": "currency"');
+    expect(grid).toContain('"kind": "date"');
+    expect(grid).toContain('"kind": "boolean"');
+    // Links (`id.link` -> Order.view, `customerId.customer` -> Customer.view)
+    expect(grid).toContain('"place": "Order.view"');
+    expect(grid).toContain('"place": "Customer.view"');
+    // textSort carries sensitive case for text sortable fields only (`orderNumber`, `status`)
+    expect(grid).toContain('case: "sensitive"');
+    expect(grid).toContain('fields: ["orderNumber", "status"]');
+    // Actions wired across row, selection, list, delete, page, and groupActions
+    expect(grid).toContain('name: "shipOrder"');
+    expect(grid).toContain('name: "cancelOrder"');
+    expect(grid).toContain("form: CancelInputFormComponent");
+    expect(grid).toContain('name: "archiveOrders"');
+    expect(grid).toContain('name: "recountOrders"');
+    expect(grid).toContain('name: "delete"');
+    expect(grid).toContain('name: "importOrders"');
+    expect(grid).toContain('"desk": [');
+
+    // R8: Record layout emits nested fields for single VO (`shipping`) and repeated VO (`lines`),
+    // skipping credential (`secretCode`) and hidden (`internalTag`) VO members!
+    const rec = files.get("Order.record.component.ts")!;
+    expect(rec).toContain('"field": "shipping"');
+    expect(rec).toContain('"field": "city"');
+    expect(rec).toContain('"field": "zip"');
+    expect(rec).not.toContain("secretCode");
+    expect(rec).not.toContain("internalTag");
+    expect(rec).toContain('"field": "lines"');
+    expect(rec).toContain('"isArray": true');
+    expect(rec).toContain('"field": "unitCents"');
+    expect(rec).toContain("resolveNestedRecordValue");
+
+    // Strict TypeScript compile check of every emitted file (including Order.grid.component.ts & Order.record.component.ts)!
+    const dir = mkdtempSync(join(tmpdir(), "ng-list-tsc-"));
+    try {
+      const entryFiles: string[] = [];
+      for (const [rel, content] of files) {
+        const abs = join(dir, rel);
+        mkdirSync(dirname(abs), { recursive: true });
+        writeFileSync(abs, content, "utf-8");
+        if (rel.endsWith(".ts")) entryFiles.push(abs);
+      }
+      const repoRoot = resolve(import.meta.dir, "../../../../..");
+      const angularPkg = join(repoRoot, "client/web/packages/angular");
+      const runtimeWebPkg = join(repoRoot, "client/web/packages/runtime-web");
+      const runtimeTsPkg = join(repoRoot, "server/typescript/packages/runtime-ts");
+      const codegenNm = join(repoRoot, "server/typescript/packages/codegen-ts/node_modules");
+      const angularNm = join(angularPkg, "node_modules");
+      const prog = ts.createProgram(entryFiles, {
+        target: ts.ScriptTarget.ES2023,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        experimentalDecorators: true,
+        baseUrl: dir,
+        paths: {
+          "@metaobjectsdev/angular": [join(angularPkg, "dist/index.d.ts")],
+          "@metaobjectsdev/runtime-web": [join(runtimeWebPkg, "dist/index.d.ts")],
+          "@metaobjectsdev/runtime-ts/*": [join(runtimeTsPkg, "dist/*")],
+          "@angular/*": [join(angularNm, "@angular/*")],
+          zod: [join(codegenNm, "zod")],
+          "drizzle-orm": [join(codegenNm, "drizzle-orm")],
+          "drizzle-orm/*": [join(codegenNm, "drizzle-orm/*")],
+        },
+      });
+      const diags = ts.getPreEmitDiagnostics(prog).filter((d) => d.file?.fileName.startsWith(dir));
+      expect(diags.map((d) => `${d.file?.fileName}:${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a command needing a form not emitted in this run is left out and warned by name", async () => {
+    const { files, warnings } = await generateAll(LIST_AND_VO_MODEL, { forms: false });
+    const grid = files.get("Order.grid.component.ts")!;
+    expect(grid).not.toContain('name: "cancelOrder"');
+    expect(warnings.filter((w) => w.includes("cancelOrder"))).toHaveLength(1);
+  });
+
+  test("an ambiguous link whose target record the row cannot name is refused by name", async () => {
+    const badLink = LIST_AND_VO_MODEL
+      .replace(
+        "- field.string: { name: secretNote, sortable: false }",
+        `- field.string:
+              name: secretNote
+              sortable: false
+              children:
+                - view.hotlink: { name: customer, opens: Customer.view }
+          - field.long: { name: payerId }
+          - identity.reference: { name: fkPayer, fields: [payerId], references: desk::Customer }`,
+      )
+      .replace(
+        "views: [id, id.link, orderNumber, customerId.customer, status, totalCents, dueOn, gift, secretNote]",
+        "views: [orderNumber, secretNote.customer]",
+      );
+    await expect(generateAll(badLink)).rejects.toThrow(/secretNote\.customer.*Customer\.view/s);
   });
 });

@@ -8,13 +8,13 @@ import {
   effectivePackage,
 } from "@metaobjectsdev/codegen-ts";
 import { hasGeneratedFormTarget, isOperationInputObject } from "@metaobjectsdev/codegen-ts/templates/form-whole";
+import { hasAngularGridSurface } from "./angular-grid.js";
 import {
   GENERATED_HEADER,
   GENERATED_EDIT_NOTE,
   str,
   TsWriter,
 } from "@metaobjectsdev/codegen-ts";
-import { LAYOUT_SUBTYPE_DATA_GRID } from "@metaobjectsdev/metadata";
 
 export interface AngularBarrelOpts {
   target?: string;
@@ -24,10 +24,6 @@ function specifierFor(layout: string, pkg: string | undefined, stem: string): st
   if (layout === "flat") return `./${stem}`;
   const dir = packageToPath(pkg);
   return dir === "" ? `./${stem}` : `./${dir}/${stem}`;
-}
-
-function hasDataGridLayout(entity: MetaObject): boolean {
-  return entity.layouts().some((l) => l.subType === LAYOUT_SUBTYPE_DATA_GRID);
 }
 
 /**
@@ -67,7 +63,7 @@ export const barrel = function barrel(opts?: AngularBarrelOpts): Generator {
             : e.name;
           reExport(`${outName}.form.component`, pkg);
         }
-        if (servesClientTier(e) && hasDataGridLayout(e)) {
+        if (servesClientTier(e) && hasAngularGridSurface(e)) {
           reExport(`${e.name}.grid.component`, pkg);
         }
       }
