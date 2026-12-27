@@ -252,7 +252,9 @@ port's ORM model carries beside it:
   column comments. An `@expr` index is not an EF index; `meta migrate` creates it. Pinned by
   `EfModelGapsTests`.
 - *TypeScript (Drizzle):* every index, with `@where`, `@orders`, `@using`, `@expr` and its name
-  (`templates/drizzle-schema.ts`). Not expressible: `@description`, which Drizzle has no API for;
+  (`templates/drizzle-schema.ts`), and a TPH subtype unique key on Postgres and SQLite (refused
+  on MySQL; see [migrations-and-drift.md](features/migrations-and-drift.md#unique-keys-on-tph-subtypes)).
+  Not expressible: `@description`, which Drizzle has no API for;
   an `@expr` index on SQLite (Drizzle's `.on()` there takes columns only).
 - *Kotlin (Exposed 0.55):* each index's name, `@using` (`indexType`) and `@where`
   (`filterCondition`). Pinned by `KotlinExposedIndexVocabularyTest`. Not expressible: `@orders`
