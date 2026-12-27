@@ -135,7 +135,14 @@ export function useRecordActions(
   // What was said about one record is not said about the next one.
   const key = record === undefined ? undefined : recordKeyOf(record, spec.keyFields);
   const about = JSON.stringify(key);
-  useEffect(() => () => { setRefused(undefined); setAsked(undefined); setDone(undefined); }, [about]);
+  const [saidAbout, setSaidAbout] = useState(about);
+  // While rendering, not in an effect: an effect could undo a click made as soon as the record is there.
+  if (saidAbout !== about) {
+    setSaidAbout(about);
+    setRefused(undefined);
+    setAsked(undefined);
+    setDone(undefined);
+  }
   // A finished action often takes its own button away. The focus then goes to what it answered,
   // not to the top of the page.
   useEffect(() => {

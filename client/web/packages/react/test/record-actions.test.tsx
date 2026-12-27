@@ -1,7 +1,7 @@
 import "./setup.js";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { useState, type ReactElement } from "react";
+import { useLayoutEffect, useState, type ReactElement } from "react";
 import { defineScreens, type EntityFetcher } from "@metaobjectsdev/runtime-web";
 import {
   ScreensProvider,
@@ -102,6 +102,21 @@ describe("useRecordActions", () => {
     await waitFor(() => expect(view.getByText("R-1")).toBeDefined());
     expect(sent).toContain('POST /orders/1/cancel {"reason":"late"}');
     expect(view.container.querySelector("form")).toBeNull();
+  });
+
+  test("a click as soon as the button is there is not lost", async () => {
+    function Page(): ReactElement {
+      const [record, setRecord] = useState<{ id: number; status: string }>();
+      const acting = useRecordActions(SPEC, record);
+      useLayoutEffect(() => {
+        if (record === undefined) setRecord({ id: 1, status: "open" });
+        else [...document.querySelectorAll("button")].find((b) => b.textContent === "Cancel it")?.click();
+      }, [record]);
+      return <>{acting.panel}{acting.buttons}</>;
+    }
+    const screens = defineScreens({ fetcher: async () => undefined as never } as never);
+    const view = render(<ScreensProvider screens={screens as never}><Page /></ScreensProvider>);
+    await waitFor(() => expect(view.getByRole("button", { name: "Cancel it now" })).toBeDefined());
   });
 
   test("a refused form stays open and says the app's sentence", async () => {
