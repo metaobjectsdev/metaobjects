@@ -690,4 +690,42 @@ describe("a whole list: the five states", () => {
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("button", { name: "New" })).toBeNull();
   });
+
+  test("row texts with record values, column headings, and done notice switch cleanly with a second words table", async () => {
+    const en = {
+      "Order.name.label": "Order Name",
+      "Order.status.PAID": "Paid",
+      "Order.refund.confirm": (r: Row) => `Refund ${r.name} (${r.status})?`,
+      "Order.refund.done": (r: Row) => `${r.name} was refunded.`,
+    };
+    const fr = {
+      "Order.name.label": "Nom de commande",
+      "Order.status.PAID": "Payée",
+      "Order.refund.confirm": (r: Row) => `Rembourser ${r.name} (${r.status}) ?`,
+      "Order.refund.done": (r: Row) => `${r.name} a été remboursée.`,
+    };
+    const { view, element } = setup({
+      screens: { grid: { rowActions: "all" }, words: en as never },
+      answer: (c) => (c.method === "POST" ? { id: 2 } : undefined),
+    });
+    await ready();
+    expect(screen.getByRole("columnheader", { name: /Order Name/ })).toBeDefined();
+    fireEvent.click(screen.getAllByRole("button", { name: "Refund" })[0]!);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("Refund Order 2 (PAID)?");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refund" }));
+    expect(await screen.findByText("Order 2 was refunded.")).toBeDefined();
+
+    // Switch to the second language words table: column header, open done notice, and next dialog all switch.
+    const frScreens = defineScreens({
+      fetcher: (async () => ({ rows: ROWS.slice(0, 5), total: ROWS.length })) as EntityFetcher,
+      grid: { rowActions: "all" },
+      words: fr as never,
+    } as never) as ScreensConfig<any>;
+    view.rerender(element({ screens: frScreens }));
+    expect(screen.getByRole("columnheader", { name: /Nom de commande/ })).toBeDefined();
+    expect(screen.getByText("Order 2 a été remboursée.")).toBeDefined();
+    fireEvent.click(screen.getAllByRole("button", { name: "Refund" })[0]!);
+    expect(screen.getByRole("dialog").textContent).toContain("Rembourser Order 2 (PAID) ?");
+  });
 });

@@ -13,7 +13,11 @@ import {
   APP_SUBTYPE_CLIENT,
   DOC_ATTR_TITLE,
   FIELD_SUBTYPE_ENUM,
+  GROUP_NAME_CHOICE,
+  GROUP_NAME_CREATE,
   GROUP_NAME_LIST,
+  GROUP_NAME_UPDATE,
+  GROUP_NAME_VIEW,
   LAYOUT_SUBTYPE_DATA_GRID,
   OPERATION_ATTR_ERRORS,
   OPERATION_SUBTYPE_COMMAND,
@@ -53,9 +57,13 @@ import { hookListNameSegment, pluralize } from "./naming.js";
 import { DEFAULT_ID_FIELD, pkInfoOf, subTypeToTsType } from "./pk-resolver.js";
 import { isProjection } from "./projection/projection-detector.js";
 import { rulesNamesOf } from "./rules-walk.js";
+import { serviceModelOf } from "./service-walk.js";
+import { barrelModuleSpecifier } from "./import-path.js";
+import type { RenderContext } from "./render-context.js";
 import { restPath } from "./templates/entity-ui-descriptor.js";
 import { drawsWholeForms, modelHasAnyGroup } from "./templates/record-groups.js";
 import { isTphSubtype, tphDiscriminatorBase } from "./tph.js";
+import { key, type TsWriter } from "./writer/ts-writer.js";
 
 /** One field shown on a generated default list or record screen. */
 export interface ScreensFieldInfo {
@@ -93,7 +101,8 @@ export interface ScreensObjectInfo {
   readonly viewFields: readonly ScreensFieldInfo[];
   readonly fieldNames: readonly string[];
   readonly enumFields: readonly { readonly name: string; readonly values: readonly string[] }[];
-  readonly actions: readonly { readonly name: string; readonly errors: readonly string[] }[];
+  readonly groups: readonly { readonly name: string; readonly isSection: boolean }[];
+  readonly actions: readonly { readonly name: string; readonly keyed: boolean; readonly errors: readonly string[] }[];
 }
 
 /** One place enriched with address, permission, default title, and outgoing arrows. */
@@ -286,7 +295,23 @@ function defaultGridOf(obj: MetaObject): string | undefined {
   return picked === undefined ? undefined : picked.name || "default";
 }
 
-function buildObjectInfo(qualifier: string, obj: MetaObject, root: MetaRoot): ScreensObjectInfo {
+function sectionGroupNamesOf(obj: MetaObject): Set<string> {
+  const sections = new Set<string>();
+  for (const name of [GROUP_NAME_VIEW, GROUP_NAME_CREATE, GROUP_NAME_UPDATE]) {
+    if (obj.group(name) === undefined) continue;
+    for (const entry of groupViews(obj, name)) {
+      if (entry.section !== undefined) sections.add(entry.section.name);
+    }
+  }
+  return sections;
+}
+
+function buildObjectInfo(
+  qualifier: string,
+  obj: MetaObject,
+  root: MetaRoot,
+  keyedCommands: ReadonlyMap<MetaData, ReadonlySet<string>>,
+): ScreensObjectInfo {
   const projection = isProjection(obj);
   const appendOnly = isAppendOnlyObject(obj);
   const pk = pkInfoOf(obj);
@@ -303,24 +328,38 @@ function buildObjectInfo(qualifier: string, obj: MetaObject, root: MetaRoot): Sc
     .map((f) => ({ name: f.name, values: enumValues(f) ?? [] }))
     .filter((f) => f.values.length > 0);
 
-  const actionsMap = new Map<string, Set<string>>();
+  const sectionNames = sectionGroupNamesOf(obj);
+  const groups = obj
+    .groups()
+    .map((g) => g.name)
+    .filter((name) => name !== GROUP_NAME_CHOICE)
+    .map((name) => ({
+      name,
+      isSection: name === GROUP_NAME_VIEW || name === GROUP_NAME_UPDATE || sectionNames.has(name),
+    }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+  const actionsMap = new Map<string, { keyed: boolean; errors: Set<string> }>();
   if (!projection) {
-    actionsMap.set("create", new Set());
+    actionsMap.set("create", { keyed: false, errors: new Set() });
     if (!appendOnly) {
-      actionsMap.set("update", new Set(["stale_write"]));
-      actionsMap.set("delete", new Set());
+      actionsMap.set("update", { keyed: true, errors: new Set(["stale_write"]) });
+      actionsMap.set("delete", { keyed: true, errors: new Set() });
     }
     for (const tr of entityTransitions(obj)) {
-      if (!actionsMap.has(tr.name)) actionsMap.set(tr.name, new Set());
+      if (!actionsMap.has(tr.name)) actionsMap.set(tr.name, { keyed: true, errors: new Set() });
     }
     const lineage = entityLineage(obj);
+    const objKeyed = keyedCommands.get(obj);
     for (const op of modelOperations(root)) {
       if (op.subType !== OPERATION_SUBTYPE_COMMAND) continue;
       const target = operationTarget(op);
       if (target === undefined || !lineage.includes(target)) continue;
-      const errs = actionsMap.get(op.name) ?? new Set<string>();
-      for (const code of stringArrayAttr(op, OPERATION_ATTR_ERRORS)) errs.add(code);
-      actionsMap.set(op.name, errs);
+      const isKeyed = objKeyed?.has(op.name) === true || keyedCommands.get(target)?.has(op.name) === true;
+      const entry = actionsMap.get(op.name) ?? { keyed: isKeyed, errors: new Set<string>() };
+      entry.keyed = entry.keyed || isKeyed;
+      for (const code of stringArrayAttr(op, OPERATION_ATTR_ERRORS)) entry.errors.add(code);
+      actionsMap.set(op.name, entry);
     }
   }
 
@@ -349,9 +388,11 @@ function buildObjectInfo(qualifier: string, obj: MetaObject, root: MetaRoot): Sc
     viewFields: surfaceFieldsForGroup(obj, "view"),
     fieldNames: surfaceFields.map((f) => f.name),
     enumFields,
-    actions: [...actionsMap.entries()].map(([name, errs]) => ({
+    groups,
+    actions: [...actionsMap.entries()].map(([name, entry]) => ({
       name,
-      errors: [...errs].sort(),
+      keyed: entry.keyed,
+      errors: [...entry.errors].sort(),
     })),
   };
 }
@@ -410,8 +451,21 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
   const writtenNodesByName = mapWrittenPlaceNodes(root);
   const placeByName = new Map<string, ScreenPlace>(map.places.map((p) => [p.name, p]));
 
+  const keyedCommands = new Map<MetaObject, Set<string>>();
+  for (const pkg of serviceModelOf(root)) {
+    for (const op of pkg.operations) {
+      if (op.kind !== "command" || !op.keyed || op.target === undefined) continue;
+      let set = keyedCommands.get(op.target.obj);
+      if (set === undefined) {
+        set = new Set();
+        keyedCommands.set(op.target.obj, set);
+      }
+      set.add(op.name);
+    }
+  }
+
   const objectInfosByQualifier = new Map(
-    [...objectsByQualifier].map(([qual, obj]) => [qual, buildObjectInfo(qual, obj, root)]),
+    [...objectsByQualifier].map(([qual, obj]) => [qual, buildObjectInfo(qual, obj, root, keyedCommands)]),
   );
 
   // Outgoing arrows from `screenMap(root)`, grouped by source place.
@@ -559,27 +613,10 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
     for (const perm of pkg.permissions) permSet.add(perm);
   }
 
-  // Word keys union: all place titles + derived group slots + field/enum/action slots.
-  const wordKeySet = new Set<string>();
-  for (const p of places) {
-    wordKeySet.add(p.wordKey);
-    if (p.object !== null && p.group !== null) {
-      wordKeySet.add(`${p.object}.${p.group}.title`);
-      wordKeySet.add(`${p.object}.${p.group}.description`);
-      wordKeySet.add(`${p.object}.${p.group}.empty`);
-    }
-  }
   const objects = [...objectInfosByQualifier.values()].sort((a, b) =>
     a.qualifier < b.qualifier ? -1 : a.qualifier > b.qualifier ? 1 : 0,
   );
-  for (const objInfo of objects) {
-    const add = (name: string, slots: readonly string[]): void => {
-      for (const slot of slots) wordKeySet.add(`${objInfo.qualifier}.${name}.${slot}`);
-    };
-    for (const name of objInfo.fieldNames) add(name, ["label", "hint", "placeholder"]);
-    for (const ef of objInfo.enumFields) add(ef.name, ef.values);
-    for (const act of objInfo.actions) add(act.name, ["label", "confirm", "done", "pending", ...act.errors]);
-  }
+  const wordKeys = screenWordKeysOf(places, objects);
 
   return {
     hasGroups: modelHasAnyGroup(root),
@@ -590,6 +627,86 @@ export function screensPlacesModelOf(root: MetaRoot): ScreensPlacesModel {
     clientFrames,
     guarded: apiGuardOf(root) === API_GUARD_REQUIRED,
     permissions: [...permSet].sort(),
-    wordKeys: [...wordKeySet].sort(),
+    wordKeys,
   };
+}
+
+/** Word keys for a set of places and drawn objects, sorted canonically. */
+export function screenWordKeysOf(
+  places: readonly ScreensPlaceInfo[],
+  objects: readonly ScreensObjectInfo[],
+): readonly string[] {
+  const objectSet = new Set(objects.map((o) => o.qualifier));
+  const wordKeySet = new Set<string>();
+  for (const p of places) {
+    if (p.object !== null && !objectSet.has(p.object)) continue;
+    wordKeySet.add(p.wordKey);
+    if (p.object !== null && p.group !== null) {
+      wordKeySet.add(`${p.object}.${p.group}.title`);
+      wordKeySet.add(`${p.object}.${p.group}.description`);
+      wordKeySet.add(`${p.object}.${p.group}.empty`);
+    }
+  }
+  for (const objInfo of objects) {
+    const add = (name: string, slots: readonly string[]): void => {
+      for (const slot of slots) wordKeySet.add(`${objInfo.qualifier}.${name}.${slot}`);
+    };
+    for (const g of objInfo.groups) add(g.name, ["title", "description", "empty"]);
+    for (const name of objInfo.fieldNames) add(name, ["label", "hint", "placeholder"]);
+    for (const ef of objInfo.enumFields) add(ef.name, ef.values);
+    for (const act of objInfo.actions) add(act.name, ["label", "confirm", "done", "pending", ...act.errors]);
+  }
+  return [...wordKeySet].sort();
+}
+
+export interface ScreenWordRecordRules {
+  readonly keyedLabels: readonly { readonly key: string; readonly qualifier: string }[];
+  readonly recordless: readonly string[];
+}
+
+export function screenWordRecordRulesOf(objects: readonly ScreensObjectInfo[]): ScreenWordRecordRules {
+  const keyedLabels: Array<{ key: string; qualifier: string }> = [];
+  const recordless = new Set<string>();
+  for (const obj of objects) {
+    for (const act of obj.actions) {
+      if (act.keyed) {
+        keyedLabels.push({ key: `${obj.qualifier}.${act.name}.label`, qualifier: obj.qualifier });
+      } else if (act.name !== "create") {
+        for (const slot of ["confirm", "done", "pending", ...act.errors]) recordless.add(`${obj.qualifier}.${act.name}.${slot}`);
+      }
+    }
+    for (const ef of obj.enumFields) {
+      for (const val of ef.values) recordless.add(`${obj.qualifier}.${ef.name}.${val}`);
+    }
+    for (const g of obj.groups) {
+      if (!g.isSection && g.name !== GROUP_NAME_LIST && g.name !== GROUP_NAME_CREATE) {
+        recordless.add(`${obj.qualifier}.${g.name}.title`);
+        recordless.add(`${obj.qualifier}.${g.name}.description`);
+      }
+    }
+  }
+  keyedLabels.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return { keyedLabels, recordless: [...recordless].sort() };
+}
+
+/** Emit `export interface ScreenWordRecords` for `objects`, importing their entity row types. */
+export function writeScreenWordRecords(
+  w: TsWriter,
+  objects: readonly ScreensObjectInfo[],
+  ctx: RenderContext,
+): void {
+  const types = new Map<string, string>();
+  for (const obj of objects) {
+    const spec = barrelModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, obj.pkg, obj.name, ctx.extStyle);
+    const alias = obj.qualifier.replace(/[^A-Za-z0-9_$]/g, "_");
+    types.set(obj.qualifier, alias === obj.name ? w.useType(obj.name, spec) : w.useType(obj.name, spec, alias));
+  }
+  const rules = screenWordRecordRulesOf(objects);
+  w.blank();
+  w.doc("Model record types for record-valued `words` entries; recordless keys map to `never`.");
+  w.block("export type ScreenWordRecords = {", () => {
+    for (const obj of objects) w.line(`readonly ${key(obj.qualifier)}: ${types.get(obj.qualifier)!};`);
+    for (const item of rules.keyedLabels) w.line(`readonly ${key(item.key)}: ${types.get(item.qualifier)!};`);
+    for (const plainKey of rules.recordless) w.line(`readonly ${key(plainKey)}: never;`);
+  }, "};");
 }

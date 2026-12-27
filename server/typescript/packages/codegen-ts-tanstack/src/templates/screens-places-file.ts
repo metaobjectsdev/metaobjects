@@ -12,6 +12,8 @@ import {
   arr,
   key,
   str,
+  writeScreenWordRecords,
+  type RenderContext,
   type ScreensMenuNode,
   type ScreensPlaceInfo,
   type ScreensPlacesModel,
@@ -54,14 +56,14 @@ function writeMenuNodes(w: TsWriter, nodes: readonly ScreensMenuNode[]): void {
 }
 
 /** Render `screens.places.ts` for `model`. */
-export function renderScreensPlacesFile(model: ScreensPlacesModel): string {
+export function renderScreensPlacesFile(model: ScreensPlacesModel, ctx?: RenderContext): string {
   const w = new TsWriter();
-  writeScreensPlacesFile(w, model);
+  writeScreensPlacesFile(w, model, ctx);
   return w.toString();
 }
 
 /** Write `screens.places.ts` (header, imports, types, constants, helpers) into `w`. */
-export function writeScreensPlacesFile(w: TsWriter, model: ScreensPlacesModel): void {
+export function writeScreensPlacesFile(w: TsWriter, model: ScreensPlacesModel, ctx?: RenderContext): void {
   const allPlaces = model.places;
   const routePlaces = allPlaces.filter((p) => p.addressable);
   const stepPlaces = allPlaces.filter((p) => p.kind === "step");
@@ -83,6 +85,8 @@ export function writeScreensPlacesFile(w: TsWriter, model: ScreensPlacesModel): 
   const wordsTableType = w.useType("WordsTable", RUNTIME_WEB);
   const componentType = w.useType("ComponentType", "react");
   const uiComponentMapType = w.useType("UiComponentMap", "@metaobjectsdev/react");
+  const hasWordRecords = ctx !== undefined;
+  const wordsTypeArgs = hasWordRecords ? "ScreenWordKey, ScreenWordRecords" : "ScreenWordKey";
 
   w.blank();
   w.doc("Every place on the model's screen map (derived places, written pages, and steps).");
@@ -124,12 +128,17 @@ export function writeScreensPlacesFile(w: TsWriter, model: ScreensPlacesModel): 
     `export type ScreenWordKey = ${model.wordKeys.length === 0 ? "PlaceTitleWordKey" : unionLiteral(model.wordKeys)};`,
   );
 
+  if (ctx !== undefined) {
+    writeScreenWordRecords(w, model.objects, ctx);
+  }
+
   w.blank();
   w.doc("Model type parameter for `defineScreens<ScreensModel>({ ... })`.");
   w.block("export interface ScreensModel {", () => {
     w.line("readonly places: RoutePlace;");
     w.line("readonly permissions: AppPermission;");
     w.line("readonly words: ScreenWordKey;");
+    if (hasWordRecords) w.line("readonly wordRecords: ScreenWordRecords;");
     w.line(`readonly component: ${componentType}<any>;`);
     w.line(`readonly parts: ${uiComponentMapType};`);
   });
@@ -309,9 +318,9 @@ export function writeScreensPlacesFile(w: TsWriter, model: ScreensPlacesModel): 
   w.blank();
   w.doc("Create the model-aware `words` lookup seeded with generated place titles.");
   w.block(
-    `export function createAppWords(options?: { readonly words?: ${wordsTableType}<ScreenWordKey> | undefined; readonly locales?: Readonly<Record<string, ${wordsTableType}<ScreenWordKey>>> | undefined; readonly locale?: string | undefined }): ${wordsLookupType}<ScreenWordKey> {`,
+    `export function createAppWords(options?: { readonly words?: ${wordsTableType}<${wordsTypeArgs}> | undefined; readonly locales?: Readonly<Record<string, ${wordsTableType}<${wordsTypeArgs}>>> | undefined; readonly locale?: string | undefined }): ${wordsLookupType}<${wordsTypeArgs}> {`,
     () => {
-      w.block(`return ${createWords}<ScreenWordKey>({`, () => {
+      w.block(`return ${createWords}<${wordsTypeArgs}>({`, () => {
         w.line("words: options?.words,");
         w.line("fallback: PLACE_WORDS,");
         w.line("locales: options?.locales,");
@@ -327,7 +336,7 @@ export function writeScreensPlacesFile(w: TsWriter, model: ScreensPlacesModel): 
     w.line(`readonly open?: ${openFnType}<RoutePlace> | undefined;`);
     w.line(`readonly pages?: ${screenPagesType}<RoutePlace, any> | undefined;`);
     w.line("readonly currentPlace?: RoutePlace | undefined;");
-    w.line(`readonly words?: ${wordsLookupType}<ScreenWordKey> | undefined;`);
+    w.line(`readonly words?: ${wordsLookupType}<${wordsTypeArgs}> | undefined;`);
   });
 
   w.blank();

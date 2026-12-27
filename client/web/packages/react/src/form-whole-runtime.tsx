@@ -66,6 +66,7 @@ import {
   slotValues,
   stripHiddenDependentValues,
   toStoredDraft,
+  type AnyWordsTable,
   type DependentFieldRule,
   type DrawRenderer,
   type EntityFetcher,
@@ -83,7 +84,6 @@ import {
   type StoredDraft,
   type UiChoiceOption,
   type UiInputMode,
-  type WordsTable,
 } from "@metaobjectsdev/runtime-web";
 import { useOptionalScreens } from "./screens-context.js";
 import {
@@ -358,7 +358,7 @@ export interface WholeFormOptions<TRow = Record<string, unknown>> {
   /** Override `screens.form.warnUnsaved`. */
   readonly warnUnsaved?: boolean | undefined;
   /** Override `screens.words` for this form instance. */
-  readonly words?: WordsTable<string, Record<string, unknown>> | undefined;
+  readonly words?: AnyWordsTable | undefined;
   /** Override `screens.fetcher` for this form instance. */
   readonly fetcher?: EntityFetcher | undefined;
   /** Override `screens.baseUrl` for this form instance. */
@@ -430,10 +430,12 @@ export interface WholeEntityFormResult<
   readonly error?: ServerFormError | undefined;
   readonly conflict?: FormConflictState | undefined;
   readonly partialSave?: PartialSaveState | undefined;
+  /** Resolved `<Entity>.<mode>.done` wording after a successful save, when configured in `words`. */
+  readonly savedNotice?: string | undefined;
   /** The latest loaded/saved record baseline (updates on save and reload). */
   readonly record: Readonly<Record<string, unknown>> | undefined;
   readonly joined: Readonly<Record<string, JoinedSectionState>>;
-  readonly words?: WordsTable<string, Record<string, unknown>> | undefined;
+  readonly words?: AnyWordsTable | undefined;
   readonly draw?: ScreenDraw<string, DrawRenderer<unknown, ReactNode>> | undefined;
   readonly fetcher?: EntityFetcher | undefined;
   readonly baseUrl: string;
@@ -1037,7 +1039,7 @@ export function useWholeEntityForm<
 
   const fetcher = props.fetcher ?? screens?.fetcher;
   const baseUrl = props.baseUrl ?? screens?.baseUrl ?? "";
-  const words = props.words ?? (screens?.words as WordsTable<string, Record<string, unknown>> | undefined);
+  const words = props.words ?? (screens?.words as AnyWordsTable | undefined);
   const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<unknown, ReactNode>> | undefined);
   const draft = props.draft === false ? undefined : (props.draft ?? screens?.form?.draft);
   const warnUnsaved = props.warnUnsaved ?? screens?.form?.warnUnsaved ?? false;
@@ -1066,6 +1068,7 @@ export function useWholeEntityForm<
   const propsRef = useRef(props);
   propsRef.current = props;
   const [syncSeq, setSyncSeq] = useState(0);
+  const [savedRecord, setSavedRecord] = useState<Readonly<Record<string, unknown>> | undefined>(undefined);
   // Active save run owned by this form instance + identity. Emptied on identity change, unmount, or completion.
   const runRef = useRef<SaveRun | null>(null);
   useEffect(() => () => { runRef.current = null; }, []);
@@ -1104,6 +1107,7 @@ export function useWholeEntityForm<
     rewriteDraftRef.current = built.rewriteDraftOnOpen;
     createdSinceLastEditRef.current = false;
     runRef.current = null;
+    setSavedRecord(undefined);
     dispatch({ type: "RESET_IDENTITY", state: built.state });
   }
 
@@ -1130,15 +1134,24 @@ export function useWholeEntityForm<
     [draft, draftKey],
   );
 
-  // Word lookup helpers
+  const currentMainValues = useMemo(() => slotValues(activeState.main), [activeState.main]);
+
+  // Word lookup helpers: when called with the main baseline, substitute live form values so
+  // record-valued hints and titles reflect edits immediately.
+  const liveRecord = useCallback(
+    (record?: unknown): unknown =>
+      record !== undefined && record === activeState.main.baseline ? currentMainValues : record,
+    [activeState.main.baseline, currentMainValues],
+  );
+
   const optionalWord = useCallback(
-    (key: string, record?: unknown): string | undefined => lookupWordOverride(words, key, record),
-    [words],
+    (key: string, record?: unknown): string | undefined => lookupWordOverride(words, key, liveRecord(record)),
+    [words, liveRecord],
   );
 
   const word = useCallback(
-    (key: string, fallback: string, record?: unknown): string => lookupWordOverride(words, key, record) ?? fallback,
-    [words],
+    (key: string, fallback: string, record?: unknown): string => lookupWordOverride(words, key, liveRecord(record)) ?? fallback,
+    [words, liveRecord],
   );
 
   // Resolver enforcing: hidden dependent fields stripped, blank tristate normalized,
@@ -1285,12 +1298,11 @@ export function useWholeEntityForm<
       }
 
       const nextState = applyAction({ type: "MAIN_EDIT", values: nextValues, editable: editableFields });
+      setSavedRecord(undefined);
       writeDraft(nextState);
     });
     return () => sub.unsubscribe();
   }, [applyAction, blankFields, editableFields, isEdit, rhf, writeDraft]);
-
-  const currentMainValues = useMemo(() => slotValues(activeState.main), [activeState.main]);
 
   const depEval = useMemo(() => {
     if (dependentRules.length === 0) {
@@ -1654,6 +1666,7 @@ export function useWholeEntityForm<
             value: normalized,
             editable: sec.editableFields,
           });
+          setSavedRecord(undefined);
           writeDraft(nextState);
         },
         reload: async () => {
@@ -1701,6 +1714,7 @@ export function useWholeEntityForm<
   const discardDraft = useCallback(() => {
     if (runRef.current !== null) return;
     applyAction({ type: "DISCARD" });
+    setSavedRecord(undefined);
     setSyncSeq((n) => n + 1);
     draft?.clear(draftKey);
   }, [applyAction, draft, draftKey]);
@@ -1817,6 +1831,7 @@ export function useWholeEntityForm<
       next = applyAction({ type: "SAVE_DONE" });
     }
     writeDraft(next);
+    setSavedRecord(typeof doneRecord === "object" && doneRecord !== null ? (doneRecord as Readonly<Record<string, unknown>>) : undefined);
     propsRef.current.onDone?.(doneRecord);
   };
   const settleRef = useRef(settle);
@@ -1998,7 +2013,10 @@ export function useWholeEntityForm<
         });
       }
 
-      if (live) applyAction({ type: "SAVE_START", token: ++nextTokenRef.current });
+      if (live) {
+        setSavedRecord(undefined);
+        applyAction({ type: "SAVE_START", token: ++nextTokenRef.current });
+      }
       await runSave(run, (step) => settleRef.current(run, step));
     },
     [
@@ -2109,6 +2127,11 @@ export function useWholeEntityForm<
     };
   }, [activeState.save, joined]);
 
+  const savedNotice = useMemo(
+    () => (savedRecord !== undefined ? lookupWordOverride(words, `${config.entityName}.${mode}.done`, savedRecord) : undefined),
+    [config.entityName, mode, savedRecord, words],
+  );
+
   return {
     form,
     mode,
@@ -2126,6 +2149,7 @@ export function useWholeEntityForm<
     error,
     conflict,
     partialSave,
+    savedNotice,
     record: activeState.main.baseline ?? undefined,
     joined,
     words,

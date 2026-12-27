@@ -43,23 +43,59 @@ export type WordValue<Rec = unknown> = string | ((record: Rec) => string);
 
 type ObjectPrefix<K extends string> = K extends `${infer Obj}.${string}` ? Obj : never;
 
-/** Resolve the record type for key `K` from a per-key or per-object record map. */
+type HasExplicitKey<K extends string, M> =
+  string extends keyof M ? false : K extends keyof M ? true : false;
+
+/**
+ * Word keys drawn where there is never a single record (written place titles, empty
+ * states, list group slots, create headings/buttons, and column/field labels). These
+ * entries accept plain text (`string`) only.
+ */
+export type RecordlessWordKey<K extends string = string> =
+  string extends K
+    ? never
+    : K extends `${string}.${string}.${string}`
+      ? K extends
+          | `${string}.empty`
+          | `${string}.list.${string}`
+          | `${string}.create.${"title" | "description" | "label" | "confirm"}`
+          | `${string}.label`
+        ? K
+        : never
+      : K;
+
+/**
+ * Resolve the record type for key `K` from a per-key or per-object record map.
+ * Resolves to `never` when `K` is drawn without a record, so `WordsTable` restricts
+ * that key to plain `string`.
+ */
 export type WordRecordForKey<K extends string, RecordMap> =
-  K extends keyof RecordMap
-    ? RecordMap[K]
-    : ObjectPrefix<K> extends keyof RecordMap
-      ? RecordMap[ObjectPrefix<K>]
-      : unknown;
+  HasExplicitKey<K, RecordMap> extends true
+    ? RecordMap[K & keyof RecordMap]
+    : K extends RecordlessWordKey<K>
+      ? never
+      : HasExplicitKey<ObjectPrefix<K>, RecordMap> extends true
+        ? RecordMap[ObjectPrefix<K> & keyof RecordMap]
+        : string extends keyof RecordMap
+          ? unknown
+          : never;
+
+/** Value type for key `K` in a {@link WordsTable}: plain `string` when no record exists, else `WordValue<Rec>`. */
+export type WordValueForKey<K extends string, RecordMap> =
+  [WordRecordForKey<K, RecordMap>] extends [never]
+    ? string
+    : WordValue<WordRecordForKey<K, RecordMap>>;
 
 /**
  * A table of wording overrides keyed by generated word keys `K`.
- * Entries whose value is a function receive the typed record for that key or object.
+ * Entries drawn with a record accept text or a typed record function; entries drawn
+ * where there is no record accept plain text only.
  */
 export type WordsTable<
   K extends string = string,
   RecordMap extends Record<string, unknown> = Record<string, unknown>,
 > = {
-  readonly [P in K]?: WordValue<WordRecordForKey<P, RecordMap>> | undefined;
+  readonly [P in K]?: WordValueForKey<P, RecordMap> | undefined;
 };
 
 /** Options for {@link createWords}. */
@@ -144,7 +180,10 @@ function resolveFromTable(
   if (!table) return undefined;
   const entry = table[key];
   if (entry === undefined) return undefined;
-  return typeof entry === "function" ? entry(record) : entry;
+  if (typeof entry === "function") {
+    return record === undefined ? undefined : entry(record);
+  }
+  return entry;
 }
 
 function defaultWord(key: string, record: unknown, model: MetaModelRead | undefined): string {

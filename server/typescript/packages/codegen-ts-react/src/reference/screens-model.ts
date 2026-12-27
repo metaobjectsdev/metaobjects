@@ -37,7 +37,7 @@ export const screensModelFile = function screensModelFile(opts?: ScreensModelFil
       return [
         {
           path: "screens-model.ts",
-          content: renderScreensModelFile(matched, ctx.loadedRoot),
+          content: renderScreensModelFile(matched, ctx.loadedRoot, ctx.renderContext),
         },
       ];
     },

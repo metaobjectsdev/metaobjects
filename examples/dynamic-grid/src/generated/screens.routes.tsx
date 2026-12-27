@@ -21,6 +21,7 @@ import {
   ROUTE_PLACES,
   type RoutePlace,
   type ScreenWordKey,
+  type ScreenWordRecords,
   type ScreensModel,
   buildMenu,
   canDeleteObject,
@@ -49,7 +50,7 @@ export interface ScreenRouteProps {
 /** Context passed to `renderDerived` when custom derived-screen rendering is supplied. */
 export interface DerivedScreenContext {
   readonly open: WebOpen<RoutePlace>;
-  readonly words: WordsLookup<ScreenWordKey>;
+  readonly words: WordsLookup<ScreenWordKey, ScreenWordRecords>;
   readonly canOpen: (place: RoutePlace) => boolean;
   readonly canDelete: (object: string) => boolean;
   readonly ui: FullUiComponentMap;
@@ -93,7 +94,7 @@ function boundComponentFor(screens: ScreensConfig<ScreensModel>, place: RoutePla
   return undefined;
 }
 
-function breadcrumbsFor(resolved: ResolvedPlace<RoutePlace>, open: WebOpen<RoutePlace>, words: WordsLookup<ScreenWordKey>): { readonly items: UiBreadcrumbItem<RoutePlace>[]; readonly back?: (() => void) | undefined } {
+function breadcrumbsFor(resolved: ResolvedPlace<RoutePlace>, open: WebOpen<RoutePlace>, words: WordsLookup<ScreenWordKey, ScreenWordRecords>): { readonly items: UiBreadcrumbItem<RoutePlace>[]; readonly back?: (() => void) | undefined } {
   const meta = PLACES[resolved.place];
   if (meta.object === null) return { items: [] };
   const listPlace = (`${meta.object}.list`) as RoutePlace;

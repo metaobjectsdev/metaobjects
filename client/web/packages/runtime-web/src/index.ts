@@ -84,7 +84,7 @@ export { humanizeWord, createWords } from "./screens/words.js";
 export type {
   GroupWordSlot, FieldWordSlot, ActionWordSlot,
   GroupWordKey, FieldWordKey, EnumWordKey, ActionWordKey,
-  WordValue, WordRecordForKey, WordsTable, CreateWordsOptions, WordsLookup,
+  RecordlessWordKey, WordValue, WordRecordForKey, WordValueForKey, WordsTable, CreateWordsOptions, WordsLookup,
 } from "./screens/words.js";
 export { defineScreens, resolveDraw, sessionDraft, sharedScreensContext, sharedEntityFetcherContext } from "./screens/define-screens.js";
 export type {
