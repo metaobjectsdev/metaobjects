@@ -596,6 +596,7 @@ export function createTestApp(fetcher: EntityFetcher, initialUrl: string, can: (
       ];
       let nextOrderId = 3;
       let posts = 0;
+      const orderListQueries: string[] = [];
       const customers = [{ id: 10, name: "Acme Corp", email: "ops@acme.test" }];
 
       const fetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
@@ -604,6 +605,7 @@ export function createTestApp(fetcher: EntityFetcher, initialUrl: string, can: (
         const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
 
         if (pathname === "/api/orders" && method === "GET") {
+          orderListQueries.push(decodeURIComponent(query ?? ""));
           const withCount = query?.includes("withCount=1") ?? false;
           return (withCount ? { rows: [...orders], total: orders.length } : [...orders]) as T;
         }
@@ -729,6 +731,30 @@ export function createTestApp(fetcher: EntityFetcher, initialUrl: string, can: (
       expect(deep.addr.current()).toBe("/orders/2");
 
       cleanup();
+
+      if (yaml === SHOP_WITH_PLACES_YAML) {
+        orderListQueries.length = 0;
+        const filtered = mountApp("/orders?filter[status][eq]=paid", () => true);
+        await waitFor(() => expect(filtered.view.getByText("ORD-200")).toBeDefined());
+        expect(orderListQueries.at(-1)).toContain("filter[status][eq]=paid");
+
+        cleanup();
+
+        const brief = mountApp("/orders/~brief", () => true);
+        await waitFor(() => expect(brief.view.getByText("ORD-200")).toBeDefined());
+        expect(brief.view.getAllByRole("columnheader").map((h: { textContent: string }) => h.textContent).join("|"))
+          .not.toContain("Customer");
+
+        cleanup();
+
+        const prefilled = mountApp("/orders/new?customerId=10", () => true);
+        const number = await waitFor(() => prefilled.view.getByLabelText("Order Number"));
+        fireEvent.change(number, { target: { value: "ORD-400" } });
+        fireEvent.click(prefilled.view.getByText("Create"));
+        await waitFor(() => expect(orders.find((o) => o.orderNumber === "ORD-400")?.customerId).toBe(10));
+
+        cleanup();
+      }
 
       // C. Restricted user: menu omits disallowed places, landing skips Today, direct URL answers Not allowed.
       const summaryOnly = (perm: string) =>

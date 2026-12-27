@@ -236,6 +236,7 @@ export function writeScreensRoutesFile(
       generatedDispatchers.push(writeObjectDerivedScreens(w, obj, ctx, {
         partStateFromResult: () => w.use("partStateFromResult", RUNTIME_WEB),
         parts: parts(obj),
+        placesConst,
         reactElement,
         reactNode,
         recordKeyType,
@@ -293,11 +294,12 @@ export function writeScreensRoutesFile(
           w.block(`case ${str(d.qualifier)}: {`, () => {
             const key = " recordKey={resolved.key}";
             const shown = " presentation={resolved.presentation}";
+            const prefill = " values={resolved.values}";
             for (const [kind, fn, extra] of [
-              ["list", d.listFn, ""],
+              ["list", d.listFn, " filter={resolved.filter}"],
               ["view", d.viewFn, key],
-              ["create", d.createFn, shown],
-              ["update", d.updateFn, key + shown],
+              ["create", d.createFn, shown + prefill],
+              ["update", d.updateFn, key + shown + prefill],
             ]) {
               if (fn !== undefined) w.line(`if (meta.kind === "${kind}") return <${fn} place={resolved.place}${extra} ctx={ctx} />;`);
             }
@@ -423,6 +425,7 @@ function writeObjectDerivedScreens(
   refs: {
     partStateFromResult: () => string;
     parts: GeneratedParts;
+    placesConst: string;
     reactElement: string;
     reactNode: string;
     recordKeyType: string;
@@ -461,7 +464,7 @@ function writeObjectDerivedScreens(
   const canDelete = !obj.isProjection && !obj.isAppendOnly;
 
   const formComp = useIf(canCreate, `${obj.name}Form`, fileSpec("form"), `${id}Form`);
-  const drawsRow = !parts.list || (!parts.record && obj.hasItemRoute) || (!parts.form && canCreate);
+  const drawsRow = !parts.list || (!parts.record && obj.hasItemRoute) || canCreate;
   const rowType = drawsRow ? w.useType(obj.name, entitySpec, `${id}Row`) : "never";
   const useQueryClient = useIf(parts.form && canCreate, "useQueryClient", "@tanstack/react-query");
   const insertType = useTypeIf(!parts.form && canCreate, `${obj.name}Insert`, entitySpec, `${id}Insert`);
@@ -483,6 +486,9 @@ function writeObjectDerivedScreens(
   const writeTitle = (): void => {
     w.line(`const title = ctx.words(\`\${place}.title\` as ${refs.screenWordKeyType});`);
   };
+  const useFilterType = (): string => w.useType(`${obj.name}Filter`, entitySpec, `${id}Filter`);
+  const valuesProp = "readonly values?: Readonly<Record<string, unknown>> | undefined";
+  const initialValues = `initialValues={values as Partial<${rowType}> | undefined}`;
   const writeKey = (): void => {
     const numeric = obj.pkType === "number";
     w.line("const hasKey = recordKey !== undefined;");
@@ -528,11 +534,12 @@ function writeObjectDerivedScreens(
   // 1. List screen (row -> record, list -> create)
   w.blank();
   w.block(
-    `function ${listFn}({ place, ctx }: { readonly place: ${refs.routePlaceType}; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
+    `function ${listFn}({ place${useGridDataGrid ? "" : ", filter"}, ctx }: { readonly place: ${refs.routePlaceType}; readonly filter?: Readonly<Record<string, unknown>> | undefined; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
     () => {
       writeTitle();
       if (listComp !== undefined) {
-        w.line(`return <ctx.ui.Page title={title}><${listComp} /></ctx.ui.Page>;`);
+        const groupType = w.useType(`${obj.name}ListGroupName`, fileSpec("columns"), `${id}ListGroupName`);
+        w.line(`return <ctx.ui.Page title={title}><${listComp} group={${refs.placesConst}[place].group as ${groupType}} filter={filter as ${useFilterType()} | undefined} /></ctx.ui.Page>;`);
         return;
       }
       if (canCreate) {
@@ -551,7 +558,7 @@ function writeObjectDerivedScreens(
           }, "</ctx.ui.Page>");
         }, ");");
       } else {
-        w.line(`const query = ${useListHook!}();`);
+        w.line(`const query = ${useListHook!}(filter as ${useFilterType()} | undefined);`);
         w.line(`const state = ${refs.partStateFromResult()}(query);`);
         w.block("return (", () => {
           w.block(`<ctx.ui.Page title={title}${canCreate ? " actions={createAction}" : ""}>`, () => {
@@ -654,13 +661,14 @@ function writeObjectDerivedScreens(
   if (canCreate && createFn !== undefined) {
     w.blank();
     w.block(
-      `function ${createFn}({ place, presentation, ctx }: { readonly place: ${refs.routePlaceType}; readonly presentation: "page" | "panel"; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
+      `function ${createFn}({ place, presentation, ${parts.form ? "values, " : ""}ctx }: { readonly place: ${refs.routePlaceType}; readonly presentation: "page" | "panel"; ${valuesProp}; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
       () => {
         writeTitle();
         w.line(parts.form ? `const queryClient = ${useQueryClient!}();` : `const create = ${useCreate!}();`);
         w.block(`const form = (`, () => {
           w.open(`<${formComp!}`);
           w.line('submitLabel="Create"');
+          if (parts.form) w.line(initialValues);
           w.line(parts.form
             ? `onDone={(saved) => { void queryClient.invalidateQueries(); ${openCreated(`saved.${obj.pkField} as ${refs.recordKeyType}`)} }}`
             : `onSubmit={(values) => create.mutateAsync(values as ${insertType!}).then((created) => { const nextKey = (created as ${rowType}).${obj.pkField} as ${refs.recordKeyType}; ${openCreated("nextKey")} }, () => undefined)}`,
@@ -676,7 +684,7 @@ function writeObjectDerivedScreens(
   if (canUpdate && updateFn !== undefined) {
     w.blank();
     w.block(
-      `function ${updateFn}({ place, recordKey, presentation, ctx }: { readonly place: ${refs.routePlaceType}; readonly recordKey?: ${refs.recordKeyType} | undefined; readonly presentation: "page" | "panel"; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
+      `function ${updateFn}({ place, recordKey, presentation, ${parts.form ? "values, " : ""}ctx }: { readonly place: ${refs.routePlaceType}; readonly recordKey?: ${refs.recordKeyType} | undefined; readonly presentation: "page" | "panel"; ${valuesProp}; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,
       () => {
         writeTitle();
         writeKey();
@@ -692,6 +700,7 @@ function writeObjectDerivedScreens(
           if (parts.form) {
             w.line('mode="update"');
             w.line("id={id}");
+            w.line(initialValues);
           } else {
             w.line(`defaultValues={state.data as ${rowType}}`);
           }
