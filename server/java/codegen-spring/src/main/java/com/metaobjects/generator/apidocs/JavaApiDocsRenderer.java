@@ -116,6 +116,10 @@ public final class JavaApiDocsRenderer {
             payload.put("modelHref", modelHref);
         }
         payload.put("sections", sections(unit));
+        if (!unit.viewGroups().isEmpty()) {
+            payload.put("hasViewGroups", Boolean.TRUE);
+            payload.put("viewGroups", unit.viewGroups());
+        }
         return render(ENTITY_PAGE_REF, payload);
     }
 
@@ -266,6 +270,10 @@ public final class JavaApiDocsRenderer {
             Map<String, Object> unitView = new LinkedHashMap<>();
             unitView.put("node", u.node());
             unitView.put("groups", agentGroups(u));
+            if (!u.viewGroups().isEmpty()) {
+                unitView.put("hasViewGroups", Boolean.TRUE);
+                unitView.put("viewGroups", u.viewGroups());
+            }
             units.add(unitView);
         }
         Map<String, Object> payload = new LinkedHashMap<>();

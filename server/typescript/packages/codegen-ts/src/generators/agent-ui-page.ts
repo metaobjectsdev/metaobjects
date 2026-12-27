@@ -43,7 +43,7 @@ import type { MetaData, MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
 import { flatSurfaceFields } from "../flattened.js";
 import { GENERATED_HEADER } from "../constants.js";
 import { generatableObjects, isReport } from "../source-detect.js";
-import { hasGeneratedForm, isCredentialField, restPath, servedPath, servesClientHooks, tphHierarchy } from "../api-surface.js";
+import { hasGeneratedForm, isCredentialField, restPath, servedPath, servesClientHooks, tphHierarchy, viewGroupLines } from "../api-surface.js";
 import {
   buildEntityUiDescriptor,
   type UiFieldDescriptor,
@@ -305,6 +305,13 @@ export function renderAgentUiPage(root: MetaRoot, apiPrefix = ""): string {
     for (const grid of dataGrids(obj)) {
       out.push("");
       out.push(...gridSection(obj, grid, root));
+    }
+    const groups = viewGroupLines(obj);
+    if (groups.length > 0) {
+      out.push("");
+      out.push("**View groups**");
+      out.push("");
+      for (const line of groups) out.push(`- ${line}`);
     }
     out.push("");
   }

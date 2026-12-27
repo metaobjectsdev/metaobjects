@@ -140,4 +140,130 @@ public class FieldTeachingAttrsTest extends SharedRegistryTestBase {
         assertFalse("EnumField without @enumDoc must not report it as present",
             field.hasMetaAttr(EnumField.ATTR_ENUM_DOC, false));
     }
+
+    // -----------------------------------------------------------------------
+    // List values refused in declared properties attrs; allowed in undeclared bags
+    // -----------------------------------------------------------------------
+
+    private static com.metaobjects.loader.MetaDataLoader newStrictLoader(String name) {
+        com.metaobjects.loader.MetaDataLoader loader = new com.metaobjects.loader.MetaDataLoader(
+            com.metaobjects.loader.LoaderOptions.create(false, false, true),
+            com.metaobjects.loader.MetaDataLoader.SUBTYPE_MANUAL, name);
+        loader.init();
+        return loader;
+    }
+
+    @Test
+    public void declaredPropertiesAttrRefusesListValuesInlineChildOverlayAndYaml() {
+        // 1. Inline JSON @enumDoc with a list
+        String inlineJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
+            + " { \"object.value\": { \"name\": \"AnswerPayload\", \"children\": ["
+            + "   { \"field.enum\": { \"name\": \"confidence\", \"@values\": [\"HIGH\", \"LOW\"],"
+            + "     \"@enumDoc\": { \"HIGH\": [\"Directly supported.\", \"Verified.\"], \"LOW\": \"A guess.\" } } }"
+            + " ] } } ] } }";
+        try {
+            newStrictLoader("listInline").load(java.util.List.of(
+                new com.metaobjects.loader.InMemoryStringSource(
+                    inlineJson, "meta.ai.json", com.metaobjects.loader.MetaDataSource.MetaDataFormat.JSON)));
+            fail("expected ERR_BAD_ATTR_VALUE for list in @enumDoc");
+        } catch (com.metaobjects.MetaDataException ex) {
+            assertEquals(com.metaobjects.ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElse(null));
+            assertTrue(ex.getMessage().contains("field.enum 'confidence'"));
+            assertTrue(ex.getMessage().contains("@enumDoc"));
+            assertTrue(ex.getMessage().contains("'HIGH'"));
+            assertTrue(ex.getMessage().contains("single text, number or true/false"));
+        }
+
+        // 2. Explicit attr.properties child for declared @enumAlias with a list
+        String childJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
+            + " { \"object.value\": { \"name\": \"AnswerPayload\", \"children\": ["
+            + "   { \"field.enum\": { \"name\": \"confidence\", \"@values\": [\"HIGH\", \"LOW\"], \"children\": ["
+            + "     { \"attr.properties\": { \"name\": \"enumAlias\", \"value\": { \"hi\": [\"HIGH\", \"VERY_HIGH\"] } } }"
+            + "   ] } }"
+            + " ] } } ] } }";
+        try {
+            newStrictLoader("listChild").load(java.util.List.of(
+                new com.metaobjects.loader.InMemoryStringSource(
+                    childJson, "meta.ai.json", com.metaobjects.loader.MetaDataSource.MetaDataFormat.JSON)));
+            fail("expected ERR_BAD_ATTR_VALUE for list in attr.properties child enumAlias");
+        } catch (com.metaobjects.MetaDataException ex) {
+            assertEquals(com.metaobjects.ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElse(null));
+            assertTrue(ex.getMessage().contains("@enumAlias"));
+            assertTrue(ex.getMessage().contains("'hi'"));
+            assertTrue(ex.getMessage().contains("single text, number or true/false"));
+        }
+
+        // 3. @stringValueMap with a list
+        String svmJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
+            + " { \"object.value\": { \"name\": \"AnswerPayload\", \"children\": ["
+            + "   { \"field.enum\": { \"name\": \"confidence\", \"@values\": [\"HIGH\", \"LOW\"],"
+            + "     \"@stringValueMap\": { \"HIGH\": [\"hi\"], \"LOW\": \"lo\" } } }"
+            + " ] } } ] } }";
+        try {
+            newStrictLoader("listSvm").load(java.util.List.of(
+                new com.metaobjects.loader.InMemoryStringSource(
+                    svmJson, "meta.ai.json", com.metaobjects.loader.MetaDataSource.MetaDataFormat.JSON)));
+            fail("expected ERR_BAD_ATTR_VALUE for list in @stringValueMap");
+        } catch (com.metaobjects.MetaDataException ex) {
+            assertEquals(com.metaobjects.ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElse(null));
+            assertTrue(ex.getMessage().contains("@stringValueMap"));
+            assertTrue(ex.getMessage().contains("'HIGH'"));
+        }
+
+        // 4. Overlay file adding @enumDoc with a list
+        String baseJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
+            + " { \"object.value\": { \"name\": \"AnswerPayload\", \"children\": ["
+            + "   { \"field.enum\": { \"name\": \"confidence\", \"@values\": [\"HIGH\", \"LOW\"] } }"
+            + " ] } } ] } }";
+        String overlayJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
+            + " { \"object.value\": { \"name\": \"AnswerPayload\", \"overlay\": true, \"children\": ["
+            + "   { \"field.enum\": { \"name\": \"confidence\", \"overlay\": true, \"@enumDoc\": { \"HIGH\": [\"a\", \"b\"] } } }"
+            + " ] } } ] } }";
+        com.metaobjects.loader.MetaDataLoader overlayLoader = newStrictLoader("listOverlay");
+        overlayLoader.load(java.util.List.of(
+            new com.metaobjects.loader.InMemoryStringSource(
+                baseJson, "meta.base.json", com.metaobjects.loader.MetaDataSource.MetaDataFormat.JSON),
+            new com.metaobjects.loader.InMemoryStringSource(
+                overlayJson, "meta.overlay.json", com.metaobjects.loader.MetaDataSource.MetaDataFormat.JSON)));
+        assertEquals(1, overlayLoader.getErrors().size());
+        assertEquals(com.metaobjects.ErrorCode.ERR_BAD_ATTR_VALUE, overlayLoader.getErrors().get(0).getCode().orElse(null));
+        assertTrue(overlayLoader.getErrors().get(0).getMessage().contains("'HIGH'"));
+
+        // 5. YAML inline enumDoc with a list
+        String yaml = String.join("\n",
+            "metadata:",
+            "  package: acme::ai",
+            "  children:",
+            "    - object.value:",
+            "        name: AnswerPayload",
+            "        children:",
+            "          - field.enum:",
+            "              name: confidence",
+            "              values: [HIGH, LOW]",
+            "              enumDoc:",
+            "                HIGH: [a, b]",
+            "                LOW: A guess.");
+        try {
+            newStrictLoader("listYaml").load(java.util.List.of(
+                new com.metaobjects.loader.InMemoryStringSource(
+                    yaml, "meta.ai.yaml", com.metaobjects.loader.MetaDataSource.MetaDataFormat.YAML)));
+            fail("expected ERR_BAD_ATTR_VALUE for list in YAML enumDoc");
+        } catch (com.metaobjects.MetaDataException ex) {
+            assertEquals(com.metaobjects.ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElse(null));
+            assertTrue(ex.getMessage().contains("field.enum 'confidence'"));
+            assertTrue(ex.getMessage().contains("@enumDoc"));
+            assertTrue(ex.getMessage().contains("'HIGH'"));
+        }
+
+        // 6. Undeclared attr.properties bag stays free-form and loads without error
+        String bagJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
+            + " { \"object.value\": { \"name\": \"Cli\", \"children\": ["
+            + "   { \"attr.properties\": { \"name\": \"cli\", \"value\": { \"bin\": \"tool\", \"refused\": [\"add\", \"rm\"] } } }"
+            + " ] } } ] } }";
+        com.metaobjects.loader.MetaDataLoader bagLoader = newStrictLoader("freeFormBag");
+        bagLoader.load(java.util.List.of(
+            new com.metaobjects.loader.InMemoryStringSource(
+                bagJson, "meta.cli.json", com.metaobjects.loader.MetaDataSource.MetaDataFormat.JSON)));
+        assertTrue(bagLoader.getErrors().isEmpty());
+    }
 }

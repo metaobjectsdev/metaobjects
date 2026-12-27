@@ -390,4 +390,57 @@ describe("TPH subtypes with different @column values for the same field", () => 
       rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  test("flat M:N routes onto a colliding TPH target pass its columnMap, and a field named disc still compiles", async () => {
+    const reference = (name: string, field: string, target: string) => ({
+      "identity.reference": { name, "@fields": [field], "@references": target },
+    });
+    const subtype = (name: string, value: string, column: string) => ({
+      "object.entity": {
+        name,
+        extends: "Auth",
+        "@discriminatorValue": value,
+        children: [{ "field.string": { name: "disc", "@column": column } }],
+      },
+    });
+    const root = await loadModel([
+      authBase(),
+      subtype("BridgeAuth", "Bridge", "bridge_disc"),
+      subtype("CouponAuth", "Coupon", "coupon_disc"),
+      {
+        "object.entity": {
+          name: "User",
+          children: [
+            { "source.rdb": { "@table": "users" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+            { "relationship.association": { name: "auths", "@cardinality": "many", "@objectRef": "Auth", "@through": "UserAuth" } },
+            { "relationship.association": { name: "coupons", "@cardinality": "many", "@objectRef": "CouponAuth", "@through": "UserCoupon" } },
+          ],
+        },
+      },
+      ...[["UserAuth", "Auth"], ["UserCoupon", "CouponAuth"]].map(([name, target]) => ({
+        "object.entity": {
+          name,
+          children: [
+            { "source.rdb": { "@table": name!.toLowerCase() } },
+            { "field.long": { name: "userId" } },
+            { "field.long": { name: "authId" } },
+            { "identity.primary": { name: "pk", "@fields": ["userId", "authId"] } },
+            reference("user", "userId", "User"),
+            reference("auth", "authId", target!),
+          ],
+        },
+      })),
+    ]);
+    const ctx = ctxFor(root);
+    const object = (name: string) => root.objects().find((o) => o.name === name)! as MetaObject;
+
+    const routes = renderRoutesFile(object("User"), ctx);
+    expect(routes).toContain('columnMap: { discriminator: "type", byValue: { "Bridge": { disc: "bridgeDisc" }, "Coupon": { disc: "couponDisc" } } },');
+    expect(routes).toContain('columnMap: { fields: { disc: "couponDisc" }, drop: ["bridgeDisc"] },');
+
+    const queries = renderQueriesFile(object("Auth"), ctx);
+    expect(() => new Bun.Transpiler({ loader: "ts" }).transformSync(queries)).not.toThrow();
+  });
 });

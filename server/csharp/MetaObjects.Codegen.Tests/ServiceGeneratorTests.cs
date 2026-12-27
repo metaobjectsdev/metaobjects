@@ -230,7 +230,7 @@ public class ServiceGeneratorTests
             """));
         Assert.Equal(
             "operation.command \"openNext\" (acme::shop::Shop.openNext) addresses no row by key and answers one Order (@outputRef); " +
-            "give it a key or answer a value object instead",
+            "answer a value object instead",
             message);
     }
 

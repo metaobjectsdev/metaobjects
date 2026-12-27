@@ -79,6 +79,8 @@ import {
   canonProbeOverShadow,
   adoptGeneratedSpelling,
   isMigrationOwnerError,
+  findUniqueIndexDuplicates,
+  formatUniqueDuplicateError,
 } from "@metaobjectsdev/migrate-ts";
 import {
   buildWranglerExecuteArgs,
@@ -499,6 +501,9 @@ function warnDataHazards(hazards: readonly DataHazard[]): string[] {
       case "add-check":
         return `CHECK ${h.check} is added to ${t} — fails if any existing row violates `
           + `(${h.expression}). Fix those rows first.`;
+      case "add-unique-index":
+        return `UNIQUE index ${h.index} is added to ${t}${h.where !== undefined ? ` (WHERE ${h.where})` : ""} — `
+          + `fails if existing rows have duplicate keys. Deduplicate them first.`;
     }
   });
   for (const w of warnings) log.warn(`migrate: ${w}`);
@@ -1215,6 +1220,24 @@ export async function migrateCommand(
       }
 
       if (exitCode === 0 && emitted) {
+        // Read-only duplicate pre-check for every unique add-index on an existing table,
+        // before anything is written or applied. Never prints duplicated key values.
+        const dupViolations = await findUniqueIndexDuplicates(
+          kysely.db,
+          kysely.dialect as "postgres" | "sqlite",
+          diffResult.changes,
+          actual,
+        );
+        if (dupViolations.length > 0) {
+          const msg = formatUniqueDuplicateError(dupViolations);
+          log.error(`migrate: ${msg}`);
+          emitStructuredError(
+            `migrate: ${msg}`,
+            "deduplicate the offending rows before re-running meta migrate",
+            fmt,
+          );
+          return 1;
+        }
         notes.push(...(emitted.notices ?? []));
         if (config.dryRun) {
           dryRunSql = { up: emitted.up, down: emitted.down };

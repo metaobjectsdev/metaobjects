@@ -515,8 +515,16 @@ public static class DocsViewPages
             }
         }
 
+        // Every declared or inherited group.views on concrete in-scope objects, in declaration order.
+        var viewGroups = new List<object?>();
+        foreach (var n in byOrder)
+        {
+            if (Str(n["type"]) != "object" || Bool(n["abstract"]) || !Scoped(Str(n["id"]))) continue;
+            foreach (var line in ViewGroupLinesForNode(n)) viewGroups.Add(line);
+        }
+
         bool anyDescription = tables.Any(t => Str(t["description"]).Length > 0 || Objs(t["columns"]).Any(c => Str(c["description"]).Length > 0));
-        return new()
+        var result = new Dictionary<string, object?>
         {
             ["generatedMarker"] = AgentPageMarker,
             ["physical"] = false,
@@ -533,6 +541,127 @@ public static class DocsViewPages
             ["hasEnums"] = enums.Count > 0,
             ["enums"] = enums,
         };
+        if (viewGroups.Count > 0)
+        {
+            result["hasViewGroups"] = true;
+            result["viewGroups"] = viewGroups;
+        }
+        return result;
+    }
+
+    private static bool FieldAcceptsSaveFromView(JsonObject node, JsonObject field, string mode)
+    {
+        if (Str(node["subType"]) == "projection") return false;
+        if (DirectMembers(field, "origin").Count > 0) return false;
+        if (AttrValue(field, "autoSet") is JsonValue av && av.TryGetValue<string>(out var autoSet)
+            && (autoSet == "onCreate" || autoSet == "onUpdate")) return false;
+        if (AttrValue(field, "mutability") is JsonValue mv && mv.TryGetValue<string>(out var mut))
+        {
+            if (mut == "readOnly") return false;
+            if (mode == "update" && mut == "writeOnce") return false;
+        }
+        if (AttrValue(field, "formExclude") is JsonValue fv && fv.TryGetValue<bool>(out var fe) && fe) return false;
+        if (AttrValue(field, "secret") is JsonValue sv && sv.TryGetValue<bool>(out var sec) && sec) return false;
+        if (DirectMembers(field, "view").Any(v => Str(v["subType"]) == "password")) return false;
+        if (mode == "update" && AttrValue(node, "discriminator") is JsonValue dv && dv.TryGetValue<string>(out var disc) && disc == Str(field["name"])) return false;
+
+        var primary = DirectMembers(node, "identity").FirstOrDefault(i => Str(i["subType"]) == "primary");
+        if (primary is not null)
+        {
+            var pkFields = AttrValue(primary, "fields") switch
+            {
+                JsonArray a => a.Select(JsText).ToList(),
+                JsonValue v when v.TryGetValue<string>(out var s) => [s],
+                _ => new List<string>(),
+            };
+            if (pkFields.Contains(Str(field["name"])))
+            {
+                if (AttrValue(primary, "generation") is JsonValue gv && gv.TryGetValue<string>(out var gen)
+                    && (gen == "increment" || gen == "uuid")) return false;
+                if (mode == "update") return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<string> ViewGroupLinesForNode(JsonObject node)
+    {
+        var groups = DirectMembers(node, "group").Where(g => Str(g["subType"]) == "views").ToList();
+        if (groups.Count == 0) return [];
+        var fieldMap = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        foreach (var f in DirectMembers(node, "field")) fieldMap[Str(f["name"])] = f;
+        var outList = new List<string>();
+
+        foreach (var g in groups)
+        {
+            string groupName = Str(g["name"]);
+            var texts = AttrValue(g, "views") is JsonArray arr
+                ? arr.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : null).Where(s => s is not null).Cast<string>().ToList()
+                : [];
+            var entries = texts.Select(text =>
+            {
+                int dot = text.IndexOf('.');
+                if (dot == -1)
+                {
+                    fieldMap.TryGetValue(text, out var f);
+                    var v = f is null ? null : DirectMembers(f, "view").FirstOrDefault();
+                    return (Text: text, Field: f, View: v);
+                }
+                string fn = text[..dot];
+                string vn = text[(dot + 1)..];
+                if (fn.Length == 0 || vn.Length == 0 || vn.Contains('.'))
+                    return (Text: text, Field: (JsonObject?)null, View: (JsonObject?)null);
+                fieldMap.TryGetValue(fn, out var field);
+                var view = field is null ? null : DirectMembers(field, "view").FirstOrDefault(v => Str(v["name"]) == vn);
+                return (Text: text, Field: field, View: view);
+            }).ToList();
+
+            string viewsPart = entries.Count == 0 ? "none" : string.Join(", ", entries.Select(e => $"`{e.Text}`"));
+            var parts = new List<string> { $"`{Str(node["id"])}.{groupName}`", $"views: {viewsPart}" };
+
+            if (groupName is "create" or "update")
+            {
+                var accepted = new List<string>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var e in entries)
+                {
+                    if (e.Field is null) continue;
+                    string fname = Str(e.Field["name"]);
+                    if (seen.Contains(fname)) continue;
+                    if (FieldAcceptsSaveFromView(node, e.Field, groupName))
+                    {
+                        seen.Add(fname);
+                        accepted.Add(fname);
+                    }
+                }
+                parts.Add($"accepts: {(accepted.Count == 0 ? "none" : string.Join(", ", accepted.Select(f => $"`{f}`")))}");
+            }
+
+            var validatorItems = new List<string>();
+            var seenViews = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var e in entries)
+            {
+                if (e.View is null) continue;
+                string vname = Str(e.View["name"]);
+                string viewRef = e.Field is not null && vname.Length > 0 ? $"{Str(e.Field["name"])}.{vname}" : e.Text;
+                if (seenViews.Contains(viewRef)) continue;
+                var validators = DirectMembers(e.View, "validator");
+                if (validators.Count == 0) continue;
+                seenViews.Add(viewRef);
+                string vList = string.Join(", ", validators.Select(v =>
+                {
+                    string vn = Str(v["name"]);
+                    string sub = Str(v["subType"]);
+                    return vn.Length > 0 ? $"`{vn}` `validator.{sub}`" : $"`validator.{sub}`";
+                }));
+                validatorItems.Add($"`{viewRef}` ({vList})");
+            }
+            if (validatorItems.Count > 0)
+                parts.Add($"view validators: {string.Join(", ", validatorItems)}");
+
+            outList.Add(string.Join(" · ", parts));
+        }
+        return outList;
     }
 
     // ---- templates and rendering ---------------------------------------------------------

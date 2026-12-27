@@ -42,6 +42,7 @@ import {
   isMetaObject,
   type MetaField,
   type MetaObject,
+  type MetaValidator,
   wireFormatOf,
 } from "@metaobjectsdev/metadata";
 import { isRequired, mapColumnType } from "../column-mapper.js";
@@ -92,6 +93,8 @@ import {
   insertSchemaFields,
   isTphReadNullTolerant,
   primaryIdentityFieldNames,
+  requiredByView,
+  resolveWriteGroup,
   updateSchemaFields,
   writeRefinementBody,
   type SchemaFieldShape,
@@ -147,6 +150,8 @@ class PlainContractModule {
   private readonly c: string;
   /** The enums this module declares, by type name. */
   private readonly enums = new Map<string, readonly string[]>();
+  /** True when at least one text field carries more than one regex pattern (field + view). */
+  private usesExtraPatterns = false;
   /** Local readers for `@provided` value objects referenced by this module, keyed by `fqn\0mode`. */
   private readonly providedReaders = new Map<
     string,
@@ -211,6 +216,23 @@ class PlainContractModule {
       );
     }
     for (const [name, values] of this.enums) writeEnum(this.w, name, values);
+    if (this.usesExtraPatterns) {
+      this.w.blank().text(`
+        function withPatterns(read: ${this.c}.Read<string>, patterns: readonly string[]): ${this.c}.Read<string> {
+          const compiled = patterns.map((p) => [p, new RegExp(p)] as const);
+          return (value, path, problems) => {
+            const before = problems.length;
+            const out = read(value, path, problems);
+            if (problems.length === before) {
+              for (const [src, re] of compiled) {
+                if (!re.test(out)) problems.push({ path, message: \`must match \${src}\` });
+              }
+            }
+            return out;
+          };
+        }
+      `);
+    }
     for (const s of shapes) this.shape(s.name, s.members, s.crossField, s.doc);
     this.emitProvidedReaders();
     return this.w.toString();
@@ -255,14 +277,17 @@ class PlainContractModule {
   }
 
   private sentMembers(fields: readonly SchemaFieldShape[], withNulls = false): Member[] {
+    const viewVals = resolveWriteGroup(this.obj, "create").viewValidatorsByField;
     return this.fieldsOf(fields).map(([f, s]) =>
-      this.pinned(f) ?? this.member(f, s.autoSet ? this.stamp() : this.value(f, "write"), s.optional, withNulls && s.nullable));
+      this.pinned(f) ?? this.member(f, s.autoSet ? this.stamp() : this.value(f, "write", this.obj, viewVals.get(f.name)), s.optional, withNulls && s.nullable));
   }
 
   private patchMembers(): Member[] {
+    const viewVals = resolveWriteGroup(this.obj, "update").viewValidatorsByField;
     return this.fieldsOf(updateSchemaFields(this.obj)).map(([f, s]) => {
-      const v = s.autoSet ? this.stamp() : this.value(f, "write");
-      const clears = !s.autoSet && !isRequired(f);
+      const extra = viewVals.get(f.name);
+      const v = s.autoSet ? this.stamp() : this.value(f, "write", this.obj, extra);
+      const clears = !s.autoSet && !isRequired(f) && !requiredByView(extra);
       return { field: f, optional: true, ...this.optional(clears ? this.nullable(v) : v) };
     });
   }
@@ -299,10 +324,15 @@ class PlainContractModule {
       : { type: "string", read: `${this.c}.text()` };
   }
 
-  private value(field: MetaField, rules: Rules, owner: MetaObject = this.obj): Value {
-    const item = this.element(field, rules, owner);
+  private value(
+    field: MetaField,
+    rules: Rules,
+    owner: MetaObject = this.obj,
+    extraValidators?: readonly MetaValidator[],
+  ): Value {
+    const item = this.element(field, rules, owner, extraValidators);
     if (!field.resolvedIsArray()) return item;
-    const b = fieldBounds(field);
+    const b = fieldBounds(field, extraValidators);
     const bounds = rules === "view" ? "" : options({ min: b.arrMin, max: b.arrMax });
     return {
       type: /^[\w.]+$/.test(item.type) ? `${item.type}[]` : `(${item.type})[]`,
@@ -311,15 +341,27 @@ class PlainContractModule {
   }
 
   /** One value of `field`: the whole of a scalar, an element of an array. */
-  private element(field: MetaField, rules: Rules, owner: MetaObject = this.obj): Value {
+  private element(
+    field: MetaField,
+    rules: Rules,
+    owner: MetaObject = this.obj,
+    extraValidators?: readonly MetaValidator[],
+  ): Value {
     const { c } = this;
     const unknown: Value = { type: "unknown", read: `${c}.unknown()` };
     const checked = rules === "write" || rules === "document";
-    const b = fieldBounds(field);
-    const text = (format?: string): Value => ({
-      type: "string",
-      read: `${c}.text(${rules === "view" ? options({ format }) : options({ format, min: b.minLen, max: b.maxLen, pattern: b.pattern })})`,
-    });
+    const b = fieldBounds(field, extraValidators);
+    const text = (format?: string): Value => {
+      const baseRead = `${c}.text(${rules === "view" ? options({ format }) : options({ format, min: b.minLen, max: b.maxLen, pattern: b.pattern })})`;
+      if (rules !== "view" && b.patterns.length > 1) {
+        this.usesExtraPatterns = true;
+        return {
+          type: "string",
+          read: `withPatterns(${baseRead}, [${b.patterns.slice(1).map(str).join(", ")}])`,
+        };
+      }
+      return { type: "string", read: baseRead };
+    };
     if (field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB) return unknown;
 
     switch (field.subType) {

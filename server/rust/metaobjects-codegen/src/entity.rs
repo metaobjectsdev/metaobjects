@@ -425,7 +425,7 @@ fn access(f: &FieldPlan, shape: Shape) -> Access {
         Shape::Create if f.create == Presence::Optional => Access::Opt,
         Shape::Create => Access::Plain,
         // A member the model lets be null is nullable in a patch; any other is set or left.
-        Shape::Patch if f.optional => Access::Tri,
+        Shape::Patch if !f.patch_not_null => Access::Tri,
         Shape::Patch => Access::Opt,
     }
 }
@@ -728,11 +728,22 @@ pub(crate) fn provided_validate_fn_name(plan: &Plan, p: &ProvidedStructPlan) -> 
     }
 }
 
-/// The checks of one member's own rules.
-fn member_checks(plan: &Plan, recv: &str, f: &FieldPlan, a: Access, out: &mut Vec<Stmt>) {
+/// The checks of one member's own rules for `shape`.
+fn member_checks(
+    plan: &Plan,
+    recv: &str,
+    f: &FieldPlan,
+    shape: Shape,
+    a: Access,
+    out: &mut Vec<Stmt>,
+) {
     let name = literal(&f.wire);
     let m = member(recv, f);
-    let rules = &f.rules;
+    let rules = match shape {
+        Shape::Read => &f.rules,
+        Shape::Create => &f.create_rules,
+        Shape::Patch => &f.patch_rules,
+    };
     // A nested value object carries rules of its own. An entity reached by value is a row
     // the server returned, which has none.
     let nested_gen =
@@ -836,7 +847,7 @@ fn member_checks(plan: &Plan, recv: &str, f: &FieldPlan, a: Access, out: &mut Ve
             ],
         ));
     }
-    if let Some(pattern) = &rules.pattern {
+    for pattern in rules.pattern.iter().chain(rules.extra_patterns.iter()) {
         out.push(call(
             "pattern",
             vec![
@@ -1292,7 +1303,7 @@ pub fn validate_item(
     };
     let mut stmts = Vec::new();
     for f in s.fields.iter().filter(|f| in_shape(f, shape)) {
-        member_checks(plan, "self", f, access(f, shape), &mut stmts);
+        member_checks(plan, "self", f, shape, access(f, shape), &mut stmts);
     }
     if shape == Shape::Create {
         let mut n = 0;
@@ -1351,7 +1362,14 @@ pub(crate) fn validate_provided_item(
 ) {
     let mut stmts = Vec::new();
     for f in &p.fields {
-        member_checks(plan, "value", f, access(f, Shape::Read), &mut stmts);
+        member_checks(
+            plan,
+            "value",
+            f,
+            Shape::Read,
+            access(f, Shape::Read),
+            &mut stmts,
+        );
     }
     let mut n = 0;
     for rule in &p.cross {

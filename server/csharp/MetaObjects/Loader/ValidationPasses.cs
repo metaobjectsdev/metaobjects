@@ -2867,6 +2867,23 @@ public static partial class ValidationPasses
                 // Skip allowedValues check when type is already wrong.
                 continue;
             }
+            if (effectiveValueType == ATTR_SUBTYPE_PROPERTIES
+                && value is IReadOnlyDictionary<string, object?> propsMap)
+            {
+                bool hasListEntry = false;
+                foreach (var (key, entry) in propsMap)
+                {
+                    if (entry is IReadOnlyList<object?> or IReadOnlyList<string>)
+                    {
+                        errors.Add(new MetaError(
+                            $"{NodeLabel(node)} attribute '@{attrName}' key '{key}' cannot be a list; each value must be a single text, number or true/false",
+                            ErrorCode.ERR_BAD_ATTR_VALUE,
+                            Envelope: node.Source));
+                        hasListEntry = true;
+                    }
+                }
+                if (hasListEntry) continue;
+            }
 
             // Check 3: allowedValues membership.
             //
@@ -4007,6 +4024,7 @@ public static partial class ValidationPasses
                     var seen = new Dictionary<string, string>(StringComparer.Ordinal);
                     foreach (var (member, value) in stringMap)
                     {
+                        if (value is IReadOnlyList<object?> or IReadOnlyList<string>) continue;
                         if (value is not string { Length: > 0 } stored)
                         {
                             Bad($"member '{member}' must map to a non-empty string.");

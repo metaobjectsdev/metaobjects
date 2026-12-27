@@ -199,6 +199,8 @@ interface EntityPageVM {
   setup: SetupHandleVM[];
   unitExample?: string;
   sections: SectionVM[];
+  hasViewGroups?: boolean;
+  viewGroups?: string[];
 }
 interface FieldRowVM {
   field: string;
@@ -295,6 +297,10 @@ function entityPageVM(unit: ApiUnitDoc): EntityPageVM {
   };
   const ex = unitExampleBlock(unit.example);
   if (ex !== undefined) vm.unitExample = ex;
+  if (unit.viewGroups !== undefined && unit.viewGroups.length > 0) {
+    vm.hasViewGroups = true;
+    vm.viewGroups = unit.viewGroups;
+  }
   return vm;
 }
 
@@ -450,6 +456,8 @@ interface AgentGroupVM {
 interface AgentUnitVM {
   node: string;
   groups: AgentGroupVM[];
+  hasViewGroups?: boolean;
+  viewGroups?: string[];
   /** ONE compact worked example for the unit — the concrete call site an agent
    *  benefits most from. The body statements only (imports are already in the
    *  group headers above). Undefined when the unit has no runnable example. */
@@ -553,6 +561,10 @@ export function renderAgentApi(model: ApiModel, provider: Provider): string {
     .filter((u) => u.symbols.length > 0)
     .map((u) => {
       const vm: AgentUnitVM = { node: u.node, groups: agentGroups(u) };
+      if (u.viewGroups !== undefined && u.viewGroups.length > 0) {
+        vm.hasViewGroups = true;
+        vm.viewGroups = u.viewGroups;
+      }
       // The compact agent example: body statements only (the imports are already
       // amortized into the group headers above the example).
       if (u.example !== undefined && u.example.body.length > 0) {

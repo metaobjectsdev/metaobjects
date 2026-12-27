@@ -21,10 +21,18 @@ AGENT_SCHEMA_PAGE_REF = "agent/schema.md"
 
 _TYPE_OBJECT = "object"
 _TYPE_FIELD = "field"
+_TYPE_GROUP = "group"
+_TYPE_IDENTITY = "identity"
 _TYPE_ORIGIN = "origin"
 _TYPE_RELATIONSHIP = "relationship"
+_TYPE_VALIDATOR = "validator"
+_TYPE_VIEW = "view"
 _KIND_REPORT = "object.report"
 _SUBTYPE_ENUM = "enum"
+_SUBTYPE_PRIMARY = "primary"
+_SUBTYPE_PROJECTION = "projection"
+_SUBTYPE_VIEWS = "views"
+_SUBTYPE_PASSWORD = "password"
 
 Json = dict[str, Any]
 
@@ -166,6 +174,122 @@ def _cardinality_phrase(cardinality: Any, through: str | None) -> str:
     return "cardinality not declared"
 
 
+def _field_accepts_save_from_view(node: Json, field: Json, mode: str) -> bool:
+    if node["subType"] == _SUBTYPE_PROJECTION:
+        return False
+    if _direct_members(field, _TYPE_ORIGIN):
+        return False
+    auto_set = _attr_value(field["attrs"], "autoSet")
+    if auto_set in ("onCreate", "onUpdate"):
+        return False
+    mut = _attr_value(field["attrs"], "mutability")
+    if mut == "readOnly":
+        return False
+    if mode == "update" and mut == "writeOnce":
+        return False
+    if _attr_value(field["attrs"], "formExclude") is True:
+        return False
+    if _attr_value(field["attrs"], "secret") is True:
+        return False
+    if any(v["subType"] == _SUBTYPE_PASSWORD for v in _direct_members(field, _TYPE_VIEW)):
+        return False
+    if mode == "update" and _attr_value(node["attrs"], "discriminator") == field["name"]:
+        return False
+
+    primary = next(
+        (i for i in _direct_members(node, _TYPE_IDENTITY) if i["subType"] == _SUBTYPE_PRIMARY),
+        None,
+    )
+    if primary is not None:
+        raw_fields = _attr_value(primary["attrs"], "fields")
+        if isinstance(raw_fields, list):
+            pk_fields = [str(x) for x in raw_fields]
+        elif isinstance(raw_fields, str):
+            pk_fields = [raw_fields]
+        else:
+            pk_fields = []
+        if field["name"] in pk_fields:
+            gen = _attr_value(primary["attrs"], "generation")
+            if gen in ("increment", "uuid"):
+                return False
+            if mode == "update":
+                return False
+    return True
+
+
+def _view_group_lines_for_node(node: Json) -> list[str]:
+    groups = [g for g in _direct_members(node, _TYPE_GROUP) if g["subType"] == _SUBTYPE_VIEWS]
+    if not groups:
+        return []
+    field_map = {f["name"]: f for f in _direct_members(node, _TYPE_FIELD)}
+    out: list[str] = []
+
+    for g in groups:
+        group_name = g["name"]
+        raw = _attr_value(g["attrs"], "views")
+        texts = [v for v in raw if isinstance(v, str)] if isinstance(raw, list) else []
+        entries: list[tuple[str, Json | None, Json | None]] = []
+        for text in texts:
+            if "." not in text:
+                f = field_map.get(text)
+                views = _direct_members(f, _TYPE_VIEW) if f is not None else []
+                entries.append((text, f, views[0] if views else None))
+            else:
+                dot = text.index(".")
+                fn, vn = text[:dot], text[dot + 1 :]
+                if not fn or not vn or "." in vn:
+                    entries.append((text, None, None))
+                else:
+                    f = field_map.get(fn)
+                    v = (
+                        next((x for x in _direct_members(f, _TYPE_VIEW) if x["name"] == vn), None)
+                        if f is not None
+                        else None
+                    )
+                    entries.append((text, f, v))
+
+        views_part = ", ".join(f"`{t}`" for t, _, _ in entries) if entries else "none"
+        parts = [f"`{node['id']}.{group_name}`", f"views: {views_part}"]
+
+        if group_name in ("create", "update"):
+            accepted: list[str] = []
+            seen: set[str] = set()
+            for _, f, _ in entries:
+                if f is None or f["name"] in seen:
+                    continue
+                if _field_accepts_save_from_view(node, f, group_name):
+                    seen.add(f["name"])
+                    accepted.append(f["name"])
+            accepted_part = ", ".join(f"`{fn}`" for fn in accepted) if accepted else "none"
+            parts.append(f"accepts: {accepted_part}")
+
+        validator_items: list[str] = []
+        seen_views: set[str] = set()
+        for text, f, v in entries:
+            if v is None:
+                continue
+            vname = v["name"]
+            view_ref = f"{f['name']}.{vname}" if f is not None and vname else text
+            if view_ref in seen_views:
+                continue
+            validators = _direct_members(v, _TYPE_VALIDATOR)
+            if not validators:
+                continue
+            seen_views.add(view_ref)
+            v_list = ", ".join(
+                f"`{val['name']}` `validator.{val['subType']}`"
+                if val["name"]
+                else f"`validator.{val['subType']}`"
+                for val in validators
+            )
+            validator_items.append(f"`{view_ref}` ({v_list})")
+        if validator_items:
+            parts.append(f"view validators: {', '.join(validator_items)}")
+
+        out.append(" · ".join(parts))
+    return out
+
+
 def agent_schema_page_data(
     view: Json, has_migrate: bool = False, in_scope: Callable[[str], bool] | None = None
 ) -> Json | None:
@@ -271,8 +395,14 @@ def agent_schema_page_data(
                 "storage": storage,
             })
 
+    view_groups: list[str] = []
+    for n in by_order:
+        if n["type"] != _TYPE_OBJECT or n.get("abstract") is True or not scoped(n["id"]):
+            continue
+        view_groups.extend(_view_group_lines_for_node(n))
+
     any_description = any(t["description"] != "" or any(c["description"] != "" for c in t["columns"]) for t in tables)
-    return {
+    data: Json = {
         "generatedMarker": GENERATED_MARKER,
         "physical": False,
         "dialect": "",
@@ -288,3 +418,7 @@ def agent_schema_page_data(
         "hasEnums": len(enums) > 0,
         "enums": enums,
     }
+    if view_groups:
+        data["hasViewGroups"] = True
+        data["viewGroups"] = view_groups
+    return data

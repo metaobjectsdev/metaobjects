@@ -25,6 +25,7 @@ import { entityFile, reportExport, routesFile } from "@metaobjectsdev/codegen-ts
 import { apiGenerators, serveApi, type ApiLane } from "./api-lane.ts";
 import pg from "pg";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { DEFAULT_PHYSICAL_NAMING } from "@metaobjectsdev/metadata";
 import { loadMetadataFile } from "./load-metadata.ts";
 
@@ -123,6 +124,7 @@ export const db = drizzle(pool);
   // 4. Import the EMITTED API unmodified and mount it: Auth.routes.ts (the base path and every
   //    subtype's), or the service behind its transport.
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
   const served = await serveApi(lane, tmp, dbMod.db, async (fastify) => {
     for (const name of ["Auth"]) {
       const mod = (await import(pathToFileURL(emitted.locate(`${name}.routes.ts`)).href)) as Record<string, (f: FastifyInstance) => Promise<void>>;
@@ -138,7 +140,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await served.close();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };

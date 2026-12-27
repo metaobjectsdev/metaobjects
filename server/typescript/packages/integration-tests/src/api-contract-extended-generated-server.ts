@@ -15,6 +15,7 @@ import { indexEmitted, type OutputLayout } from "./output-layout.ts";
 import { entityFile, routesFile } from "@metaobjectsdev/codegen-ts/generators";
 import pg from "pg";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { DEFAULT_PHYSICAL_NAMING } from "@metaobjectsdev/metadata";
 import { generateExtendedApiSchemaSql } from "./gen-api-contract-extended-schema.ts";
 import { loadMetadataFile } from "./load-metadata.ts";
@@ -82,6 +83,7 @@ export const db = drizzle(pool);
   // 4. Import the EMITTED API unmodified and mount it: both objects' routes, or the service behind
   //    its transport.
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
   const served = await serveApi(lane, tmp, dbMod.db, async (fastify) => {
     for (const [file, plugin] of [["Order", "orderRoutes"], ["OrderListing", "orderListingRoutes"]] as const) {
       const mod = (await import(pathToFileURL(emitted.locate(`${file}.routes.ts`)).href)) as Record<
@@ -99,7 +101,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await served.close();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };

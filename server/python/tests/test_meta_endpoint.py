@@ -92,3 +92,22 @@ def test_docs_etag_and_if_none_match() -> None:
     assert docs.matches(docs.etag) and docs.matches("*") and docs.matches("W/" + docs.etag)
     assert docs.matches('"x", ' + docs.etag)
     assert not docs.matches('"other"') and not docs.matches(None) and not docs.matches("")
+
+
+def test_meta_and_docs_endpoints_serve_view_groups_and_view_validators() -> None:
+    import json
+    from metaobjects import meta_docs_json, meta_json
+    from tests.docs_view_support import corpus, load_case
+
+    root = load_case("groups")
+    parsed = json.loads(meta_json(root))
+    children = parsed["metadata.root"]["children"]
+    order = next(c["object.entity"] for c in children if c.get("object.entity", {}).get("name") == "Order")
+    group_names = [c["group.views"]["name"] for c in order["children"] if "group.views" in c]
+    assert group_names == ["stamps", "list", "create", "update"]
+
+    tag = next(c["object.entity"] for c in children if c.get("object.entity", {}).get("name") == "Tag")
+    assert [c for c in tag["children"] if "group.views" in c] == []
+
+    expected_docs = (corpus() / "groups" / "expected.json").read_text(encoding="utf-8")
+    assert meta_docs_json(root) == expected_docs

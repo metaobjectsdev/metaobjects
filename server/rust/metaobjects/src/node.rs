@@ -338,8 +338,22 @@ impl Tree {
         }
     }
 
+    /// Whether an attribute declared on an `extends` ancestor takes effect on `id`.
+    /// Array fields do not inherit `@filterable` or `@sortable` from an extended field:
+    /// a list column has no scalar filter-operator band or ordering, so only flags written
+    /// on the list itself take effect.
+    fn inherits_attr(&self, id: NodeId, name: &str) -> bool {
+        !(self.node(id).type_name == crate::parser::TYPE_FIELD
+            && (name == "filterable" || name == "sortable")
+            && self.resolved_is_array(id))
+    }
+
     fn compute_attr(&self, id: NodeId, name: &str) -> Option<&Value> {
+        let own_only = !self.inherits_attr(id, name);
         self.super_chain(id).into_iter().find_map(|n| {
+            if own_only && n != id {
+                return None;
+            }
             self.nodes[n.index()]
                 .attrs
                 .get(name)
@@ -360,8 +374,9 @@ impl Tree {
     fn compute_attrs(&self, id: NodeId) -> IndexMap<String, Value> {
         let mut out = IndexMap::new();
         for n in self.super_chain(id).into_iter().rev() {
+            let is_own = n == id;
             for (k, a) in &self.nodes[n.index()].attrs {
-                if !a.value.is_null() {
+                if !a.value.is_null() && (is_own || self.inherits_attr(id, k)) {
                     out.insert(k.clone(), a.value.clone());
                 }
             }

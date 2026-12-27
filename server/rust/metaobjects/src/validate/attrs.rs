@@ -87,12 +87,26 @@ fn validate_value(sub_type: &str, name: &str, value: &Value) -> Vec<String> {
                 runtime_type_name(value)
             )],
         },
-        "filter" | ATTR_SUBTYPE_PROPERTIES | "expression" => {
+        "filter" | "expression" => {
             if object_shape {
                 Vec::new()
             } else {
                 type_error(sub_type)
             }
+        }
+        ATTR_SUBTYPE_PROPERTIES => {
+            let Value::Object(map) = value else {
+                return type_error(sub_type);
+            };
+            let mut errors = Vec::new();
+            for (key, entry) in map {
+                if entry.is_array() {
+                    errors.push(format!(
+                        "attribute '@{name}' key '{key}' cannot be a list; each value must be a single text, number or true/false"
+                    ));
+                }
+            }
+            errors
         }
         "intMap" => {
             let Value::Object(map) = value else {
@@ -344,6 +358,9 @@ fn check_enum(tree: &Tree, id: NodeId, out: &mut Findings) {
             }
             let mut seen: Vec<(&str, &str)> = Vec::new();
             for (member, value) in map {
+                if value.is_array() {
+                    continue;
+                }
                 match value.as_str().filter(|s| !s.is_empty()) {
                     None => bad(
                         ERR_BAD_ATTR_VALUE,

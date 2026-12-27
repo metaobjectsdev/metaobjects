@@ -151,7 +151,12 @@ describe("renderPostgres — indexes + FKs", () => {
       status: ALLOWED,
     }];
     const { up } = emit(changes, { dialect: "postgres" });
-    expect(norm(up)).toBe(`CREATE UNIQUE INDEX "users_email_uniq" ON "users" ("email");`);
+    // A data hazard (fails on any duplicate key in existing rows), so the statement carries the inspect query.
+    expect(norm(up)).toBe(
+      `-- WARNING: fails if existing rows of "users" have duplicate keys for "users_email_uniq". Find them first:\n`
+      + `-- SELECT * FROM (SELECT *, COUNT(*) OVER (PARTITION BY "email") AS _dup_count FROM "users" WHERE ("email") IS NOT NULL) AS _dups WHERE _dup_count > 1;\n`
+      + `CREATE UNIQUE INDEX "users_email_uniq" ON "users" ("email");`,
+    );
   });
 
   test("add-index non-unique", () => {

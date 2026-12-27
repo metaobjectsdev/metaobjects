@@ -140,7 +140,7 @@ import { extendedTableOwner, isTphSubtype } from "../tph.js";
 import { createTakesNull } from "../templates/zod-validators.js";
 import { isTphDiscriminatorBase } from "../templates/tph-discriminator.js";
 import { isCallableEntity } from "../templates/callable-file.js";
-import { hasItemRoute, servedPath, servesReadApi } from "../api-surface.js";
+import { hasItemRoute, servedPath, servesReadApi, viewGroupLines } from "../api-surface.js";
 import { isProjection } from "../projection/projection-detector.js";
 import { buildPkMap } from "../pk-resolver.js";
 import { buildRelationMap, type RelationEntry, type RelationMap } from "../relation-resolver.js";
@@ -237,6 +237,8 @@ export interface ApiUnitDoc {
   package?: string | undefined;
   nodeKind: "entity" | "template";
   symbols: ApiSymbol[];
+  /** One compact line per declared or inherited `group.views` on this unit (absent when none). */
+  viewGroups?: string[];
   /**
    * ONE worked, runnable example per unit — a concrete call site an agent (or a
    * human) can copy. ACCURATE BY CONSTRUCTION: it is composed from the SAME
@@ -531,6 +533,8 @@ function buildEntityUnit(
     nodeKind: "entity",
     symbols,
   };
+  const viewGroups = viewGroupLines(obj);
+  if (viewGroups.length > 0) unit.viewGroups = viewGroups;
   // The worked example reads the row back by its REAL primary key (e.g.
   // `created.code`), not a hard-coded `id` — reuse the same getPkInfo the
   // data-access symbols were named from so the example is accurate-by-

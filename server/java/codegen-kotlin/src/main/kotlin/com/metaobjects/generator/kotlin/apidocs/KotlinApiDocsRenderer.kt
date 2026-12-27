@@ -125,6 +125,12 @@ class KotlinApiDocsRenderer {
                 }
             }
         }
+        if (unit.viewGroups.isNotEmpty()) {
+            w.blank()
+            w.line("## View groups")
+            w.blank()
+            for (line in unit.viewGroups) w.line("- ", line)
+        }
         return w.toString()
     }
 
@@ -205,6 +211,11 @@ class KotlinApiDocsRenderer {
                 w.blank()
                 w.line("`", importLine, "`")
                 for (s in syms) w.line("- `", s.signature, "` — ", s.usage)
+            }
+            if (u.viewGroups.isNotEmpty()) {
+                w.blank()
+                w.line("View groups:")
+                for (line in u.viewGroups) w.line("- ", line)
             }
         }
         return w.toString()

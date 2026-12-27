@@ -51,6 +51,7 @@ using MetaObjects.Meta;
 using MetaObjects.Persistence.Db;
 using static MetaObjects.Core.Field.FieldConstants;
 using static MetaObjects.Core.Object.ObjectConstants;
+using static MetaObjects.Core.Validator.ValidatorConstants;
 
 namespace MetaObjects.Codegen.Generators;
 
@@ -725,21 +726,43 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteCreateRoute(CsWriter w, StandardRoutesPlan p)
     {
         var (entity, ctx) = (p.Entity, p.Ctx);
+        var createGroup = WriteGroups.Resolve(entity, "create");
+        WriteGroups.CheckCreateGroupRequiredFields(entity, createGroup, ctx.Root);
         // FR-036 #4 — @required-key presence set (the non-PK @required fields whose keys
         // must be PRESENT + non-null on a create body). A @required VALUE-TYPE field (e.g.
         // field.timestamp → non-nullable DateTimeOffset) binds to a CLR default when
         // omitted, invisible to [Required], so the create handler checks raw-JSON presence.
-        var requiredKeys = RequiredCreateKeys(entity, f => p.PkFields.Contains(f.Name));
+        var requiredKeys = RequiredCreateKeys(entity, f => p.PkFields.Contains(f.Name), createGroup);
+        var createAllowedKeys = CreateAllowedWireKeys(entity, createGroup, f => p.PkFields.Contains(f.Name), ctx.Config);
+        var ignoreOnValidate = RequiredReadOnlyProps(entity, ctx.Config);
+        if (createGroup.Explicit && createGroup.AllowedFields is not null)
+        {
+            foreach (var f in entity.Fields())
+            {
+                if (!createGroup.AllowedFields.Contains(f.Name) && !f.IsDerived() && f.IsRequired)
+                {
+                    var prop = CSharpNaming.PropertyName(f, ctx.Config);
+                    if (!ignoreOnValidate.Contains(prop)) ignoreOnValidate.Add(prop);
+                }
+            }
+        }
+        var createVoFields = createGroup.AllowedFields is null
+            ? p.VoFields
+            : p.VoFields.Where(v => createGroup.AllowedFields.Contains(v.WireName)).ToList();
+        var createMapVoFields = createGroup.AllowedFields is null
+            ? p.MapVoFields
+            : p.MapVoFields.Where(v => createGroup.AllowedFields.Contains(v.WireName)).ToList();
         w.Blank();
         // #214 — a write-through create binds the derived-FREE WRITE entity, persists to
         // the table, then RE-READS the row through the replica view by PK so the returned
         // body carries the derived (view-computed) fields (read-your-writes).
         WriteCreateHandler(w, "/" + p.Route, p.WriteCls, p.ContextType, p.DbSet, requiredKeys,
-            CreatedResult("prefix + \"/" + p.Route + "\"", "input", p.Credentials), p.VoFields, p.MapVoFields, p.AutoSetFields,
+            CreatedResult("prefix + \"/" + p.Route + "\"", "input", p.Credentials), createVoFields, createMapVoFields, p.AutoSetFields,
             p.WriteThrough ? (p.ReadDbSet, p.PkProp!, p.Route) : null,
             p.DeniedFields.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList(), p.Credentials,
-            ServerOwnedCreateResets(entity, ctx.Root, ctx.Config, navOwner: CSharpNaming.StoredAs(entity)), ctx.Root, RequiredReadOnlyProps(entity, ctx.Config),
-            guardTarget: entity, guardHome: entity, guardConfig: ctx.Config);
+            ServerOwnedCreateResets(entity, ctx.Root, ctx.Config, navOwner: CSharpNaming.StoredAs(entity)), ctx.Root, ignoreOnValidate,
+            guardTarget: entity, guardHome: entity, guardConfig: ctx.Config,
+            createAllowedKeys: createAllowedKeys, createViewChecks: CreateViewCheckEntries(entity, createGroup, f => p.PkFields.Contains(f.Name), ctx.Config));
     }
 
     /// <summary>
@@ -786,8 +809,23 @@ public class RoutesGenerator : PerEntityGenerator
         using (w.Hanging()) w.Line(".Value.SerializerOptions;");
         w.Line("var entry = db.Entry(existing);");
         WriteUpdateAutoSet(w, p.AutoSetFields);
+        var updateGroup = WriteGroups.Resolve(entity, "update");
+        var deniedKeys = p.DeniedFields.SelectMany(f => WireKeys(f, ctx.Config)).ToList();
+        var deniedClr = p.DeniedFields.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList();
+        if (updateGroup.Explicit && updateGroup.AllowedFields is not null)
+        {
+            foreach (var f in entity.Fields())
+            {
+                if (updateGroup.AllowedFields.Contains(f.Name)) continue;
+                var prop = CSharpNaming.PropertyName(f, ctx.Config);
+                if (!deniedClr.Contains(prop)) deniedClr.Add(prop);
+                foreach (var k in WireKeys(f, ctx.Config))
+                    if (!deniedKeys.Contains(k)) deniedKeys.Add(k);
+            }
+        }
         WritePartialMergeLoop(w, null, p.VoFields, p.MapVoFields, p.AutoSetFields.Select(a => a.Nav).ToList(), p.FrozenNavs, HasDecimalField(entity),
-            p.DeniedFields.SelectMany(f => WireKeys(f, ctx.Config)).ToList(), p.DeniedFields.Select(f => CSharpNaming.PropertyName(f, ctx.Config)).ToList(), HasIsoDurationField(entity, ctx.Root));
+            deniedKeys, deniedClr, HasIsoDurationField(entity, ctx.Root),
+            updateViewChecks: UpdateViewCheckEntries(entity, updateGroup, f => p.PkFields.Contains(f.Name), ctx.Config));
         WriteGuardedSave(w, p.Credentials.Count > 0 ? p.DbSet : null);
         WriteArrayNullClears(w, p.VoFields, p.TableRef, p.PkColumnRef);
         // #214 — writes target the table; for a write-through entity re-read the row
@@ -1125,7 +1163,8 @@ public class RoutesGenerator : PerEntityGenerator
     // supplies the exclusion for the PK (server-/route-assigned) and, for a TPH subtype, the
     // (EF-injected) discriminator. Returns the camelCase field names — matched case-insensitively
     // against the raw JSON keys, so a camelCase wire key resolves to its PascalCase property.
-    protected static List<string> RequiredCreateKeys(MetaObject obj, Func<MetaField, bool> isPkOrDisc) =>
+    protected static List<string> RequiredCreateKeys(
+        MetaObject obj, Func<MetaField, bool> isPkOrDisc, WriteGroupResolution? createGroup = null) =>
         obj.Fields()
             // Issue #203 — an @autoSet field is server-filled (the CRUD stamps now() on
             // insert), so it is OPTIONAL on the create body even when @required. Matching
@@ -1141,11 +1180,65 @@ public class RoutesGenerator : PerEntityGenerator
             // of @default) is optional on the create body. A value object has no column default in EF.
             // 1.2.x security — a readOnly field is never bound from the body (private setter),
             // so demanding its key would make a @required readOnly entity uncreatable.
-            .Where(f => f.IsRequired && f.AutoSet is null && !f.IsDerived() && !f.IsReadOnlyMutability
+            .Where(f => (f.IsRequired
+                         || (createGroup is not null
+                             && createGroup.ViewValidatorsByField.TryGetValue(f.Name, out var vv)
+                             && WriteGroups.HasRequiredValidator(vv)))
+                        && (createGroup?.AllowedFields is null || createGroup.AllowedFields.Contains(f.Name))
+                        && f.AutoSet is null && !f.IsDerived() && !f.IsReadOnlyMutability
                         && (f.SubType == FIELD_SUBTYPE_OBJECT || DatabaseDefault.Expression(f) is null)
                         && !isPkOrDisc(f))
             .Select(f => f.Name)
             .ToList();
+
+    protected record ViewCheckEntry(MetaField Field, string Prop, string Wire, IReadOnlyList<MetaValidator> Validators);
+
+    protected static IReadOnlyList<string>? CreateAllowedWireKeys(
+        MetaObject obj, WriteGroupResolution createGroup, Func<MetaField, bool> isPkOrDisc, GenConfig config)
+    {
+        if (!createGroup.Explicit || createGroup.AllowedFields is null) return null;
+        var keys = new List<string>();
+        foreach (var f in obj.Fields())
+        {
+            if (!createGroup.AllowedFields.Contains(f.Name)) continue;
+            if (f.IsDerived() || f.IsReadOnlyMutability || f.AutoSet is not null) continue;
+            if (isPkOrDisc(f) && obj.PrimaryIdentity() is MetaPrimaryIdentity { Generation: MetaObjects.Core.Identity.IdentityConstants.GENERATION_INCREMENT or MetaObjects.Core.Identity.IdentityConstants.GENERATION_UUID })
+                continue;
+            foreach (var k in WireKeys(f, config))
+                if (!keys.Contains(k, StringComparer.OrdinalIgnoreCase)) keys.Add(k);
+        }
+        return keys;
+    }
+
+    protected static IReadOnlyList<ViewCheckEntry> CreateViewCheckEntries(
+        MetaObject obj, WriteGroupResolution createGroup, Func<MetaField, bool> isPkOrDisc, GenConfig config)
+    {
+        if (createGroup.ViewValidatorsByField.Count == 0) return [];
+        var list = new List<ViewCheckEntry>();
+        foreach (var f in obj.Fields())
+        {
+            if (!createGroup.ViewValidatorsByField.TryGetValue(f.Name, out var vals) || vals.Count == 0) continue;
+            if (createGroup.AllowedFields is not null && !createGroup.AllowedFields.Contains(f.Name)) continue;
+            if (f.IsDerived() || f.IsReadOnlyMutability || f.AutoSet is not null) continue;
+            list.Add(new ViewCheckEntry(f, CSharpNaming.PropertyName(f, config), CSharpNaming.CSharpStringLiteral(f.Name), vals));
+        }
+        return list;
+    }
+
+    protected static IReadOnlyList<ViewCheckEntry> UpdateViewCheckEntries(
+        MetaObject obj, WriteGroupResolution updateGroup, Func<MetaField, bool> isPkOrDisc, GenConfig config)
+    {
+        if (updateGroup.ViewValidatorsByField.Count == 0) return [];
+        var list = new List<ViewCheckEntry>();
+        foreach (var f in obj.Fields())
+        {
+            if (!updateGroup.ViewValidatorsByField.TryGetValue(f.Name, out var vals) || vals.Count == 0) continue;
+            if (updateGroup.AllowedFields is not null && !updateGroup.AllowedFields.Contains(f.Name)) continue;
+            if (isPkOrDisc(f) || f.IsDerived() || f.IsReadOnlyMutability || f.IsWriteOnceMutability || f.AutoSet is not null) continue;
+            list.Add(new ViewCheckEntry(f, CSharpNaming.PropertyName(f, config), CSharpNaming.CSharpStringLiteral(f.Name), vals));
+        }
+        return list;
+    }
 
     // 1.2.x security — the CLR properties of the @required readOnly fields. The client cannot
     // set them (private setter), so their [Required] describes the stored row, not the create
@@ -1556,7 +1649,9 @@ public class RoutesGenerator : PerEntityGenerator
         IReadOnlyList<string>? readOnlyRequired = null,
         MetaObject? guardTarget = null,
         MetaObject? guardHome = null,
-        GenConfig? guardConfig = null)
+        GenConfig? guardConfig = null,
+        IReadOnlyList<string>? createAllowedKeys = null,
+        IReadOnlyList<ViewCheckEntry>? createViewChecks = null)
     {
         // The body is always read here, not model-bound: the framework answers a body it cannot bind with a
         // bare 400 and no body, while every validation failure must list its issues (the cross-port
@@ -1585,20 +1680,95 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line("foreach (var __req in new[] { " + string.Join(", ", requiredKeys.Select(k => "\"" + k + "\"")) + " })");
             using (w.Hanging()) w.Line("if (!__present.Contains(__req)) __issues.AddRequired(__req);");
         }
+        // ADR-0075: when an explicit `create` group is declared, drop keys outside the group
+        // before deserializing onto the EF entity (so omitted fields keep defaults/nulls and invalid
+        // values on dropped fields are never bound or rejected).
+        string rawJsonExpr;
+        if (createAllowedKeys is not null)
+        {
+            var allowedLit = string.Join(", ", createAllowedKeys.Select(k => "\"" + CSharpNaming.CSharpStringLiteral(k) + "\""));
+            w.Line($"var __createAllowed = new {Fx}System.Collections.Generic.HashSet<string>(new[] {{ {allowedLit} }}, {Fx}System.StringComparer.OrdinalIgnoreCase);");
+            w.Line("string __filteredJson;");
+            w.Line($"using (var __ms = new {Fx}System.IO.MemoryStream())");
+            w.Open("{");
+            w.Line($"using (var __jw = new {Fx}System.Text.Json.Utf8JsonWriter(__ms))");
+            w.Open("{");
+            w.Line("__jw.WriteStartObject();");
+            w.Line("foreach (var __p in __body.RootElement.EnumerateObject())");
+            using (w.Hanging()) w.Line("if (__createAllowed.Contains(__p.Name)) __p.WriteTo(__jw);");
+            w.Line("__jw.WriteEndObject();");
+            w.Close("}");
+            w.Line($"__filteredJson = {Fx}System.Text.Encoding.UTF8.GetString(__ms.ToArray());");
+            w.Close("}");
+            rawJsonExpr = "__filteredJson";
+        }
+        else
+        {
+            rawJsonExpr = "__body.RootElement.GetRawText()";
+        }
         // A value that cannot be read (a wrong-shaped VO, a decimal out of range, a malformed date) throws
         // JsonException: it is listed at its path, and the body cannot be checked further.
         w.Line($"{cls}? input = null;");
-        w.Line($"try {{ input = {Fx}System.Text.Json.JsonSerializer.Deserialize<" + cls + ">(__body.RootElement.GetRawText(), jsonOpts); }");
+        w.Line($"try {{ input = {Fx}System.Text.Json.JsonSerializer.Deserialize<" + cls + ">(" + rawJsonExpr + ", jsonOpts); }");
         w.Line($"catch ({Fx}System.Exception __e) {{ __issues.AddReadFailure(__e, typeof(" + cls + ")); }");
         w.Line("if (input is null) return __issues.Any ? __issues.ToResult() : ValidationIssues.Unreadable();");
         WriteCreateServerOwned(w, serverOwned);
         WriteCreateIgnoreDenied(w, deniedNavs);
         WriteCreateValidation(w, readOnlyRequired);
+        WriteCreateViewValidation(w, createViewChecks);
         WriteCreateVoValidation(w, voFields, mapVoFields);
         w.Line("if (__issues.Any) return __issues.ToResult();");
         WriteCreateAutoSet(w, autoSetFields);
         WriteCreatePersist(w, dbSet, createdExpr, reRead, credentials ?? []);
         w.Close("});");
+    }
+
+    // ADR-0075 — enforce view-level validators attached to the active `create` group views.
+    protected virtual void WriteCreateViewValidation(CsWriter w, IReadOnlyList<ViewCheckEntry>? entries)
+    {
+        if (entries is null || entries.Count == 0) return;
+        // A pattern variable in an `if` is scoped to the enclosing block, so each check needs its own name.
+        var n = 0;
+        foreach (var e in entries)
+        {
+            var isArray = e.Field.ResolvedIsArray();
+            var isString = !isArray && e.Field.SubType == FIELD_SUBTYPE_STRING;
+            var hasAuthoredMinLen = e.Field.Validators().Concat(e.Validators)
+                .Any(v => v.SubType == VALIDATOR_SUBTYPE_LENGTH && v.Min is not null);
+            foreach (var v in e.Validators)
+            {
+                if (v.SubType == VALIDATOR_SUBTYPE_LENGTH && isString)
+                {
+                    if (v.Min is long lmin && lmin > 0)
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n}.Length < {lmin}) __issues.Add(\"too_small\", \"{e.Wire} must be at least {lmin} characters\", \"{e.Wire}\");");
+                    if (v.Max is long lmax)
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n}.Length > {lmax}) __issues.Add(\"too_big\", \"{e.Wire} must be at most {lmax} characters\", \"{e.Wire}\");");
+                }
+                else if (v.SubType == VALIDATOR_SUBTYPE_REGEX && isString && v is MetaRegexValidator { Pattern: { } pat })
+                {
+                    var esc = CSharpNaming.CSharpStringLiteral(pat);
+                    w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && !{Fx}System.Text.RegularExpressions.Regex.IsMatch(__v{n}, \"^(?:{esc})\\\\z\")) __issues.Add(\"invalid_format\", \"{e.Wire} does not match pattern\", \"{e.Wire}\");");
+                }
+                else if (v.SubType == VALIDATOR_SUBTYPE_NUMERIC && !isArray)
+                {
+                    if (v.Min is long nmin)
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n} < {nmin}) __issues.Add(\"too_small\", \"{e.Wire} must be at least {nmin}\", \"{e.Wire}\");");
+                    if (v.Max is long nmax)
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n} > {nmax}) __issues.Add(\"too_big\", \"{e.Wire} must be at most {nmax}\", \"{e.Wire}\");");
+                }
+                else if (v.SubType == VALIDATOR_SUBTYPE_ARRAY && isArray)
+                {
+                    if (v.Min is long amin)
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n}.Count < {amin}) __issues.Add(\"too_small\", \"{e.Wire} must have at least {amin} items\", \"{e.Wire}\");");
+                    if (v.Max is long amax)
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n}.Count > {amax}) __issues.Add(\"too_big\", \"{e.Wire} must have at most {amax} items\", \"{e.Wire}\");");
+                }
+                else if (v.SubType == VALIDATOR_SUBTYPE_REQUIRED && isString && !hasAuthoredMinLen)
+                {
+                    w.Line($"if (input.{e.Prop} is {{ Length: 0 }}) __issues.Add(\"too_small\", \"{e.Wire} must not be empty\", \"{e.Wire}\");");
+                }
+            }
+        }
     }
 
     // The persist tail of a generated POST handler: add the bound `input` to the WRITE
@@ -1862,7 +2032,8 @@ public class RoutesGenerator : PerEntityGenerator
         CsWriter w, string? discProp, IReadOnlyList<VoField> voFields,
         IReadOnlyList<MapVoField> mapVoFields,
         IReadOnlyList<string> autoSetNavs, IReadOnlyList<string> frozenNavs, bool hasDecimal,
-        IReadOnlyList<string> deniedKeys, IReadOnlyList<string> deniedClr, bool hasDuration = false)
+        IReadOnlyList<string> deniedKeys, IReadOnlyList<string> deniedClr, bool hasDuration = false,
+        IReadOnlyList<ViewCheckEntry>? updateViewChecks = null)
     {
         // A nullable array-of-VO column that a request clears to null (present-null) can NOT be
         // NULLed by an owned-nav assignment — EF OwnsMany(...).ToJson writes `[]` for a null
@@ -1989,6 +2160,11 @@ public class RoutesGenerator : PerEntityGenerator
         w.Open("{");
         w.Line("// FR-035 PATCH-2: explicit null clears a nullable column; on a");
         w.Line("// NOT-NULL (@required) column it is a 400 (matching the cross-port contract).");
+        var viewReqProps = updateViewChecks?
+            .Where(e => WriteGroups.HasRequiredValidator(e.Validators))
+            .Select(e => e.Prop).ToList() ?? [];
+        if (viewReqProps.Count > 0)
+            w.Line($"if (target.Name is {string.Join(" or ", viewReqProps.Select(p => "\"" + p + "\""))}) {{ __issues.AddRequired(__wire); continue; }}");
         w.Line("if (!target.IsNullable) { __issues.AddRequired(__wire); continue; }");
         w.Line("entry.CurrentValues[target] = null;");
         w.Line("continue;");
@@ -2068,9 +2244,66 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line("// DataAnnotations as create. This validates ONLY the present value (never the");
         w.Line("// whole row) so an ABSENT @required field is untouched, not a 400.");
         w.Line("if (!__issues.ValidateProperty(existing, target.Name, __val, jsonOpts)) continue;");
+        WriteUpdateViewValidation(w, updateViewChecks);
         w.Line("entry.CurrentValues[target] = __val;");
         w.Close("}");
         w.Line("if (__issues.Any) return __issues.ToResult();");
+    }
+
+    // ADR-0075 — enforce view-level validators attached to the active `update` group views on `__val`.
+    protected virtual void WriteUpdateViewValidation(CsWriter w, IReadOnlyList<ViewCheckEntry>? entries)
+    {
+        if (entries is null || entries.Count == 0) return;
+        foreach (var e in entries)
+        {
+            var isArray = e.Field.ResolvedIsArray();
+            var isString = !isArray && e.Field.SubType == FIELD_SUBTYPE_STRING;
+            var hasAuthoredMinLen = e.Field.Validators().Concat(e.Validators)
+                .Any(v => v.SubType == VALIDATOR_SUBTYPE_LENGTH && v.Min is not null);
+            // A pattern variable in an `if` is scoped to the enclosing block, so each check needs its own name.
+            var checks = new List<string>();
+            var n = 0;
+            foreach (var v in e.Validators)
+            {
+                if (v.SubType == VALIDATOR_SUBTYPE_LENGTH && isString)
+                {
+                    if (v.Min is long lmin && lmin > 0)
+                        checks.Add($"if (__val is string __s{++n} && __s{n}.Length < {lmin}) {{ __issues.Add(\"too_small\", \"{e.Wire} must be at least {lmin} characters\", __wire); __viewOk = false; }}");
+                    if (v.Max is long lmax)
+                        checks.Add($"if (__val is string __s{++n} && __s{n}.Length > {lmax}) {{ __issues.Add(\"too_big\", \"{e.Wire} must be at most {lmax} characters\", __wire); __viewOk = false; }}");
+                }
+                else if (v.SubType == VALIDATOR_SUBTYPE_REGEX && isString && v is MetaRegexValidator { Pattern: { } pat })
+                {
+                    var esc = CSharpNaming.CSharpStringLiteral(pat);
+                    checks.Add($"if (__val is string __s{++n} && !{Fx}System.Text.RegularExpressions.Regex.IsMatch(__s{n}, \"^(?:{esc})\\\\z\")) {{ __issues.Add(\"invalid_format\", \"{e.Wire} does not match pattern\", __wire); __viewOk = false; }}");
+                }
+                else if (v.SubType == VALIDATOR_SUBTYPE_NUMERIC && !isArray)
+                {
+                    if (v.Min is long nmin)
+                        checks.Add($"if (__val is {Fx}System.IConvertible __c{++n} && {Fx}System.Convert.ToDecimal(__c{n}, {Fx}System.Globalization.CultureInfo.InvariantCulture) < {nmin}m) {{ __issues.Add(\"too_small\", \"{e.Wire} must be at least {nmin}\", __wire); __viewOk = false; }}");
+                    if (v.Max is long nmax)
+                        checks.Add($"if (__val is {Fx}System.IConvertible __c{++n} && {Fx}System.Convert.ToDecimal(__c{n}, {Fx}System.Globalization.CultureInfo.InvariantCulture) > {nmax}m) {{ __issues.Add(\"too_big\", \"{e.Wire} must be at most {nmax}\", __wire); __viewOk = false; }}");
+                }
+                else if (v.SubType == VALIDATOR_SUBTYPE_ARRAY && isArray)
+                {
+                    if (v.Min is long amin)
+                        checks.Add($"if (__val is {Fx}System.Collections.ICollection __col{++n} && __col{n}.Count < {amin}) {{ __issues.Add(\"too_small\", \"{e.Wire} must have at least {amin} items\", __wire); __viewOk = false; }}");
+                    if (v.Max is long amax)
+                        checks.Add($"if (__val is {Fx}System.Collections.ICollection __col{++n} && __col{n}.Count > {amax}) {{ __issues.Add(\"too_big\", \"{e.Wire} must have at most {amax} items\", __wire); __viewOk = false; }}");
+                }
+                else if (v.SubType == VALIDATOR_SUBTYPE_REQUIRED && isString && !hasAuthoredMinLen)
+                {
+                    checks.Add($"if (__val is string __s{++n} && __s{n}.Length == 0) {{ __issues.Add(\"too_small\", \"{e.Wire} must not be empty\", __wire); __viewOk = false; }}");
+                }
+            }
+            if (checks.Count == 0) continue;
+            w.Line($"if (string.Equals(target.Name, \"{e.Prop}\", {Fx}System.StringComparison.Ordinal))");
+            w.Open("{");
+            w.Line("var __viewOk = true;");
+            foreach (var c in checks) w.Line(c);
+            w.Line("if (!__viewOk) continue;");
+            w.Close("}");
+        }
     }
 
     // Emit the per-subtype CRUD route set under /<base>/<segment>. Scoped to the subtype
@@ -2140,20 +2373,40 @@ public class RoutesGenerator : PerEntityGenerator
         // subtype CLR type; the POST body OMITS the discriminator. FR-036 #4: the @required-key
         // presence set spans the subtype's EFFECTIVE fields (base + own) minus the PK and the
         // (EF-injected) discriminator, so an omitted @required value-type field → 400.
-        var requiredKeys = RequiredCreateKeys(st.Entity, f =>
+        var stCreateGroup = WriteGroups.Resolve(st.Entity, "create");
+        WriteGroups.CheckCreateGroupRequiredFields(st.Entity, stCreateGroup, root);
+        Func<MetaField, bool> isPkOrDisc = f =>
         {
             var p = CSharpNaming.PropertyName(f, config);
             return string.Equals(p, pkProp, System.StringComparison.Ordinal)
                    || string.Equals(p, discProp, System.StringComparison.Ordinal);
-        });
+        };
+        var requiredKeys = RequiredCreateKeys(st.Entity, isPkOrDisc, stCreateGroup);
+        var stCreateAllowedKeys = CreateAllowedWireKeys(st.Entity, stCreateGroup, isPkOrDisc, config);
+        var stIgnoreOnValidate = RequiredReadOnlyProps(st.Entity, config);
+        if (stCreateGroup.Explicit && stCreateGroup.AllowedFields is not null)
+        {
+            foreach (var f in st.Entity.Fields())
+            {
+                if (!stCreateGroup.AllowedFields.Contains(f.Name) && !f.IsDerived() && f.IsRequired)
+                {
+                    var prop = CSharpNaming.PropertyName(f, config);
+                    if (!stIgnoreOnValidate.Contains(prop)) stIgnoreOnValidate.Add(prop);
+                }
+            }
+        }
+        var stCreateMapVoFields = stCreateGroup.AllowedFields is null
+            ? mapVoFields
+            : mapVoFields.Where(v => stCreateGroup.AllowedFields.Contains(v.WireName)).ToList();
         w.Blank();
         // VO columns on a TPH subtype are out of scope (Program D §6) — no typed arms.
         WriteCreateHandler(w, "/" + subRoute, subType, ValueObjectNames.ContextTypeRef(config), dbSet, requiredKeys,
-            CreatedResult("prefix + \"/" + subRoute + "/\" + input." + pkProp, "input", credentials), [], mapVoFields, autoSetFields,
+            CreatedResult("prefix + \"/" + subRoute + "/\" + input." + pkProp, "input", credentials), [], stCreateMapVoFields, autoSetFields,
             deniedNavs: deniedFields.Select(f => CSharpNaming.PropertyName(f, config)).ToList(), credentials: credentials,
             serverOwned: ServerOwnedCreateResets(st.Entity, root, config, discField, hierarchy[0]), root: root,
-            readOnlyRequired: RequiredReadOnlyProps(st.Entity, config),
-            guardTarget: st.Entity, guardHome: hierarchy[0], guardConfig: config);
+            readOnlyRequired: stIgnoreOnValidate,
+            guardTarget: st.Entity, guardHome: hierarchy[0], guardConfig: config,
+            createAllowedKeys: stCreateAllowedKeys, createViewChecks: CreateViewCheckEntries(st.Entity, stCreateGroup, isPkOrDisc, config));
 
         // Per-subtype update (PATCH + PUT): partial merge of the JSON body onto the scoped
         // entity, NEVER touching the PK or the discriminator. Cross-subtype id → 404.
@@ -2179,8 +2432,23 @@ public class RoutesGenerator : PerEntityGenerator
         WriteUpdateAutoSet(w, autoSetFields);
         // ADR-0045 + the 0.19.4 lesson: TPH is a SEPARATE code path per port, so the
         // per-subtype merge states the same exclusion rather than inheriting it.
+        var stUpdateGroup = WriteGroups.Resolve(st.Entity, "update");
+        var stDeniedKeys = deniedFields.SelectMany(f => WireKeys(f, config)).ToList();
+        var stDeniedClr = deniedFields.Select(f => CSharpNaming.PropertyName(f, config)).ToList();
+        if (stUpdateGroup.Explicit && stUpdateGroup.AllowedFields is not null)
+        {
+            foreach (var f in st.Entity.Fields())
+            {
+                if (stUpdateGroup.AllowedFields.Contains(f.Name)) continue;
+                var prop = CSharpNaming.PropertyName(f, config);
+                if (!stDeniedClr.Contains(prop)) stDeniedClr.Add(prop);
+                foreach (var k in WireKeys(f, config))
+                    if (!stDeniedKeys.Contains(k)) stDeniedKeys.Add(k);
+            }
+        }
         WritePartialMergeLoop(w, discProp, [], mapVoFields, autoSetNavs, frozenNavs, HasDecimalField(st.Entity),
-            deniedFields.SelectMany(f => WireKeys(f, config)).ToList(), deniedFields.Select(f => CSharpNaming.PropertyName(f, config)).ToList(), HasIsoDurationField(st.Entity, root));
+            stDeniedKeys, stDeniedClr, HasIsoDurationField(st.Entity, root),
+            updateViewChecks: UpdateViewCheckEntries(st.Entity, stUpdateGroup, isPkOrDisc, config));
         WriteGuardedSave(w, credentials.Count > 0 ? dbSet : null);
         w.Line($"return {OkResult("existing", credentials)};");
         w.Close("}");

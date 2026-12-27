@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import Fastify from "fastify";
+import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
+import { integer, sqliteTable, text as sqliteText } from "drizzle-orm/sqlite-core";
+import { mountM2mRoute } from "../src/drizzle-fastify/index.js";
 import { fromTableRow, tableKeyFor, toTableRow, type ColumnMap } from "../src/column-map.js";
 import { timestampWireMapped } from "../src/timestamp-wire.js";
 
@@ -103,5 +108,42 @@ describe("column-map", () => {
       type: "Coupon",
       occurredAt: "2026-09-20T12:00:00",
     });
+  });
+});
+
+describe("mountM2mRoute with a columnMap", () => {
+  test("answers each target row under the field name, not the table keys", async () => {
+    const client = createClient({ url: ":memory:" });
+    await client.execute("CREATE TABLE auths (id INTEGER PRIMARY KEY, type TEXT, bridge_code TEXT, coupon_code TEXT)");
+    await client.execute("CREATE TABLE links (user_id INTEGER, auth_id INTEGER)");
+    await client.execute("INSERT INTO auths VALUES (1, 'Bridge', 'BR1', NULL), (2, 'Coupon', NULL, 'CP1')");
+    await client.execute("INSERT INTO links VALUES (7, 1), (7, 2)");
+    const app = Fastify();
+    mountM2mRoute({
+      fastify: app,
+      path: "/members",
+      relationName: "auths",
+      db: drizzle(client),
+      junctionTable: sqliteTable("links", { userId: integer("user_id"), authId: integer("auth_id") }),
+      targetTable: sqliteTable("auths", {
+        id: integer("id").primaryKey(),
+        type: sqliteText("type"),
+        bridgeCode: sqliteText("bridge_code"),
+        couponCode: sqliteText("coupon_code"),
+      }),
+      sourceColumn: "user_id",
+      targetColumn: "auth_id",
+      symmetric: false,
+      columnMap: { discriminator: "type", byValue: { Bridge: { code: "bridgeCode" }, Coupon: { code: "couponCode" } } },
+    });
+
+    const res = await app.inject({ method: "GET", url: "/members/7/auths" });
+
+    expect(res.json()).toEqual([
+      { id: 1, type: "Bridge", code: "BR1" },
+      { id: 2, type: "Coupon", code: "CP1" },
+    ]);
+    await app.close();
+    client.close();
   });
 });

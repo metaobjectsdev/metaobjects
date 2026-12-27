@@ -7,7 +7,7 @@ codegen loop on a JSON or YAML model: `init`, `gen`, `verify --codegen`, `verify
 generators ship — from the model crate through the store, the rules, the service and its axum routes
 to a typed client, its commands, prompt helpers, `requirement-tests`, the opt-in `shared-model` publisher and four opt-in
 docs generators — and a project chooses which of them run in
-`metaobjects.config.json`. A generated service passes 144 scenarios of the shared API-contract corpus
+`metaobjects.config.json`. A generated service passes 149 scenarios of the shared API-contract corpus
 over HTTP (see [Conformance](#conformance)); [`examples/rust-service/`](../../examples/rust-service/README.md)
 is a whole app built that way. The four crates are **published on crates.io**: `metaobjects`,
 `metaobjects-render`, `metaobjects-codegen` and `metaobjects-cli` (since 1.3.0; 1.3.5 is the latest). Install the
@@ -789,7 +789,7 @@ The API corpora run too, with no ledger in the list-query one:
 |---|---|
 | `persistence-conformance` | 58 of 62 query scenarios (4 on the ledger), through the generated `repository` crates (see [`repository`](#repository-data-access-on-sqlx)) |
 | `list-query-conformance` | all 126 cases, through the list parser `meta_http` ships, with the allowlist derived from the fixture's model as the generator derives it (`tests/list_query_conformance.rs`) |
-| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite (and real Postgres with `en-x-icu` for `text-sort-case`) and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `secret-fields` 3, `list-query` 31, `text-sort-case` 7, `key-types` 12, `guarded` 12, `operations` 10 of 12, `rules` 16 and one in each of its three settings variants: 144 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
+| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite (and real Postgres with `en-x-icu` for `text-sort-case`) and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `groups` 5, `secret-fields` 3, `list-query` 31, `text-sort-case` 7, `key-types` 12, `guarded` 12, `operations` 10 of 12, `rules` 16 and one in each of its three settings variants: 149 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
 
 ### Load benchmark
 

@@ -57,6 +57,12 @@ class MetaField(MetaData):
         v = self.get_meta_attr(fc.FIELD_ATTR_OBJECT_REF)
         return str(v) if v is not None else None
 
+    def _inherits_attr(self, name: str) -> bool:
+        """Array fields do not inherit ``@filterable`` or ``@sortable`` from an extended field."""
+        if name in (fc.FIELD_ATTR_FILTERABLE, fc.FIELD_ATTR_SORTABLE) and self.resolved_is_array():
+            return False
+        return True
+
     def is_derived(self) -> bool:
         """Whether this field is DERIVED — it carries an ``origin.*`` child
         (``passthrough`` / ``aggregate`` / …), so its value is computed from a read

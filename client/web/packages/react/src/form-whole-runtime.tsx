@@ -91,6 +91,7 @@ import {
   type ReactUiCatalogProps,
 } from "./ui-components.js";
 import {
+  booleanValueAs,
   numberValueAs,
   type BoundInputProps,
   type EntityFieldMeta,
@@ -449,6 +450,17 @@ export interface WholeEntityFormResult<
 
 function isNumberFieldMeta(field: EntityFieldMeta): boolean {
   return field.htmlType === "number" || field.currency !== undefined;
+}
+
+/** Starting values carried in an address arrive as text. */
+function typedValues(entity: EntityMeta, values: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(values).map(([key, value]) => {
+    const field = entity[key];
+    if (typeof field !== "object") return [key, value];
+    const meta = field as EntityFieldMeta;
+    if (isNumberFieldMeta(meta)) return [key, numberValueAs(false)(value)];
+    return [key, meta.htmlType === "checkbox" ? booleanValueAs(false)(value) : value];
+  }));
 }
 
 function pickKeys(values: Readonly<Record<string, unknown>>, keys: readonly string[]): Record<string, unknown> {
@@ -1013,9 +1025,9 @@ export function useWholeEntityForm<
   asked: WholeFormOptions<TRow> = {},
   appScreens?: FormScreensSource | undefined,
 ): WholeEntityFormResult<Partial<TRow>, TEntity> {
-  const props = asked.given === undefined
+  const props = asked.initialValues === undefined && asked.given === undefined
     ? asked
-    : { ...asked, initialValues: { ...asked.initialValues, ...asked.given } as Partial<TRow> };
+    : { ...asked, initialValues: typedValues(entity, { ...asked.initialValues, ...asked.given }) as Partial<TRow> };
   const ctxScreens = useOptionalScreens() as FormScreensSource | undefined;
   const screens = ctxScreens ?? appScreens;
   const mode: "create" | "update" = !config.editable

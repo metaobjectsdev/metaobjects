@@ -123,7 +123,7 @@ export interface ResolvedPlace<P extends string = string> {
 
 /** Minimal router-free address adapter for the web target. */
 export interface AddressAdapter {
-  /** Current address: pathname plus optional `?query` (e.g. `"/orders/42?filter%5Bstatus%5D=open"`). */
+  /** Current address: pathname plus optional `?query` and optional `#hash` (e.g. `"/orders/42?filter%5Bstatus%5D=open"`, `"/#/orders"`). */
   current(): string;
   /** Navigate to `address`, adding a history entry. */
   push(address: string): void;
@@ -183,7 +183,7 @@ const browserListeners = new Set<() => void>();
 export function browserAddress(): AddressAdapter {
   const hasWindow = typeof window !== "undefined" && typeof window.history !== "undefined";
   if (!hasWindow) return memoryAddress("/");
-  const current = (): string => `${window.location.pathname}${window.location.search}`;
+  const current = (): string => `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const notify = (): void => {
     for (const fn of browserListeners) fn();
   };
@@ -363,6 +363,10 @@ function normalizeBasePath(basePath: string | undefined): string {
 }
 
 function splitAddress(address: string): { pathname: string; search: string } {
+  // A hash is never part of a place's address: `browserAddress().current()` reports it, and a
+  // `#` after the path or the query must not leak into a record key or a filter value.
+  const h = address.indexOf("#");
+  if (h !== -1) address = address.slice(0, h);
   const q = address.indexOf("?");
   if (q === -1) return { pathname: normalizeAddress(address), search: "" };
   return { pathname: normalizeAddress(address.slice(0, q)), search: address.slice(q + 1) };

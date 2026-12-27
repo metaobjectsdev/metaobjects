@@ -174,7 +174,7 @@ public final class OperationWalk {
         if (kind == Kind.COMMAND && target != null && output == target) {
             if (!keyed) {
                 throw new GeneratorException(what + " addresses no row by key and answers one " + target.getShortName()
-                    + " (@outputRef); give it a key or answer a value object instead");
+                    + " (@outputRef); answer a value object instead");
             }
             throw new GeneratorException(what + " answers its target's row (@outputRef \"" + target.getShortName()
                 + "\"): the shell reads that row back after the body, which needs the JVM service layer, not built yet. "
