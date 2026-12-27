@@ -28,11 +28,12 @@ import {
   type ApiGuardMode,
   type ApiRowCheckMode,
   type TenancySettings,
+  type TimersConfig,
   type ApiPagination,
   type UnknownFieldsMode,
   DEFAULT_ENUM_DEFAULTS,
 } from "@metaobjectsdev/metadata";
-import { appendOnlyFromConfig, apiGuardFromConfig, apiRowCheckFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, CONFIG_FILE, enumDefaultsFromConfig, loadConfig, physicalNamingFromConfig, rulesSettingsFromConfig, tenancyFromConfig, tenancyGlobalKeysFromConfig, wireFormatFromConfig, type Config, type HandEditsPolicy } from "./config.js";
+import { appendOnlyFromConfig, apiGuardFromConfig, apiRowCheckFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, CONFIG_FILE, enumDefaultsFromConfig, loadConfig, physicalNamingFromConfig, rulesSettingsFromConfig, tenancyFromConfig, tenancyGlobalKeysFromConfig, timersFromConfig, wireFormatFromConfig, type Config, type HandEditsPolicy } from "./config.js";
 import { discoverCollectionRoot, exists, isDir } from "./discovery.js";
 import { compileScope, matchesScope, type Scope } from "./scope.js";
 import { DEFAULT_METADATA_DIR, DEFAULT_METAOBJECTS_DIR, isMetadataFile } from "./metadata-files.js";
@@ -115,6 +116,8 @@ export interface Collection {
   readonly tenancy?: TenancySettings | undefined;
   /** The append-only objects (`appendOnly`, ADR-0074); undefined when the project lists none. */
   readonly appendOnly?: readonly string[] | undefined;
+  /** The `timers` block of the project config; undefined when the project declares none. */
+  readonly timers?: TimersConfig | undefined;
   /** `verify.tenancy.globalKeys`: the keys unique across tenants on purpose. */
   readonly tenancyGlobalKeys?: readonly string[] | undefined;
   /** `migrate.dialect` of the project config, when set: the project chose `meta migrate` (the
@@ -346,6 +349,7 @@ export async function resolveCollection(
   let apiRowCheck: ApiRowCheckMode | undefined;
   let tenancy: TenancySettings | undefined;
   let appendOnly: readonly string[] | undefined;
+  let timers: TimersConfig | undefined;
   let tenancyGlobalKeys: readonly string[] = [];
   let migrateDialect: string | undefined;
   let schemaConventions: string | undefined;
@@ -378,6 +382,7 @@ export async function resolveCollection(
     apiRowCheck = apiRowCheckFromConfig(cfg);
     tenancy = tenancyFromConfig(cfg);
     appendOnly = appendOnlyFromConfig(cfg);
+    timers = timersFromConfig(cfg);
     tenancyGlobalKeys = tenancyGlobalKeysFromConfig(cfg);
     migrateDialect = cfg.migrate?.dialect;
     schemaConventions = cfg.migrate?.conventions;
@@ -515,6 +520,7 @@ export async function resolveCollection(
     apiRowCheck,
     tenancy,
     appendOnly,
+    timers,
     tenancyGlobalKeys,
     migrateDialect,
     schemaConventions,

@@ -45,6 +45,11 @@
       "bun": "./src/hono/index.ts",
       "types": "./dist/hono/index.d.ts",
       "default": "./dist/hono/index.js"
+    },
+    "./timers": {
+      "bun": "./src/timers.ts",
+      "types": "./dist/timers.d.ts",
+      "default": "./dist/timers.js"
     }
   },
   "files": [

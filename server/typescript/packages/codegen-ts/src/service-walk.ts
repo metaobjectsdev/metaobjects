@@ -219,6 +219,8 @@ export interface ServiceEntity {
 export interface ServiceOperation {
   /** The operation's name, which is its service function's. */
   readonly name: string;
+  /** Full model name of the target entity or owning API/package (used as timer name). */
+  readonly ownerName: string;
   readonly kind: "command" | "query";
   /** The covered entity it acts on, when it has one. */
   readonly target: ServiceEntity | undefined;
@@ -447,8 +449,14 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
   const path = typeof declaredPath === "string"
     ? declaredPath.replace(/\{([^}]*)\}/g, ":$1")
     : keyed ? `${base}/:${target!.keyField}/${op.name}` : `${base}/${op.name}`;
+  const ownerName = target !== undefined
+    ? target.obj.resolutionKey()
+    : op.parent?.type === TYPE_API
+      ? op.parent.resolutionKey()
+      : effectivePackageOf(topLevelNodeOf(op)) || op.name;
   return {
     name: op.name,
+    ownerName,
     kind,
     target,
     keyed,

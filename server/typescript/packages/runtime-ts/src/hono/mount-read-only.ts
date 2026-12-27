@@ -17,6 +17,7 @@ import { withWire, type WireOptions } from "../wire-format.js";
 // An unexpected error on a mounted route answers `500 { error: "internal" }`.
 import { guardRoute } from "./route-guard.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
+import { timed } from "../timers.js";
 
 /** Per-verb permission guard for Hono read-only mounts (ADR-0066 Amendment 1). */
 export interface HonoReadOnlyGuard<P extends string = string, A = unknown> {
@@ -86,6 +87,8 @@ export interface MountReadOnlyOptions extends WireOptions {
    */
   // biome-ignore lint/suspicious/noExplicitAny: accepts any narrowed RoutePolicy<P, A> from generated routes
   readonly guard?: HonoReadOnlyGuard<any, any>;
+  /** Full model name (`pkg::Entity`) when `timers.generate` is true; absent disables timing. */
+  readonly timerName?: string;
 }
 
 export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
@@ -110,7 +113,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
 
   // ── List ──────────────────────────────────────────────────────────────────
   const listPerm = opts.guard ? requireVerbPermission(opts.guard.permissions, "list") : undefined;
-  app.get(path, guardRoute(async (c) => {
+  const listHandler = async (c: Context) => {
     if (opts.guard && listPerm !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, listPerm, await opts.guard.getActor(c));
       if (denied !== undefined) return c.json(denied.body, denied.status);
@@ -135,14 +138,18 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
       }
       throw err;
     }
-  }));
+  };
+  app.get(
+    path,
+    guardRoute(opts.timerName === undefined ? listHandler : (c) => timed(opts.timerName!, "list", () => listHandler(c))),
+  );
 
   // A keyless object (`itemRoutes: false`) has nothing to address by id: no `/:id` route
   // of any verb, so the framework's own 404 answers.
   if (itemRoutes) {
     // ── Get by ID ─────────────────────────────────────────────────────────────
     const getPerm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
-    app.get(`${path}/:id`, guardRoute(async (c) => {
+    const getHandler = async (c: Context) => {
       if (opts.guard && getPerm !== undefined) {
         const denied = await evaluateRouteGuard(opts.guard.policy, getPerm, await opts.guard.getActor(c));
         if (denied !== undefined) return c.json(denied.body, denied.status);
@@ -154,7 +161,11 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
         if (err instanceof InvalidIdError) return c.json({ error: "invalid_id" }, 400);
         throw err;
       }
-    }));
+    };
+    app.get(
+      `${path}/:id`,
+      guardRoute(opts.timerName === undefined ? getHandler : (c) => timed(opts.timerName!, "get", () => getHandler(c))),
+    );
   }
 
   // ── Mutations explicitly rejected (405) ───────────────────────────────────
