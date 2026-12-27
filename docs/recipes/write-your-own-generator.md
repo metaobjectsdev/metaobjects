@@ -385,10 +385,10 @@ renders everything, and CI's `verify --codegen` renders everything regardless of
 
 A generator whose output enforces something (a redaction rule, an audit log, an auth check)
 needs one more setting. The default is `handEdits: "keep"`: someone can hand-edit the emitted
-file, `meta gen` merges that edit into fresh output, and `meta verify --codegen` still passes
-after the merge. Run on a scratch project, a line appended to a generated client survived
-`meta gen` (status `merged`) and `verify --codegen` exited 0. For a redaction rule that is a
-silent hole.
+file, and `meta gen` merges that edit into fresh output. `meta verify --codegen` fails on it in a
+project that sets `verify.handEdits` to `"fail"` (what `meta init` writes), but passes in one that
+allows hand edits: there, a line appended to a generated client survived `meta gen` (status
+`merged`) and `verify --codegen` exited 0. For a redaction rule that is a silent hole.
 
 Set `handEdits: "overwrite"` on that generator. A hand edit is then discarded and named in the
 run's warnings, and the committed file always equals fresh output. One line, on the entry in

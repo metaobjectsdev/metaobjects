@@ -29,10 +29,29 @@ public static class CodegenDrift
         public IReadOnlyList<string> Lines { get; init; } = [];
         /// <summary>Set when the gate could not run (e.g. the regen failed).</summary>
         public string? Error { get; init; }
+        /// <summary>True when <see cref="Error"/> is a generator refusing the loaded model, which the author
+        /// has to change; false when the check itself could not run.</summary>
+        public bool ModelRefused { get; init; }
         /// <summary>The subset of <see cref="DriftedFiles"/> that no generator emits any more AND that
         /// was edited since gen wrote it, sorted. <c>dotnet meta gen</c> deletes an untouched orphan but
         /// refuses one of these, so "regenerate" would loop: the remedy is to delete the file.</summary>
         public IReadOnlyList<string> EditedOrphans { get; init; } = [];
+        /// <summary>Paths whose only difference from a fresh regen is the header note an earlier version wrote
+        /// (<see cref="EditNote.Retired"/>), sorted. They fail the gate like any other difference, but are
+        /// reported on their own (<see cref="OutdatedNoteBlock"/>) and are not in <see cref="DriftedFiles"/>.</summary>
+        public IReadOnlyList<string> OutdatedNotes { get; init; } = [];
+    }
+
+    /// <summary>What to say about <see cref="Result.OutdatedNotes"/>; empty when there are none.</summary>
+    public static IReadOnlyList<string> OutdatedNoteBlock(Result result)
+    {
+        if (result.OutdatedNotes.Count == 0) return [];
+        return
+        [
+            $"{result.OutdatedNotes.Count} generated file(s) carry the note from an earlier version of MetaObjects. " +
+                "Nothing else in the generated code changed. Run 'dotnet meta gen' once and commit:",
+            .. result.OutdatedNotes.Select(path => $"* {path}"),
+        ];
     }
 
     /// <summary>
@@ -110,13 +129,14 @@ public static class CodegenDrift
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or MetaModelException)
         {
-            return new Result { Clean = false, Error = $"verify --codegen: {ex.Message}" };
+            return new Result { Clean = false, Error = $"verify --codegen: {ex.Message}", ModelRefused = ex is ModelRefusedException };
         }
         var overwriteDirs = CodegenRunner.OverwriteDirs(generators, realRootFor, config.OutDir);
 
         var drifted = new SortedSet<string>(StringComparer.Ordinal);
         var lines = new List<string>();
         var editedOrphans = new SortedSet<string>(StringComparer.Ordinal);
+        var outdated = new SortedSet<string>(StringComparer.Ordinal);
         // The manifest gen wrote, when the caller names the project. With write records, an
         // extra file is convicted only when gen recorded writing it, the jurisdiction gen's
         // orphan sweep deletes in; with none, a stale file cannot be told from a stranger's,
@@ -135,15 +155,16 @@ public static class CodegenDrift
                 .ToDictionary(kv => Path.GetRelativePath(temps[i], kv.Key).Replace(Path.DirectorySeparatorChar, '/'),
                     kv => kv.Value, StringComparer.Ordinal);
             Diff(roots[i].Committed, nested, temps[i], fresh, roots[i].Label, !narrowed, orphans, handEdits,
-                drifted, lines, editedOrphans);
+                drifted, lines, editedOrphans, outdated);
         }
 
         return new Result
         {
-            Clean = drifted.Count == 0,
+            Clean = drifted.Count == 0 && outdated.Count == 0,
             DriftedFiles = drifted.ToList(),
             Lines = lines,
             EditedOrphans = editedOrphans.ToList(),
+            OutdatedNotes = outdated.ToList(),
         };
     }
 
@@ -154,7 +175,7 @@ public static class CodegenDrift
         string committed, IReadOnlyList<string> nested, string fresh, IReadOnlyDictionary<string, string> freshContent,
         string label, bool reportExtra,
         OrphanContext? orphans, HandEditsContext handEdits,
-        SortedSet<string> drifted, List<string> lines, SortedSet<string> editedOrphans)
+        SortedSet<string> drifted, List<string> lines, SortedSet<string> editedOrphans, SortedSet<string> outdated)
     {
         var committedFiles = ListFiles(committed);
         committedFiles.RemoveWhere(rel => nested.Any(n => IsUnder(Path.Combine(committed, rel), n)));
@@ -207,7 +228,11 @@ public static class CodegenDrift
             {
                 var a = File.ReadAllText(Path.Combine(committed, rel));
                 var b = freshContent[rel];
-                if (!string.Equals(a, b, StringComparison.Ordinal))
+                if (EditNote.DiffersOnlyInNote(a, b))
+                {
+                    outdated.Add(shown);
+                }
+                else if (!string.Equals(a, b, StringComparison.Ordinal))
                 {
                     drifted.Add(shown);
                     var full = Path.Combine(committed, rel);

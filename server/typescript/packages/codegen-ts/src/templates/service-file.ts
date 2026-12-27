@@ -951,15 +951,15 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   // Whether the shell loads rows of the target: the one the path names, or each one the input's key list does.
   const loads = op.keyed || keyList !== undefined;
   if (op.transitions.length > 0 && !loads) {
-    throw new Error(`service: command ${op.name} lists @transitions but addresses no row by key, so it has no row to move`);
+    throw new CodegenError(`service: command ${op.name} lists @transitions but addresses no row by key, so it has no row to move`);
   }
   if (keyList !== undefined && outputIsTargetRow(op)) {
-    throw new Error(
+    throw new CodegenError(
       `service: command ${op.name} acts on every ${op.target!.obj.name} its ${op.input!.name}.${keyList} names and answers one ${op.target!.obj.name} (@outputRef); answer a value object instead`,
     );
   }
   if (!op.keyed && outputIsTargetRow(op)) {
-    throw new Error(
+    throw new CodegenError(
       `service: command ${op.name} addresses no row by key and answers one ${op.target!.obj.name} (@outputRef); give it a key or answer a value object instead`,
     );
   }
@@ -1402,7 +1402,7 @@ function refuseRouteCollisions(routes: readonly MountedRoute[]): void {
   for (const r of routes) {
     const key = `${r.method} ${r.path.replace(/:[^/]+/g, ":")}`;
     const prior = seen.get(key);
-    if (prior !== undefined) throw new Error(`service-routes: ${r.what} and ${prior} are both mounted on ${r.method} ${r.path}`);
+    if (prior !== undefined) throw new CodegenError(`service-routes: ${r.what} and ${prior} are both mounted on ${r.method} ${r.path}`);
     seen.set(key, r.what);
   }
 }

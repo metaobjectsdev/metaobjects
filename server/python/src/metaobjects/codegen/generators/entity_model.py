@@ -51,7 +51,7 @@ from metaobjects.meta.persistence.origin.origin_constants import (
 from metaobjects.shared.base_types import TYPE_ORIGIN, TYPE_VALIDATOR
 from metaobjects.codegen.collision_names import pascal_segment
 from metaobjects.codegen.config import GenConfig
-from metaobjects.codegen.constants import GENERATED_MARKER, generated_header_lines
+from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER, generated_header_lines
 from metaobjects.codegen.type_map import effective_enum_values, field_is_array, py_type_for
 from metaobjects.codegen.writer import (
     ERR_WRITER_LEADING_WHITESPACE,
@@ -153,7 +153,7 @@ def duration_wire_module() -> EmittedFile:
     ``codegen/runtime/duration_wire.py``, verbatim, under a generated header."""
     src = _RUNTIME_SOURCE_DIR / "duration_wire.py"
     banner = CodeWriter().line(
-        f"# {GENERATED_MARKER} — DO NOT EDIT. Copied from codegen/runtime/duration_wire.py: "
+        f"# {GENERATED_MARKER} — {GENERATED_EDIT_NOTE} Copied from codegen/runtime/duration_wire.py: "
         "edit that file and regenerate."
     )
     return EmittedFile(

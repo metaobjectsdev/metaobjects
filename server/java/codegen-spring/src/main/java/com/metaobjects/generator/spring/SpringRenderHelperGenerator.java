@@ -4,6 +4,7 @@ package com.metaobjects.generator.spring;
 // com.metaobjects.generator.spring when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.SpringNaming;
@@ -250,7 +251,7 @@ public class SpringRenderHelperGenerator extends MultiFileDirectGeneratorBase<Me
 
         SpringJavaWriter w = new SpringJavaWriter();
         w.header("// GENERATED — DO NOT EDIT — render helper for template." + template.getSubType()
-            + " `" + template.getName() + "`");
+            + " `" + template.getName() + "`", "// " + GeneratorUtil.EDIT_NOTE);
         if (!outPkg.isEmpty()) w.packageName(outPkg);
         w.line("/** Typed render helper for the `" + templateShort + "` template." + template.getSubType()
             + ". Wraps the render() engine; the payload field tree is");

@@ -65,7 +65,7 @@ public static class DocsPaths
         {
             if (seen.TryGetValue(placement.Path, out var prior))
             {
-                throw new InvalidOperationException(prior.Path == placement.Path
+                throw new ModelRefusedException(prior.Path == placement.Path
                     ? $"docs: duplicate output path \"{placement.Path}\" from nodes {prior.Fqn} and {placement.Fqn} — rename one of them."
                     : $"docs: output paths \"{prior.Path}\" ({prior.Fqn}) and \"{placement.Path}\" ({placement.Fqn}) differ only " +
                       "in case — one file on a case-insensitive filesystem (macOS, Windows), so one page would replace " +

@@ -57,6 +57,7 @@ import {
 } from "./hash-manifest-store.js";
 import { tmpdir } from "node:os";
 import { createHash, randomBytes } from "node:crypto";
+import { withCurrentEditNote, withRetiredEditNotes } from "./edit-note.js";
 
 /**
  * Every outcome a write decision can have. An `as const` array rather than a bare
@@ -824,7 +825,15 @@ type WriteCase =
   | { kind: "fresh-equals-disk" }
   | { kind: "snapshot-pristine-overwrite" }
   /** `rebuilt`: the base came from `rebuiltBase`, so this machine has no snapshot body yet. */
-  | { kind: "snapshot-merge-required"; snapshotText: string; rebuilt?: true };
+  | {
+      kind: "snapshot-merge-required";
+      /** The merge base and the user's file, both with a retired header note brought up to date. */
+      snapshotText: string;
+      currentText: string;
+      /** The base as recorded, when it was rebuilt: what the snapshot must hold on a conflict. */
+      recordedText?: string;
+      rebuilt?: true;
+    };
 
 function classifyWrite(
   path: string,
@@ -892,8 +901,10 @@ function classifyWrite(
     // path: see `isPristineGenerated`.
     if (current === content) return { kind: "no-snapshot-unchanged" };
 
-    if (isPristineGenerated(genStateDir, relPath, current)) {
-      // Byte-for-byte what we last wrote, so replacing it loses nothing. This is
+    const currentText = withCurrentEditNote(current, content);
+    if (currentText === content || isPristineGenerated(genStateDir, relPath, current)) {
+      // Byte-for-byte what we last wrote, or fresh output but for a header note an earlier
+      // version stamped, so replacing it loses nothing. This is
       // the common fresh-clone case (a formatter or engine bump moved the output)
       // and it must not refuse, or a clean checkout would stall on every file.
       return { kind: "no-snapshot-pristine-overwrite" };
@@ -916,8 +927,13 @@ function classifyWrite(
     // …or the caller rebuilt the text we last wrote. The recorded hash is the proof: a base
     // that does not match it is not our last output, and the file is refused as before.
     const recorded = readGeneratedHash(genStateDir, relPath);
-    if (opts.rebuiltBase !== undefined && recorded === sha256(opts.rebuiltBase)) {
-      return { kind: "snapshot-merge-required", snapshotText: opts.rebuiltBase, rebuilt: true };
+    // An earlier version wrote it with another header note, so each of those is tried too.
+    const rebuiltBase = opts.rebuiltBase;
+    if (rebuiltBase !== undefined && recorded !== undefined) {
+      const recordedText = [rebuiltBase, ...withRetiredEditNotes(rebuiltBase)].find((t) => sha256(t) === recorded);
+      if (recordedText !== undefined) {
+        return { kind: "snapshot-merge-required", snapshotText: rebuiltBase, currentText, recordedText, rebuilt: true };
+      }
     }
 
     return { kind: "no-snapshot-refused", hasRecord: recorded !== undefined };
@@ -935,7 +951,11 @@ function classifyWrite(
   // merge. Write the fresh bytes directly; `git merge-file` (two temp files and a process)
   // runs only for a real hand edit.
   if (current === snapshot.text) return { kind: "snapshot-pristine-overwrite" };
-  return { kind: "snapshot-merge-required", snapshotText: snapshot.text };
+  // A header note an earlier version stamped is brought up to date on both sides first: the
+  // new note is then no change to merge, and cannot conflict with an edit beside it.
+  const currentText = withCurrentEditNote(current, content);
+  if (currentText === content) return { kind: "snapshot-pristine-overwrite" };
+  return { kind: "snapshot-merge-required", snapshotText: withCurrentEditNote(snapshot.text, content), currentText };
 }
 
 /**
@@ -1089,7 +1109,14 @@ export function decideAndWrite(
         temps.push(baseTmp);
         const freshTmp = writeTmpfile(content);
         temps.push(freshTmp);
-        outcome = runGitMergeFile(path, baseTmp, freshTmp);
+        const before = readFileSync(path, "utf-8");
+        if (kase.currentText !== before) writeFileSync(path, kase.currentText);
+        try {
+          outcome = runGitMergeFile(path, baseTmp, freshTmp);
+        } catch (err) {
+          if (kase.currentText !== before) writeFileSync(path, before);
+          throw err;
+        }
       } finally {
         for (const t of temps) rmSync(t, { force: true });
       }
@@ -1111,7 +1138,7 @@ export function decideAndWrite(
       // markers from git merge-file. A rebuilt base is stored as it stands (its hash is the
       // recorded one), so the run after the conflict is resolved merges as it does on the
       // machine that generated the file.
-      if (kase.rebuilt === true) advanceSnapshot(genStateDir, relPath, kase.snapshotText);
+      if (kase.rebuilt === true) advanceSnapshot(genStateDir, relPath, kase.recordedText ?? kase.snapshotText);
       return {
         path,
         status: "conflict",

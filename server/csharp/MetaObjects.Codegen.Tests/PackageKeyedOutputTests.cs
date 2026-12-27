@@ -100,7 +100,7 @@ public sealed class PackageKeyedOutputTests
     public void The_flat_layout_refuses_two_objects_generating_one_file_naming_both_and_the_remedy()
     {
         var root = Load(Package("crm::sales"), Package("crm::billing"));
-        var ex = Assert.Throws<InvalidOperationException>(() => Run(Ctx(root, package: false)));
+        var ex = Assert.Throws<ModelRefusedException>(() => Run(Ctx(root, package: false)));
         Assert.Contains("ERR_NAME_COLLISION", ex.Message);
         Assert.Contains("crm::sales::Tier", ex.Message);
         Assert.Contains("crm::billing::Tier", ex.Message);
@@ -149,7 +149,7 @@ public sealed class PackageKeyedOutputTests
         claims.Claim("scope", "Thing", "a::Thing", "rename one");
         claims.Claim("scope", "Thing", "a::Thing", "rename one");
         claims.Claim("other scope", "Thing", "b::Thing", "rename one");
-        var ex = Assert.Throws<InvalidOperationException>(() => claims.Claim("scope", "Thing", "b::Thing", "rename one"));
+        var ex = Assert.Throws<ModelRefusedException>(() => claims.Claim("scope", "Thing", "b::Thing", "rename one"));
         Assert.Contains("ERR_NAME_COLLISION", ex.Message);
         Assert.Contains("a::Thing", ex.Message);
         Assert.Contains("b::Thing", ex.Message);

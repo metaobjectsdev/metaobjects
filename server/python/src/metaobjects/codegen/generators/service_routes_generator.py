@@ -22,7 +22,7 @@ import re
 from pathlib import Path
 
 from metaobjects.apidocs.naming import snake_case
-from metaobjects.codegen.constants import GENERATED_MARKER
+from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
 from metaobjects.codegen.import_path import ModuleScope, import_line, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
@@ -75,7 +75,7 @@ def _owned_runtime_files() -> list[EmittedFile]:
     The ``__init__.py`` is the routes generator's, byte for byte, so owned generators share
     one ``_runtime/`` package."""
     head = CodeWriter()
-    head.line(f"# {GENERATED_MARKER} — DO NOT EDIT.")
+    head.line(f"# {GENERATED_MARKER} — {GENERATED_EDIT_NOTE}")
     head.line("# Helper runtime for the generated routers. Its source is codegen/runtime/.")
     files = [EmittedFile(path=f"{RUNTIME_SUBPACKAGE}/__init__.py", content=head.to_string())]
     for module in RUNTIME_MODULES:
@@ -88,7 +88,7 @@ def _owned_runtime_files() -> list[EmittedFile]:
             )
         note = CodeWriter()
         note.line(
-            f"# {GENERATED_MARKER} — DO NOT EDIT. Copied from codegen/runtime/{module}.py: "
+            f"# {GENERATED_MARKER} — {GENERATED_EDIT_NOTE} Copied from codegen/runtime/{module}.py: "
             "edit that file and regenerate."
         )
         files.append(EmittedFile(
@@ -165,7 +165,7 @@ class ServiceRoutesGenerator:
         service_mod = f"{snake_case(stem)}_service"
         w = PyWriter()
         w.header(
-            f"# {GENERATED_MARKER} — DO NOT EDIT.",
+            f"# {GENERATED_MARKER} — {GENERATED_EDIT_NOTE}",
             f"# Source metadata: the declared operations of {label}",
             "# Wire get_service and get_actor with app.dependency_overrides; nothing here is yours to edit.",
         )

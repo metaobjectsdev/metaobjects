@@ -1,3 +1,4 @@
+import { CodegenError } from "./errors.js";
 import type { SchemaBuildSettings } from "@metaobjectsdev/migrate-ts";
 import { join, relative, resolve, isAbsolute, dirname, sep } from "node:path";
 import { warnMissingPromptGenerators } from "./prompt-generator-gate.js";
@@ -630,7 +631,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       if (!t || !isMetaObject(t) || t.subType !== OBJECT_SUBTYPE_VALUE || hasAnyRdbSource(t)) return;
       const k = t.resolutionKey();
       if (referenceNodes.has(k) || !imp(k)) return;
-      if (opts.scope?.excluded?.(k)) throw new Error(`field "${via}" reaches "${k}" (ruled out by scope.exclude)`);
+      if (opts.scope?.excluded?.(k)) throw new CodegenError(`field "${via}" reaches "${k}" (ruled out by scope.exclude)`);
       if (reached.has(k) || objs.includes(t)) return;
       reached.add(k);
       objs.push(t);
@@ -1268,7 +1269,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
         // that genuinely DIFFERS is still a hard error: the outcome would depend on
         // generator order, which is exactly the ambiguity this guard exists to catch.
         if (collision.content === file.content) continue;
-        throw new Error(
+        throw new CodegenError(
           `Output path collision: "${fullPath}" emitted by both ` +
           `"${collision.generatedBy}" and "${generator.name}". ` +
           `Adjust one generator's filter or output path.`,

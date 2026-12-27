@@ -2402,7 +2402,7 @@ public class DbContextGenerator : IGenerator
         foreach (var m in members)
         {
             if (!intMap!.TryGetValue(m, out var raw) || raw is null)
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"field.enum '{f.Name}' @{FIELD_ATTR_INT_VALUE_MAP} has no integer for member '{m}' — " +
                     "cannot build the EF value conversion.");
             ints.Add(Convert.ToInt64(raw).ToString(System.Globalization.CultureInfo.InvariantCulture));

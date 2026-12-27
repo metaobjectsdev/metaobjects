@@ -329,7 +329,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         w.use("java.util.Map");
         w.use("java.util.Set");
         w.line("/** GENERATED — presence-tracked partial-update (PATCH) shape for " + shortName
-            + ". Do not hand-edit; regenerated from metadata. */");
+            + ". " + GeneratorUtil.EDIT_NOTE + " */");
         try (CodeWriter.Block cls = w.block("public final class " + patchName + " {")) {
             w.line("private final Map<String, Object> assigned;");
             w.blank();
@@ -694,7 +694,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         // Wildcard import keeps the emit simple — record components carry a small,
         // closed set of jakarta.validation.constraints annotations.
         if (usesValidation || crossField) w.use("jakarta.validation.constraints.*");
-        w.line("/** GENERATED — wire DTO for " + shortName + ". Do not hand-edit; regenerated from metadata. */");
+        w.line("/** GENERATED — wire DTO for " + shortName + ". " + GeneratorUtil.EDIT_NOTE + " */");
         // A request body DROPS an undeclared key, never rejects it, whatever FAIL_ON_UNKNOWN_PROPERTIES
         // the host's ObjectMapper carries (a plain ObjectMapper has it on). Only a class bound from a
         // write route's body is one; a projection or report row keeps the host mapper's strictness.
@@ -832,7 +832,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         String typeName = SpringNaming.dtoName(shortName);
 
         SpringJavaWriter w = newWriter(pkg);
-        w.line("/** GENERATED — abstract wire-DTO shape for " + shortName + ". Do not hand-edit; regenerated from metadata. */");
+        w.line("/** GENERATED — abstract wire-DTO shape for " + shortName + ". " + GeneratorUtil.EDIT_NOTE + " */");
         try (CodeWriter.Block b = w.block("public interface " + typeName + " {")) {
             for (MetaField field : SpringGeneratorSupport.scalarFields(entity)) {
                 // JLS 9.2: an interface method override-equivalent to a public Object method but
@@ -948,10 +948,8 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         w.use("java.net.InetAddress");
         w.use("java.net.URI");
         w.use("java.net.URISyntaxException");
-        w.text("""
-            /** GENERATED (#234) — strict Jackson deserializers for field.uri / field.inet.
-             *  Do not hand-edit; regenerated from metadata. Dependency-free (java.net + Jackson). */
-            """);
+        w.doc("GENERATED (#234) — strict Jackson deserializers for field.uri / field.inet.",
+            GeneratorUtil.EDIT_NOTE + " Dependency-free (java.net + Jackson).");
         try (CodeWriter.Block cls = w.block("public final class MetaNetBindings {")) {
             w.line("private MetaNetBindings() {}");
             w.blank();

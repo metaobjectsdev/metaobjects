@@ -8,6 +8,7 @@
 // integration tests) compute views here and thread them into buildExpectedSchema /
 // drift / snapshot as the `views` input. This is the ONE place view SQL is produced.
 
+import { CodegenError } from "../errors.js";
 import {
   type MetaData,
   MetaObject,
@@ -192,7 +193,7 @@ export function buildReportViews(root: MetaData, opts: BuildReportViewsOptions):
     if (!baseTableName) {
       // extractReportSpec refuses a table-less @from first, so this is a defect, not an
       // authoring error; skipping would silently drop a view the report declares.
-      throw new Error(
+      throw new CodegenError(
         `report '${report.name}': no table name is known for its @from entity '${spec.joinTree.baseEntity}', ` +
           `so its view '${spec.viewName}' cannot be emitted.`,
       );
@@ -311,7 +312,7 @@ function emitSqlView(
   // COMMENT-on-matview, a REFRESH story) and stay hand-managed for now — an actionable
   // hard error, same tiering as SQLite's @schema rejection.
   if (source.effectiveKind !== SOURCE_KIND_VIEW) {
-    throw new Error(
+    throw new CodegenError(
       `@sql is not yet migrate-managed on @kind: "${source.effectiveKind}" ` +
         `(source of "${host.name}"). Mark the source @unmanaged, or track the ` +
         `matview/callable managed path as a follow-up (#208 D4).`,

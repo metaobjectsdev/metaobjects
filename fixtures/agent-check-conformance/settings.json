@@ -1,0 +1,142 @@
+{
+  "command": "cd \"$CLAUDE_PROJECT_DIR\" && tool agent-check || exit 1",
+  "marker": "tool agent-check",
+  "cases": [
+    {
+      "name": "on, with no settings file",
+      "before": null,
+      "to": "on",
+      "expect": {
+        "write": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"cd \\\"$CLAUDE_PROJECT_DIR\\\" && tool agent-check || exit 1\",\n            \"timeout\": 300\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+      }
+    },
+    {
+      "name": "on, with an empty file",
+      "before": "",
+      "to": "on",
+      "expect": {
+        "write": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"cd \\\"$CLAUDE_PROJECT_DIR\\\" && tool agent-check || exit 1\",\n            \"timeout\": 300\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+      }
+    },
+    {
+      "name": "on, beside the project's own settings and hooks",
+      "before": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(ls:*)\"\n    ],\n    \"deny\": []\n  },\n  \"hooks\": {\n    \"PreToolUse\": [\n      {\n        \"matcher\": \"Edit\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./é.sh <a> 'b' & c\"\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"matcher\": \"\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./notify.sh\"\n          }\n        ]\n      }\n    ]\n  },\n  \"model\": \"x\",\n  \"limit\": 5\n}\n",
+      "to": "on",
+      "expect": {
+        "write": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(ls:*)\"\n    ],\n    \"deny\": []\n  },\n  \"hooks\": {\n    \"PreToolUse\": [\n      {\n        \"matcher\": \"Edit\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./é.sh <a> 'b' & c\"\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"matcher\": \"\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./notify.sh\"\n          }\n        ]\n      },\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"cd \\\"$CLAUDE_PROJECT_DIR\\\" && tool agent-check || exit 1\",\n            \"timeout\": 300\n          }\n        ]\n      }\n    ]\n  },\n  \"model\": \"x\",\n  \"limit\": 5\n}\n"
+      }
+    },
+    {
+      "name": "on, a second time",
+      "before": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(ls:*)\"\n    ],\n    \"deny\": []\n  },\n  \"hooks\": {\n    \"PreToolUse\": [\n      {\n        \"matcher\": \"Edit\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./é.sh <a> 'b' & c\"\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"matcher\": \"\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./notify.sh\"\n          }\n        ]\n      },\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"cd \\\"$CLAUDE_PROJECT_DIR\\\" && tool agent-check || exit 1\",\n            \"timeout\": 300\n          }\n        ]\n      }\n    ]\n  },\n  \"model\": \"x\",\n  \"limit\": 5\n}\n",
+      "to": "on",
+      "expect": "unchanged"
+    },
+    {
+      "name": "on, when the person changed the command",
+      "before": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"cd \\\"$CLAUDE_PROJECT_DIR\\\" && uv run tool agent-check || exit 1\",\n            \"timeout\": 300\n          }\n        ]\n      }\n    ]\n  }\n}\n",
+      "to": "on",
+      "expect": "unchanged"
+    },
+    {
+      "name": "off, and the settings are what they were",
+      "before": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(ls:*)\"\n    ],\n    \"deny\": []\n  },\n  \"hooks\": {\n    \"PreToolUse\": [\n      {\n        \"matcher\": \"Edit\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./é.sh <a> 'b' & c\"\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"matcher\": \"\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./notify.sh\"\n          }\n        ]\n      },\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"cd \\\"$CLAUDE_PROJECT_DIR\\\" && tool agent-check || exit 1\",\n            \"timeout\": 300\n          }\n        ]\n      }\n    ]\n  },\n  \"model\": \"x\",\n  \"limit\": 5\n}\n",
+      "to": "off",
+      "expect": {
+        "write": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(ls:*)\"\n    ],\n    \"deny\": []\n  },\n  \"hooks\": {\n    \"PreToolUse\": [\n      {\n        \"matcher\": \"Edit\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./é.sh <a> 'b' & c\"\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"matcher\": \"\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./notify.sh\"\n          }\n        ]\n      }\n    ]\n  },\n  \"model\": \"x\",\n  \"limit\": 5\n}\n"
+      }
+    },
+    {
+      "name": "off, when nothing else is in the file",
+      "before": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"cd \\\"$CLAUDE_PROJECT_DIR\\\" && tool agent-check || exit 1\",\n            \"timeout\": 300\n          }\n        ]\n      }\n    ]\n  }\n}\n",
+      "to": "off",
+      "expect": {
+        "write": "{}\n"
+      }
+    },
+    {
+      "name": "off, from a group that holds another hook",
+      "before": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./notify.sh\"\n          },\n          {\n            \"type\": \"command\",\n            \"command\": \"cd \\\"$CLAUDE_PROJECT_DIR\\\" && tool agent-check || exit 1\",\n            \"timeout\": 300\n          }\n        ]\n      }\n    ]\n  }\n}\n",
+      "to": "off",
+      "expect": {
+        "write": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./notify.sh\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+      }
+    },
+    {
+      "name": "off, when other hook events remain",
+      "before": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"cd \\\"$CLAUDE_PROJECT_DIR\\\" && tool agent-check || exit 1\",\n            \"timeout\": 300\n          }\n        ]\n      }\n    ],\n    \"PreToolUse\": []\n  }\n}\n",
+      "to": "off",
+      "expect": {
+        "write": "{\n  \"hooks\": {\n    \"PreToolUse\": []\n  }\n}\n"
+      }
+    },
+    {
+      "name": "off, when the person changed the command",
+      "before": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"cd \\\"$CLAUDE_PROJECT_DIR\\\" && uv run tool agent-check || exit 1\",\n            \"timeout\": 300\n          }\n        ]\n      }\n    ]\n  }\n}\n",
+      "to": "off",
+      "expect": {
+        "write": "{}\n"
+      }
+    },
+    {
+      "name": "off, when it is not on",
+      "before": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(ls:*)\"\n    ],\n    \"deny\": []\n  },\n  \"hooks\": {\n    \"PreToolUse\": [\n      {\n        \"matcher\": \"Edit\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./é.sh <a> 'b' & c\"\n          }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"matcher\": \"\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./notify.sh\"\n          }\n        ]\n      }\n    ]\n  },\n  \"model\": \"x\",\n  \"limit\": 5\n}\n",
+      "to": "off",
+      "expect": "unchanged"
+    },
+    {
+      "name": "off, with no settings file",
+      "before": null,
+      "to": "off",
+      "expect": "unchanged"
+    },
+    {
+      "name": "the project's own hook with a similar name is not ours",
+      "before": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"./my-agent-check.sh\"\n          }\n        ]\n      }\n    ]\n  }\n}\n",
+      "to": "off",
+      "expect": "unchanged"
+    },
+    {
+      "name": "on, with invalid JSON",
+      "before": "{ \"hooks\": ",
+      "to": "on",
+      "expect": "refused"
+    },
+    {
+      "name": "off, with invalid JSON",
+      "before": "{ // a comment\n}",
+      "to": "off",
+      "expect": "refused"
+    },
+    {
+      "name": "on, when the file is a list",
+      "before": "[]",
+      "to": "on",
+      "expect": "refused"
+    },
+    {
+      "name": "on, when hooks is a list",
+      "before": "{\n  \"hooks\": []\n}\n",
+      "to": "on",
+      "expect": "refused"
+    },
+    {
+      "name": "on, when Stop is an object",
+      "before": "{\n  \"hooks\": {\n    \"Stop\": {}\n  }\n}\n",
+      "to": "on",
+      "expect": "refused"
+    },
+    {
+      "name": "on, when a Stop entry is a string",
+      "before": "{\n  \"hooks\": {\n    \"Stop\": [\n      \"./notify.sh\"\n    ]\n  }\n}\n",
+      "to": "on",
+      "expect": "refused"
+    },
+    {
+      "name": "on, when a Stop entry has no hooks list",
+      "before": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"type\": \"command\",\n        \"command\": \"./notify.sh\"\n      }\n    ]\n  }\n}\n",
+      "to": "on",
+      "expect": "refused"
+    }
+  ]
+}

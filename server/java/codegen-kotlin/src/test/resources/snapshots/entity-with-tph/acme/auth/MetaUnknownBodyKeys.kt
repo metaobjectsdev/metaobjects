@@ -3,7 +3,7 @@ package acme.auth
 import com.fasterxml.jackson.databind.JsonNode
 
 /**
- * GENERATED — do not hand-edit. The answer for a write body naming a key the entity does not declare.
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it. The answer for a write body naming a key the entity does not declare.
  */
 internal object MetaUnknownBodyKeys {
     /**

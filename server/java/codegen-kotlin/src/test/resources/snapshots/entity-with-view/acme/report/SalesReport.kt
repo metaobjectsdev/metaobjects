@@ -2,7 +2,9 @@ package acme.report
 
 import jakarta.validation.constraints.Size
 
-/** GENERATED — do not hand-edit. Regenerated from metadata. */
+/**
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
+ */
 data class SalesReport(
     val id: Long? = null,
     @field:Size(max = 100)

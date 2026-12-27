@@ -1099,7 +1099,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
         if (isView) {
             w.doc("READ-ONLY VIEW — generated from view metadata; do not insert/update/delete directly.")
         }
-        w.doc("GENERATED — do not hand-edit. Regenerated from metadata.")
+        w.doc("GENERATED — ${GeneratorUtil.EDIT_NOTE}")
         w.block("object $tableObjectName : Table($qualifiedTableExpr) {") {
             // PK column(s) FIRST so a self-referential FK column (e.g.
             // `parentId = uuid(...).references(SelfTable.id)`) can reference the
@@ -1676,7 +1676,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
             w.text(
                 """
                 /**
-                 * GENERATED — do not hand-edit.
+                 * GENERATED — ${GeneratorUtil.EDIT_NOTE}
                  * Custom Exposed column type for instant (default, non-`@localTime`): a
                  * `Column<java.time.Instant>` whose SQL DDL is `TIMESTAMP WITH TIME ZONE`.
                  * Delegates all value/JDBC handling to Exposed's `JavaInstantColumnType` and
@@ -1766,7 +1766,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
             w.text(
                 """
                 /**
-                 * GENERATED — do not hand-edit.
+                 * GENERATED — ${GeneratorUtil.EDIT_NOTE}
                  * Custom Exposed column type for `field.uri`: a `Column<java.net.URI>` whose SQL DDL
                  * is plain `text` (Postgres has no uri type). The native URI binding matches the data
                  * class property; the value persists as its string form.
@@ -1786,7 +1786,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                     registerColumn(name, MetaUriColumnType())
 
                 /**
-                 * GENERATED — do not hand-edit.
+                 * GENERATED — ${GeneratorUtil.EDIT_NOTE}
                  * Custom Exposed column type for `field.inet`: a `Column<java.net.InetAddress>` whose
                  * SQL DDL is the Postgres-native `inet`. The native InetAddress binding matches the data
                  * class property; the value binds/reads as its host-literal string.
@@ -1888,7 +1888,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                 }
 
                 /**
-                 * GENERATED — do not hand-edit. A `java.time.Duration` column: native `INTERVAL` on Postgres, and
+                 * GENERATED — ${GeneratorUtil.EDIT_NOTE} A `java.time.Duration` column: native `INTERVAL` on Postgres, and
                  * elsewhere a BIGINT count of microseconds, so a range filter and a sort order it as a number.
                  */
                 internal class MetaDurationColumnType : ColumnType<Duration>() {
@@ -1907,7 +1907,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                     registerColumn(name, MetaDurationColumnType())
 
                 /**
-                 * GENERATED — do not hand-edit. An `isArray` duration column: `INTERVAL[]` on Postgres, and elsewhere
+                 * GENERATED — ${GeneratorUtil.EDIT_NOTE} An `isArray` duration column: `INTERVAL[]` on Postgres, and elsewhere
                  * a JSON text array of microsecond counts.
                  */
                 internal class MetaDurationArrayColumnType : ColumnType<List<Duration>>() {
@@ -1969,7 +1969,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                 private fun isMySql(): Boolean = currentDialect.name.let { it.equals("mysql", ignoreCase = true) || it.equals("mariadb", ignoreCase = true) }
 
                 /**
-                 * GENERATED — do not hand-edit. An int-backed `isArray` `field.enum` column: each member is stored as
+                 * GENERATED — ${GeneratorUtil.EDIT_NOTE} An int-backed `isArray` `field.enum` column: each member is stored as
                  * its declared integer, in a native `INTEGER[]` on Postgres and elsewhere (no array type) a JSON text
                  * array of numbers. [toInt] and [fromInt] are the enum's symbol↔integer mapping, generated as `when`
                  * expressions; an integer with no member fails the read rather than inventing one.
@@ -2037,7 +2037,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
 
                 private fun isSqlite(): Boolean = currentDialect.name.equals("sqlite", ignoreCase = true)
 
-                /** GENERATED — do not hand-edit. A `java.util.UUID` column: native `uuid` on Postgres, text elsewhere. */
+                /** GENERATED — ${GeneratorUtil.EDIT_NOTE} A `java.util.UUID` column: native `uuid` on Postgres, text elsewhere. */
                 internal class MetaPortableUuidColumnType : ColumnType<UUID>() {
                     private val delegate = UUIDColumnType()
                     override fun sqlType(): String = delegate.sqlType()
@@ -2052,7 +2052,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                 internal fun Table.portableUuid(name: String): Column<UUID> =
                     registerColumn(name, MetaPortableUuidColumnType())
 
-                /** GENERATED — do not hand-edit. A decimal column: the exact decimal everywhere but SQLite, which gets a REAL. */
+                /** GENERATED — ${GeneratorUtil.EDIT_NOTE} A decimal column: the exact decimal everywhere but SQLite, which gets a REAL. */
                 internal class MetaPortableDecimalColumnType(precision: Int, scale: Int) : ColumnType<BigDecimal>() {
                     private val delegate = DecimalColumnType(precision, scale)
                     override fun sqlType(): String = delegate.sqlType()
@@ -2074,7 +2074,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                     registerColumn(name, MetaPortableDecimalColumnType(precision, scale))
 
                 /**
-                 * GENERATED — do not hand-edit. A decimal column with no declared `@precision`: plain unbounded
+                 * GENERATED — ${GeneratorUtil.EDIT_NOTE} A decimal column with no declared `@precision`: plain unbounded
                  * `NUMERIC`, read exactly. Exposed's own `DecimalColumnType` would round every value to its scale
                  * (HALF_EVEN) on read, so this type does not delegate the read to it.
                  */
@@ -2095,7 +2095,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                     registerColumn(name, MetaUnboundedDecimalColumnType())
 
                 /**
-                 * GENERATED — do not hand-edit. An `isArray` decimal column: a native `NUMERIC[]` on Postgres, and on
+                 * GENERATED — ${GeneratorUtil.EDIT_NOTE} An `isArray` decimal column: a native `NUMERIC[]` on Postgres, and on
                  * MySQL and SQLite (no array type) a JSON text array of canonical strings. Elements are read exactly.
                  */
                 internal class MetaDecimalArrayColumnType : ColumnType<List<BigDecimal>>() {
@@ -2203,7 +2203,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
             w.text(
                 """
                 /**
-                 * GENERATED — do not hand-edit.
+                 * GENERATED — ${GeneratorUtil.EDIT_NOTE}
                  * Custom Exposed column type for `field.string @dbColumnType=uuid` (ADR-0037
                  * physical-only escape hatch): a `Column<String>` persisted through the real
                  * Postgres `uuid` type. Every SQL/JDBC concern is DELEGATED to Exposed's own
@@ -2251,7 +2251,7 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
             w.text(
                 """
                 /**
-                 * GENERATED — do not hand-edit.
+                 * GENERATED — ${GeneratorUtil.EDIT_NOTE}
                  * Shared Jackson ObjectMapper backing the typed `field.object @storage:jsonb` and
                  * `field.map` Exposed `jsonb()` columns in this package. Jackson (not kotlinx) is the
                  * codec, so the generated entity/value data classes carry NO `@Serializable` and need

@@ -55,7 +55,7 @@ public sealed class ApiDocsPackageKeyedTests
     [Fact]
     public void Names_that_differ_only_in_case_in_one_package_are_refused()
     {
-        var ex = Assert.Throws<InvalidOperationException>(
+        var ex = Assert.Throws<ModelRefusedException>(
             () => Pages(Value("acme::products", "ProductNdc"), Value("acme::products", "ProductNDC")));
         Assert.Contains("acme::products::ProductNdc", ex.Message);
         Assert.Contains("acme::products::ProductNDC", ex.Message);

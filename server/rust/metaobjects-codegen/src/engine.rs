@@ -38,6 +38,7 @@ use metaobjects::sources::{CONFIG_FILE, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::LoadTimings;
 use metaobjects::validate::util::ObjectIndex;
 
+use crate::edit_note::differs_in_note_alone;
 use crate::fingerprint::{
     self, ABSENT, InputEntry, KIND_CONFIG, KIND_ENGINE, KIND_EXTRA, KIND_FLAG, KIND_GENERATOR,
     KIND_MODEL, KIND_TOOL, StoredFingerprint, build_model_tree, fold, hash_file, hash_tree,
@@ -1246,6 +1247,9 @@ pub struct VerifyReport {
     pub checked: usize,
     /// Files whose bytes on disk differ from a fresh render.
     pub drifted: Vec<String>,
+    /// Files that differ from a fresh render only in the note an earlier version wrote
+    /// ([`crate::RETIRED_EDIT_NOTES`]). They fail the run like any other difference.
+    pub outdated_notes: Vec<String>,
     /// Files a fresh render emits that are not on disk.
     pub missing: Vec<String>,
     /// Recorded files no generator emits any more. Never reported for a narrowed run.
@@ -1272,7 +1276,10 @@ impl VerifyReport {
     /// Whether the generated files match the model. The rules gate is separate: see
     /// [`VerifyReport::rules_failed`].
     pub fn in_sync(&self) -> bool {
-        self.drifted.is_empty() && self.missing.is_empty() && self.extra.is_empty()
+        self.drifted.is_empty()
+            && self.outdated_notes.is_empty()
+            && self.missing.is_empty()
+            && self.extra.is_empty()
     }
 
     /// Whether the rules gate has an error-severity finding (a warning never fails a run).
@@ -1317,6 +1324,7 @@ pub fn verify(
                 rendered: false,
                 checked,
                 drifted: Vec::new(),
+                outdated_notes: Vec::new(),
                 missing: Vec::new(),
                 extra: Vec::new(),
                 timings: p.timings,
@@ -1333,6 +1341,7 @@ pub fn verify(
     let emitted = render(&mut p, opts)?;
     let start = Instant::now();
     let mut drifted = Vec::new();
+    let mut outdated_notes = Vec::new();
     let mut missing = Vec::new();
     let mut emitted_keys: HashSet<String> = HashSet::with_capacity(emitted.len());
     for r in &emitted {
@@ -1341,6 +1350,9 @@ pub fn verify(
         let path = p.project_root.join(&key);
         match std::fs::read(&path) {
             Ok(disk) if disk == f.content.as_bytes() => {}
+            Ok(disk) if differs_in_note_alone(&disk, &f.content) => {
+                outdated_notes.push(key.clone())
+            }
             Ok(_) => drifted.push(key.clone()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => missing.push(key.clone()),
             Err(e) => return Err(io_error("reading", &path, &e)),
@@ -1370,6 +1382,7 @@ pub fn verify(
         rendered: true,
         checked: emitted.len(),
         drifted,
+        outdated_notes,
         missing,
         extra,
         timings: p.timings,

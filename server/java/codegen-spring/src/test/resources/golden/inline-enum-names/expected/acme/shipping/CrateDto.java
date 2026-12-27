@@ -2,7 +2,7 @@ package acme.shipping;
 
 import jakarta.validation.constraints.*;
 
-/** GENERATED — wire DTO for Crate. Do not hand-edit; regenerated from metadata. */
+/** GENERATED — wire DTO for Crate. Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it. */
 @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
 public record CrateDto(
     @NotNull Long id,

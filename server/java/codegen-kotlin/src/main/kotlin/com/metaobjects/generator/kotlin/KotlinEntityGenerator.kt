@@ -207,7 +207,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         w.text(
             """
             /** GENERATED (#234) — strict Jackson deserializers for field.uri / field.inet.
-             *  Do not hand-edit; regenerated from metadata. Dependency-free (java.net + Jackson). */
+             *  ${GeneratorUtil.EDIT_NOTE} Dependency-free (java.net + Jackson). */
             internal object MetaNetJson {
                 /** field.uri — an ABSOLUTE URI carrying a scheme (leading/trailing whitespace trimmed,
                  *  WHATWG). A relative reference (example.com, /path) or malformed value is rejected. */
@@ -979,7 +979,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         const val SITE_PARAM = "param"
 
         /** The KDoc line every generated class carries: the GENERATED marker. */
-        const val GENERATED_DOC = "GENERATED — do not hand-edit. Regenerated from metadata."
+        const val GENERATED_DOC = "GENERATED — ${GeneratorUtil.EDIT_NOTE}"
 
         private const val JACKSON_ANNOTATION = "com.fasterxml.jackson.annotation"
         val JSON_IGNORE_PROPERTIES = KotlinClassName(JACKSON_ANNOTATION, "JsonIgnoreProperties")
