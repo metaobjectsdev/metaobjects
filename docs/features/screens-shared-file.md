@@ -187,12 +187,15 @@ from the shape of the command's input.
 
 - **State.** Only the moves that the record's present state allows are offered. A transition that a command
   claims (`refund` above) is offered as that command. When the record moved in the meantime, the server's
-  refusal is said beside the button.
+  refusal is said, and the screen reads the record again; the refusal stays until it is dismissed or another action runs.
+- **Forms.** Only an action moves the state, so a generated form shows it as text on edit and leaves it out on
+  create, where the initial state applies (`rules.lifecycle.create: any` keeps it on create). Rules such as
+  `validator.requiredWhen` on the state still follow the record.
 - **Input.** A command that takes input opens its generated form. The key of the record, or of the chosen rows,
   is already known and is not asked for. This needs `formFile()` on the same target; without it `meta gen`
   leaves the action out and names it.
 - **Asking first.** `@confirm: true` asks before it runs. Delete always asks.
-- **The answer.** A declared `@outputRef` is shown field by field. A refusal shows the sentence in `words`
+- **The answer.** A declared `@outputRef` is shown field by field, with money written as on a record. A refusal shows the sentence in `words`
   under `<Object>.<action>.<error>`, then the server's own message. A form stays open and keeps what was typed.
 - **Afterwards** the screen reads again and stays where it is, and a deleted record leads to its list.
   `@opens` on the command leads somewhere else.
@@ -209,7 +212,7 @@ refund.mutate({ id: purchase.id, input: { reason: "Damaged" } });
 ```
 
 A success tells the generated lists and records on the page to read again, and TanStack Query to refresh its
-queries. A generated button tells generated parts only; a page that reads with TanStack Query listens with
+queries. The generated create, update and delete hooks tell the lists and records too. A generated button tells generated parts only; a page that reads with TanStack Query listens with
 `onRecordsChanged(() => queryClient.invalidateQueries())` from `@metaobjectsdev/runtime-web`.
 
 The server must mount the routes: `serviceFile()` with `serviceRoutesFile()` serves state changes and commands.
