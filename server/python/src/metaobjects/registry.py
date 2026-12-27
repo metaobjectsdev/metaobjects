@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Callable
 
 from .errors import ErrorCode, ParseError
 from .shared.base_types import SUBTYPE_BASE
-from .validation_types import NodeValidator, ReferenceDescriptor, ReferenceFacet
+from .validation_types import NameFacet, NodeValidator, ReferenceDescriptor, ReferenceFacet
 
 if TYPE_CHECKING:
     from .model_rules import ModelRule, RegisteredModelRule
@@ -54,6 +54,9 @@ class AttrSchema:
     # The reference facet (spec/metamodel-definitions.md): present when the attribute's
     # value names another node, and says what that node must be. The loader enforces it.
     ref: ReferenceFacet | None = None
+    # The name facet: present when the attribute holds a name of its own item, so
+    # ``@renamedFrom`` accepts the attribute's name as a key (ADR-0076).
+    names: NameFacet | None = None
 
 
 @dataclass(frozen=True)

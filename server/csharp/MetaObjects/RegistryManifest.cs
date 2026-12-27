@@ -159,6 +159,7 @@ public static class RegistryManifest
         IReadOnlyList<string>? ImplementedIn,
         IReadOnlyList<string>? Ports,
         MetaObjects.Validation.ReferenceFacet? Ref,
+        MetaObjects.Validation.NameFacet? Names,
         string Description,
         string? Rules,
         string? Example,
@@ -289,7 +290,7 @@ public static class RegistryManifest
         IReadOnlyList<string>? implementedIn = a.ImplementedIn is { Count: > 0 } k
             ? k.OrderBy(x => x, StringComparer.Ordinal).ToList()
             : null;
-        return new ManifestAttr(a.Name, valueType, isArray, a.Required, allowedValues, implementedIn, ports, a.Ref, a.Description, a.Rules, a.Example, a.WhenToUse);
+        return new ManifestAttr(a.Name, valueType, isArray, a.Required, allowedValues, implementedIn, ports, a.Ref, a.Names, a.Description, a.Rules, a.Example, a.WhenToUse);
     }
 
     // ------------------------------------------------------------------
@@ -535,6 +536,13 @@ public static class RegistryManifest
         WriteStringArrayIfAny(writer, "ports", a.Ports);
         // The reference facet (spec/metamodel-definitions.md), ONLY when the attr has one.
         if (a.Ref is not null) WriteRef(writer, a.Ref);
+        // The name facet, ONLY when the attr has one.
+        if (a.Names is not null)
+        {
+            writer.WriteStartObject("names");
+            writer.WriteString("form", a.Names.Form);
+            writer.WriteEndObject();
+        }
         // FR-033 — description (required) then the optional docs facets, each
         // emitted ONLY when present.
         writer.WriteString("description", a.Description);

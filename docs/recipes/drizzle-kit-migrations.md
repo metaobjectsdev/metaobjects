@@ -80,8 +80,8 @@ you want the schema derived from the model rather than from the generated Drizzl
 - **Things the model owns that a table export does not carry.** SQL views for projections and
   `object.report` ([reporting](../features/reporting.md)) are created and kept in step by
   `meta migrate`, including recreating a view when a table it reads changes.
-- **Renames and populated tables.** `meta migrate` resolves renames (`--on-ambiguous`) and
-  treats destructive changes on populated tables explicitly
+- **Renames and populated tables.** `meta migrate` renames what the model
+  records with `@renamedFrom`, and treats destructive changes on populated tables explicitly
   ([Renames and populated tables](../features/migrations-and-drift.md#renames-and-populated-tables)).
 - **Cloudflare D1.** `meta migrate --dialect d1` writes Wrangler's migration layout and
   handles SQLite's table-rebuild rules ([Cloudflare Workers recipe](cloudflare-workers.md)).

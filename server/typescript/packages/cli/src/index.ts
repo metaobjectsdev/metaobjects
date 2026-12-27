@@ -222,10 +222,12 @@ MIGRATE FLAGS:
                         adopt-view,nullable-to-not-null,drop-identity-default,
                         drop-comment,drop-unmanaged
                         drop-column DELETES the column's data; for a renamed
-                        column use --rename-column, which keeps it
-  --on-ambiguous abort|rename|drop-add   Default abort
-  --rename-table [schema.]old_table=new_table        Declare a table rename using database table names (repeatable)
-  --rename-column [schema.]table.old_column=new_column  Declare a column rename using database names; keeps its data (repeatable)
+                        column record the old name with @renamedFrom, which keeps it.
+                        drop-column:<schema.table.column> and
+                        drop-table:<schema.table> permit that one drop only
+  --on-ambiguous abort|rename|drop-add   Default abort (deprecated, use @renamedFrom)
+  --rename-table [schema.]old_table=new_table        Declare a table rename using database table names (repeatable; deprecated, use @renamedFrom)
+  --rename-column [schema.]table.old_column=new_column  Declare a column rename using database names; keeps its data (repeatable; deprecated, use @renamedFrom)
   --d1 <binding>        D1 binding name from wrangler.toml (only with --dialect d1)
   --remote              Target remote D1 instead of local (only with --dialect d1)
   --apply               Run 'wrangler d1 migrations apply' after writing files
@@ -561,7 +563,7 @@ FLAGS:
                         JSON document are both dialect-specific.
   --as <ddl|json>       ddl (default) prints CREATE statements; json prints the
                         neutral document, the snapshot format 'meta migrate'
-                        commits (formatVersion 4,
+                        commits (formatVersion 5,
                         docs/features/schema-snapshot-format.md)
   --out <file>          Write to a file instead of stdout
   --help, -h            Print this help

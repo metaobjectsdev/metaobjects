@@ -1,0 +1,41 @@
+{
+  "metadata.root": {
+    "package": "acme::crm",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Customer",
+          "children": [
+            {
+              "source.rdb": {
+                "@table": "customers"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.string": {
+                "name": "contactEmail",
+                "@renamedFrom": {
+                  "name": "acme::crm::Customer.email"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

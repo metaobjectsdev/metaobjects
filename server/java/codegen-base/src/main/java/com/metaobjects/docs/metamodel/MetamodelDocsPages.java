@@ -50,7 +50,7 @@ public final class MetamodelDocsPages {
     static final List<String> DEFINITION_FILES = List.of(
             "field", "object", "attr", "validator", "identity", "index", "relationship",
             "documentation", "origin", "source", "db", "view", "layout", "ui", "ui-web",
-            "template", "prompt", "api", "transition", "view-expressions", "reporting", "requirement", "systems", "screens");
+            "template", "prompt", "api", "transition", "view-expressions", "reporting", "requirement", "systems", "screens", "renames");
 
     private static final String WILDCARD = "*";
     private static final String ATTR = "attr";

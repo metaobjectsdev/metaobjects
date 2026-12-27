@@ -1,6 +1,6 @@
 // FR-033 — the C# reader for the shared spec/metamodel/*.json provider files.
 //
-// The 23 JSON files (one per concern provider) are the cross-port single source of
+// The 25 JSON files (one per concern provider) are the cross-port single source of
 // truth for every type / attr / common-attr DESCRIPTION (+ optional rules/example/
 // whenToUse). They are byte-identical across the ports by design, so each port READS
 // them rather than hand-copying the prose — the exact duplication FR-033 kills.
@@ -68,7 +68,8 @@ public sealed record SpecAttrEntry(
     object? Default,
     IReadOnlyList<string>? Ports = null,
     IReadOnlyList<string>? ImplementedIn = null,
-    ReferenceFacet? Ref = null)
+    ReferenceFacet? Ref = null,
+    NameFacet? Names = null)
 {
     /// <summary>Whether this attr is required — the JSON encodes requiredness as <c>min: 1</c>.</summary>
     public bool Required => Min == 1;
@@ -105,7 +106,8 @@ public sealed record SpecExtendsAttr(
     bool Required,
     IReadOnlyList<object>? AllowedValues,
     object? Default,
-    ReferenceFacet? Ref = null);
+    ReferenceFacet? Ref = null,
+    NameFacet? Names = null);
 
 /// <summary>
 /// FR-033 (provider re-home) — one <c>extends</c> directive from a named concern
@@ -126,12 +128,12 @@ public sealed record SpecExtendsDirective(
 /// </summary>
 public sealed class SpecMetamodelReader
 {
-    /// <summary>The 23 shared provider-definition file names (keep in lockstep with <c>spec/metamodel/</c>).</summary>
+    /// <summary>The 25 shared provider-definition file names (keep in lockstep with <c>spec/metamodel/</c>).</summary>
     public static readonly IReadOnlyList<string> SpecFiles = new[]
     {
         "api.json", "attr.json", "db.json", "documentation.json", "field.json", "identity.json",
         "index.json", "layout.json", "object.json", "origin.json", "prompt.json",
-        "relationship.json", "reporting.json", "requirement.json", "screens.json", "source.json", "systems.json", "template.json",
+        "relationship.json", "renames.json", "reporting.json", "requirement.json", "screens.json", "source.json", "systems.json", "template.json",
         "transition.json", "ui.json", "ui-web.json", "validator.json", "view-expressions.json", "view.json",
     };
 
@@ -220,7 +222,7 @@ public sealed class SpecMetamodelReader
     // ------------------------------------------------------------------
 
     /// <summary>
-    /// Load + parse the 23 embedded <c>spec/metamodel/*.json</c> files off this
+    /// Load + parse the 25 embedded <c>spec/metamodel/*.json</c> files off this
     /// assembly's manifest resources (AOT-safe).
     /// </summary>
     /// <exception cref="InvalidOperationException">If a spec file is missing or unparseable.</exception>
@@ -382,7 +384,8 @@ public sealed class SpecMetamodelReader
                         Required: a.Required,
                         AllowedValues: a.AllowedValues,
                         Default: a.Default,
-                        Ref: a.Ref));
+                        Ref: a.Ref,
+                        Names: a.Names));
                 }
                 // A pack that owns a type also lets an existing type hold it: a structural
                 // child under `extends` is a child rule added to the target.
@@ -464,6 +467,11 @@ public sealed class SpecMetamodelReader
                 ImplementedIn: StrList(c, "implementedIn"),
                 Ref: c.TryGetProperty(RefKey, out JsonElement refEl)
                     ? ToReferenceFacet(refEl, Str(c, "subType"), Where(provider, "attr", Str(c, "name"), typeKey))
+                    : null,
+                Names: c.TryGetProperty(NamesKey, out JsonElement namesEl)
+                    ? ToNameFacet(
+                        namesEl, Str(c, "subType"), Bool(c, "isArray"), c.TryGetProperty(RefKey, out _),
+                        Where(provider, "attr", Str(c, "name"), typeKey))
                     : null));
         }
         return outList;
@@ -489,6 +497,12 @@ public sealed class SpecMetamodelReader
                     $"{Where(provider, "child", Str(c, "name"), typeKey)} has an invalid reference facet: " +
                     "only an attr may be a reference.");
             }
+            if (c.TryGetProperty(NamesKey, out _))
+            {
+                throw new InvalidOperationException(
+                    $"{Where(provider, "child", Str(c, "name"), typeKey)} has an invalid name facet: " +
+                    "only a single-valued string attr may hold a name.");
+            }
             (int? min, int? max, bool maxIsNull) = Cardinality(c);
             bool? named = null;
             if (c.TryGetProperty("named", out JsonElement n) && n.ValueKind != JsonValueKind.Null)
@@ -510,7 +524,17 @@ public sealed class SpecMetamodelReader
     /// <summary>The child-entry key that carries the reference facet.</summary>
     private const string RefKey = "ref";
 
-    /// <summary>The only attr value type a reference may have.</summary>
+    /// <summary>The child-entry key that carries the name facet.</summary>
+    private const string NamesKey = "names";
+
+    /// <summary>The name facet's one key.</summary>
+    private const string FormKey = "form";
+
+    /// <summary>A name facet's form: labels joined by dots.</summary>
+    private static readonly Regex NameForm =
+        new(@"^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*\z", RegexOptions.CultureInvariant);
+
+    /// <summary>The only attr value type a reference or a name may have.</summary>
     private const string StringValueType = "string";
 
     /// <summary>A loader error code, as a facet names one.</summary>
@@ -610,6 +634,30 @@ public sealed class SpecMetamodelReader
             errorCode,
             wrongSystemCode)
         { Within = within };
+    }
+
+    /// <summary>
+    /// Read an attr entry's name facet, refusing one the format does not allow
+    /// (<c>spec/metamodel-definitions.md</c>, "The name facet"). Mirrors the TS <c>toNameFacet</c>.
+    /// </summary>
+    private static NameFacet ToNameFacet(JsonElement n, string? valueType, bool isArray, bool hasRef, string where)
+    {
+        InvalidOperationException Fail(string why) => new($"{where} has an invalid name facet: {why}.");
+        if (n.ValueKind != JsonValueKind.Object) throw Fail("names must be an object");
+        foreach (JsonProperty p in n.EnumerateObject())
+        {
+            if (p.Name != FormKey) throw Fail($"unknown key \"{p.Name}\"");
+        }
+        if (valueType != StringValueType || isArray) throw Fail("only a single-valued string attr may hold a name");
+        if (hasRef) throw Fail("an attr is a name or a reference, never both");
+        string? form = n.TryGetProperty(FormKey, out JsonElement f) && f.ValueKind == JsonValueKind.String
+            ? f.GetString()
+            : null;
+        if (form is null || !NameForm.IsMatch(form))
+        {
+            throw Fail("form must be labels joined by dots, like \"schema.table.column\"");
+        }
+        return new NameFacet(form);
     }
 
     private const string SubTypesRule = "targetSubTypes must be a non-empty list of distinct subtype names, never \"*\"";

@@ -69,6 +69,8 @@ const DEFAULT_PROVIDERS = [
 	"metaobjects-systems-core",
 	// The screens vocabulary (ADR-0075): view groups (group.views) and validators under view.*.
 	"metaobjects-screens",
+	// The rename record (ADR-0076): @renamedFrom on any node.
+	"metaobjects-renames",
 ];
 
 export interface Fixture {

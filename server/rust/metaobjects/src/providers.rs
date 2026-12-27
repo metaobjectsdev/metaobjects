@@ -10,6 +10,7 @@
 //! An attr entry may carry the reference facet (`ref`, `spec/metamodel-definitions.md`).
 //! The reader refuses a facet the format does not allow, or one on a structural child,
 //! and lowers a valid one onto [`AttrSchema::reference`] for the loader to enforce.
+//! The name facet (`names`) is read the same way, onto [`AttrSchema::names`].
 
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -21,7 +22,7 @@ use crate::errors::{
     MetaError,
 };
 use crate::registry::{
-    AttrSchema, ChildRule, ChildSubType, ReferenceFacet, SUBTYPE_BASE, TypeDefinition,
+    AttrSchema, ChildRule, ChildSubType, NameFacet, ReferenceFacet, SUBTYPE_BASE, TypeDefinition,
     TypeRegistry, WILDCARD,
 };
 
@@ -32,6 +33,7 @@ pub const REPORTING_ID: &str = "metaobjects-reporting";
 pub const REQUIREMENTS_ID: &str = "metaobjects-requirements";
 pub const SYSTEMS_CORE_ID: &str = "metaobjects-systems-core";
 pub const SCREENS_ID: &str = "metaobjects-screens";
+pub const RENAMES_ID: &str = "metaobjects-renames";
 pub const RULES_ID: &str = "metaobjects-rules";
 pub const VIEW_EXPRESSIONS_ID: &str = "metaobjects-view-expressions";
 pub const PROMPT_ID: &str = "metaobjects-prompt";
@@ -116,6 +118,7 @@ const REPORTING_SPEC: (&str, &str) = spec!("reporting");
 const REQUIREMENT_SPEC: (&str, &str) = spec!("requirement");
 const SYSTEMS_SPEC: (&str, &str) = spec!("systems");
 const SCREENS_SPEC: (&str, &str) = spec!("screens");
+const RENAMES_SPEC: (&str, &str) = spec!("renames");
 const VIEW_EXPRESSIONS_SPEC: (&str, &str) = spec!("view-expressions");
 const DB_SPEC: (&str, &str) = spec!("db");
 const DOCUMENTATION_SPEC: (&str, &str) = spec!("documentation");
@@ -151,6 +154,7 @@ pub const DEFINITION_SOURCES: &[(&str, &str)] = &[
     spec!("requirement"),
     spec!("systems"),
     spec!("screens"),
+    spec!("renames"),
 ];
 
 /// One child entry of a provider definition: an attr, or a structural child rule.
@@ -173,6 +177,8 @@ struct ChildDef {
     implemented_in: Option<Vec<String>>,
     /// The raw `ref` facet, checked when the child is lowered.
     reference: Option<Value>,
+    /// The raw `names` facet, checked when the child is lowered.
+    names: Option<Value>,
 }
 
 #[derive(Debug, Clone)]
@@ -251,6 +257,7 @@ fn parse_child(v: &Value) -> ChildDef {
         ports: strings(v, "ports"),
         implemented_in: strings(v, "implementedIn"),
         reference: v.get(REF_KEY).cloned(),
+        names: v.get(NAMES_KEY).cloned(),
     }
 }
 
@@ -322,6 +329,7 @@ struct Definitions {
     requirements: ProviderDefinition,
     systems: ProviderDefinition,
     screens: ProviderDefinition,
+    renames: ProviderDefinition,
     db: ProviderDefinition,
     documentation: ProviderDefinition,
     prompt: ProviderDefinition,
@@ -341,6 +349,7 @@ fn definitions() -> &'static Definitions {
             requirements: p(REQUIREMENT_SPEC),
             systems: p(SYSTEMS_SPEC),
             screens: p(SCREENS_SPEC),
+            renames: p(RENAMES_SPEC),
             db: p(DB_SPEC),
             documentation: p(DOCUMENTATION_SPEC),
             prompt: p(PROMPT_SPEC),
@@ -356,7 +365,10 @@ const ATTR_CHILD_TYPE: &str = "attr";
 
 /// The child-entry key that carries the reference facet.
 const REF_KEY: &str = "ref";
-/// The only attr value type a reference may have.
+/// The child-entry key that carries the name facet, and the facet's one key.
+const NAMES_KEY: &str = "names";
+const NAME_FORM_KEY: &str = "form";
+/// The only attr value type a reference or a name may have.
 const STRING_VALUE_TYPE: &str = "string";
 /// The facet's keys, in the format's order.
 const FACET_KEYS: &[&str] = &[
@@ -499,8 +511,53 @@ fn to_reference_facet(
     })
 }
 
-/// Refuse a structural child that carries `ref`: only an attr may be a reference.
-fn refuse_structural_ref(provider: &str, key: &str, child: &ChildDef) -> Result<(), MetaError> {
+/// True for labels (a letter, then letters and digits) joined by dots.
+fn is_name_form(form: &str) -> bool {
+    form.split('.').all(|label| {
+        label.starts_with(|c: char| c.is_ascii_alphabetic())
+            && label.chars().all(|c| c.is_ascii_alphanumeric())
+    })
+}
+
+/// Read an attr entry's name facet, refusing one the format does not allow
+/// (`spec/metamodel-definitions.md`, "The name facet"). Mirrors the TypeScript `toNameFacet`.
+fn to_name_facet(
+    provider: &str,
+    key: &str,
+    child: &ChildDef,
+    raw: &Value,
+) -> Result<NameFacet, MetaError> {
+    let fail = |why: &str| {
+        MetaError::unknown(format!(
+            "defineProviderFromData({provider}): attr \"{}\" on \"{key}\" has an invalid name facet: {why}.",
+            child.name
+        ))
+    };
+    let Value::Object(names) = raw else {
+        return Err(fail("names must be an object"));
+    };
+    if let Some(unknown) = names.keys().find(|k| *k != NAME_FORM_KEY) {
+        return Err(fail(&format!("unknown key \"{unknown}\"")));
+    }
+    let is_string = matches!(&child.sub_type, Some(ChildSubType::One(t)) if t == STRING_VALUE_TYPE);
+    if !is_string || child.is_array == Some(true) {
+        return Err(fail("only a single-valued string attr may hold a name"));
+    }
+    if child.reference.is_some() {
+        return Err(fail("an attr is a name or a reference, never both"));
+    }
+    match names.get(NAME_FORM_KEY).and_then(Value::as_str) {
+        Some(form) if is_name_form(form) => Ok(NameFacet {
+            form: form.to_string(),
+        }),
+        _ => Err(fail(
+            "form must be labels joined by dots, like \"schema.table.column\"",
+        )),
+    }
+}
+
+/// Refuse a structural child that carries `ref` or `names`: only an attr may.
+fn refuse_structural_facets(provider: &str, key: &str, child: &ChildDef) -> Result<(), MetaError> {
     if child.reference.is_some() {
         return Err(facet_error(
             provider,
@@ -509,6 +566,12 @@ fn refuse_structural_ref(provider: &str, key: &str, child: &ChildDef) -> Result<
             key,
             "only an attr may be a reference",
         ));
+    }
+    if child.names.is_some() {
+        return Err(MetaError::unknown(format!(
+            "defineProviderFromData({provider}): child \"{}\" on \"{key}\" has an invalid name facet: only a single-valued string attr may hold a name.",
+            child.name
+        )));
     }
     Ok(())
 }
@@ -557,6 +620,11 @@ fn to_attr_schema(provider: &str, key: &str, child: &ChildDef) -> Result<AttrSch
         .as_ref()
         .map(|raw| to_reference_facet(provider, key, child, raw))
         .transpose()?;
+    let names = child
+        .names
+        .as_ref()
+        .map(|raw| to_name_facet(provider, key, child, raw))
+        .transpose()?;
     Ok(AttrSchema {
         name: child.name.clone(),
         value_type,
@@ -571,6 +639,7 @@ fn to_attr_schema(provider: &str, key: &str, child: &ChildDef) -> Result<AttrSch
         example: child.example.clone(),
         when_to_use: child.when_to_use.clone(),
         reference,
+        names,
     })
 }
 
@@ -630,7 +699,7 @@ fn define_from_data(
             if child.type_name == ATTR_CHILD_TYPE {
                 attrs.push(to_attr_schema(&data.provider, &key, child)?);
             } else {
-                refuse_structural_ref(&data.provider, &key, child)?;
+                refuse_structural_facets(&data.provider, &key, child)?;
                 rules.push(to_child_rule(child));
             }
         }
@@ -741,7 +810,7 @@ fn apply_definition(
             if child.type_name == ATTR_CHILD_TYPE {
                 attributes.push(to_attr_schema(&data.provider, &ext.type_name, child)?);
             } else {
-                refuse_structural_ref(&data.provider, &ext.type_name, child)?;
+                refuse_structural_facets(&data.provider, &ext.type_name, child)?;
                 child_rules.push(to_child_rule(child));
             }
         }
@@ -930,6 +999,16 @@ pub fn screens_provider() -> Provider {
     )
 }
 
+/// The rename record (ADR-0076): the universal `@renamedFrom` attribute.
+pub fn renames_provider() -> Provider {
+    Provider::new(
+        RENAMES_ID,
+        &[CORE_TYPES_ID],
+        "The rename record: the universal @renamedFrom attribute, accepted on every metatype.",
+        |r| apply_definition(r, &definitions().renames),
+    )
+}
+
 /// The full built-in set, as the registry manifest is built from it.
 pub fn core_providers() -> Vec<Provider> {
     vec![
@@ -945,6 +1024,7 @@ pub fn core_providers() -> Vec<Provider> {
         requirements_provider(),
         systems_core_provider(),
         screens_provider(),
+        renames_provider(),
     ]
 }
 

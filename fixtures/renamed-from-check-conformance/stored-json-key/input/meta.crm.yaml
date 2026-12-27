@@ -1,0 +1,27 @@
+metadata.root:
+  package: acme::crm
+  children:
+    - object.value:
+        name: Address
+        children:
+        - field.string: { name: city }
+        - field.string: { name: postcode, "@renamedFrom": { name: "acme::crm::Address.zip" } }
+        - field.object: { name: geo, "@objectRef": Geo }
+    - object.value:
+        name: Geo
+        children:
+        - field.double: { name: latitude, "@renamedFrom": { name: "acme::crm::Geo.lat" } }
+        - field.object: { name: near, "@objectRef": Address }
+    - object.value:
+        name: Unstored
+        children:
+        - field.string: { name: label, "@renamedFrom": { name: "acme::crm::Unstored.text" } }
+    - object.entity:
+        name: Client
+        children:
+        - source.rdb: { "@table": clients, "@schema": sales }
+        - field.long: { name: id }
+        - identity.primary: { name: id, "@fields": [id], "@generation": increment }
+        - field.object: { name: homeAddress, "@objectRef": Address, "@storage": jsonb }
+        - field.object: { name: otherAddresses, isArray: true, "@objectRef": Address, "@column": others }
+        - field.map: { name: byLabel, "@objectRef": Geo }

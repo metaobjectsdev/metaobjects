@@ -392,6 +392,10 @@ export const ERROR_CODES = [
   // FR-023 — `meta deps check` / `verify --deps` found the installed dependency differs
   // from the committed snapshot.
   "ERR_DEPENDENCY_UPSTREAM_DRIFT",
+  // ADR-0076 — a @renamedFrom entry names something that is in use now, or that two items claim.
+  "ERR_RENAMED_FROM_IN_USE",
+  // ADR-0076 — a member's old name in @renamedFrom is a member of another item.
+  "ERR_RENAMED_FROM_OTHER_OWNER",
   "ERR_UNKNOWN",
 ] as const;
 

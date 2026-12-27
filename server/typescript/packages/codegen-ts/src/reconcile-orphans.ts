@@ -15,6 +15,8 @@
 // worth testing, and threading a filesystem through it would make the rule harder
 // to exercise than the plumbing around it.
 
+import { RENAMED_FROM_KEY_NAME, oldNamesOf, stripPackage, type MetaData } from "@metaobjectsdev/metadata";
+
 /**
  * A generator's opt-in to orphan reconciliation, and the namespace it applies to.
  *
@@ -132,11 +134,39 @@ export function refusedOrphanMessage(
    *  naming a generator the project may not even use and a cause ("the requirement was
    *  removed") that may not apply. */
   generatorName = "orphan cleanup",
+  /** The loaded model: when it says an object was renamed (`@renamedFrom`), the message names
+   *  the new object for each file that carries the old name. */
+  root?: MetaData,
 ): string {
   return (
     `${generatorName}: ${paths.length} generated file(s) are no longer generated but ` +
     `have been edited by hand, so they were NOT deleted: ${paths.join(", ")}. ` +
     `Delete each one, or, if what produced it was renamed, move your edits into the ` +
-    `newly generated file first and then delete it (regeneration cannot follow a rename).`
+    `newly generated file first and then delete it (regeneration cannot follow a rename).` +
+    (root === undefined ? "" : renamedObjectNotes(paths, root))
   );
+}
+
+/** The words of an identifier or a file name: `OrderLine.queries.ts` and `order_line` share two. */
+function wordsOf(name: string): string {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[^A-Za-z0-9]+/).filter((w) => w !== "");
+  return ` ${words.join(" ").toLowerCase()} `;
+}
+
+/** One sentence per renamed root-level object whose old name is in one of the file names. A name
+ *  holding two of them (`CustomerOrder.ts` for `Customer` and `CustomerOrder`) counts for the longest. */
+function renamedObjectNotes(paths: readonly string[], root: MetaData): string {
+  const renamed = root.children().flatMap((node) =>
+    oldNamesOf(node, RENAMED_FROM_KEY_NAME).map(([old]) => ({
+      words: wordsOf(stripPackage(old!)),
+      note: ` '${old}' was renamed to '${node.resolutionKey()}': its files are now generated under that name.`,
+    })));
+  const notes = new Set<string>();
+  for (const path of paths) {
+    const file = wordsOf(path.slice(path.lastIndexOf("/") + 1));
+    const held = renamed.filter((r) => file.includes(r.words));
+    const longest = Math.max(...held.map((r) => r.words.length));
+    for (const r of held) if (r.words.length === longest) notes.add(r.note);
+  }
+  return [...notes].join("");
 }

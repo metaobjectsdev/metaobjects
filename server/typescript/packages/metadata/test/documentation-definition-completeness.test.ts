@@ -20,6 +20,7 @@
 // fixtures/registry-conformance/expected-registry.json), so change them together
 // and regenerate the manifest.
 
+import { ATTR_RENAMED_FROM } from "../src/core/renames/renames-constants.js";
 import { describe, test, expect } from "bun:test";
 import { composeRegistry } from "../src/provider.js";
 import { coreProviders } from "../src/core-types.js";
@@ -84,7 +85,8 @@ const EXPECTED: Record<string, ExpectedAttr> = {
 };
 
 const registry = composeRegistry(coreProviders);
-const commonAttrs = registry.getCommonAttrs();
+// The rename record (metaobjects-renames, ADR-0076) is the other provider with a universal attribute.
+const commonAttrs = registry.getCommonAttrs().filter((a) => a.name !== ATTR_RENAMED_FROM);
 
 describe("documentation provider externalization — completeness", () => {
   test("registers exactly the 8 expected common attrs", () => {

@@ -305,7 +305,7 @@ public final class JavaGen {
                         run.emittedPaths(), runOwners, () -> null, run.placement());
                 for (String path : swept.removed) out.println("removed " + path + " (no longer generated)");
                 if (!swept.refused.isEmpty()) {
-                    err.println("warning: " + OrphanSweep.refusedMessage(swept.refused, OWNER));
+                    err.println("warning: " + OrphanSweep.refusedMessage(swept.refused, OWNER, loader.getRoot()));
                 }
             }
 

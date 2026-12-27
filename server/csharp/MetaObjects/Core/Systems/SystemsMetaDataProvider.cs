@@ -47,7 +47,8 @@ public sealed class SystemsMetaDataProvider : IMetaDataTypeProvider
                     Default: a.Default,
                     AllowedValues: a.AllowedValues?.Cast<object>().ToList(),
                     IsArray: a.IsArray,
-                    Ref: a.Ref))
+                    Ref: a.Ref,
+                    Names: a.Names))
                 .ToList();
             List<ChildRule> rules = reader.StructuralChildren(type, subType)
                 .Select(sc => new ChildRule(sc.ChildType, sc.ChildSubType, sc.ChildName, sc.Min, sc.Max, sc.MaxIsNull, sc.Named))

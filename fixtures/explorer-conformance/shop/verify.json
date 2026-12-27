@@ -96,6 +96,11 @@
       }
     ]
   },
+  "renames": {
+    "status": "ran",
+    "total": 0,
+    "rows": []
+  },
   "modelRules": {
     "status": "ran",
     "total": 0,

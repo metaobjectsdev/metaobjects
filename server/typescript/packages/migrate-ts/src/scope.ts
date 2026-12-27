@@ -53,6 +53,7 @@ import { DEFAULT_DB_SCHEMA_POSTGRES } from "@metaobjectsdev/metadata";
 import type { DiffArgs } from "./diff/index.js";
 import type { ExpectedSchemaWithProvenance } from "./expected-schema.js";
 import { FkTargetNotUniqueError, type FkTargetViolation } from "./errors.js";
+import { oldRelationNames } from "./expected-renames.js";
 import { qualifiedDbName } from "./qualified-name.js";
 import type { SchemaSnapshot } from "./types.js";
 
@@ -268,6 +269,11 @@ export interface ScopeExpectedSchemaOptions {
    * behaves exactly as it always has.
    */
   imported?: ObjectScopePredicate;
+  /**
+   * The schema the run diffs against, when its tables carry a recorded `origin`. A table this
+   * run does not govern and that changed its name is then recognised under the old one.
+   */
+  prior?: SchemaSnapshot;
 }
 
 /**
@@ -338,15 +344,34 @@ export function scopeExpectedSchema(
     return false;
   };
 
+  const tables = remainder.tables.filter(governed);
+  const views = remainder.views.filter(governed);
+
+  // An excluded table that was renamed, or moved to another schema, is still under its old name
+  // in a database its owner has not migrated. That is not this run's to drop either.
+  const present = new Set([...built.snapshot.tables, ...built.snapshot.views].map((o) => qualifiedDbName(o)));
+  const excluded = new Set([...importedOutOfScope, ...scopeOutOfScope]);
+  const renamedElsewhere = new Set<string>();
+  const excludedOrigins = new Set<string>();
+  for (const o of [...built.snapshot.tables, ...built.snapshot.views]) {
+    if (!excluded.has(qualifiedDbName(o))) continue;
+    for (const name of oldRelationNames(o)) if (!present.has(name)) renamedElsewhere.add(name);
+    if ("origin" in o && o.origin !== undefined) excludedOrigins.add(o.origin);
+  }
+  for (const t of opts?.prior?.tables ?? []) {
+    const name = qualifiedDbName(t);
+    if (t.origin !== undefined && excludedOrigins.has(t.origin) && !present.has(name)) renamedElsewhere.add(name);
+  }
+
   return withFkTargetVerdict(built, {
     snapshot: {
       ...remainder,
-      tables: remainder.tables.filter(governed),
-      views: remainder.views.filter(governed),
+      tables,
+      views,
     },
     // ONE suppression set: both exclusions must reach `unmanagedNames`, or the
     // objects they removed from `expected` come back as proposed drops.
-    outOfScope: [...importedOutOfScope, ...scopeOutOfScope],
+    outOfScope: [...importedOutOfScope, ...scopeOutOfScope, ...renamedElsewhere],
     ...(declared.length > 0 ? { declaredSchemas: declared } : {}),
     ...(imported !== undefined ? { importedOutOfScope } : {}),
   });

@@ -8,11 +8,15 @@
 // ACTUAL side so a declared-external object produces SILENCE, not a policy-gated drop.
 
 import {
+  isMetaObject,
   isMetaSource,
+  isReadOnlySource,
   resolveTableSchema,
-  TYPE_OBJECT,
+  SOURCE_ATTR_TABLE,
+  SOURCE_ATTR_VIEW,
   type MetaData,
 } from "@metaobjectsdev/metadata";
+import { oldRelationNames, relationOldNames } from "./expected-renames.js";
 import { qualifiedDbName } from "./qualified-name.js";
 
 /**
@@ -31,15 +35,26 @@ import { qualifiedDbName } from "./qualified-name.js";
  */
 export function collectUnmanagedNames(root: MetaData): string[] {
   const out: string[] = [];
+  const managed = new Set<string>();
+  const oldNames: string[] = [];
   for (const obj of root.children()) {
-    if (obj.type !== TYPE_OBJECT) continue;
+    if (!isMetaObject(obj)) continue;
     for (const src of obj.ownChildren()) {
       // isMetaSource, not `instanceof`: a split @metaobjectsdev/metadata tree would
       // make the class check false and silently un-silence a declared-@unmanaged
       // object, turning it back into a proposed drop.
-      if (!isMetaSource(src) || !src.isUnmanaged) continue;
-      out.push(qualifiedDbName({ name: src.physicalName, schema: resolveTableSchema(obj) }));
+      if (!isMetaSource(src)) continue;
+      const schema = resolveTableSchema(obj);
+      const name = qualifiedDbName({ name: src.physicalName, schema });
+      if (!src.isUnmanaged) {
+        managed.add(name);
+        continue;
+      }
+      out.push(name);
+      // Renamed, it is still under its old name in a database its owner has not migrated.
+      const key = isReadOnlySource(src) ? SOURCE_ATTR_VIEW : SOURCE_ATTR_TABLE;
+      oldNames.push(...oldRelationNames({ schema, oldNames: relationOldNames(obj, src, key) }));
     }
   }
-  return out;
+  return [...out, ...oldNames.filter((n) => !managed.has(n) && !out.includes(n))];
 }

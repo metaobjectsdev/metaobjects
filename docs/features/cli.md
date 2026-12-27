@@ -216,6 +216,11 @@ Rules of the contract:
   line. A model with one gets a summary line, and an error-severity finding exits non-zero. The
   codes, settings and the checks are in [business-rules.md](business-rules.md#what-verify-reports).
   Rust's bare `cargo meta verify` runs it too, beside the codegen drift, template and requirement gates; `verify --codegen` or `verify --templates` runs that gate alone (plus the requirement gate when requirement flags, env vars or `verify.requirements.verified: required` ask for it).
+- **The renames check runs on every `verify`, in every port, and never fails a build**
+  ([ADR-0076](../../spec/decisions/ADR-0076-renamed-from.md)). It lists the old names a
+  `@renamedFrom` records that no MetaObjects tool changes: a name in another store, a key in stored
+  JSON, a derived permission
+  ([Renames and populated tables](migrations-and-drift.md#renames-and-populated-tables)).
 - **The model-rules gate runs whole-model rules a provider registers (Node `meta`,
   `dotnet meta verify`, `mvn metaobjects:verify`, which Kotlin shares, `metaobjects verify` and
   `cargo meta verify`).** The loader never runs one, so a model that breaks one still loads; an
@@ -881,6 +886,7 @@ meta gen --format json      → { gen[], summary, help[], antiPatterns: { status
 meta verify --format json   → { verify[], exitCode, summary, help[],
                                 antiPatterns: { status, total, rows[] },
                                 requirements: { status, total, rows[] },
+                                renames: { status, total, rows[] },
                                 requirementCounts?, rules?: { status, total, rows[] },
                                 rulesCounts?, schemaDrift?, notRepresented[] }
 ```

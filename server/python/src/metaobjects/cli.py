@@ -209,6 +209,7 @@ from metaobjects.render.verify import (
     verify as render_verify,
 )
 from metaobjects.shared.base_types import TYPE_OBJECT, TYPE_TEMPLATE
+from metaobjects.renames_check import check_renames
 from metaobjects.rules_check import check_rules
 from metaobjects.model_rules import check_model_rules
 from metaobjects.rules_settings import RulesSettings, rules_settings_of
@@ -2409,7 +2410,7 @@ def _cmd_gen_config_run(args: argparse.Namespace, state: _SkipState) -> int:
             print(path)
         removed = _sweep_orphans_after_gen(
             args, config, targets, targeted, selection, baseline, gen_state_dir, project_root,
-            emitted={*emitted, *refused}, refused_out=sweep_refused,
+            emitted={*emitted, *refused}, root=root, refused_out=sweep_refused,
         )
     for path in removed:
         print(f"removed {path}")
@@ -2461,6 +2462,7 @@ def _sweep_orphans_after_gen(
     project_root: str,
     *,
     emitted: set[str],
+    root: MetaData,
     refused_out: list[str] | None = None,
 ) -> list[str]:
     """Delete what this run no longer generates (``codegen/orphan_sweep.py``) and return
@@ -2498,7 +2500,7 @@ def _sweep_orphans_after_gen(
             "(handEdits: overwrite)"
         )
     if result.refused:
-        print(f"warning: {refused_orphan_message(result.refused)}")
+        print(f"warning: {refused_orphan_message(result.refused, root=root)}")
         if refused_out is not None:
             refused_out.extend(result.refused)
     return result.removed
@@ -3476,6 +3478,25 @@ def _run_field_lint_advisory(args: argparse.Namespace, model: "_VerifyModel | No
         print(f"  {finding.code} [{finding.path}]: {finding.message}", file=sys.stderr)
 
 
+def _run_renames_advisory(model: "_VerifyModel | None") -> None:
+    """What a rename in the model leaves for a person to do (ADR-0076, see
+    :mod:`metaobjects.renames_check`) — runs on every ``verify``. Warnings ONLY: it prints to
+    stderr and never changes the exit code.
+    """
+    if model is None:
+        return
+    findings = check_renames(model.root, rules_settings_of(model.root))
+    if not findings:
+        return
+    print(
+        f"metaobjects verify — renames: {len(findings)} finding(s) "
+        "(advisory — does not fail the build):",
+        file=sys.stderr,
+    )
+    for finding in findings:
+        print(_format_requirement_diagnostic(finding), file=sys.stderr)
+
+
 #: Registry ids of the generators that mount REST routes (ADR-0066 Amendment 1 §1).
 _GUARDED_ROUTE_GENERATORS: frozenset[str] = frozenset({"routes", "service-routes"})
 
@@ -3804,6 +3825,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     # Round 2 call 16(a): the whole-model rules providers register, also on every verify.
     exit_code = max(exit_code, _verify_model_rules(model, _wrong_exit(args)))
     _run_field_lint_advisory(args, model)
+    _run_renames_advisory(model)
     if exit_code != 2:  # 2 is a refused invocation: its own message is the whole answer
         _run_routes_unguarded_advisory(args, model)
     return exit_code

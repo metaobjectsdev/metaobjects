@@ -141,6 +141,46 @@ export function renderD1(
   return { ...whole, up: applyD1SafetyPass(whole.up), down: applyD1SafetyPass(whole.down) };
 }
 
+/**
+ * The migration files a D1 run writes, in the order they are applied: one, or two when a
+ * renamed table must also be rebuilt with the tables that refer to it. The renames are then a
+ * file of their own, and the rest is planned from the database as those leave it.
+ */
+export function renderD1Files(
+  changes: readonly Change[],
+  expectedSchema?: SchemaSnapshot,
+  actualMeta?: SnapshotMeta,
+  actualSchema?: SchemaSnapshot,
+): EmitResult[] {
+  try {
+    return [renderD1(changes, expectedSchema, actualMeta, actualSchema)];
+  } catch (err) {
+    if (!(err instanceof D1RenamedTableRebuildError) || actualSchema === undefined) throw err;
+  }
+  const isRename = (c: Change): c is RenameTable => c.kind === "rename-table";
+  const renames = changes.filter(isRename);
+  const rest = changes.filter((c) => !isRename(c));
+  return [
+    renderD1(renames, expectedSchema, actualMeta, actualSchema),
+    renderD1(rest, expectedSchema, actualMeta, withTablesRenamed(actualSchema, renames)),
+  ];
+}
+
+type RenameTable = Extract<Change, { kind: "rename-table" }>;
+
+/** `schema` as SQLite leaves it after the renames: foreign keys onto a renamed table follow it. */
+function withTablesRenamed(schema: SchemaSnapshot, renames: readonly RenameTable[]): SchemaSnapshot {
+  const names = new Map(renames.map((r) => [r.from, r.to] as const));
+  return {
+    ...schema,
+    tables: schema.tables.map((t) => ({
+      ...t,
+      name: names.get(t.name) ?? t.name,
+      foreignKeys: t.foreignKeys.map((fk) => ({ ...fk, refTable: names.get(fk.refTable) ?? fk.refTable })),
+    })),
+  };
+}
+
 /** Non-affected tables transitively referenced by `affected` along `edges` (child → parent). */
 function ancestorTables(
   affected: ReadonlySet<string>,
