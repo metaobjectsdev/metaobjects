@@ -7,7 +7,7 @@
 // (`Purchase.record.tsx`) all read `screens`.
 
 import type { ReactNode } from "react";
-import { addressState, defineScreens, sessionDraft, type DrawContext, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import { addressState, defineScreens, sessionDraft, type DrawContext, type EntityFetcher, type OpenOptions } from "@metaobjectsdev/runtime-web";
 import type { ScreensModel } from "./generated/screens-model";
 
 const PURCHASE_STATUSES = ["pending", "completed", "refunded"] as const;
@@ -62,7 +62,11 @@ export const screens = defineScreens<ScreensModel>({
   baseUrl: "/api",
   // Every link and button of a generated screen goes through here; a real app calls its router.
   open: Object.assign(
-    (place: string, key?: unknown): void => { window.location.hash = placeAddress(place, key); },
+    (place: string, key?: unknown, _values?: unknown, options?: OpenOptions): void => {
+      const address = placeAddress(place, key);
+      if (options?.replace === true) window.location.replace(address);
+      else window.location.hash = address;
+    },
     { href: placeAddress },
   ),
   draw: {
@@ -79,6 +83,10 @@ export const screens = defineScreens<ScreensModel>({
   },
   words: {
     "Purchase.update.stale_write": "Someone else updated this purchase. Your edits are still here — reload before saving.",
+    "Purchase.refundPurchase.label": "Refund",
+    "Purchase.refundPurchase.confirm": "Give the money back? This cannot be undone.",
+    "Purchase.refundPurchase.refund_window_closed": "This purchase is older than 30 days and can no longer be refunded.",
+    "Purchase.archivePurchases.label": "Archive",
     "Purchase.create.duplicate_purchase": "A purchase with this reference already exists.",
     "Purchase.promoNote.hint": "Required while status is pending.",
   },

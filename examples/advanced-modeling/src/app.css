@@ -1,0 +1,24 @@
+/* The page around the generated parts, and the look of the class names they draw with. */
+:root { font: 16px/1.5 system-ui, sans-serif; color: #1c2430; background: #f6f7f9; }
+body { margin: 0; }
+nav { padding: 12px 16px; background: #fff; border-bottom: 1px solid #dfe3e8; }
+main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+a { color: #1f5fbf; }
+td a { display: inline-block; }
+table { width: 100%; border-collapse: collapse; background: #fff; }
+th, td { padding: 8px 10px; border-bottom: 1px solid #e6e9ed; text-align: left; vertical-align: top; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+.metaobjects-record-fields { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 12px 16px; }
+dt { color: #5b6675; }
+dd { margin: 0; overflow-wrap: anywhere; }
+button, .metaobjects-button { min-height: 36px; padding: 6px 12px; border: 1px solid #b9c1cc; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+button[type=submit] { background: #1f5fbf; border-color: #1f5fbf; color: #fff; }
+input, select, textarea { max-width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #b9c1cc; border-radius: 6px; font: inherit; }
+.metaobjects-field { display: grid; gap: 4px; max-width: 32rem; margin: 0 0 12px; }
+.metaobjects-field-hint { color: #5b6675; }
+.metaobjects-field-error, .metaobjects-notice-error { color: #a11622; }
+.metaobjects-notice { margin: 0 0 12px; padding: 8px 12px; border: 1px solid #b7d3bd; border-radius: 8px; background: #fff; }
+.metaobjects-button-danger { color: #a11622; border-color: #d99aa0; }
+.metaobjects-action { display: inline-block; margin: 2px 6px 2px 0; vertical-align: top; }
+.metaobjects-action-refusal { max-width: 22rem; margin: 4px 0; color: #a11622; }
+.metaobjects-action-dialog { padding: 4px 12px 12px; max-width: 24rem; border: 1px solid #b9c1cc; border-radius: 8px; }

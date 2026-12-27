@@ -8,5 +8,6 @@ export * from "./ProgramDescriptionPayload";
 export * from "./ProgramSummary";
 export * from "./Purchase";
 export * from "./RefundPurchaseInput";
+export * from "./RefundReceipt";
 export * from "./SyllabusSection";
 export * from "./Tracked";

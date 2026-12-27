@@ -296,7 +296,17 @@ export const purchaseList: ListSpec = {
   create: { "place": "Purchase.create" },
   view: { "place": "Purchase.view" },
   actions: [
-    { name: "update", word: "Purchase.update", on: "row", place: "Purchase.update" },
+    { name: "update", word: "Purchase.update", title: "Edit", on: "row", place: "Purchase.update" },
+    {
+      name: "complete",
+      word: "Purchase.complete",
+      title: "Mark as completed",
+      on: "row",
+      method: "POST",
+      path: "/purchases/:key/complete",
+      permission: "acme::learn.Purchase.complete",
+      when: { "field": "status", "in": ["pending"] },
+    },
     {
       name: "refundPurchase",
       word: "Purchase.refundPurchase",
@@ -306,6 +316,8 @@ export const purchaseList: ListSpec = {
       keyField: "purchaseId",
       permission: "acme::learn.refundPurchase",
       confirm: true,
+      when: { "field": "status", "in": ["completed"] },
+      showResult: true,
       form: RefundPurchaseInputForm,
     },
     {
