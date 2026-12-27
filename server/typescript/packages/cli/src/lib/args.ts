@@ -541,7 +541,7 @@ function parseNamedAllowToken(tok: string): AllowToken | undefined {
   const named = kind as NamedAllowToken;
   const count = NAMED_ALLOW_TOKENS[named];
   const parts = tok.slice(at + 1).split(".");
-  if (parts.length < count - 1 || parts.some((p) => p === "")) {
+  if (parts.length < count - 1 || parts.length > count || parts.some((p) => p === "")) {
     throw new Error(`invalid --allow token '${tok}'; expected ${named}:${count === 3 ? "schema.table.column" : "schema.table"}`);
   }
   if (parts.length === count - 1) parts.unshift(DEFAULT_DB_SCHEMA_POSTGRES);

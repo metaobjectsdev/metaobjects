@@ -71,6 +71,8 @@ describe("parseMigrateArgs", () => {
   test("--allow with a name that is not complete, or on a token that takes none, throws", () => {
     expect(() => parseMigrateArgs(["--allow", "drop-column:email"])).toThrow("expected drop-column:schema.table.column");
     expect(() => parseMigrateArgs(["--allow", "drop-table:"])).toThrow("expected drop-table:schema.table");
+    expect(() => parseMigrateArgs(["--allow", "drop-column:public.customers.email.old"])).toThrow("expected drop-column:schema.table.column");
+    expect(() => parseMigrateArgs(["--allow", "drop-table:public.customers.email"])).toThrow("expected drop-table:schema.table");
     expect(() => parseMigrateArgs(["--allow", "drop-index:public.customers.ix"])).toThrow(/invalid --allow token/);
   });
 
