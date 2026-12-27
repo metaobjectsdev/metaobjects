@@ -1044,6 +1044,38 @@ Libraries under your own code log for themselves, and the generated code cannot 
 - **C#.** EF Core leaves values out unless you call `EnableSensitiveDataLogging()`, and Npgsql leaves the row out
   unless you set `Include Error Detail=true`. Use neither in production.
 
+## Write groups and view validators (ADR-0075)
+
+When an entity declares (or inherits via `extends`) a reserved `group.views` named `create` or
+`update`, generated server write types and routes in all six ports follow it:
+
+- **Settable set.** `POST` accepts only the distinct settable fields named by the `create` group;
+  `PATCH` and `PUT` accept only the distinct settable fields named by the `update` group.
+  Non-settable fields (derived `origin.*`, `@autoSet`, `@mutability: readOnly`, generated primary
+  keys, `@formExclude`, credentials, and on update `@mutability: writeOnce`, primary keys and the
+  TPH discriminator) stay non-settable even if named in a group. An entity without an explicit
+  `create` or `update` group keeps the default settable fields unchanged. Projections have no
+  writes (`405 method_not_allowed`).
+- **Sent field outside the group.** A declared field of the entity that is omitted from the active
+  `create` or `update` group is still a known field: sending it (including `null` on a `@required`
+  field outside `update`) is **silently dropped**, never `400 unknown_fields`. A key the entity
+  does not declare keeps the `api.unknownFields` behaviour (`400 unknown_fields` under `reject`).
+- **Required field omitted from `create`.** When an explicit `create` group on a concrete writable
+  entity omits a required caller-supplied field (`@required`, `validator.required`, or an assigned
+  primary key) that has no `@default`, `@dbDefault`, `@autoSet`, generated key, `@mutability: readOnly`,
+  `origin.*`, TPH discriminator, `@formExclude` or credential mark, code generation **refuses**
+  with a plain message naming the entity, the field and the `create` group.
+- **View validators.** On `POST`, the server runs each accepted field's own validators together
+  with the validators attached to the view resolved by `groupViews(object, "create")`; on `PATCH`
+  and `PUT`, it runs the field's validators together with the validators attached to the view
+  resolved by `groupViews(object, "update")` (first entry wins when a field appears twice in one
+  group). **A validator attached to a view in any other group (for example, a custom `review`
+  group) is a form check only** and is never enforced by generated server routes.
+
+Gated across all six languages by
+[`fixtures/api-contract-conformance/groups/`](../../fixtures/api-contract-conformance/groups/)
+(generated lane).
+
 ## Defaults on create
 
 A create body may leave out a field that declares a literal `@default` (an enum member, a boolean, a

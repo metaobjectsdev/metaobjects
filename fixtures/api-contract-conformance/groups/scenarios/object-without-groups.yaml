@@ -1,0 +1,40 @@
+name: object-without-groups
+description: >
+  PlainNote declares no groups and no view validators, so create, PATCH and
+  unknown_fields keep today's behaviour.
+requests:
+  - id: create
+    method: POST
+    path: /api/plain_notes
+    body:
+      title: "First"
+      body: "Some text"
+    expect:
+      status: 201
+      body:
+        hasId: true
+        row:
+          title: "First"
+          body: "Some text"
+  - id: patch
+    method: PATCH
+    path: /api/plain_notes/300
+    body:
+      title: "Updated"
+      body: "New text"
+    expect:
+      status: 200
+      body:
+        row:
+          title: "Updated"
+          body: "New text"
+  - id: reject-unknown
+    method: POST
+    path: /api/plain_notes
+    body:
+      title: "X"
+      bogus: 1
+    expect:
+      status: 400
+      body:
+        error: unknown_fields

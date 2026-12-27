@@ -107,6 +107,12 @@ public sealed class CSharpApiDocsRenderer
                 }
             }
         }
+        if (unit.ViewGroupList.Count > 0)
+        {
+            sb.Append("\n## View groups\n\n");
+            foreach (var line in unit.ViewGroupList)
+                sb.Append("- ").Append(line).Append('\n');
+        }
         return sb.ToString();
     }
 
@@ -188,6 +194,12 @@ public sealed class CSharpApiDocsRenderer
                 sb.Append("\n`using ").Append(group.Key).Append(";`\n");
                 foreach (var s in group)
                     sb.Append("- `").Append(s.Signature).Append("` — ").Append(s.Usage).Append('\n');
+            }
+            if (u.ViewGroupList.Count > 0)
+            {
+                sb.Append("\nView groups:\n");
+                foreach (var line in u.ViewGroupList)
+                    sb.Append("- ").Append(line).Append('\n');
             }
         }
         return sb.ToString();

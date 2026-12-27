@@ -87,8 +87,10 @@ from ..runtime.m2m_codegen import build_object_index, resolve_m2m_descriptors
 from ..runtime.shared_predicates import (
     DURATION_WIRE_MODULE,
     array_default,
+    check_create_group_required_fields,
     has_duration_field,
     has_literal_default,
+    resolve_write_group,
 )
 
 
@@ -160,26 +162,44 @@ def duration_wire_module() -> EmittedFile:
     )
 
 
-def _validators(field: MetaField, sub_type: str) -> list[MetaField]:
-    """The field's own ``validator.<sub_type>`` children (effective, supers included)."""
-    return [
+def _validators(
+    field: MetaField, sub_type: str, extra_validators: tuple[MetaData, ...] = ()
+) -> list[MetaData]:
+    """The field's own ``validator.<sub_type>`` children (effective, supers included),
+    plus any view-level validators active for the current write group."""
+    found: list[MetaData] = [
         c
         for c in field.children()
         if c.type == TYPE_VALIDATOR and c.sub_type == sub_type
     ]
+    if extra_validators:
+        found.extend(
+            v
+            for v in extra_validators
+            if v.type == TYPE_VALIDATOR and v.sub_type == sub_type
+        )
+    return found
 
 
-def _first_attr(field: MetaField, sub_type: str, attr_name: str) -> object | None:
-    """First int-valued *attr_name* across the field's ``validator.<sub_type>`` children."""
-    for v in _validators(field, sub_type):
-        # ADR-0039 sanctioned own: a validator's @min/@max are its own declared
-        # bounds (never inherited across a validator extends chain) — matches the TS
-        # MetaValidator.min/.max ownAttr reads. The validator nodes are located via
-        # the resolving field.children() in _validators().
+def _bound_attr(
+    field: MetaField,
+    sub_type: str,
+    attr_name: str,
+    *,
+    strictest: str,
+    extra_validators: tuple[MetaData, ...] = (),
+) -> int | None:
+    """Strictest int-valued *attr_name* across the field's and active view's ``validator.<sub_type>``."""
+    out: int | None = None
+    for v in _validators(field, sub_type, extra_validators):
         val = v.attr(attr_name)
         if _is_int(val):
-            return val
-    return None
+            assert isinstance(val, int)
+            if out is None:
+                out = val
+            else:
+                out = max(out, val) if strictest == "max" else min(out, val)
+    return out
 
 
 class _AsciiPattern(str):
@@ -218,11 +238,16 @@ def _full_match_pattern(raw: str, field: MetaField) -> _AsciiPattern:
     return pat
 
 
-def _validator_constraints(field: MetaField, *, wire: bool) -> dict[str, object]:
-    """Map the field's ``validator.*`` children + field attrs to Pydantic ``Field``
-    kwargs. Cross-port-canonical semantics (TS is the reference):
+def _validator_constraints(
+    field: MetaField,
+    *,
+    wire: bool,
+    extra_validators: tuple[MetaData, ...] = (),
+) -> dict[str, object]:
+    """Map the field's ``validator.*`` children + active view validators + field attrs to
+    Pydantic ``Field`` kwargs. Cross-port-canonical semantics (TS is the reference):
 
-    - ``validator.regex @pattern`` -> ``pattern=``
+    - ``validator.regex @pattern`` -> ``pattern=`` (plus ``_extra_patterns`` when >1 regex applies)
     - ``validator.numeric @min/@max`` -> ``ge=``/``le=`` (numeric value bounds)
     - ``validator.length @min`` + field ``@maxLength`` -> ``min_length=``/``max_length=``
     - ``validator.array @min/@max`` -> list ``min_length=``/``max_length=`` (element count)
@@ -243,9 +268,9 @@ def _validator_constraints(field: MetaField, *, wire: bool) -> dict[str, object]
     """
     kwargs: dict[str, object] = {}
 
-    # String length: validator.length @min/@max + field @maxLength (max wins per field attr).
-    min_len = _first_attr(field, vc.VALIDATOR_SUBTYPE_LENGTH, vc.VALIDATOR_ATTR_MIN)
-    max_len = _first_attr(field, vc.VALIDATOR_SUBTYPE_LENGTH, vc.VALIDATOR_ATTR_MAX)
+    # String length: validator.length @min/@max + field @maxLength (strictest wins).
+    min_len = _bound_attr(field, vc.VALIDATOR_SUBTYPE_LENGTH, vc.VALIDATOR_ATTR_MIN, strictest="max", extra_validators=extra_validators)
+    max_len = _bound_attr(field, vc.VALIDATOR_SUBTYPE_LENGTH, vc.VALIDATOR_ATTR_MAX, strictest="min", extra_validators=extra_validators)
     field_max = field.attrs().get(fc.FIELD_ATTR_MAX_LENGTH)
     # On a field.enum @maxLength is the column length, not an input rule: the Literal of its
     # members is the rule, and every member fits.
@@ -260,58 +285,59 @@ def _validator_constraints(field: MetaField, *, wire: bool) -> dict[str, object]
         kwargs["max_length"] = max_len
 
     # Array element count: validator.array @min/@max -> list min_length/max_length.
-    arr_min = _first_attr(field, vc.VALIDATOR_SUBTYPE_ARRAY, vc.VALIDATOR_ATTR_MIN)
-    arr_max = _first_attr(field, vc.VALIDATOR_SUBTYPE_ARRAY, vc.VALIDATOR_ATTR_MAX)
+    arr_min = _bound_attr(field, vc.VALIDATOR_SUBTYPE_ARRAY, vc.VALIDATOR_ATTR_MIN, strictest="max", extra_validators=extra_validators)
+    arr_max = _bound_attr(field, vc.VALIDATOR_SUBTYPE_ARRAY, vc.VALIDATOR_ATTR_MAX, strictest="min", extra_validators=extra_validators)
     if arr_min is not None:
         kwargs["min_length"] = arr_min
     if arr_max is not None:
         kwargs["max_length"] = arr_max
 
     # Numeric value bounds: validator.numeric @min/@max -> ge/le.
-    num_min = _first_attr(field, vc.VALIDATOR_SUBTYPE_NUMERIC, vc.VALIDATOR_ATTR_MIN)
-    num_max = _first_attr(field, vc.VALIDATOR_SUBTYPE_NUMERIC, vc.VALIDATOR_ATTR_MAX)
+    num_min = _bound_attr(field, vc.VALIDATOR_SUBTYPE_NUMERIC, vc.VALIDATOR_ATTR_MIN, strictest="max", extra_validators=extra_validators)
+    num_max = _bound_attr(field, vc.VALIDATOR_SUBTYPE_NUMERIC, vc.VALIDATOR_ATTR_MAX, strictest="min", extra_validators=extra_validators)
     if num_min is not None:
         kwargs["ge"] = num_min
     if num_max is not None:
         kwargs["le"] = num_max
 
-    # Regex: validator.regex @pattern -> pattern.
-    for v in _validators(field, vc.VALIDATOR_SUBTYPE_REGEX):
-        # ADR-0039 sanctioned own: a validator's @pattern is its own declared value
-        # (matches the TS MetaValidator.pattern ownAttr read); the validator node is
-        # located via the resolving field.children() in _validators().
+    # Regex: validator.regex @pattern -> pattern (plus extra patterns when field + view both carry one).
+    patterns: list[_AsciiPattern] = []
+    seen_raw: set[str] = set()
+    for v in _validators(field, vc.VALIDATOR_SUBTYPE_REGEX, extra_validators):
         pattern = v.attr(vc.VALIDATOR_ATTR_PATTERN)
-        if isinstance(pattern, str):
-            # FR-036 Pin 2 — a validator.regex is a FULL match. Pydantic v2 `pattern=`
-            # is search/partial (un-anchored), so wrap the authored expression in an
-            # anchored non-capturing group so alternation still spans the whole value
-            # (a redundant anchor on an already-anchored pattern matches identically).
-            kwargs["pattern"] = _full_match_pattern(pattern, field)
-            break
+        if isinstance(pattern, str) and pattern not in seen_raw:
+            seen_raw.add(pattern)
+            patterns.append(_full_match_pattern(pattern, field))
 
     # ADR-0036/0037 Wave 3 — @stringFormat: hostname -> a codegen-owned canonical
     # hostname pattern= (the matcher lives HERE, never author validator.regex, so
     # every port replicates the byte-identical form). @stringFormat: email is bound
     # as EmailStr in _field_line (a type, not a pattern), so it is not handled here.
     if field.attrs().get(fc.FIELD_ATTR_STRING_FORMAT) == fc.STRING_FORMAT_HOSTNAME:
-        kwargs["pattern"] = _full_match_pattern(_HOSTNAME_REGEX, field)
+        host_pat = _full_match_pattern(_HOSTNAME_REGEX, field)
+        if not patterns:
+            patterns.append(host_pat)
+        elif _HOSTNAME_REGEX not in seen_raw:
+            patterns = [host_pat, *patterns]
+
+    if patterns:
+        kwargs["pattern"] = patterns[0]
+    if len(patterns) > 1:
+        kwargs["_extra_patterns"] = patterns[1:]
 
     # FR-036 Pin 1 (#224 — WIRE TIER ONLY) — a @required non-array string is
     # non-empty by default: reject null / "" but ACCEPT whitespace-only. Emit an
     # implicit min_length of 1 ONLY when no validator.length @min was authored.
     # Never applied to the in-process read model (wire=False).
-    #
-    # An explicitly authored @min is always AUTHORITATIVE over the implicit floor
-    # (ADR-0044 ruling on #224) — @min: 0 restores "must be provided, may be
-    # empty" by opting out of the non-empty floor entirely. Per the cross-port
-    # emission pin, an authored @min: 0 emits NO minimum constraint at all
-    # (cleanest, deterministic output across ports), so it is popped rather than
-    # kept as min_length=0.
+    required_by_view = any(
+        v.type == TYPE_VALIDATOR and v.sub_type == vc.VALIDATOR_SUBTYPE_REQUIRED
+        for v in extra_validators
+    )
     if (
         wire
         and field.sub_type == fc.FIELD_SUBTYPE_STRING
         and not field_is_array(field)
-        and field.attrs().get(fc.FIELD_ATTR_REQUIRED) is True
+        and (field.attrs().get(fc.FIELD_ATTR_REQUIRED) is True or required_by_view)
     ):
         if min_len is None:
             kwargs["min_length"] = 1
@@ -330,11 +356,47 @@ def _constraint_parts(constraints: dict[str, object]) -> list[str]:
     return [kw for k in _CONSTRAINT_ORDER if k in constraints for kw in _constraint_source(k, constraints[k])]
 
 
-def _field_parts(field: MetaField, *, wire: bool) -> list[str]:
-    """Every ``Field(...)`` keyword of a member: its constraints, then ``repr=False`` on a
-    credential, so a model printed or logged whole does not show it."""
-    parts = _constraint_parts(_validator_constraints(field, wire=wire))
-    return [*parts, "repr=False"] if is_credential_field(field) else parts
+def _field_parts(
+    field: MetaField, *, wire: bool, extra_validators: tuple[MetaData, ...] = ()
+) -> tuple[list[str], list[_AsciiPattern]]:
+    """Every ``Field(...)`` keyword of a member plus any extra regex patterns beyond the first."""
+    constraints = _validator_constraints(field, wire=wire, extra_validators=extra_validators)
+    extra_patterns = list(constraints.get("_extra_patterns", ()))  # type: ignore[arg-type]
+    parts = _constraint_parts(constraints)
+    return ([*parts, "repr=False"] if is_credential_field(field) else parts), extra_patterns
+
+
+def _extra_pattern_validator_step(
+    field_name: str, extra_patterns: list[_AsciiPattern], imports: set[str]
+) -> WriteStep:
+    """Emit a ``@field_validator`` enforcing additional regex patterns beyond ``Field(pattern=...)``.
+
+    Pydantic v2 merges a field-level ``Field(pattern=...)`` with an ``Annotated[..., Field(pattern=...)]``
+    by keeping only one pattern, so additional patterns (e.g. a view-level regex stacked onto a
+    field-level regex) are checked explicitly with ``PydanticCustomError("string_pattern_mismatch")``
+    so the router maps them to ``invalid_format``.
+    """
+    imports.add("import re")
+    imports.add("from pydantic_core import PydanticCustomError")
+
+    def write(w: PyWriter) -> None:
+        w.blank()
+        w.line(f'@field_validator({str_lit(field_name)})')
+        w.line("@classmethod")
+        w.open(f"def _check_{field_name}_patterns(cls, v: str | None) -> str | None:")
+        w.open("if v is not None:")
+        for pat in extra_patterns:
+            w.open(f"if not re.compile({str_lit(str(pat))}, re.ASCII).search(v):")
+            w.line(
+                f'raise PydanticCustomError("string_pattern_mismatch", '
+                f'"String should match pattern \'{{pattern}}\'", {{"pattern": {str_lit(pat.schema_pattern)}}})'
+            )
+            w.dedent()
+        w.dedent()
+        w.line("return v")
+        w.dedent()
+
+    return write
 
 
 def _constraint_source(key: str, value: object) -> list[str]:
@@ -503,7 +565,7 @@ def _field_line(
     # its required/optional shape). Only literal defaults become Pydantic defaults.
     has_default = has_literal_default(field)
 
-    parts = _field_parts(field, wire=False)
+    parts, _extra_patterns = _field_parts(field, wire=False)
     uses_field = bool(parts)
 
     default_expr = _literal_default_expr(field, enum_type_name) if has_default else None
@@ -984,6 +1046,8 @@ def _create_field_line(
     *,
     force_required: bool = False,
     scope: ModuleScope = ModuleScope(),
+    extra_validators: tuple[MetaData, ...] = (),
+    extra_steps: list[WriteStep] | None = None,
 ) -> tuple[Piece, bool]:
     """A CREATE-model member (FR-036): keyed by the WIRE name (``field.name``) and
     carrying the WIRE-TIER per-field constraints (#224 — includes FR-036 Pin 1
@@ -998,7 +1062,11 @@ def _create_field_line(
     guards in the caller no-op for a VO carrying none of those. Returns (member,
     uses_field)."""
     type_expr, enum_type_name = _type_expr_for_field(field, imports, config, wire=True, scope=scope)
-    required = field.attrs().get(fc.FIELD_ATTR_REQUIRED) is True
+    required_by_view = any(
+        v.type == TYPE_VALIDATOR and v.sub_type == vc.VALIDATOR_SUBTYPE_REQUIRED
+        for v in extra_validators
+    )
+    required = field.attrs().get(fc.FIELD_ATTR_REQUIRED) is True or required_by_view
     literal_default = has_literal_default(field)
     auto_set = field.attrs().get(fc.FIELD_ATTR_AUTO_SET)
     is_auto_set = auto_set in (fc.AUTO_SET_ON_CREATE, fc.AUTO_SET_ON_UPDATE)
@@ -1010,7 +1078,9 @@ def _create_field_line(
     # _assigned_pk_field_names) — unless it is server-filled by a default.
     create_required = (required or force_required) and not server_filled
 
-    parts = _field_parts(field, wire=True)
+    parts, extra_patterns = _field_parts(field, wire=True, extra_validators=extra_validators)
+    if extra_patterns and extra_steps is not None:
+        extra_steps.append(_extra_pattern_validator_step(field.name, extra_patterns, imports))
     uses_field = bool(parts)
 
     py_name = field.name  # FR-036 #3 — validation models key by the WIRE name (field.name)
@@ -1032,7 +1102,12 @@ def _create_field_line(
 
 
 def _patch_field_line(
-    field: MetaField, imports: set[str], config: GenConfig, scope: ModuleScope = ModuleScope()
+    field: MetaField,
+    imports: set[str],
+    config: GenConfig,
+    scope: ModuleScope = ModuleScope(),
+    extra_validators: tuple[MetaData, ...] = (),
+    extra_steps: list[WriteStep] | None = None,
 ) -> tuple[Piece, bool]:
     """A PATCH-model member: the field is made Optional (default ``None``) yet
     carries the SAME wire-tier per-field constraints as the create model (#224), so a
@@ -1040,7 +1115,9 @@ def _patch_field_line(
     absent field is left untouched. A ``@default`` is never emitted (a patch does not
     default a column). Returns (member, uses_field)."""
     type_expr, _enum = _type_expr_for_field(field, imports, config, wire=True, scope=scope)
-    parts = _field_parts(field, wire=True)
+    parts, extra_patterns = _field_parts(field, wire=True, extra_validators=extra_validators)
+    if extra_patterns and extra_steps is not None:
+        extra_steps.append(_extra_pattern_validator_step(field.name, extra_patterns, imports))
     py_name = field.name  # FR-036 #3 — validation models key by the WIRE name (field.name)
     if parts:
         return _member(py_name, _optional(type_expr), _field_call(parts, "None")), True
@@ -1244,12 +1321,15 @@ class EntityModelGenerator:
         add/transform create-model lines."""
         cfg = config if config is not None else GenConfig(out_dir="")
         scope = module_scope(entity, cfg)
+        create_group = resolve_write_group(entity, "create")
+        check_create_group_required_fields(entity, create_group)
         auto_gen_pk = _auto_gen_pk_field_names(entity)
         assigned_pk = _assigned_pk_field_names(entity)
         binding = tph_subtype_binding(entity)
         disc_field = binding[0] if binding is not None else None
         uses_field = False
         lines: list[Piece] = []
+        self._create_extra_steps: list[WriteStep] = []
         # RESOLVING (fields()): the flat Create model subclasses BaseModel (not the entity
         # base), so it restates inherited fields too — unlike the read model's own_fields
         # subclass-emit.
@@ -1263,8 +1343,16 @@ class EntityModelGenerator:
                 # writeOnce is deliberately NOT skipped: settable exactly once is the mode.
             if f.is_derived():
                 continue  # FR-024 §7 (#214) — a derived (origin.*) field is view-computed, not create input
+            if create_group.allowed_fields is not None and f.name not in create_group.allowed_fields:
+                continue
             line, used = _create_field_line(
-                f, imports, cfg, force_required=f.name in assigned_pk, scope=scope
+                f,
+                imports,
+                cfg,
+                force_required=f.name in assigned_pk,
+                scope=scope,
+                extra_validators=create_group.view_validators_by_field.get(f.name, ()),
+                extra_steps=self._create_extra_steps,
             )
             uses_field = uses_field or used
             lines.append(line)
@@ -1302,9 +1390,11 @@ class EntityModelGenerator:
         add/transform patch-model lines."""
         cfg = config if config is not None else GenConfig(out_dir="")
         scope = module_scope(entity, cfg)
+        update_group = resolve_write_group(entity, "update")
         pk_fields = set(_primary_identity_field_names(entity))
         uses_field = False
         lines: list[Piece] = []
+        self._patch_extra_steps: list[WriteStep] = []
         # RESOLVING (fields()): the flat Patch model is self-contained (subclasses
         # BaseModel, not the entity base), so it restates inherited fields too.
         for f in entity.fields():
@@ -1319,7 +1409,16 @@ class EntityModelGenerator:
                 # set is STRIPPED on this path) — and clearing counts as a write, so the
                 # FR-035 present-null arm never reaches them either.
                 continue
-            line, used = _patch_field_line(f, imports, cfg, scope)
+            if update_group.allowed_fields is not None and f.name not in update_group.allowed_fields:
+                continue
+            line, used = _patch_field_line(
+                f,
+                imports,
+                cfg,
+                scope,
+                extra_validators=update_group.view_validators_by_field.get(f.name, ()),
+                extra_steps=self._patch_extra_steps,
+            )
             uses_field = uses_field or used
             lines.append(line)
         return lines, uses_field
@@ -1388,6 +1487,8 @@ class EntityModelGenerator:
         create_uses_field = False
         patch_lines: list[Piece] = []
         patch_uses_field = False
+        self._create_extra_steps = []
+        self._patch_extra_steps = []
         if emit_create:
             create_lines, create_uses_field = self._emit_create_lines(entity, imports, config)
             cross_rules = self._emit_cross_field_rules(entity, create_lines, imports)
@@ -1402,6 +1503,8 @@ class EntityModelGenerator:
             pyd_names.append("BaseModel")
         if uses_field or create_uses_field or patch_uses_field:
             pyd_names.append("Field")
+        if self._create_extra_steps or self._patch_extra_steps:
+            pyd_names.append("field_validator")
         if cross_rules is not None:
             pyd_names.append("model_validator")
 
@@ -1420,18 +1523,6 @@ class EntityModelGenerator:
             vo for _f, vo in pvv.provided_fields_of([*create_prov_fields, *patch_prov_fields], wire=True)
         ]
 
-        def _combine(first: WriteStep | None, second: WriteStep | None) -> WriteStep | None:
-            if first is None:
-                return second
-            if second is None:
-                return first
-
-            def _both(writer: PyWriter) -> None:
-                first(writer)
-                second(writer)
-
-            return _both
-
         create_prov_step: WriteStep | None = (
             (lambda writer: pvv.write_field_validators(writer, create_prov_fields, wire=True))
             if pvv.provided_fields_of(create_prov_fields, wire=True)
@@ -1442,7 +1533,30 @@ class EntityModelGenerator:
             if pvv.provided_fields_of(patch_prov_fields, wire=True)
             else None
         )
-        create_extra = _combine(create_prov_step, cross_rules)
+        create_extras: list[WriteStep] = [
+            *([create_prov_step] if create_prov_step is not None else []),
+            *self._create_extra_steps,
+            *([cross_rules] if cross_rules is not None else []),
+        ]
+        patch_extras: list[WriteStep] = [
+            *([patch_prov_step] if patch_prov_step is not None else []),
+            *self._patch_extra_steps,
+        ]
+
+        def _combine(steps: list[WriteStep]) -> WriteStep | None:
+            if not steps:
+                return None
+            if len(steps) == 1:
+                return steps[0]
+
+            def write_all(w: PyWriter) -> None:
+                for step in steps:
+                    step(w)
+
+            return write_all
+
+        create_extra = _combine(create_extras)
+        patch_extra = _combine(patch_extras)
 
         # The read model holds a @provided value to the rules a generated nested model
         # declares on itself. An inherited member keeps the validator of its generated base.
@@ -1543,7 +1657,7 @@ class EntityModelGenerator:
                 "GENERATED — PATCH input: all fields optional (PK, @mutability readOnly and "
                 "writeOnce excluded); present values validated (FR-036).",
                 patch_lines,
-                patch_prov_step,
+                patch_extra,
             )
         return w.to_string()
 

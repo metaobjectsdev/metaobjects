@@ -101,6 +101,7 @@ class ApiUnit:
     kind: str
     symbols: list[ApiSymbol]
     example: UnitExample | None = None
+    view_groups: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

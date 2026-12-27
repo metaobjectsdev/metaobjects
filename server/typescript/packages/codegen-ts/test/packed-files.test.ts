@@ -30,3 +30,8 @@ describe.each(["codegen-ts", "codegen-ts-react", "codegen-ts-tanstack", "cli", "
     expect(packedFiles(pkg, [...kept, ...maps])).toEqual([...kept, "package.json"].sort());
   });
 });
+
+test("the published metadata package leaves out the vocabulary coverage report, which only this repository's tests read", () => {
+  const report = ["src/registry-coverage.ts", "dist/registry-coverage.js", "dist/registry-coverage.d.ts", "dist/registry-coverage.d.ts.map"];
+  expect(packedFiles("metadata", ["src/index.ts", ...report])).toEqual(["package.json", "src/index.ts"]);
+});

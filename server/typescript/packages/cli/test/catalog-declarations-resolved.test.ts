@@ -162,6 +162,10 @@ describe("catalog declarations are resolved against what the generators emit", (
     //   iam-policy      writes files only for a model that asks about a permission; this fixture
     //                   sets no `api.guard` and declares none. codegen-ts's iam-policy test runs it
     //                   over the `iam` library, and the integration suite compiles what it writes.
+    //   screens-routes  writes files only when the model declares at least one written `place.page`
+    //                   or `app.client @shell` frame; this fixture declares neither, by design, so
+    //                   existing models without places generate byte-for-byte what they did before.
+    //                   codegen-ts-tanstack's screens-routes test suite compiles and runs its output.
     const silent = [...emissions.entries()].filter(([, e]) => e.size === 0).map(([n]) => n).sort();
     expect(silent).toEqual([
       "agent-docs",
@@ -175,6 +179,7 @@ describe("catalog declarations are resolved against what the generators emit", (
       "render-helper",
       "requirements",
       "rules-names",
+      "screens-routes",
       "shared-model",
       "template",
       "trace-helper",

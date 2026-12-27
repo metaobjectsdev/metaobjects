@@ -1,0 +1,30 @@
+name: other-group-view-validator-does-not-refuse
+description: >
+  Contact.review names email.corpOnly (must end with @corp.example). Because review
+  is neither create nor update, that view validator is a form check only and never
+  refuses POST or PATCH.
+requests:
+  - id: create-ignores-other-group-view-validator
+    method: POST
+    path: /api/contacts
+    body:
+      name: "Cara"
+      email: "cara@other.org"
+    expect:
+      status: 201
+      body:
+        hasId: true
+        row:
+          name: "Cara"
+          email: "cara@other.org"
+  - id: patch-ignores-other-group-view-validator
+    method: PATCH
+    path: /api/contacts/100
+    body:
+      email: "ada@other.org"
+    expect:
+      status: 200
+      body:
+        row:
+          name: "Ada"
+          email: "ada@other.org"

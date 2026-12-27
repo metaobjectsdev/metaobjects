@@ -20,13 +20,14 @@ is as much the point of the page as the numbers are.
 
 ## What is generated, and what is not
 
-The example keeps exactly one kind of generated code: what hand-written logic is typed
-against. Its `metaobjects.config.ts` wires two generators and nothing else.
+The example generates only what hand-written logic and navigation are typed against:
+contract-only entity types, name constants, and the model-driven places/menu/routes shell
+(`screensRoutes({ derivedScreens: "custom" })`).
 
 ```ts
 export default defineConfig({
   targets: { default: { outDir: "src/generated", outputLayout: "flat", runtime: false } },
-  generators: [entityFile(), namesFile()],
+  generators: [entityFile(), namesFile(), screensRoutes({ derivedScreens: "custom" })],
 });
 ```
 
@@ -44,7 +45,7 @@ export const doneNeedsTechnician: WriteRule = ({ entity, next }) => {
 };
 ```
 
-No route, query helper, hook, grid or form is generated. Those are the layers that say the
+No per-entity route, query helper, hook, grid or form is generated. Those are the layers that say the
 same thing for every entity, and they are the ones read from the model at runtime.
 
 ## How it works
@@ -150,39 +151,39 @@ Run it yourself: `bun run measure` in the example. It runs the reference generat
 memory on the example's own metadata, counts both sides with one rule (a line is code when
 it is not blank and not only a comment), and times the metadata lookups. The sizes are
 exact; the timings are medians from one developer machine and move with the machine
-(four runs on one day put the server's per-row overhead between 5.2 and 7.7 µs).
+(the server's per-row overhead measured 3.0 µs in one run and 5.2 to 7.7 µs across four runs on an earlier day).
 
 ### Size, for this model (5 entities and a value object)
 
 | Metadata-driven path (hand-written once, names no entity) | Files | Lines of code |
 |---|---:|---:|
-| Server: one route mount, the list contract, write checks, the model and its schema | 6 | 718 |
-| Client: the model reader, `<MetaGrid>`, `<MetaForm>` and their controls | 9 | 1108 |
-| **The mechanism: paid once, whatever the model** | 15 | 1826 |
-| **Generated and kept: types and name constants (`src/generated/`), which grow with the model** | 11 | 390 |
+| Server: one route mount, the list contract, write checks, the model and its schema | 6 | 781 |
+| Client: the model reader, `<MetaGrid>`, `<MetaForm>` and their controls | 9 | 1121 |
+| **The mechanism: paid once, whatever the model** | 15 | 1902 |
+| **Generated and kept: types, name constants and the places/menu/routes shell (`src/generated/`), which grow with the model** | 13 | 840 |
 
 | Generated path (the reference generators, same model) | Files | Lines of code |
 |---|---:|---:|
-| `entity`: types, Zod schemas and the Drizzle table | 6 | 1142 |
+| `entity`: types, Zod schemas and the Drizzle table | 6 | 678 |
 | `names`: name constants | 5 | 104 |
-| `queries`: typed query helpers | 5 | 439 |
-| `routes`: Fastify CRUD routes | 5 | 149 |
-| `hooks`: TanStack Query hooks | 10 | 800 |
-| `grid`: TanStack Table columns | 5 | 188 |
-| `grid-hook`: grid state hook | 5 | 298 |
-| `form`: React form component | 5 | 503 |
+| `queries`: typed query helpers | 5 | 240 |
+| `routes`: Fastify CRUD routes | 5 | 125 |
+| `hooks`: TanStack Query hooks | 10 | 702 |
+| `grid`: TanStack Table columns | 5 | 83 |
+| `grid-hook`: grid state hook | 5 | 260 |
+| `form`: React form component | 5 | 492 |
 | `barrel`: index.ts | 1 | 6 |
-| **Total, all of which grows with the model** | 47 | 3629 |
+| **Total, all of which grows with the model** | 47 | 2690 |
 
 | Not in either total | Files | Lines of code |
 |---|---:|---:|
-| Demo shell: the page, the dev server, seed rows | 7 | 339 |
+| Demo shell: the page, shared screens config, dev server, seed rows | 9 | 1163 |
 | Hand-written business rules | 1 | 49 |
 
-Per entity, the generated path adds about 726 lines in 9.4 files. The metadata-driven path
-adds about 78 (its types and name constants) and no hand-written code. The mechanism's
-1826 lines are paid once, so the two paths are the same size at about 3 entities, and at
-50 entities the generated path is about 36,000 lines against about 5,700.
+Per entity, the generated path adds about 538 lines in 9.4 files. The metadata-driven path
+adds about 168 (its types and name constants) and no hand-written code. The mechanism's
+1902 lines are paid once, so the two paths are the same size at about 6 entities, and at
+50 entities the generated path is about 26,900 lines against about 10,300.
 
 Read those numbers with four things in mind:
 
@@ -195,7 +196,7 @@ Read those numbers with four things in mind:
 - **The generated total is not a whole application either.** It leaves out the page that
   mounts each grid and form and the server file that registers each route, which an
   adopter writes per entity. The metadata-driven shell that does both for every entity is
-  the 150-line `app.tsx` in the "not in either total" table.
+  the demo shell in the "not in either total" table.
 - **The two are not feature-identical.** The dynamic grid shows the row a foreign key
   points at and has a filter bar; the generated grid shows the key and leaves the filter
   UI to the adopter. The generated form validates in the browser with the generated Zod
@@ -205,18 +206,18 @@ Read those numbers with four things in mind:
 
 | What | Cost | Paid |
 |---|---|---|
-| Server: read and check a list query against the model (two filters, a sort, paging) | 1.9 µs | per request |
-| Server: `ObjectManager.findMany`, 1000 rows of 9 columns | 6.63 ms (6.6 µs a row) | per request |
-| Server: the same `SELECT` through Kysely with no metadata | 1.45 ms (1.5 µs a row) | per request |
-| Server: **metadata overhead per row** (the difference) | **5.2 µs** | per row |
-| Browser: build the client model from `/_meta` (5.2 KB of JSON) | 0.12 ms | once per model load |
-| Browser: format 1000 rows of 7 columns from field metadata | 0.82 ms (0.8 µs a row) | per page drawn |
-| Browser: the same cells as plain `String(value)` | 0.04 ms (0.0 µs a row) | per page drawn |
-| Browser: **metadata overhead per row** (the difference) | **0.8 µs** | per row |
+| Server: read and check a list query against the model (two filters, a sort, paging) | 4.2 µs | per request |
+| Server: `ObjectManager.findMany`, 1000 rows of 9 columns | 6.50 ms (6.5 µs a row) | per request |
+| Server: the same `SELECT` through Kysely with no metadata | 3.46 ms (3.5 µs a row) | per request |
+| Server: **metadata overhead per row** (the difference) | **3.0 µs** | per row |
+| Browser: build the client model from `/_meta` (5.7 KB of JSON) | 0.28 ms | once per model load |
+| Browser: format 1000 rows of 7 columns from field metadata | 1.15 ms (1.1 µs a row) | per page drawn |
+| Browser: the same cells as plain `String(value)` | 0.08 ms (0.1 µs a row) | per page drawn |
+| Browser: **metadata overhead per row** (the difference) | **1.1 µs** | per row |
 
-So a page of 25 rows costs about 0.13 ms of metadata work on the server and 0.02 ms in the
+So a page of 25 rows costs about 0.08 ms of metadata work on the server and 0.03 ms in the
 browser. That is small beside a database round trip, and it is not nothing for an export of
-a million rows (5 to 8 seconds of it, across the four runs). The "browser" rows were timed in Bun, not in a
+a million rows (about 3 seconds of it in this run). The "browser" rows were timed in Bun, not in a
 browser. The raw `SELECT` returns database values as they are stored (snake-case columns,
 `0`/`1` booleans, JSON as text), so part of the difference is work a hand-written query
 would also have to do before a client could use the rows.

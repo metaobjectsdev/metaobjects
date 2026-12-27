@@ -117,3 +117,55 @@ fn the_docs_route_serves_the_model_alone_view() {
     assert_eq!(META_DOCS_ROUTE_PATH, format!("{META_ROUTE_PATH}/docs"));
     assert!(meta_json(&loaded.tree, loaded.root).starts_with('{'));
 }
+
+#[test]
+fn meta_and_docs_endpoints_serve_view_groups_and_view_validators() {
+    use metaobjects::meta_endpoint::{meta_docs_json, meta_json};
+    let dir = corpus().join("groups");
+    let mut registry = compose_registry(&core_providers()).unwrap();
+    registry.seal();
+    let collection =
+        resolve_collection(&dir.join("project"), None, &NamingRegistry::builtin()).unwrap();
+    let (sources, read_errors) = collection.read_sources();
+    assert!(read_errors.is_empty(), "{read_errors:?}");
+    let loaded = Loader::new(&registry).strict(true).load_sources(&sources);
+    assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+
+    let meta: Value = serde_json::from_str(&meta_json(&loaded.tree, loaded.root)).unwrap();
+    let children = meta["metadata.root"]["children"].as_array().unwrap();
+    let order = children
+        .iter()
+        .find_map(|c| {
+            let e = c.get("object.entity")?;
+            (e["name"].as_str() == Some("Order")).then_some(e)
+        })
+        .unwrap();
+    let group_names: Vec<&str> = order["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c.get("group.views")?.get("name")?.as_str())
+        .collect();
+    assert_eq!(group_names, vec!["stamps", "list", "create", "update"]);
+
+    let tag = children
+        .iter()
+        .find_map(|c| {
+            let e = c.get("object.entity")?;
+            (e["name"].as_str() == Some("Tag")).then_some(e)
+        })
+        .unwrap();
+    assert!(
+        tag["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c.get("group.views").is_none())
+    );
+
+    let expected_docs = std::fs::read_to_string(dir.join("expected.json")).unwrap();
+    assert_eq!(
+        meta_docs_json(&loaded.tree, loaded.root, None),
+        expected_docs
+    );
+}

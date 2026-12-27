@@ -41,6 +41,18 @@ public sealed class ApiContractWriteThroughConformanceTest
         await RunAsync(scenario, server.BaseUrl);
     }
 
+    /// <summary>The groups/ corpus (ADR-0075): create/update view groups and view validators.</summary>
+    [Theory]
+    [MemberData(nameof(GroupsScenarios))]
+    public async Task Api_contract_groups_generated(string scenarioPath)
+    {
+        var scenario = ApiContractScenarioLoader.LoadScenario(scenarioPath);
+        await using var pg = await PostgresContainer.StartAsync();
+        await using var server = await WriteThroughGeneratedServerFactory.StartGroupsAsync(pg);
+        await server.ApplySeedAsync();
+        await RunAsync(scenario, server.BaseUrl);
+    }
+
     private static async Task RunAsync(ApiScenario scenario, string baseUrl)
     {
         using var client = new HttpClient { BaseAddress = new Uri(baseUrl) };
@@ -62,6 +74,8 @@ public sealed class ApiContractWriteThroughConformanceTest
     public static IEnumerable<object[]> Scenarios() => ScenariosIn(ApiContractCorpusPaths.WriteThroughScenariosDir);
 
     public static IEnumerable<object[]> ExtendedScenarios() => ScenariosIn(ApiContractCorpusPaths.ExtendedScenariosDir);
+
+    public static IEnumerable<object[]> GroupsScenarios() => ScenariosIn(ApiContractCorpusPaths.GroupsScenariosDir);
 
     private static IEnumerable<object[]> ScenariosIn(string dir) =>
         Directory.EnumerateFiles(dir, "*.yaml", SearchOption.TopDirectoryOnly)

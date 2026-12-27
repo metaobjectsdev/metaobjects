@@ -81,6 +81,7 @@ export const t = createWords<WorkshopWordKey, { WorkOrder: WorkOrder }>({ words:
 | `createWords`, `WordsTable` | `runtime-web` | Typed lookup for `<Object>.<group>.title\|description\|empty`, `<Object>.<field>.label\|hint\|placeholder`, `<Object>.<field>.<enum>`, and `<Object>.<action>.label\|confirm\|done\|pending\|<error>` with text or record-function values, `@title`/`@description` model defaults, humanized fallbacks, and second-language tables (`locales` / `forLocale` / `withTable`). |
 | `UiCatalogProps`, `defaultComponents` | `runtime-web`, `react` | The catalog's v1 parts (`Frame`, `Record`, `RelatedList`, `Action`, `ChoicePicker`, `Notice`) are listed in [`ui-catalog.md`](ui-catalog.md#catalog-v1). `defaultComponents` draws them by default. |
 | `ScreensProvider`, `useScreens`, `useOptionalScreens`, `createUseOpen`, `renderRecordFieldValue` | `react` | Wires the shared file into a React tree, exposes a model-typed `useOpen('<place>')` hook, and lets generated grids (`EntityGrid`), forms (`<Entity>Form`) and records (`<Entity>Record`) read `screens.draw` (falling back to today's drawing when no shared file is mounted). |
+| `screensRoutes()` (`screens-routes`) | `codegen-ts-tanstack` | Generates `screens.places.ts` and `screens.routes.tsx`: typed places (`Place`, `RoutePlace`, `StepPlace`), `PlaceOpens`, `AppPermission`, `ScreenWordKey`, `ScreensModel`, `PLACE_PATHS`, `PLACE_WORDS`, `MENUS` per `app.client @shell`, `canOpen(place, can)`, `buildMenu()`, `landingPlace()`, typed `useOpen`, and `<ScreensApp>` routes. |
 
 ## Application-owned view types (`view.<name>`) and `draw`
 
@@ -152,6 +153,53 @@ Limits:
 - The CSV file is held in the browser's memory before it is saved.
 - An entity without a `list` group keeps the plain grid of `layout.dataGrid`. Add a `list` group to get the
   list above.
+
+## Generating places, menus, `canOpen`, and routes (`screens-routes`)
+
+Wire `screensRoutes()` from `@metaobjectsdev/codegen-ts-tanstack` in `metaobjects.config.ts`
+(or eject it with `meta eject screens-routes`).
+
+- **Inert without places or frames.** When a model declares no written `place.page` and no
+  `app.client @shell` frame, `screensRoutes()` emits no files, so existing models generate
+  byte-for-byte what they did before.
+- **Places and steps.** Every concrete drawn entity gets `.list`, `.view`, `.create`, and
+  `.update` (plus any extra screen groups extending them); a projection gets `.list` and
+  `.view` only. Top-level written `place.page` nodes are addressable `RoutePlace`s; nested
+  step places (`kind: "step"`) stay on the map and in `PlaceOpens` for step transitions,
+  with no URL address and no component binding in `screens.pages`.
+- **Addresses.** Derived from the same REST collection path (`@collectionName` / `restPath`)
+  the route generators use. Override any address in `screens.pages`
+  (`"Customer.list": { path: "/clients" }`). `open.href` produces real `<a href>` links and
+  outside deep links (e.g. `/work_orders/1`) resolve directly to the record. No extra router
+  dependency is required: routing runs over `webOpen`'s `AddressAdapter`.
+- **Menu and multiple fronts.** Each `app.client @shell` produces its own ordered menu under
+  `MENUS[frame]` from the frame place's `@opens` list. An unbound written place that opens
+  other places renders as a menu section; a written place bound to a component in `pages`
+  renders as a link. Two `app.client` fronts produce two menus. `landingPlace()` selects the
+  first menu entry the person may open.
+- **Permissions (`canOpen`) — the server stays the real guard.** `canOpen(place, screens.can)`
+  evaluates the model's derived CRUD permissions (`api.guard`, `crudPermission`, append-only
+  rules) and the app's `can` predicate. Disallowed entries (and empty sections) are omitted
+  from the menu, and visiting a disallowed address renders a `"Not allowed"` notice.
+  **`canOpen` is a client-side UX guard only — the server remains the authoritative access
+  control and must enforce every permission on its own routes.**
+- **Typed `useOpen` and `pages`.** `useOpen("<place>")` accepts only the places that place is
+  declared to open, and `defineScreens<ScreensModel>({ pages })` accepts only addressable
+  `RoutePlace` names. Undeclared moves, missing place names, steps, and projection write
+  places all fail to compile.
+- **Words and routes.** `PLACE_WORDS` seeds `<place>.title` from `@title` (else humanized
+  name) and `<Object>.<group>.title` from the object's name (plural for `list`), overridable
+  through `screens.words`. `<ScreensApp>` renders bound components from `screens.pages` or
+  the generated list, record, create, and update screens with all free arrows (row → record,
+  list → create, record → edit, saved → record, deleted → list). Pass
+  `screensRoutes({ derivedScreens: "custom" })` when an app draws derived screens through a
+  runtime `renderDerived` callback instead of per-entity generated UI files (as
+  `examples/dynamic-grid` does).
+- **What the generated screens show.** In a model with `group.views` the list screen shows the
+  generated `<Entity>List` (its toolbar offers New) and, with `recordFile()` wired to the same
+  target, the record screen shows `<Entity>Record` with its sections and related lists. Where the
+  forms are whole (`formFile` above), they load and save by themselves, so a refused save stays on
+  the form with the reason beside it. Other models get a plain table and field list.
 
 ## See also
 

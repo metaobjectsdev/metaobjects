@@ -84,9 +84,13 @@ const DYNAMIC_GROUPS: readonly { readonly label: string; readonly mechanism: boo
     ],
   },
   {
-    label: "Demo shell: the page, the dev server, seed rows",
+    label: "Demo shell: the page, shared screens config, dev server, seed rows",
     mechanism: false,
-    files: ["client/app.tsx", "client/main.tsx", "client/index.html", "client/app.css", "server/main.ts", "server/client-bundle.ts", "server/seed.ts"],
+    files: [
+      "client/app.tsx", "client/screens.tsx", "client/today-page.tsx",
+      "client/main.tsx", "client/index.html", "client/app.css",
+      "server/main.ts", "server/client-bundle.ts", "server/seed.ts",
+    ],
   },
   { label: "Hand-written business rules", mechanism: false, files: ["server/business-rules.ts"] },
 ];

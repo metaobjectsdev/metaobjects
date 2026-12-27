@@ -1,11 +1,12 @@
 import { defineConfig } from "@metaobjectsdev/cli";
 import { entityFile, namesFile } from "@metaobjectsdev/codegen-ts/generators";
+import { screensRoutes } from "@metaobjectsdev/codegen-ts-tanstack";
 
-// The ONLY generated code in this example: what hand-written business logic is typed
-// against. `runtime: false` makes the target contract-only: TypeScript types and Zod
-// schemas, with no Drizzle table and no route, hook, grid or form. `namesFile()` adds the
-// name constants. Everything a user sees is rendered from the loaded metadata instead
-// (src/client/), and every route is served from it (src/server/routes.ts).
+// Contract types, physical name constants, and the model-derived menu and routes
+// (`screens.places.ts` + `screens.routes.tsx`). `runtime: false` keeps the entity
+// modules contract-only (no Drizzle tables); `derivedScreens: "custom"` lets the
+// generated router delegate derived list/record/form places to `<MetaGrid>` and
+// `<MetaForm>` so live metadata reloads still update columns and fields at runtime.
 export default defineConfig({
   outDir: "src/generated",
   outputLayout: "flat",
@@ -14,5 +15,5 @@ export default defineConfig({
   targets: {
     default: { outDir: "src/generated", outputLayout: "flat", runtime: false },
   },
-  generators: [entityFile(), namesFile()],
+  generators: [entityFile(), namesFile(), screensRoutes({ derivedScreens: "custom" })],
 });

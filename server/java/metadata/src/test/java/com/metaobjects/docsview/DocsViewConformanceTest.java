@@ -124,7 +124,7 @@ public class DocsViewConformanceTest {
 
     @Test
     public void corpusHoldsTheFixturesTheReadmeDescribes() throws IOException {
-        assertEquals(List.of("crm", "model-alone", "quillhaven", "shop"), fixtures());
+        assertEquals(List.of("crm", "groups", "model-alone", "quillhaven", "shop"), fixtures());
     }
 
     @Test

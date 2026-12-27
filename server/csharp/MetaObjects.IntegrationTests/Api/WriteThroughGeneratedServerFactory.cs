@@ -41,30 +41,52 @@ internal sealed class WriteThroughGeneratedServerFactory : IAsyncDisposable
         new(() => CompileGeneratedServer(ApiContractCorpusPaths.WriteThroughMetaJson));
     private static readonly Lazy<(Assembly Assembly, IReadOnlyList<string> EntityNames)> CompiledExtended =
         new(() => CompileGeneratedServer(ApiContractCorpusPaths.ExtendedMetaJson));
+    private static readonly Lazy<(Assembly Assembly, IReadOnlyList<string> EntityNames)> CompiledGroups =
+        new(() => CompileGeneratedServer(ApiContractCorpusPaths.GroupsMetaJson));
 
     private readonly PostgresContainer _pg;
     private readonly WebApplication _app;
-    private readonly bool _extended;
+    private readonly string? _seedFile;
 
     public string BaseUrl { get; }
 
-    private WriteThroughGeneratedServerFactory(PostgresContainer pg, WebApplication app, string baseUrl, bool extended)
+    private WriteThroughGeneratedServerFactory(PostgresContainer pg, WebApplication app, string baseUrl, string? seedFile)
     {
         _pg = pg;
         _app = app;
         BaseUrl = baseUrl;
-        _extended = extended;
+        _seedFile = seedFile;
     }
+
+    public static Task<WriteThroughGeneratedServerFactory> StartGroupsAsync(PostgresContainer pg) =>
+        StartWithSchemaAsync(pg, ApiContractCorpusPaths.GroupsSchemaSql, ApiContractCorpusPaths.GroupsSeedFile, CompiledGroups);
 
     public static async Task<WriteThroughGeneratedServerFactory> StartAsync(PostgresContainer pg, bool extended = false)
     {
         if (extended)
-            await ScenarioEngine.Postgres.ExecuteScriptAsync(
-                pg.ConnectionString, await File.ReadAllTextAsync(ApiContractCorpusPaths.ExtendedSchemaSql));
-        else
-            await WriteThroughFixture.ProvisionSchemaAsync(pg.ConnectionString);
+            return await StartWithSchemaAsync(pg, ApiContractCorpusPaths.ExtendedSchemaSql, ApiContractCorpusPaths.ExtendedSeedFile, CompiledExtended);
 
-        var (assembly, entityNames) = (extended ? CompiledExtended : Compiled).Value;
+        await WriteThroughFixture.ProvisionSchemaAsync(pg.ConnectionString);
+        return await BootCompiledAsync(pg, Compiled, seedFile: null);
+    }
+
+    private static async Task<WriteThroughGeneratedServerFactory> StartWithSchemaAsync(
+        PostgresContainer pg,
+        string schemaSql,
+        string seedFile,
+        Lazy<(Assembly Assembly, IReadOnlyList<string> EntityNames)> compiled)
+    {
+        await ScenarioEngine.Postgres.ExecuteScriptAsync(
+            pg.ConnectionString, await File.ReadAllTextAsync(schemaSql));
+        return await BootCompiledAsync(pg, compiled, seedFile);
+    }
+
+    private static async Task<WriteThroughGeneratedServerFactory> BootCompiledAsync(
+        PostgresContainer pg,
+        Lazy<(Assembly Assembly, IReadOnlyList<string> EntityNames)> compiled,
+        string? seedFile)
+    {
+        var (assembly, entityNames) = compiled.Value;
         var dbContextType = MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{GeneratedNamespace}.AppDbContext")
             ?? throw new InvalidOperationException("generated AppDbContext type not found");
 
@@ -75,8 +97,7 @@ internal sealed class WriteThroughGeneratedServerFactory : IAsyncDisposable
 
         var app = builder.Build();
 
-        // Mount each generated Map<Entity>Routes(app, "/api"). Both Customer and Order
-        // emit a routes class; only Order's write-through routes are exercised.
+        // Mount each generated Map<Entity>Routes(app, "/api").
         foreach (var entity in entityNames)
         {
             var routesType = MetaObjects.IntegrationTests.GeneratedTypes.Find(assembly, $"{GeneratedNamespace}.{entity}Routes");
@@ -86,11 +107,11 @@ internal sealed class WriteThroughGeneratedServerFactory : IAsyncDisposable
         }
 
         await app.StartAsync();
-        return new WriteThroughGeneratedServerFactory(pg, app, LoopbackKestrel.BoundUrl(app), extended);
+        return new WriteThroughGeneratedServerFactory(pg, app, LoopbackKestrel.BoundUrl(app), seedFile);
     }
 
-    public Task ApplySeedAsync() => _extended
-        ? ReportFixture.ApplySeedAsync(_pg.ConnectionString, ApiContractCorpusPaths.ExtendedSeedFile)
+    public Task ApplySeedAsync() => _seedFile is not null
+        ? ReportFixture.ApplySeedAsync(_pg.ConnectionString, _seedFile)
         : WriteThroughFixture.ApplySeedAsync(_pg.ConnectionString, ApiContractCorpusPaths.WriteThroughSeedFile);
 
     public async ValueTask DisposeAsync()

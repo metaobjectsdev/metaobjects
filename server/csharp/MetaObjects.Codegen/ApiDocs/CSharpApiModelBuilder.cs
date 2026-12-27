@@ -25,7 +25,11 @@
 // document MODEL only.
 
 using MetaObjects.Codegen.Generators;
+using MetaObjects.Core.Field;
 using MetaObjects.Meta;
+using MetaObjects.Presentation.Screens;
+using static MetaObjects.Core.Field.FieldConstants;
+using static MetaObjects.Presentation.Screens.ScreensConstants;
 using static MetaObjects.Shared.BaseTypes;
 using static MetaObjects.Template.TemplateConstants;
 
@@ -162,7 +166,69 @@ public sealed class CSharpApiModelBuilder
 
         // No symbols (e.g. an abstract object) → no unit at all (never an empty unit).
         if (symbols.Count == 0) return null;
-        return new ApiUnit(CSharpNaming.ModelClassName(obj), PackageOf(obj), unitKind, symbols);
+        var viewGroups = ViewGroupLines(obj);
+        return new ApiUnit(
+            CSharpNaming.ModelClassName(obj), PackageOf(obj), unitKind, symbols,
+            viewGroups.Count > 0 ? viewGroups : null);
+    }
+
+    private static List<string> ViewGroupLines(MetaObject obj)
+    {
+        var groups = obj.Children()
+            .Where(c => c.Type == TYPE_GROUP && c.SubType == GROUP_SUBTYPE_VIEWS)
+            .ToList();
+        if (groups.Count == 0) return [];
+        var outList = new List<string>();
+        foreach (var g in groups)
+        {
+            var entries = MetaGroups.GroupViews(obj, g.Name);
+            string viewsPart = entries.Count == 0
+                ? "none"
+                : string.Join(", ", entries.Select(e => $"`{e.Text}`"));
+            var parts = new List<string> { $"`{g.Name}`", $"views: {viewsPart}" };
+
+            if (g.Name is GROUP_NAME_CREATE or GROUP_NAME_UPDATE)
+            {
+                var mode = g.Name == GROUP_NAME_CREATE ? InputMode.Create : InputMode.Update;
+                var discriminator = obj.Attr("discriminator") as string;
+                var accepted = new List<string>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var e in entries)
+                {
+                    if (e.Field is null || seen.Contains(e.Field.Name)) continue;
+                    if (mode == InputMode.Update && !string.IsNullOrEmpty(discriminator) && discriminator == e.Field.Name) continue;
+                    bool writeDenied = e.Field.Attr(FIELD_ATTR_FORM_EXCLUDE) is true || CredentialFields.IsCredential(e.Field);
+                    if (FieldInput.TakesInput(e.Field, mode, obj) && !writeDenied)
+                    {
+                        seen.Add(e.Field.Name);
+                        accepted.Add(e.Field.Name);
+                    }
+                }
+                parts.Add($"accepts: {(accepted.Count == 0 ? "none" : string.Join(", ", accepted.Select(f => $"`{f}`")))}");
+            }
+
+            var validatorItems = new List<string>();
+            var seenViews = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var e in entries)
+            {
+                if (e.View is null) continue;
+                string viewRef = e.Field is not null && e.View.Name.Length > 0
+                    ? $"{e.Field.Name}.{e.View.Name}"
+                    : e.Text;
+                if (seenViews.Contains(viewRef)) continue;
+                var validators = e.View.Children().Where(c => c.Type == TYPE_VALIDATOR).ToList();
+                if (validators.Count == 0) continue;
+                seenViews.Add(viewRef);
+                string vList = string.Join(", ", validators.Select(v =>
+                    v.Name.Length > 0 ? $"`{v.Name}` `validator.{v.SubType}`" : $"`validator.{v.SubType}`"));
+                validatorItems.Add($"`{viewRef}` ({vList})");
+            }
+            if (validatorItems.Count > 0)
+                parts.Add($"view validators: {string.Join(", ", validatorItems)}");
+
+            outList.Add(string.Join(" · ", parts));
+        }
+        return outList;
     }
 
     private void AddRestSymbols(List<ApiSymbol> symbols, MetaObject entity, string ns, MetaRoot root)

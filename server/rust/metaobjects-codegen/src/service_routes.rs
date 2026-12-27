@@ -323,7 +323,7 @@ pub fn body_spec(tree: &Tree, fields: &[FieldPlan], reject_unknown: bool) -> Bod
         create: names(&create),
         create_required: names(&|f| create(f) && f.create == Presence::Required),
         update: names(&update),
-        update_not_null: names(&|f| update(f) && !f.optional),
+        update_not_null: names(&|f| update(f) && f.patch_not_null),
         reject_unknown,
     }
 }

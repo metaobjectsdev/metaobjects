@@ -22,6 +22,8 @@ data class ApiUnit(
     /** `"entity"` | `"value"` | `"projection"` | `"report"` | `"template"` — drives the index's entities-vs-templates split. */
     val kind: String,
     val symbols: List<ApiSymbol>,
+    /** One compact line per declared or inherited `group.views` on this unit (empty when none). */
+    val viewGroups: List<String> = emptyList(),
 )
 
 /**
