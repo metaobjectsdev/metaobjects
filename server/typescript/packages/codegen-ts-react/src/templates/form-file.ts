@@ -111,6 +111,7 @@ import {
   collectWholeViewValidatorChecks,
   extractDependentFieldRules,
   extractModelDefaults,
+  isMovedByActions,
   extractReferencePickers,
   findLockField,
   flattenLayoutFields,
@@ -2066,7 +2067,11 @@ function writeWholeFormFile(
   const refinedTph = tphPin !== undefined && hasInsertRefinements(entity);
   const shown = new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name));
   if (tphPin !== undefined) shown.add(tphPin.fieldName);
-  const notShown = insertSchemaFields(entity).filter((f) => !f.optional && !shown.has(f.name)).map((f) => f.name);
+  // A state its actions move stays out of what a create sends, also when it has a default.
+  const moved = new Set(flatSurfaceFields(entity).filter((f) => isMovedByActions(f, "create", entity)).map((f) => f.name));
+  const notShown = insertSchemaFields(entity)
+    .filter((f) => !shown.has(f.name) && (!f.optional || moved.has(f.name)))
+    .map((f) => f.name);
   const shownRules = crossFieldRefinement(entity, shown);
   const ownCreateSchema = hasInsertRefinements(entity)
     && (notShown.length > 0 || shownRules.rules.length < crossFieldRefinement(entity).rules.length);

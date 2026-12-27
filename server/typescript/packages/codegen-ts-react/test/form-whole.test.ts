@@ -651,6 +651,40 @@ describe("whole generated TypeScript forms (build 12)", () => {
     expect("refundReason" in submitted!).toBe(false);
   });
 
+  test("a lifecycle's state is left out on create and read on update; the rules follow the record's state", async () => {
+    const model = structuredClone(WHOLE_SHOP_MODEL) as any[];
+    const status = model[1]["object.entity"].children.find((c: any) => c["field.enum"]?.name === "status")["field.enum"];
+    status.children = [{ "transition.action": { name: "ship", "@from": ["pending"], "@to": "shipped" } }];
+    const { load } = await generateShop(model);
+    const OrderForm = load("Order.form").OrderForm as any;
+    let created: Json | undefined;
+    const fresh = render(React.createElement(OrderForm, { onSubmit: (v: Json) => { created = v; } })).container;
+    expect(fresh.querySelector('[data-entry="status"]')).toBeNull();
+    // It starts as pending, so its note is required and its refund reason is not there.
+    expect(fresh.querySelector('[data-entry="promoNote"]')?.getAttribute("data-required")).toBe("true");
+    expect(fresh.querySelector('[name="refundReason"]')).toBeNull();
+    fireEvent.input(fresh.querySelector('[name="orderNumber"]')!, { target: { value: "ORD-1" } });
+    fireEvent.input(fresh.querySelector('[name="promoNote"]')!, { target: { value: "hello" } });
+    fireEvent.click(fresh.querySelector("button[type=submit]")!);
+    await waitFor(() => expect(created).toBeDefined());
+    expect("status" in created!).toBe(false);
+    cleanup();
+
+    let updated: Json | undefined;
+    const record = { id: 5, orderNumber: "ORD-5", status: "refunded", refundReason: "late", updatedAt: "2026-01-01T00:00:00Z" };
+    const edit = render(React.createElement(OrderForm, {
+      mode: "update", defaultValues: record, onSubmit: (v: Json) => { updated = v; },
+    })).container;
+    expect(edit.querySelector('[name="status"]')).toBeNull();
+    expect(edit.querySelector('[data-entry="status"]')?.textContent).toContain("refunded");
+    expect(edit.querySelector('[data-entry="promoNote"]')?.getAttribute("data-required")).not.toBe("true");
+    fireEvent.input(edit.querySelector('[name="refundReason"]')!, { target: { value: "too late" } });
+    fireEvent.click(edit.querySelector("button[type=submit]")!);
+    await waitFor(() => expect(updated).toBeDefined());
+    expect(updated).toMatchObject({ refundReason: "too late" });
+    expect("status" in updated!).toBe(false);
+  });
+
   test("reference picker queries target list route with search=<typed>&limit=20, draws choice, and selects via keyboard", async () => {
     const { load } = await generateShop();
     const OrderForm = load("Order.form").OrderForm as any;
