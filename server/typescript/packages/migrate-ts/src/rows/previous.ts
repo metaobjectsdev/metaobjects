@@ -6,6 +6,7 @@ import {
   FIELD_SUBTYPE_INT,
   FIELD_SUBTYPE_LONG,
   RENAMED_FROM_KEY_NAME,
+  isAppendOnly,
   oldNamesOf,
   type MetaObject,
 } from "@metaobjectsdev/metadata";
@@ -127,8 +128,11 @@ export function findRemovedRows(plan: RowsPlan, records: RowsRecords | undefined
       const at = renamed.follow(object, parts, key);
       if (now.has(recordId(at))) continue;
       const shown = Object.values(at).map(showRecord).join(" ");
+      const advice = isAppendOnly(object)
+        ? "Its table is append-only, so the row stays there. Put it back in the file."
+        : deleteAdvice(lineKey(object, at), e?.format ?? "yaml");
       problems.push(
-        `${name}: the row ${shown} was in this file before and is now in neither list.\n${deleteAdvice(lineKey(object, at), e?.format ?? "yaml")}${e !== undefined ? `\n(${e.files.join(", ")})` : ""}`,
+        `${name}: the row ${shown} was in this file before and is now in neither list.\n${advice}${e !== undefined ? `\n(${e.files.join(", ")})` : ""}`,
       );
     }
   }

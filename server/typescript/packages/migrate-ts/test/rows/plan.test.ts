@@ -393,3 +393,67 @@ describe("what the last migration loaded", () => {
     expect(problems(() => plan(status({ code: "open" }, { code: "gone", "@renamedFrom": "lost" }), records))).toBe("(accepted)");
   });
 });
+
+describe("the rows of an append-only table", () => {
+  const appendOnly = (name: string, ...children: Node[]): Node =>
+    ({ "object.entity": { name, "@appendOnly": true, children: [{ "source.rdb": {} }, ...children] } });
+  const code = [required("string", "code"), field("string", "label")];
+  const MODEL_WITH_LOG = JSON.stringify({ "metadata.root": { package: "log", children: [
+    appendOnly("Reason", ...id, ...code, unique("reasonByCode", "code")),
+    entity("Actor", ...code, { "identity.primary": { name: "pk", "@fields": ["code"] } }),
+    appendOnly("Entry", ...id, required("string", "actorCode"),
+      { "identity.reference": { name: "actor", "@fields": ["actorCode"], "@references": "Actor", "@onUpdate": "cascade" } }),
+    entity("Draft", ...id, required("string", "actorCode"),
+      { "identity.reference": { name: "actor", "@fields": ["actorCode"], "@references": "Actor", "@onUpdate": "cascade" } }),
+  ] } });
+
+  let log: MetaData;
+  beforeAll(async () => {
+    const loaded = await new MetaDataLoader().load([new InMemoryStringSource(MODEL_WITH_LOG)]);
+    expect(loaded.errors).toEqual([]);
+    log = loaded.root;
+  });
+  const plan = (data: Data, previous?: RowsRecords) => planRowsMigration({
+    plan: readRows({ files: [file(data, "rows/log.yaml")], root: log, dialect: "postgres", expected: buildExpectedSchema(log, { dialect: "postgres" }) }),
+    previous,
+  });
+  const reasons = (more: Data): Data => ({ "log::Reason": { once: true, ...more } });
+
+  test("are only added", () => {
+    const { statements } = plan(reasons({ rows: [{ code: "login", label: "Signed in" }] }));
+    expect(statements.join("\n")).toContain('ON CONFLICT ("code") DO NOTHING');
+    expect(statements.join("\n")).not.toMatch(/UPDATE|DELETE/);
+  });
+
+  test("are never changed, renamed or deleted", () => {
+    expect(problems(() => plan({ "log::Reason": { rows: [{ code: "login", "@renamedFrom": "signin" }], delete: [{ code: "lost" }] } }))).toMatchInlineSnapshot(`
+      "Reason: its table is append-only, so a rows file may add rows and never change one. Add once: true.
+      (rows/log.yaml)
+      Reason: its table is append-only, so no row can get a new key. Take out @renamedFrom.
+      (rows/log.yaml)
+      Reason: its table is append-only, so no row can be deleted. Take out delete:.
+      (rows/log.yaml)"
+    `);
+    expect(problems(() => plan({ "log::Reason": { once: false, rows: [{ code: "login" }] } }))).toContain("Add once: true");
+  });
+
+  test("stay in the file, and no delete line is suggested", () => {
+    const { records } = plan(reasons({ rows: [{ code: "login" }, { code: "lost" }] }));
+    expect(problems(() => plan(reasons({ rows: [{ code: "login" }] }), records))).toMatchInlineSnapshot(`
+      "Reason: the row lost was in this file before and is now in neither list.
+      Its table is append-only, so the row stays there. Put it back in the file.
+      (rows/log.yaml)"
+    `);
+    expect(problems(() => plan({}, records))).not.toContain("delete:");
+  });
+
+  test("stop a rename that the database would carry into them", () => {
+    const { statements } = plan({ "log::Actor": { rows: [{ code: "robot", "@renamedFrom": "bot" }] } });
+    const at = (text: string): number => statements.findIndex((s) => s.includes(text));
+    const update = at('UPDATE "actors"');
+    expect(at("entries still uses actors bot")).toBeGreaterThanOrEqual(0);
+    expect(at("entries still uses actors bot")).toBeLessThan(update);
+    // An ordinary table follows the rename, and is checked after it.
+    expect(at("drafts still uses actors bot")).toBeGreaterThan(update);
+  });
+});
