@@ -14,8 +14,9 @@
 // fresh clone and cleanup would refuse everything forever. It is the same question,
 // asked of the same evidence, as the overwrite decision.
 
+import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
 import { describe, test, expect } from "bun:test";
-import { reconcileOrphans } from "../src/reconcile-orphans.js";
+import { reconcileOrphans, refusedOrphanMessage } from "../src/reconcile-orphans.js";
 
 const SNAPSHOT = "// @generated\ntest('x', () => { expect.unreachable('stub'); });\n";
 const EDITED = "// @generated\ntest('x', () => { expect(real()).toBe(true); });\n";
@@ -120,5 +121,45 @@ describe("reconcileOrphans", () => {
     expect(d.remove).toEqual([]);
     expect(d.refused).toEqual([]);
     expect(d.vanished).toEqual([]);
+  });
+});
+
+describe("refusedOrphanMessage — a model that records the rename names the new object", () => {
+  const load = async () => {
+    const value = (name: string, was?: string) => ({
+      "object.value": {
+        name, ...(was !== undefined ? { "@renamedFrom": { name: was } } : {}),
+        children: [{ "field.string": { name: "label" } }],
+      },
+    });
+    const { root, errors } = await new MetaDataLoader({ strict: true }).load([new InMemoryStringSource(JSON.stringify({
+      "metadata.root": {
+        package: "acme::crm",
+        children: [value("Client", "acme::crm::Customer"), value("SalesOrder", "acme::shop::CustomerOrder"), value("Label")],
+      },
+    }), { id: "meta.crm.json" })]);
+    expect(errors.map(String)).toEqual([]);
+    return root;
+  };
+  const CLIENT = " 'acme::crm::Customer' was renamed to 'acme::crm::Client': its files are now generated under that name.";
+  const ORDER = " 'acme::shop::CustomerOrder' was renamed to 'acme::crm::SalesOrder': its files are now generated under that name.";
+
+  test("a file with the old name in it", async () => {
+    const root = await load();
+    for (const file of ["crm/Customer.queries.ts", "crm/customer_queries.py", "useCustomers/CustomerApi.java"]) {
+      expect(refusedOrphanMessage([file], "g", root)).toEndWith(`follow a rename).${CLIENT}`);
+    }
+  });
+
+  test("the more exact old name wins, and each object is named once", async () => {
+    const root = await load();
+    expect(refusedOrphanMessage(["CustomerOrder.ts", "CustomerOrder.routes.ts"], "g", root)).toEndWith(`follow a rename).${ORDER}`);
+    expect(refusedOrphanMessage(["Customer.ts", "CustomerOrder.ts"], "g", root)).toEndWith(CLIENT + ORDER);
+  });
+
+  test("a file with no old name in it, and only its directory has one", async () => {
+    const root = await load();
+    expect(refusedOrphanMessage(["Customer/Label.ts", "Customerless.ts"], "g", root))
+      .toBe(refusedOrphanMessage(["Customer/Label.ts", "Customerless.ts"], "g"));
   });
 });

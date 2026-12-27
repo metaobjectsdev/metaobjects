@@ -277,7 +277,9 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `@aliases` — hunt weak/absent generated docs and deprecation tracked only in code comments;
   these doc attrs flow into JSDoc / XML-doc / Postgres `COMMENT` / Mermaid doc-gen, and
   `@deprecated` / `@replacedBy` model lifecycle the codebase tracks by hand. (`@notes` is the
-  internal-only rationale slot — never emitted to user-facing doc-gen.)
+  internal-only rationale slot — never emitted to user-facing doc-gen.) `@renamedFrom` on any
+  item records its old name, so `meta migrate` keeps the data: hunt rename steps written by
+  hand in migrations.
 - *Layers: client.* **Forms, grids and hooks** — hunt hand-written form components, TanStack Query hooks and
   table column definitions over a modeled entity, whatever the backend: the client tiers are
   generated from the same model and call any port's generated routes.

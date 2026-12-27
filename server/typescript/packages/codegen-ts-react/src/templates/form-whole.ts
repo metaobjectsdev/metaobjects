@@ -66,6 +66,8 @@ import {
   isMetaRoot,
   refTarget,
   resolveRelationshipReference,
+  lifecyclesOf,
+  rulesSettingsOfModel,
   takesInput,
   tenantOwnerFieldOf,
   type MetaData,
@@ -85,7 +87,7 @@ import {
   viewForContext,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { humanize, labelForEntry, viewKindForEntry } from "@metaobjectsdev/codegen-ts/templates/field-meta";
-import { drawsWholeForms } from "@metaobjectsdev/codegen-ts/templates/record-groups";
+import { drawsWholeForms, modelHasAnyGroup } from "@metaobjectsdev/codegen-ts/templates/record-groups";
 import {
   NUMERIC_FIELD_SUBTYPES,
   crossFieldLiteral,
@@ -415,6 +417,18 @@ export function collectWholeViewValidatorChecks(entries: readonly WholeFormField
   return checks;
 }
 
+/**
+ * A lifecycle's state: the service moves it by a state change and refuses it on the generic write,
+ * so a form reads it. A create starts in the initial state, unless the project lets it start in any.
+ * A model without view groups draws no actions that could move it, so its forms are unchanged.
+ */
+export function isMovedByActions(field: MetaField, mode: "create" | "update", entity: MetaObject): boolean {
+  if (!lifecyclesOf(entity).some((l) => l.field.name === field.name)) return false;
+  const root = entity.root();
+  if (!isMetaRoot(root) || !modelHasAnyGroup(root)) return false;
+  return mode === "update" || rulesSettingsOfModel(entity).lifecycleCreate === "initial";
+}
+
 function entryCanInput(
   field: MetaField,
   mode: "create" | "update",
@@ -426,6 +440,7 @@ function entryCanInput(
   if (field.name === tenantOwner) return false;
   if (discField !== undefined && field.name === discField) return false;
   if (isAutoManagedField(field)) return false;
+  if (isMovedByActions(field, mode, entity)) return false;
   return takesInput(field, mode, entity);
 }
 

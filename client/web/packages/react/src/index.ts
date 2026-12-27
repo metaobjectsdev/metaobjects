@@ -68,6 +68,14 @@ export {
   type RecordRelatedListSectionProps,
   type ToOneGroupFieldSpec,
 } from "./record-runtime.js";
+export {
+  useRecordActions,
+  type RecordActionFormProps,
+  type RecordActionSpec,
+  type RecordActionsSpec,
+  type UseRecordActionsOptions,
+  type UseRecordActionsResult,
+} from "./record-actions.js";
 export { CurrencyInput, type CurrencyInputProps } from "./currency-input.js";
 export { TimestampInput, type TimestampInputProps } from "./timestamp-input.js";
 export {

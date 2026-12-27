@@ -43,6 +43,7 @@ export {
 } from "./core/field/takes-input.js";
 export * from "./core/attr/attr-constants.js";
 export * from "./core/documentation/doc-constants.js";
+export * from "./core/renames/renames-constants.js";
 export * from "./core/validator/validator-constants.js";
 export * from "./core/identity/identity-constants.js";
 export * from "./core/index/index-constants.js";
@@ -405,6 +406,7 @@ export type {
   ValidationContext,
   SymbolTable,
   LoaderCode,
+  NameFacet,
   ReferenceFacet,
   ReferenceDescriptor,
   ReferenceMatch,
@@ -676,6 +678,20 @@ export {
   groupsRule,
 } from "./presentation/screens/screens-rules.js";
 export { screensProvider } from "./presentation/screens/screens-provider.js";
+
+// The rename record (ADR-0076): `@renamedFrom` on any node.
+export { renamesProvider } from "./core/renames/renames-provider.js";
+export {
+  parseOldNames,
+  formatOldName,
+  renamedFromEntries,
+  oldNamesOf,
+  presentNamePath,
+  presentFullName,
+  nameKeys,
+  formerNameHints,
+} from "./core/renames/renamed-from.js";
+export type { OldName, RenamedFromEntry } from "./core/renames/renamed-from.js";
 
 // The docs view: the port-neutral facts every documentation page reads (docs/features/docs-view.md).
 export * from "./docs-view/index.js";

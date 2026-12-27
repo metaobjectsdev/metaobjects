@@ -26,6 +26,7 @@ use crate::requirement_walk::{
 };
 use crate::rules_check::Severity;
 use crate::validate::refs::did_you_mean_hint;
+use crate::validate::renamed_from::former_name_hints;
 
 pub const ERR_REQUIREMENT_LINK_ABOVE_FLOOR: &str = "ERR_REQUIREMENT_LINK_ABOVE_FLOOR";
 pub const ERR_REQUIREMENT_DANGLING_REF: &str = "ERR_REQUIREMENT_DANGLING_REF";
@@ -543,6 +544,7 @@ pub fn check_requirements(
         return out;
     }
 
+    let former = former_name_hints(tree, root);
     for item in &scan.addressed {
         let req = item.node;
         let req_path = item.path.clone();
@@ -637,7 +639,10 @@ pub fn check_requirements(
             let resolved =
                 target.is_some_and(|t| is_object_ref || resolve_member(tree, t, &path).is_some());
             if !resolved && req_requires_live_nodes(tree, req) {
+                // A name the model says was renamed has one answer, so it replaces the guesses.
+                let renamed = former.hint(&format!("'{r}'."));
                 let hint = match target {
+                    _ if !renamed.is_empty() => renamed,
                     None => did_you_mean_hint(tree, root, owner),
                     Some(t) => missing_member_hint(tree, t, &path),
                 };

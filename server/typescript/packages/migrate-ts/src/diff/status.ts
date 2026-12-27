@@ -1,6 +1,7 @@
 import type { Change, AllowOptions, ColumnDefault } from "../types.js";
 import { isWidening } from "../sql-type.js";
 import { dropsAutoSequenceDefault } from "../pg-identity-default.js";
+import { fullDropName } from "../qualified-name.js";
 import { DEFAULT_DB_SCHEMA_POSTGRES } from "@metaobjectsdev/metadata";
 
 /**
@@ -57,7 +58,7 @@ function blockFor(
   switch (c.kind) {
     case "drop-column": {
       const blocked = gate(allow, "dropColumn", "destructive: drop-column not allowed (pass allow.dropColumn)");
-      if (blocked !== null) return blocked;
+      if (blocked !== null && allow.dropColumnNames?.includes(fullDropName(c)) !== true) return blocked;
       const readBy = c.readBy ?? [];
       if (readBy.length > 0) {
         return gate(allow, "dropColumnReadByView",
@@ -68,6 +69,7 @@ function blockFor(
       return null;
     }
     case "drop-table":
+      if (allow.dropTableNames?.includes(fullDropName(c)) === true) return null;
       return gate(allow, "dropTable", "destructive: drop-table not allowed (pass allow.dropTable)");
     case "drop-index":
       // Carried through a rename-column: the same rule over the same data — nothing is lost.
@@ -116,6 +118,7 @@ function blockFor(
       }
       // Identity, not bare name — see viewIdentity().
       if (recreatedViews.has(viewIdentity(c.view, c.schema))) return null; // recreate pair — view survives
+      if (c.replacedBy !== undefined) return null; // renamed in the model — the new one takes its place
       return gate(allow, "dropView", "destructive: drop-view not allowed (pass allow.dropView)");
     }
 

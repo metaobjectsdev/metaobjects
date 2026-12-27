@@ -9,7 +9,7 @@
 import { sql, type Kysely } from "kysely";
 import { DEFAULT_DB_SCHEMA_POSTGRES } from "@metaobjectsdev/metadata";
 import { renameExprIdentifiers } from "./check-expr-compare.js";
-import { qualifiedDbName } from "./qualified-name.js";
+import { qualifiedDbName, renameSource } from "./qualified-name.js";
 import { schemaSpread } from "./schema-spread.js";
 import type { Change, SchemaSnapshot, TableDescriptor } from "./types.js";
 import {
@@ -59,13 +59,13 @@ export async function findUniqueIndexDuplicates(
   changes: readonly Change[],
   actual: SchemaSnapshot,
 ): Promise<UniqueIndexDuplicateViolation[]> {
-  const renamedTables = new Map<string, string>();
+  const renamedTables = new Map<string, { name: string; schema?: string }>();
   const renamedColumns = new Map<string, Map<string, string>>();
   const addedColumns = new Map<string, Set<string>>();
 
   for (const c of changes) {
     if (c.kind === "rename-table") {
-      renamedTables.set(qualifiedDbName({ name: c.to, schema: c.schema }), c.from);
+      renamedTables.set(qualifiedDbName({ name: c.to, schema: c.schema }), renameSource(c));
     } else if (c.kind === "rename-column") {
       const id = qualifiedDbName({ name: c.table, schema: c.schema });
       let m = renamedColumns.get(id);
@@ -87,8 +87,8 @@ export async function findUniqueIndexDuplicates(
   for (const c of changes) {
     if (c.kind !== "add-index" || !c.index.unique || c.carriedByRename === true) continue;
     const targetId = qualifiedDbName({ name: c.table, schema: c.schema });
-    const liveTableName = renamedTables.get(targetId) ?? c.table;
-    const liveTable = actualById.get(qualifiedDbName({ name: liveTableName, schema: c.schema }));
+    const live = renamedTables.get(targetId) ?? { name: c.table, ...schemaSpread(c.schema) };
+    const liveTable = actualById.get(qualifiedDbName(live));
     if (liveTable === undefined) continue; // brand-new table — no existing rows
 
     const colRenames = renamedColumns.get(targetId);
@@ -111,7 +111,7 @@ export async function findUniqueIndexDuplicates(
     const keys = keyExpressionsOf(c.index.columns, liveExpr, resolveLiveCol);
     if (keys.length === 0) continue;
 
-    const tableRef = formatTableRef(liveTableName, c.schema, dialect);
+    const tableRef = formatTableRef(live.name, live.schema, dialect);
     const whereSql = duplicateFilterWhereSql(keys, liveWhere);
     const groupBy = keys.join(", ");
 
@@ -139,8 +139,8 @@ export async function findUniqueIndexDuplicates(
     const inspectSql = uniqueIndexDuplicateSelectSql(tableRef, liveColumns, liveExpr, liveWhere);
 
     violations.push({
-      table: liveTableName,
-      ...schemaSpread(c.schema),
+      table: live.name,
+      ...schemaSpread(live.schema),
       index: c.index.name,
       ...(liveWhere !== undefined ? { where: liveWhere } : {}),
       duplicateKeyCount,

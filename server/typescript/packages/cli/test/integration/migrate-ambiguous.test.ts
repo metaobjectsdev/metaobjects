@@ -148,8 +148,8 @@ describe("meta migrate — --rename-column", () => {
 
 // ---------------------------------------------------------------------------
 // End-to-end verification of EVERY printed rename command on SQLite AND Postgres:
-// trigger the refusal, extract the exact printed flag(s) from the CLI output,
-// run `meta migrate` with those exact printed flags, apply the emitted migration,
+// trigger the refusal, take the printed `@renamedFrom` line(s) or the corrected flag(s) from
+// the CLI output, run `meta migrate` again with exactly those, apply the emitted migration,
 // and assert that the rename happened and the seeded rows kept their values.
 // ---------------------------------------------------------------------------
 
@@ -184,6 +184,31 @@ function extractPrintedRenameArgs(text: string): string[] {
     return inline[1]!.trim().split(/\s+/);
   }
   throw new Error(`no printed rename command found in:\n${text}`);
+}
+
+/**
+ * Add every printed `@renamedFrom` line to the item and the file its sentence names, and return
+ * the items. `migrate-renamed-from.test.ts` pastes the line as text; this one is about which
+ * lines are printed for which change.
+ */
+function addPrintedLines(repo: string, text: string): string[] {
+  const blocks = [...text.matchAll(
+    /If the (object|field) \S+ was renamed to (\S+), add this\nto that \w+ in (\S+) and run the same command again:\n\n {4}(.+)\n/g)];
+  if (blocks.length === 0) throw new Error(`no @renamedFrom line found in:\n${text}`);
+  // The structured output and stderr may both carry the text.
+  const seen = new Map(blocks.map((b) => [`${b[1]} ${b[2]}`, b] as const));
+  for (const [, itemType, name, file, line] of seen.values()) {
+    const path = join(repo, file!);
+    const model = JSON.parse(readFileSync(path, "utf8"));
+    const objects = model["metadata.root"].children.map((c: Record<string, unknown>) => c["object.entity"]);
+    const nodes = itemType === "object"
+      ? objects
+      : objects.flatMap((o: { children: Record<string, unknown>[] }) => o.children.flatMap((c) => Object.values(c)));
+    const node = nodes.find((n: { name?: string }) => n.name === name!.split("::").pop());
+    Object.assign(node, JSON.parse(`{${line}}`));
+    writeFileSync(path, JSON.stringify(model, null, 2));
+  }
+  return [...seen.keys()];
 }
 
 function crmModel(opts: {
@@ -238,7 +263,7 @@ async function querySqlite(dbUrl: string, table: string, emailCol: string): Prom
   }
 }
 
-describe("printed rename commands work verbatim and keep rows (SQLite)", () => {
+describe("what a refused rename prints works and keeps rows (SQLite)", () => {
   test("field name passed to --rename-column → printed command renames column and keeps rows", async () => {
     const { repo, dbUrl, metaPath } = await setupSqliteCrm();
     try {
@@ -301,7 +326,7 @@ describe("printed rename commands work verbatim and keep rows (SQLite)", () => {
     }
   });
 
-  test("table renamed together with a column → printed command renames both and keeps rows", async () => {
+  test("table renamed together with a column → the printed lines rename both and keep rows", async () => {
     const { repo, dbUrl, metaPath } = await setupSqliteCrm();
     try {
       writeFileSync(metaPath, crmModel({ entity: "Client", table: "clients", emailField: "contactEmail" }));
@@ -310,17 +335,11 @@ describe("printed rename commands work verbatim and keep rows (SQLite)", () => {
       ]);
       expect(blocked.code).toBe(1);
       const combined = `${blocked.out}\n${blocked.err}`;
-      expect(combined).toMatch(/if customers became clients and email became contact_email/i);
-      expect(combined).not.toContain("keep its data");
-      const printedArgs = extractPrintedRenameArgs(combined);
-      expect(printedArgs).toEqual([
-        "--rename-table", "customers=clients",
-        "--rename-column", "clients.email=contact_email",
-      ]);
-      expect(combined.indexOf("--rename-table customers=clients")).toBeLessThan(combined.indexOf("--allow drop-table"));
+      expect(addPrintedLines(repo, combined)).toEqual(["object acme::crm::Client", "field contactEmail"]);
+      expect(combined.indexOf("@renamedFrom")).toBeLessThan(combined.indexOf("--allow drop-table:public.customers"));
 
       const good = await captureRun([
-        "migrate", "--from-db", "--cwd", repo, "--db", dbUrl, "--slug", "rename-both", "--apply", ...printedArgs,
+        "migrate", "--from-db", "--cwd", repo, "--db", dbUrl, "--slug", "rename-both", "--apply",
       ]);
       expect(good.code).toBe(0);
       const sqlText = readFileSync(join(repo, ".metaobjects", "migrations", findMigrationDir(join(repo, ".metaobjects", "migrations"), "rename-both")!, "up.sql"), "utf8");
@@ -391,7 +410,7 @@ describe("printed rename commands work verbatim and keep rows (SQLite)", () => {
     }
   });
 
-  test("ambiguous column rename names table, columns, model field, and printed command keeps rows", async () => {
+  test("ambiguous column rename names table, columns and field, and its line keeps rows", async () => {
     const { repo, dbUrl, metaPath } = await setupSqliteCrm();
     try {
       writeFileSync(metaPath, crmModel({ entity: "Customer", table: "customers", emailField: "emails" }));
@@ -402,12 +421,11 @@ describe("printed rename commands work verbatim and keep rows (SQLite)", () => {
       const combined = `${amb.out}\n${amb.err}`;
       expect(combined).toContain("public.customers.email");
       expect(combined).toContain("public.customers.emails");
-      expect(combined).toContain("acme::crm::Customer.emails");
-      const printedArgs = extractPrintedRenameArgs(combined);
-      expect(printedArgs).toEqual(["--rename-column", "customers.email=emails"]);
+      expect(combined).toContain("acme::crm::Customer.email was renamed to emails");
+      expect(addPrintedLines(repo, combined)).toEqual(["field emails"]);
 
       const good = await captureRun([
-        "migrate", "--from-db", "--cwd", repo, "--db", dbUrl, "--slug", "amb-col", "--apply", ...printedArgs,
+        "migrate", "--from-db", "--cwd", repo, "--db", dbUrl, "--slug", "amb-col", "--apply",
       ]);
       expect(good.code).toBe(0);
       expect(await querySqlite(dbUrl, "customers", "emails")).toEqual([
@@ -419,7 +437,7 @@ describe("printed rename commands work verbatim and keep rows (SQLite)", () => {
     }
   });
 
-  test("ambiguous high-overlap table+column rename names tables, object, columns, field, and printed command keeps rows", async () => {
+  test("ambiguous high-overlap table+column rename names tables, object and field, and its lines keep rows", async () => {
     const extras = ["f1", "f2", "f3", "f4", "f5", "f6", "f7"];
     const { repo, dbUrl, metaPath } = await setupSqliteCrm(extras);
     try {
@@ -432,15 +450,10 @@ describe("printed rename commands work verbatim and keep rows (SQLite)", () => {
       expect(combined).toContain("public.customers");
       expect(combined).toContain("public.clients");
       expect(combined).toContain("acme::crm::Client");
-      expect(combined).toContain("acme::crm::Client.contactEmail");
-      const printedArgs = extractPrintedRenameArgs(combined);
-      expect(printedArgs).toEqual([
-        "--rename-table", "customers=clients",
-        "--rename-column", "clients.email=contact_email",
-      ]);
+      expect(addPrintedLines(repo, combined)).toEqual(["object acme::crm::Client", "field contactEmail"]);
 
       const good = await captureRun([
-        "migrate", "--from-db", "--cwd", repo, "--db", dbUrl, "--slug", "amb-both", "--apply", ...printedArgs,
+        "migrate", "--from-db", "--cwd", repo, "--db", dbUrl, "--slug", "amb-both", "--apply",
       ]);
       expect(good.code).toBe(0);
       expect(await querySqlite(dbUrl, "clients", "contact_email")).toEqual([
@@ -460,7 +473,10 @@ async function runPostgresPrintedCase(spec: {
   initialFlags?: string[];
   extraFlagsOnRetry?: string[];
   assertMessage: (combined: string) => void;
-  expectedPrintedArgs: string[];
+  /** The corrected flags, when the run was refused for a flag. */
+  expectedPrintedArgs?: string[];
+  /** The items whose `@renamedFrom` line is printed, when it was refused for a possible rename. */
+  expectedLines?: string[];
   expectedTable: string;
   expectedEmailCol: string;
 }): Promise<void> {
@@ -504,10 +520,11 @@ async function runPostgresPrintedCase(spec: {
     const combined = `${bad.out}\n${bad.err}`;
     spec.assertMessage(combined);
 
-    const printedArgs = extractPrintedRenameArgs(combined);
-    expect(printedArgs).toEqual(spec.expectedPrintedArgs);
+    if (spec.expectedLines !== undefined) expect(addPrintedLines(repo, combined)).toEqual(spec.expectedLines);
+    const printedArgs = spec.expectedPrintedArgs === undefined ? [] : extractPrintedRenameArgs(combined);
+    expect(printedArgs).toEqual(spec.expectedPrintedArgs ?? []);
 
-    // Run `meta migrate` with the EXACT printed flags and apply the emitted Postgres SQL.
+    // Run `meta migrate` with exactly what was printed and apply the emitted Postgres SQL.
     const good = await captureRun([
       "migrate", "--cwd", repo, "--dialect", "postgres", "--slug", "rename",
       ...(spec.extraFlagsOnRetry ?? []),
@@ -536,7 +553,7 @@ async function runPostgresPrintedCase(spec: {
   }
 }
 
-describe("printed rename commands work verbatim and keep rows (Postgres)", () => {
+describe("what a refused rename prints works and keeps rows (Postgres)", () => {
   test("field name passed to --rename-column", async () => {
     await runPostgresPrintedCase({
       after: { entity: "Customer", table: "customers", emailField: "contactEmail" },
@@ -585,11 +602,9 @@ describe("printed rename commands work verbatim and keep rows (Postgres)", () =>
     await runPostgresPrintedCase({
       after: { entity: "Client", table: "clients", emailField: "contactEmail" },
       assertMessage: (t) => {
-        expect(t).toMatch(/if customers became clients and email became contact_email/i);
-        expect(t).not.toContain("keep its data");
-        expect(t.indexOf("--rename-table customers=clients")).toBeLessThan(t.indexOf("--allow drop-table"));
+        expect(t.indexOf("@renamedFrom")).toBeLessThan(t.indexOf("--allow drop-table:public.customers"));
       },
-      expectedPrintedArgs: ["--rename-table", "customers=clients", "--rename-column", "clients.email=contact_email"],
+      expectedLines: ["object acme::crm::Client", "field contactEmail"],
       expectedTable: "clients",
       expectedEmailCol: "contact_email",
     });
@@ -598,11 +613,9 @@ describe("printed rename commands work verbatim and keep rows (Postgres)", () =>
       schema: "crm",
       after: { entity: "Client", table: "clients", emailField: "contactEmail" },
       assertMessage: (t) => {
-        expect(t).toMatch(/if customers became clients and email became contact_email/i);
-        expect(t).not.toContain("keep its data");
-        expect(t.indexOf("--rename-table crm.customers=clients")).toBeLessThan(t.indexOf("--allow drop-table"));
+        expect(t.indexOf("@renamedFrom")).toBeLessThan(t.indexOf("--allow drop-table:crm.customers"));
       },
-      expectedPrintedArgs: ["--rename-table", "crm.customers=clients", "--rename-column", "crm.clients.email=contact_email"],
+      expectedLines: ["object acme::crm::Client", "field contactEmail"],
       expectedTable: "clients",
       expectedEmailCol: "contact_email",
     });
@@ -629,9 +642,9 @@ describe("printed rename commands work verbatim and keep rows (Postgres)", () =>
       assertMessage: (t) => {
         expect(t).toContain("public.customers.email");
         expect(t).toContain("public.customers.emails");
-        expect(t).toContain("acme::crm::Customer.emails");
+        expect(t).toContain("acme::crm::Customer.email was renamed to emails");
       },
-      expectedPrintedArgs: ["--rename-column", "customers.email=emails"],
+      expectedLines: ["field emails"],
       expectedTable: "customers",
       expectedEmailCol: "emails",
     });
@@ -644,9 +657,8 @@ describe("printed rename commands work verbatim and keep rows (Postgres)", () =>
         expect(t).toContain("public.customers");
         expect(t).toContain("public.clients");
         expect(t).toContain("acme::crm::Client");
-        expect(t).toContain("acme::crm::Client.contactEmail");
       },
-      expectedPrintedArgs: ["--rename-table", "customers=clients", "--rename-column", "clients.email=contact_email"],
+      expectedLines: ["object acme::crm::Client", "field contactEmail"],
       expectedTable: "clients",
       expectedEmailCol: "contact_email",
     });

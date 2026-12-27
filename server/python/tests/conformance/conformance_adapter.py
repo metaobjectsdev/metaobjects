@@ -15,6 +15,7 @@ from metaobjects.meta.core.requirement.requirements_provider import requirements
 from metaobjects.meta.core.rules.rules_provider import rules_provider
 from metaobjects.meta.core.systems.systems_provider import systems_provider
 from metaobjects.meta.presentation.screens.screens_provider import screens_provider
+from metaobjects.meta.core.renames.renames_provider import renames_provider
 from metaobjects.meta.persistence.db.db_provider import db_provider
 from metaobjects.meta.persistence.view_expressions.view_expressions_provider import (
     view_expressions_provider,
@@ -150,6 +151,31 @@ def _example_app_own_groups_provider() -> Provider:
     return p
 
 
+def _example_marked_name_provider() -> Provider:
+    """Test-only — a project's own source.topic, whose @topic holds a name (ADR-0076)."""
+    from metaobjects.meta.persistence.source.meta_source import MetaSource
+    from metaobjects.shared.base_types import TYPE_SOURCE
+    from metaobjects.validation_types import NameFacet
+
+    p = Provider("example-marked-name", dependencies=("metaobjects-core-types",))
+    p.add(
+        TypeDefinition(
+            type=TYPE_SOURCE,
+            sub_type="topic",
+            factory=MetaSource,
+            description="A message topic an object is read from — test-only.",
+            attrs=[
+                AttrSchema(
+                    "topic", "string", required=True, names=NameFacet("topic"),
+                    description="The topic's name.",
+                )
+            ],
+            child_rules=[],
+        )
+    )
+    return p
+
+
 def _noop_provider(provider_id: str, *deps: str) -> Provider:
     return Provider(provider_id, dependencies=tuple(deps))
 
@@ -186,6 +212,7 @@ _PROVIDER_MAP: dict[str, Provider] = {
     requirements_provider.id: requirements_provider,  # "metaobjects-requirements"
     systems_provider.id: systems_provider,          # "metaobjects-systems-core"
     screens_provider.id: screens_provider,          # "metaobjects-screens"
+    renames_provider.id: renames_provider,          # "metaobjects-renames"
     # Back-compat alias: pre-rename fixtures (and other ports' fixtures) still name the
     # provider "metaobjects-template"; map it to the renamed prompt provider — the same
     # alias the TS adapter keeps (adapter.ts: "metaobjects-template": promptProvider).
@@ -194,6 +221,7 @@ _PROVIDER_MAP: dict[str, Provider] = {
     "example-template-briefing": _example_template_briefing_provider(),
     "example-custom-vocabulary": _example_custom_vocabulary_provider(),
     "example-app-own-groups": _example_app_own_groups_provider(),
+    "example-marked-name": _example_marked_name_provider(),
     "cycle-a": _noop_provider("cycle-a", "cycle-b"),
     "cycle-b": _noop_provider("cycle-b", "cycle-a"),
     "depends-on-missing": _noop_provider("depends-on-missing", "does-not-exist"),

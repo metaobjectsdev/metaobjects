@@ -20,3 +20,20 @@ import { DEFAULT_DB_SCHEMA_POSTGRES } from "@metaobjectsdev/metadata";
 export function qualifiedDbName(obj: { name: string; schema?: string | undefined }): string {
   return `${obj.schema ?? DEFAULT_DB_SCHEMA_POSTGRES}.${obj.name}`;
 }
+
+/** Where the table of a `rename-table` change is before it runs: its old name, in the schema
+ *  it leaves when the rename also moves it. */
+export function renameSource(
+  c: { from: string; schema?: string; fromSchema?: string },
+): { name: string; schema?: string } {
+  const schema = c.fromSchema ?? c.schema;
+  return { name: c.from, ...(schema !== undefined ? { schema } : {}) };
+}
+
+/** The full database name of what a drop removes: `schema.table`, or `schema.table.column`. */
+export function fullDropName(
+  c: { table: string; column?: string; schema?: string | undefined },
+): string {
+  const table = qualifiedDbName({ name: c.table, schema: c.schema });
+  return c.column === undefined ? table : `${table}.${c.column}`;
+}

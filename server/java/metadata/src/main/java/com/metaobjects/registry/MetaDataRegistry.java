@@ -558,6 +558,9 @@ public class MetaDataRegistry {
             if (a.ref() != null) {
                 builder.attrRef(a.name(), a.ref());
             }
+            if (a.names() != null) {
+                builder.attrNames(a.name(), a.names());
+            }
         }
         // ADR-0062: register() only checks names new to the slot's full requirement set, so
         // a name this slot inherits and the directive re-declares is checked here.
@@ -1121,6 +1124,9 @@ public class MetaDataRegistry {
                     if (attrDoc != null && attrDoc.ref() != null) {
                         rebuilt = rebuilt.withRef(attrDoc.ref());
                     }
+                    if (attrDoc != null && attrDoc.names() != null) {
+                        rebuilt = rebuilt.withNames(attrDoc.names());
+                    }
                 }
                 String key = rebuilt.getName();
                 if (key == null || "*".equals(key)) {
@@ -1172,6 +1178,9 @@ public class MetaDataRegistry {
             }
             if (doc != null && doc.ref() != null) {
                 commonAttributes.put(e.getKey(), commonAttributes.get(e.getKey()).withRef(doc.ref()));
+            }
+            if (doc != null && doc.names() != null) {
+                commonAttributes.put(e.getKey(), commonAttributes.get(e.getKey()).withNames(doc.names()));
             }
         }
 
@@ -1768,6 +1777,9 @@ public class MetaDataRegistry {
         if (doc.ref() != null && !doc.ref().equals(req.getRef())) {
             out = out.withRef(doc.ref());
         }
+        if (doc.names() != null && !doc.names().equals(req.getNames())) {
+            out = out.withNames(doc.names());
+        }
         if (doc.allowedValues() != null && !doc.allowedValues().equals(req.getAllowedValues())) {
             out = out.withAllowedValues(doc.allowedValues());
         }
@@ -1817,6 +1829,10 @@ public class MetaDataRegistry {
             // The reference facet comes from the definition when it states one.
             if (doc.ref() != null && !doc.ref().equals(req.getRef())) {
                 rebuilt = rebuilt.withRef(doc.ref());
+                reqChanged = true;
+            }
+            if (doc.names() != null && !doc.names().equals(req.getNames())) {
+                rebuilt = rebuilt.withNames(doc.names());
                 reqChanged = true;
             }
             if (reqChanged) {

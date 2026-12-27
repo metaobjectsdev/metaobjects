@@ -45,12 +45,13 @@ const STAGE_ORDER: Record<Change["kind"], number> = {
   "drop-fk": 1, "drop-check": 1,
   "create-table": 1,
   "drop-index": 1.5,
+  // Before the column changes, which name a renamed column as it is called afterwards.
+  "rename-column": 1.7,
   "add-column": 2, "drop-column": 2,
   "change-column-type": 2, "change-column-nullable": 2, "change-column-default": 2,
   "change-column-identity": 2,
   // After column changes (the identity exists), before anything that could read the name.
   "alter-sequence": 2.5,
-  "rename-column": 3,
   "change-comment": 3.5,
   "add-index": 4,
   "add-fk": 5,
@@ -88,13 +89,23 @@ export function renderPostgres(changes: Change[]): EmitResult {
       ...[...downStmts].reverse(), ...downHelpers.map(dropHelper),
     ].join("\n\n"),
     recreatedTables: new Set(), // postgres alters in place; no recreate-and-copy
-    notices: [...recreated].sort().map((k) => `view ${k}: dropped and recreated; its grants are carried over.`),
+    notices: [
+      ...[...recreated].sort().map((k) => `view ${k}: dropped and recreated; its grants are carried over.`),
+      ...replacedViewNotices(sorted),
+    ],
   };
 }
 
 /** The key a recreated view is tracked by: `<schema>.<name>`, the default schema spelled out. */
 function viewKey(name: string, schema: string | undefined): string {
   return `${schema ?? DEFAULT_DB_SCHEMA_POSTGRES}.${name}`;
+}
+
+/** A renamed view is a new view to Postgres, so the privileges on the old one do not follow it. */
+function replacedViewNotices(changes: readonly Change[]): string[] {
+  return changes.flatMap((c) => c.kind === "drop-view" && c.replacedBy !== undefined
+    ? [`view ${qualifiedDbName({ name: c.view, ...(c.schema !== undefined ? { schema: c.schema } : {}) })}: replaced by ${c.replacedBy}; grant its privileges again on the new view.`]
+    : []);
 }
 
 /**
@@ -224,6 +235,7 @@ function createSchemaStmts(sorted: readonly Change[]): string[] {
     const s =
       c.kind === "create-table" ? c.table.schema
       : c.kind === "create-view" ? (c.schema ?? c.view.schema)
+      : c.kind === "rename-table" && c.fromSchema !== undefined ? c.schema
       : undefined;
     if (s !== undefined && s !== DEFAULT_DB_SCHEMA_POSTGRES) schemas.add(s);
   }
@@ -341,7 +353,12 @@ function renderRenameColumn(c: Extract<Change, { kind: "rename-column" }>, dir: 
  */
 function renderRenameTable(c: Extract<Change, { kind: "rename-table" }>, dir: "up" | "down"): string {
   const up = dir === "up";
-  const table = `ALTER TABLE ${quoteQualified(up ? c.from : c.to, c.schema)} RENAME TO ${quote(up ? c.to : c.from)};`;
+  // A table that moves goes to its new schema under its old name first, then takes the new name.
+  const move = c.fromSchema === undefined ? [] : [
+    `ALTER TABLE ${quoteQualified(c.from, up ? c.fromSchema : c.schema)} SET SCHEMA ${quote((up ? c.schema : c.fromSchema) ?? DEFAULT_DB_SCHEMA_POSTGRES)};`,
+  ];
+  const rename = c.from === c.to ? []
+    : [`ALTER TABLE ${quoteQualified(up ? c.from : c.to, c.schema)} RENAME TO ${quote(up ? c.to : c.from)};`];
   const flip = (r: NameChange): NameChange => (up ? r : { from: r.to, to: r.from });
   const carried = [
     ...(c.constraintRenames ?? []).map(flip).map((r) =>
@@ -349,7 +366,7 @@ function renderRenameTable(c: Extract<Change, { kind: "rename-table" }>, dir: "u
     ...(c.indexRenames ?? []).map(flip).map((r) =>
       `ALTER INDEX ${quoteIndexQualified(r.from, c.schema)} RENAME TO ${quote(r.to)};`),
   ];
-  const lines = [table, ...carried];
+  const lines = [...move, ...rename, ...carried];
   return (up ? lines : [...lines].reverse()).join("\n\n");
 }
 

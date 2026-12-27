@@ -6,6 +6,7 @@ import { type AttrValue } from "../../shared/meta-data.js";
 import { DATA_TYPE_OBJECT, type DataType } from "../../data-type.js";
 import { registerAttrClass } from "../../attr-class-map.js";
 import { ATTR_SUBTYPE_PROPERTIES } from "./attr-constants.js";
+import { ATTR_RENAMED_FROM } from "../renames/renames-constants.js";
 
 export class PropertiesAttr extends MetaAttr {
   override get dataType(): DataType {
@@ -20,6 +21,8 @@ export class PropertiesAttr extends MetaAttr {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
       return [{ message: `attribute '@${this.name}' must be of type 'properties' but got ${runtimeTypeName(value)}` }];
     }
+    // @renamedFrom has its own check, which says how to write several old names (ADR-0076).
+    if (this.name === ATTR_RENAMED_FROM) return [];
     const errors: ValueError[] = [];
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
       if (Array.isArray(entry)) {

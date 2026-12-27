@@ -1,0 +1,10 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_RENAMED_FROM_STORED_JSON",
+      "path": "acme::crm::Geo.latitude",
+      "message": "acme::crm::Geo.latitude was renamed from \"lat\" to \"latitude\". What is already stored keeps the old key, in: public.clients.home_geo. MetaObjects does not rewrite stored data; rewrite those keys yourself."
+    }
+  ]
+}

@@ -18,6 +18,7 @@ pub mod prompt;
 mod prompt_credential;
 pub mod refs;
 pub mod relationships;
+pub mod renamed_from;
 pub mod reporting;
 pub mod rules;
 pub mod structure;
@@ -91,14 +92,14 @@ pub type PassFn = fn(&Ctx<'_>, &mut Findings);
 ///  validateIndexLookupFields                  validateColumnNameCollisions
 ///  validateRetiredRequirementLinks            runRegisteredValidation
 ///  validateTemplatePayloadRefs                validateAttrSchema (errors + warnings)
-///  validateFieldObjectStorage                 validateFieldMap
-///  validateEnumMaxLength                      validateIdentitySequence
-///  validateCrossFieldValidators               validateDbCheck
-///  validateSourceRoles                        validateSourceEscapes
-///  validateSourcePhysicalNames                validateFieldMutability
-///  validateEnumNormalizeAmbiguity (warning)   validateEnumNormalizeCollision
-///  validateSourceParameterRef                 validateDiscriminator
-///  validateFieldDefaults
+///  validateRenamedFrom                        validateFieldObjectStorage
+///  validateFieldMap                           validateEnumMaxLength
+///  validateIdentitySequence                   validateCrossFieldValidators
+///  validateDbCheck                            validateSourceRoles
+///  validateSourceEscapes                      validateSourcePhysicalNames
+///  validateFieldMutability                    validateEnumNormalizeAmbiguity (warning)
+///  validateEnumNormalizeCollision             validateSourceParameterRef
+///  validateDiscriminator                      validateFieldDefaults
 /// ```
 pub const PASSES: &[(&str, PassFn)] = &[
     ("subtype rules", structure::subtype_rules),
@@ -176,6 +177,7 @@ pub const PASSES: &[(&str, PassFn)] = &[
         prompt::validate_template_payload_refs,
     ),
     ("attr schema", attrs::attr_schema),
+    ("renamed from", renamed_from::validate_renamed_from),
     ("field object storage", field::validate_field_object_storage),
     ("field map", field::validate_field_map),
     ("enum max length", field::validate_enum_max_length),

@@ -34,6 +34,7 @@ use crate::timing::{
     PHASE_TREE, PHASE_YAML,
 };
 use crate::validate::refs::{RefMatch, SymbolTable, facet_of};
+use crate::validate::renamed_from::former_name_hints;
 use crate::validate::structure::preorder;
 use crate::validate::util::{ObjectIndex, find_hop};
 use crate::validate::{self, Ctx, Findings};
@@ -299,6 +300,14 @@ impl<'r> Loader<'r> {
             timings.phase(PHASE_REFS, || {
                 resolve_references(&mut tree, root, &top, self.registry);
             });
+            // ADR-0076: an error that quotes a former name says what the item is called now.
+            if !errors.is_empty() {
+                let former = former_name_hints(&tree, root);
+                for e in &mut errors {
+                    let hint = former.hint(&e.message);
+                    e.message.push_str(&hint);
+                }
+            }
             root
         };
         // The terminal phase: the tree is complete, so it becomes read-only and its

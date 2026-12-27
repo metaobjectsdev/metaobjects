@@ -15,6 +15,8 @@ import { describe, test, expect } from "bun:test";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import Ajv2020 from "ajv/dist/2020";
+import { applyProviderDefinition, type ProviderDefinition } from "../src/provider-data.js";
+import { TypeRegistry } from "../src/registry.js";
 
 function repoRoot(): string {
   let dir = import.meta.dir;
@@ -51,8 +53,8 @@ function withAttr(attr: Record<string, unknown>): unknown {
 }
 
 describe("definition schema — the existing definition files", () => {
-  test("spec/metamodel holds the 24 core definition files", () => {
-    expect(definitionFiles.length).toBe(24);
+  test("spec/metamodel holds the 25 core definition files", () => {
+    expect(definitionFiles.length).toBe(25);
   });
 
   for (const file of definitionFiles) {
@@ -119,6 +121,49 @@ describe("definition schema — the existing definition files", () => {
         `credential.base @issuerSystem ${JSON.stringify({ targetType: "system" })}`,
       ].sort(),
     );
+  });
+});
+
+describe("definition schema — the name facet", () => {
+  test("names with a dotted form is accepted on a single-valued string attr", () => {
+    expect(errorsOf(withAttr({ names: { form: "schema.table.column" } }))).toBe("");
+    expect(errorsOf(withAttr({ names: { form: "topic" } }))).toBe("");
+  });
+
+  for (const [why, attr] of [
+    ["an empty facet", { names: {} }],
+    ["an unknown key", { names: { form: "topic", other: true } }],
+    ["a form with an empty label", { names: { form: "schema..table" } }],
+    ["an array attr", { names: { form: "topic" }, isArray: true }],
+    ["an attr that is not a string", { names: { form: "topic" }, subType: "int" }],
+    ["an attr that is also a reference", { names: { form: "topic" }, ref: { targetType: "resource" } }],
+  ] as const) {
+    test(`${why} is refused, by the schema and by the reader`, () => {
+      const doc = withAttr(attr as Record<string, unknown>);
+      expect(errorsOf(doc)).not.toBe("");
+      expect(() => applyProviderDefinition(new TypeRegistry(), doc as ProviderDefinition, {})).toThrow();
+    });
+  }
+
+  test("the core definitions mark exactly these attributes", () => {
+    const found = new Set<string>();
+    for (const file of definitionFiles) {
+      const doc = JSON.parse(readFileSync(join(specDir, file), "utf-8")) as {
+        types?: { type: string; children?: { name?: string; names?: { form: string } }[] }[];
+        extends?: { type: string; children?: { name?: string; names?: { form: string } }[] }[];
+      };
+      for (const t of [...(doc.types ?? []), ...(doc.extends ?? [])]) {
+        for (const c of t.children ?? []) {
+          if (c.names !== undefined) found.add(`${t.type} @${c.name} ${c.names.form}`);
+        }
+      }
+    }
+    expect([...found].sort()).toEqual([
+      "field @column schema.table.column",
+      "object @collectionName collection",
+      "source @table schema.table",
+      "source @view schema.view",
+    ]);
   });
 });
 
