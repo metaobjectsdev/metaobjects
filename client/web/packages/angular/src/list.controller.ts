@@ -998,7 +998,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
 
     if (ref !== undefined) {
       if (empty) return { resolved: { kind: "text", text: "" }, text: "", badge: false };
-      const displayed = this.references.display(raw, ref, { draw, open, link: false });
+      const displayed = this.references.display(raw, ref, { draw, open, link: false, surface: "grid" });
       const targetKey = link !== undefined ? resolveLinkKey(row, link.key) : undefined;
       if (link !== undefined && open !== undefined && (link.key === undefined || targetKey !== undefined)) {
         const href = open.href(link.place, targetKey);

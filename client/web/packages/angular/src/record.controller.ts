@@ -1,4 +1,4 @@
-import { computed, signal } from "@angular/core";
+import { computed, signal, type WritableSignal } from "@angular/core";
 import {
   MAX_REFERENCE_BATCH_SIZE, NO_FETCHER_MESSAGE, buildFilterQs, chunkReferenceIds,
   createWords, encodeRecordKey, extractListRows, fetchReferenceRows, lookupWordOverride,
@@ -7,7 +7,7 @@ import {
   type OpenFn, type PartState, type RecordKey, type ReferenceTargetSpec,
   type ScreenDraw, type ScreensConfig,
 } from "@metaobjectsdev/runtime-web";
-import { resolveAngularFetcher, resolveRecordFieldValue } from "./screens.js";
+import { resolveAngularFetcher, resolveGridCellValue, resolveRecordFieldValue } from "./screens.js";
 
 export const DEFAULT_RELATED_LIST_LIMIT = 20;
 const fallbackOpen: OpenFn<string> = webOpen<string>();
@@ -99,6 +99,7 @@ export class RelatedListController<Row = Readonly<Record<string, unknown>>> {
   private loadedUrl = "";
   private token = 0;
   private readonly unsub: () => void;
+  private readonly spec: WritableSignal<RelatedListFetchSpec>;
 
   readonly screensSig = signal<ScreensConfig<any> | undefined>(undefined);
   readonly state = signal<PartState<readonly Row[]>>({ status: "reading" });
@@ -115,12 +116,12 @@ export class RelatedListController<Row = Readonly<Record<string, unknown>>> {
       ?? this.opts.title;
   });
   readonly emptyMessage = computed(() => createWords({ words: this.screensSig()?.words as never })(`${this.opts.targetEntity}.${this.opts.targetGroup ?? "list"}.empty`));
-  readonly canSeeAll = computed(() => this.opts.backRefField !== undefined && this.spec.parentId !== undefined && this.state().status !== "refused");
+  readonly canSeeAll = computed(() => this.opts.backRefField !== undefined && this.spec().parentId !== undefined && this.state().status !== "refused");
   readonly seeAllHref = computed(() => this.canSeeAll()
-    ? ((this.screensSig()?.open as OpenFn<string> | undefined) ?? fallbackOpen).href(`${this.opts.targetEntity}.list`, undefined, { filter: { [this.opts.backRefField!]: this.spec.parentId } })
+    ? ((this.screensSig()?.open as OpenFn<string> | undefined) ?? fallbackOpen).href(`${this.opts.targetEntity}.list`, undefined, { filter: { [this.opts.backRefField!]: this.spec().parentId } })
     : undefined);
   readonly canCreate = computed(() => {
-    if (this.state().status === "refused" || this.opts.createEntity === undefined || this.spec.parentId === undefined) return false;
+    if (this.state().status === "refused" || this.opts.createEntity === undefined || this.spec().parentId === undefined) return false;
     const can = this.screensSig()?.can as ((p: string) => boolean) | undefined;
     return can === undefined || this.opts.createPermission === undefined || can(this.opts.createPermission);
   });
@@ -131,14 +132,15 @@ export class RelatedListController<Row = Readonly<Record<string, unknown>>> {
     return tot !== undefined && tot > len ? `${len} of ${tot}` : tot === undefined && this.hasMore() ? `${len}+` : undefined;
   });
 
-  constructor(private spec: RelatedListFetchSpec, private readonly opts: RelatedListMetaOptions) {
+  constructor(spec: RelatedListFetchSpec, private readonly opts: RelatedListMetaOptions) {
+    this.spec = signal(spec);
     this.screensSig.set(opts.screens);
     this.fetcher = resolveAngularFetcher(opts.screens, opts.fetcher);
-    this.unsub = onRecordsChanged(() => { void this.load(this.spec); });
+    this.unsub = onRecordsChanged(() => { void this.load(); });
   }
 
-  async load(spec: RelatedListFetchSpec = this.spec): Promise<void> {
-    this.spec = spec;
+  async load(spec: RelatedListFetchSpec = this.spec()): Promise<void> {
+    this.spec.set(spec);
     if (this.fetcher === undefined) { this.state.set({ status: "failed", error: new Error(NO_FETCHER_MESSAGE), message: NO_FETCHER_MESSAGE }); return; }
     if (spec.parentId === undefined) return;
     const pageSize = relatedPageSize(spec);
@@ -166,10 +168,10 @@ export class RelatedListController<Row = Readonly<Record<string, unknown>>> {
     }
   }
 
-  seeAll(): void { if (this.canSeeAll()) (this.screensSig()?.open as OpenFn<string> | undefined)?.(`${this.opts.targetEntity}.list`, undefined, { filter: { [this.opts.backRefField!]: this.spec.parentId } }); }
+  seeAll(): void { if (this.canSeeAll()) (this.screensSig()?.open as OpenFn<string> | undefined)?.(`${this.opts.targetEntity}.list`, undefined, { filter: { [this.opts.backRefField!]: this.spec().parentId } }); }
   create(): void {
     if (!this.canCreate() || this.opts.createEntity === undefined) return;
-    ((this.screensSig()?.open as OpenFn<string> | undefined) ?? fallbackOpen)(`${this.opts.createEntity}.create`, undefined, this.opts.createParentField !== undefined ? { [this.opts.createParentField]: this.spec.parentId } : undefined);
+    ((this.screensSig()?.open as OpenFn<string> | undefined) ?? fallbackOpen)(`${this.opts.createEntity}.create`, undefined, this.opts.createParentField !== undefined ? { [this.opts.createParentField]: this.spec().parentId } : undefined);
   }
   openRow(row: Readonly<Record<string, unknown>>): void {
     const pk = row[this.opts.targetPkField];
@@ -229,14 +231,16 @@ export class ReferenceBatchController {
   display(
     value: unknown,
     target: ReferenceTargetSpec,
-    opts: { readonly draw?: ScreenDraw<string, DrawRenderer<any, unknown>> | undefined; readonly open?: OpenFn<any, any> | undefined; readonly link?: boolean | undefined } = {},
+    opts: { readonly draw?: ScreenDraw<string, DrawRenderer<any, unknown>> | undefined; readonly open?: OpenFn<any, any> | undefined; readonly link?: boolean | undefined; readonly surface?: "record" | "grid" | undefined } = {},
   ): RenderedReference {
     if (value == null || value === "") return { text: "" };
     const row = this.lookup(target.path, value);
     const parts = row === undefined ? [] : target.choice.flatMap((e) => {
       const v = row[e.field];
       if (v == null || v === "") return [];
-      const r = resolveRecordFieldValue(opts.draw, e.view, v, { field: e.key, record: row }, e.currency);
+      const r = opts.surface === "grid"
+        ? resolveGridCellValue(opts.draw, e.key, { view: e.view, currency: e.currency?.currency, locale: e.currency?.locale }, v, row)
+        : resolveRecordFieldValue(opts.draw, e.view, v, { field: e.key, record: row }, e.currency);
       return r.text.length > 0 ? [r.text] : [];
     });
     const text = parts.length > 0 ? parts.join(" ") : String(value);

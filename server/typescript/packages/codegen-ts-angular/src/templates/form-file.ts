@@ -242,11 +242,11 @@ function writeWholeFormFile(
     w.line(`readonly initialValues = ${inputFn}<Partial<${row}> | undefined>(undefined);`);
     w.line(`readonly given = ${inputFn}<Partial<${row}> | undefined>(undefined);`);
     w.line(`readonly done = ${outputFn}<${row}>();`);
-    w.line(`readonly controller = new ${ctrl}<${row}>(${camel}FormDescriptor, { screens: this.screens, fetcher: this.fetcher, onDone: (saved) => this.done.emit(saved) });`);
+    w.line(`controller!: ${ctrl}<${row}>;`);
     w.block("ngOnInit(): void {", () => {
-      w.line("this.controller.open({ mode: this.mode(), id: this.id(), defaultValues: this.defaultValues(), parent: this.parent(), initialValues: this.initialValues(), given: this.given(), screens: this.screens, fetcher: this.fetcher, onDone: (saved) => this.done.emit(saved) });");
+      w.line(`this.controller = new ${ctrl}<${row}>(${camel}FormDescriptor, { mode: this.mode(), id: this.id(), defaultValues: this.defaultValues(), parent: this.parent(), initialValues: this.initialValues(), given: this.given(), screens: this.screens, fetcher: this.fetcher, onDone: (saved) => this.done.emit(saved) });`);
     });
-    w.block("ngOnDestroy(): void {", () => { w.line("this.controller.destroy();"); });
+    w.block("ngOnDestroy(): void {", () => { w.line("this.controller?.destroy();"); });
     w.block("onSubmit(): Promise<boolean> {", () => { w.line("return this.controller.submit();"); });
   });
 }

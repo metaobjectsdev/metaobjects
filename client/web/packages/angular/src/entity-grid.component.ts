@@ -25,7 +25,6 @@ import {
   type UiColumnFilterSpec,
   type UiGridControls,
 } from "@metaobjectsdev/runtime-web";
-import { CellRendererRegistry } from "./cell-renderer.registry.js";
 import { ReferenceBatchController } from "./record.controller.js";
 import { resolveGridCellValue, ScreensToken, type ResolvedGridCell } from "./screens.js";
 
@@ -166,10 +165,12 @@ const MAX_GRID_SORT_KEYS = 3;
         <span *ngIf="emptyState">{{ emptyState }}</span>
         <ng-content select="[empty]"></ng-content>
       </div>
-      <div *ngIf="pageCount() > 1" [class]="paginationClassName ?? ''">
+      <div *ngIf="canPreviousPage() || canNextPage()" [class]="paginationClassName ?? ''">
         <button type="button" (click)="previousPage()" [disabled]="!canPreviousPage()">Prev</button>
-        <span>Page {{ pageIndex + 1 }} of {{ pageCount() }}</span>
-        <span>{{ rowCount }} total</span>
+        <ng-container *ngIf="!controls || controls.paging.mode === 'count'">
+          <span>Page {{ pageIndex + 1 }} of {{ pageCount() }}</span>
+          <span>{{ rowCount }} total</span>
+        </ng-container>
         <button type="button" (click)="nextPage()" [disabled]="!canNextPage()">Next</button>
       </div>
     </div>
@@ -200,7 +201,6 @@ export class EntityGridComponent implements OnChanges {
   readonly dataSig = signal<Record<string, unknown>[]>([]);
   readonly resolvedColumns = computed(() => this.columnsSig());
 
-  private readonly renderers = inject(CellRendererRegistry, { optional: true });
   private readonly injectedScreens = inject(ScreensToken, { optional: true }) ?? undefined;
   private refBatch: ReferenceBatchController | undefined;
   private refBatchScreens: ScreensConfig<any> | undefined;
@@ -298,21 +298,23 @@ export class EntityGridComponent implements OnChanges {
   }
 
   canPreviousPage(): boolean {
-    return this.pageIndex > 0;
+    return this.controls?.paging.hasPrevious ?? this.pageIndex > 0;
   }
 
   canNextPage(): boolean {
-    return this.pageIndex + 1 < this.pageCount();
+    return this.controls?.paging.hasNext ?? this.pageIndex + 1 < this.pageCount();
   }
 
   previousPage(): void {
     if (!this.canPreviousPage()) return;
-    this.pageChange.emit({ pageIndex: this.pageIndex - 1, pageSize: this.effectivePageSize() });
+    if (this.controls === undefined) this.pageChange.emit({ pageIndex: this.pageIndex - 1, pageSize: this.effectivePageSize() });
+    else if (!this.isLoading) this.controls.paging.previous();
   }
 
   nextPage(): void {
     if (!this.canNextPage()) return;
-    this.pageChange.emit({ pageIndex: this.pageIndex + 1, pageSize: this.effectivePageSize() });
+    if (this.controls === undefined) this.pageChange.emit({ pageIndex: this.pageIndex + 1, pageSize: this.effectivePageSize() });
+    else if (!this.isLoading) this.controls.paging.next();
   }
 
   onRowClickInternal(row: Record<string, unknown>): void {
@@ -364,7 +366,7 @@ export class EntityGridComponent implements OnChanges {
       if (empty) return { resolved: { kind: "text", text: "" }, text: "", badge: false };
       const batch = this.ensureRefBatch();
       const displayed = batch
-        ? batch.display(raw, ref, { draw, open, link: false })
+        ? batch.display(raw, ref, { draw, open, link: false, surface: "grid" })
         : { text: String(raw) };
       const targetKey = link !== undefined ? resolveLinkKey(row, link.key) : undefined;
       if (link !== undefined && open !== undefined && (link.key === undefined || targetKey !== undefined)) {
@@ -377,8 +379,6 @@ export class EntityGridComponent implements OnChanges {
       return { resolved: { kind: "text", text: displayed.text }, text: displayed.text, badge: false };
     }
 
-    // Consult CellRendererRegistry for custom registered views (fast-path kept for existing callers).
-    const _registered = meta?.view ? this.renderers?.resolve(meta.view) : null;
     const resolved = resolveGridCellValue(draw, col.id, meta, raw, row, link !== undefined);
     if (link !== undefined && open !== undefined && !empty) {
       const targetKey = resolveLinkKey(row, link.key);

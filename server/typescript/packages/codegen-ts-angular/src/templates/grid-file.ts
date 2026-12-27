@@ -494,7 +494,7 @@ function writeGroupedListComponent(
       w.block(`<section class="metaobjects-list" [attr.aria-label]="controller.title()" [attr.data-state]="controller.partState().status">`, () => {
         w.line(`<p *ngIf="controller.notice() as n" role="alert">{{ n.message }}</p>`);
         w.block(`<ng-container *ngIf="!controller.notice()?.blocking">`, () => {
-          w.line(`<mo-entity-grid [columns]="controller.visibleColumns()" [data]="asRecords(controller.data())" [grid]="gridConfig" [rowCount]="controller.rowCount()" [pageIndex]="controller.page() - 1" [pageSize]="controller.pageSize()" [isLoading]="controller.isLoading()" [sorting]="controller.gridState().sort" [controls]="controller.controls()" [emptyState]="controller.emptyMessage()" (rowClick)="controller.openRow($any($event))" (sortChange)="controller.setSort($event)"></mo-entity-grid>`);
+          w.line(`<mo-entity-grid [columns]="controller.visibleColumns()" [data]="asRecords(controller.data())" [grid]="gridConfig" [rowCount]="controller.rowCount()" [pageIndex]="controller.page() - 1" [pageSize]="controller.pageSize()" [isLoading]="controller.isLoading()" [sorting]="controller.gridState().sort" [controls]="controller.controls()" [draw]="draw()" [cells]="$any(cells())" [emptyState]="controller.emptyMessage()" (rowClick)="controller.openRow($any($event))" (sortChange)="controller.setSort($event)"></mo-entity-grid>`);
         }, "</ng-container>");
       }, "</section>");
     }, "`,");

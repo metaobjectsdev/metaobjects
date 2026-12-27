@@ -97,8 +97,9 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
   readonly lastError = signal<ServerFormError | undefined>(undefined);
   readonly partialSave = signal<PartialSaveSummary | undefined>(undefined);
   readonly savedTick = signal(0);
+  private readonly modeSig = signal<"create" | "update">("create");
 
-  readonly mode = computed<"create" | "update">(() => this.opts.mode ?? (this.opts.id !== undefined || this.opts.defaultValues !== undefined ? "update" : "create"));
+  readonly mode = this.modeSig.asReadonly();
   readonly isEdit = computed(() => this.mode() === "update");
   readonly status = computed(() => this.state().main.status);
   readonly values = computed(() => slotValues(this.state().main));
@@ -156,6 +157,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
     this.opts = opts;
     this.screensSig.set(opts.screens ?? this.screensSig()); this.wordsSig.set(opts.words ?? this.wordsSig());
     const mode = opts.mode ?? (opts.id !== undefined || opts.defaultValues !== undefined ? "update" : "create");
+    this.modeSig.set(mode);
     const pk = this.desc.pkField ?? "id";
     const idStr = mode === "update" ? toIdStr(opts.id ?? (opts.defaultValues as Record<string, unknown> | undefined)?.[pk]) : undefined;
     const identity = `${this.desc.entityName}:${mode}:${idStr ?? ""}`;
@@ -188,8 +190,9 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
         const pre = opts.joinedValues?.[sec.key];
         const fkId = toIdStr(slotValues(mainSlot)[sec.fkField] ?? (pre ? pre[sec.targetPkField] : undefined));
         let slot = pre !== undefined ? openSlot(fkId, pre, this.nextToken++) : openSlot(fkId, undefined, this.nextToken++);
-        if (stored?.joined?.[sec.key] !== undefined) {
-          slot = applyDraft(slot, stored.joined[sec.key]);
+        const draft = stored?.joined?.[sec.key];
+        if (draft !== undefined) {
+          slot = mainSlot.status === "loading" && pre === undefined ? { ...slot, pendingDraft: draft } : applyDraft(slot, draft);
           if (slot.status === "ready" && Object.keys(slot.edits).length > 0) draftApplied = true;
         }
         joined[sec.key] = slot;
@@ -244,8 +247,8 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
           for (const sec of this.desc.joinedSections ?? []) {
             const jCur = nextJoined[sec.key];
             if (jCur?.status === "ready") continue;
-            const fkId = toIdStr((fresh as Record<string, unknown>)[sec.fkField]);
-            if (fkId !== jCur?.id) {
+            const fkId = toIdStr(slotValues(nextSlot)[sec.fkField]);
+            if (fkId !== jCur?.id || jCur?.status === "none") {
               const reopened = openSlot(fkId, undefined, this.nextToken++);
               nextJoined[sec.key] = jCur?.pendingDraft ? applyDraft(reopened, jCur.pendingDraft) : reopened;
               if (nextJoined[sec.key]!.status === "loading" && fkId !== undefined) void this.fetchSlot(identity, sec.key, `${sec.targetPath}/${encodeRecordKey(fkId)}`, fkId, nextJoined[sec.key]!.token, false);

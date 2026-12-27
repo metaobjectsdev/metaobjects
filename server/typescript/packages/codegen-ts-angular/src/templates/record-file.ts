@@ -203,11 +203,19 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
     if (offered !== undefined) {
       w.line(`readonly actions = new ${w.use("RecordActionsController", ANGULAR)}(${camel}Actions, { screens: this.screens, fetcher: this.fetcher });`);
     }
+    w.block("constructor() {", () => {
+      w.block(`${w.use("effect", "@angular/core")}(() => {`, () => {
+        w.line("const rec = this.controller.record() as Record<string, unknown> | undefined;");
+        w.block(`${w.use("untracked", "@angular/core")}(() => {`, () => {
+          if (offered !== undefined) w.line("this.actions.setRecord(rec);");
+          w.line(`void this.references.load(rec === undefined ? [] : ${camel}RecordLayout.leadingFields.flatMap((e) => e.reference ? [{ target: e.reference, ids: [rec[e.field]] }] : []));`);
+        }, "});");
+      }, "}, { allowSignalWrites: true });");
+    });
     w.block("ngOnInit(): void {", () => {
       w.line("const rec = this.record();");
       w.line("if (rec !== undefined) { this.controller.setInitialRecord(rec); }");
       if (pk) w.line("else if (this.id() !== undefined) { void this.controller.load(this.id()); }");
-      if (offered !== undefined) w.line("this.actions.setRecord(this.controller.record());");
     });
     w.block("ngOnDestroy(): void {", () => { w.line("this.controller.destroy();"); });
     w.block("notice() {", () => {
@@ -222,7 +230,8 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
         w.line("const val = rec[e.field];");
         if (layout.hasViewGroup) {
           w.line(`const custom = this.fields()?.[e.key as ${name}RecordEntryKey];`);
-          w.line(`const resolved = custom ? { kind: "custom" as const, value: custom(rec as unknown as ${row}, val), text: String(custom(rec as unknown as ${row}, val) ?? "") } : (e.reference ? { kind: "text" as const, text: this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text } : ${resolveNested}(this.screens?.draw as never, e, val, e.key, rec));`);
+          w.line(`const out = custom?.(rec as unknown as ${row}, val);`);
+        w.line(`const resolved = custom ? { kind: "custom" as const, value: out, text: String(out ?? "") } : (e.reference ? { kind: "text" as const, text: this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text } : ${resolveNested}(this.screens?.draw as never, e, val, e.key, rec));`);
         } else {
           w.line(`const resolved = e.reference ? { kind: "text" as const, text: this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text } : ${resolveNested}(this.screens?.draw as never, e, val, e.key, rec);`);
         }

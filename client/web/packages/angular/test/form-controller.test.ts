@@ -330,4 +330,24 @@ describe("WholeFormController (mirrors React form-whole.test.ts and save-race.te
     expect(c3.record()?.notes).toBeNull();
     expect(c3.record()?.extra).toBe("keep");
   });
+
+  test("open() switching from create to update makes mode and isEdit follow", () => {
+    const ctrl = new WholeFormController(ORDER_DESC, { mode: "create" });
+    expect(ctrl.isEdit()).toBe(false);
+    ctrl.open({ mode: "update", defaultValues: { id: 4, orderNumber: "ORD-4" } });
+    expect(ctrl.mode()).toBe("update");
+    expect(ctrl.isEdit()).toBe(true);
+  });
+
+  test("a stored joined draft survives opening by id alone and applies once the foreign key arrives", async () => {
+    const draft = sessionDraft({ storage: memoryStorage() });
+    draft.save("Order:update:11", { v: 1, joined: { "customer.contact": { id: "3", edits: { email: "mine@acme.test" }, base: { email: "old@acme.test" }, overwrites: [] } } });
+    const fetcher: EntityFetcher = async <T,>(path: string) => (path === "/orders/11"
+      ? { id: 11, customerId: 3, updatedAt: "ov1" }
+      : { id: 3, email: "old@acme.test", updatedAt: "cv1" }) as T;
+    const ctrl = new WholeFormController(ORDER_DESC, { mode: "update", id: 11, draft, fetcher });
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(ctrl.state().joined["customer.contact"]?.edits).toEqual({ email: "mine@acme.test" });
+    expect(ctrl.hasDraft()).toBe(true);
+  });
 });
