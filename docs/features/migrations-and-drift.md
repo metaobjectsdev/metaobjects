@@ -771,6 +771,28 @@ foreign key nothing leads with, named `<table>_<columns>_idx`) or leave the opti
 otherwise the C# DbContext or Kotlin Exposed tables may declare an index `meta migrate` did not
 create.
 
+## Unique keys on TPH subtypes
+
+When subtypes share one table under a `@discriminator` base, an `identity.secondary` or a
+`@unique` field declared on a subtype (or on an abstract level between the base and a subtype)
+is created as a partial unique index. Its `WHERE` filters on the discriminator values of the
+declaring subtype and its concrete descendants, so rows of other subtypes never collide with it.
+A key declared on the base stays unfiltered. Postgres and SQLite create these indexes; `meta
+verify --db` reports one as missing until `meta migrate` creates it.
+
+Adding a concrete descendant subtype changes that filter. `meta migrate` replaces the index in one
+migration with no `--allow drop-index`, but only when the drop pairs with an add of the same name on
+the same table and the only difference is the discriminator value list. Any other predicate edit,
+including a hand-written `@where`, still requires `--allow drop-index`.
+
+Before a unique index is created on an existing table, `meta migrate` checks the live database for
+duplicate keys. The check is read-only, runs for every unique `add-index` (using the index's filter
+when it has one), and runs before any migration is written or applied. On a duplicate it stops and
+reports the index, the table, the filter, the number of duplicated keys, and the primary keys of up
+to 5 offending rows, with a `SELECT` that lists them all. The duplicated values are never printed.
+An offline plan (no live database) carries an `add-unique-index` data hazard instead, with a SQL
+comment. `meta migrate apply-pending` does not run this pre-check.
+
 ## A foreign key onto a non-unique target: `migrate.foreignKeyTargets`
 
 A foreign key must reference columns its target table holds unique: the primary key, a plain

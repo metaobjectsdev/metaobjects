@@ -18,7 +18,7 @@ import { viewReplaceIsLegal, type ViewReplaceProbe } from "../view-replace.js";
 import { liveViewReadsTable, sqlNamesIdentifier, viewSelectsStar } from "../view-reads.js";
 import { viewsNamingRenamedColumns } from "../view-change-reason.js";
 import { expectedFromShadow, shadowIdentityProbe, type ShadowSchemaSource } from "../shadow-expected.js";
-import { checkExprEquals, checkExprRespelledNullSafe, renameExprIdentifiers } from "../check-expr-compare.js";
+import { checkExprEquals, checkExprRespelledNullSafe, normalizeCheckExpr, renameExprIdentifiers } from "../check-expr-compare.js";
 import { checkMatchesLive, columnDefaultMatchesLive, indexExprMatchesLive, NO_EXPR_CANON, type ExprCanon, type ExprCanonProbe, type IndexExprCanon } from "../expr-canon.js";
 import { isPgAutoSequenceDefault } from "../pg-identity-default.js";
 import { DEFAULT_DB_SCHEMA_POSTGRES } from "@metaobjectsdev/metadata";
@@ -424,10 +424,15 @@ export async function diff(
   }
 
   applyStatus(changes, args.allow ?? {});
+  const createdTables = new Set(
+    changes
+      .filter((c): c is Extract<Change, { kind: "create-table" }> => c.kind === "create-table")
+      .map((c) => tableIdentity({ name: c.table.name, ...schemaSpread(c.schema) })),
+  );
   return {
     changes,
     blocked: changes.filter((c) => c.status.state === "blocked"),
-    hazards: changes.flatMap((c) => dataHazardOf(c) ?? []),
+    hazards: changes.flatMap((c) => dataHazardOf(c, createdTables) ?? []),
     advisories: [
       ...intervalAsStringAdvisories(expectedTables, (id) => actualTables.get(id) ?? predecessors.get(id)),
       ...(args.dialect === "sqlite" || args.dialect === "d1" ? sequenceNotAppliedAdvisories(changes) : []),
@@ -783,7 +788,13 @@ async function carryThroughColumnRenames(
   }
   for (const p of pairs) {
     for (const c of [p.drop, p.add]) {
-      if (c.kind === "drop-check" || c.kind === "add-check" || c.kind === "drop-fk" || c.kind === "drop-index") {
+      if (
+        c.kind === "drop-check" ||
+        c.kind === "add-check" ||
+        c.kind === "drop-fk" ||
+        c.kind === "drop-index" ||
+        c.kind === "add-index"
+      ) {
         c.carriedByRename = true;
       }
     }
@@ -1133,16 +1144,20 @@ function diffTableIndexes(
 ): void {
   const table = expected.name;
   const sx = schemaSpread(expected.schema);
+  const textColumns = textColumnsOf(actual);
   const expectedIdx = new Map(expected.indexes.map((i) => [i.name, i]));
   const actualIdx = new Map(actual.indexes.map((i) => [i.name, i]));
   for (const [name, ix] of expectedIdx) {
     const a = actualIdx.get(name);
     if (!a) {
       changes.push({ kind: "add-index", table, ...sx, index: ix, status: ALLOWED });
-    } else if (!indexEquals(ix, a, canon)) {
+    } else if (!indexEquals(ix, a, canon, textColumns)) {
       // Index shape changed: drop + add (atomic from caller's perspective).
       // restore = the ACTUAL shape so the down re-creates the original index.
-      changes.push({ kind: "drop-index", table, ...sx, index: name, restore: a, status: ALLOWED });
+      const subtypeFilterUpdate = isSubtypeFilterUpdate(ix, a, canon, textColumns)
+        ? { subtypeFilterUpdate: true as const }
+        : {};
+      changes.push({ kind: "drop-index", table, ...sx, index: name, restore: a, ...subtypeFilterUpdate, status: ALLOWED });
       changes.push({ kind: "add-index", table, ...sx, index: ix, status: ALLOWED });
     }
   }
@@ -1818,7 +1833,14 @@ function recreateReason(
   return proven ? { kind: "unchanged", tables } : undefined;
 }
 
-function indexEquals(a: IndexDescriptor, b: IndexDescriptor, canon: ExprCanon = NO_EXPR_CANON): boolean {
+const SQL_LITERAL_PATTERN = `(?:'(?:[^']|'')*'|-?\\d+(?:\\.\\d+)?|true|false)`;
+
+function indexShapeWithoutWhereEquals(
+  a: IndexDescriptor,
+  b: IndexDescriptor,
+  canon: ExprCanon,
+  textColumns?: ReadonlySet<string>,
+): boolean {
   const stored = canon.indexes.get(a);
   if (a.unique !== b.unique) return false;
   // Access method: absent = "btree" (the default).
@@ -1827,7 +1849,7 @@ function indexEquals(a: IndexDescriptor, b: IndexDescriptor, canon: ExprCanon = 
   // as predicates). Both-absent = plain index; one-absent = different.
   if ((a.expr === undefined) !== (b.expr === undefined)) return false;
   if (a.expr !== undefined && b.expr !== undefined) {
-    if (!indexExprMatchesLive(stored?.expr, a.expr, b.expr)) return false;
+    if (!indexExprMatchesLive(stored?.expr, a.expr, b.expr, textColumns)) return false;
   }
   if (a.columns.length !== b.columns.length) return false;
   if (!a.columns.every((c, i) => c === b.columns[i])) return false;
@@ -1835,12 +1857,50 @@ function indexEquals(a: IndexDescriptor, b: IndexDescriptor, canon: ExprCanon = 
   // a normalized array (default "asc") rather than requiring both to be present.
   const orderAt = (ix: IndexDescriptor, i: number): "asc" | "desc" => ix.orders?.[i] ?? "asc";
   if (a.columns.some((_, i) => orderAt(a, i) !== orderAt(b, i))) return false;
+  return true;
+}
+
+/**
+ * True ONLY when `expected` is a generated TPH subtype unique index replacing `actual` of
+ * the same name on the same table, where the ONLY difference is the discriminator value list
+ * (and any author-declared `@where` is unchanged). Every other index edit stays gated.
+ */
+function isSubtypeFilterUpdate(
+  expected: IndexDescriptor,
+  actual: IndexDescriptor,
+  canon: ExprCanon,
+  textColumns: ReadonlySet<string>,
+): boolean {
+  const sf = expected.subtypeFilter;
+  if (sf === undefined || actual.where === undefined || expected.where === undefined) return false;
+  if (!indexShapeWithoutWhereEquals(expected, actual, canon, textColumns)) return false;
+  const col = sf.column.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const normActual = normalizeCheckExpr(actual.where, textColumns);
+  const discPrefixRe = new RegExp(
+    `^${col}(?:=${SQL_LITERAL_PATTERN}| in ${SQL_LITERAL_PATTERN}(?:,${SQL_LITERAL_PATTERN})*)`,
+  );
+  const m = discPrefixRe.exec(normActual);
+  if (m === null) return false;
+  const rest = normActual.slice(m[0].length);
+  if (sf.userWhere === undefined) return rest.length === 0;
+  if (!rest.startsWith(" and ")) return false;
+  return rest.slice(" and ".length) === normalizeCheckExpr(sf.userWhere, textColumns);
+}
+
+function indexEquals(
+  a: IndexDescriptor,
+  b: IndexDescriptor,
+  canon: ExprCanon = NO_EXPR_CANON,
+  textColumns?: ReadonlySet<string>,
+): boolean {
+  if (!indexShapeWithoutWhereEquals(a, b, canon, textColumns)) return false;
+  const stored = canon.indexes.get(a);
   // Partial-index predicate: normalize (reuse the CHECK-expr canonicalizer — same PG
   // rewrites: casts, parens, whitespace) so an authored predicate compares equal to
   // the introspected `pg_get_expr` form. Both-absent = equal; one-absent = different.
   if ((a.where === undefined) !== (b.where === undefined)) return false;
   if (a.where !== undefined && b.where !== undefined) {
-    if (!indexExprMatchesLive(stored?.where, a.where, b.where)) return false;
+    if (!indexExprMatchesLive(stored?.where, a.where, b.where, textColumns)) return false;
   }
   return true;
 }

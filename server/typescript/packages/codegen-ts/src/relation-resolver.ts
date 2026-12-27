@@ -39,6 +39,8 @@ export interface RelationEntry {
   target: MetaObject;
   /** For cardinality 'one': the field on THIS entity that holds the FK (e.g., "authorId") */
   fkField?: string;
+  /** Entity that declared this relationship (for TPH subtype FK column-key lookup). */
+  source?: MetaObject;
   /** For cardinality 'one': the target entity's PK field (e.g., "id") */
   targetPkField?: string;
   /**
@@ -232,6 +234,7 @@ export function buildRelationMap(
         targetEntity: target.name,
         target,
         fkField,
+        source: obj,
         targetPkField: "id",
       });
       // ADR-0038: do NOT register a reverse lazy `many()` on the target. Those

@@ -33,7 +33,8 @@
 import type { FastifyInstance, FastifyRequest, RouteShorthandOptions } from "fastify";
 import { m2mRelated } from "../m2m-read.js";
 import { InvalidIdError } from "../read-only-read.js";
-import { timestampWire } from "../timestamp-wire.js";
+import type { ColumnMap } from "../column-map.js";
+import { timestampWire, timestampWireMapped } from "../timestamp-wire.js";
 import { withWire, type WireOptions } from "../wire-format.js";
 import { withContractErrorHandler } from "./route-error-handler.js";
 import { evaluateRouteGuard, type RoutePolicy } from "../route-guard-policy.js";
@@ -89,6 +90,8 @@ export interface M2mRouteOptions extends WireOptions {
    * Absent → no source check, behaviour unchanged.
    */
   sourceDiscriminator?: { table: AnyTable; pkColumn: string; column: string; value: string };
+  /** The target is stored in a TPH table with colliding subtype columns: maps them to field names. */
+  columnMap?: ColumnMap;
   /** Fastify route-level hooks (auth, etc.). */
   routeOptions?: RouteShorthandOptions;
   /** Permission guard (`api.guard: required`, ADR-0066 Amendment 1): asks the target entity's `list` permission. */
@@ -102,7 +105,10 @@ export function mountM2mRoute(opts: M2mRouteOptions): void {
   const route = `${opts.path}/:id/${opts.relationName}`;
   // Route-scoped contract error handler — see route-error-handler.ts.
   const ro = withContractErrorHandler(opts.routeOptions);
-  const toWire = withWire(timestampWire(opts.targetTable), opts);
+  const ts = opts.columnMap === undefined
+    ? timestampWire(opts.targetTable)
+    : timestampWireMapped(opts.targetTable, opts.columnMap);
+  const toWire = withWire(ts, opts);
 
   opts.fastify.get(route, ro, async (req, reply) => {
     if (opts.guard !== undefined) {

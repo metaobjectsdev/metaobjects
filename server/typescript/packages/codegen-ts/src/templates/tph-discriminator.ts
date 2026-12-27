@@ -17,13 +17,18 @@
 import type { Frag } from "../writer/ts-fragment.js";
 import { TsWriter } from "../writer/ts-writer.js";
 import {
+  type ColumnNamingStrategy,
   type MetaObject,
   type MetaField,
   type MetaRoot,
+  isMetaObject,
+  physicalNamingOf,
+  resolveColumnName,
   OBJECT_ATTR_DISCRIMINATOR,
   OBJECT_ATTR_DISCRIMINATOR_VALUE,
   OBJECT_SUBTYPE_ENTITY,
 } from "@metaobjectsdev/metadata";
+import { flattenedMembersOf } from "../flattened.js";
 
 interface SubtypeBinding {
   subtype: MetaObject;
@@ -139,6 +144,199 @@ export function collectTphSubtypeFields(base: MetaObject, root: MetaRoot): MetaF
   return out;
 }
 
+/** One subtype-only physical column folded into a TPH base's Drizzle table. */
+export interface TphTableColumn {
+  readonly field: MetaField;
+  readonly dbColumn: string;
+  readonly key: string;
+  readonly subtypes: readonly MetaObject[];
+}
+
+/** Physical-column and Drizzle property-key plan for a TPH base's shared table. */
+export interface TphColumnPlan {
+  readonly discriminatorField: string;
+  readonly columns: readonly TphTableColumn[];
+  readonly hasCollisions: boolean;
+  readonly disambiguatedKeys: readonly string[];
+  keyFor(holder: MetaObject, fieldName: string): string;
+  subtypeFieldsMap(sub: MetaObject): Readonly<Record<string, string>>;
+  subtypeDropKeys(sub: MetaObject): readonly string[];
+  polymorphicByValue(): Readonly<Record<string, Readonly<Record<string, string>>>>;
+}
+
+const JS_IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype", "toString", "valueOf"]);
+const isUsablePropKey = (name: string): boolean => JS_IDENT_RE.test(name) && !RESERVED_KEYS.has(name);
+const lowerFirst = (s: string): string => (s.length === 0 ? s : s.charAt(0).toLowerCase() + s.slice(1));
+const upperFirst = (s: string): string => (s.length === 0 ? s : s.charAt(0).toUpperCase() + s.slice(1));
+
+function columnToCamelCase(column: string): string {
+  return column.split(/[^A-Za-z0-9]+/).filter(Boolean).map((part, i) => {
+    const norm = /^[A-Z0-9]+$/.test(part) ? part.toLowerCase() : part;
+    return i === 0 ? lowerFirst(norm) : upperFirst(norm);
+  }).join("");
+}
+
+const EMPTY_COLUMN_PLAN: TphColumnPlan = {
+  discriminatorField: "",
+  columns: [],
+  hasCollisions: false,
+  disambiguatedKeys: [],
+  keyFor: (_holder, fieldName) => fieldName,
+  subtypeFieldsMap: () => ({}),
+  subtypeDropKeys: () => [],
+  polymorphicByValue: () => ({}),
+};
+
+/** Compute the physical-column and property-key plan for a TPH base's Drizzle table. */
+export function tphColumnPlan(
+  base: MetaObject,
+  root: MetaRoot,
+  strategy?: ColumnNamingStrategy,
+): TphColumnPlan {
+  // ADR-0039: own — TPH super-resolution walk; @discriminator identifies the base level.
+  const discFieldName = base.ownAttr(OBJECT_ATTR_DISCRIMINATOR);
+  if (typeof discFieldName !== "string" || discFieldName === "") return EMPTY_COLUMN_PLAN;
+  const bindings = collectConcreteSubtypes(base, root);
+  if (bindings.length === 0) return EMPTY_COLUMN_PLAN;
+
+  const colStrategy = strategy ?? physicalNamingOf(base).columns;
+  const baseFieldNames = new Set(base.fields().map((f) => f.name));
+  const baseColumns = new Set<string>();
+  const taken = new Set<string>();
+  for (const f of base.fields()) {
+    if (f.isDerived()) continue;
+    const flat = flattenedMembersOf(f, colStrategy);
+    if (flat !== undefined) {
+      for (const m of flat) { baseColumns.add(m.column); taken.add(m.key); }
+    } else {
+      baseColumns.add(resolveColumnName(f, colStrategy));
+      taken.add(f.name);
+    }
+  }
+
+  const groups = new Map<string, Array<{ field: MetaField; dbColumn: string; subtypes: MetaObject[] }>>();
+  for (const { subtype } of bindings) {
+    for (const f of subtype.fields()) {
+      if (baseFieldNames.has(f.name) || f.isDerived()) continue;
+      const dbColumn = resolveColumnName(f, colStrategy);
+      if (baseColumns.has(dbColumn)) continue;
+      const list = groups.get(f.name) ?? [];
+      if (!groups.has(f.name)) groups.set(f.name, list);
+      const existing = list.find((e) => e.dbColumn === dbColumn);
+      if (existing !== undefined) {
+        if (!existing.subtypes.includes(subtype)) existing.subtypes.push(subtype);
+      } else {
+        list.push({ field: f, dbColumn, subtypes: [subtype] });
+      }
+    }
+  }
+
+  const collidingFields = new Set<string>();
+  for (const [name, list] of groups) {
+    if (list.length > 1) collidingFields.add(name);
+    else taken.add(name);
+  }
+
+  const columns: TphTableColumn[] = [];
+  const keyBySubAndField = new Map<string, string>();
+  const disambiguatedSet = new Set<string>();
+  for (const [fieldName, list] of groups) {
+    if (list.length === 1) {
+      const e = list[0]!;
+      columns.push({ field: e.field, dbColumn: e.dbColumn, key: fieldName, subtypes: e.subtypes });
+      continue;
+    }
+    for (const e of list) {
+      const unavailable = (k: string): boolean =>
+        !isUsablePropKey(k) || taken.has(k) || (collidingFields.has(k) && k !== fieldName);
+      const camel = columnToCamelCase(e.dbColumn);
+      const declarer = isMetaObject(e.field.parent) ? e.field.parent.name : e.subtypes[0]!.name;
+      const prefixed = `${lowerFirst(declarer)}${upperFirst(fieldName)}`;
+      let key = !unavailable(camel) ? camel : !unavailable(prefixed) ? prefixed : "";
+      if (key === "") {
+        const stem = isUsablePropKey(camel) ? camel : isUsablePropKey(prefixed) ? prefixed : fieldName;
+        let n = 2;
+        while (unavailable(`${stem}_${n}`)) n++;
+        key = `${stem}_${n}`;
+      }
+      taken.add(key);
+      if (key !== fieldName) disambiguatedSet.add(key);
+      columns.push({ field: e.field, dbColumn: e.dbColumn, key, subtypes: e.subtypes });
+      for (const sub of e.subtypes) keyBySubAndField.set(`${sub.name}\0${fieldName}`, key);
+    }
+  }
+
+  const disambiguatedKeys = [...disambiguatedSet];
+  const hasCollisions = disambiguatedKeys.length > 0;
+  const subFieldsBySub = new Map<string, Record<string, string>>();
+  if (hasCollisions) {
+    for (const { subtype } of bindings) {
+      const map: Record<string, string> = {};
+      for (const f of subtype.fields()) {
+        const k = keyBySubAndField.get(`${subtype.name}\0${f.name}`);
+        if (k !== undefined && k !== f.name) map[f.name] = k;
+      }
+      if (Object.keys(map).length > 0) subFieldsBySub.set(subtype.name, map);
+    }
+  }
+
+  return {
+    discriminatorField: discFieldName,
+    columns,
+    hasCollisions,
+    disambiguatedKeys,
+    keyFor: (holder, fieldName) => keyBySubAndField.get(`${holder.name}\0${fieldName}`) ?? fieldName,
+    subtypeFieldsMap: (sub) => subFieldsBySub.get(sub.name) ?? {},
+    subtypeDropKeys: (sub) => {
+      if (!hasCollisions) return [];
+      const own = new Set(Object.values(subFieldsBySub.get(sub.name) ?? {}));
+      return disambiguatedKeys.filter((k) => !own.has(k));
+    },
+    polymorphicByValue: () => Object.fromEntries(
+      bindings.flatMap(({ subtype, value }) => {
+        const m = subFieldsBySub.get(subtype.name);
+        return m === undefined ? [] : [[value, m] as const];
+      }),
+    ),
+  };
+}
+
+/** Format a subtype's `ColumnMap` literal for generated routes/service, or undefined when none is needed. */
+export function formatSubtypeColumnMap(plan: TphColumnPlan, sub: MetaObject): string | undefined {
+  if (!plan.hasCollisions) return undefined;
+  const fields = Object.entries(plan.subtypeFieldsMap(sub));
+  const drop = plan.subtypeDropKeys(sub);
+  if (fields.length === 0 && drop.length === 0) return undefined;
+  const parts: string[] = [];
+  if (fields.length > 0) parts.push(`fields: { ${fields.map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ")} }`);
+  if (drop.length > 0) parts.push(`drop: [${drop.map((k) => JSON.stringify(k)).join(", ")}]`);
+  return `{ ${parts.join(", ")} }`;
+}
+
+/** Format the base's polymorphic `ColumnMap` literal for generated routes/service, or undefined when none is needed. */
+export function formatPolymorphicColumnMap(plan: TphColumnPlan): string | undefined {
+  if (!plan.hasCollisions) return undefined;
+  const byValue = Object.entries(plan.polymorphicByValue()).map(([val, fields]) =>
+    `${JSON.stringify(val)}: { ${Object.entries(fields).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ")} }`,
+  );
+  return `{ discriminator: ${JSON.stringify(plan.discriminatorField)}, byValue: { ${byValue.join(", ")} } }`;
+}
+
+/** The `columnMap` literal for M:N target rows read from `storage`'s table, or undefined when none is needed. */
+export function formatTargetColumnMap(
+  storage: MetaObject,
+  targetObjects: readonly MetaObject[],
+  pinned: boolean,
+  root: MetaRoot,
+  strategy?: ColumnNamingStrategy,
+): string | undefined {
+  const plan = tphColumnPlan(storage, root, strategy);
+  return pinned && targetObjects.length === 1
+    ? formatSubtypeColumnMap(plan, targetObjects[0]!)
+    : formatPolymorphicColumnMap(plan);
+}
+
 /** True when {@link writeTphDiscriminatorUnion} writes a section for `base`. */
 export function hasTphDiscriminatorUnion(base: MetaObject, root: MetaRoot): boolean {
   // ADR-0039: own — TPH super-resolution walk; @discriminator identifies the base level.
@@ -151,16 +349,23 @@ export function hasTphDiscriminatorUnion(base: MetaObject, root: MetaRoot): bool
 export function renderTphDiscriminatorUnion(
   base: MetaObject,
   root: MetaRoot,
+  strategy?: ColumnNamingStrategy,
 ): Frag | null {
   const w = new TsWriter();
-  return writeTphDiscriminatorUnion(w, base, root) ? w.toFrag() : null;
+  return writeTphDiscriminatorUnion(w, base, root, strategy) ? w.toFrag() : null;
 }
 
 /** Write {@link renderTphDiscriminatorUnion}'s section into `w`; false, with nothing written, when `base` is no TPH base. */
-export function writeTphDiscriminatorUnion(w: TsWriter, base: MetaObject, root: MetaRoot): boolean {
+export function writeTphDiscriminatorUnion(
+  w: TsWriter,
+  base: MetaObject,
+  root: MetaRoot,
+  strategy?: ColumnNamingStrategy,
+): boolean {
   if (!hasTphDiscriminatorUnion(base, root)) return false;
   const discFieldName = base.ownAttr(OBJECT_ATTR_DISCRIMINATOR) as string; // ADR-0039: own — as below
   const subtypes = collectConcreteSubtypes(base, root);
+  const colPlan = tphColumnPlan(base, root, strategy);
 
   const baseName = base.name;
   const subType = (b: SubtypeBinding): string => w.useType(b.subtype.name, `./${b.subtype.name}.js`);
@@ -194,7 +399,17 @@ export function writeTphDiscriminatorUnion(w: TsWriter, base: MetaObject, root: 
     w.line(`const head = ${z}.object({ ${discFieldName}: ${z}.enum([${enumLiterals}]) }).parse(row);`);
     w.block(`switch (head.${discFieldName}) {`, () => {
       for (const b of subtypes) {
-        w.line(`case ${JSON.stringify(b.value)}: return ${w.use(`${b.subtype.name}Schema`, `./${b.subtype.name}.js`)}.parse(row);`);
+        const schema = w.use(`${b.subtype.name}Schema`, `./${b.subtype.name}.js`);
+        const remapped = Object.entries(colPlan.subtypeFieldsMap(b.subtype));
+        if (remapped.length === 0) {
+          w.line(`case ${JSON.stringify(b.value)}: return ${schema}.parse(row);`);
+        } else {
+          const spreads = remapped.map(([f, k]) => `...(${JSON.stringify(k)} in r ? { ${f}: r.${k} } : {})`).join(", ");
+          w.block(`case ${JSON.stringify(b.value)}: {`, () => {
+            w.line("const r = row as Record<string, unknown>;");
+            w.line(`return ${schema}.parse({ ...r, ${spreads} });`);
+          });
+        }
       }
     });
   });
