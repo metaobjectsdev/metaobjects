@@ -347,6 +347,11 @@ describe("EntityListController — L5 actions & moving on", () => {
     await denied.ctrl.load();
     expect(denied.ctrl.rowActionsFor(ROWS[1]!)).toEqual([]);
 
+    const guardedWithoutCan = setup({ spec: { ...SPEC, guarded: true }, screens: { grid: { rowActions: "all" } } });
+    await guardedWithoutCan.ctrl.load();
+    expect(guardedWithoutCan.ctrl.rowActionsFor(ROWS[1]!)).toEqual([]);
+    expect(guardedWithoutCan.ctrl.offersNew()).toBe(false);
+
     const narrowed = setup({ spec: { ...SPEC, groupActions: { list: ["refund"] } } });
     await narrowed.ctrl.load();
     expect(narrowed.ctrl.rowActionsFor(ROWS[1]!).map((a) => a.name)).toEqual(["refund"]);

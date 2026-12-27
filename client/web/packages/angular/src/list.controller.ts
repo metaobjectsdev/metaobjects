@@ -107,6 +107,8 @@ export interface ListSpec {
   readonly view?: ListPlaceSpec | undefined;
   /** Groups that name an action: they offer exactly those, `create` among them. */
   readonly groupActions?: Readonly<Record<string, readonly string[]>> | undefined;
+  /** The API refuses what no permission allows: without `can`, nothing that needs one is offered. */
+  readonly guarded?: boolean | undefined;
 }
 
 export interface ListSlotContext {
@@ -331,7 +333,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
 
   private allowed(permission: string | undefined): boolean {
     const can = this.screensSig()?.can as ((p: string) => boolean) | undefined;
-    return permission === undefined || can === undefined || can(permission);
+    return permission === undefined || (can !== undefined ? can(permission) : this.spec.guarded !== true);
   }
 
   readonly data = computed<Row[]>(() => this.pageInfo()?.rows ?? []);

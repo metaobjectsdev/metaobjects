@@ -2,7 +2,7 @@
 // the places it opens, and the key each link carries. Nothing here is declared for the list alone;
 // it is all derived from the API's operations, the groups and the references.
 
-import { CodegenError } from "@metaobjectsdev/codegen-ts";
+import { CodegenError } from "../errors.js";
 import {
   FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_DATE,

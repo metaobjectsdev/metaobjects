@@ -460,6 +460,7 @@ function writeGroupedListComponent(
       .set("fields", arr(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => str(f.name)))));
   }
   spec.set("keyFields", json(surface.keyFields));
+  if (surface.guarded) spec.set("guarded", "true");
   if (surface.create !== undefined) spec.set("create", json(surface.create));
   if (surface.view !== undefined) spec.set("view", json(surface.view));
   if (surface.actions.length > 0) {
