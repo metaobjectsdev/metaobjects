@@ -264,7 +264,7 @@ function sharedNames(nodes: readonly MetaData[]): Set<string> {
   return new Set(names.filter((name, i) => names.indexOf(name) !== i));
 }
 
-function mapDrawnObjects(root: MetaRoot): Map<string, MetaObject> {
+export function mapDrawnObjects(root: MetaRoot): Map<string, MetaObject> {
   const drawn = root
     .ownChildren()
     .filter((c): c is MetaObject => c.type === TYPE_OBJECT && isMetaObject(c) && isDrawnObject(c));
@@ -272,7 +272,7 @@ function mapDrawnObjects(root: MetaRoot): Map<string, MetaObject> {
   return new Map(drawn.map((obj) => [shared.has(obj.name) ? obj.resolutionKey() : obj.name, obj]));
 }
 
-function mapWrittenPlaceNodes(root: MetaData): Map<string, MetaData> {
+export function mapWrittenPlaceNodes(root: MetaData): Map<string, MetaData> {
   const topPlaces = root.ownChildren().filter(isPlacePage);
   const shared = sharedNames(topPlaces);
 
@@ -766,16 +766,14 @@ export function buildScreensDocData(
     const drawn = mapDrawnObjects(root);
     for (const [qual, obj] of drawn) {
       const key = obj.resolutionKey();
-      const match = opts.view.nodes.find((n) => n.type === TYPE_OBJECT && (n.id === key || n.name === obj.name && n.id.endsWith(`::${obj.name}`)));
+      const match = opts.view.nodes.find((n) => n.type === TYPE_OBJECT && n.id === key);
       if (match !== undefined) objectNodeIdByQual.set(qual, match.id);
     }
     const written = mapWrittenPlaceNodes(root);
     for (const [name, node] of written) {
       const key = node.resolutionKey();
       const match = opts.view.nodes.find(
-        (n) =>
-          n.type === TYPE_PLACE &&
-          (n.id === key || n.id.startsWith(`${key}[`) || (n.name === node.name && n.id.endsWith(`::${node.name}`))),
+        (n) => n.type === TYPE_PLACE && (n.id === key || n.id.startsWith(`${key}[`)),
       );
       if (match !== undefined) placeNodeIdByName.set(name, match.id);
     }

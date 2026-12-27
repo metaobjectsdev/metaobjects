@@ -608,9 +608,10 @@ export function filterScreenMapScope(
     if (obj !== undefined) {
       for (const p of obj.places) keep.add(p);
       // Include 1-hop neighbors so arrows into and out of this object's screens stay visible.
+      const own = new Set(obj.places);
       for (const a of data.arrows) {
-        if (keep.has(a.from)) keep.add(a.to);
-        if (keep.has(a.to)) keep.add(a.from);
+        if (own.has(a.from)) keep.add(a.to);
+        if (own.has(a.to)) keep.add(a.from);
       }
       // If a neighbor is a nested step, include its parent container page as well.
       for (const pName of [...keep]) {

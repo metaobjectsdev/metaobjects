@@ -622,7 +622,6 @@ export function inspectScreensPagesBindings(source: string, file?: string): Scre
     }
   }
 
-  if (sawDynamic && !sawLiteral) return { kind: "dynamic", bindings };
   if (sawDynamic) return { kind: "dynamic", bindings };
   if (sawLiteral) return { kind: "literal", bindings };
   return { kind: "missing", bindings };

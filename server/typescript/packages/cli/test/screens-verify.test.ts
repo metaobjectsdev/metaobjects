@@ -16,6 +16,7 @@ import {
   WARN_PLACE_NO_COMPONENT,
   WARN_PLACE_UNREACHABLE,
 } from "@metaobjectsdev/metadata";
+import { filterScreenMapScope } from "@metaobjectsdev/codegen-ts/engine";
 import { run } from "../src/index.js";
 
 const WORKSPACE_TMP = resolve(import.meta.dirname, "fixtures", "__tmp__");
@@ -159,12 +160,29 @@ export const screens = defineScreens({
 });
 `;
     const root = makeProject(modelYaml, { screensTsx });
+    writeFileSync(
+      join(root, "metaobjects", "meta.lib.yaml"),
+      `metadata:
+  package: demo::lib
+  children:
+    - object.entity:
+        name: SecretNote
+        abstract: true
+        children:
+          - field.long: { name: id }
+`,
+      "utf8",
+    );
     const code = await run(["verify", "--cwd", root, "--format", "json"]);
     expect(code).toBe(0);
 
     const payload = JSON.parse(out.join("")) as {
-      antiPatterns: { rows: { rule: string; construct: string; message: string }[] };
+      antiPatterns: { rows: { rule: string; file: string; construct: string; message: string }[] };
     };
+    const secretNoteFiles = payload.antiPatterns.rows
+      .filter((r) => r.rule === WARN_PLACE_UNREACHABLE && r.construct.startsWith("SecretNote."))
+      .map((r) => r.file);
+    expect(secretNoteFiles.every((f) => f.endsWith("meta.app.yaml"))).toBe(true);
     const unreachable = payload.antiPatterns.rows
       .filter((r) => r.rule === WARN_PLACE_UNREACHABLE)
       .map((r) => r.construct)
@@ -184,6 +202,27 @@ export const screens = defineScreens({
     // Only unboundPage lacks a component: studioFrame is a frame, menuGroup is a pure menu section,
     // home & emailLanding are bound in defineScreens({ pages }).
     expect(unbound).toEqual(["unboundPage"]);
+  });
+
+  test("an object scope keeps that object's places and their direct neighbors only", () => {
+    const place = (name: string) => ({
+      name, label: name, kind: "page" as const, isFrame: false,
+      parent: null, object: null, group: null, reachable: true,
+    });
+    const scoped = filterScreenMapScope(
+      {
+        places: ["Customer.view", "Item.list", "Order.list", "Order.view"].map(place),
+        arrows: [
+          { from: "Customer.view", to: "Order.list", kind: "written" },
+          { from: "Order.list", to: "Order.view", kind: "written" },
+          { from: "Order.view", to: "Item.list", kind: "written" },
+        ],
+        frames: [],
+        objects: [{ id: "object:Customer", kind: "object", name: "Customer", label: "Customer", places: ["Customer.view"] }],
+      },
+      "object:Customer",
+    );
+    expect(scoped.places.map((p) => p.name)).toEqual(["Customer.view", "Order.list"]);
   });
 
   test("meta gen writes screen-map.svg and meta verify --codegen catches drift", async () => {

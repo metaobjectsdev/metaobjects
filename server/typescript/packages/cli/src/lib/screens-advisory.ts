@@ -11,9 +11,6 @@
 // a second time. Uses the shared warning codes from `@metaobjectsdev/metadata`.
 
 import {
-  PLACE_SUBTYPE_PAGE,
-  TYPE_OBJECT,
-  TYPE_PLACE,
   WARN_PLACE_NO_COMPONENT,
   WARN_PLACE_UNREACHABLE,
   type MetaData,
@@ -21,6 +18,8 @@ import {
 } from "@metaobjectsdev/metadata";
 import {
   hasScreensPlaces,
+  mapDrawnObjects,
+  mapWrittenPlaceNodes,
   menuSectionPlaceNames,
   reachablePlaceNames,
   scanProjectScreensBindings,
@@ -49,37 +48,6 @@ function sourceFileOf(node: MetaData | undefined): string {
   return "metaobjects";
 }
 
-function buildNodeLookup(root: MetaRoot): {
-  readonly objectsByQualifier: Map<string, MetaData>;
-  readonly placesByName: Map<string, MetaData>;
-} {
-  const objects = root.ownChildren().filter((c) => c.type === TYPE_OBJECT);
-  const objCounts = new Map<string, number>();
-  for (const o of objects) objCounts.set(o.name, (objCounts.get(o.name) ?? 0) + 1);
-  const objectsByQualifier = new Map<string, MetaData>();
-  for (const o of objects) {
-    const key = (objCounts.get(o.name) ?? 0) > 1 ? o.resolutionKey() : o.name;
-    objectsByQualifier.set(key, o);
-  }
-
-  const topPlaces = root.ownChildren().filter(
-    (c) => c.type === TYPE_PLACE && c.subType === PLACE_SUBTYPE_PAGE,
-  );
-  const placeCounts = new Map<string, number>();
-  for (const p of topPlaces) placeCounts.set(p.name, (placeCounts.get(p.name) ?? 0) + 1);
-  const placesByName = new Map<string, MetaData>();
-  const visit = (node: MetaData, isTop: boolean): void => {
-    const name = isTop && (placeCounts.get(node.name) ?? 0) > 1 ? node.resolutionKey() : node.name;
-    if (!placesByName.has(name)) placesByName.set(name, node);
-    for (const child of node.ownChildren()) {
-      if (child.type === TYPE_PLACE && child.subType === PLACE_SUBTYPE_PAGE) visit(child, false);
-    }
-  };
-  for (const p of topPlaces) visit(p, true);
-
-  return { objectsByQualifier, placesByName };
-}
-
 function isSkipped(
   node: MetaData | undefined,
   skip: ((fqn: string) => boolean) | ReadonlySet<string> | undefined,
@@ -104,7 +72,8 @@ export function scanForUnreachablePlaces(
   if (model.frames.length === 0) return [];
 
   const reachable = reachablePlaceNames(model);
-  const { objectsByQualifier, placesByName } = buildNodeLookup(root);
+  const objectsByQualifier = mapDrawnObjects(root);
+  const placesByName = mapWrittenPlaceNodes(root);
   const frameList = model.frames.map((f) => f.framePlace).join(", ");
   const out: ScreenPlaceAdvisoryFinding[] = [];
 
@@ -150,7 +119,7 @@ export function scanForUnboundWrittenPlaces(
     if (!frameSet.has(a.from)) incomingNonFrame.add(a.to);
   }
 
-  const { placesByName } = buildNodeLookup(root);
+  const placesByName = mapWrittenPlaceNodes(root);
   const out: ScreenPlaceAdvisoryFinding[] = [];
   for (const p of writtenPages) {
     const node = placesByName.get(p.name);
