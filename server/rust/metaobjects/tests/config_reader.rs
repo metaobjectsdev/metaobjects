@@ -764,7 +764,7 @@ fn an_unknown_library_in_a_config_is_refused_with_the_available_tokens() {
     assert_eq!(e.code, ERR_UNKNOWN_LIBRARY);
     assert!(e.message.contains("\"iam/database\""));
     assert!(e.message.contains(
-        "[\"ai\",\"ai/db\",\"audit\",\"audit/db\",\"iam\",\"iam/db\",\"iam/signin\",\"iam/signin-db\"]"
+        "[\"ai\",\"ai/db\",\"audit\",\"audit/db\",\"iam\",\"iam/db\",\"iam/signin\",\"iam/signin-db\",\"timers\"]"
     ));
 }
 
