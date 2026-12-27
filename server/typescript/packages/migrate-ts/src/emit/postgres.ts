@@ -9,7 +9,7 @@ import { renderFingerprintMarker, viewFingerprint } from "../view-fingerprint.js
 import { columnDefaultsEqual } from "../column-default.js";
 import { dataHazardOf } from "../hazards.js";
 import { qualifiedDbName } from "../qualified-name.js";
-import { uniqueIndexDuplicateSelectSql } from "../unique-duplicates.js";
+import { uniqueIndexDuplicateSelectSql } from "../unique-duplicate-sql.js";
 
 // Stages run low → high. drop-view runs BEFORE drop-table so a view that
 // depends on a soon-to-be-dropped table is removed first. create-view runs

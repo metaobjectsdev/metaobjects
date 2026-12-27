@@ -214,8 +214,7 @@ export { viewFingerprint } from "./view-fingerprint.js";
 export {
   findUniqueIndexDuplicates,
   formatUniqueDuplicateError,
-  splitIndexKeyExpressions,
-  uniqueIndexDuplicateSelectSql,
   UNIQUE_DUPLICATE_SAMPLE_LIMIT,
   type UniqueIndexDuplicateViolation,
 } from "./unique-duplicates.js";
+export { splitIndexKeyExpressions, uniqueIndexDuplicateSelectSql } from "./unique-duplicate-sql.js";

@@ -30,6 +30,7 @@
 // SQLite stores a field.timestamp in a plain `text()` column — is left as it is.
 
 import { columnsOf } from "./drizzle-fastify/util.js";
+import { isPolymorphicColumnMap, type ColumnMap } from "./column-map.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a Drizzle table or view, structurally typed
 type AnySource = any;
@@ -109,7 +110,7 @@ const IDENTITY: (row: unknown) => unknown = (row) => row;
  * when a response can come from either, as a write-through entity's does). A source
  * with no timestamp columns yields the identity, so an untouched row costs nothing.
  */
-export function timestampWire(...sources: AnySource[]): (row: unknown) => unknown {
+function readTimestampKeys(sources: readonly AnySource[]): Map<string, boolean> {
   const keys = new Map<string, boolean>();
   for (const source of sources) {
     for (const [key, col] of Object.entries(columnsOf(source))) {
@@ -119,15 +120,58 @@ export function timestampWire(...sources: AnySource[]): (row: unknown) => unknow
       }
     }
   }
+  return keys;
+}
+
+function applyTimestampKeys(out: Record<string, unknown>, columns: readonly [string, boolean][]): void {
+  for (const [key, withTimezone] of columns) {
+    if (key in out) out[key] = canonicalTimestamp(out[key], withTimezone);
+  }
+}
+
+export function timestampWire(...sources: AnySource[]): (row: unknown) => unknown {
+  const keys = readTimestampKeys(sources);
   if (keys.size === 0) return IDENTITY;
-  // Freeze the mount-time decision into a plain array; the row closure runs once
-  // per row per request and iterating an array beats re-walking the Map.
   const columns: readonly [string, boolean][] = [...keys];
   return (row) => {
     if (row === null || typeof row !== "object") return row;
     const out: Record<string, unknown> = { ...(row as Record<string, unknown>) };
-    for (const [key, withTimezone] of columns) {
-      if (key in out) out[key] = canonicalTimestamp(out[key], withTimezone);
+    applyTimestampKeys(out, columns);
+    return out;
+  };
+}
+
+/** Like {@link timestampWire}, for rows projected from disambiguated TPH keys back to logical names. */
+export function timestampWireMapped(source: AnySource, columnMap: ColumnMap): (row: unknown) => unknown {
+  const raw = readTimestampKeys([source]);
+  if (raw.size === 0) return IDENTITY;
+  const baseKeys = new Map(raw);
+  const byValue = new Map<string, readonly [string, boolean][]>();
+  if (!isPolymorphicColumnMap(columnMap)) {
+    for (const [logical, tableKey] of Object.entries(columnMap.fields ?? {})) {
+      if (tableKey !== logical) baseKeys.delete(tableKey);
+      const tz = raw.get(tableKey);
+      if (tz !== undefined) baseKeys.set(logical, tz);
+    }
+  } else {
+    for (const [discVal, subFields] of Object.entries(columnMap.byValue)) {
+      const entries: [string, boolean][] = [];
+      for (const [logical, tableKey] of Object.entries(subFields)) {
+        if (tableKey !== logical) baseKeys.delete(tableKey);
+        const tz = raw.get(tableKey);
+        if (tz !== undefined) entries.push([logical, tz]);
+      }
+      if (entries.length > 0) byValue.set(discVal, entries);
+    }
+  }
+  const common: readonly [string, boolean][] = [...baseKeys];
+  return (row) => {
+    if (row === null || typeof row !== "object") return row;
+    const out: Record<string, unknown> = { ...(row as Record<string, unknown>) };
+    applyTimestampKeys(out, common);
+    if (isPolymorphicColumnMap(columnMap)) {
+      const extra = byValue.get(String(out[columnMap.discriminator]));
+      if (extra !== undefined) applyTimestampKeys(out, extra);
     }
     return out;
   };
