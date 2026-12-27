@@ -1,4 +1,5 @@
 import type { SqlType } from "./sql-type.js";
+import type { RowsRecords } from "./rows/types.js";
 
 // ---------------------------------------------------------------------------
 // Snapshot descriptors — same shape for expected (from metadata) and actual
@@ -14,6 +15,11 @@ export interface SchemaSnapshot {
    * (e.g., SQLite version → choose native ALTER vs recreate-and-copy fallback).
    */
   meta?: SnapshotMeta;
+  /**
+   * The fixed rows the last migration loaded, by entity. Only the committed snapshot has them:
+   * a row that was in a file and is now in neither of its lists is found by this record.
+   */
+  rows?: RowsRecords;
 }
 
 export interface SnapshotMeta {

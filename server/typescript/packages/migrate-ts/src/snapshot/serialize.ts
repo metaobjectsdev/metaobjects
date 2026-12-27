@@ -33,6 +33,7 @@ import type { SchemaSnapshot, TableDescriptor, ViewDescriptor } from "../types.j
  * so a name that changed while its object or field did not is seen as a rename. An older file
  * loads as it is: an absent origin is unknown, and only `@renamedFrom` can explain the change.
  * The version moves because an older reader would write the file back without the origins.
+ * It also records `rows`, the fixed rows the last migration loaded; absent means none are known.
  */
 export const SNAPSHOT_FORMAT_VERSION = 5;
 
@@ -71,6 +72,7 @@ function canonicalize(s: SchemaSnapshot): SchemaSnapshot {
       return written;
     }),
     ...metaWritten(s.meta),
+    ...(s.rows !== undefined && Object.keys(s.rows).length > 0 ? { rows: s.rows } : {}),
   };
 }
 

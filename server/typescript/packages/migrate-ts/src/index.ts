@@ -54,6 +54,12 @@ export {
   parseSnapshot,
   SNAPSHOT_FORMAT_VERSION,
 } from "./snapshot/serialize.js";
+// Fixed rows: the `rows/` files beside the model, as a script and as a check.
+export { isRowsFileError, planRowsMigration, readRows, RowsFileError, verifyRows } from "./rows/index.js";
+export type {
+  ReadRowsArgs, RecordValue, RowsFile, RowsMigration, RowsMigrationArgs, RowsPlan, RowsQuery,
+  RowsRecord, RowsRecords, RowsVerifyResult, VerifyRowsArgs,
+} from "./rows/index.js";
 export { snapshotChecksum } from "./snapshot/checksum.js";
 export { snapshotPath, readSnapshot, writeSnapshot } from "./snapshot/store.js";
 export { planOffline, baselineFromMetadata } from "./snapshot/plan.js";

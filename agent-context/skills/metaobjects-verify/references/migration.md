@@ -17,6 +17,7 @@ crosses to Node; per-port `gen`/codegen stays native to the language.
 - Output format
 - The workflow
 - Renames and destructive changes
+- Fixed rows (reference data)
 - Dialects
 - Live-DB drift: `meta verify --db`
 - Index modeling (Postgres)
@@ -166,6 +167,36 @@ from a drop plus an add. Record the old name on the item itself, and the data is
 
 `docs/features/migrations-and-drift.md`, "Renames and populated tables", covers what a
 rename carries with it (constraint names, views) and changes that need a backfill.
+
+## Fixed rows (reference data)
+
+Rows the app needs in every environment (order statuses, countries, message texts) go in a file in
+`rows/`, beside the model. Never hand-write `INSERT`s for them in a migration.
+
+```yaml
+# rows/OrderStatus.yaml
+shop::OrderStatus:
+  rows:
+    - { code: open,    label: Open, "@renamedFrom": new }   # new becomes open, keeps its id
+    - { code: shipped, label: Shipped }
+  delete:
+    - { code: lost }
+```
+
+- Then run `meta migrate --slug <name>` as for a schema change. It writes the rows after the schema changes.
+- Do not give ids, keys or an order. Rows match by the model's unique key (`identity.secondary`), and
+  a reference is written as the other row's key: `status: open`.
+- A row that must go moves from `rows` to `delete` and stays there. Taking it out of both stops
+  `meta migrate`, which prints the line to paste.
+- A delete stops the whole migration while another row still uses the row. Move that data in a
+  migration of its own first; do not remove the check.
+- `once: true` beside `rows` is for texts people may edit: a missing row is added, an existing one
+  never changed.
+- `key: <name>` is needed only when `meta migrate` asks for it.
+- `meta verify --db` fails on a missing row, a changed value or a deleted row that is still there.
+- Postgres, SQLite and D1. Not for large data, secrets, or values that differ per environment.
+
+`docs/features/fixed-rows.md` has worked examples and the limits.
 
 ## Dialects
 

@@ -251,7 +251,7 @@ export interface ExpectedSchemaWithProvenance {
 }
 
 /** An object that owns a table: the entity and its resolved table name. */
-interface TableOwner { entity: MetaObject; tableName: string }
+export interface TableOwner { entity: MetaObject; tableName: string }
 
 /**
  * Pass 1 of the schema build: which objects own a table, and the table every object's rows
@@ -260,7 +260,7 @@ interface TableOwner { entity: MetaObject; tableName: string }
  * a table owner, a TPH member folded into its base, or an entity that extends a table owner
  * and shares its table — to that table's name.
  */
-function collectTableOwners(root: MetaData): {
+export function collectTableOwners(root: MetaData): {
   entities: TableOwner[];
   fkTargetOnly: TableOwner[];
   byKey: Map<string, string>;
@@ -507,7 +507,7 @@ function storedFieldsOf(entity: MetaObject, root: MetaRoot, strategy: ColumnNami
  * The stored entries one field of `owner` contributes: one column, or for a `@storage:
  * flattened` value object one column per member and none of its own.
  */
-function ownerFieldEntries(owner: MetaObject, field: MetaField, strategy: ColumnNamingStrategy): StoredField[] {
+export function ownerFieldEntries(owner: MetaObject, field: MetaField, strategy: ColumnNamingStrategy): StoredField[] {
   const label = `${owner.name}.${field.name}`;
   const fullLabel = `${owner.resolutionKey()}.${field.name}`;
   if (
@@ -866,7 +866,7 @@ function normalizeForSqlite(sqlType: SqlType): SqlType {
 // ---------------------------------------------------------------------------
 
 /** The @discriminator-bearing ancestor of `entity`, or undefined for non-TPH. */
-function discriminatorBaseOf(entity: MetaData): MetaData | undefined {
+export function discriminatorBaseOf(entity: MetaData): MetaData | undefined {
   let a = entity.superResolved;
   while (a !== undefined) {
     // ADR-0039 category 3: super-resolution walk — read each ancestor's OWN
@@ -2343,7 +2343,7 @@ function buildColumn(
  * every run. The element qualifier is a codegen/validation concern, not a
  * migratable physical property.
  */
-function arrayElementSqlType(field: MetaData): SqlType | undefined {
+export function arrayElementSqlType(field: MetaData): SqlType | undefined {
   switch (field.subType) {
     // enum[] stores as text[] — membership is app-level (no CHECK — see buildChecks).
     // An INT-BACKED enum[] (@intValueMap) stores its mapped ints as integer[] (still no CHECK).
