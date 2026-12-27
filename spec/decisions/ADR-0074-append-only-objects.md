@@ -67,6 +67,13 @@ added, never changed" is a durable fact about the data itself, travels with a li
    `append-only-cascade-delete` (`WARN_APPEND_ONLY_CASCADE_DELETE`) advises when a relationship or
    reference delete rule would cascade-delete rows of an append-only object.
 
+8. **Fixed rows only add.** `meta migrate` refuses a [rows file](../../docs/features/fixed-rows.md)
+   that would update, rename or delete a row of an append-only table: its rows need `once: true`,
+   and `delete` and `@renamedFrom` are errors. A renamed row in another table stops the script when
+   an append-only row holds its old key, even where the reference has `@onUpdate: cascade`. The
+   database rights of decision 5 do not cover this, because a migration usually runs as the
+   table's owner.
+
 ## Consequences
 
 - **Direct SQL is held off only by the database rights of decision 5.** Generated code and runtime

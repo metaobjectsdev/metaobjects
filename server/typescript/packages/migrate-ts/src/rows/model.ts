@@ -12,6 +12,7 @@ import {
   IDENTITY_ATTR_WHERE,
   IDENTITY_REFERENCE_ATTR_REFERENCES,
   applyColumnNamingStrategy,
+  isAppendOnly,
   isMetaObject,
   physicalNamingOf,
   refTarget,
@@ -57,7 +58,7 @@ export interface RowsReference {
   targetTable: RowsTable;
   targetColumns: string[];
   enforced: boolean;
-  /** The database moves this reference itself when the key it points at changes. */
+  /** The database moves this reference itself when the key it points at changes. Never on for an append-only table, whose rows must not change (ADR-0074). */
   followsUpdate: boolean;
 }
 
@@ -153,7 +154,7 @@ export function buildRowsModel({ root, dialect, expected }: RowsModelArgs): Rows
       targetTable,
       targetColumns: targetFields.map((f) => columnOf(target, f)),
       enforced: ref.enforce,
-      followsUpdate: ref.enforce && resolveReferentialActions(object, ref).onUpdate === "cascade",
+      followsUpdate: ref.enforce && resolveReferentialActions(object, ref).onUpdate === "cascade" && !isAppendOnly(object),
     };
   };
 

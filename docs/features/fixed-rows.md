@@ -146,6 +146,20 @@ A text that somebody rewrote stays as it is. A row that somebody deleted comes b
 the file changes, unless you list it under `delete`. `meta verify --db` checks only that the rows
 are there: `MessageTemplate: 2 rows are there (loaded once, values not checked)`.
 
+## Rows of an append-only table
+
+A rows file only adds rows to an entity with [`@appendOnly: true`](audit.md#append-only-objects), so
+it needs `once: true`. `meta migrate` refuses `delete`, `"@renamedFrom"`, and rows without
+`once: true`:
+
+```
+Reason: its table is append-only, so a rows file may add rows and never change one. Add once: true.
+```
+
+A row that was loaded stays in the file. When a row in another table gets a new key, and an
+append-only row holds the old one, the script stops, also where the reference has
+`@onUpdate: cascade`.
+
 ## Customer data still uses a deleted row
 
 Here an order still has the status `open`:
@@ -183,9 +197,10 @@ on after an error, so there use its `-bail` option.
 
 Nothing is written when a file is wrong, and all problems are listed in one run with their file, row
 and field: a field the model does not have, a value of the wrong type, an enum value that does not
-exist, a required field without a value, a reference to a row no file has, one row in both lists, or
-rows that give no complete unique key. A generated primary key is not a key to match by, and a
-`@secret` field never goes in a rows file.
+exist, a required field without a value, a reference to a row no file has, one row in both lists,
+rows that give no complete unique key, or a change to a row of an
+[append-only table](#rows-of-an-append-only-table). A generated primary key is not a key to match
+by, and a `@secret` field never goes in a rows file.
 
 ## What `meta verify --db` says
 
