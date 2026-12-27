@@ -15,7 +15,10 @@ import { buildPkMap } from "../src/pk-resolver.js";
 import { buildRelationMap } from "../src/relation-resolver.js";
 import type { GenContext } from "../src/generator.js";
 import { CodegenError } from "../src/errors.js";
-import { buildEntityUiDescriptor } from "../src/templates/entity-ui-descriptor.js";
+import {
+  buildAgentUiFieldDescriptor,
+  buildEntityUiDescriptor,
+} from "../src/templates/entity-ui-descriptor.js";
 import { VIEW_CONTEXT_FORM, VIEW_CONTEXT_GRID, viewForContext } from "../src/view-context.js";
 
 async function load(model: unknown): Promise<MetaRoot> {
@@ -1016,5 +1019,35 @@ describe("agent/ui.md — inherited field with two named views and no group.view
     };
     const root = await load(unnamedModel);
     await expect(emit(root, undefined, "", true)).rejects.toThrow(CodegenError);
+  });
+
+  test("buildAgentUiFieldDescriptor rethrows unrelated CodegenError even when a field has multiple named views", async () => {
+    const root = await load(MULTI_VIEW_MODEL);
+    // Order declares group.views over `id` (`plain` + `link`), so `hasAmbiguousNamedViewsForContext`
+    // is false; an unrelated CodegenError from field metadata resolution must not be swallowed.
+    const order = root.objects().find((o) => o.name === "Order")!;
+    const orderId = order.fields().find((f) => f.name === "id")!;
+    const sentinel = new CodegenError("unrelated descriptor failure", { code: "ERR_TEST_SENTINEL" });
+    const throwingField = Object.create(orderId, {
+      validators: {
+        value: () => {
+          throw sentinel;
+        },
+      },
+    });
+    expect(() => buildAgentUiFieldDescriptor(throwingField, root, order)).toThrow(sentinel);
+
+    // Likewise on Customer (no group.views, two named views), a CodegenError from validators
+    // must propagate instead of being masked as named views.
+    const customer = root.objects().find((o) => o.name === "Customer")!;
+    const customerId = customer.fields().find((f) => f.name === "id")!;
+    const throwingCustomerField = Object.create(customerId, {
+      validators: {
+        value: () => {
+          throw sentinel;
+        },
+      },
+    });
+    expect(() => buildAgentUiFieldDescriptor(throwingCustomerField, root, customer)).toThrow(sentinel);
   });
 });

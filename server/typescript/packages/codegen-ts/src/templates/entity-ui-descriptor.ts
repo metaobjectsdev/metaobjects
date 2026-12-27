@@ -65,8 +65,11 @@ import {
   labelForEntry,
 } from "./field-meta.js";
 import { flatSurfaceFields } from "../flattened.js";
-import { CodegenError } from "../errors.js";
-import { VIEW_CONTEXT_FORM, viewForContext } from "../view-context.js";
+import {
+  VIEW_CONTEXT_FORM,
+  hasAmbiguousNamedViewsForContext,
+  viewForContext,
+} from "../view-context.js";
 import { enumValues } from "../enum-meta.js";
 // `restPath` lives HERE rather than in api-surface.ts, which is where it used to sit and
 // which now re-exports it. The descriptor is what emits `$path`, so the composition has to
@@ -472,40 +475,37 @@ export function buildEntityUiDescriptor(obj: MetaObject, root?: MetaRoot): Entit
 
 /**
  * Describe one field for `agent/ui.md`. Delegates to {@link buildUiFieldDescriptor} so
- * every unambiguous field is the exact same derivation the runtime reads; when a field
+ * every unambiguous field is the exact same derivation the runtime reads; ONLY when a field
  * declares several explicitly named views, none named `"form"`, on an object with no
- * `group.views`, returns all named views instead of throwing `CodegenError` (screens still
- * throw through `viewForContext` because a screen must choose one view).
+ * `group.views` ({@link hasAmbiguousNamedViewsForContext}), returns all named views instead
+ * of failing on view selection. Every other `CodegenError` propagates untouched.
  */
 export function buildAgentUiFieldDescriptor(
   field: MetaField,
   root?: MetaRoot,
   owner?: MetaObject,
 ): AgentUiFieldDescriptor {
-  try {
+  if (!hasAmbiguousNamedViewsForContext(field, VIEW_CONTEXT_FORM, owner)) {
     return buildUiFieldDescriptor(field, root, owner);
-  } catch (err) {
-    if (!(err instanceof CodegenError)) throw err;
-    const declared = field.views();
-    if (declared.length <= 1 || !declared.every((v) => v.name.length > 0)) throw err;
-    const currencyMeta = currencyMetaForEntry(field, undefined);
-    const vo = root === undefined ? undefined : valueObjectFor(field, root);
-    return {
-      name: field.name,
-      label: labelForEntry(field, undefined),
-      view: declared[0]!.subType,
-      htmlType: undefined,
-      rules: buildFieldRules(field, undefined),
-      currency: currencyMeta === null
-        ? undefined
-        : { currency: currencyMeta.currency, locale: currencyMeta.locale },
-      options: enumValues(field),
-      nested: vo === undefined
-        ? undefined
-        : { objectRef: vo.name, isArray: field.resolvedIsArray() },
-      namedViews: declared.map((v) => ({ name: v.name, subType: v.subType })),
-    };
   }
+  const declared = field.views();
+  const currencyMeta = currencyMetaForEntry(field, undefined);
+  const vo = root === undefined ? undefined : valueObjectFor(field, root);
+  return {
+    name: field.name,
+    label: labelForEntry(field, undefined),
+    view: declared[0]!.subType,
+    htmlType: undefined,
+    rules: buildFieldRules(field, undefined),
+    currency: currencyMeta === null
+      ? undefined
+      : { currency: currencyMeta.currency, locale: currencyMeta.locale },
+    options: enumValues(field),
+    nested: vo === undefined
+      ? undefined
+      : { objectRef: vo.name, isArray: field.resolvedIsArray() },
+    namedViews: declared.map((v) => ({ name: v.name, subType: v.subType })),
+  };
 }
 
 /** Describe one object's UI surface for `agent/ui.md`. See {@link buildAgentUiFieldDescriptor}. */
