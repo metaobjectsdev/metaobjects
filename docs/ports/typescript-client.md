@@ -676,8 +676,8 @@ for the rare case where you need a shape the generator doesn't cover).
 > `@metaobjectsdev/angular*` packages build in-repo on their own `0.6.x` line, and
 > **neither has ever been released to npm** — `npm i @metaobjectsdev/angular`
 > returns a 404. This is a deliberate position, not a pending release: the tier is
-> below the published tier's bar — the runtime grid lacks the TanStack tier's
-> sorting/pagination and working cell-renderer dispatch, form codegen predates the
+> below the published tier's bar — the screens contract (list, form, record, actions)
+> is implemented but not yet at parity-proven promotion level, form codegen predates the
 > view-kind dispatch (0.18.0) and image (0.19.0) feature lines, and the runtime
 > behavioral suite cannot execute under the repo's Bun toolchain (Angular's
 > standard decorators need the Angular linker). The ADR carries the full promotion
@@ -697,11 +697,11 @@ implementing the REST contract serves it.
 
 | Package | Purpose | Key exports |
 |---|---|---|
-| `@metaobjectsdev/angular` | Angular 18 runtime — standalone components, signals, peer-deps on `@angular/core`, `@angular/common`, `@angular/forms`, `@tanstack/angular-table` | `EntityFetcherToken`, `provideEntityFetcher`, `<mo-currency-input>` (`CurrencyInputComponent`), `<mo-entity-grid>` (`EntityGridComponent`), `CellRendererRegistry`, type `EntityGridColumn`; re-exports `EntityFetcher`, `GridConfig`, `formatCurrency`, `parseCurrency`, `buildFilterQs` from `runtime-web` |
-| `@metaobjectsdev/codegen-ts-angular` | Angular codegen — emits standalone components + signal-based services | `angularServiceFile()`, `angularFormFile()`, `angularGridFile()`, `barrel()` |
+| `@metaobjectsdev/angular` | Angular 18 runtime — standalone components, signals, peer-deps on `@angular/core`, `@angular/common`, `@angular/forms`, `@tanstack/angular-table` | `EntityFetcherToken`, `provideEntityFetcher`, `<mo-currency-input>` (`CurrencyInputComponent`), `<mo-entity-grid>` (`EntityGridComponent`), `CellRendererRegistry`, type `EntityGridColumn`; the screens layer: `defineScreens`, the list, form, record and record-actions controllers, and the list/record view components; re-exports `EntityFetcher`, `GridConfig`, `formatCurrency`, `parseCurrency`, `buildFilterQs` from `runtime-web` |
+| `@metaobjectsdev/codegen-ts-angular` | Angular codegen — emits standalone components + signal-based services | `angularServiceFile()`, `angularFormFile()`, `angularRecordFile()`, `angularGridFile()`, `barrel()` |
 
 Narrowing: pass a `filter` to `angularServiceFile()` / `angularFormFile()` /
-`angularGridFile()` for the entities each should emit. There is no `@emitAngular`
+`angularRecordFile()` / `angularGridFile()` for the entities each should emit. There is no `@emitAngular`
 metadata attribute — it was never registered vocabulary, so `meta verify` refuses
 metadata carrying it
 ([migration](../features/migrations/emit-attrs-to-generator-config.md)).
