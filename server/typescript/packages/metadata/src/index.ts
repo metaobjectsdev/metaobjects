@@ -217,7 +217,7 @@ export {
 } from "./core/identity/meta-identity.js";
 // Index
 export { MetaIndex } from "./core/index/meta-index.js";
-export type { IdentityGeneration } from "./core/identity/meta-identity.js";
+export type { IdentityGeneration, ReferenceKeyPair } from "./core/identity/meta-identity.js";
 // FR-024 — projection identity pass-through derivation (computed local key;
 // pure tree read, codegen-facing).
 export {
@@ -245,8 +245,8 @@ export {
   resolveRelationshipReference,
 } from "./core/relationship/resolve-relationship-reference.js";
 // FR-017 — M:N junction FK derivation (hetero / directed-self-join / symmetric)
-export { deriveM2MFields, M2MDerivationError } from "./core/relationship/derive-m2m-fields.js";
-export type { M2MFields } from "./core/relationship/derive-m2m-fields.js";
+export { deriveM2MFields, deriveM2MReferences, M2MDerivationError } from "./core/relationship/derive-m2m-fields.js";
+export type { M2MFields, M2MReferences } from "./core/relationship/derive-m2m-fields.js";
 // Validator: base + subtype-specific
 export {
   MetaValidator,

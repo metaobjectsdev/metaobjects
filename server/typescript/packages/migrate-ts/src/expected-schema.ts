@@ -1902,17 +1902,16 @@ function buildForeignKeys(
         : resolveFieldPathColumn(holder, jsName, strategy) ?? applyColumnNamingStrategy(jsName, strategy);
     });
 
-    // Target columns: prefer explicit multi-field dotted form, else delegate
-    // to MetaReferenceIdentity.resolvedTargetPkField (single field → target's
-    // primary identity → "id" fallback). Each target FIELD name must resolve to
+    // Target columns: the field each FK column is paired with (the explicit dotted form, else the
+    // target's primary identity), and when the two sides do not pair, the explicit form or
+    // MetaReferenceIdentity.resolvedTargetPkField. Each target FIELD name must resolve to
     // its PHYSICAL column via the target entity's own @column override (e.g. a
     // PK field `id` with `@column: "Id"`), exactly like fkCols above — the raw
     // naming strategy alone would emit the logical name and phantom-diff every
     // FK into that table (expected ["id"] vs actual ["Id"]).
     const explicitTargetFields = refChild.targetFields;
-    const targetFieldNames = explicitTargetFields.length > 1
-      ? explicitTargetFields
-      : [refChild.resolvedTargetPkField(root) ?? "id"];
+    const targetFieldNames = refChild.keyPairs()?.map((p) => p.targetField)
+      ?? (explicitTargetFields.length > 1 ? explicitTargetFields : [refChild.resolvedTargetPkField(root) ?? "id"]);
     const refColumns = targetFieldNames.map((jsName) => {
       const targetField = findField(targetObj, jsName);
       return targetField

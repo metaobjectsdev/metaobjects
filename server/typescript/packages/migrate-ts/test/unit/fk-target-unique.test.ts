@@ -182,6 +182,27 @@ describe("buildExpectedSchema — an FK must reference a unique key", () => {
     expect(() => buildExpectedSchema(root)).toThrow(/stored in the table of "Party".*filtered \(partial\) unique index.*declare it on "Party"/);
   });
 
+  test("a bare reference into a composite primary key with as many FK fields holds every column of it", async () => {
+    const root = await loadDoc({ "metadata.root": { package: "acme", children: [
+      { "object.entity": { name: "Line", children: [
+        { "source.rdb": { "@table": "lines" } },
+        { "field.long": { name: "orderId" } },
+        { "field.int": { name: "lineNo" } },
+        { "identity.primary": { name: "pk", "@fields": ["orderId", "lineNo"] } },
+      ] } },
+      { "object.entity": { name: "Note", children: [
+        { "source.rdb": { "@table": "notes" } },
+        { "field.long": { name: "id" } },
+        { "field.long": { name: "lineOrderId" } },
+        { "field.int": { name: "lineNo" } },
+        { "identity.primary": { name: "pk", "@fields": "id" } },
+        { "identity.reference": { name: "ref_line", "@fields": ["lineOrderId", "lineNo"], "@references": "Line" } },
+      ] } },
+    ] } });
+    const [fk] = buildExpectedSchema(root).tables.find((t) => t.name === "notes")!.foreignKeys;
+    expect(fk).toMatchObject({ columns: ["line_order_id", "line_no"], refTable: "lines", refColumns: ["order_id", "line_no"] });
+  });
+
   test("a bare reference into a composite primary key with one FK field is refused", async () => {
     const doc = { "metadata.root": { package: "acme", children: [
       { "object.entity": { name: "Line", children: [
