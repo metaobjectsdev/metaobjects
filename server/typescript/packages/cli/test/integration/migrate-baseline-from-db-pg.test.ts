@@ -5,18 +5,21 @@
  * The offline plan has no database to ask, so it compares the snapshot's text with the text
  * migrate generates through a string normaliser. Postgres rewrites a one-element
  * `IN ('SPACE')` to `= 'SPACE'::text`; with the generated text in the snapshot the two sides
- * are the same string and the offline plan starts clean. A baseline whose metadata will not
- * load must still work, and keeps Postgres's text.
+ * are the same string and the offline plan starts clean. When metadata exists but will not
+ * load, `baseline --from-db` stops before connecting (it must know the declared owner first)
+ * with the model's own error and exit 1.
  *
  * Skips gracefully when MIGRATE_TS_PG_URL is not set.
  */
-import { describe, test, expect, beforeAll, afterAll } from "bun:test";
+import { describe, test, expect, beforeAll, afterAll, spyOn } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Pool } from "pg";
 import { snapshotPath, readSnapshot } from "@metaobjectsdev/migrate-ts";
 import { run } from "../../src/index.js";
+import { FAILED_TO_LOAD_METADATA } from "../../src/lib/load-error.js";
+import { log } from "../../src/lib/log.js";
 
 const PG_URL = process.env.MIGRATE_TS_PG_URL;
 const TABLE = "canon_baseline_t";
@@ -92,16 +95,22 @@ describe("meta migrate baseline --from-db — postgres spelling (env-gated)", ()
     }
   });
 
-  test("metadata that will not load does not fail the baseline, which keeps Postgres's text", async () => {
+  test("metadata that will not load fails the baseline with the model's own error and writes no snapshot", async () => {
     const root = mkdtempSync(join(tmpdir(), "baseline-pg-canon-bad-"));
+    const errors: string[] = [];
+    const spy = spyOn(log, "error").mockImplementation((m: string) => { errors.push(m); });
     try {
       mkdirSync(join(root, "metaobjects"), { recursive: true });
       writeFileSync(join(root, "metaobjects", "meta.canon.json"), "{ not json", "utf8");
-      expect(await run(["migrate", "baseline", "--cwd", root, "--from-db", "--db", PG_URL, "--dialect", "postgres"])).toBe(0);
-      expect(existsSync(snapshotPath(join(root, ".metaobjects", "migrations"), "postgres"))).toBe(true);
-      const checks = await checksOf(root);
-      expect(Object.values(checks).some((e) => e.includes("::text"))).toBe(true);
+      expect(await run(["migrate", "baseline", "--cwd", root, "--from-db", "--db", PG_URL, "--dialect", "postgres"])).toBe(1);
+      expect(existsSync(snapshotPath(join(root, ".metaobjects", "migrations"), "postgres"))).toBe(false);
+      const said = errors.join("\n");
+      expect(said).toContain(FAILED_TO_LOAD_METADATA);
+      expect(said).toContain("ERR_MALFORMED_JSON");
+      expect(said).toContain("meta.canon.json");
+      expect(said).not.toContain("cannot tell which role owns the database");
     } finally {
+      spy.mockRestore();
       rmSync(root, { recursive: true, force: true });
     }
   });

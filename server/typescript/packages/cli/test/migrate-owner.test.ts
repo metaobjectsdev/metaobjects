@@ -8,7 +8,9 @@ import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { genCommand } from "../src/commands/gen.js";
 import { migrateCommand } from "../src/commands/migrate.js";
+import { run } from "../src/index.js";
 import { log } from "../src/lib/log.js";
 
 const dirs: string[] = [];
@@ -106,5 +108,77 @@ describe("meta migrate runs as the owner", () => {
     const said = errors.join("\n");
     expect(said).not.toContain("ERR_MIGRATE_NOT_OWNER");
     expect(said).toContain(`connecting as "fit_migrator"`);
+  });
+});
+
+const BROKEN_SUBTYPE_MODEL = JSON.stringify({
+  "metadata.root": {
+    package: "acme::widgets",
+    children: [
+      {
+        "object.entity": {
+          name: "Widget",
+          children: [
+            { "field.nonexistent": { name: "id" } },
+          ],
+        },
+      },
+    ],
+  },
+});
+
+async function brokenProject(content: string): Promise<string> {
+  const root = await mkdtemp(join(process.env.DEV_SCRATCH ?? tmpdir(), "migrate-unreadable-"));
+  dirs.push(root);
+  await mkdir(join(root, "metaobjects"), { recursive: true });
+  await writeFile(join(root, "metaobjects.config.ts"), "export default { generators: [] };\n", "utf8");
+  await writeFile(join(root, "metaobjects", "meta.widget.json"), content, "utf8");
+  return root;
+}
+
+const UNREADABLE_SUBCOMMANDS: ReadonlyArray<readonly string[]> = [
+  ["baseline", "--from-db", "--dialect", "postgres"],
+  ["baseline", "--dialect", "postgres"],
+  ["--from-db"],
+  ["--apply"],
+  ["apply-pending"],
+  ["status"],
+  ["--rollback", "0001"],
+];
+
+describe("meta migrate on an unreadable model with a Postgres address (no database needed)", () => {
+  for (const sub of UNREADABLE_SUBCOMMANDS) {
+    test(`${sub.join(" ")}: reports the model's own error like meta gen, never blaming database ownership`, async () => {
+      const root = await brokenProject(BROKEN_SUBTYPE_MODEL);
+
+      const genRc = await genCommand([], root);
+      const genErrors = [...errors];
+      expect(genRc).toBe(1);
+      expect(genErrors.join("\n")).toContain("ERR_UNKNOWN_SUBTYPE");
+      errors = [];
+
+      const migrateRc = await migrateCommand([...sub, "--db", `postgres://${ADDRESS}`], root);
+      expect(migrateRc).toBe(genRc);
+      expect(errors).toEqual(genErrors);
+      expect(errors.join("\n")).not.toContain("cannot tell which role owns the database");
+    });
+  }
+
+  test("CLI entrypoint: baseline --from-db matches meta gen on malformed JSON without a database", async () => {
+    const root = await brokenProject("{ not json");
+
+    const genRc = await run(["gen", "--cwd", root]);
+    const genErrors = [...errors];
+    expect(genRc).toBe(1);
+    expect(genErrors.join("\n")).toContain("ERR_MALFORMED_JSON");
+    errors = [];
+
+    const baselineRc = await run([
+      "migrate", "baseline", "--from-db", "--dialect", "postgres",
+      "--db", `postgres://${ADDRESS}`, "--cwd", root,
+    ]);
+    expect(baselineRc).toBe(genRc);
+    expect(errors).toEqual(genErrors);
+    expect(errors.join("\n")).not.toContain("cannot tell which role owns the database");
   });
 });
