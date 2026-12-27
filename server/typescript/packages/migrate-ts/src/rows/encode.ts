@@ -222,13 +222,19 @@ function jsonItem(field: MetaField, raw: unknown, path: string, dialect: Dialect
       const inner = path === "" ? k : `${path}.${k}`;
       if (target !== undefined && isMetaObject(target)) return [k, jsonObject(target, v, inner, dialect)];
       if (valueType === undefined) return [k, anyJson(v)];
-      return [k, within(inner, () => encodeScalar(field, { kind: "text" }, v, dialect, valueType).record)];
+      return [k, within(inner, () => jsonScalar(field, { kind: "text" }, v, dialect, valueType))];
     }));
   }
   if (field.subType === FIELD_SUBTYPE_ENUM) return within(path, () => enumMember(field, raw));
   const type = field.resolvedIsArray() ? arrayElementSqlType(field) ?? { kind: "text" as const } : fieldSqlType(field);
-  // In JSON a decimal is written as the author wrote it.
-  return within(path, () => encodeScalar(field, type, raw, dialect).record);
+  return within(path, () => jsonScalar(field, type, raw, dialect));
+}
+
+/** A single value inside a JSON column. A decimal is written as the author wrote it. */
+function jsonScalar(field: MetaField, type: SqlType, raw: unknown, dialect: Dialect, subType?: string): RecordValue {
+  const { literal, record } = encodeScalar(field, type, raw, dialect, subType);
+  // The record keeps a whole number past 2^53 as text, and JSON would then hold a text.
+  return literal.kind === "number" && typeof raw === "bigint" && typeof record === "string" ? anyJson(raw) : record;
 }
 
 function encodeScalar(field: MetaField, type: SqlType, raw: unknown, dialect: Dialect, subType: string = field.subType): Encoded {

@@ -15,7 +15,8 @@ const reference = (name: string, column: string, target: string): Node =>
 const entity = (name: string, ...children: Node[]): Node => ({ "object.entity": { name, children: [{ "source.rdb": {} }, ...children] } });
 
 const MODEL = JSON.stringify({ "metadata.root": { package: "shop", children: [
-  { "object.value": { name: "Size", children: [required("int", "width"), field("int", "height"), field("string", "unit", { "@maxLength": 2 })] } },
+  { "object.value": { name: "Size", children: [required("int", "width"), field("int", "height"), field("string", "unit", { "@maxLength": 2 }),
+    field("long", "grams"), field("currency", "cost"), field("long", "marks", { isArray: true })] } },
   entity("Barcode", ...id, required("long", "number"), unique("barcodeByNumber", "number")),
   entity("OrderStatus", ...id, required("string", "code", { "@maxLength": 5 }), field("string", "label"), unique("orderStatusByCode", "code")),
   entity("ShippingRule", ...id, required("string", "name"), required("long", "statusId"), field("int", "days"),
@@ -31,6 +32,7 @@ const MODEL = JSON.stringify({ "metadata.root": { package: "shop", children: [
     field("boolean", "fragile"), field("date", "day"), field("time", "at"), field("timestamp", "sent"),
     field("timestamp", "local", { "@localTime": true }), field("uuid", "ref"), field("enum", "speed", { "@values": ["standard", "express"] }),
     field("string", "tags", { isArray: true }), field("object", "size", { "@objectRef": "Size", "@storage": "jsonb" }),
+    field("map", "totals", { "@valueType": "long" }),
     field("string", "pin", { "@secret": true })),
 ] } });
 
@@ -331,6 +333,22 @@ describe("a value inside a JSON column", () => {
   test("is held to its member's length", () => {
     expect(problems(() => read(file({ "shop::Parcel": { rows: [{ code: "p", size: { width: 1n, unit: "inch" } }] } }))))
       .toContain("size unit holds 2 characters, and inch has 4");
+  });
+
+  test("is refused when it is a whole number past 2^53", () => {
+    const parcel = (value: Record<string, unknown>): Data => ({ "shop::Parcel": { rows: [{ code: "p", ...value }] } });
+    const values = (n: bigint): [string, Record<string, unknown>][] => [
+      ["totals year", { totals: { year: n } }],
+      ["size grams", { size: { width: 1n, grams: n } }],
+      ["size cost", { size: { width: 1n, cost: n } }],
+      ["size marks[1]", { size: { width: 1n, marks: [1n, n] } }],
+    ];
+    for (const n of [9007199254740992n, -9007199254740992n]) {
+      for (const [path, value] of values(n)) {
+        expect(problems(() => read(file(parcel(value))))).toContain(`Parcel p: ${path} holds JSON, where ${n} is too large to keep every digit.`);
+      }
+    }
+    for (const [, value] of values(9007199254740991n)) expect(problems(() => read(file(parcel(value))))).toBe("(accepted)");
   });
 });
 
