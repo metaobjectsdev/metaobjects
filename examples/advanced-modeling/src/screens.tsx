@@ -7,10 +7,8 @@
 // (`Purchase.record.tsx`) all read `screens`.
 
 import type { ReactNode } from "react";
-import { addressState, defineScreens, sessionDraft, type DrawContext, type EntityFetcher, type OpenOptions } from "@metaobjectsdev/runtime-web";
+import { addressState, defineScreens, sessionDraft, type EntityFetcher, type OpenOptions } from "@metaobjectsdev/runtime-web";
 import type { ScreensModel } from "./generated/screens-model";
-
-const PURCHASE_STATUSES = ["pending", "completed", "refunded"] as const;
 
 const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(path, init);
@@ -23,29 +21,10 @@ const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Pro
   return (res.status === 204 ? undefined : isJson ? await res.json() : await res.text()) as T;
 };
 
-/** One app-wide drawing for `view.badge`, used on list, form and record screens. */
-export function StatusBadge(value: unknown, context?: DrawContext): ReactNode {
+/** One app-wide drawing for `view.badge`, on list, form and record screens. The status is a lifecycle's
+ *  state, which only its actions move, so it is read everywhere, on the form too. */
+export function StatusBadge(value: unknown): ReactNode {
   const text = value == null ? "" : String(value);
-  if (context?.onChange !== undefined && !context.readOnly) {
-    return (
-      <select
-        className={`metaobjects-field-input catalog-badge catalog-badge-${text}`}
-        data-badge={text}
-        aria-label={context.label ?? "Status"}
-        name={context.name}
-        value={text}
-        onChange={(e) => context.onChange!(e.target.value)}
-        onBlur={context.onBlur}
-      >
-        <option value="">Select…</option>
-        {PURCHASE_STATUSES.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-    );
-  }
   return (
     <span className={`catalog-badge catalog-badge-${text}`} data-badge={text}>
       {text}

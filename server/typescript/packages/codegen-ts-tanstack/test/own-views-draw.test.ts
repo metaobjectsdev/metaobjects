@@ -415,8 +415,7 @@ export const screens = defineScreens<ScreensModel>({
       rerender(renderAll(gridOnlyScreens));
       expect(container.querySelector('[data-surface="list"] [data-badge-version="grid-only"]')?.textContent).toBe("GRID:completed");
       expect(container.querySelector('[data-surface="form"] [data-badge-version="grid-only"]')).toBeNull();
-      const formStatusInput = container.querySelector('[data-surface="form"] input[name="status"]') as { value?: string } | null;
-      expect(formStatusInput?.value).toBe("completed");
+      expect(container.querySelector('[data-surface="form"] [data-entry="status"]')?.textContent).toContain("completed");
       expect(container.querySelector('[data-surface="record"] [data-badge-version="grid-only"]')).toBeNull();
       expect(container.querySelector('[data-surface="record"] [data-field="status"] dd')?.textContent).toBe("completed");
     } finally {
@@ -593,7 +592,7 @@ export const screens = defineScreens<ScreensModel>({
     }
   });
 
-  test("worked example StatusBadge renders an editable select on PurchaseForm and a span on list and record", async () => {
+  test("worked example StatusBadge renders the same span on list, form and record", async () => {
     const dir = scratchDir("own-views-example-badge-");
     try {
       const genDir = join(dir, "generated");
@@ -678,9 +677,7 @@ export const screens = defineScreens<ScreensModel>({
       );
       expect(container.querySelector('[data-surface="list"] span[data-badge="completed"]')?.textContent).toBe("completed");
       expect(container.querySelector('[data-surface="record"] span[data-badge="completed"]')?.textContent).toBe("completed");
-      const select = container.querySelector('[data-surface="form"] select[data-badge="completed"]') as unknown as { value: string } | null;
-      expect(select).not.toBeNull();
-      expect(select!.value).toBe("completed");
+      expect(container.querySelector('[data-surface="form"] span[data-badge="completed"]')?.textContent).toBe("completed");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
