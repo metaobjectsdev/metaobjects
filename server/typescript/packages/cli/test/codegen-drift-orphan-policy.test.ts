@@ -1,10 +1,10 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MetaDataLoader, InMemoryStringSource, type MetaRoot } from "@metaobjectsdev/metadata";
 import { runGen, type Generator, type MetaobjectsGenConfig, type OrphanPolicy } from "@metaobjectsdev/codegen-ts";
-import { computeCodegenDrift } from "../src/lib/codegen-drift.js";
+import { computeCodegenDrift, generatorsReproduce } from "../src/lib/codegen-drift.js";
 
 const OUT = "gen";
 
@@ -117,5 +117,60 @@ describe("a declared outDir no selected generator writes", () => {
     expect(existsSync(left)).toBe(false);
     expect(existsSync(join(projectRoot, "web", "A.txt"))).toBe(true);
     expect((await computeCodegenDrift(moved, await model("A"), projectRoot)).clean).toBe(true);
+  });
+});
+
+describe("an outDir that holds the whole repository", () => {
+  const files = (contents: Record<string, string>, name = "plain"): Generator => ({
+    name,
+    generate: () => Object.entries(contents).map(([path, content]) => ({ path, content })),
+  });
+  const at = (...generators: Generator[]): MetaobjectsGenConfig => ({ outDir: ".", extStyle: "js", generators });
+  const write = (path: string, content: string): void => {
+    mkdirSync(join(projectRoot, path, ".."), { recursive: true });
+    writeFileSync(join(projectRoot, path), content);
+  };
+  const check = async (config: MetaobjectsGenConfig) => computeCodegenDrift(config, await model("A"), projectRoot);
+
+  test("a stale, a missing and a left-over file are each still found, and a stranger's file is not", async () => {
+    await runGen({ config: at(files({ "a/A.txt": "A\n", "a/B.txt": "B\n", "C.txt": "C\n" })), metadata: await model("A"), projectRoot });
+    write("node_modules/dep/index.txt", "dep\n");
+    write("src/mine.txt", "mine\n");
+    rmSync(join(projectRoot, "a/B.txt"));
+
+    const drift = await check(at(files({ "a/A.txt": "A2\n", "a/B.txt": "B\n" })));
+    expect(drift.driftedFiles).toEqual(["C.txt", join("a", "A.txt"), join("a", "B.txt")]);
+    expect(drift.onlyContentDiffers).toBe(false);
+  });
+
+  test("with no write records, node_modules and .git are not taken for stale output", async () => {
+    write("A.txt", "A\n");
+    write("node_modules/dep/index.txt", "dep\n");
+    write(".git/HEAD", "ref\n");
+    write("Old.txt", "old\n");
+
+    const drift = await check(at(files({ "A.txt": "A\n" })));
+    expect(drift.driftedFiles).toEqual(["Old.txt"]);
+  });
+
+  test("generatorsReproduce runs only the generators that wrote the differing files", async () => {
+    let text = "old\n";
+    let otherRuns = 0;
+    const config = at(
+      { name: "changing", generate: () => [{ path: "A.txt", content: text }] },
+      { name: "other", generate: () => { otherRuns += 1; return [{ path: "B.txt", content: "B\n" }]; } },
+    );
+    await runGen({ config, metadata: await model("A"), projectRoot });
+    text = "new\n";
+    const drift = await check(config);
+    expect(drift.driftedFiles).toEqual(["A.txt"]);
+    expect(drift.onlyContentDiffers).toBe(true);
+
+    otherRuns = 0;
+    const root = await model("A");
+    expect(await generatorsReproduce(drift.driftedFiles, drift, config, root, projectRoot)).toBe(false);
+    text = "old\n";
+    expect(await generatorsReproduce(drift.driftedFiles, drift, config, root, projectRoot)).toBe(true);
+    expect(otherRuns).toBe(0);
   });
 });

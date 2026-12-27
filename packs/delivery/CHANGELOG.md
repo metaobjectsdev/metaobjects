@@ -4,6 +4,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Requires core 1.4 (`>=1.4.0-0 <2.0.0`).** The range was `>=1.3.0 <2.0.0`; `-0` lets a 1.4.0 release candidate in.
+  Upgrading: move every pack you use in the same change as core. `pack-config` `0.1.0-rc.1` does not load on core 1.4.
+
 - **New: volumes reach the apps that use them.** An app whose role holds a `grant.volume` reads the volume's path
   from `<VOLUME>_PATH`. `volumeMounts` tells every deploy pack what to mount and where: `/mnt/<volume>`, or the new
   resource setting `mountPath`. A volume needs no `product`. New error `ERR_VOLUME_SPLIT`: apps that share a volume

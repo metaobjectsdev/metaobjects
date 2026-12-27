@@ -42,4 +42,11 @@ export default defineConfig({
     requirementTests(),
     barrel(),
   ],
+  // This example sits inside a larger repository, which `meta verify` in drift/ reads before it
+  // calls a generator unused. Nothing out there imports the example's generated code.
+  verify: {
+    antiPatternIgnore: [
+      { path: "../../../**", reason: "the surrounding repository does not import this example's generated code" },
+    ],
+  },
 });

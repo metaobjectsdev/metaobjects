@@ -8,8 +8,8 @@
   unchanged. Every port runs `fixtures/agent-check-conformance/`.
 
   The note at the top of a generated file now says to change the model and run `gen`, and what
-  happens to a hand edit in that language: TypeScript merges it and `meta verify --codegen` fails
-  on it unless the project allows hand edits; the other ports do not merge it and their `verify`
+  happens to a hand edit in that language: TypeScript merges it and `meta verify --codegen`
+  reports it, failing only when `verify.handEdits` is `fail`; the other ports do not merge it and their `verify`
   fails on it. Generated-output change — regenerate to pick it up; three-way merge preserves hand
   edits.
 
