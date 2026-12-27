@@ -748,8 +748,14 @@ public object KotlinGenUtil {
      * The insert statement that writes [field] from `dto`. A database-filled column the caller left
      * out is not named, because a NULL sent for it would be stored in place of the default.
      */
-    fun insertColumnLine(stmt: String, table: String, field: MetaField<*>): String {
-        val column = "$table.${field.name}"
+    @JvmOverloads
+    fun insertColumnLine(
+        stmt: String,
+        table: String,
+        field: MetaField<*>,
+        exposedApi: ExposedApi = ExposedApi.V0,
+    ): String {
+        val column = "$table.${KotlinNaming.safeColumnProperty(field.name, exposedApi)}"
         val mayBeAbsent = isDatabaseFilled(field) && isNullableShapeProperty(field)
         return if (mayBeAbsent) "dto.${field.name}?.let { value -> $stmt[$column] = value }"
         else "$stmt[$column] = dto.${field.name}"

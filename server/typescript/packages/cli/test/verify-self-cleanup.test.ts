@@ -39,9 +39,9 @@ const MODEL = JSON.stringify({
 });
 
 /** A project with the entity and names generators and one of its own ("extra"). */
-function project(extraConfig = ""): string {
-  const root = mkdtempSync(join(SCRATCH, "verify-cleanup-"));
-  dirs.push(root);
+function project(extraConfig = "", at?: string): string {
+  const root = at ?? mkdtempSync(join(SCRATCH, "verify-cleanup-"));
+  if (at === undefined) dirs.push(root);
   mkdirSync(join(root, "metaobjects"), { recursive: true });
   mkdirSync(join(root, "src"), { recursive: true });
   writeFileSync(join(root, "metaobjects", "meta.shop.json"), MODEL, "utf8");
@@ -142,6 +142,61 @@ describe("unconsumed generator categories", () => {
       const rows = cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator");
       expect(rows.map((r) => r.construct)).not.toContain("extra");
     }
+  });
+
+  // The outer project is a MetaObjects project too and declares no workspace, so only the
+  // repository root says that its code may use the nested output.
+  describe("a project nested in another one", () => {
+    async function nested(files: Record<string, string>, extraConfig = ""): Promise<{ outer: string; root: string }> {
+      const outer = mkdtempSync(join(SCRATCH, "verify-cleanup-outer-"));
+      dirs.push(outer);
+      for (const d of [".git", ".metaobjects", "src"]) mkdirSync(join(outer, d));
+      writeFileSync(join(outer, "metaobjects.config.ts"), "export default {};\n");
+      writeFileSync(join(outer, "package.json"), `{ "name": "outer" }\n`);
+      const root = project(extraConfig, join(outer, "model", "shop"));
+      for (const [file, text] of Object.entries(files)) writeFileSync(join(outer, file), text);
+      expect((await capture(() => genCommand([], root))).code).toBe(0);
+      return { outer, root };
+    }
+    const unused = async (root: string): Promise<string[]> =>
+      cleanup(await json(root, RENDER)).filter((r) => r.rule === "unconsumed-generator").map((r) => r.construct);
+    const USE = `import { x } from "../model/shop/src/generated/Customer.extra";\nexport const y = x;\n`;
+
+    for (const [name, pkg] of [
+      ["with no package.json", {}],
+      ["with a package.json", { "model/shop/package.json": `{ "name": "shop" }\n` }],
+    ] as const) {
+      test(`${name}: the outer project's import is a use, and with none the advice stays`, async () => {
+        const { outer, root } = await nested({ ...pkg, "src/app.ts": USE });
+        expect(await unused(root)).not.toContain("extra");
+        writeFileSync(join(outer, "src", "app.ts"), "export const y = 1;\n");
+        expect(await unused(root)).toContain("extra");
+      });
+    }
+
+    test("code beyond the repository root is not read", async () => {
+      const { outer, root } = await nested({ "src/app.ts": USE });
+      mkdirSync(join(root, ".git"));
+      expect(await unused(root)).toContain("extra");
+      rmSync(join(root, ".git"), { recursive: true });
+      rmSync(join(outer, ".git"), { recursive: true });
+      expect(await unused(root)).toContain("extra");
+    });
+
+    test("a computed import in the outer project advises nothing off until its printed entry is ignored", async () => {
+      const load = { "src/load.ts": `export const load = (name: string) => import(name);\n` };
+      const { root } = await nested(load);
+      const blocked = await capture(() => verifyCommand(RENDER, root));
+      expect(blocked.out).toContain(`{ path: "../../src/load.ts", reason:`);
+      expect(blocked.out).not.toContain(`generatorsOff: ["extra"]`);
+      writeConfig(root, `verify: { antiPatternIgnore: [{ path: "../../src/load.ts", reason: "loads fixtures only" }] },`);
+      expect(await unused(root)).toContain("extra");
+    });
+
+    test("a retyped name in the outer project is not reported", async () => {
+      const { root } = await nested({ "src/sql.ts": `export const t = "work_orders";\n` });
+      expect(cleanup(await json(root, RENDER)).filter((r) => r.rule === "retyped-generated-name")).toEqual([]);
+    });
   });
 
   // Output nested by package (src/generated/acme/shop/...): a consumer naming the files through a

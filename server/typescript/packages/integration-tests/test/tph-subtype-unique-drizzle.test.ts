@@ -35,6 +35,7 @@ import {
 } from "@metaobjectsdev/migrate-ts";
 import { defineConfig, runGen } from "@metaobjectsdev/codegen-ts";
 import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres } from "../src/postgres-container.ts";
 import { executeSql } from "../src/postgres-sql.ts";
 
@@ -303,6 +304,9 @@ describe("TPH subtype unique rules: Drizzle table == meta migrate on real databa
     const poolB = new pg.Pool({ connectionString: uriB });
     const dbA = new Kysely<any>({ dialect: new PostgresDialect({ pool: poolA }) });
     const dbB = new Kysely<any>({ dialect: new PostgresDialect({ pool: poolB }) });
+    // The forced drops below must not meet a connection that is still closing (57P01).
+    const closeA = pgPoolCloser(poolA, () => dbA.destroy());
+    const closeB = pgPoolCloser(poolB, () => dbB.destroy());
     try {
       await executeSql(uriA, fullDdl.up);
       await executeSql(uriB, [baseDdl.up, ...drizzleIndexSql].join("\n"));
@@ -355,8 +359,8 @@ describe("TPH subtype unique rules: Drizzle table == meta migrate on real databa
         );
       }
     } finally {
-      await dbA.destroy();
-      await dbB.destroy();
+      await closeA();
+      await closeB();
       await admin.query(`DROP DATABASE IF EXISTS "${dbMigrateName}" WITH (FORCE)`);
       await admin.query(`DROP DATABASE IF EXISTS "${dbDrizzleName}" WITH (FORCE)`);
       await admin.end();

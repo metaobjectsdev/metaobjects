@@ -65,7 +65,11 @@ import {
   labelForEntry,
 } from "./field-meta.js";
 import { flatSurfaceFields } from "../flattened.js";
-import { VIEW_CONTEXT_FORM, viewForContext } from "../view-context.js";
+import {
+  VIEW_CONTEXT_FORM,
+  hasAmbiguousNamedViewsForContext,
+  viewForContext,
+} from "../view-context.js";
 import { enumValues } from "../enum-meta.js";
 // `restPath` lives HERE rather than in api-surface.ts, which is where it used to sit and
 // which now re-exports it. The descriptor is what emits `$path`, so the composition has to
@@ -118,6 +122,27 @@ export interface UiFieldDescriptor {
    * `<Entity>` const is byte-identical either way.
    */
   readonly nested?: { readonly objectRef: string; readonly isArray: boolean } | undefined;
+}
+
+export interface NamedViewSummary {
+  readonly name: string;
+  readonly subType: string;
+}
+
+export interface AgentUiFieldDescriptor extends UiFieldDescriptor {
+  /**
+   * Populated only when a field declares multiple explicitly named views, none is named
+   * `"form"`, and the owning object declares no `group.views`. A screen generator must
+   * choose one view and still refuses this shape through `viewForContext`; a documentation
+   * page (`agent/ui.md`) names all declared views instead.
+   */
+  readonly namedViews?: readonly NamedViewSummary[] | undefined;
+}
+
+export interface AgentEntityUiDescriptor {
+  readonly entity: string;
+  readonly path: string;
+  readonly fields: readonly AgentUiFieldDescriptor[];
 }
 
 export interface UiGroupEntryDescriptor {
@@ -445,5 +470,52 @@ export function buildEntityUiDescriptor(obj: MetaObject, root?: MetaRoot): Entit
     // ADR-0039: resolving `fields()` so inherited fields appear, exactly as the emitted
     // descriptor has always done.
     fields: flatSurfaceFields(obj).map((f) => buildUiFieldDescriptor(f, root, obj)),
+  };
+}
+
+/**
+ * Describe one field for `agent/ui.md`. Delegates to {@link buildUiFieldDescriptor} so
+ * every unambiguous field is the exact same derivation the runtime reads; ONLY when a field
+ * declares several explicitly named views, none named `"form"`, on an object with no
+ * `group.views` ({@link hasAmbiguousNamedViewsForContext}), returns all named views instead
+ * of failing on view selection. Every other `CodegenError` propagates untouched.
+ */
+export function buildAgentUiFieldDescriptor(
+  field: MetaField,
+  root?: MetaRoot,
+  owner?: MetaObject,
+): AgentUiFieldDescriptor {
+  if (!hasAmbiguousNamedViewsForContext(field, VIEW_CONTEXT_FORM, owner)) {
+    return buildUiFieldDescriptor(field, root, owner);
+  }
+  const declared = field.views();
+  const currencyMeta = currencyMetaForEntry(field, undefined);
+  const vo = root === undefined ? undefined : valueObjectFor(field, root);
+  return {
+    name: field.name,
+    label: labelForEntry(field, undefined),
+    view: declared[0]!.subType,
+    htmlType: undefined,
+    rules: buildFieldRules(field, undefined),
+    currency: currencyMeta === null
+      ? undefined
+      : { currency: currencyMeta.currency, locale: currencyMeta.locale },
+    options: enumValues(field),
+    nested: vo === undefined
+      ? undefined
+      : { objectRef: vo.name, isArray: field.resolvedIsArray() },
+    namedViews: declared.map((v) => ({ name: v.name, subType: v.subType })),
+  };
+}
+
+/** Describe one object's UI surface for `agent/ui.md`. See {@link buildAgentUiFieldDescriptor}. */
+export function buildAgentEntityUiDescriptor(
+  obj: MetaObject,
+  root?: MetaRoot,
+): AgentEntityUiDescriptor {
+  return {
+    entity: obj.name,
+    path: restPath(obj),
+    fields: flatSurfaceFields(obj).map((f) => buildAgentUiFieldDescriptor(f, root, obj)),
   };
 }

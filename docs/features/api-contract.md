@@ -352,7 +352,7 @@ generated filter allowlist refuses an unescaped leading `%` on every field, beca
 it. To opt a field in, own the generator that writes the allowlist: `meta eject entity` copies
 it into your repo with its templates, and `codegen/templates/filter-allowlist.ts` is the one to
 change. An edit in the generated allowlist itself is merged on the next `meta gen`, but
-`meta verify --codegen` fails on it unless the project allows hand edits. There is
+`meta verify --codegen` reports it, and fails on it if `verify.handEdits` is `fail`. There is
 deliberately no `@`-attribute for this (ADR-0037/ADR-0023): it is a property of the generated
 route, not metamodel semantics.
 

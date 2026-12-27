@@ -34,8 +34,7 @@ import {
   withCurrentEditNote,
   withRetiredEditNotes,
   DOCS_TARGET_NAME,
-  readGeneratedHash,
-  listGeneratedPaths,
+  readGeneratedHashes,
   orphanVerdict,
   NAMES_FILE_SUFFIX,
   generatorRegistry,
@@ -109,6 +108,14 @@ export interface CodegenDriftResult {
   docsIgnoredDirs: string[];
   /** Why git could not be asked which pages are ignored (every page was then checked). */
   docsIgnoreUnavailable?: string;
+  /**
+   * Whether every drifted file exists and is still generated, so that only its CONTENT differs.
+   * False when a file is missing or no generator emits it any more: no setting that changes only
+   * content (`wire`) can explain that.
+   */
+  onlyContentDiffers: boolean;
+  /** What the fresh render wrote for each drifted file it wrote, by project-relative path. */
+  driftedRender?: ReadonlyMap<string, string>;
   /** Set when the gate could not run (e.g. no outDir to compare against). */
   error?: string;
   /** Every file the fresh render produced (absolute path) and the generator that rendered it
@@ -132,6 +139,42 @@ function docsOutDirs(config: MetaobjectsGenConfig, projectRoot: string): Set<str
   return dirs;
 }
 
+/**
+ * Whether the generators, run as they are now, could explain every file in `paths`
+ * (project-relative), which drifted in `previous`: each one's output is new since then and is
+ * what is committed, apart from an old header note or a kept hand edit.
+ *
+ * Runs only the generators that wrote those files in `previous`; every run-level fact still
+ * comes from the complete list, as under `meta gen --generators`. A no is final. A yes is about
+ * `paths` only: the caller confirms it over the complete output with {@link computeCodegenDrift}.
+ */
+export async function generatorsReproduce(
+  paths: readonly string[],
+  previous: CodegenDriftResult,
+  ...[declaredConfig, metadata, projectRoot, scope, sourceFiles, run]: Parameters<typeof computeCodegenDrift>
+): Promise<boolean> {
+  const root = resolve(projectRoot);
+  const writers = new Set(paths.map((p) => previous.renderedBy?.get(join(root, p))));
+  const config = generatorsOn(declaredConfig);
+  const regen = await runGen({
+    ...regenOptions(config, metadata, root, scope, sourceFiles, run),
+    generatorNames: [...new Set(
+      normalizeConfig(config).generators
+        .filter((g) => writers.has(g.name))
+        .map((g) => stableGeneratorName(g, generatorRegistry)),
+    )],
+  });
+  const recorded = readGeneratedHashes(join(root, ".metaobjects", ".gen-state"));
+  return paths.every((p) => {
+    const fresh = regen.rendered?.get(join(root, p));
+    // The same text as before is the text the committed file already differed from.
+    if (fresh === undefined || fresh === previous.driftedRender?.get(p)) return false;
+    if (withCurrentEditNote(readFileSync(join(root, p), "utf8"), fresh) === fresh) return true;
+    // A kept hand edit: the committed file differs, and what we recorded writing is this text.
+    return [fresh, ...withRetiredEditNotes(fresh)].some((text) => contentHash(text) === recorded.get(p));
+  });
+}
+
 /** Collect the committed outDirs declared by the config (default + per-target),
  *  resolved against `projectRoot` — a relative outDir (the common, portable,
  *  `meta init`-scaffolded shape) must resolve against the project the CLI's
@@ -149,12 +192,39 @@ function committedOutDirs(config: MetaobjectsGenConfig, projectRoot: string): st
   return [...dirs];
 }
 
+/** Directories no generator writes into, and which can hold tens of thousands of files. */
+const NEVER_WALKED: ReadonlySet<string> = new Set(["node_modules", ".git"]);
+
+/**
+ * The files under `dir` this gate compares, as paths relative to it.
+ *
+ * With write records, those are the recorded paths and the freshly rendered ones that exist on
+ * disk: any other file was never ours (see the JURISDICTION note below), so the directory is not
+ * walked. An `outDir` of `.` holds the whole repository, `node_modules` included. With no
+ * records the directory is walked, because nothing else can name a stale file.
+ */
+function committedFilesUnder(
+  dir: string,
+  root: string,
+  recorded: ReadonlyMap<string, string>,
+  fresh: Iterable<string>,
+): Set<string> {
+  if (recorded.size === 0) return new Set(listFiles(dir));
+  const candidates = new Set(fresh);
+  for (const path of recorded.keys()) {
+    const rel = relative(dir, join(root, path));
+    if (rel !== "" && !rel.startsWith("..") && !isAbsolute(rel)) candidates.add(rel);
+  }
+  return new Set([...candidates].filter((rel) => statSync(join(dir, rel), { throwIfNoEntry: false })?.isFile() === true));
+}
+
 /** Recursively list files under `dir` as paths relative to `dir` (POSIX-ish). */
 function listFiles(dir: string): string[] {
   if (!existsSync(dir)) return [];
   const out: string[] = [];
   const walk = (d: string): void => {
     for (const entry of readdirSync(d)) {
+      if (NEVER_WALKED.has(entry)) continue;
       const full = join(d, entry);
       if (statSync(full).isDirectory()) walk(full);
       else out.push(relative(dir, full));
@@ -162,6 +232,46 @@ function listFiles(dir: string): string[] {
   };
   walk(dir);
   return out;
+}
+
+/**
+ * The config with `generatorsOff` applied. Resolved against the COMPOSED catalog (the runner here
+ * gets only codegen-ts's slice), so a react or tanstack category turned off is off in this check
+ * as in `meta gen`: nothing is expected of it, and the files it wrote before read as orphans.
+ */
+function generatorsOn(declared: MetaobjectsGenConfig): MetaobjectsGenConfig {
+  return {
+    ...declared,
+    generators: partitionGeneratorsOff(declared.generators, declared.generatorsOff, composeCatalog()).on,
+    generatorsOff: [],
+  };
+}
+
+/** What `meta gen` hands the runner, as a dry run that writes nothing. */
+function regenOptions(
+  config: MetaobjectsGenConfig,
+  metadata: MetaData,
+  root: string,
+  scope: ((fqn: string) => boolean) | undefined,
+  sourceFiles: readonly string[] | undefined,
+  run: Partial<RunGenOpts> | undefined,
+): RunGenOpts {
+  return {
+    config,
+    metadata,
+    projectRoot: root,
+    dryRun: true,
+    // A generator that reads the project's files (`ctx.inputRoot`) reads them here.
+    inputRoot: root,
+    ...(scope !== undefined ? { scope } : {}),
+    ...(sourceFiles !== undefined ? { sourceFiles } : {}),
+    ...(run?.sourceRoots !== undefined ? { sourceRoots: run.sourceRoots } : {}),
+    ...(run?.agentSchema !== undefined ? { agentSchema: run.agentSchema } : {}),
+    ...(run?.schemaSettings !== undefined ? { schemaSettings: run.schemaSettings } : {}),
+    ...(run?.requirementLedger !== undefined ? { requirementLedger: run.requirementLedger } : {}),
+    ...(run?.inLedger !== undefined ? { inLedger: run.inLedger } : {}),
+    ...(run?.imported !== undefined ? { imported: run.imported } : {}),
+  };
 }
 
 /**
@@ -193,14 +303,7 @@ export async function computeCodegenDrift(
   run?: Pick<RunGenOpts, "sourceRoots" | "agentSchema" | "schemaSettings" | "requirementLedger" | "inLedger" | "imported">,
 ): Promise<CodegenDriftResult> {
   const root = isAbsolute(projectRoot) ? projectRoot : resolve(projectRoot);
-  // `generatorsOff` resolved against the COMPOSED catalog (the runner here gets only codegen-ts's
-  // slice), so a react or tanstack category turned off is off in this check as in `meta gen`:
-  // nothing is expected of it, and the files it wrote before read as orphans.
-  const config: MetaobjectsGenConfig = {
-    ...declaredConfig,
-    generators: partitionGeneratorsOff(declaredConfig.generators, declaredConfig.generatorsOff, composeCatalog()).on,
-    generatorsOff: [],
-  };
+  const config = generatorsOn(declaredConfig);
 
   // The PROJECT's snapshot manifest, never the temp one built below — that temp
   // manifest only describes the regen that just ran, so it can say nothing about
@@ -219,6 +322,7 @@ export async function computeCodegenDrift(
       handEdited: [],
       docsIgnored: 0,
       docsIgnoredDirs: [],
+      onlyContentDiffers: false,
       error:
         "verify --codegen: no outDir configured — cannot locate the committed " +
         "generated output to diff against. Set 'outDir' (and/or per-target " +
@@ -231,22 +335,9 @@ export async function computeCodegenDrift(
   // same relative imports) and writes nothing — no temp tree, no snapshot, no manifest.
   {
     const regen = await runGen({
-      config,
-      metadata,
-      projectRoot: root,
-      dryRun: true,
+      ...regenOptions(config, metadata, root, scope, sourceFiles, run),
       // A render that does not parse fails the gate, as it fails `meta gen`.
       checkEmitted: (files) => emittedTypeScriptProblems(files, root),
-      // A generator that reads the project's files (`ctx.inputRoot`) reads them here.
-      inputRoot: root,
-      ...(scope !== undefined ? { scope } : {}),
-      ...(sourceFiles !== undefined ? { sourceFiles } : {}),
-      ...(run?.sourceRoots !== undefined ? { sourceRoots: run.sourceRoots } : {}),
-      ...(run?.agentSchema !== undefined ? { agentSchema: run.agentSchema } : {}),
-      ...(run?.schemaSettings !== undefined ? { schemaSettings: run.schemaSettings } : {}),
-      ...(run?.requirementLedger !== undefined ? { requirementLedger: run.requirementLedger } : {}),
-      ...(run?.inLedger !== undefined ? { inLedger: run.inLedger } : {}),
-      ...(run?.imported !== undefined ? { imported: run.imported } : {}),
     });
     const rendered = regen.rendered ?? new Map<string, string>();
     /** The rendered files under `dir`, by path relative to it. */
@@ -268,20 +359,22 @@ export async function computeCodegenDrift(
     const handEditedNames = new Set<string>();
     const handEdited = new Set<string>();
     const editedOrphans = new Set<string>();
+    let onlyContentDiffers = true;
     const outdatedNotes = new Set<string>();
 
     // Whether we have any record of what we wrote here. With records, the orphan
     // branch below can scope itself to our own output; with none, it cannot tell
     // our stale output from a stranger's file, so the old verdict stands.
-    const haveWriteRecords = listGeneratedPaths(projectGenStateDir).length > 0;
+    const recordedHashes = readGeneratedHashes(projectGenStateDir);
+    const haveWriteRecords = recordedHashes.size > 0;
     const docsDirs = docsOutDirs(config, root);
     let docsIgnored = 0;
     const docsIgnoredDirs: string[] = [];
     let docsIgnoreUnavailable: string | undefined;
     for (const committed of committedDirs) {
       const freshContent = renderedUnder(committed);
-      const committedFiles = new Set(listFiles(committed));
       const freshFiles = new Set(freshContent.keys());
+      const committedFiles = committedFilesUnder(committed, root, recordedHashes, freshFiles);
       const all = new Set([...committedFiles, ...freshFiles]);
 
       // Documentation the project git-ignores is not checked (carried from 1.0's
@@ -322,13 +415,14 @@ export async function computeCodegenDrift(
           // `meta gen`'s orphan sweep already scopes itself this way via
           // `listGeneratedPaths` before it will delete anything; the gate asks
           // the same question of the same evidence so the two doors agree.
-          if (haveWriteRecords && readGeneratedHash(projectGenStateDir, relKey) === undefined) {
+          if (haveWriteRecords && recordedHashes.get(relKey) === undefined) {
             continue;
           }
           const verdict = haveWriteRecords
             ? orphanVerdict(regen.orphanSweepJobs ?? [], root, relKey)
             : undefined;
           if (verdict?.kept === true) continue;
+          onlyContentDiffers = false;
           driftedFiles.add(relKey);
           // `meta gen` deletes an orphan it can prove untouched and REFUSES one edited
           // since it was written, so the remedy differs by which this is. Asked of the
@@ -337,7 +431,7 @@ export async function computeCodegenDrift(
           // stays the plain one.
           if (!haveWriteRecords) {
             lines.push(`- ${relKey} (committed but regen would not emit it)`);
-          } else if (readGeneratedHash(projectGenStateDir, relKey) === contentHash(readFileSync(join(committed, rel), "utf8"))) {
+          } else if (recordedHashes.get(relKey) === contentHash(readFileSync(join(committed, rel), "utf8"))) {
             lines.push(`- ${relKey} (committed but regen would not emit it; 'meta gen' deletes it)`);
           } else if (verdict?.force === true) {
             // The sweep force-deletes an edited orphan here, so gen deletes it.
@@ -353,13 +447,14 @@ export async function computeCodegenDrift(
             );
           }
         } else if (!inCommitted && inFresh) {
+          onlyContentDiffers = false;
           driftedFiles.add(relKey);
           lines.push(`+ ${relKey} (regen would emit it; not committed — run 'meta gen')`);
         } else {
           const a = readFileSync(join(committed, rel), "utf8");
           const b = freshContent.get(rel)!;
           if (a !== b) {
-            const recorded = readGeneratedHash(projectGenStateDir, relKey);
+            const recorded = recordedHashes.get(relKey);
             const isOverwritten = overwrite?.paths.has(join(committed, rel)) === true;
             // Only the header note moved between versions: the whole file, or (for a file with
             // a kept hand edit) what the record says the generator wrote.
@@ -443,7 +538,12 @@ export async function computeCodegenDrift(
       handEdited: [...handEdited].sort(),
       docsIgnored,
       docsIgnoredDirs,
+      onlyContentDiffers,
       ...(docsIgnoreUnavailable !== undefined ? { docsIgnoreUnavailable } : {}),
+      driftedRender: new Map(sorted.flatMap((path) => {
+        const text = rendered.get(join(root, path));
+        return text === undefined ? [] : [[path, text] as const];
+      })),
       ...(regen.renderedBy !== undefined ? { renderedBy: regen.renderedBy } : {}),
     };
   }

@@ -1,36 +1,36 @@
 {
   "src/generated/Address.ts": {
-    "hash": "ca04dd279ebcf98e0f74e34c5858ec645ea0b81ffe27a70e815a6be6b5c20291",
+    "hash": "fbb1b2b28250917f28afbcef0e123103bdbd02f5e138a4527e3773331ed1c14b",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::Address"
   },
   "src/generated/Customer.names.ts": "ede855e0e854eafb6cc2ea95af567f4cc8f0f031879b19c30b82edb03e0c2f56",
   "src/generated/Customer.ts": {
-    "hash": "214006da409b6750f66c4d87645650a44874c59feb5bda37976ac1322ff3b169",
+    "hash": "ed4876b707aa7820fdfa3a796b32da4b5ef604378cd37495adf25006bb4b8fe5",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::Customer"
   },
   "src/generated/Part.names.ts": "7915d3078101b10327c0969cc236f5a4d1929b79f1f8ed2ebd2316d461b03f29",
   "src/generated/Part.ts": {
-    "hash": "40f707f6420391f4c867a6c47b66c9dde8d01c0de14faddd590b638c20777c62",
+    "hash": "a913b8433053f0ccb18f4c08f371646515385c4412f44ea81d63b9c1dabdf1b0",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::Part"
   },
   "src/generated/Technician.names.ts": "0319b77d3c8c0fd560c354b3633ffaa61896cf460e6e69607bcc8f8c3c900db9",
   "src/generated/Technician.ts": {
-    "hash": "b2313a9223d5fe342ed055c519adf3dd521a77966e8791278f0d52e185e82dfc",
+    "hash": "5e3c4178e12c3f02a261b11dc7f9d55c99ad9c0aba52396cf3c7eb5f4e9b39e6",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::Technician"
   },
   "src/generated/WorkOrder.names.ts": "22e89e3a4f582a85521737c63c38989894cbc5785a01bc92d60399571ba850fa",
   "src/generated/WorkOrder.ts": {
-    "hash": "803ce393201c16fa46d83fb08552b5199a1ef32d48ab5f5c4b20990023d652ca",
+    "hash": "3f657c5c5d6c8011e248a5d55f99361ab060ac49296619191134a4debb2f9103",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::WorkOrder"
   },
   "src/generated/WorkOrderLine.names.ts": "24f8b878515388bcff88104fcb5ef8a089ffca56670b6cbbe3206c7a29a4a278",
   "src/generated/WorkOrderLine.ts": {
-    "hash": "8a3198f640dc529c55a4b6ca17b26faf911a5278d3789480a10743dbbab5530f",
+    "hash": "a55cefa860c4d940cc7bdb513c0a2faf2e6db36f58963d0492bbf0aa4fd3b36f",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::WorkOrderLine"
   }

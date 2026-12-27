@@ -373,7 +373,7 @@ async function main() {
     const pubEnv = { ...process.env, HOME: scratchHome };
 
     // Gate 5: parse `bun publish --dry-run` and verify target registry verbatim.
-    const probe = execFileSync("bun", ["publish", "--dry-run"], { cwd: tsDir, env: pubEnv, encoding: "utf8" });
+    const probe = execFileSync("bun", ["publish", "--dry-run", "--tag", "prerelease"], { cwd: tsDir, env: pubEnv, encoding: "utf8" });
     const seen = parseDryRunRegistry(probe);
     if (seen !== reg.npmRegistry) {
       throw new Error(`bun publish --dry-run reported registry "${seen}", expected "${reg.npmRegistry}" — aborting`);
@@ -385,7 +385,7 @@ async function main() {
       return;
     }
 
-    execFileSync("bun", ["publish"], { cwd: tsDir, env: pubEnv, stdio: "inherit" });
+    execFileSync("bun", ["publish", "--tag", "prerelease"], { cwd: tsDir, env: pubEnv, stdio: "inherit" });
     ok(`published ${packageName}@${rcVersion} to ${reg.npmRegistry}`);
   } finally {
     process.off("SIGINT", onSig);

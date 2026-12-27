@@ -487,7 +487,8 @@ points to `docsSiteFile()` for people and `agentDocsFile()` for agents.
   hierarchy is one table. A project whose tables are all owned elsewhere gets views only.
 - **`agent/ui.md`** — before touching a form or a grid. Per field: the control the form
   renders, label, HTML type, rules, form-excluded, and what the LIST endpoint accepts for
-  filtering and sorting; plus each declared `layout.dataGrid`. The endpoint under each
+  filtering and sorting; for a field with several named views and no `group.views`, every
+  view is listed; plus each declared `layout.dataGrid`. The endpoint under each
   object is the FULL address the routes mount it at — `apiPrefix` included — and it agrees
   with the object's own `$path`, because `$path` IS that address: a TPH subtype is served
   under its discriminator base, so `Car.$path` is `/vehicles/car`, never `/cars`.
@@ -808,7 +809,9 @@ before the verify:
 the next `meta gen` deletes the files. Anything that may be a use counts as one: a path or a
 glob (including `**` from the source root) that can reach a generated file at any depth, a
 directory a plugin autoloader reads, and a dynamic import whose fixed part names an output
-directory. A plain directory string is read at any depth only inside `outDir` or a target's
+directory. Code is looked for in the project (or its workspace) first and then, when something
+still looks unused, in the rest of the repository, so an outer project that imports a nested
+project's output counts. A plain directory string is read at any depth only inside `outDir` or a target's
 `outDir`; a source root such as `./src` reaches only the generated files directly in it. A
 dynamic import or `require` of a computed specifier (`import(name)`, or a fixed part above the
 output, such as `../${name}`), or a glob whose syntax the scan cannot decide, may name any file,
