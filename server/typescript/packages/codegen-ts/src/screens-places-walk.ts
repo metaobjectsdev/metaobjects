@@ -791,6 +791,18 @@ export function buildScreensDocData(
     arrowsInByPlace.set(a.to, inList);
   }
 
+  const parentByPlace = new Map(model.places.map((p) => [p.name, p.parent]));
+  const topPageNameOf = (name: string): string => {
+    let cur = name;
+    const seen = new Set<string>([cur]);
+    while (true) {
+      const parent = parentByPlace.get(cur) ?? null;
+      if (parent === null || seen.has(parent)) return cur;
+      seen.add(parent);
+      cur = parent;
+    }
+  };
+
   const places: ExplorerScreenPlace[] = model.places.map((p) => {
     const binding = inspected?.bindings.get(p.name);
     const address = binding?.path ?? p.defaultPath;
@@ -798,7 +810,7 @@ export function buildScreensDocData(
     const nodeId =
       p.object !== null
         ? (objectNodeIdByQual.get(p.object) ?? null)
-        : (placeNodeIdByName.get(p.parent ?? p.name) ?? null);
+        : (placeNodeIdByName.get(p.name) ?? placeNodeIdByName.get(topPageNameOf(p.name)) ?? null);
     return {
       name: p.name,
       label: p.defaultTitle,
@@ -837,7 +849,7 @@ export function buildScreensDocData(
       id: `object:${o.qualifier}`,
       kind: "object",
       name: o.qualifier,
-      label: o.name,
+      label: o.qualifier,
       places: objPlaces,
     };
   });

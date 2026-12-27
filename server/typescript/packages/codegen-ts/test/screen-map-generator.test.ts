@@ -9,13 +9,19 @@ import {
   InMemoryStringSource,
   composeRegistry,
   coreProviders,
+  extractDocsView,
   screenMap,
 } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
 import { runGen } from "../src/runner.js";
 import { defineConfig } from "../src/metaobjects-config.js";
 import { agentDocsFile, docsSiteFile, screenMapFile } from "../src/generators/index.js";
-import { buildScreensDocData, SCREEN_MAP_LARGE_THRESHOLD } from "../src/screens-places-walk.js";
+import {
+  buildScreensDocData,
+  filterScreenMapScope,
+  renderScreenMapSvg,
+  SCREEN_MAP_LARGE_THRESHOLD,
+} from "../src/screens-places-walk.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
 
 const REPO = resolve(import.meta.dir, "../../../../..");
@@ -273,5 +279,141 @@ describe("sample apps — screenMapFile(), docsSiteFile() Screens page, and agen
     expect(jsData).toContain('"frame:frontDesk"');
     expect(jsData).toContain('"frame:backOffice"');
     expect(jsData).toContain('"object:Item16"');
+  });
+
+  test("draws steps nested inside other steps inside their top-level page box, preserves their arrows, scopes, and model-page links", async () => {
+    const model = {
+      "metadata.root": {
+        package: "nest::app",
+        children: [
+          {
+            "object.entity": {
+              name: "Order",
+              children: [
+                { "source.rdb": { "@table": "orders" } },
+                { "field.long": { name: "id" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+          {
+            "place.page": {
+              name: "wizard",
+              "@title": "Order Wizard",
+              children: [
+                {
+                  "place.page": {
+                    name: "stepA",
+                    "@title": "Step A",
+                    children: [
+                      {
+                        "place.page": {
+                          name: "subStepB",
+                          "@title": "Sub Step B",
+                          "@opens": ["Order.list"],
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    };
+    const loader = new MetaDataLoader({ registry: composeRegistry(coreProviders), strict: true });
+    const res = await loader.load([new InMemoryStringSource(JSON.stringify(model), { id: "nest.json", format: "json" })]);
+    expect(res.errors).toEqual([]);
+
+    const view = extractDocsView(res.root);
+    const data = buildScreensDocData(res.root, { view });
+    const wizardPlace = data.places.find((p) => p.name === "wizard");
+    const stepAPlace = data.places.find((p) => p.name === "stepA");
+    const subStepBPlace = data.places.find((p) => p.name === "subStepB");
+    expect(wizardPlace?.nodeId).not.toBeNull();
+    expect(stepAPlace?.nodeId).toBe(wizardPlace?.nodeId);
+    expect(subStepBPlace?.nodeId).toBe(wizardPlace?.nodeId);
+
+    const svg = renderScreenMapSvg(data.places, data.arrows);
+    const boxRect = (name: string) => {
+      const m = new RegExp(
+        `data-place="${name.replace(".", "\\.")}"[^>]*><title>[^<]*</title><rect[^>]*x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"`,
+      ).exec(svg);
+      expect(m, `rect for ${name}`).not.toBeNull();
+      return { x: Number(m![1]), y: Number(m![2]), w: Number(m![3]), h: Number(m![4]) };
+    };
+    const wizardRect = boxRect("wizard");
+    const stepARect = boxRect("stepA");
+    const subStepBRect = boxRect("subStepB");
+    for (const s of [stepARect, subStepBRect]) {
+      expect(s.x).toBeGreaterThan(wizardRect.x);
+      expect(s.y).toBeGreaterThan(wizardRect.y);
+      expect(s.x + s.w).toBeLessThan(wizardRect.x + wizardRect.w);
+      expect(s.y + s.h).toBeLessThan(wizardRect.y + wizardRect.h);
+    }
+    expect(svg).toContain('data-from="wizard" data-to="stepA" data-kind="free"');
+    expect(svg).toContain('data-from="stepA" data-to="subStepB" data-kind="free"');
+    expect(svg).toContain('data-from="subStepB" data-to="Order.list" data-kind="written"');
+
+    // Object scope for Order includes subStepB (1-hop neighbor) AND its ancestor chain (stepA, wizard).
+    const scoped = filterScreenMapScope(data, "object:Order");
+    const scopedNames = new Set(scoped.places.map((p) => p.name));
+    expect(scopedNames.has("subStepB")).toBe(true);
+    expect(scopedNames.has("stepA")).toBe(true);
+    expect(scopedNames.has("wizard")).toBe(true);
+    const scopedSvg = renderScreenMapSvg(scoped.places, scoped.arrows);
+    expect(scopedSvg).toContain('data-place="subStepB"');
+    expect(scopedSvg).toContain('data-from="subStepB" data-to="Order.list" data-kind="written"');
+  });
+
+  test("disambiguates object scope labels when two drawn objects share a short name across packages", async () => {
+    const loader = new MetaDataLoader({ registry: composeRegistry(coreProviders), strict: true });
+    const res = await loader.load([
+      new InMemoryStringSource(
+        JSON.stringify({
+          "metadata.root": {
+            package: "sales",
+            children: [
+              {
+                "object.entity": {
+                  name: "Order",
+                  children: [
+                    { "source.rdb": { "@table": "sales_orders" } },
+                    { "field.long": { name: "id" } },
+                    { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+        { id: "sales.json", format: "json" },
+      ),
+      new InMemoryStringSource(
+        JSON.stringify({
+          "metadata.root": {
+            package: "support",
+            children: [
+              {
+                "object.entity": {
+                  name: "Order",
+                  children: [
+                    { "source.rdb": { "@table": "support_orders" } },
+                    { "field.long": { name: "id" } },
+                    { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+        { id: "support.json", format: "json" },
+      ),
+    ]);
+    expect(res.errors).toEqual([]);
+
+    const data = buildScreensDocData(res.root);
+    expect(data.objects.map((o) => o.label)).toEqual(["sales::Order", "support::Order"]);
   });
 });

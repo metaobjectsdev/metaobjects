@@ -583,6 +583,28 @@ const SVG_STYLE = `
 // ─── Public renderer ─────────────────────────────────────────────────────────────────────────
 
 /**
+ * Walk `parent` pointers to the top-level ancestor in `placeByName` (the owning `page`, or the
+ * highest present `step` when its container page is absent). Guards against cycles.
+ */
+function topAncestorOf(
+  place: ScreenMapSvgPlace,
+  placeByName: ReadonlyMap<string, ScreenMapSvgPlace>,
+): string | null {
+  let cur = place.parent;
+  let top: string | null = null;
+  const seen = new Set<string>([place.name]);
+  while (cur !== null && !seen.has(cur)) {
+    seen.add(cur);
+    const parentPlace = placeByName.get(cur);
+    if (parentPlace === undefined) break;
+    top = parentPlace.name;
+    if (parentPlace.kind !== "step") break;
+    cur = parentPlace.parent;
+  }
+  return top;
+}
+
+/**
  * Filter `places` and `arrows` to a single scope (`""` for all, `"frame:<name>"`, or `"object:<name>"`).
  * For an object scope, includes the object's derived places plus directly adjacent places (1-hop) so
  * incoming and outgoing arrows remain visible in context.
@@ -613,10 +635,15 @@ export function filterScreenMapScope(
         if (own.has(a.from)) keep.add(a.to);
         if (own.has(a.to)) keep.add(a.from);
       }
-      // If a neighbor is a nested step, include its parent container page as well.
+      // If a neighbor is a nested step (at any depth), include its ancestor chain up to the container page.
       for (const pName of [...keep]) {
-        const p = placeByName.get(pName);
-        if (p?.parent !== null && p?.parent !== undefined) keep.add(p.parent);
+        let cur = placeByName.get(pName)?.parent ?? null;
+        const seen = new Set<string>([pName]);
+        while (cur !== null && !seen.has(cur)) {
+          seen.add(cur);
+          keep.add(cur);
+          cur = placeByName.get(cur)?.parent ?? null;
+        }
       }
     }
   }
@@ -664,15 +691,18 @@ export function renderScreenMapSvg(
   const depths = bfsDepths(sortedPlaces, sortedArrows);
   const depthOf = (name: string): number => depths.get(name) ?? 9999;
 
-  // Group steps by parent written page.
+  // Group every step (including steps nested inside other steps) under its top-level container.
   const stepsByParent = new Map<string, ScreenMapSvgPlace[]>();
+  const stepTopContainer = new Map<string, string>();
   const orphanSteps: ScreenMapSvgPlace[] = [];
   for (const p of sortedPlaces) {
     if (p.kind !== "step") continue;
-    if (p.parent !== null && placeByName.has(p.parent)) {
-      const list = stepsByParent.get(p.parent) ?? [];
+    const ancestor = topAncestorOf(p, placeByName);
+    if (ancestor !== null) {
+      stepTopContainer.set(p.name, ancestor);
+      const list = stepsByParent.get(ancestor) ?? [];
       list.push(p);
-      stepsByParent.set(p.parent, list);
+      stepsByParent.set(ancestor, list);
     } else {
       orphanSteps.push(p);
     }
@@ -806,10 +836,12 @@ export function renderScreenMapSvg(
   const routed: RoutedArrow[] = visibleArrows.map((arrow) => {
     const src = placed.get(arrow.from)!;
     const dst = placed.get(arrow.to)!;
-    const isFirstStep = dst.place.parent === src.place.name;
+    const isFirstStep = src.isContainer && dst.place.parent === src.place.name;
+    const srcContainer = stepTopContainer.get(src.place.name) ?? null;
+    const dstContainer = stepTopContainer.get(dst.place.name) ?? null;
     const sameParent =
       (src.place.object !== null && src.place.object === dst.place.object) ||
-      (src.place.parent !== null && src.place.parent === dst.place.parent);
+      (srcContainer !== null && srcContainer === dstContainer);
     const sides = isFirstStep
       ? { src: "bottom" as Side, dst: "top" as Side }
       : chooseSides(src.rect, dst.rect, sameParent);
