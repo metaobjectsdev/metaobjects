@@ -569,15 +569,15 @@ export interface VerifyFlags {
   /** Run the codegen-drift gate: is the GENERATED contribution of each file current? */
   codegen: boolean;
   /**
-   * With `--codegen`: fail the build on any hand edit inside a generated file for THIS run,
-   * whatever `verify.handEdits` in `.metaobjects/config.json` says. Refused without
-   * `--codegen`: it modifies that gate and would otherwise parse cleanly and do nothing.
-   */
-  /**
    * With `--codegen`: exit 3 when the model or the generated code is wrong, a model that does
    * not load included, so 1 and 2 are left to mean that the check could not run.
    */
   detailedExitcode: boolean;
+  /**
+   * With `--codegen`: fail the build on any hand edit inside a generated file for THIS run,
+   * whatever `verify.handEdits` in `.metaobjects/config.json` says. Refused without
+   * `--codegen`: it modifies that gate and would otherwise parse cleanly and do nothing.
+   */
   forbidHandEdits: boolean;
   /**
    * With `--codegen`: list hand edits as a notice and exit 0 for THIS run, relaxing a

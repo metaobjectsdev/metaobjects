@@ -498,8 +498,9 @@ refused when:
 
 - there is no git repository or no commit yet;
 - the generators or the config differ from HEAD: `metaobjects.config.ts` and what it imports,
-  `codegen/`, `templates/`, `.metaobjects/config.json`, `package.json`, the lockfile, or a file
-  a generator declares in `inputs`. An untracked file in one of those directories counts;
+  `codegen/`, `templates/`, `.metaobjects/config.json`, or a file a generator declares in
+  `inputs`. An untracked file in one of those directories counts. A changed `package.json` or
+  lockfile does not, so an upgrade can run before it is committed;
 - the rebuilt text does not hash to the committed record. Metadata committed without
   regenerating does this, and so does an upgrade that changed what a generator writes.
 
