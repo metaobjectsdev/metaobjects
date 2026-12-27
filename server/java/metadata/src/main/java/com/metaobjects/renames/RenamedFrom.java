@@ -15,13 +15,20 @@ import com.metaobjects.source.MetaSource;
 import com.metaobjects.validation.NameFacet;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * {@code @renamedFrom} (ADR-0076): reading the map, and the five load-time checks on it.
@@ -296,6 +303,153 @@ public final class RenamedFrom {
             for (String n : names) out.add(p + "." + formatOldName(List.of(n)));
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------
+    // What an old name is called now, for any error that quotes one
+    // ------------------------------------------------------------------
+
+    private static final String REFERENCE =
+            "((?:\\.\\.::|::)*)([A-Za-z0-9_$-]+(?:(?:::|\\.)[A-Za-z0-9_$-]+)*)";
+
+    /**
+     * One quoted reference in a message: {@code "Customer"}, {@code 'acme::crm::Customer.email'},
+     * {@code "..::x::Y"}, and {@code [Customer]}, which is how several Java loader messages quote.
+     */
+    private static final Pattern QUOTED_REFERENCE =
+            Pattern.compile("(['\"])" + REFERENCE + "\\1|\\[" + REFERENCE + "\\]");
+
+    private static final Pattern NOT_A_WORD = Pattern.compile("[^A-Za-z0-9_$-]+");
+
+    private static final Pattern ENDS_A_SENTENCE = Pattern.compile("[.!?]$");
+
+    /** A member's old name alone, with the owner's present short name. */
+    private record FormerMember(String owner, String oldName, String now) {
+    }
+
+    /** The names in use and the old ones, each old one with what it is called now. */
+    private static final class FormerNames {
+        /** Old full name, or old name without its package, to the present full name. */
+        private final Map<String, String> paths = new HashMap<>();
+        private final List<FormerMember> members = new ArrayList<>();
+        private final Set<String> inUse = new HashSet<>();
+
+        /** {@code names} holds every full name the node has or had, the present one first. */
+        private void visit(MetaData node, List<String> names) {
+            String now = names.get(0);
+            inUse.add(now);
+            inUse.add(withoutPackage(now));
+            for (String old : names.subList(1, names.size())) {
+                paths.putIfAbsent(old, now);
+                paths.putIfAbsent(withoutPackage(old), now);
+            }
+            // Resolving: a reference may name an inherited member under any object that has it.
+            List<MetaData> children = new ArrayList<>();
+            Set<String> present = new HashSet<>();
+            for (MetaData child : node.getChildren(MetaData.class, true)) {
+                if (child instanceof MetaAttribute || authoredName(child).isEmpty()) continue;
+                children.add(child);
+                present.add(authoredName(child));
+            }
+            for (MetaData child : children) {
+                String name = authoredName(child);
+                List<String> own = formerSimpleNames(child);
+                for (String oldName : own) {
+                    if (!present.contains(oldName)) {
+                        members.add(new FormerMember(node.getShortName(), oldName, now + "." + name));
+                    }
+                }
+                List<String> below = new ArrayList<>();
+                for (String p : names) {
+                    below.add(p + "." + name);
+                    for (String n : own) below.add(p + "." + n);
+                }
+                visit(child, below);
+            }
+        }
+
+        /** The renamed item a quoted reference names: itself, or the nearest owner on its path. */
+        private Map.Entry<String, String> renamedTo(String reference) {
+            for (String path = reference; ; path = path.substring(0, path.lastIndexOf('.'))) {
+                // A name that exists is not an old one, whatever an item elsewhere was called.
+                if (inUse.contains(path)) return null;
+                String now = paths.get(path);
+                if (now != null) return Map.entry(path, now);
+                if (path.indexOf('.') < 0) return null;
+            }
+        }
+
+        private String hint(String message) {
+            if (message.contains("@" + ATTR_RENAMED_FROM)) return "";
+            Set<String> words = Arrays.stream(NOT_A_WORD.split(message)).collect(Collectors.toSet());
+            Map<String, String> found = new LinkedHashMap<>();
+            Matcher m = QUOTED_REFERENCE.matcher(message);
+            while (m.find()) {
+                boolean quoted = m.group(1) != null;
+                String climb = m.group(quoted ? 2 : 4);
+                String name = m.group(quoted ? 3 : 5);
+                // A relative reference has no full name of its own: look it up without its package.
+                String reference = climb.isEmpty() ? name : withoutPackage(name);
+                Map.Entry<String, String> hit = renamedTo(reference);
+                if (hit != null) {
+                    found.put(hit.getKey(), hit.getValue());
+                } else if (reference.indexOf('.') < 0 && !reference.contains(MetaData.PKG_SEPARATOR)) {
+                    for (FormerMember member : members) {
+                        if (member.oldName().equals(reference) && words.contains(member.owner())) {
+                            found.put(reference, member.now());
+                            break;
+                        }
+                    }
+                }
+            }
+            if (found.isEmpty()) return "";
+            StringBuilder out = new StringBuilder(ENDS_A_SENTENCE.matcher(message).find() ? "" : ".");
+            found.forEach((old, now) -> out.append(" '").append(old).append("' is an old name: it was renamed to '")
+                    .append(now).append("'."));
+            return out.toString();
+        }
+    }
+
+    /** The old names of the item itself, without its owner or package. */
+    public static List<String> formerSimpleNames(MetaData node) {
+        List<String> names = new ArrayList<>();
+        // An entry that differs only in its owner leaves the item's own name as it was.
+        for (List<String> old : oldNamesOf(node, KEY_NAME)) {
+            String last = old.get(old.size() - 1);
+            if (!last.equals(authoredName(node))) names.add(last);
+        }
+        return names;
+    }
+
+    private static String withoutPackage(String fullName) {
+        int dot = fullName.indexOf('.');
+        String head = dot < 0 ? fullName : fullName.substring(0, dot);
+        int at = head.lastIndexOf(MetaData.PKG_SEPARATOR);
+        return at < 0 ? fullName : fullName.substring(at + MetaData.PKG_SEPARATOR.length());
+    }
+
+    /**
+     * A function giving the sentence to put after a message that quotes a former name, or
+     * {@code ""} when it quotes none. One rule for every check that reports a name it cannot
+     * find, so no check has to know about renames. A member's old name written alone counts only
+     * when the message also names its owner. A message about {@code @renamedFrom} itself gets
+     * nothing.
+     */
+    public static UnaryOperator<String> formerNameHints(MetaData root) {
+        FormerNames former = new FormerNames();
+        for (MetaData node : root.getChildren(MetaData.class, true)) {
+            if (node instanceof MetaAttribute || authoredName(node).isEmpty()) continue;
+            List<String> names = new ArrayList<>();
+            names.add(node.getName());
+            for (List<String> old : oldNamesOf(node, KEY_NAME)) names.add(old.get(0));
+            former.visit(node, names);
+        }
+        return former.paths.isEmpty() ? message -> "" : former::hint;
+    }
+
+    /** True when the node was written with a name of its own. */
+    public static boolean isNamed(MetaData node) {
+        return !authoredName(node).isEmpty();
     }
 
     /** One run of the checks over one tree. */

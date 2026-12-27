@@ -77,6 +77,32 @@ public class MetaDataException extends RuntimeException {
      */
     private final String providerCode;
 
+    /** Sentences added after the message once the whole model was known; {@code ""} when none. */
+    private String messageSuffix = "";
+
+    private static final String DETAILS_HEADER = "\n\n--- Error Details ---";
+
+    /**
+     * Put a sentence after this error's message, ahead of any "Error Details" block. The loader
+     * uses it to say what an old name quoted by the message is called now.
+     *
+     * @param hint given the message without its details block, the text to add ({@code ""} for none)
+     */
+    public void addHint(java.util.function.UnaryOperator<String> hint) {
+        String message = getMessage();
+        if (message == null) return;
+        int at = message.indexOf(DETAILS_HEADER);
+        messageSuffix += hint.apply(at < 0 ? message : message.substring(0, at));
+    }
+
+    @Override
+    public String getMessage() {
+        String message = super.getMessage();
+        if (message == null || messageSuffix.isEmpty()) return message;
+        int at = message.indexOf(DETAILS_HEADER);
+        return at < 0 ? message + messageSuffix : message.substring(0, at) + messageSuffix + message.substring(at);
+    }
+
     /**
      * Creates a MetaDataException with a simple message.
      * Backward compatible constructor.
@@ -252,7 +278,7 @@ public class MetaDataException extends RuntimeException {
 
         // Only add details if we have enhanced context
         if (source != null || operation != null || (context != null && !context.isEmpty())) {
-            enhanced.append("\n\n--- Error Details ---");
+            enhanced.append(DETAILS_HEADER);
 
             if (source != null) {
                 enhanced.append("\nPath: ").append(MetaDataPath.buildPath(source).toHierarchicalString());

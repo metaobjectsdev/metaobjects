@@ -88,7 +88,7 @@ public final class RulesCheck {
     }
 
     /** The permission name a node gets when it declares none, {@code <package>.<path>}: the path is {@code <operation>} for an operation and {@code <Entity>.<transition>} for a transition's derived command. */
-    private static String derivedPermissionName(MetaData owner, String path) {
+    static String derivedPermissionName(MetaData owner, String path) {
         String pkg = References.effectivePackageOf(owner);
         return pkg.isEmpty() ? path : pkg + "." + path;
     }

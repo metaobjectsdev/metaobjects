@@ -1018,7 +1018,7 @@ reference (`scripts/write-requirement-corpus-expected.ts renames`). The case lis
 **Every port's `verify` is held to it:**
 `server/typescript/packages/cli/test/renamed-from-check-conformance.test.ts`,
 `server/csharp/MetaObjects.Conformance.Tests/RenamedFromCheckConformanceTests.cs`,
-`server/java/metadata/src/test/java/com/metaobjects/conformance/RenamedFromCheckConformanceTest.java`,
+`server/java/metadata/src/test/java/com/metaobjects/conformance/RenamesCheckConformanceTest.java`,
 `server/python/tests/conformance/test_renamed_from_check_conformance.py` and
 `server/rust/metaobjects/tests/renamed_from_check_conformance.rs`. Kotlin inherits the Java
 check through the shared Maven goal.

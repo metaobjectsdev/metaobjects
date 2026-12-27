@@ -187,7 +187,7 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
                 // emitting them says nothing about whether they are orphans.
                 getLog().info("MetaData Mojo > Deleted no orphaned file: meta.entities narrowed this build.");
             } else if (genStateDir != null) {
-                sweepRefused = sweepOrphans(genStateDir, projectRoot, handEditsByDir, emittedThisBuild, runOwners,
+                sweepRefused = sweepOrphans(loader, genStateDir, projectRoot, handEditsByDir, emittedThisBuild, runOwners,
                         run.placement());
             }
             reportManifestNotices(run, genStateDir, hadManifestAtStart);
@@ -269,7 +269,7 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
      * ({@link OrphanSweep#isCandidate}): its own generators' files, and files whose
      * generator the module configures in no execution any more.
      */
-    private boolean sweepOrphans(Path genStateDir, Path projectRoot, Map<Path, List<String>> handEditsByDir,
+    private boolean sweepOrphans(MetaDataLoader loader, Path genStateDir, Path projectRoot, Map<Path, List<String>> handEditsByDir,
                               Set<Path> emitted, Set<HashManifest.Owner> runOwners,
                               HashManifest.Placement placement) {
         List<OrphanSweep.Entry> dirs = new ArrayList<>();
@@ -287,7 +287,9 @@ public class MetaDataGeneratorMojo extends AbstractMetaDataMojo
             getLog().warn(OrphanSweep.overwrittenOrphanMessage(path));
         }
         if (!swept.refused.isEmpty()) {
-            getLog().warn(OrphanSweep.refusedMessage(swept.refused, OWNER));
+            getLog().warn(loader == null || loader.getRoot() == null
+                    ? OrphanSweep.refusedMessage(swept.refused, OWNER)
+                    : OrphanSweep.refusedMessage(swept.refused, OWNER, loader.getRoot()));
         }
         return !swept.refused.isEmpty();
     }

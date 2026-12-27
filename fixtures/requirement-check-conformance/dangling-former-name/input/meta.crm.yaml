@@ -9,7 +9,7 @@ metadata.root:
           - field.string: { name: workEmail, "@renamedFrom": { name: "acme::crm::Client.email" } }
           - identity.primary: { name: id, "@fields": [id] }
     - requirement.functional:
-        name: Keep-clients
+        name: keepClients
         "@level": 4
         "@status": live
         "@statement": A client's details are kept.
@@ -17,7 +17,7 @@ metadata.root:
         "@implementedBy": [Customer]
         children:
           - requirement.functional:
-              name: Client-email
+              name: clientEmail
               "@level": 5
               "@status": live
               "@statement": A client has one work email.

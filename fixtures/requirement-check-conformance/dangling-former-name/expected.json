@@ -3,13 +3,13 @@
     {
       "severity": "error",
       "code": "ERR_REQUIREMENT_DANGLING_REF",
-      "path": "Keep-clients",
+      "path": "keepClients",
       "message": "'Customer' does not resolve in the loaded model (status 'live' — the model moved and the requirement is stale). 'Customer' is an old name: it was renamed to 'acme::crm::Client'."
     },
     {
       "severity": "error",
       "code": "ERR_REQUIREMENT_DANGLING_REF",
-      "path": "Keep-clients.Client-email",
+      "path": "keepClients.clientEmail",
       "message": "'acme::crm::Client.email' does not resolve in the loaded model (status 'live' — the model moved and the requirement is stale). 'acme::crm::Client.email' is an old name: it was renamed to 'acme::crm::Client.workEmail'."
     },
     {
