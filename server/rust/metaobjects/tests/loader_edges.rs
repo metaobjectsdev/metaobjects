@@ -522,3 +522,32 @@ fn declared_properties_attr_refuses_null_values_and_undeclared_bag_allows_them()
     )]);
     assert!(bag.errors.is_empty(), "{:?}", bag.errors);
 }
+
+#[test]
+fn single_type_subtype_reference_keeps_indefinite_article() {
+    let missing_vowel = load(&[(
+        "meta.sys.yaml",
+        "metadata.root:\n  package: acme\n  children:\n    - system.software:\n        name: S\n        children:\n          - app.job: { name: j, extracts: NoSuchObj }\n",
+    )]);
+    assert_eq!(codes(&missing_vowel), ["ERR_REF_UNRESOLVED"]);
+    assert!(
+        missing_vowel.errors[0]
+            .message
+            .contains("does not resolve to an object.entity or an object.projection."),
+        "got: {}",
+        missing_vowel.errors[0].message
+    );
+
+    let missing_consonant = load(&[(
+        "meta.sys.yaml",
+        "metadata.root:\n  package: acme\n  children:\n    - system.software:\n        name: S\n        children:\n          - role.service:\n              name: api\n              children:\n                - grant.rdb: { name: g1, resource: Missing, access: read }\n",
+    )]);
+    assert_eq!(codes(&missing_consonant), ["ERR_REF_UNRESOLVED"]);
+    assert!(
+        missing_consonant.errors[0]
+            .message
+            .contains("does not resolve to a resource.rdb."),
+        "got: {}",
+        missing_consonant.errors[0].message
+    );
+}
