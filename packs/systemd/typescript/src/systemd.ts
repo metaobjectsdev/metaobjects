@@ -149,22 +149,39 @@ const ROOT_PATTERN = /^(~|\/[A-Za-z0-9_.-]+)(\/[A-Za-z0-9_.-]+)*$/;
 const ACCOUNT_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 // No space, line break, or numeric offset such as +05:00 reaches a unit file.
 const ZONE_PATTERN = /^[A-Za-z][A-Za-z0-9_+\-/]*$/;
-const SUPPORTED_ZONES = new Set<string>([...Intl.supportedValuesOf("timeZone"), DEFAULT_TIME_ZONE]);
+const SUPPORTED_ZONES = new Map<string, string>(
+  [...Intl.supportedValuesOf("timeZone"), DEFAULT_TIME_ZONE].map((z) => [z.toLowerCase(), z]),
+);
 const ZONEINFO = "/usr/share/zoneinfo";
 
 /**
  * Whether `zone` is a known IANA time zone with exact letter case. `Intl` ignores case and systemd
- * does not, and `Intl.supportedValuesOf("timeZone")` leaves out aliases, so any other name has to be
- * spelled as this machine's zone database spells its file.
+ * does not, and `Intl.supportedValuesOf("timeZone")` leaves out aliases and newer spellings, so
+ * any other name is checked against the generating machine's zone database when one is present.
+ * Without a zone database, a name `Intl` accepts is accepted as written.
  */
-function knownZone(zone: string): boolean {
+function knownZone(zone: string, zoneinfo = ZONEINFO): boolean {
   if (!ZONE_PATTERN.test(zone)) return false;
-  if (SUPPORTED_ZONES.has(zone)) return true;
+  const canonical = SUPPORTED_ZONES.get(zone.toLowerCase());
+  if (canonical !== undefined) return canonical === zone;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    let dir = ZONEINFO;
-    for (const part of zone.split("/")) {
-      if (!readdirSync(dir).includes(part)) return false;
+  } catch {
+    return false;
+  }
+  let entries: string[];
+  try {
+    entries = readdirSync(zoneinfo);
+  } catch {
+    return true;
+  }
+  try {
+    let dir = zoneinfo;
+    const parts = zone.split("/");
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]!;
+      const list = i === 0 ? entries : readdirSync(dir);
+      if (!list.includes(part)) return false;
       dir = posix.join(dir, part);
     }
     return true;
@@ -299,6 +316,7 @@ function apps(
   { resources, volumes }: { readonly resources: readonly HostResource[]; readonly volumes: readonly HostVolume[] },
   problems: SystemdProblem[],
   facts: Facts,
+  zoneinfo = ZONEINFO,
 ): App[] {
   const variables = new Map(contract.systems.flatMap((s) => s.apps.map((a) => [a.app, a.variables] as const)));
   const out: App[] = [];
@@ -331,7 +349,7 @@ function apps(
     const schedule = stringAttr(node, APP_ATTR_SCHEDULE);
     const rawZone = job ? stringAttr(node, APP_ATTR_TIME_ZONE) : undefined;
     const zone = rawZone ?? DEFAULT_TIME_ZONE;
-    if (job && schedule !== undefined && rawZone !== undefined && !knownZone(rawZone)) {
+    if (job && schedule !== undefined && rawZone !== undefined && !knownZone(rawZone, zoneinfo)) {
       problems.push({ code: ERR_SYSTEMD_SCHEDULE, message: `${what}: @timeZone ${JSON.stringify(rawZone)} is not an IANA time zone this machine knows` });
       continue;
     }
@@ -1050,6 +1068,7 @@ function unexpressedMd(platform: string, facts: Facts): string {
 
 export interface SystemdTreeOptions {
   readonly write?: SystemdWriteMode;
+  readonly zoneinfoDir?: string;
 }
 
 /**
@@ -1081,7 +1100,7 @@ export function systemdTree(
   const contract = namesContract(root);
   const fact = (group: string, text: string): void => addFact(facts, group, text);
   const { resources, volumes } = hostResources(root, settings, estate, contract, on, groupOf, problems, fact);
-  const all = apps(settings, on, estate, contract, { resources, volumes }, problems, facts);
+  const all = apps(settings, on, estate, contract, { resources, volumes }, problems, facts, options.zoneinfoDir ?? ZONEINFO);
   setOwners(volumes, all, problems);
   for (const r of resources) r.logins = loginsOf(r, all);
   checkClashes(all, resources, problems);
