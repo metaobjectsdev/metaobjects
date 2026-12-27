@@ -17,6 +17,7 @@ import {
   isActionOffered,
   lookupWordOverride,
   openAfterAction,
+  readAgainOnConflict,
   recordKeyOf,
   recordsChanged,
   sendAction,
@@ -251,6 +252,12 @@ interface ActionTarget {
   readonly row?: object | undefined;
 }
 
+interface RowRefusal {
+  readonly action: string;
+  readonly key: string;
+  readonly message: string;
+}
+
 interface ActionRunner {
   readonly parts: ListParts;
   readonly screens: ScreensConfig<any> | undefined;
@@ -259,6 +266,8 @@ interface ActionRunner {
   readonly selection: readonly RecordKey[];
   /** Send it, with what the person entered. */
   readonly send: (target: ActionTarget, values?: Readonly<Record<string, unknown>>) => Promise<void>;
+  /** Keep a refusal with its record: the list reads again and may take the button away. */
+  readonly refused: (refusal: RowRefusal | undefined) => void;
   /** Show its form. */
   readonly ask: (target: ActionTarget) => void;
 }
@@ -283,13 +292,18 @@ function ListAction({ runner, ...target }: ActionTarget & { readonly runner: Act
 
   const run = async (): Promise<void> => {
     setRefusal(undefined);
+    runner.refused(undefined);
     if (spec.place !== undefined) return open?.(spec.place, recordKey);
     if (spec.form !== undefined) return runner.ask(target);
     setPending(true);
     try {
       await runner.send(target);
     } catch (raw) {
-      setRefusal(actionRefusal(raw, spec.word, words, t, row));
+      const message = actionRefusal(raw, spec.word, words, t, row);
+      setRefusal(message);
+      if (readAgainOnConflict(raw) && recordKey !== undefined) {
+        runner.refused({ action: spec.name, key: encodeRecordKey(recordKey), message });
+      }
     } finally {
       setPending(false);
     }
@@ -373,6 +387,7 @@ function ActionPanel(props: { target: ActionTarget; runner: ActionRunner; onClos
             try {
               await runner.send(target, values);
             } catch (raw) {
+              readAgainOnConflict(raw);
               // The form shows the refusal; it gets the action's own sentence, and the issues
               // that name its fields.
               throw actionFormError(raw, actionRefusal(raw, spec.word, words, t, row));
@@ -445,6 +460,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
   const fetcher = useResolvedGridFetcher(screens);
   const [done, setDone] = useState<{ message: string; result?: unknown; money?: ListActionSpec["money"] }>();
   const [asked, setAsked] = useState<ActionTarget>();
+  const [rowRefusal, setRowRefusal] = useState<RowRefusal>();
   const section = useRef<HTMLElement>(null);
   const acted = useRef(false);
   // A finished action often takes its own button away (the row is gone, nothing is selected any
@@ -487,7 +503,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     return <div data-state={partState.status}><Notice tone="warning" message={message} /></div>;
   }
 
-  const runner: ActionRunner = { parts, screens, words, t, selection: list.selection, send, ask: setAsked };
+  const runner: ActionRunner = { parts, screens, words, t, selection: list.selection, send, ask: setAsked, refused: setRowRefusal };
   const named = spec.groupActions?.[group];
   const create = spec.create;
   const offersNew = create !== undefined && open !== undefined && allowed(create.permission)
@@ -523,9 +539,18 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
   const rowActionsOf = (row: Row): ReactNode => {
     const key = recordKeyOf(row, spec.keyFields);
     const shown = key === undefined ? [] : rowActions.filter((a) => isActionOffered(a.when, row));
-    const defaults = shown.length === 0
+    const refused = key !== undefined && rowRefusal?.key === encodeRecordKey(key)
+      && !shown.some((a) => a.name === rowRefusal.action) ? rowRefusal : undefined;
+    const defaults = shown.length === 0 && refused === undefined
       ? null
-      : shown.map((a) => <ListAction key={a.name} spec={a} row={row} recordKey={key} runner={runner} />);
+      : (
+        <>
+          {shown.map((a) => <ListAction key={a.name} spec={a} row={row} recordKey={key} runner={runner} />)}
+          {refused !== undefined && (
+            <Notice tone="error" message={refused.message} onDismiss={() => setRowRefusal(undefined)} />
+          )}
+        </>
+      );
     const drawn = props.rowActions !== undefined ? props.rowActions(row, { refresh: list.refetch, key, defaults }) : defaults;
     // The grid keys rows by place; a question or a refusal belongs to the record.
     return <Fragment key={key === undefined ? undefined : encodeRecordKey(key)}>{drawn}</Fragment>;

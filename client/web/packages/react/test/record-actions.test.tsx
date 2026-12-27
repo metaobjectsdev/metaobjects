@@ -40,15 +40,16 @@ const SPEC: RecordActionsSpec = {
   ],
 };
 
-interface Options { can?: (permission: string) => boolean; refuse?: string; guarded?: boolean }
+interface Options { can?: (permission: string) => boolean; refuse?: string; guarded?: boolean; movedTo?: string }
 
-function mount({ can, refuse, guarded }: Options = {}) {
+function mount({ can, refuse, guarded, movedTo }: Options = {}) {
   const sent: string[] = [];
   const opened: unknown[] = [];
   const done: string[] = [];
   let status = "open";
   const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
     if (init?.method === undefined) { sent.push(`GET ${path}`); return { id: 1, status } as T; }
+    if (movedTo !== undefined) status = movedTo;
     if (refuse !== undefined) throw Object.assign(new Error("HTTP 409"), { status: 409, body: { error: refuse } });
     sent.push(`${init.method} ${path} ${String(init.body ?? "")}`.trim());
     if (path.endsWith("/ship")) status = "shipped";
@@ -97,6 +98,15 @@ describe("useRecordActions", () => {
     await waitFor(() => expect(view.getByText("It has already left.")).toBeDefined());
     expect(view.container.querySelector("form")).not.toBeNull();
     expect(done).toEqual([]);
+  });
+
+  test("after a 409 the record reads again, and the refusal stays though its button is gone", async () => {
+    const { view, sent, names } = mount({ refuse: "invalid_transition", movedTo: "shipped" });
+    fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Ship" })));
+    await waitFor(() => expect(view.container.querySelector("[data-status]")?.textContent).toBe("shipped"));
+    expect(sent).toEqual(["GET /orders/1", "GET /orders/1"]);
+    expect(names()).not.toContain("Ship");
+    expect(view.getByRole("alert").textContent).toContain("no longer possible");
   });
 
   test("delete asks first, and then leaves for the list", async () => {

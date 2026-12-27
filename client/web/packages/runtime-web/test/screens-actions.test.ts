@@ -7,6 +7,7 @@ import {
   isActionOffered,
   onRecordsChanged,
   openAfterAction,
+  readAgainOnConflict,
   recordKeyOf,
   recordsChanged,
   sendAction,
@@ -82,14 +83,6 @@ describe("screen actions", () => {
     ]);
   });
 
-  test("tells its listeners until they stop", () => {
-  test("writes the money of an answer as a record does, and a missing value as a dash", () => {
-    const money = { refundedCents: { currency: "USD", locale: "en-US" }, feeCents: { currency: "USD", locale: "en-US" } };
-    expect(actionResultLines({ refundedCents: 4500, feeCents: null, count: 4500 }, money).map(([, value]) => value))
-      .toEqual(["$45.00", "—", "4500"]);
-  });
-
-  test("tells its listeners until they stop", () => {
   test("writes the money of an answer as a record does, and a missing value as a dash", () => {
     const money = { refundedCents: { currency: "USD", locale: "en-US" }, feeCents: { currency: "USD", locale: "en-US" } };
     expect(actionResultLines({ refundedCents: 4500, feeCents: null, count: 4500 }, money).map(([, value]) => value))
@@ -105,6 +98,7 @@ describe("screen actions", () => {
     expect(told).toBe(1);
   });
 
+  test("tells its listeners until they stop", () => {
     let told = 0;
     const stop = onRecordsChanged(() => { told += 1; });
     recordsChanged();

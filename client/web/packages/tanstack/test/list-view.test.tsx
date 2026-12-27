@@ -322,10 +322,33 @@ describe("a whole list: actions", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Refund" })[1]!);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Refund" }));
     await screen.findByRole("alert");
+    // A 409 makes the list read again; it pages once that is done.
+    await waitFor(() => expect(screen.getByRole("region").getAttribute("data-state")).toBe("ready"));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByText("Order 9");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByText("Order 12");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("after a 409 the list reads again, and the refusal stays in its row though the button is gone", async () => {
+    let refunded = false;
+    const rows = (): object[] => [1, 2].map((id) => ({ id, name: `Order ${id}`, status: id === 2 && !refunded ? "PAID" : "OPEN" }));
+    setup({
+      screens: { grid: { rowActions: "all" } },
+      answer: (c) => {
+        if (c.method !== "POST") return { rows: rows(), total: 2 };
+        refunded = true;
+        throw Object.assign(new Error("HTTP 409"), { status: 409, body: { error: "too_late" } });
+      },
+    });
+    await screen.findByText("Order 2");
+    fireEvent.click(screen.getByRole("button", { name: "Refund" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Refund" }));
+    await waitFor(() => expect(button("Dismiss")).toBeDefined());
+    expect(screen.queryByRole("button", { name: "Refund" })).toBeNull();
+    expect(screen.getByRole("alert").closest("tr")?.textContent).toContain("Order 2");
+    fireEvent.click(button("Dismiss"));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

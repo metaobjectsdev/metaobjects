@@ -15,6 +15,7 @@ import {
   isActionOffered,
   openAfterAction,
   recordKeyOf,
+  readAgainOnConflict,
   recordsChanged,
   sendAction,
   type AnyWordsTable,
@@ -74,8 +75,8 @@ interface ActionParts {
 interface Done {
   readonly message: string;
   readonly result?: unknown;
-}
   readonly money?: RecordActionSpec["money"];
+}
 
 /** The form of an action. The focus goes into it, and back to where it was when it closes. */
 function ActionForm(props: {
@@ -138,9 +139,9 @@ export function useRecordActions(
   // not to the top of the page.
   useEffect(() => {
     const page = notice.current?.ownerDocument;
-    if (done === undefined || page === undefined) return;
+    if (page === undefined) return;
     if (page.activeElement === null || page.activeElement === page.body) notice.current?.focus({ preventScroll: true });
-  }, [done, record]);
+  }, [done, refused, record]);
 
   if (record === undefined || key === undefined) return { buttons: undefined, panel: null };
 
@@ -170,6 +171,7 @@ export function useRecordActions(
       await send(action, key);
     } catch (raw) {
       setRefused({ action: action.name, message: actionRefusal(raw, action.word, words, t, record) });
+      readAgainOnConflict(raw);
     } finally {
       setPending(undefined);
     }
@@ -201,7 +203,9 @@ export function useRecordActions(
     );
   });
 
-  const asking = offered.find((a) => a.name === asked);
+  // A refused form stays with what was typed, also when the record read again no longer offers it.
+  const asking = spec.actions.find((a) => a.name === asked);
+  const refusedButGone = refused !== undefined && !offered.some((a) => a.name === refused.action);
   const Form = asking?.form;
   const panel = (
     <>
@@ -210,6 +214,11 @@ export function useRecordActions(
           <parts.Notice tone="success" message={done.message} onDismiss={() => setDone(undefined)}>
             {done.result !== undefined && <ActionResult value={done.result} money={done.money} />}
           </parts.Notice>
+        </div>
+      )}
+      {refusedButGone && (
+        <div ref={notice} tabIndex={-1}>
+          <parts.Notice tone="error" message={refused.message} onDismiss={() => setRefused(undefined)} />
         </div>
       )}
       {asking !== undefined && Form !== undefined && (
@@ -228,6 +237,7 @@ export function useRecordActions(
               try {
                 await send(asking, key, values);
               } catch (raw) {
+                readAgainOnConflict(raw);
                 throw actionFormError(raw, actionRefusal(raw, asking.word, words, t, record));
               }
             }}

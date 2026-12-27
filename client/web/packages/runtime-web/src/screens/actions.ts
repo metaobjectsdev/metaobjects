@@ -232,3 +232,14 @@ export function onRecordsChanged(listener: () => void): () => void {
 export function recordsChanged(): void {
   for (const listener of [...listeners()]) listener();
 }
+
+/**
+ * After a 409 the page shows something that is no longer so: tell it to read again. Answers
+ * whether `raw` was one.
+ */
+export function readAgainOnConflict(raw: unknown): boolean {
+  const state = partStateFromError(raw);
+  if (state.status !== "refused" || state.reason !== "conflict") return false;
+  recordsChanged();
+  return true;
+}
