@@ -2,7 +2,7 @@
 // with FK .references() on FK columns derived from relationship children,
 // plus the relations() block auto-emitted at the end.
 
-import { CodegenError } from "@metaobjectsdev/codegen-ts/engine";
+import { CodegenError, ERR_DRIZZLE_UNSUPPORTED_INDEX } from "@metaobjectsdev/codegen-ts/engine";
 import { frag, importName, importType, type Frag } from "@metaobjectsdev/codegen-ts/engine";
 import { MetaObject, MetaField, MetaIndex, isMetaObject } from "@metaobjectsdev/metadata";
 import {
@@ -39,7 +39,12 @@ import { tphColumnPlan, tphConcreteSubtypes, tphPlan, type TphColumnPlan } from 
 import { tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
 import { flattenedMembersOf } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
-import { foreignKeyIndexesOf, storedIndexName } from "@metaobjectsdev/codegen-ts/engine";
+import {
+  foreignKeyIndexesOf,
+  storedIndexName,
+  subtypeUniqueIndexesOf,
+  type SubtypeUniqueIndex,
+} from "@metaobjectsdev/codegen-ts/engine";
 
 /** One table-level CHECK: its name and expression as emitted, and their plain text (rc.21, N1). */
 interface CheckEntry { name: Frag; expr: Frag; key: string; text: string }
@@ -466,6 +471,28 @@ export function writeDrizzleSchema(
     // the table referencing itself inside its own initializer (TS7022/TS7024).
     const entry = indexEntry(sec, Array.isArray(fields) ? fields : [], /* unique */ true);
     if (entry !== undefined) callbackEntries.push(entry);
+  }
+
+  // FR-017 TPH: subtype `@unique` fields and subtype `identity.secondary` keys, derived by
+  // `migrate-ts`'s own `subtypeUniqueIndexesOf` so index name, columns in order, expression,
+  // and discriminator WHERE predicate match the migrated database from one source of truth.
+  // MySQL has no partial indexes, so a subtype unique rule cannot be expressed without wrongly
+  // binding rows of other subtypes; refuse clearly instead of silently omitting it.
+  const subtypeUniques = subtypeUniqueIndexesOf(
+    obj,
+    tableName,
+    ctx.loadedRoot,
+    ctx.columnNamingStrategy,
+    dialect === "mysql" ? undefined : dialect,
+  );
+  if (subtypeUniques.length > 0) {
+    if (dialect === "mysql") {
+      throw mysqlSubtypeUniqueError(obj, tableName, subtypeUniques);
+    }
+    for (const sub of subtypeUniques) {
+      const entry = subtypeUniqueIndexEntry(sub, keyByColumn, names, ctx, pkg, dialect, importModule);
+      if (entry !== undefined) callbackEntries.push(entry);
+    }
   }
 
   // index.lookup — always non-unique. Shared `tableLookupIndexesOf` folds every concrete TPH
@@ -949,4 +976,84 @@ function identityOptionsLiteral(seq: { start?: number | undefined; name?: string
   if (seq.name !== undefined) parts.push(`name: ${JSON.stringify(seq.name)}`);
   if (seq.start !== undefined) parts.push(`startWith: ${seq.start}`);
   return parts.length === 0 ? "" : `{ ${parts.join(", ")} }`;
+}
+
+/** Escape characters that would break a JS `sql\`...\`` tagged template literal. */
+function escapeSqlTemplate(raw: string): string {
+  return raw.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
+}
+
+/** Render one TPH subtype unique index (from `migrate-ts` `subtypeUniqueIndexesOf`) as a Drizzle callback entry. */
+function subtypeUniqueIndexEntry(
+  sub: SubtypeUniqueIndex,
+  keyByColumn: ReadonlyMap<string, string>,
+  baseNames: ReturnType<typeof namesRef>,
+  ctx: RenderContext,
+  pkg: string | undefined,
+  dialect: "postgres" | "sqlite",
+  importModule: string,
+): Frag | undefined {
+  const { index: desc, source, kind, declarer, holder } = sub;
+  const sqlSym = importName("sql", "drizzle-orm");
+  const uniqueIndexSym = importName("uniqueIndex", importModule);
+
+  let target: Frag;
+  if (desc.expr !== undefined) {
+    target = frag(sqlSym, "`", escapeSqlTemplate(desc.expr), "`");
+  } else {
+    const keys = desc.columns.map((c) => keyByColumn.get(c));
+    if (keys.length === 0 || keys.some((k) => k === undefined)) return undefined;
+    const orders = desc.orders;
+    const anyDesc = dialect === "postgres" && orders !== undefined && orders.some((o) => o === "desc");
+    const colRefs = (keys as string[]).map((k, i) =>
+      anyDesc ? `table.${k}.${orders![i] === "desc" ? "desc" : "asc"}()` : `table.${k}`);
+    target = frag(colRefs.join(", "));
+  }
+
+  let indexName: Frag;
+  if (kind === "identity") {
+    const declaredIndexName = resolveIndexName(source);
+    const ownerNames =
+      baseNames === undefined || baseNames.resolved.identities[source.name] !== undefined
+        ? baseNames
+        : (namesRef(declarer, ctx, pkg) ?? (holder !== declarer ? namesRef(holder, ctx, pkg) : undefined));
+    indexName = desc.name === declaredIndexName
+      ? indexNameExpr(ownerNames, source)
+      : frag(JSON.stringify(desc.name));
+  } else {
+    indexName = frag(JSON.stringify(desc.name));
+  }
+
+  const using = dialect === "postgres" ? desc.using : undefined;
+  const head: Frag =
+    using !== undefined && using !== "btree"
+      ? frag(uniqueIndexSym, "(", indexName, ").using(", JSON.stringify(using), ", ", target, ")")
+      : frag(uniqueIndexSym, "(", indexName, ").on(", target, ")");
+
+  return desc.where === undefined
+    ? head
+    : frag(head, ".where(", sqlSym, "`", escapeSqlTemplate(desc.where), "`)");
+}
+
+/** Format the MySQL refusal for TPH subtype unique keys that require partial indexes. */
+function mysqlSubtypeUniqueError(
+  base: MetaObject,
+  tableName: string,
+  subtypes: readonly SubtypeUniqueIndex[],
+): CodegenError {
+  const describeRule = (sub: SubtypeUniqueIndex): string => {
+    const rule = sub.kind === "identity"
+      ? `identity.secondary "${sub.source.name}" (index "${sub.index.name}")`
+      : `field "${sub.declarer.name}.${sub.source.name}" @unique (index "${sub.index.name}")`;
+    return `${sub.declarer.resolutionKey()} ${rule} [WHERE ${sub.index.where}]`;
+  };
+  const list = subtypes.map(describeRule).join("; ");
+  return new CodegenError(
+    `${ERR_DRIZZLE_UNSUPPORTED_INDEX}: TPH base "${base.resolutionKey()}" (table "${tableName}") has subtype ` +
+      `unique key(s) that require a partial unique index, which MySQL does not support: ${list}. ` +
+      `An unfiltered unique index on "${tableName}" would wrongly reject rows of other subtypes. ` +
+      `Enforce uniqueness in application code or via a generated column in your MySQL DDL, remove the ` +
+      `subtype unique key, or move it to "${base.name}" if it applies to every subtype.`,
+    { code: ERR_DRIZZLE_UNSUPPORTED_INDEX },
+  );
 }

@@ -3,6 +3,7 @@
 // Extend in your own module (e.g. Purchase.extra.tsx) — nothing imports it for you.
 
 import {
+  type RecordActionsSpec,
   RecordStateNotice,
   type ReferenceBatchRequest,
   type UiComponentMap,
@@ -13,6 +14,7 @@ import {
   renderReferenceDisplay,
   resolveScreenWord,
   useOptionalScreens,
+  useRecordActions,
   useRecordData,
   useReferenceBatchLookup,
 } from "@metaobjectsdev/react";
@@ -20,6 +22,7 @@ import type { DrawRenderer, ReferenceTargetSpec, ScreenDraw, UiRecordField } fro
 import { type ReactElement, type ReactNode, useMemo } from "react";
 import { screens as appScreens } from "../screens";
 import type { Purchase as PurchaseRow } from "./Purchase";
+import { RefundPurchaseInputForm } from "./RefundPurchaseInput.form";
 
 const REF_PROGRAM: ReferenceTargetSpec = {
   "entity": "Program",
@@ -33,11 +36,65 @@ export function usePurchaseRecord(id: string | undefined, opts?: Omit<UseRecordD
   return useRecordData<PurchaseRow>("/purchases", id, { ...opts, screens: appScreens });
 }
 
+/** What one Purchase offers. A page written by hand draws the same with `useRecordActions`. */
+export const purchaseActions: RecordActionsSpec = {
+  object: "Purchase",
+  keyFields: ["id"],
+  actions: [
+    {
+      name: "update",
+      word: "Purchase.update",
+      title: "Edit",
+      on: "row",
+      place: "Purchase.update",
+      permission: "acme::learn.Purchase.update",
+    },
+    {
+      name: "complete",
+      word: "Purchase.complete",
+      title: "Mark as completed",
+      on: "row",
+      method: "POST",
+      path: "/purchases/:key/complete",
+      permission: "acme::learn.Purchase.complete",
+      when: { "field": "status", "in": ["pending"] },
+    },
+    {
+      name: "refundPurchase",
+      word: "Purchase.refundPurchase",
+      on: "row",
+      method: "POST",
+      path: "/purchases/:key/refundPurchase",
+      keyField: "purchaseId",
+      permission: "acme::learn.refundPurchase",
+      confirm: true,
+      when: { "field": "status", "in": ["completed"] },
+      showResult: true,
+      money: { "refundedCents": { "currency": "USD", "locale": "en-US" } },
+      form: RefundPurchaseInputForm,
+    },
+    {
+      name: "delete",
+      word: "Purchase.delete",
+      on: "row",
+      method: "DELETE",
+      path: "/purchases/:key",
+      confirm: true,
+      danger: true,
+      permission: "acme::learn.Purchase.delete",
+      opens: { "place": "Purchase.list", "replace": true },
+    },
+  ],
+};
+
 export interface PurchaseRecordProps {
   record?: PurchaseRow | undefined;
   id?: string | undefined;
   title?: string | undefined;
+  /** Replaces the buttons the model declares; `null` draws none. */
   actions?: ReactNode | undefined;
+  /** Called after one of them succeeded, with its name and what it answered. */
+  onDone?: ((action: string, result: unknown) => void) | undefined;
   draw?: ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
   children?: ReactNode | undefined;
 }
@@ -59,6 +116,7 @@ export function PurchaseRecord(props: PurchaseRecordProps): ReactElement {
   const record = loaded.record;
   const refRequests = useMemo<ReferenceBatchRequest[]>(() => (record === undefined ? [] : [{ target: REF_PROGRAM, ids: [record.programId] }]), [record]);
   const refLookup = useReferenceBatchLookup(refRequests, { screens: effectiveScreens });
+  const acting = useRecordActions(purchaseActions, record, { screens: effectiveScreens, components: parts, onDone: props.onDone });
   if (loaded.state.status !== "ready" || record === undefined) {
     return <RecordStateNotice state={loaded.state.status === "ready" ? { status: "gone" } : loaded.state} entity="Purchase" parts={parts} words={words} />;
   }
@@ -112,13 +170,16 @@ export function PurchaseRecord(props: PurchaseRecordProps): ReactElement {
     },
   ];
   return (
-    <RecordPart
-      entity="Purchase"
-      title={resolvedTitle}
-      actions={props.actions}
-      fields={fields}
-    >
-      {props.children}
-    </RecordPart>
+    <>
+      {acting.panel}
+      <RecordPart
+        entity="Purchase"
+        title={resolvedTitle}
+        actions={props.actions !== undefined ? props.actions : acting.buttons}
+        fields={fields}
+      >
+        {props.children}
+      </RecordPart>
+    </>
   );
 }

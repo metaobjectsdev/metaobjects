@@ -275,7 +275,7 @@ describe("a whole list: actions", () => {
     const post = calls.findIndex((c) => c.method === "POST");
     expect(calls[post]!.path).toBe("/orders/2/refund");
     await waitFor(() => expect(calls.length).toBeGreaterThan(post + 1));
-    expect(screen.getByText("Refund complete.")).toBeDefined();
+    expect(screen.getByText("Refund: done.")).toBeDefined();
     expect(opened).toEqual([]);
   });
 
@@ -322,10 +322,33 @@ describe("a whole list: actions", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Refund" })[1]!);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Refund" }));
     await screen.findByRole("alert");
+    // A 409 makes the list read again; it pages once that is done.
+    await waitFor(() => expect(screen.getByRole("region").getAttribute("data-state")).toBe("ready"));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByText("Order 9");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByText("Order 12");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("after a 409 the list reads again, and the refusal stays in its row though the button is gone", async () => {
+    let refunded = false;
+    const rows = (): object[] => [1, 2].map((id) => ({ id, name: `Order ${id}`, status: id === 2 && !refunded ? "PAID" : "OPEN" }));
+    setup({
+      screens: { grid: { rowActions: "all" } },
+      answer: (c) => {
+        if (c.method !== "POST") return { rows: rows(), total: 2 };
+        refunded = true;
+        throw Object.assign(new Error("HTTP 409"), { status: 409, body: { error: "too_late" } });
+      },
+    });
+    await screen.findByText("Order 2");
+    fireEvent.click(screen.getByRole("button", { name: "Refund" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Refund" }));
+    await waitFor(() => expect(button("Dismiss")).toBeDefined());
+    expect(screen.queryByRole("button", { name: "Refund" })).toBeNull();
+    expect(screen.getByRole("alert").closest("tr")?.textContent).toContain("Order 2");
+    fireEvent.click(button("Dismiss"));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -385,7 +408,8 @@ describe("a whole list: actions", () => {
     await waitFor(() => expect(document.title).toBe("Already refunded"));
     refuse = false;
     fireEvent.click(button("Send Refund"));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Send Refund" })).toBeNull());
+    // Counted: a failed comparison of an element prints the whole page, longer than the wait lasts.
+    await waitFor(() => expect(screen.queryAllByRole("button", { name: "Send Refund" }).length).toBe(0));
     expect(calls.filter((c) => c.method === "POST").at(-1)).toEqual({
       path: "/orders/2/refund", method: "POST", body: { reason: "late" },
     });
@@ -447,6 +471,16 @@ describe("a whole list: moving on", () => {
     const { opened } = setup({ screens: { can: () => false } });
     await ready();
     expect(screen.queryByRole("button", { name: "New" })).toBeNull();
+    fireEvent.click(screen.getByText("Order 3"));
+    expect(opened).toEqual([]);
+  });
+
+  test("a guarded list without `can` offers only what needs no permission", async () => {
+    const { opened } = setup({ props: { spec: { ...spec, guarded: true } }, screens: { grid: { rowActions: "all" } } });
+    await ready();
+    expect(screen.queryByRole("button", { name: "New" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Refund" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Recount" })).toBeDefined();
     fireEvent.click(screen.getByText("Order 3"));
     expect(opened).toEqual([]);
   });

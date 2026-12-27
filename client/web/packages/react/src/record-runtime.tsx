@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  onRecordsChanged,
   MAX_REFERENCE_BATCH_SIZE,
   NO_FETCHER_MESSAGE,
   buildFilterQs,
@@ -119,20 +120,22 @@ export function useRecordData<Row>(
 ): UseRecordDataResult<Row> {
   const fetcher = useResolvedEntityFetcher(opts.screens);
   const [reloadTick, setReloadTick] = useState(0);
-  const [fetched, setFetched] = useState<PartState<Row>>({ status: "reading" });
+  const [fetched, setFetched] = useState<{ of: string; state: PartState<Row> }>({ of: "", state: { status: "reading" } });
   const idKey = id === undefined ? "" : encodeRecordKey(id);
+  const address = `${path}/${idKey}`;
   const shouldFetch = opts.initialRecord === undefined && id !== undefined && opts.enabled !== false && fetcher !== undefined;
 
   useEffect(() => {
     if (!shouldFetch || fetcher === undefined || id === undefined) return;
     let cancelled = false;
-    setFetched({ status: "reading" });
-    fetcher<Row>(`${path}/${encodeRecordKey(id)}`).then(
+    // Reading the same record again keeps it on the page, with whatever a person has open in it.
+    setFetched((shown) => (shown.of === address && shown.state.status === "ready" ? shown : { of: address, state: { status: "reading" } }));
+    fetcher<Row>(address).then(
       (data) => {
-        if (!cancelled) setFetched({ status: "ready", data });
+        if (!cancelled) setFetched({ of: address, state: { status: "ready", data } });
       },
       (err) => {
-        if (!cancelled) setFetched(partStateFromError(err));
+        if (!cancelled) setFetched({ of: address, state: partStateFromError(err) });
       },
     );
     return () => {
@@ -143,6 +146,7 @@ export function useRecordData<Row>(
   const refetch = useCallback(() => {
     setReloadTick((n) => n + 1);
   }, []);
+  useEffect(() => onRecordsChanged(refetch), [refetch]);
 
   if (opts.initialRecord !== undefined) {
     return {
@@ -163,7 +167,7 @@ export function useRecordData<Row>(
         : undefined;
   const state: PartState<Row> = blocked !== undefined
     ? { status: "failed", error: new Error(blocked), message: blocked }
-    : id === undefined ? { status: "reading" } : fetched;
+    : id === undefined ? { status: "reading" } : fetched.state;
   const record = state.status === "ready" ? state.data : undefined;
   const error =
     state.status === "failed"
@@ -276,6 +280,7 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
     state: PartState<readonly Row[]>;
     total: number | undefined;
     hasMore: boolean;
+    of?: string | undefined;
   }>({ state: { status: "reading" }, total: undefined, hasMore: false });
   const url = buildRelatedListUrl(spec);
   const enabled = opts.enabled !== false && url !== undefined && fetcher !== undefined;
@@ -283,7 +288,10 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
   useEffect(() => {
     if (!enabled || fetcher === undefined || url === undefined) return;
     let cancelled = false;
-    setResult({ state: { status: "reading" }, total: undefined, hasMore: false });
+    setResult((shown) =>
+      shown.of === url && shown.state.status === "ready"
+        ? shown
+        : { state: { status: "reading" }, total: undefined, hasMore: false });
     const pageSize = relatedPageSize(spec);
     fetcher<unknown>(url).then(
       (payload) => {
@@ -297,7 +305,7 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
         const hasMore = manyToMany
           ? fetched.length > pageSize
           : count !== undefined && offset + rows.length < count;
-        setResult({ state: { status: "ready", data: rows }, total: count, hasMore });
+        setResult({ state: { status: "ready", data: rows }, total: count, hasMore, of: url });
       },
       (err) => {
         if (!cancelled) setResult({ state: partStateFromError(err), total: undefined, hasMore: false });
@@ -311,6 +319,7 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
   const refetch = useCallback(() => {
     setReloadTick((n) => n + 1);
   }, []);
+  useEffect(() => onRecordsChanged(refetch), [refetch]);
 
   const state: PartState<readonly Row[]> = opts.enabled !== false && fetcher === undefined
     ? { status: "failed", error: new Error(NO_FETCHER_MESSAGE), message: NO_FETCHER_MESSAGE }

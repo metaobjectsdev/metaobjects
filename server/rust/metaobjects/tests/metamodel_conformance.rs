@@ -78,7 +78,10 @@ fn register_briefing(r: &mut TypeRegistry) -> Result<(), MetaError> {
 
 fn register_custom_vocabulary(r: &mut TypeRegistry) -> Result<(), MetaError> {
     let mut def = TypeDefinition::new("layout", "picker", "");
-    def.attributes = vec![AttrSchema::simple("displayField", Some("string"), "")];
+    def.attributes = vec![
+        AttrSchema::simple("displayField", Some("string"), ""),
+        AttrSchema::simple("optionNotes", Some("properties"), ""),
+    ];
     def.child_rules = vec![ChildRule::wildcard("attr")];
     r.register(def)?;
     let mut labels = AttrSchema::simple("valueLabels", Some("string"), "");

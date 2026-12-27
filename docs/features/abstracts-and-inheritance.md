@@ -247,7 +247,9 @@ An `index.lookup` declared on a subtype (or on an abstract intermediate level) i
 created on the shared base table by `meta migrate`, checked by `meta verify --db`, and
 declared in the generated Drizzle table. `identity.secondary` and `@unique` declared on a
 subtype (or on an abstract intermediate level) are created as unique indexes filtered to that
-subtype's rows; see [Unique keys on TPH subtypes](migrations-and-drift.md#unique-keys-on-tph-subtypes).
+subtype's rows and declared in the generated TypeScript Drizzle table on Postgres and SQLite
+(refused on MySQL with `ERR_DRIZZLE_UNSUPPORTED_INDEX`, because MySQL has no partial indexes);
+see [Unique keys on TPH subtypes](migrations-and-drift.md#unique-keys-on-tph-subtypes).
 
 ### What codegen emits (all five ports)
 

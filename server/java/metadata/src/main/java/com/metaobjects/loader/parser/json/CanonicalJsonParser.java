@@ -1267,7 +1267,7 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
 
         JsonElement valueEl = body.get(KEY_VALUE);
 
-        rejectListInDeclaredProperties(parent, attrName, valueEl,
+        rejectNonScalarInDeclaredProperties(parent, attrName, valueEl,
             parent.getSource() != null ? parent.getSource() : currentSourceEnvelope());
 
         // Step 1: Resolve the subtype — honour the declared subType from the fused key.
@@ -1461,7 +1461,7 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
                         ErrorCode.ERR_BAD_ATTR_VALUE, currentSourceEnvelope());
                 }
             }
-            rejectListInDeclaredProperties(md, attrName, rawValue, currentSourceEnvelope());
+            rejectNonScalarInDeclaredProperties(md, attrName, rawValue, currentSourceEnvelope());
             String stringValue;
             // Set when a bare string is wrapped for an array attr and carries a comma: the
             // comma-delimited array path would split it, so it is re-set whole below.
@@ -1852,16 +1852,20 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
             && com.metaobjects.attr.PropertiesAttribute.SUBTYPE_PROPERTIES.equals(common.valueType());
     }
 
+    private static final String PROPERTIES_SCALAR_HINT =
+        "each value must be a single text, number or true/false";
+
     /**
-     * Refuses list values inside declared {@code properties} map attributes (such as
-     * {@code @enumDoc}, {@code @enumAlias}, {@code @stringValueMap}), whether authored
-     * inline or as an {@code attr.properties} child, in JSON or YAML. Checked here while
-     * the raw JSON element and declared schema are both known — never in
+     * Refuses list and nested-object values inside declared {@code properties} map
+     * attributes (such as {@code @enumDoc}, {@code @enumAlias}, {@code @stringValueMap},
+     * or any provider-declared {@code properties} attribute), whether authored inline
+     * or as an {@code attr.properties} child, in JSON or YAML. Checked here while the
+     * raw JSON element and declared schema are both known — never in
      * {@link com.metaobjects.attr.PropertiesAttribute} itself, so undeclared
      * {@code attr.properties} bags remain untouched.
      */
-    private void rejectListInDeclaredProperties(MetaData owner, String attrName, JsonElement valueEl,
-                                                ErrorSource envelope) {
+    private void rejectNonScalarInDeclaredProperties(MetaData owner, String attrName, JsonElement valueEl,
+                                                     ErrorSource envelope) {
         if (valueEl == null || !valueEl.isJsonObject()) {
             return;
         }
@@ -1873,20 +1877,25 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
         String head = owner.getType() + "." + owner.getSubType();
         String ownerName = owner.getName();
         String label = (ownerName != null && !ownerName.isEmpty()) ? head + " '" + ownerName + "'" : head;
-        List<MetaDataException> listErrors = new ArrayList<>();
+        List<MetaDataException> badErrors = new ArrayList<>();
         for (Map.Entry<String, JsonElement> entry : valueEl.getAsJsonObject().entrySet()) {
-            if (entry.getValue() != null && entry.getValue().isJsonArray()) {
-                listErrors.add(new MetaDataException(
+            JsonElement val = entry.getValue();
+            String kind = val == null ? null
+                : val.isJsonArray() ? "a list"
+                : val.isJsonObject() ? "an object"
+                : null;
+            if (kind != null) {
+                badErrors.add(new MetaDataException(
                     label + " attribute '" + JSON_ATTR_PREFIX + attrName + "' key '" + entry.getKey()
-                        + "' cannot be a list; each value must be a single text, number or true/false",
+                        + "' cannot be " + kind + "; " + PROPERTIES_SCALAR_HINT,
                     ErrorCode.ERR_BAD_ATTR_VALUE, envelope));
             }
         }
-        if (!listErrors.isEmpty()) {
-            for (int i = 0; i < listErrors.size() - 1; i++) {
-                getLoader().addError(listErrors.get(i));
+        if (!badErrors.isEmpty()) {
+            for (int i = 0; i < badErrors.size() - 1; i++) {
+                getLoader().addError(badErrors.get(i));
             }
-            throw listErrors.get(listErrors.size() - 1);
+            throw badErrors.get(badErrors.size() - 1);
         }
     }
 }

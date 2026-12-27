@@ -547,4 +547,164 @@ public class Fr010LoaderAttrsTests
         """, "meta.cli.json");
         Assert.Empty(bagRes.Errors);
     }
+
+    [Fact]
+    public void Declared_properties_attr_refuses_object_values_and_undeclared_bag_allows_them()
+    {
+        // 1. Inline JSON @enumDoc with a nested object
+        var inlineRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "@enumDoc": { "HIGH": { "short": "Direct", "detail": "Verified." }, "LOW": "A guess." }
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.ai.json");
+        Assert.Single(inlineRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, inlineRes.Errors[0].Code);
+        Assert.Contains("field.enum 'confidence'", inlineRes.Errors[0].Message);
+        Assert.Contains("@enumDoc", inlineRes.Errors[0].Message);
+        Assert.Contains("'HIGH'", inlineRes.Errors[0].Message);
+        Assert.Contains("cannot be an object", inlineRes.Errors[0].Message);
+        Assert.Contains("single text, number or true/false", inlineRes.Errors[0].Message);
+
+        // 2. Explicit attr.properties child for declared @enumAlias with a nested object
+        var childRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "children": [
+                          { "attr.properties": { "name": "enumAlias", "value": { "hi": { "target": "HIGH" } } } }
+                        ]
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.ai.json");
+        Assert.Single(childRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, childRes.Errors[0].Code);
+        Assert.Contains("@enumAlias", childRes.Errors[0].Message);
+        Assert.Contains("'hi'", childRes.Errors[0].Message);
+        Assert.Contains("cannot be an object", childRes.Errors[0].Message);
+
+        // 3. @stringValueMap with a nested object emits one ERR_BAD_ATTR_VALUE
+        var svmRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "@stringValueMap": { "HIGH": { "db": "hi" }, "LOW": "lo" }
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.ai.json");
+        Assert.Single(svmRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, svmRes.Errors[0].Code);
+        Assert.Contains("@stringValueMap", svmRes.Errors[0].Message);
+        Assert.Contains("'HIGH'", svmRes.Errors[0].Message);
+        Assert.Contains("cannot be an object", svmRes.Errors[0].Message);
+
+        // 4. Overlay file adding @enumDoc with a nested object
+        var overlayLoader = new MetaDataLoader(FullCoreRegistry.Compose());
+        var overlayRes = overlayLoader.Load(new IMetaDataSource[]
+        {
+            new InMemoryStringSource("""
+            { "metadata.root": {
+                "package": "acme::ai",
+                "children": [
+                  { "object.value": {
+                      "name": "AnswerPayload",
+                      "children": [
+                        { "field.enum": { "name": "confidence", "@values": ["HIGH", "LOW"] } }
+                      ]
+                  } }
+                ]
+              } }
+            """, format: MetaDataFormat.Json, id: "meta.base.json"),
+            new InMemoryStringSource("""
+            { "metadata.root": {
+                "package": "acme::ai",
+                "children": [
+                  { "object.value": {
+                      "name": "AnswerPayload",
+                      "overlay": true,
+                      "children": [
+                        { "field.enum": { "name": "confidence", "overlay": true, "@enumDoc": { "HIGH": { "summary": "Direct" } } } }
+                      ]
+                  } }
+                ]
+              } }
+            """, format: MetaDataFormat.Json, id: "meta.overlay.json"),
+        });
+        Assert.Single(overlayRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, overlayRes.Errors[0].Code);
+        Assert.Contains("'HIGH'", overlayRes.Errors[0].Message);
+        Assert.Contains("cannot be an object", overlayRes.Errors[0].Message);
+
+        // 5. YAML inline enumDoc with a nested object
+        var yamlLoader = new MetaDataLoader(FullCoreRegistry.Compose());
+        var yamlRes = yamlLoader.Load(new IMetaDataSource[]
+        {
+            new InMemoryStringSource(string.Join("\n",
+                "metadata:",
+                "  package: acme::ai",
+                "  children:",
+                "    - object.value:",
+                "        name: AnswerPayload",
+                "        children:",
+                "          - field.enum:",
+                "              name: confidence",
+                "              values: [HIGH, LOW]",
+                "              enumDoc:",
+                "                HIGH:",
+                "                  summary: Direct",
+                "                LOW: A guess."),
+                format: MetaDataFormat.Yaml, id: "meta.ai.yaml"),
+        });
+        Assert.Single(yamlRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, yamlRes.Errors[0].Code);
+        Assert.Contains("field.enum 'confidence'", yamlRes.Errors[0].Message);
+        Assert.Contains("@enumDoc", yamlRes.Errors[0].Message);
+        Assert.Contains("'HIGH'", yamlRes.Errors[0].Message);
+        Assert.Contains("cannot be an object", yamlRes.Errors[0].Message);
+
+        // 6. Undeclared attr.properties bag stays free-form and allows nested objects, lists, and numbers
+        var bagRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "Cli",
+                  "children": [
+                    { "attr.properties": { "name": "cli", "value": { "bin": "tool", "retries": 3, "refused": ["add", "rm"], "nested": { "mode": "fast" } } } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.cli.json");
+        Assert.Empty(bagRes.Errors);
+    }
 }

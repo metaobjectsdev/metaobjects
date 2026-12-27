@@ -1,0 +1,41 @@
+{
+  "metadata.root": {
+    "package": "acme",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Widget",
+          "@settings": {
+            "tags": [
+              "alpha",
+              "beta"
+            ],
+            "nested": {
+              "alpha": 1,
+              "zeta": 2
+            },
+            "retries": 3,
+            "ratio": 1.5,
+            "enabled": true,
+            "label": "demo"
+          },
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

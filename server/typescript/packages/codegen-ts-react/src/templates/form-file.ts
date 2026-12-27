@@ -111,6 +111,7 @@ import {
   collectWholeViewValidatorChecks,
   extractDependentFieldRules,
   extractModelDefaults,
+  isMovedByActions,
   extractReferencePickers,
   findLockField,
   flattenLayoutFields,
@@ -2066,7 +2067,12 @@ function writeWholeFormFile(
   const refinedTph = tphPin !== undefined && hasInsertRefinements(entity);
   const shown = new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name));
   if (tphPin !== undefined) shown.add(tphPin.fieldName);
-  const notShown = insertSchemaFields(entity).filter((f) => !f.optional && !shown.has(f.name)).map((f) => f.name);
+  // A state its actions move stays out of what a create sends, also when it has a default.
+  const moved = new Set(flatSurfaceFields(entity).filter((f) => isMovedByActions(f, "create", entity)).map((f) => f.name));
+  const notShown = insertSchemaFields(entity)
+    .filter((f) => !shown.has(f.name) && (!f.optional || moved.has(f.name)))
+    .map((f) => f.name);
+  const toAdd = notShown.filter((name) => !moved.has(name));
   const shownRules = crossFieldRefinement(entity, shown);
   const ownCreateSchema = hasInsertRefinements(entity)
     && (notShown.length > 0 || shownRules.rules.length < crossFieldRefinement(entity).rules.length);
@@ -2350,9 +2356,9 @@ function writeWholeFormFile(
   w.doc(
     `Generated React form for ${entityName}. Delegates state, validation, drafts,`,
     `joined sections, and \`If-Match\` saves to \`use${entityName}Form\`.`,
-    ...(notShown.length === 0 ? [] : [
+    ...(toAdd.length === 0 ? [] : [
       "",
-      `Not shown here, but required to create a ${entityName}: ${notShown.join(", ")}.`,
+      `Not shown here, but required to create a ${entityName}: ${toAdd.join(", ")}.`,
       "The server refuses a create without them, so add them in `onSubmit` or `initialValues`.",
     ]),
   );

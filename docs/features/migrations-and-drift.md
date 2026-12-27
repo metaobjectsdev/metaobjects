@@ -820,7 +820,9 @@ When subtypes share one table under a `@discriminator` base, an `identity.second
 `@unique` field declared on a subtype (or on an abstract level between the base and a subtype)
 is created as a partial unique index. Its `WHERE` filters on the discriminator values of the
 declaring subtype and its concrete descendants, so rows of other subtypes never collide with it.
-A key declared on the base stays unfiltered. Postgres and SQLite create these indexes; `meta
+A key declared on the base stays unfiltered. Postgres and SQLite create these indexes, and the
+generated TypeScript Drizzle table declares the same filtered unique indexes (refusing them on
+MySQL with `ERR_DRIZZLE_UNSUPPORTED_INDEX`, because MySQL has no partial indexes); `meta
 verify --db` reports one as missing until `meta migrate` creates it.
 
 Adding a concrete descendant subtype changes that filter. `meta migrate` replaces the index in one

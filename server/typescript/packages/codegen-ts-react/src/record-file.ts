@@ -12,7 +12,9 @@ import {
   warnMissingAppOwnedViewDrawings,
   assertNoProjectionWriteGroups,
 } from "@metaobjectsdev/codegen-ts";
+import { inputFormsOf } from "@metaobjectsdev/codegen-ts/engine";
 import {
+  recordActionWarnings,
   recordAppOwnedViewFallbackNote,
   recordAppOwnedViewFallbacks,
   renderRecordFile,
@@ -56,6 +58,7 @@ export const recordFile = function recordFile(opts?: RecordFileOpts): Generator 
         renderRecordFile(entity, ctx.renderContext, {
           componentMap: opts?.componentMap,
           screens: opts?.screens,
+          hasInputForm: inputFormsOf(ctx, opts?.target),
         }),
         ctx.renderContext.clientDirective,
       ),
@@ -72,6 +75,9 @@ export const recordFile = function recordFile(opts?: RecordFileOpts): Generator 
       const fallbacks = new Map<string, RecordAppOwnedViewFallback>();
       for (const entity of ctx.entities) {
         if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
+        for (const warning of recordActionWarnings(entity, ctx.loadedRoot, inputFormsOf(ctx, opts?.target))) {
+          ctx.warn(`record-file: ${warning}`);
+        }
         for (const [subType, kind] of recordAppOwnedViewFallbacks(entity, ctx.loadedRoot)) {
           const prev = fallbacks.get(subType);
           if (prev === undefined) fallbacks.set(subType, kind);

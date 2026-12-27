@@ -866,7 +866,7 @@ UPDATE_GEN_LOCK=1 cargo test -p metaobjects-codegen
 mv metaobjects-codegen/tests/gen-check.lock.new metaobjects-codegen/tests/gen-check.lock
 ```
 
-The repository's one pre-PR script runs the same steps, plus the `load_bench` and `gen_bench` tables
+The repository's CI script runs the same steps, plus the `load_bench` and `gen_bench` tables
 (printed, never gated on a number):
 
 ```bash

@@ -551,4 +551,199 @@ describe("FR-010 field-teaching attrs — loading + round-trip", () => {
     });
     expect(bagRes.errors).toHaveLength(0);
   });
+
+  it("refuses a nested object value inside @enumDoc / @enumAlias / @stringValueMap (inline, attr.properties child, overlay, YAML)", async () => {
+    const { MetaDataLoader } = await import("../src/loader/meta-data-loader.js");
+    const { InMemoryStringSource } = await import("../src/loader/meta-data-source.js");
+
+    // 1. Inline JSON @enumDoc with a nested object
+    const inlineRes = await load({
+      "metadata.root": {
+        package: "acme::ai",
+        children: [
+          {
+            "object.value": {
+              name: "AnswerPayload",
+              children: [
+                {
+                  "field.enum": {
+                    name: "confidence",
+                    "@values": ["HIGH", "LOW"],
+                    "@enumDoc": { HIGH: { short: "Direct", detail: "Verified." }, LOW: "A guess." },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(codes(inlineRes.errors)).toEqual(["ERR_BAD_ATTR_VALUE"]);
+    expect(inlineRes.errors[0]!.message).toContain("field.enum 'confidence'");
+    expect(inlineRes.errors[0]!.message).toContain("@enumDoc");
+    expect(inlineRes.errors[0]!.message).toContain("'HIGH'");
+    expect(inlineRes.errors[0]!.message).toContain("cannot be an object");
+    expect(inlineRes.errors[0]!.message).toContain("single text, number or true/false");
+
+    // 2. Explicit attr.properties child for declared @enumAlias with a nested object
+    const childRes = await load({
+      "metadata.root": {
+        package: "acme::ai",
+        children: [
+          {
+            "object.value": {
+              name: "AnswerPayload",
+              children: [
+                {
+                  "field.enum": {
+                    name: "confidence",
+                    "@values": ["HIGH", "LOW"],
+                    children: [
+                      {
+                        "attr.properties": {
+                          name: "enumAlias",
+                          value: { hi: { target: "HIGH" } },
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(codes(childRes.errors)).toEqual(["ERR_BAD_ATTR_VALUE"]);
+    expect(childRes.errors[0]!.message).toContain("@enumAlias");
+    expect(childRes.errors[0]!.message).toContain("'hi'");
+    expect(childRes.errors[0]!.message).toContain("cannot be an object");
+
+    // 3. @stringValueMap with a nested object emits one ERR_BAD_ATTR_VALUE
+    const svmRes = await load({
+      "metadata.root": {
+        package: "acme::ai",
+        children: [
+          {
+            "object.value": {
+              name: "AnswerPayload",
+              children: [
+                {
+                  "field.enum": {
+                    name: "confidence",
+                    "@values": ["HIGH", "LOW"],
+                    "@stringValueMap": { HIGH: { db: "hi" }, LOW: "lo" },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(codes(svmRes.errors)).toEqual(["ERR_BAD_ATTR_VALUE"]);
+    expect(svmRes.errors[0]!.message).toContain("@stringValueMap");
+    expect(svmRes.errors[0]!.message).toContain("'HIGH'");
+    expect(svmRes.errors[0]!.message).toContain("cannot be an object");
+
+    // 4. Overlay file adding @enumDoc with a nested object
+    const overlayLoader = new MetaDataLoader({ strict: true });
+    const overlayRes = await overlayLoader.load([
+      new InMemoryStringSource(
+        JSON.stringify({
+          "metadata.root": {
+            package: "acme::ai",
+            children: [
+              {
+                "object.value": {
+                  name: "AnswerPayload",
+                  children: [{ "field.enum": { name: "confidence", "@values": ["HIGH", "LOW"] } }],
+                },
+              },
+            ],
+          },
+        }),
+        { id: "meta.base.json" },
+      ),
+      new InMemoryStringSource(
+        JSON.stringify({
+          "metadata.root": {
+            package: "acme::ai",
+            children: [
+              {
+                "object.value": {
+                  name: "AnswerPayload",
+                  overlay: true,
+                  children: [
+                    {
+                      "field.enum": {
+                        name: "confidence",
+                        overlay: true,
+                        "@enumDoc": { HIGH: { summary: "Direct" } },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+        { id: "meta.overlay.json" },
+      ),
+    ]);
+    expect(codes(overlayRes.errors)).toEqual(["ERR_BAD_ATTR_VALUE"]);
+    expect(overlayRes.errors[0]!.message).toContain("'HIGH'");
+    expect(overlayRes.errors[0]!.message).toContain("cannot be an object");
+
+    // 5. YAML inline enumDoc with a nested object
+    const yamlLoader = new MetaDataLoader({ strict: true });
+    const yamlRes = await yamlLoader.load([
+      new InMemoryStringSource(
+        [
+          "metadata:",
+          "  package: acme::ai",
+          "  children:",
+          "    - object.value:",
+          "        name: AnswerPayload",
+          "        children:",
+          "          - field.enum:",
+          "              name: confidence",
+          "              values: [HIGH, LOW]",
+          "              enumDoc:",
+          "                HIGH:",
+          "                  summary: Direct",
+          "                LOW: A guess.",
+        ].join("\n"),
+        { id: "meta.ai.yaml", format: "yaml" },
+      ),
+    ]);
+    expect(codes(yamlRes.errors)).toEqual(["ERR_BAD_ATTR_VALUE"]);
+    expect(yamlRes.errors[0]!.message).toContain("field.enum 'confidence'");
+    expect(yamlRes.errors[0]!.message).toContain("@enumDoc");
+    expect(yamlRes.errors[0]!.message).toContain("'HIGH'");
+    expect(yamlRes.errors[0]!.message).toContain("cannot be an object");
+
+    // 6. Undeclared attr.properties bag stays free-form and allows nested objects, lists, and numbers
+    const bagRes = await load({
+      "metadata.root": {
+        package: "acme::ai",
+        children: [
+          {
+            "object.value": {
+              name: "Cli",
+              children: [
+                {
+                  "attr.properties": {
+                    name: "cli",
+                    value: { bin: "tool", retries: 3, refused: ["add", "rm"], nested: { mode: "fast" } },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(bagRes.errors).toHaveLength(0);
+  });
 });

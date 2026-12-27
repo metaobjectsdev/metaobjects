@@ -14,7 +14,6 @@ import com.metaobjects.`object`.MetaObject
 import com.metaobjects.template.MetaTemplate
 import com.metaobjects.template.PromptTemplate
 import com.metaobjects.template.TemplateConstants
-import java.util.Properties
 
 /**
  * Pure helper that turns a value-object (VO) [MetaObject] + its `template.output`
@@ -156,7 +155,7 @@ object KotlinOutputFormatSpecEmitter {
         val enumDocLit: String = run {
             if (!field.hasMetaAttr(EnumField.ATTR_ENUM_DOC)) return@run "null"
             val v = field.getMetaAttr(EnumField.ATTR_ENUM_DOC).value
-            if (v is Properties && v.isNotEmpty()) KotlinExtractSchemaEmitter.buildMapOfLiteral(v) else "null"
+            if (v is Map<*, *> && v.isNotEmpty()) KotlinExtractSchemaEmitter.buildMapOfLiteral(v) else "null"
         }
 
         val exampleLit = optStringAttr(field, MetaField.ATTR_EXAMPLE)

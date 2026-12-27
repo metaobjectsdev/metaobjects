@@ -75,6 +75,7 @@ internal sealed class ExampleCustomVocabularyProvider : IMetaDataTypeProvider
             attributes: new List<AttrSchema>
             {
                 new AttrSchema("displayField", "string", Required: false, Description: "Field shown for each choice."),
+                new AttrSchema("optionNotes", "properties", Required: false, Description: "Optional note per option value."),
             }));
         registry.Extend("field", "string", attributes: new List<AttrSchema>
         {

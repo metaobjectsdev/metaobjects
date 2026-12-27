@@ -96,14 +96,24 @@
     "sourceNode": "acme::learn::ProgramSummary"
   },
   "src/generated/Purchase.columns.tsx": {
-    "hash": "7d6e6b1c7800c3f88dff56ccebd16de9bfbcedd019214a1454402254833e73f9",
+    "hash": "8763c42f3c52bf52922cfe361ae4b9242ed45520886f6aafe4e0f4d11e010663",
     "generatedBy": "tanstack-grid",
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/Purchase.export.ts": "8e4621ad32e4c516d6701ad18fd79a799784954dc165062a7d03bbff0dc6ee72",
   "src/generated/Purchase.form.tsx": {
-    "hash": "551f94dac41ad46796579600664f0f55dc223c4596da7ca45b945a12a6115ed5",
+    "hash": "2fa6833d68f67ba2da2169cb3592bf1adce677586719c31cb0af4fc6d1c9abe6",
     "generatedBy": "form-file",
+    "sourceNode": "acme::learn::Purchase"
+  },
+  "src/generated/Purchase.hooks.ts": {
+    "hash": "ff4738e0354c0ac704d4ffa718c16fd73aa0ce750f38917f11051ac7dc78ab04",
+    "generatedBy": "tanstack-query",
+    "sourceNode": "acme::learn::Purchase"
+  },
+  "src/generated/Purchase.meta.ts": {
+    "hash": "aab226cb3c6023698d137159f09574b43b2eb6fbaa1e7dafca6b8cc792fdabc4",
+    "generatedBy": "tanstack-query",
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/Purchase.queries.ts": {
@@ -112,7 +122,7 @@
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/Purchase.record.tsx": {
-    "hash": "ecefbe7c1a6895ec223d280ad01e7d6022f86bc02d7cfd46fdd6b619cac76f3b",
+    "hash": "0e3a0bad3b6745d5d478e757c6235c508a2b20aa97865bed34447dbd8504bc46",
     "generatedBy": "record-file",
     "sourceNode": "acme::learn::Purchase"
   },
@@ -135,6 +145,11 @@
     "hash": "d452179b56ebb3a93b519c5c0acc5dab0f4509ea0c5c0b70562cebe90f8e1ce8",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::RefundPurchaseInput"
+  },
+  "src/generated/RefundReceipt.ts": {
+    "hash": "25a7cf0b44d232d5dc5a75eecbcbcd240abe61a5d766a03be5cca977c40fe14a",
+    "generatedBy": "entity-file",
+    "sourceNode": "acme::learn::RefundReceipt"
   },
   "src/generated/SyllabusSection.ts": {
     "hash": "b47d94278f3a403b122b2357bcabe0274629b10874ca1ba0840ae591c552a687",

@@ -33,7 +33,10 @@ import {
   type MetaView,
 } from "@metaobjectsdev/metadata";
 import {
+  type HasInputForm,
   type RenderContext,
+  recordActionsOf,
+  writeScreenAction,
   entityModuleSpecifier,
   GENERATED_HEADER,
   GENERATED_EDIT_NOTE,
@@ -85,6 +88,8 @@ export interface RecordFileRenderOpts {
    * `screens`). Absent: reads `draw` from `<ScreensProvider>` or `props.draw`.
    */
   screens?: string | undefined;
+  /** Whether this run writes the form of a command's input beside the record. */
+  hasInputForm?: HasInputForm | undefined;
 }
 
 interface RecordEntrySpec {
@@ -643,6 +648,19 @@ function writeGroupedRecordFile(
     );
   }
 
+  const offered = recordActionsOf(entity, ctx.loadedRoot, opts.hasInputForm ?? (() => false), []);
+  const actionsConst = `${entityName.charAt(0).toLowerCase()}${entityName.slice(1)}Actions`;
+  if (offered !== undefined) {
+    const spec = props()
+      .set("object", str(entityName))
+      .set("keyFields", json(offered.keyFields))
+      .set("actions", arr(offered.actions.map((action) => writeScreenAction(w, action, entity, ctx))));
+    if (offered.guarded) spec.set("guarded", "true");
+    w.blank();
+    w.doc(`What one ${entityName} offers. A page written by hand draws the same with \`useRecordActions\`.`);
+    w.line(`export const ${actionsConst}: ${w.useType("RecordActionsSpec", "@metaobjectsdev/react")} = `, spec, ";");
+  }
+
   w.blank();
   w.block(`export interface ${entityName}RecordProps {`, () => {
     w.line(`record?: ${rowType} | undefined;`);
@@ -650,7 +668,12 @@ function writeGroupedRecordFile(
       w.line(`id?: ${pkInfo.tsType} | undefined;`);
     }
     w.line("title?: string | undefined;");
+    if (offered !== undefined) w.line("/** Replaces the buttons the model declares; `null` draws none. */");
     w.line(`actions?: ${reactNode} | undefined;`);
+    if (offered !== undefined) {
+      w.line("/** Called after one of them succeeded, with its name and what it answered. */");
+      w.line("onDone?: ((action: string, result: unknown) => void) | undefined;");
+    }
     w.line(`draw?: ${drawType};`);
     if (layout.hasViewGroup) {
       w.line(`fields?: Partial<Record<${entityName}RecordEntryKey, (record: ${rowType}, value: unknown) => ${reactNode}>> | undefined;`);
@@ -819,6 +842,11 @@ function writeGroupedRecordFile(
       w.line(`const refLookup = ${useRefBatch}(refRequests, { screens: effectiveScreens });`);
     }
 
+    if (offered !== undefined) {
+      const options = ["screens: effectiveScreens", "components: parts", "onDone: props.onDone"];
+      w.line(`const acting = ${w.use("useRecordActions", "@metaobjectsdev/react")}(${actionsConst}, record, { ${options.join(", ")} });`);
+    }
+
     if (recordDataHookName !== undefined) {
       w.block('if (loaded.state.status !== "ready" || record === undefined) {', () => {
         w.line(
@@ -849,15 +877,29 @@ function writeGroupedRecordFile(
     }
 
     w.block("return (", () => {
-      w.open("<RecordPart");
-      w.line(`entity=${str(entityName)}`);
-      w.line("title={resolvedTitle}");
-      w.line("actions={props.actions}");
-      if (fieldSpecs.length > 0) w.line("fields={fields}");
-      if (layout.blocks.length > 0) w.line("sections={sections}");
-      w.reopen(">");
-      w.line("{props.children}");
-      w.close("</RecordPart>");
+      const writeRecord = (): void => {
+        w.open("<RecordPart");
+        w.line(`entity=${str(entityName)}`);
+        w.line("title={resolvedTitle}");
+        w.line(offered !== undefined ? "actions={props.actions !== undefined ? props.actions : acting.buttons}" : "actions={props.actions}");
+        if (fieldSpecs.length > 0) w.line("fields={fields}");
+        if (layout.blocks.length > 0) w.line("sections={sections}");
+        w.reopen(">");
+        w.line("{props.children}");
+        w.close("</RecordPart>");
+      };
+      if (offered === undefined) return writeRecord();
+      w.block("<>", () => {
+        w.line("{acting.panel}");
+        writeRecord();
+      }, "</>");
     }, ");");
   });
+}
+
+/** What the `view` group of `entity` asks for that its record cannot offer. */
+export function recordActionWarnings(entity: MetaObject, root: MetaRoot, hasInputForm: HasInputForm): string[] {
+  const warnings: string[] = [];
+  if (modelHasAnyGroup(root)) recordActionsOf(entity, root, hasInputForm, warnings);
+  return warnings;
 }
