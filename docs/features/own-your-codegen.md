@@ -454,9 +454,16 @@ diff -u node_modules/@metaobjectsdev/codegen-ts/src/templates/zod-validators.ts 
 
 This is the one statement of the hand-edit guard. The other docs point here.
 
-Whatever you own, hand-edits inside a generated file survive regeneration — but *how* they
-survive depends on what the toolchain can see, and it is worth knowing which case you
-are in:
+**Change the model and run `gen`.** When the output has the wrong shape, change the generator
+instead. Do not plan on editing a generated file: an edit is a second copy of a rule the model
+owns, and `verify --codegen` fails on it. In TypeScript a project can allow hand edits
+(`verify.handEdits` set to `"notice"`, or not set; `meta init` writes `"fail"`), except in a
+`*.names.ts` file, where one always fails. In every other port any hand edit fails. The note at
+the top of each generated file says this for its own language, and an opt-in
+[end-of-turn check](end-of-turn-check.md) says it to a coding agent.
+
+`gen` still never destroys an edit it finds. What it does with one depends on what the
+toolchain can see:
 
 - **On the machine that generated the file**, `.metaobjects/.gen-state/` holds a full
   snapshot of what was last written, and the TypeScript `meta gen` does a real three-way merge (C#, Python, Java and Kotlin do not merge; see below): your

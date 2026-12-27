@@ -341,8 +341,10 @@ both corpora against real databases ([`docs/CONFORMANCE.md`](../CONFORMANCE.md))
 generated filter allowlist refuses a leading `%` on every field, because an unanchored LIKE
 (`"%@example.com"`) cannot use a btree index. The runtime honours a per-field opt-in
 (`leadingWildcard: true` in TypeScript's `<Entity>FilterAllowlist`), but codegen never emits
-it. To opt a field in, hand-edit that field's entry in the generated allowlist; hand edits
-inside generated files survive regeneration through the three-way merge. There is
+it. To opt a field in, own the generator that writes the allowlist: `meta eject entity` copies
+it into your repo with its templates, and `codegen/templates/filter-allowlist.ts` is the one to
+change. An edit in the generated allowlist itself is merged on the next `meta gen`, but
+`meta verify --codegen` fails on it unless the project allows hand edits. There is
 deliberately no `@`-attribute for this (ADR-0037/ADR-0023): it is a property of the generated
 route, not metamodel semantics.
 

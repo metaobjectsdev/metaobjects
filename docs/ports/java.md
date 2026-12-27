@@ -36,6 +36,10 @@ reference generator in the printed entry; without it no documentation generator 
 
 ## Regeneration and hand edits
 
+Change the model and run `mvn metaobjects:generate`; do not edit a generated file. `mvn metaobjects:verify`
+fails on any hand edit. `mvn metaobjects:agent-docs -Dmetaobjects.endOfTurnCheck=on` has Claude Code run
+that check each time it finishes ([End-of-turn check](../features/end-of-turn-check.md)).
+
 There is no three-way merge on the JVM (that is TypeScript-only). `mvn metaobjects:generate`
 records each file it writes in `.metaobjects/.gen-state/.hashes/`; an edited file is refused by
 name, and `<handEdits>overwrite</handEdits>` replaces it instead. `mvn metaobjects:eject -Dnames=<name>`
