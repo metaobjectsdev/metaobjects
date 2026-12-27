@@ -487,7 +487,8 @@ points to `docsSiteFile()` for people and `agentDocsFile()` for agents.
   hierarchy is one table. A project whose tables are all owned elsewhere gets views only.
 - **`agent/ui.md`** — before touching a form or a grid. Per field: the control the form
   renders, label, HTML type, rules, form-excluded, and what the LIST endpoint accepts for
-  filtering and sorting; plus each declared `layout.dataGrid`. The endpoint under each
+  filtering and sorting; for a field with several named views and no `group.views`, every
+  view is listed; plus each declared `layout.dataGrid`. The endpoint under each
   object is the FULL address the routes mount it at — `apiPrefix` included — and it agrees
   with the object's own `$path`, because `$path` IS that address: a TPH subtype is served
   under its discriminator base, so `Car.$path` is `/vehicles/car`, never `/cars`.
