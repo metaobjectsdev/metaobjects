@@ -50,7 +50,7 @@ Each time the agent finishes:
 - **Clean:** it says nothing.
 - **The model or the generated code is wrong:** it hands the failure back to the agent, once. The
   agent sees which files are wrong and is told to undo a hand edit, change the model and run
-  `gen`. A model that does not load is handed back too, with the loader's own message.
+  `gen`. A model that does not load, or that a generator refuses, is handed back too, with that message.
 - **The same failure again:** it lets the agent finish and tells you in one line. It also stops
   after three different failures in a row in one session. When two sessions share a folder, a
   session that is already continuing after a Stop hook, and finds the other one was handed a
@@ -97,7 +97,9 @@ The hook stops a check that runs for more than five minutes.
 
 `verify --codegen` exits 1 both when the code is wrong and when it could not check. The
 `--detailed-exitcode` option separates the two: 0 is clean, 3 means the model or the generated
-code is wrong, and 1 or 2 means the check could not run. You can use it in your own scripts.
+code is wrong, and 1 or 2 means the check could not run. A model that loads and that a
+generator refuses, such as two entities written to one file, is 3; a missing setting or a
+generator that crashes is 1 or 2. You can use it in your own scripts.
 Without the option nothing changes. Maven has no exit code to choose: any failed goal exits 1.
 
 ## Verified by

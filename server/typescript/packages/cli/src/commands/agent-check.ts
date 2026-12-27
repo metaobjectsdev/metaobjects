@@ -81,7 +81,8 @@ async function readInputs(project: string): Promise<{ genDir: string; fingerprin
 function verify(project: string): Verdict {
   const run = spawnSync(process.execPath, [process.argv[1]!, "verify", "--codegen", "--detailed-exitcode"], {
     cwd: project, encoding: "utf8", timeout: VERIFY_TIMEOUT_MS, maxBuffer: 1 << 26,
-    env: { ...process.env, NO_COLOR: "1" },
+    // The anti-pattern scan only advises and never decides the exit code: nothing to hand back.
+    env: { ...process.env, NO_COLOR: "1", META_NO_ANTIPATTERNS: "1" },
   });
   if (run.error !== undefined) {
     const timedOut = (run.error as NodeJS.ErrnoException).code === "ETIMEDOUT";

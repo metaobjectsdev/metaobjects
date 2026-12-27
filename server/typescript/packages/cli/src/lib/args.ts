@@ -570,7 +570,7 @@ export interface VerifyFlags {
   codegen: boolean;
   /**
    * With `--codegen`: exit 3 when the model or the generated code is wrong, a model that does
-   * not load included, so 1 and 2 are left to mean that the check could not run.
+   * not load or that a generator refuses included, so 1 and 2 are left to mean that the check could not run.
    */
   detailedExitcode: boolean;
   /**

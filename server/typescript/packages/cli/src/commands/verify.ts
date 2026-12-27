@@ -69,7 +69,7 @@ import { collectionLoadOptions } from "../lib/collection-load-options.js";
 import { schemaBuildOptions, type SchemaBuildOptions } from "../lib/schema-build-options.js";
 import { computeCodegenDrift } from "../lib/codegen-drift.js";
 import { computeGenInputs, decideVerifyNoDrift, isCi, withModel } from "../lib/gen-fingerprint.js";
-import { declaredGeneratorNames, modelHashTree, partitionGeneratorsOff, walkRequirements } from "@metaobjectsdev/codegen-ts";
+import { declaredGeneratorNames, isModelRefusal, modelHashTree, partitionGeneratorsOff, walkRequirements } from "@metaobjectsdev/codegen-ts";
 import { composeCatalog, packagedWiring } from "../lib/catalog.js";
 import {
   scanRetypedGeneratedNames, scanUnconsumedCategories, stockCopyFindings, type CleanupFinding, type UnconsumedScan,
@@ -2376,7 +2376,8 @@ export async function verifyCommand(
       codegenRenderedBy = result.renderedBy;
     } catch (err) {
       log.error(`verify --codegen: regeneration failed: ${describeError(err)}`);
-      return 1;
+      // A model a generator refuses is wrong; any other failure means the check could not run.
+      return isModelRefusal(err) ? wrongExit : 1;
     }
 
     if (result.error !== undefined) {

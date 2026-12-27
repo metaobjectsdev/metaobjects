@@ -181,7 +181,7 @@ public static class CodegenRunner
                     if (config.PackageNamespacesFromMetadata) csFiles.Add((generator.Name, file.Path, file.Content));
                     var full = Path.GetFullPath(Path.Combine(genRoot, file.Path));
                     if (!emitted.TryAdd(full, generator.Name))
-                        throw new InvalidOperationException(
+                        throw new ModelRefusedException(
                             $"duplicate generated output path \"{file.Path}\" — emitted by both " +
                             $"\"{emitted[full]}\" and \"{generator.Name}\".");
                     // Text an object was turned into reads "[object Object]"; it often still

@@ -209,6 +209,13 @@ metadata:
           - identity.primary: { fields: id, generation: increment }
 ";
 
+/// A second object the generators name as they name `Author`.
+const TWIN_TEXT: &str = "    - object.value:
+        name: author
+        children:
+          - field.string: { name: name }
+";
+
 /// Every generated file that carries the note.
 fn noted(dir: &Path, root: &Path, out: &mut Vec<String>) {
     for e in std::fs::read_dir(dir).unwrap().filter_map(Result::ok) {
@@ -381,6 +388,12 @@ fn detailed_exitcode_separates_wrong_from_could_not_check() {
     assert_eq!(verify(&detailed), 0);
     p.write(MODEL, "metadata: [\n");
     assert_eq!((verify(&[]), verify(&detailed)), (1, 3));
+    // It loads, and the entity generator refuses it: both objects are the Rust type `Author`.
+    let refused = format!("{MODEL_TEXT}{TWIN_TEXT}");
+    p.write(MODEL, &refused);
+    let (code, _, err) = tool(&p.0, &["verify", "--codegen", "--detailed-exitcode"], "");
+    assert!(err.contains("ERR_NAME_COLLISION"), "{err}");
+    assert_eq!((verify(&[]), code), (1, 3));
     p.write(MODEL, MODEL_TEXT);
     p.write(".metaobjects/config.json", "{ not json");
     assert_eq!((verify(&[]), verify(&detailed)), (1, 1));

@@ -395,8 +395,8 @@ FLAGS:
   --allow-hand-edits    With --codegen: list hand edits as a notice and exit 0 for this
                         run, relaxing verify.handEdits: "fail".
   --detailed-exitcode   With --codegen: exit 3 when the model or the generated code is wrong
-                        (a model that does not load included); 1 and 2 then mean the check
-                        could not run. Without it, both exit 1.
+                        (a model that does not load, or that a generator refuses,
+                        included); 1 and 2 then mean the check could not run. Without it, both exit 1.
   --full                With --codegen: render and compare everything. Without it, a LOCAL
                         run whose inputs match the last successful 'meta gen' and whose
                         generated files all still match their recorded hashes answers "no

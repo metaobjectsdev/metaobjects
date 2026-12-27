@@ -116,8 +116,8 @@ OPTIONS (gen):
 
 OPTIONS (verify):
     --detailed-exitcode  With --codegen: exit 3 when the model or the generated code is
-                         wrong (a model that does not load included), so that 1 and 2 mean
-                         the check could not run.
+                         wrong (a model that does not load, or that a generator refuses,
+                         included), so that 1 and 2 mean the check could not run.
     --codegen            The generated-code gate only: no business-rules or model-rules gate.
     --templates          The template gate only: each template.* body against its payload
                          value object (unknown variables, unresolved partials, missing
@@ -982,15 +982,18 @@ fn verify_codegen(
         }
         Err(e) => {
             let _ = writeln!(err, "{TOOL} verify failed:\n{e}");
-            // A model that does not load is wrong; settings that do not resolve, and every
-            // other failure, mean the check could not run.
-            let bad_model = matches!(e, RunError::Load(_))
-                && resolve_collection(
+            // A model that does not load, or that a generator refuses, is wrong; settings that do
+            // not resolve, and every other failure, mean the check could not run.
+            let bad_model = match &e {
+                RunError::Load(_) => resolve_collection(
                     &options.start_dir,
                     options.project_dir.as_deref(),
                     &NamingRegistry::builtin(),
                 )
-                .is_ok();
+                .is_ok(),
+                RunError::Generator(g) => g.refuses_model(),
+                _ => false,
+            };
             if bad_model { wrong } else { 1 }
         }
     }

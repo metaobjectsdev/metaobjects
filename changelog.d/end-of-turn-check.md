@@ -4,7 +4,7 @@
   the model or a generated file changed since the last clean check, and a failure is handed back to
   the agent once. It is off by default, says nothing when clean, and steps aside with one line when
   it cannot check. `verify --codegen --detailed-exitcode` is new (not in Maven) and exits 3 when the model or the
-  generated code is wrong, against 1 or 2 when the check could not run; without it exit codes are
+  generated code is wrong (a model that a generator refuses included), against 1 or 2 when the check could not run; without it exit codes are
   unchanged. Every port runs `fixtures/agent-check-conformance/`.
 
   The note at the top of a generated file now says to change the model and run `gen`, and what

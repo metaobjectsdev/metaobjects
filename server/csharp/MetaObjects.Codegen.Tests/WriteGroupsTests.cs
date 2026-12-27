@@ -45,12 +45,12 @@ public sealed class WriteGroupsTests
         }
         """);
 
-        var ex1 = Assert.Throws<InvalidOperationException>(() => new RoutesGenerator().Generate(ctx).ToList());
+        var ex1 = Assert.Throws<ModelRefusedException>(() => new RoutesGenerator().Generate(ctx).ToList());
         Assert.Contains("Broken", ex1.Message);
         Assert.Contains("owner", ex1.Message);
         Assert.Contains("create", ex1.Message);
 
-        var ex2 = Assert.Throws<InvalidOperationException>(() => new ContractTypesGenerator().Generate(ctx).ToList());
+        var ex2 = Assert.Throws<ModelRefusedException>(() => new ContractTypesGenerator().Generate(ctx).ToList());
         Assert.Contains("Broken", ex2.Message);
         Assert.Contains("owner", ex2.Message);
         Assert.Contains("create", ex2.Message);

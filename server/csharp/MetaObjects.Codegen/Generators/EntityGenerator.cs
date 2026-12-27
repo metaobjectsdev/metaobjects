@@ -923,7 +923,7 @@ public class EntityGenerator : IGenerator
             cursor = cursor.SuperData;
         }
         // Unreachable: IsTphSubtype guarantees a discriminator ancestor exists.
-        throw new InvalidOperationException($"TPH subtype \"{subtype.Name}\" has no @discriminator base.");
+        throw new ModelRefusedException($"TPH subtype \"{subtype.Name}\" has no @discriminator base.");
     }
 
     // Standalone shape class for an ABSTRACT entity (emitted only when
@@ -3082,7 +3082,7 @@ public static class MetaNetValidation
                 {
                     var key = shape.ResolutionKey();
                     if (shape.IsValue() && ctx.Root.ImportScope is { } imports && imports.Imported(key) && imports.Excludes(key))
-                        throw new InvalidOperationException(
+                        throw new ModelRefusedException(
                             $"field \"{tmpl.ResolutionKey()}.{attr}\" reaches value object \"{key}\", which is ruled out by scope.exclude — " +
                             $"remove \"{key}\" from scope.exclude in .metaobjects/config.json so the generated code can compile.");
                     if (seen.Add(key)) queue.Enqueue(shape);
@@ -3105,7 +3105,7 @@ public static class MetaNetValidation
             if (target is null || !target.IsValue() || target.DbView is not null || ctx.Root.IsReference(target)) return;
             var key = target.ResolutionKey();
             if (ctx.Root.ImportScope is { } imports && imports.Imported(key) && imports.Excludes(key))
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"field \"{via}\" reaches value object \"{key}\", which is ruled out by scope.exclude — " +
                     $"remove \"{key}\" from scope.exclude in .metaobjects/config.json so the generated code can compile.");
             if (seen.Add(key)) queue.Enqueue(target);

@@ -2,6 +2,7 @@
 // the places it opens, and the key each link carries. Nothing here is declared for the list alone;
 // it is all derived from the API's operations, the groups and the references.
 
+import { CodegenError } from "@metaobjectsdev/codegen-ts";
 import {
   ACTION_ATTR_CONFIRM,
   API_GUARD_REQUIRED,
@@ -159,7 +160,7 @@ export function columnLinkOf(entity: MetaObject, entry: GroupViewEntry, root: Me
   if (object !== entity && carriesKeyOf(entity, field, object)) return { place: target.place, key: field.name };
   const key = keyCarriersIn(entity, object);
   if (key === undefined || key.length === 0) {
-    throw new Error(
+    throw new CodegenError(
       `link "${entry.text}" in a list of ${entity.name} opens ${target.place}, but the rows of ${entity.name} do not have ` +
         `exactly one field that says which ${object.name}. Give ${entity.name} one field that refers to ${object.name}, ` +
         `or put the link on that field.`,
@@ -253,7 +254,7 @@ function opensOf(op: ServiceOperation, entity: MetaObject, node: MetaData, root:
     const key = source === undefined ? undefined : keyCarriersIn(source, object);
     if (key !== undefined && key.length > 0) return { place: target.place, from, key };
   }
-  throw new Error(
+  throw new CodegenError(
     `command ${op.name} opens ${target.place}, but neither its answer nor the ${entity.name} it acts on has exactly one ` +
       `field that says which ${object.name}. Let it answer ${object.name}, or open a place that needs no key.`,
   );

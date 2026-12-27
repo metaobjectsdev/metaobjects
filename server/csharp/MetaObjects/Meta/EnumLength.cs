@@ -44,7 +44,7 @@ public static class EnumLength
         {
             var owner = field.Parent;
             var label = owner is not null && owner.Type == TYPE_OBJECT ? $"{owner.Name}.{field.Name}" : field.Name;
-            throw new MetaModelException(
+            throw new ModelRefusedException(
                 $"field.enum \"{label}\" has the {(EnumStorage.StringValueMapOf(field) is null ? "member" : "stored value")} \"{longest}\" ({longest.Length} characters), longer than " +
                 $"the project's enums.maxLength {fallback}. Give the field its own @maxLength of at least " +
                 $"{longest.Length}, raise enums.maxLength, or shorten the member.",

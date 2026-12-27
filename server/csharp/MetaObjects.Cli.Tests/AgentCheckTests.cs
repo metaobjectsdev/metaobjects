@@ -255,6 +255,15 @@ public sealed class AgentCheckTests : IDisposable
         Assert.Equal("block", (string?)stale?["decision"]);
         Assert.Contains("Widget.g.cs", (string)stale!["reason"]!);
 
+        // A model that loads and that a generator refuses: both entities are written to one file.
+        File.WriteAllText(modelPath, Model.Replace(
+            "{ \"object.entity\": { \"name\": \"Widget\"",
+            "{ \"object.entity\": { \"name\": \"widget\", \"children\": [ { \"field.uuid\": { \"name\": \"id\" } } ]}},\n" +
+            "{ \"object.entity\": { \"name\": \"Widget\""));
+        Assert.Equal(2, Verify());
+        Assert.Equal(3, Verify("--detailed-exitcode"));
+        Assert.Equal("block", (string?)Check("refused")?["decision"]);
+
         // A model that does not load.
         File.WriteAllText(modelPath, Model.Replace("field.string", "field.nosuch"));
         var broken = Check("three");

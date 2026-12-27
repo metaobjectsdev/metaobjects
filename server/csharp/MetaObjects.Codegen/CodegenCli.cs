@@ -1197,7 +1197,7 @@ public static class CodegenCli
         if (result.Error is not null)
         {
             Console.Error.WriteLine($"  {result.Error}");
-            return 2;
+            return a.DetailedExit && result.ModelRefused ? 3 : 2;
         }
         if (result.Clean)
         {

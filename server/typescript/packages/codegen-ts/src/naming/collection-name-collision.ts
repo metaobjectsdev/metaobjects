@@ -15,6 +15,7 @@
 // downstream of the real cause). This refuses at the one place that can see the
 // WHOLE set, with a message naming both entities and the colliding name.
 
+import { CodegenError } from "../errors.js";
 import { type ErrorCode, OBJECT_SUBTYPE_VALUE, type MetaObject } from "@metaobjectsdev/metadata";
 import { collectionSegment } from "@metaobjectsdev/metadata";
 import { collectionPascal } from "../naming.js";
@@ -75,7 +76,7 @@ function assertNoModuleNameCollisions(entities: readonly MetaObject[], layout: O
     const key = `${scope}\u0000${plural}`;
     const existing = ownerOfPlural.get(key);
     if (existing !== undefined && existing.resolutionKey() !== obj.resolutionKey()) {
-      throw new Error(
+      throw new CodegenError(
         `${ERR_COLLECTION_NAME_COLLISION}: "${existing.resolutionKey()}" and "${obj.resolutionKey()}" both pluralize ` +
         `to the collection name "${plural}" in one module scope (${scope === "" ? "the entity modules' directory" : `package ${scope}`}; ` +
         `generated hook/query/finder/list names, the collection variable) — rename one entity, give one ` +
@@ -104,7 +105,7 @@ function assertNoRouteSegmentCollisions(entities: readonly MetaObject[]): void {
     const segment = collectionSegment(obj);
     const existing = ownerOfSegment.get(segment);
     if (existing !== undefined && existing.resolutionKey() !== obj.resolutionKey()) {
-      throw new Error(
+      throw new CodegenError(
         `${ERR_COLLECTION_NAME_COLLISION}: "${existing.resolutionKey()}" and "${obj.resolutionKey()}" both resolve ` +
         `to the REST collection segment "${segment}" — rename one entity, or give one a distinct ` +
         `@collectionName, so its route segment is distinct.`,

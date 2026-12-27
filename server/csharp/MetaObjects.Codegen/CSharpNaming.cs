@@ -450,7 +450,7 @@ public static class CSharpNaming
         // Refused here, the one place every generator reads it from, rather than as a compile
         // error in the generated context (or a property that hides DbContext.Database).
         if (!System.Text.RegularExpressions.Regex.IsMatch(declared, "^[A-Za-z_][A-Za-z0-9_]*$") || ReservedDbSetNames.Contains(declared))
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"{entity.ResolutionKey()}: the collection name \"{declared}\" (@collectionName) cannot be the DbSet property name — it must be a C# identifier " +
                 "(letters, digits and underscores, not starting with a digit) and not a DbContext member (Database, Model, ChangeTracker, ContextId).");
         return declared;
@@ -746,7 +746,7 @@ public static class CSharpNaming
             if (!outMap.TryGetValue(src.Role, out var existing)) { outMap[src.Role] = resolved; continue; }
             // Record value equality — every member compared, not just the physical name.
             if (existing != resolved)
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"{where} declares more than one source.rdb with @role: \"{src.Role}\", and they " +
                     $"disagree on the object's physical address: {existing} vs {resolved}. The names " +
                     "artifact keys sources by role, so the second has nowhere to go.");

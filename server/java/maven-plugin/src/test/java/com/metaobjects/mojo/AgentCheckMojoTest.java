@@ -2,6 +2,7 @@ package com.metaobjects.mojo;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.metaobjects.generator.GeneratorException;
 import com.metaobjects.generator.kotlin.KotlinEntityGenerator;
 import com.metaobjects.generator.spring.SpringDtoGenerator;
 import com.metaobjects.generator.spring.SpringValueObjectGenerator;
@@ -95,6 +96,19 @@ public class AgentCheckMojoTest {
         JsonObject output = check("s1");
         assertEquals(output.toString(), "block", output.get("decision").getAsString());
         assertTrue(output.toString(), output.get("reason").getAsString().contains("nonsense"));
+    }
+
+    @Test
+    public void onlyARefusalOfTheModelIsHandedBack() {
+        GeneratorException refusal = new GeneratorException("two objects map to one class");
+        assertTrue(MetaDataVerifyMojo.isModelError(refusal));
+        assertTrue(MetaDataVerifyMojo.isModelError(new MojoExecutionException("codegen failed", refusal)));
+
+        IOException disk = new IOException("disk full");
+        assertFalse(MetaDataVerifyMojo.isModelError(new GeneratorException("could not write", disk)));
+        assertFalse(MetaDataVerifyMojo.isModelError(
+                new AbstractMetaDataMojo.ProjectClassLoaderException("no classpath", disk)));
+        assertFalse(MetaDataVerifyMojo.isModelError(new IllegalStateException("a crash")));
     }
 
     @Test

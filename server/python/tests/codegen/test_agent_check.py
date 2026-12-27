@@ -228,6 +228,21 @@ def test_detailed_exitcode(project: Path, capsys) -> None:
     assert main(verify) in (1, 2)
 
 
+def test_only_a_refusal_of_the_model_is_wrong(project: Path, monkeypatch, capsys) -> None:
+    from metaobjects.codegen.generators.entity_model import EntityModelGenerator
+    from metaobjects.codegen.writer.code_writer import WriterError
+
+    def verify_when(error: Exception) -> int:
+        def generate(self, ctx):
+            raise error
+
+        monkeypatch.setattr(EntityModelGenerator, "generate", generate)
+        return main(["verify", "--codegen", "--full", "--detailed-exitcode"])
+
+    assert verify_when(ValueError("two objects map to one file")) == 3
+    assert verify_when(WriterError("ERR_WRITER", "unbalanced block")) == 1
+
+
 # -- the note on generated files ----------------------------------------------
 
 

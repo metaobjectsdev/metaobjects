@@ -29,6 +29,9 @@ public static class CodegenDrift
         public IReadOnlyList<string> Lines { get; init; } = [];
         /// <summary>Set when the gate could not run (e.g. the regen failed).</summary>
         public string? Error { get; init; }
+        /// <summary>True when <see cref="Error"/> is a generator refusing the loaded model, which the author
+        /// has to change; false when the check itself could not run.</summary>
+        public bool ModelRefused { get; init; }
         /// <summary>The subset of <see cref="DriftedFiles"/> that no generator emits any more AND that
         /// was edited since gen wrote it, sorted. <c>dotnet meta gen</c> deletes an untouched orphan but
         /// refuses one of these, so "regenerate" would loop: the remedy is to delete the file.</summary>
@@ -126,7 +129,7 @@ public static class CodegenDrift
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or MetaModelException)
         {
-            return new Result { Clean = false, Error = $"verify --codegen: {ex.Message}" };
+            return new Result { Clean = false, Error = $"verify --codegen: {ex.Message}", ModelRefused = ex is ModelRefusedException };
         }
         var overwriteDirs = CodegenRunner.OverwriteDirs(generators, realRootFor, config.OutDir);
 

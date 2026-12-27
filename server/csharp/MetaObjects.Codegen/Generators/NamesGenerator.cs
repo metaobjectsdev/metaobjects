@@ -335,7 +335,7 @@ public class NamesGenerator : PerEntityGenerator
         foreach (var m in MemberGroups(names, ownOnly: false).SelectMany(g => g))
         {
             if (byMember.TryGetValue(m.Name, out var first))
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"{entity.Name}: {first} and {m.NodePath} both yield the constant member " +
                     $"\"{m.Name}\". Rename one, or give it an explicit @column.");
             byMember[m.Name] = m.NodePath;

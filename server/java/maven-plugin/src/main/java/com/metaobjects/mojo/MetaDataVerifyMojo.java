@@ -713,10 +713,17 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
     }
 
     /** Whether the loader or a generator refused the model, rather than the run breaking. */
-    private static boolean isModelError(Throwable e) {
+    static boolean isModelError(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof com.metaobjects.MetaDataException) {
-                return !String.valueOf(t.getMessage()).startsWith("Error getting ProjectClassLoader");
+            // A generator reports a file it could not write as a GeneratorException too.
+            if (t instanceof ProjectClassLoaderException
+                    || t instanceof com.metaobjects.generator.GeneratorException
+                            && t.getCause() instanceof java.io.IOException) {
+                return false;
+            }
+            if (t instanceof com.metaobjects.MetaDataException
+                    || t instanceof com.metaobjects.relationship.M2MFields.M2MDerivationException) {
+                return true;
             }
         }
         return false;

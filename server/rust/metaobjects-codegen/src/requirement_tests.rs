@@ -21,7 +21,8 @@ use metaobjects::requirement_walk::{
     walk_requirements, witness_key_collisions,
 };
 use metaobjects_codegen::generator::{
-    ERR_UNSUPPORTED, EmittedFile, GenContext, GenError, Generator, Options, unknown_options,
+    ERR_UNKNOWN_OPTION, ERR_UNSUPPORTED, EmittedFile, GenContext, GenError, Generator, Options,
+    unknown_options,
 };
 use metaobjects_codegen::names::literal;
 use metaobjects_codegen::writer::{CodeWriter, Manifest, RUSTFMT_TOML, file, item, toml_string};
@@ -37,7 +38,7 @@ pub const BANNER: &str = concat!(
 );
 const MANIFEST_BANNER: &str = metaobjects_codegen::emitted::generated_header!("requirement-tests");
 
-const ERR_WITNESS_KEY_COLLISION: &str = "ERR_REQUIREMENT_WITNESS_KEY_COLLISION";
+pub(crate) const ERR_WITNESS_KEY_COLLISION: &str = "ERR_REQUIREMENT_WITNESS_KEY_COLLISION";
 const KNOWN_OPTIONS: &[&str] = &["grain", "warnUncovered", "witness"];
 const MAX_NAMED_UNCOVERED: usize = 5;
 
@@ -117,17 +118,18 @@ fn configure_from(
     if let Some(v) = options.get("grain") {
         let Some(s) = v.as_str() else {
             return Err(GenError::new(
-                ERR_UNSUPPORTED,
+                ERR_UNKNOWN_OPTION,
                 "requirement-tests: option \"grain\" must be \"concern\" or \"member\"",
             ));
         };
-        next.grain = RequirementTestGrain::parse(s)
-            .map_err(|msg| GenError::new(ERR_UNSUPPORTED, format!("requirement-tests: {msg}")))?;
+        next.grain = RequirementTestGrain::parse(s).map_err(|msg| {
+            GenError::new(ERR_UNKNOWN_OPTION, format!("requirement-tests: {msg}"))
+        })?;
     }
     if let Some(v) = options.get("warnUncovered") {
         let Some(b) = v.as_bool() else {
             return Err(GenError::new(
-                ERR_UNSUPPORTED,
+                ERR_UNKNOWN_OPTION,
                 "requirement-tests: option \"warnUncovered\" must be a boolean",
             ));
         };
@@ -136,7 +138,7 @@ fn configure_from(
     if let Some(v) = options.get("witness") {
         let Some(witness) = WitnessType::parse(v) else {
             return Err(GenError::new(
-                ERR_UNSUPPORTED,
+                ERR_UNKNOWN_OPTION,
                 "requirement-tests: option \"witness\" must be { \"type\": \"<crate>::<Type>\", \"path\": \"<witness crate directory>\", \"crate\": \"<cargo package name, optional>\" }",
             ));
         };

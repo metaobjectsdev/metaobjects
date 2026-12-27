@@ -27,7 +27,8 @@ is handed back to the agent once. Every port runs these cases against its own tw
 - `now` is the session, a fingerprint of the model, the settings and the generated files, the
   tool's version, and `stopHookActive`, the Stop event's `stop_hook_active` (false when absent).
 - `verdict` is `null` when the check must not run at all, and then `expect` is `null` too.
-  `wrong` means the model or the generated code is wrong, a model that does not load included.
+  `wrong` means the model or the generated code is wrong, a model that does not
+  load, and one that a generator refuses, included.
   `could-not-check` means the check itself could not run.
 - `expect.state` is the state to keep. `expect.output` is the one JSON object the hook prints,
   or `null` to print nothing.

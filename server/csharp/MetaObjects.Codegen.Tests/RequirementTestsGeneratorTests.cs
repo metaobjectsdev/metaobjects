@@ -620,7 +620,7 @@ public sealed class RequirementTestsGeneratorTests : IDisposable
                 + "              name: Recorded\n              level: 4\n              status: live\n"
                 + "              statement: A.\n              counterexample: B.\n              implementedBy: [Order]\n",
             Requirement("Orders_Recorded", 4, "live", "C.", "D.", "Order")));
-        var refused = Assert.Throws<InvalidOperationException>(() => Generator().Generate(Context(root)).ToList());
+        var refused = Assert.Throws<ModelRefusedException>(() => Generator().Generate(Context(root)).ToList());
         Assert.Contains("ERR_REQUIREMENT_WITNESS_KEY_COLLISION", refused.Message);
         Assert.Contains("acme::shop::Orders.Recorded [object.entity]", refused.Message);
         Assert.Contains("acme::shop::Orders_Recorded [object.entity]", refused.Message);

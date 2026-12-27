@@ -111,6 +111,42 @@ describe("meta agent-check", () => {
     expect(endOfTurn("model")).toBeUndefined();
   });
 
+  test("a loaded model a generator refuses is handed back", () => {
+    // Two packages with one entity name load; a flat layout writes both to one file.
+    const twin = join(root, "metaobjects/meta.other.json");
+    writeFileSync(twin, model("@maxLength").replace("acme::blog", "acme::other").replace('"authors"', '"other_authors"'));
+    expect(meta(["verify", "--codegen"], root).status).toBe(1);
+    const refused = endOfTurn("refused");
+    expect(refused?.decision).toBe("block");
+    expect(refused?.reason).toContain("regeneration failed");
+    rmSync(twin);
+    expect(endOfTurn("refused")).toBeUndefined();
+  });
+
+  test("a generator that crashes is one line, never handed back", () => {
+    const config = join(root, "metaobjects.config.ts");
+    const before = readFileSync(config, "utf8");
+    writeFileSync(config, before.replace('["entity"]', '["entity", { name: "mine", generate() { throw new Error("boom"); } }]'));
+    const crashed = endOfTurn("crash");
+    expect(crashed?.decision).toBeUndefined();
+    expect(crashed?.systemMessage).toContain("boom");
+    writeFileSync(config, before);
+  });
+
+  test("advice about the project's own code is not handed back with a finding", () => {
+    const own = join(root, "src/stats.ts");
+    mkdirSync(join(root, "src"));
+    writeFileSync(own, "const sum = ratings.reduce((acc, r) => acc + r.value, 0);\n");
+    const before = readFileSync(join(root, OUT), "utf8");
+    appendFileSync(join(root, OUT), "// mine\n");
+    expect(meta(["verify", "--codegen"], root).stderr).toContain("hand-roll what");
+    const found = endOfTurn("advice");
+    expect(found?.reason).toContain(OUT);
+    expect(found?.reason).not.toContain("hand-roll what");
+    writeFileSync(join(root, OUT), before);
+    rmSync(join(root, "src"), { recursive: true });
+  });
+
   test("settings that cannot be read are one line, once in a session", () => {
     const config = join(root, ".metaobjects/config.json");
     const settings = readFileSync(config, "utf8");

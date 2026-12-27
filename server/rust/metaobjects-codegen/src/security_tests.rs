@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use metaobjects_codegen::generator::{
-    ERR_UNSUPPORTED, EmittedFile, GenContext, GenError, Generator, Options, unknown_options,
+    ERR_UNKNOWN_OPTION, EmittedFile, GenContext, GenError, Generator, Options, unknown_options,
 };
 use metaobjects_codegen::layers::security_tests::{
     CRUD_VERBS, SecurityTestPlan, SecurityTestPlanOptions, SecurityTestRoute, SecurityTestSurface,
@@ -90,7 +90,7 @@ fn configure_from(
     if let Some(v) = options.get("apiPrefix") {
         let Some(s) = v.as_str() else {
             return Err(GenError::new(
-                ERR_UNSUPPORTED,
+                ERR_UNKNOWN_OPTION,
                 "security-tests: option \"apiPrefix\" must be a string",
             ));
         };
@@ -99,7 +99,7 @@ fn configure_from(
     if let Some(v) = options.get("expose") {
         let Some(arr) = v.as_array() else {
             return Err(GenError::new(
-                ERR_UNSUPPORTED,
+                ERR_UNKNOWN_OPTION,
                 "security-tests: option \"expose\" must be an array of CRUD verbs",
             ));
         };
@@ -107,13 +107,13 @@ fn configure_from(
         for item in arr {
             let Some(s) = item.as_str() else {
                 return Err(GenError::new(
-                    ERR_UNSUPPORTED,
+                    ERR_UNKNOWN_OPTION,
                     "security-tests: every entry of \"expose\" must be a string",
                 ));
             };
             if !CRUD_VERBS.contains(&s) {
                 return Err(GenError::new(
-                    ERR_UNSUPPORTED,
+                    ERR_UNKNOWN_OPTION,
                     format!(
                         "security-tests: unknown expose verb \"{s}\"; expected one of: {}",
                         CRUD_VERBS.join(", ")
@@ -127,13 +127,13 @@ fn configure_from(
     if let Some(v) = options.get("surface") {
         let Some(s) = v.as_str() else {
             return Err(GenError::new(
-                ERR_UNSUPPORTED,
+                ERR_UNKNOWN_OPTION,
                 "security-tests: option \"surface\" must be \"service\" or \"all\"",
             ));
         };
         let Some(parsed) = SecurityTestSurface::parse(s) else {
             return Err(GenError::new(
-                ERR_UNSUPPORTED,
+                ERR_UNKNOWN_OPTION,
                 format!("security-tests: unknown surface \"{s}\"; expected \"service\" or \"all\""),
             ));
         };

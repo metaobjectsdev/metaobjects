@@ -300,7 +300,7 @@ public class NamesGeneratorTests
         // The loader is fine with it — the two names are distinct. If it were not, this test
         // would be asserting the loader's rule rather than the artifact's.
         var root = Load(model);
-        var ex = Assert.Throws<InvalidOperationException>(
+        var ex = Assert.Throws<ModelRefusedException>(
             () => new NamesGenerator().Generate(Ctx(root)).ToList());
         Assert.Contains("Cust", ex.Message);
         Assert.Contains("identity.secondary \"uq_cust_email\"", ex.Message);
@@ -418,7 +418,7 @@ public class NamesGeneratorTests
           ]}}
         ]}}
         """;
-        var ex = Assert.Throws<InvalidOperationException>(
+        var ex = Assert.Throws<ModelRefusedException>(
             () => new NamesGenerator().Generate(Ctx(Load(model))).ToList());
         Assert.Contains("Weird", ex.Message);
         Assert.Contains("userId", ex.Message);
@@ -494,7 +494,7 @@ public class NamesGeneratorTests
             .ToList();
         Assert.Equal(new[] { otherName, "child_table" }.OrderBy(n => n, StringComparer.Ordinal), primaries);
 
-        var ex = Assert.Throws<InvalidOperationException>(
+        var ex = Assert.Throws<ModelRefusedException>(
             () => new NamesGenerator().Generate(Ctx(root)).ToList());
         // All three substrings asserted separately, so a message that drops one still fails.
         Assert.Contains("ChildWeird", ex.Message);
@@ -681,7 +681,7 @@ public class NamesGeneratorTests
         // test claiming otherwise would be asserting a guarantee the code does not make.
         var root = Load(DivergentBothWritable);
 
-        var entityEx = Assert.Throws<InvalidOperationException>(
+        var entityEx = Assert.Throws<ModelRefusedException>(
             () => new EntityGenerator().Generate(Ctx(root)).ToList());
         Assert.Contains("ChildWeird", entityEx.Message);
         Assert.Contains("parent_table", entityEx.Message);
@@ -705,15 +705,15 @@ public class NamesGeneratorTests
         var root = Load(DivergentBothWritable);
         var child = root.Objects().Single(o => o.Name == "ChildWeird");
 
-        var ex = Assert.Throws<InvalidOperationException>(() => _ = child.DbTable);
+        var ex = Assert.Throws<ModelRefusedException>(() => _ = child.DbTable);
         // All three substrings asserted separately, so a message that drops one still fails.
         Assert.Contains("ChildWeird", ex.Message);
         Assert.Contains("parent_table", ex.Message);
         Assert.Contains("child_table", ex.Message);
 
         // SourceResolution's own two entry points, on the same fixture.
-        Assert.Throws<InvalidOperationException>(() => SourceResolution.PrimaryRdbSource(child));
-        Assert.Throws<InvalidOperationException>(() => SourceResolution.RefuseDivergentPrimaries(child));
+        Assert.Throws<ModelRefusedException>(() => SourceResolution.PrimaryRdbSource(child));
+        Assert.Throws<ModelRefusedException>(() => SourceResolution.RefuseDivergentPrimaries(child));
     }
 
     [Fact]

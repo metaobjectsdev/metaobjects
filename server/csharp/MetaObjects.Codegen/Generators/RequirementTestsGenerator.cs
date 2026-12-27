@@ -243,7 +243,7 @@ public class RequirementTestsGenerator : IGenerator
         using (w.Hanging())
             foreach (var (first, second) in pairs)
                 w.Line($"'{first}' and '{second}' (witness key {keyById[first]})");
-        throw new InvalidOperationException(w.ToString().TrimEnd());
+        throw new ModelRefusedException(w.ToString().TrimEnd());
     }
 
     protected static string UncoveredWarning(IReadOnlyList<string> uncovered)

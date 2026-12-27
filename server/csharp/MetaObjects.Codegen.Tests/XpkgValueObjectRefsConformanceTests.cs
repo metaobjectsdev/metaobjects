@@ -53,7 +53,7 @@ public sealed class XpkgValueObjectRefsConformanceTests
     [Fact]
     public void With_the_packages_flattened_into_one_namespace_the_two_Notes_are_refused()
     {
-        var ex = Assert.Throws<InvalidOperationException>(() => new EntityGenerator().Generate(Ctx(Load(), mapPackages: false)).ToList());
+        var ex = Assert.Throws<ModelRefusedException>(() => new EntityGenerator().Generate(Ctx(Load(), mapPackages: false)).ToList());
         Assert.Contains(NameClaims.ERR_NAME_COLLISION, ex.Message);
         Assert.Contains("\"Note\"", ex.Message);
     }

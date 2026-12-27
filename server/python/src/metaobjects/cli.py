@@ -2006,6 +2006,10 @@ def _run_gen_targets(
             session.save()
 
 
+class _CouldNotRun(str):
+    """A generation error that is a fault of the settings or of a generator, not of the model."""
+
+
 def _run_plan(
     config: ProjectConfig,
     plan: list[tuple[TargetConfig, list[Generator], list[Generator], frozenset[str]]],
@@ -2031,6 +2035,8 @@ def _run_plan(
     imported: Callable[[str], bool] | None = None,
     excluded_by_scope: Callable[[str], bool] | None = None,
 ) -> tuple[list[str], list[str]]:
+    from metaobjects.codegen.runner import GeneratedSyntaxError, StringifiedObjectError
+    from metaobjects.codegen.writer.code_writer import WriterError
     from metaobjects.render.renderer import RenderError
 
     # A target holding a generator that reads the run's output runs after every other target,
@@ -2077,7 +2083,9 @@ def _run_plan(
                     entity_scope=t.entities, capture_keys=capture, plan=record,
                 )
         except ValueError as exc:  # intra-target run_gen collision → clean error
-            errors.append(f"target '{t.name}': {exc}")
+            not_the_model = isinstance(
+                exc, (ConfigError, WriterError, GeneratedSyntaxError, StringifiedObjectError))
+            errors.append((_CouldNotRun if not_the_model else str)(f"target '{t.name}': {exc}"))
             continue
         except RenderError as exc:
             errors.append(
@@ -2930,7 +2938,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
     if errors:
         for msg in errors:
             print(f"error: {msg}", file=sys.stderr)
-        return wrong
+        return 1 if any(isinstance(msg, _CouldNotRun) for msg in errors) else wrong
 
     failed = False
     regenerable = False

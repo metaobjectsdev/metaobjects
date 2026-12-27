@@ -183,7 +183,7 @@ public static partial class DocsView
                 if (md.Name.Length != 0 && seen.Contains(id)) id = Qualified(id, md);
             }
             if (!seen.Add(id))
-                throw new InvalidOperationException($"docs view: two nodes share the id \"{id}\" — the model names two siblings alike");
+                throw new ModelRefusedException($"docs view: two nodes share the id \"{id}\" — the model names two siblings alike");
             bool isReq = md.Type == TYPE_REQUIREMENT;
             string address = isReq ? (reqPrefix.Length == 0 ? md.Name : reqPrefix + CHILD_REF_SEPARATOR + md.Name) : reqPrefix;
             bool inherited = parent is not null && !ReferenceEquals(md.Parent, parent.Md);
