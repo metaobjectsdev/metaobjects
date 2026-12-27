@@ -5,7 +5,7 @@ import jakarta.validation.ConstraintViolation
 import jakarta.validation.Path
 
 /**
- * GENERATED — do not hand-edit. The validation envelope a controller collects every issue into
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it. The validation envelope a controller collects every issue into
  * before answering `400 {"error": "validation", "issues": [...]}`.
  */
 internal object MetaValidationIssues {

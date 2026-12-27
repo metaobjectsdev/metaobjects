@@ -2,7 +2,7 @@ package acme.shipping;
 
 import jakarta.validation.constraints.*;
 
-/** GENERATED — value object ShipmentNote. Do not hand-edit; regenerated from metadata. */
+/** GENERATED — value object ShipmentNote. Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it. */
 public record ShipmentNote(
     @NotNull @Size(min = 1) String text,
     ShipmentNoteKind kind,

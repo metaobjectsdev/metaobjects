@@ -10,7 +10,7 @@ import org.jetbrains.exposed.sql.statements.api.PreparedStatementApi
 import org.jetbrains.exposed.sql.vendors.currentDialect
 
 /**
- * GENERATED — do not hand-edit.
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
  * Custom Exposed column type for instant (default, non-`@localTime`): a
  * `Column<java.time.Instant>` whose SQL DDL is `TIMESTAMP WITH TIME ZONE`.
  * Delegates all value/JDBC handling to Exposed's `JavaInstantColumnType` and
