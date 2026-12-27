@@ -125,7 +125,10 @@ fn scheduled_jobs_emit_system_jobs_module_with_schedule_and_time_zone() {
     ]
   }
 }"#;
-    let p = Scratch::project("rules-names-jobs", &[("metaobjects/meta.parcels.json", model)]);
+    let p = Scratch::project(
+        "rules-names-jobs",
+        &[("metaobjects/meta.parcels.json", model)],
+    );
     generate_all(&p, &[]);
     assert!(p.exists("generated/acme_parcels_rules/src/parcels_jobs.rs"));
     let probe_deps = "acme_parcels_rules = { path = \"../out/acme_parcels_rules\" }\n";
