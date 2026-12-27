@@ -10,6 +10,7 @@
 //
 // What the host needs and these files do not do (the variables' file, databases and caches, a
 // public address, a build kind with no host form) is listed in `unexpressed.md` with the manual step.
+import { readdirSync } from "node:fs";
 import { posix } from "node:path";
 import {
   APP_ATTR_ON_EVENTS,
@@ -148,21 +149,24 @@ const ROOT_PATTERN = /^(~|\/[A-Za-z0-9_.-]+)(\/[A-Za-z0-9_.-]+)*$/;
 const ACCOUNT_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 // No space, line break, or numeric offset such as +05:00 reaches a unit file.
 const ZONE_PATTERN = /^[A-Za-z][A-Za-z0-9_+\-/]*$/;
-const SUPPORTED_ZONES = new Map<string, string>(
-  [...Intl.supportedValuesOf("timeZone"), DEFAULT_TIME_ZONE].map((z) => [z.toLowerCase(), z]),
-);
+const SUPPORTED_ZONES = new Set<string>([...Intl.supportedValuesOf("timeZone"), DEFAULT_TIME_ZONE]);
+const ZONEINFO = "/usr/share/zoneinfo";
 
 /**
- * Whether `zone` is a known IANA time zone with exact letter case. `Intl` ignores case and
- * systemd does not, so a name that differs only in case from `Intl.supportedValuesOf("timeZone")`
- * (or `"UTC"`) is refused instead of written into a unit file that systemd would reject.
+ * Whether `zone` is a known IANA time zone with exact letter case. `Intl` ignores case and systemd
+ * does not, and `Intl.supportedValuesOf("timeZone")` leaves out aliases, so any other name has to be
+ * spelled as this machine's zone database spells its file.
  */
 function knownZone(zone: string): boolean {
   if (!ZONE_PATTERN.test(zone)) return false;
-  const canonical = SUPPORTED_ZONES.get(zone.toLowerCase());
-  if (canonical !== undefined && canonical !== zone) return false;
+  if (SUPPORTED_ZONES.has(zone)) return true;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    let dir = ZONEINFO;
+    for (const part of zone.split("/")) {
+      if (!readdirSync(dir).includes(part)) return false;
+      dir = posix.join(dir, part);
+    }
     return true;
   } catch {
     return false;

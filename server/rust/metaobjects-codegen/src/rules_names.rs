@@ -148,7 +148,9 @@ pub fn render<P: RulesNamesParts + ?Sized>(
             &ctx.collection.config.rules,
             &|_| true,
         );
-        let systems = system_jobs_of(ctx.tree, ctx.root, &|key| ctx.collection.in_scope(key));
+        let systems = system_jobs_of(ctx.tree, ctx.root, &|key| {
+            !ctx.reference_nodes.contains(key) && ctx.collection.in_scope(key)
+        });
         if packages.is_empty() && systems.is_empty() {
             return Ok(Vec::new());
         }

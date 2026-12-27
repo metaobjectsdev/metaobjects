@@ -486,6 +486,8 @@ test.each([
   "Mars/Base",
   "america/new_york",
   "utc",
+  "gmt",
+  "us/eastern",
   "+05:00",
   "America/New York",
 ])("an unknown, wrong-case or offset @timeZone (%s) is refused", async (zone) => {
@@ -497,6 +499,17 @@ test.each([
   const e = await refusal(yaml, SETTINGS);
   expect(e.code).toBe(ERR_SYSTEMD_SCHEDULE);
   expect(e.message).toContain(`app.job Beacon.tidy: @timeZone ${JSON.stringify(zone)} is not an IANA time zone this machine knows`);
+});
+
+test("a @timeZone alias spelled as the zone database spells it is written as given", async () => {
+  const yaml = edit(
+    YAML,
+    '              schedule: "*/15 3 1,15 * 1"\n',
+    '              schedule: "30 17 * * *"\n              timeZone: Etc/UTC\n',
+  );
+  const files = await tree(yaml, SETTINGS);
+  const timer = files.find((f) => f.path.endsWith("units/beacon-production-tidy.timer"))!.content;
+  expect(timer).toContain("OnCalendar=*-*-* 17:30:00 Etc/UTC\n");
 });
 
 const HAS_SYSTEMD_ANALYZE = spawnSync("systemd-analyze", ["--version"]).status === 0;

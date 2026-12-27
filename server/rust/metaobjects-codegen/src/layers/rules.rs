@@ -157,7 +157,9 @@ pub fn rules_crates_in(
         }
     }
     let mut systems_by_crate: BTreeMap<String, Vec<SystemJobsGroup>> = BTreeMap::new();
-    for sys in system_jobs_of(ctx.tree, ctx.root, &|key| ctx.collection.in_scope(key)) {
+    for sys in system_jobs_of(ctx.tree, ctx.root, &|key| {
+        !ctx.reference_nodes.contains(key) && ctx.collection.in_scope(key)
+    }) {
         let model = crate_name(&sys.package);
         by_crate
             .entry(model.clone())

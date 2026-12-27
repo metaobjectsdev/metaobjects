@@ -253,6 +253,11 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
             for (MetaData job : jobs) {
                 String jobName = job.getShortName();
                 String member = pascalIdent(jobName);
+                if (member.equals(className)) {
+                    throw new GeneratorException(
+                        system.getName() + ": job '" + jobName + "' yields the nested class '" + member
+                            + "', the name of the class that holds it. Rename one.");
+                }
                 String first = seen.putIfAbsent(member, jobName);
                 if (first != null) {
                     throw new GeneratorException(

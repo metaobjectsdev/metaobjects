@@ -104,7 +104,7 @@ public class RulesNamesGenerator : IGenerator
     /// <summary>The in-scope <c>system.software</c> nodes of the model, in model order.</summary>
     protected static IReadOnlyList<MetaData> Systems(MetaRoot root) =>
         root.Children().Where(c => c.Type == TYPE_SYSTEM && c.SubType == SYSTEM_SUBTYPE_SOFTWARE
-                && (root.ImportScope?.InScope(c.ResolutionKey()) ?? true)).ToList();
+                && root.InScope(c)).ToList();
 
     /// <summary>The scheduled <c>app.job</c> children of a system, in declaration order.</summary>
     protected static IReadOnlyList<MetaData> ScheduledJobs(MetaData system) =>
@@ -255,6 +255,7 @@ public class RulesNamesGenerator : IGenerator
         using (w.Braced($"public static class {cls}"))
         {
             var members = new Members($"system \"{system.Name}\" jobs");
+            foreach (var taken in new[] { cls, "Name", "Schedule", "TimeZone" }) members.Add(taken, "the generated code");
             var first = true;
             foreach (var job in ScheduledJobs(system))
             {

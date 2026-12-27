@@ -144,7 +144,8 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
   when none is set) becomes `OnCalendar=` values that elapse at the same minutes; when both day
   fields are restricted cron runs on either, so there are two. What has no one meaning in cron
   (`5/15`, `22-2`, `0 0 */2 * 1`), or a `@timeZone` that is not a known IANA zone in exact case,
-  is refused (`ERR_SYSTEMD_SCHEDULE`). At a daylight-saving clock change (checked with
+  is refused (`ERR_SYSTEMD_SCHEDULE`). An alias such as `Etc/UTC` is looked up in the generating
+  machine's `/usr/share/zoneinfo`. At a daylight-saving clock change (checked with
   `systemd-analyze calendar`): when clocks spring forward across a scheduled local time (for
   example `02:30` in `America/New_York` on the spring transition night), systemd skips that day's
   run and next elapses on the following day; when clocks fall back so a local time occurs twice

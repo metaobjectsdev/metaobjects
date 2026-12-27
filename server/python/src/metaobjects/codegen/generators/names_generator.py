@@ -659,7 +659,15 @@ def _render_system_jobs(system: MetaData, jobs: list[MetaData]) -> str:
         w.close(")")
     w.blank()
     sys_upper = _member(strip_package(system.name))
-    w.open(f"{sys_upper}_JOBS: Final[tuple[JobSchedule, ...]] = (")
+    if sys_upper and sys_upper[0].isdigit():
+        sys_upper = "_" + sys_upper
+    summary = f"{sys_upper}_JOBS"
+    if summary in seen:
+        raise ValueError(
+            f"names: system {system.name!r}: job {seen[summary]!r} and the system's job list "
+            f"both yield constant {summary!r}. Rename one."
+        )
+    w.open(f"{summary}: Final[tuple[JobSchedule, ...]] = (")
     for member in members:
         w.line(f"{member},")
     w.close(")")
