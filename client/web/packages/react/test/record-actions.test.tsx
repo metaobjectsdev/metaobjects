@@ -59,15 +59,19 @@ function mount({ can, refuse, guarded, movedTo }: Options = {}) {
   const screens = defineScreens({
     fetcher, open: open as never, ...(can !== undefined ? { can } : {}),
     words: { "Order.cancel.too_late": "It has already left." },
-  } as never);
+  } as never) as object;
   function Page(): ReactElement {
     const { record } = useRecordData<{ id: number; status: string }>("/orders", 1);
     const acting = useRecordActions({ ...SPEC, guarded }, record, { onDone: (name) => done.push(name) });
     return <>{acting.panel}<p data-status="">{record?.status}</p>{acting.buttons}</>;
   }
-  const view = render(<ScreensProvider screens={screens as never}><Page /></ScreensProvider>);
+  const page = (words?: object): ReactElement => (
+    <ScreensProvider screens={{ ...screens, ...(words !== undefined ? { words } : {}) } as never}><Page /></ScreensProvider>
+  );
+  const view = render(page());
+  const speak = (words: object): void => view.rerender(page(words));
   const names = (): (string | null)[] => view.queryAllByRole("button").map((b) => b.textContent);
-  return { view, sent, opened, done, names };
+  return { view, sent, opened, done, names, speak };
 }
 
 describe("useRecordActions", () => {
@@ -80,6 +84,15 @@ describe("useRecordActions", () => {
     expect(names()).not.toContain("Ship");
     expect(done).toEqual(["ship"]);
     expect(view.getByText("Ship: done.")).toBeDefined();
+  });
+
+  test("what was said quotes the record, and follows a change of language", async () => {
+    const { view, speak } = mount();
+    speak({ "Order.ship.done": (o: { id: number }) => `Order ${o.id} was sent.` });
+    fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Ship" })));
+    await waitFor(() => expect(view.getByText("Order 1 was sent.")).toBeDefined());
+    speak({ "Order.ship.done": (o: { id: number }) => `La commande ${o.id} est partie.` });
+    expect(view.getByText("La commande 1 est partie.")).toBeDefined();
   });
 
   test("a form knows the record already, and its answer is shown", async () => {
