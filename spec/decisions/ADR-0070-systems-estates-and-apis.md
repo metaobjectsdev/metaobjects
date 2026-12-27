@@ -451,6 +451,29 @@ checks already give them, and a browser app whose role holds one is `ERR_CLIENT_
 
 `metamodelVersion` remains `1.4` (unreleased).
 
+### Amendment 11 (2026-12-27): local time zones on scheduled jobs
+
+A scheduled job can keep a local clock across daylight-saving changes through one optional string
+attribute, **`@timeZone`**, on `app.job`, beside `@schedule`, across all ports:
+
+1. **One attribute, absent means UTC.** `@timeZone` holds an IANA zone name (`America/New_York`).
+   Absent means UTC, so every existing model keeps its meaning. Putting `CRON_TZ=` inside
+   `@schedule` would break the shared five-field cron reader in every language. Backup schedules
+   (`backupSchedule`) stay a deploy setting in UTC, not a job attribute.
+2. **The loader does not validate the zone name.** Runtime zone databases differ across languages
+   and Rust carries none, so a loader check would accept a model in one port and refuse it in
+   another. Platform packs enforce what their host supports: the systemd pack checks that the zone
+   is a known IANA name in exact case and writes it into `OnCalendar=`; platforms that schedule in
+   UTC only (Railway, Cloudflare) refuse any `@timeZone` other than `UTC`.
+3. **The promise rule (`ERR_SCHEDULE_BREAKS_PROMISE`).** `@frequency` is still judged on the job's
+   own calendar. An export's `@availableBy` is a UTC time, so when a job sets `@timeZone` to
+   anything other than `UTC`, `@availableBy` is **not** judged against `@schedule` (doing so would
+   require a full IANA zone database in every port's metadata layer). The attribute description and
+   changelog state this explicitly so nobody takes a clean verify run as checking `@availableBy`
+   across zones.
+
+`metamodelVersion` remains `1.4` (unreleased).
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names

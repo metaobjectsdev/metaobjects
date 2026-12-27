@@ -1,10 +1,11 @@
 // systemdTree's refusals and rules that the golden tree does not show on its own.
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { ERR_SYSTEMD_NAME, ERR_SYSTEMD_SCHEDULE, ERR_SYSTEMD_SETTING, ERR_SYSTEMD_UNIT_CLASH, SystemdError, systemdFiles, systemdTree, type HostFile } from "../src/index.js";
+import { basename, join } from "node:path";
+import { ERR_SYSTEMD_NAME, ERR_SYSTEMD_SCHEDULE, ERR_SYSTEMD_SETTING, ERR_SYSTEMD_UNIT_CLASH, SystemdError, systemdFiles, systemdTree, type HostFile, type SystemdTreeOptions } from "../src/index.js";
+import { LIVE } from "./golden.js";
 import { SETTINGS, YAML, lighthouse, settingsFrom } from "./lighthouse.js";
 
 /** `text` with one piece replaced, which has to be there. */
@@ -13,13 +14,13 @@ function edit(text: string, from: string, to: string): string {
   return text.replace(from, to);
 }
 
-async function tree(yaml: string, settings: string): Promise<HostFile[]> {
-  return systemdTree(await lighthouse(yaml), await settingsFrom(settings), "ab".repeat(32));
+async function tree(yaml: string, settings: string, options?: SystemdTreeOptions): Promise<HostFile[]> {
+  return systemdTree(await lighthouse(yaml), await settingsFrom(settings), "ab".repeat(32), ".", options);
 }
 
-async function refusal(yaml: string, settings: string): Promise<SystemdError> {
+async function refusal(yaml: string, settings: string, options?: SystemdTreeOptions): Promise<SystemdError> {
   try {
-    await tree(yaml, settings);
+    await tree(yaml, settings, options);
   } catch (e) {
     if (e instanceof SystemdError) return e;
     throw e;
@@ -463,4 +464,99 @@ test("a user unit's health command is given the volume's directory under the acc
   // systemd-run takes a property's value as it is, so `%h` has to be the home by then.
   expect(propertiesOn("workstation", "development")).toContain('--property=Environment="MEDIA_PATH=/srv/keeper/apps/beacon-development-media/data"');
   expect(propertiesOn("beacon-01", "production")).toContain('--property=Environment="MEDIA_PATH=/opt/apps/beacon-production-media/data"');
+});
+
+test("a job with @timeZone writes that zone into its timer and README, and leaves backup timers in UTC", async () => {
+  const yaml = edit(
+    YAML,
+    '              schedule: "*/15 3 1,15 * 1"\n',
+    '              schedule: "30 17 * * *"\n              timeZone: America/New_York\n',
+  );
+  const files = await tree(yaml, SETTINGS);
+  const timer = files.find((f) => f.path.endsWith("units/beacon-production-tidy.timer"))!.content;
+  expect(timer).toContain('# @schedule "30 17 * * *", in America/New_York.');
+  expect(timer).toContain("OnCalendar=*-*-* 17:30:00 America/New_York\n");
+  const readme = files.find((f) => f.path.endsWith("beacon-01/tidy/README.md"))!.content;
+  expect(readme).toContain("`30 17 * * *` in America/New_York, as `beacon-production-tidy.timer`.");
+  const backupTimer = files.find((f) => f.path.endsWith("units/beacon-production-media-backup.timer"))!.content;
+  expect(backupTimer).toContain("UTC\n");
+});
+
+test.each([
+  "Mars/Base",
+  "america/new_york",
+  "utc",
+  "+05:00",
+  "America/New York",
+])("an unknown, wrong-case or offset @timeZone (%s) is refused", async (zone) => {
+  const yaml = edit(
+    YAML,
+    '              schedule: "*/15 3 1,15 * 1"\n',
+    `              schedule: "30 17 * * *"\n              timeZone: ${JSON.stringify(zone)}\n`,
+  );
+  const e = await refusal(yaml, SETTINGS);
+  expect(e.code).toBe(ERR_SYSTEMD_SCHEDULE);
+  expect(e.message).toContain(`app.job Beacon.tidy: @timeZone ${JSON.stringify(zone)} is not an IANA time zone this machine knows`);
+});
+
+const HAS_SYSTEMD_ANALYZE = spawnSync("systemd-analyze", ["--version"]).status === 0;
+
+test("write: job-units writes only each scheduled job's service and timer, with release.env optional", async () => {
+  const yaml = edit(
+    YAML,
+    '              schedule: "*/15 3 1,15 * 1"\n',
+    '              schedule: "30 17 * * *"\n              timeZone: America/New_York\n',
+  );
+  const files = await tree(yaml, SETTINGS, { write: "job-units" });
+  expect(files.map((f) => f.path)).toEqual([
+    "deploy/host/production/beacon/beacon-01/tidy/release/units/beacon-production-tidy.service",
+    "deploy/host/production/beacon/beacon-01/tidy/release/units/beacon-production-tidy.timer",
+  ]);
+  const service = files[0]!.content;
+  const timer = files[1]!.content;
+  expect(service).toContain("EnvironmentFile=-/opt/apps/beacon-production-tidy/current/.release/release.env\n");
+  expect(timer).toContain("OnCalendar=*-*-* 17:30:00 America/New_York\n");
+
+  if (HAS_SYSTEMD_ANALYZE || LIVE) {
+    const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-systemd-job-units-"));
+    try {
+      for (const f of files) writeFileSync(join(scratch, basename(f.path)), f.content);
+      mkdirSync(join(scratch, "run"), { mode: 0o700 });
+      mkdirSync(join(scratch, "systemd"));
+      for (const target of ["basic", "sysinit"]) writeFileSync(join(scratch, "systemd", `${target}.target`), "[Unit]\nDescription=stand-in\n");
+      const units = files.map((f) => join(scratch, basename(f.path)));
+      const r = spawnSync("systemd-analyze", ["--system", "--man=no", "verify", ...units], {
+        encoding: "utf8",
+        env: { PATH: process.env["PATH"], HOME: scratch, XDG_RUNTIME_DIR: join(scratch, "run"), SYSTEMD_UNIT_PATH: `${scratch}:${join(scratch, "systemd")}` },
+      });
+      expect(r.stderr).toBe("");
+      expect(r.status).toBe(0);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+});
+
+test("write: job-units refuses a scheduled job built as an image", async () => {
+  const yaml = edit(
+    YAML,
+    "          - app.job:\n              name: tidy\n              runsAs: api\n              schedule: \"*/15 3 1,15 * 1\"\n              children:\n                - build.command:\n                    command: sh app/build.sh\n",
+    "          - app.job:\n              name: tidy\n              runsAs: api\n              schedule: \"*/15 3 1,15 * 1\"\n              children:\n                - build.image:\n                    repository: registry.lighthouse.example/beacon/tidy\n",
+  );
+  const doc = JSON.parse(SETTINGS) as { environments: { Production: { apps: Record<string, Record<string, unknown>> } } };
+  doc.environments.Production.apps["lighthouse::Beacon.tidy"] = { tag: "1.0.0" };
+  const e = await refusal(yaml, JSON.stringify(doc), { write: "job-units" });
+  expect(e.code).toBe(ERR_SYSTEMD_SETTING);
+  expect(e.message).toContain("job-units needs an app with a build directory; an image is started by its release file");
+});
+
+test("write: job-units still refuses an invalid schedule or time zone", async () => {
+  const yaml = edit(
+    YAML,
+    '              schedule: "*/15 3 1,15 * 1"\n',
+    '              schedule: "30 17 * * *"\n              timeZone: Mars/Base\n',
+  );
+  const e = await refusal(yaml, SETTINGS, { write: "job-units" });
+  expect(e.code).toBe(ERR_SYSTEMD_SCHEDULE);
+  expect(e.message).toContain('app.job Beacon.tidy: @timeZone "Mars/Base"');
 });

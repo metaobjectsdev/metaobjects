@@ -82,3 +82,35 @@ test.skipIf(!CALENDAR && !LIVE).each(Object.keys(EXACT))("systemd elapses exactl
   for (let t = base + 30_000; cronTimes.length < n; t += 60_000) if (cronMatches(cron, new Date(t))) cronTimes.push(t);
   expect(ours).toEqual(cronTimes);
 });
+
+test("onCalendar writes the given IANA time zone", () => {
+  expect(onCalendar("30 17 * * *", "America/New_York")).toEqual({ onCalendar: ["*-*-* 17:30:00 America/New_York"] });
+});
+
+test.skipIf(!CALENDAR && !LIVE)("a job at 17:30 America/New_York elapses at 17:30 local time in winter and summer", () => {
+  const cal = onCalendar("30 17 * * *", "America/New_York");
+  if (!("onCalendar" in cal)) throw new Error("no exact form");
+  const value = cal.onCalendar[0]!;
+  // EST (UTC-5) in January: 17:30 local = 22:30 UTC.
+  expect(elapses(value, "2027-01-15 00:00:00 UTC", 1)).toEqual([Date.parse("2027-01-15T22:30:00Z")]);
+  // EDT (UTC-4) in July: 17:30 local = 21:30 UTC.
+  expect(elapses(value, "2027-07-15 00:00:00 UTC", 1)).toEqual([Date.parse("2027-07-15T21:30:00Z")]);
+});
+
+test.skipIf(!CALENDAR && !LIVE)("daylight-saving clock changes: spring gap is skipped, autumn repeat runs once", () => {
+  // 2027-03-14: America/New_York jumps 02:00 -> 03:00; 02:30 does not exist that day and is skipped.
+  const spring = onCalendar("30 2 * * *", "America/New_York");
+  if (!("onCalendar" in spring)) throw new Error("no exact form");
+  expect(elapses(spring.onCalendar[0]!, "2027-03-13 00:00:00 UTC", 2)).toEqual([
+    Date.parse("2027-03-13T07:30:00Z"),
+    Date.parse("2027-03-15T06:30:00Z"),
+  ]);
+  // 2027-11-07: America/New_York repeats 01:00..02:00; 01:30 runs once at the first (EDT) occurrence.
+  const autumn = onCalendar("30 1 * * *", "America/New_York");
+  if (!("onCalendar" in autumn)) throw new Error("no exact form");
+  expect(elapses(autumn.onCalendar[0]!, "2027-11-06 00:00:00 UTC", 3)).toEqual([
+    Date.parse("2027-11-06T05:30:00Z"),
+    Date.parse("2027-11-07T05:30:00Z"),
+    Date.parse("2027-11-08T06:30:00Z"),
+  ]);
+});

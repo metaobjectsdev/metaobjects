@@ -284,3 +284,49 @@ export { s, p, c };
     expect(diagnostics({ "rules.names.ts": names, "consumer.ts": consumer })).toHaveLength(3);
   });
 });
+
+describe("rulesNamesFile — scheduled job constants (<System>Jobs.names.ts)", () => {
+  const parcelsWithJobs = {
+    "metadata.root": {
+      package: "acme::parcels",
+      children: [
+        {
+          "system.software": {
+            name: "Parcels",
+            children: [
+              { "app.job": { name: "manifestExport", "@schedule": "30 17 * * *", "@timeZone": "America/New_York" } },
+              { "app.job": { name: "nightlyCleanup", "@schedule": "0 3 * * *" } },
+              { "app.job": { name: "manualBackfill" } },
+            ],
+          },
+        },
+      ],
+    },
+  };
+
+  test("emits one <System>Jobs.names.ts per own system with scheduled jobs, defaulting absent timeZone to UTC", async () => {
+    const files = await emit(await load(parcelsWithJobs));
+    expect(Object.keys(files)).toEqual(["acme/parcels/ParcelsJobs.names.ts"]);
+    const content = files["acme/parcels/ParcelsJobs.names.ts"]!;
+    expect(content).toContain(`export const ParcelsJobs = {
+  manifestExport: { name: "manifestExport", schedule: "30 17 * * *", timeZone: "America/New_York" },
+  nightlyCleanup: { name: "nightlyCleanup", schedule: "0 3 * * *", timeZone: "UTC" },
+} as const;`);
+    expect(content).toContain("export type ParcelsJob = keyof typeof ParcelsJobs;");
+    expect(content).not.toContain("manualBackfill");
+  });
+
+  test("skips systems owned by imported packages and emits nothing when no job has @schedule", async () => {
+    const imported = await load(parcelsWithJobs);
+    imported.importedPackages = new Set(["acme::parcels"]);
+    expect(Object.keys(await emit(imported))).toEqual([]);
+
+    const unscheduled = await load({
+      "metadata.root": {
+        package: "acme::parcels",
+        children: [{ "system.software": { name: "Parcels", children: [{ "app.job": { name: "manual" } }] } }],
+      },
+    });
+    expect(Object.keys(await emit(unscheduled))).toEqual([]);
+  });
+});

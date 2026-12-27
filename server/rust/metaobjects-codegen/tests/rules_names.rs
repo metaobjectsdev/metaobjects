@@ -105,3 +105,44 @@ fn a_model_without_the_rules_vocabulary_gets_no_rules_crate() {
     assert!(p.exists("generated/acme_purchasing/Cargo.toml"));
     assert!(!p.exists("generated/acme_purchasing_rules"));
 }
+
+#[test]
+fn scheduled_jobs_emit_system_jobs_module_with_schedule_and_time_zone() {
+    let model = r#"{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            { "app.job": { "name": "manifestExport", "@schedule": "30 17 * * *", "@timeZone": "America/New_York" } },
+            { "app.job": { "name": "nightlyCleanup", "@schedule": "0 3 * * *" } },
+            { "app.job": { "name": "manualBackfill" } }
+          ]
+        }
+      }
+    ]
+  }
+}"#;
+    let p = Scratch::project("rules-names-jobs", &[("metaobjects/meta.parcels.json", model)]);
+    generate_all(&p, &[]);
+    assert!(p.exists("generated/acme_parcels_rules/src/parcels_jobs.rs"));
+    let probe_deps = "acme_parcels_rules = { path = \"../out/acme_parcels_rules\" }\n";
+    let probe_main = r#"
+use acme_parcels_rules::ParcelsJobs;
+
+fn main() {
+    for j in ParcelsJobs::ALL {
+        println!("{} | {} | {}", j.name(), j.schedule(), j.time_zone());
+    }
+}
+"#;
+    let ws = generated_workspace("rules-names-jobs-ws", &p, Some((probe_deps, probe_main)));
+    assert_formatted(&ws);
+    assert_builds(&ws, "the scheduled jobs crate");
+    assert_eq!(
+        run_probe(&ws),
+        "manifestExport | 30 17 * * * | America/New_York\nnightlyCleanup | 0 3 * * * | UTC\n"
+    );
+}

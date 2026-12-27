@@ -70,6 +70,19 @@ describe("refused", () => {
     expect(found.join("\n")).toContain('ERR_RAILWAY_SCHEDULE: app.job Signals.tidy: Railway cannot keep @schedule "*/2 * * * *"');
   });
 
+  test("a scheduled job with a non-UTC @timeZone is refused, while UTC is accepted", async () => {
+    const withZone = (zone: string) =>
+      YAML.replace(
+        'schedule: "*/20 6-22 * * mon-fri"',
+        `schedule: "*/20 6-22 * * mon-fri"\n              timeZone: ${zone}`,
+      );
+    const expected =
+      'ERR_RAILWAY_SCHEDULE: app.job Signals.tidy: Railway runs schedules in UTC only, and @timeZone is "America/New_York": remove @timeZone and give @schedule in UTC, or run the job on a platform that keeps a zone';
+    const refused = await problems(SETTINGS, withZone("America/New_York"));
+    expect(refused).toEqual([expected, expected]);
+    expect(await problems(SETTINGS, withZone("UTC"))).toEqual([]);
+  });
+
   test("and every problem is reported at once", async () => {
     const found = await problems(
       changed([["environments", "Production", "apps", CONSOLE, "replicas"], "two"], [["environments", "Staging", "apps", CONSOLE, "githubRepo"], "signals"]),

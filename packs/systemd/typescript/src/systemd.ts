@@ -17,6 +17,7 @@ import {
   APP_ATTR_ON_MESSAGES,
   APP_ATTR_PUBLIC,
   APP_ATTR_SCHEDULE,
+  APP_ATTR_TIME_ZONE,
   APP_SUBTYPE_CLIENT,
   APP_SUBTYPE_JOB,
   BUILD_SUBTYPE_IMAGE,
@@ -73,6 +74,7 @@ import {
   APP_SETTING_USER,
   DEFAULT_HEALTH_TIMEOUT_SECONDS,
   DEFAULT_KEEP_RELEASES,
+  DEFAULT_TIME_ZONE,
   ENV_FILE,
   ERR_SYSTEMD_NAME,
   ERR_SYSTEMD_SCHEDULE,
@@ -99,8 +101,11 @@ import {
   TARGET_HOST,
   TARGET_INSTALL_ROOT,
   TARGET_SCOPE,
+  WRITE_JOB_UNITS,
+  WRITE_TREE,
   type Scope,
   type SystemdErrorCode,
+  type SystemdWriteMode,
 } from "./constants.js";
 import { onCalendar } from "./schedule.js";
 import { CONTROL_SH, DEPLOY_LAST, DEPLOY_MAIN, DEPLOY_SH, HOST_SH, ROLLBACK_NOTE } from "./scripts.js";
@@ -141,6 +146,28 @@ const RESTARTS: Readonly<Record<string, string>> = { [RESTART_ALWAYS]: "always",
 const HOST_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.@:-]*$/;
 const ROOT_PATTERN = /^(~|\/[A-Za-z0-9_.-]+)(\/[A-Za-z0-9_.-]+)*$/;
 const ACCOUNT_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+// No space, line break, or numeric offset such as +05:00 reaches a unit file.
+const ZONE_PATTERN = /^[A-Za-z][A-Za-z0-9_+\-/]*$/;
+const SUPPORTED_ZONES = new Map<string, string>(
+  [...Intl.supportedValuesOf("timeZone"), DEFAULT_TIME_ZONE].map((z) => [z.toLowerCase(), z]),
+);
+
+/**
+ * Whether `zone` is a known IANA time zone with exact letter case. `Intl` ignores case and
+ * systemd does not, so a name that differs only in case from `Intl.supportedValuesOf("timeZone")`
+ * (or `"UTC"`) is refused instead of written into a unit file that systemd would reject.
+ */
+function knownZone(zone: string): boolean {
+  if (!ZONE_PATTERN.test(zone)) return false;
+  const canonical = SUPPORTED_ZONES.get(zone.toLowerCase());
+  if (canonical !== undefined && canonical !== zone) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const kebab = (s: string): string => toKebabCase(s);
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -192,6 +219,7 @@ interface App {
   readonly checks: string;
   readonly units: readonly { readonly name: string; readonly process: Process }[];
   readonly calendar?: readonly string[];
+  readonly timeZone?: string;
   readonly migrate?: string;
   readonly user?: string;
   /** Where the settings name that account. */
@@ -297,7 +325,13 @@ function apps(
 
     const job = node.subType === APP_SUBTYPE_JOB;
     const schedule = stringAttr(node, APP_ATTR_SCHEDULE);
-    const calendar = job && schedule !== undefined ? onCalendar(schedule) : undefined;
+    const rawZone = job ? stringAttr(node, APP_ATTR_TIME_ZONE) : undefined;
+    const zone = rawZone ?? DEFAULT_TIME_ZONE;
+    if (job && schedule !== undefined && rawZone !== undefined && !knownZone(rawZone)) {
+      problems.push({ code: ERR_SYSTEMD_SCHEDULE, message: `${what}: @timeZone ${JSON.stringify(rawZone)} is not an IANA time zone this machine knows` });
+      continue;
+    }
+    const calendar = job && schedule !== undefined ? onCalendar(schedule, zone) : undefined;
     if (calendar !== undefined && "why" in calendar) {
       problems.push({ code: ERR_SYSTEMD_SCHEDULE, message: `${what}: systemd has no exact form of @schedule "${schedule}": ${calendar.why}` });
       continue;
@@ -443,7 +477,7 @@ function apps(
       build,
       checks: stampChecks(environment, [values]),
       units: runnable.map((p, i) => ({ name: i === 0 ? name : `${name}-${kebab(p.name)}`, process: p })),
-      ...(calendar !== undefined ? { calendar: calendar.onCalendar } : {}),
+      ...(calendar !== undefined ? { calendar: calendar.onCalendar, timeZone: zone } : {}),
       ...(migrate !== undefined ? { migrate } : {}),
       ...(user !== undefined && host.scope === "system" && !image ? { user } : {}),
       userSetting,
@@ -543,7 +577,7 @@ function header(a: App, what: string, comment = "#"): string[] {
 }
 
 /** The part of a `[Service]` block every unit of the app shares: who runs it, where, and with which variables. */
-function runIn(a: App, release: string): string[] {
+function runIn(a: App, release: string, optionalReleaseEnv = false): string[] {
   const dir = unitAppDir(a);
   const docker = "image" in a.build; // the container runs the app; the unit runs the docker command
   return [
@@ -552,7 +586,7 @@ function runIn(a: App, release: string): string[] {
     `# Whoever operates the host writes ${ENV_FILE}: README.md lists every variable and where its value is kept.`,
     `EnvironmentFile=${a.supplied.length > 0 ? "" : "-"}${dir}/${ENV_FILE}`,
     `# What is deployed: project, version and commit. deploy.sh writes it into each release.`,
-    `EnvironmentFile=${dir}/${release}/${RELEASE_DIR}/${RELEASE_FILE}`,
+    `EnvironmentFile=${optionalReleaseEnv ? "-" : ""}${dir}/${release}/${RELEASE_DIR}/${RELEASE_FILE}`,
     ...a.fixed.map((v) => `Environment=${"path" in v ? `"${v.name}=${v.path}"` : assignment(v.name, v.value)}`),
     // A user's service manager cannot set this up everywhere, so there the files' permissions decide.
     ...(a.on.scope === "user" || docker ? [] : a.mounts.filter((m) => m.readOnly).map((m) => `ReadOnlyPaths=${unitPath(m.volume.path)}`)),
@@ -584,7 +618,7 @@ function description(a: App, what = ""): string {
   return `Description=${unitText(`${nodeAddress(a.node)}${what} (${a.environment.name})`)}`;
 }
 
-function serviceUnit(a: App, unit: string, p: Process): string {
+function serviceUnit(a: App, unit: string, p: Process, optionalReleaseEnv = false): string {
   const job = a.node.subType === APP_SUBTYPE_JOB;
   const restart = RESTARTS[p.restart ?? (job ? RESTART_NEVER : RESTART_ALWAYS)]!;
   const network = a.on.scope === "system" ? ["Wants=network-online.target", "After=network-online.target"] : [];
@@ -598,7 +632,7 @@ function serviceUnit(a: App, unit: string, p: Process): string {
     "",
     "[Service]",
     `Type=${job ? "oneshot" : "exec"}`,
-    ...runIn(a, "current"),
+    ...runIn(a, "current", optionalReleaseEnv),
     ...exec(a, unit, p.command),
     // A oneshot that systemd restarted after success would never complete.
     ...(restart === "no" || (job && restart === "always") ? [] : [`Restart=${restart}`, "RestartSec=2"]),
@@ -617,7 +651,7 @@ function timerUnit(a: App): string {
     description(a, ", schedule"),
     "",
     "[Timer]",
-    `# @schedule ${JSON.stringify(stringAttr(a.node, APP_ATTR_SCHEDULE))}, in UTC.${a.calendar!.length > 1 ? " Cron runs when either day field matches, and so do two OnCalendar lines." : ""}`,
+    `# @schedule ${JSON.stringify(stringAttr(a.node, APP_ATTR_SCHEDULE))}, in ${a.timeZone!}.${a.calendar!.length > 1 ? " Cron runs when either day field matches, and so do two OnCalendar lines." : ""}`,
     ...a.calendar!.map((c) => `OnCalendar=${c}`),
     "# On the minute, as cron is: systemd's default may start it up to a minute late.",
     "AccuracySec=1s",
@@ -941,7 +975,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
       "",
       "## Schedule",
       "",
-      `\`${stringAttr(a.node, APP_ATTR_SCHEDULE)}\` in UTC, as \`${a.name}.timer\`. A run that is still going when the next is due is not started twice, and a run missed while the host was off is not made up.`,
+      `\`${stringAttr(a.node, APP_ATTR_SCHEDULE)}\` in ${a.timeZone!}, as \`${a.name}.timer\`. A run that is still going when the next is due is not started twice, and a run missed while the host was off is not made up.`,
     );
   }
   lines.push(
@@ -1010,14 +1044,27 @@ function unexpressedMd(platform: string, facts: Facts): string {
   return `${lines.join("\n")}\n`;
 }
 
+export interface SystemdTreeOptions {
+  readonly write?: SystemdWriteMode;
+}
+
 /**
  * Every file of the systemd tree for `root` under `settings`: per app `deploy.sh`, `control.sh`, `host.sh`,
  * `README.md` and `release/` (its units and health checks, which deploy.sh puts in each release);
- * per platform `unexpressed.md`; and the two stamp files. Empty when no target's platform names the systemd emitter.
+ * per platform `unexpressed.md`; and the two stamp files. When `options.write` is `"job-units"`,
+ * writes only each scheduled job's `.service` and `.timer` units (with an optional `release.env`).
+ * Empty when no target's platform names the systemd emitter.
  * Throws one {@link SystemdError} listing every problem: a target without its host, scope or
  * install root, a schedule systemd cannot run exactly, two apps that would share a unit.
  */
-export function systemdTree(root: MetaRoot, settings: Settings, modelHash: string, project = "."): HostFile[] {
+export function systemdTree(
+  root: MetaRoot,
+  settings: Settings,
+  modelHash: string,
+  project = ".",
+  options: SystemdTreeOptions = {},
+): HostFile[] {
+  const jobUnits = (options.write ?? WRITE_TREE) === WRITE_JOB_UNITS;
   const problems: SystemdProblem[] = [];
   const facts: Facts = new Map();
   const on = hosts(settings, problems);
@@ -1034,13 +1081,29 @@ export function systemdTree(root: MetaRoot, settings: Settings, modelHash: strin
   setOwners(volumes, all, problems);
   for (const r of resources) r.logins = loginsOf(r, all);
   checkClashes(all, resources, problems);
+  if (jobUnits) {
+    for (const a of all) {
+      if (a.calendar !== undefined && "image" in a.build) {
+        problems.push({
+          code: ERR_SYSTEMD_SETTING,
+          message: `app.job ${local(a.node)} in ${a.environment.name}: job-units needs an app with a build directory; an image is started by its release file`,
+        });
+      }
+    }
+  }
   const [first, ...rest] = problems;
   if (first !== undefined) throw new SystemdError([first, ...rest]);
 
   const send = all.length === 0 ? undefined : snapshotStep(settings);
-  const files: HostFile[] = all.length === 0 ? [] : stampFiles(modelHash);
+  const files: HostFile[] = jobUnits || all.length === 0 ? [] : stampFiles(modelHash);
   for (const a of all) {
     const put = (path: string, content: string): void => void files.push({ path: `${a.dir}/${path}`, content });
+    if (jobUnits) {
+      if (a.calendar === undefined) continue;
+      for (const u of a.units) put(`release/units/${u.name}.service`, serviceUnit(a, u.name, u.process, true));
+      put(`release/units/${a.name}.timer`, timerUnit(a));
+      continue;
+    }
     put("README.md", readme(a, settings, send));
     put("deploy.sh", deploySh(a, send, project));
     put(FILE_CONTROL, controlSh(a));
@@ -1053,12 +1116,14 @@ export function systemdTree(root: MetaRoot, settings: Settings, modelHash: strin
     if (a.migrate !== undefined) put(`release/units/${a.name}-migrate@.service`, migrateUnit(a));
     if (a.migrate !== undefined && "image" in a.build) put(`release/${MIGRATE_NAMES_FILE}`, migrateNames(a));
   }
-  for (const r of resources) {
-    resourceFacts(r, settings, all.some((a) => a.mounts.some((m) => m.volume.made === r)), fact);
-    files.push(...resourceFiles(r));
-  }
-  for (const platform of [...new Set([...facts.keys()].map((g) => g.split("/")[1]!))].sort()) {
-    files.push({ path: `deploy/${platform}/unexpressed.md`, content: unexpressedMd(platform, facts) });
+  if (!jobUnits) {
+    for (const r of resources) {
+      resourceFacts(r, settings, all.some((a) => a.mounts.some((m) => m.volume.made === r)), fact);
+      files.push(...resourceFiles(r));
+    }
+    for (const platform of [...new Set([...facts.keys()].map((g) => g.split("/")[1]!))].sort()) {
+      files.push({ path: `deploy/${platform}/unexpressed.md`, content: unexpressedMd(platform, facts) });
+    }
   }
   return files.sort((x, y) => cmp(x.path, y.path));
 }

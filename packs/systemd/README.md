@@ -73,7 +73,7 @@ A resource is kept on a target when an app deployed there uses it (a `grant.*`),
 | What runs on each target | the delivery pack's placement (`estateTargets`) |
 | Every variable and key name | the names contract (`namesContract`), and the settings' `variables` for the app's own |
 | The build, start command, port, health path or command, time limits and restart rule | the model's `build.command` or `build.image`, and `runtime.process` |
-| The schedule | `app.job @schedule` (a job's `@onMessages`, `@onEvents` and `@onFiles` triggers are listed in `unexpressed.md`) |
+| The schedule | `app.job @schedule` and `@timeZone` (UTC when absent; a job's `@onMessages`, `@onEvents` and `@onFiles` triggers are listed in `unexpressed.md`) |
 | The store each key is read from | the settings' secret stores, and a declared credential's own (`credentials`) |
 | A database's roles, schemas and grants | the delivery pack's provisioning script (`provisioningSql`), copied byte for byte |
 | Version, commit, commit time and repository of a release | git, read by `deploy/stamp.sh`; for an image, its `org.opencontainers.image.version` (else its tag), `.revision`, `.created` and `.source` labels |
@@ -140,10 +140,17 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
   `ssh <host> sh -s -- show file <install root>/<app>/current/.release < deploy/stamp.sh`.
 - **A production release has no uncommitted changes.** `deploy.sh` builds a commit, never the working tree, and
   refuses an image whose version ends in `-dirty`. With `requireReleaseTag` it refuses a commit no tag names.
-- **Schedules are exact or refused.** A five-field cron expression in UTC becomes `OnCalendar=`
-  values that elapse at the same minutes; when both day fields are restricted cron runs on either, so
-  there are two. What has no one meaning in cron (`5/15`, `22-2`, `0 0 */2 * 1`) is refused
-  (`ERR_SYSTEMD_SCHEDULE`).
+- **Schedules are exact or refused.** A five-field cron expression in the job's `@timeZone` (UTC
+  when none is set) becomes `OnCalendar=` values that elapse at the same minutes; when both day
+  fields are restricted cron runs on either, so there are two. What has no one meaning in cron
+  (`5/15`, `22-2`, `0 0 */2 * 1`), or a `@timeZone` that is not a known IANA zone in exact case,
+  is refused (`ERR_SYSTEMD_SCHEDULE`). At a daylight-saving clock change (checked with
+  `systemd-analyze calendar`): when clocks spring forward across a scheduled local time (for
+  example `02:30` in `America/New_York` on the spring transition night), systemd skips that day's
+  run and next elapses on the following day; when clocks fall back so a local time occurs twice
+  (for example `01:30` in `America/New_York` on the autumn transition night), systemd runs the
+  job once at the first occurrence (before the offset changes) and does not repeat it at the
+  second. Backup schedules (`backupSchedule`) remain in UTC.
 - **A name can never be a command.** Units and scripts carry the names of the model, so a system,
   environment, app, resource or process whose name holds anything but letters, digits, `.`, `_` and `-` is refused
   (`ERR_SYSTEMD_NAME`).
@@ -155,6 +162,24 @@ When the settings name a `snapshotServer`, `deploy.sh` ends by sending the
 to it. A failure there is a warning and never a failed deployment. It sends only when the
 checkout is the deployed commit and has no changes, because the model is read from the checkout; a
 rollback to an older commit therefore warns and sends nothing.
+
+## Only the timer and service
+
+For a project that handles its own deployment and wants only the scheduled jobs' systemd units,
+pass `write: "job-units"`:
+
+```ts
+export default defineConfig({ providers: [deliveryProvider, systemdProvider], generators: [systemdFiles({ write: "job-units" })] });
+```
+
+This writes only `<app>.service` and `<app>.timer` under each scheduled job's `release/units/`
+directory and omits `deploy.sh`, `control.sh`, `host.sh`, `README.md`, resources, `stamp.sh` and
+`unexpressed.md`. Each service unit expects the deployed code at `<install root>/<app>/current`
+and reads its environment from `<install root>/<app>/app.env` (required when the model gives the
+job variables from `app.env`, optional otherwise); `.release/release.env` is marked optional
+(`EnvironmentFile=-…`) so the unit starts without a `deploy.sh`-written release record. A
+scheduled job with `build.image` is refused (`ERR_SYSTEMD_SETTING`) in this mode because an image
+unit reads `RELEASE_IMAGE` from that release file.
 
 ## Start, stop and look
 

@@ -4,6 +4,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Refused: `app.job @timeZone` other than `UTC` (`ERR_CLOUDFLARE_SCHEDULE`).** Cloudflare Cron Triggers run in UTC only.
+
 - **An app that is granted a volume is refused (`ERR_CLOUDFLARE_VOLUME`).** Cloudflare has no disk that lasts. Keep
   the files in a `resource.objectStore` (R2), or place the app on another target.
 

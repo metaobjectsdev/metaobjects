@@ -202,4 +202,53 @@ public class RulesNamesGeneratorTests
         Assert.Contains("state \"inReview\"", e.Message);
         Assert.Contains("\"InReview\"", e.Message);
     }
+
+    [Fact]
+    public void Scheduled_jobs_emit_system_jobs_constants_with_schedule_and_time_zone()
+    {
+        var load = new MetaDataLoader().Load([new InMemoryStringSource("""
+            { "metadata.root": { "package": "acme::parcels", "children": [
+              { "system.software": { "name": "Parcels", "children": [
+                { "app.job": { "name": "manifestExport", "@schedule": "30 17 * * *", "@timeZone": "America/New_York" } },
+                { "app.job": { "name": "nightlyCleanup", "@schedule": "0 3 * * *" } },
+                { "app.job": { "name": "manualBackfill" } }
+              ] } }
+            ] } }
+            """)]);
+        Assert.Empty(load.Errors);
+
+        var files = Emit(load.Root);
+        Assert.Equal(["ParcelsJobs.g.cs"], files.Select(f => f.Path).ToList());
+        var asm = Compile(files);
+
+        var manifest = Nested(asm, "ParcelsJobs+ManifestExport");
+        Assert.Equal("manifestExport", Const(manifest, "Name"));
+        Assert.Equal("30 17 * * *", Const(manifest, "Schedule"));
+        Assert.Equal("America/New_York", Const(manifest, "TimeZone"));
+
+        var cleanup = Nested(asm, "ParcelsJobs+NightlyCleanup");
+        Assert.Equal("nightlyCleanup", Const(cleanup, "Name"));
+        Assert.Equal("0 3 * * *", Const(cleanup, "Schedule"));
+        Assert.Equal("UTC", Const(cleanup, "TimeZone"));
+
+        Assert.Null(Nested(asm, "ParcelsJobs").GetNestedType("ManualBackfill"));
+    }
+
+    [Fact]
+    public void Two_scheduled_jobs_folding_to_one_member_are_refused()
+    {
+        var load = new MetaDataLoader().Load([new InMemoryStringSource("""
+            { "metadata.root": { "package": "acme::parcels", "children": [
+              { "system.software": { "name": "Parcels", "children": [
+                { "app.job": { "name": "feed_job", "@schedule": "0 1 * * *" } },
+                { "app.job": { "name": "feedJob", "@schedule": "0 2 * * *" } }
+              ] } }
+            ] } }
+            """)]);
+        Assert.Empty(load.Errors);
+        var e = Assert.Throws<InvalidOperationException>(() => Emit(load.Root));
+        Assert.Contains("job \"feed_job\"", e.Message);
+        Assert.Contains("job \"feedJob\"", e.Message);
+        Assert.Contains("\"FeedJob\"", e.Message);
+    }
 }

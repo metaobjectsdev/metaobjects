@@ -27,6 +27,8 @@ public final class SystemsConstants {
     public static final String TYPE_APP = "app";
     public static final String TYPE_ROLE = "role";
 
+    public static final String SYSTEM_SUBTYPE_SOFTWARE = "software";
+
     public static final String APP_SUBTYPE_SERVICE = "service";
     public static final String APP_SUBTYPE_CLIENT = "client";
     public static final String APP_SUBTYPE_JOB = "job";
@@ -44,8 +46,10 @@ public final class SystemsConstants {
     public static final String APP_ATTR_RUNS_AS = "runsAs";
     /** The APIs an app serves. */
     public static final String APP_ATTR_PROVIDES = "provides";
-    /** A job's five-field cron line, in UTC. */
+    /** A job's five-field cron line, in the zone of {@code @timeZone} (UTC when absent). */
     public static final String APP_ATTR_SCHEDULE = "schedule";
+    /** The IANA time zone a job's {@code @schedule} is read in; absent means UTC. */
+    public static final String APP_ATTR_TIME_ZONE = "timeZone";
     /** The queues of the job's own system whose messages start it. */
     public static final String APP_ATTR_ON_MESSAGES = "onMessages";
     /** The events whose arrival starts the job. */

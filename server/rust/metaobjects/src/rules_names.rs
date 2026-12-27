@@ -21,6 +21,10 @@ use crate::rules_check::{
     claimed_transitions, derived_permission_name, derives_command, entities, lifecycle_is_live,
     lifecycles_of, operation_target, operations, terminal_states, transition_from,
 };
+use crate::systems_rules::{
+    APP_ATTR_SCHEDULE, APP_ATTR_TIME_ZONE, APP_SUBTYPE_JOB, SYSTEM_SUBTYPE_SOFTWARE, TYPE_APP,
+    TYPE_SYSTEM, UTC_TIME_ZONE,
+};
 use crate::validate::Env;
 use crate::validate::rules::{
     RESERVED_ERROR_CODES, borrowed_key_field, borrowed_key_list_field, derive_operation_target,
@@ -186,6 +190,69 @@ fn point_permission(tree: &Tree, point: NodeId, owner: NodeId, path: &str) -> Op
         Some(Value::String(p)) => Some(p.clone()),
         _ => Some(derived_permission_name(tree, owner, path)),
     }
+}
+
+/// One scheduled `app.job` of a `system.software`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemJobSchedule {
+    pub name: String,
+    pub schedule: String,
+    pub time_zone: String,
+}
+
+/// The scheduled jobs of one own `system.software`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemJobsGroup {
+    pub package: String,
+    pub system: String,
+    pub jobs: Vec<SystemJobSchedule>,
+}
+
+/// Every in-scope `system.software` with at least one `app.job` declaring `@schedule`, in model
+/// order. A model with no scheduled job yields nothing.
+pub fn system_jobs_of(
+    tree: &Tree,
+    root: NodeId,
+    in_scope: &dyn Fn(&str) -> bool,
+) -> Vec<SystemJobsGroup> {
+    let mut out = Vec::new();
+    for &node in tree.own_children(root) {
+        let n = tree.node(node);
+        if n.type_name != TYPE_SYSTEM || n.sub_type != SYSTEM_SUBTYPE_SOFTWARE {
+            continue;
+        }
+        let key = tree.resolution_key(node);
+        if !in_scope(&key) {
+            continue;
+        }
+        let mut jobs = Vec::new();
+        for &child in tree.children(node).iter() {
+            let cn = tree.node(child);
+            if cn.type_name != TYPE_APP || cn.sub_type != APP_SUBTYPE_JOB {
+                continue;
+            }
+            let Some(schedule) = str_attr(tree, child, APP_ATTR_SCHEDULE).filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            let time_zone = str_attr(tree, child, APP_ATTR_TIME_ZONE)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(UTC_TIME_ZONE);
+            jobs.push(SystemJobSchedule {
+                name: cn.name.clone(),
+                schedule: schedule.to_string(),
+                time_zone: time_zone.to_string(),
+            });
+        }
+        if !jobs.is_empty() {
+            out.push(SystemJobsGroup {
+                package: package_of(tree, node),
+                system: n.name.clone(),
+                jobs,
+            });
+        }
+    }
+    out
 }
 
 /// The rules names of every package that declares a lifecycle or an operation, sorted by

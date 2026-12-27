@@ -29,6 +29,7 @@
                 "name": "manifestExport",
                 "@runsAs": "exporter",
                 "@schedule": "0 2 * * *",
+                "@timeZone": "America/New_York",
                 "children": [
                   { "build.image": { "name": "image", "@repository": "registry.example.com/acme/exporter" } }
                 ]
