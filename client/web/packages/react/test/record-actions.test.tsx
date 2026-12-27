@@ -110,7 +110,7 @@ describe("useRecordActions", () => {
       const acting = useRecordActions(SPEC, record);
       useLayoutEffect(() => {
         if (record === undefined) setRecord({ id: 1, status: "open" });
-        else [...document.querySelectorAll("button")].find((b) => b.textContent === "Cancel it")?.click();
+        else Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Cancel it")?.click();
       }, [record]);
       return <>{acting.panel}{acting.buttons}</>;
     }
