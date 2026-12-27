@@ -457,7 +457,7 @@ function writeObjectDerivedScreens(
   const useListHook = useIf(!parts.list && !useGridDataGrid, obj.listHookName, hooksSpec, `use${id}List`);
 
   const canCreate = !obj.isProjection && obj.hasForm;
-  const canUpdate = !obj.isProjection && !obj.isAppendOnly && obj.hasForm;
+  const canUpdate = !obj.isProjection && !obj.isAppendOnly && obj.hasForm && obj.hasItemRoute;
   const canDelete = !obj.isProjection && !obj.isAppendOnly;
 
   const formComp = useIf(canCreate, `${obj.name}Form`, fileSpec("form"), `${id}Form`);
@@ -562,7 +562,7 @@ function writeObjectDerivedScreens(
               w.block('<table className="metaobjects-table">', () => {
                 w.block("<thead><tr>", () => {
                   for (const f of obj.listFields) {
-                    w.line(`<th>${f.label}</th>`);
+                    w.line(`<th>{${str(f.label)}}</th>`);
                   }
                 }, "</tr></thead>");
                 w.block("<tbody>", () => {
@@ -673,7 +673,7 @@ function writeObjectDerivedScreens(
   }
 
   // 4. Update screen (saved -> record)
-  if (canUpdate && updateFn !== undefined && obj.hasItemRoute) {
+  if (canUpdate && updateFn !== undefined) {
     w.blank();
     w.block(
       `function ${updateFn}({ place, recordKey, presentation, ctx }: { readonly place: ${refs.routePlaceType}; readonly recordKey?: ${refs.recordKeyType} | undefined; readonly presentation: "page" | "panel"; readonly ctx: DerivedScreenContext }): ${refs.reactElement} {`,

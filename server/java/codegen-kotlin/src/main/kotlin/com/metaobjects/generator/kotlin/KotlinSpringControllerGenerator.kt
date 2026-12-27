@@ -1957,9 +1957,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("if ($valueExpr == null) issues.add(\"invalid_type\", listOf(\"$fnEsc\"), \"field '$fnEsc' is required\")")
         }
         val nonRequired = validators.filterNot { it is com.metaobjects.validator.RequiredValidator }
-        if (nonRequired.isEmpty()) return
+        // A string the view requires is non-empty, unless the field or the view authored its own @min.
+        val nonEmpty = KotlinGenUtil.hasRequiredValidator(validators) && field is StringField && !field.isArrayType &&
+            (validators + com.metaobjects.screens.MetaGroups.effectiveChildrenInOrder(field))
+                .none { it is com.metaobjects.validator.LengthValidator && it.hasMetaAttr("min", true) }
+        if (nonRequired.isEmpty() && !nonEmpty) return
         val callOp = if (isNullableValue) "?.let" else ".let"
         w.open("$valueExpr$callOp { __vv ->")
+        if (nonEmpty) w.line("if (__vv.isEmpty()) issues.add(\"too_small\", listOf(\"$fnEsc\"), \"field '$fnEsc' must not be empty\")")
         for (v in nonRequired) {
             when (v) {
                 is com.metaobjects.validator.LengthValidator -> {

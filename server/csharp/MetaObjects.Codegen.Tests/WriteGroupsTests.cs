@@ -88,4 +88,70 @@ public sealed class WriteGroupsTests
         Assert.NotEmpty(new RoutesGenerator().Generate(ctx).ToList());
         Assert.NotEmpty(new ContractTypesGenerator().Generate(ctx).ToList());
     }
+
+    // A pattern variable in an `if` leaks into the enclosing block, so a view with two checks, or two
+    // validated fields, must not declare the same name twice in the adopter's handler.
+    [Fact]
+    public void Several_view_validators_on_one_save_compile()
+    {
+        var ctx = LoadContext("""
+        {
+          "metadata": {
+            "package": "acme::grp",
+            "children": [
+              {
+                "object.entity": {
+                  "name": "Entry",
+                  "children": [
+                    { "source.rdb": { "name": "entry", "@table": "entry" } },
+                    { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+                    { "field.long": { "name": "id" } },
+                    { "field.string": { "name": "code", "children": [
+                      { "view.text": { "name": "entry", "children": [
+                        { "validator.required": { "name": "req" } },
+                        { "validator.length": { "name": "len", "@min": 2, "@max": 8 } },
+                        { "validator.regex": { "name": "fmt", "@pattern": "[a-z]+" } }
+                      ] } }
+                    ] } },
+                    { "field.string": { "name": "title", "children": [
+                      { "view.text": { "name": "entry", "children": [
+                        { "validator.required": { "name": "req" } },
+                        { "validator.regex": { "name": "fmt", "@pattern": "[A-Z].*" } }
+                      ] } }
+                    ] } },
+                    { "field.int": { "name": "rank", "children": [
+                      { "view.text": { "name": "entry", "children": [
+                        { "validator.numeric": { "name": "range", "@min": 1, "@max": 9 } }
+                      ] } }
+                    ] } },
+                    { "field.string": { "name": "tags", "isArray": true, "children": [
+                      { "view.text": { "name": "entry", "children": [
+                        { "validator.array": { "name": "count", "@min": 1, "@max": 3 } }
+                      ] } }
+                    ] } },
+                    { "group.views": { "name": "create", "@views": ["code.entry", "title.entry", "rank.entry", "tags.entry"] } },
+                    { "group.views": { "name": "update", "@views": ["code.entry", "title.entry", "rank.entry", "tags.entry"] } }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+        """);
+        IGenerator[] generators =
+        [
+            new EntityGenerator(), new DbContextGenerator(), new FilterAllowlistGenerator(), new RoutesGenerator(),
+        ];
+
+        var files = generators.SelectMany(g => g.Generate(ctx)).ToList();
+        var routes = files.Single(f => f.Path.EndsWith("EntryRoutes.g.cs", StringComparison.Ordinal)).Content;
+        Assert.Contains("code must be at least 2 characters", routes);
+        Assert.Contains("title must not be empty", routes);
+        Assert.Contains("rank must be at most 9", routes);
+        Assert.Contains("tags must have at most 3 items", routes);
+
+        var errors = GuardedRoutesCompileTests.Compile(
+            files.Select(f => (f.Path, f.Content)), GuardedRoutesCompileTests.AspNetReferences());
+        Assert.True(errors.Count == 0, string.Join("\n", errors));
+    }
 }

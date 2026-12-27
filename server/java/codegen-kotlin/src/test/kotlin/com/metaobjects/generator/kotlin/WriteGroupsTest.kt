@@ -4,6 +4,8 @@ import com.metaobjects.generator.GeneratorException
 import com.metaobjects.loader.uri.URIHelper
 import com.metaobjects.metadata.ktx.loadUris
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
@@ -91,5 +93,51 @@ class WriteGroupsTest {
         val gen = KotlinSpringControllerGenerator()
         gen.setArgs(mapOf("outputDir" to outDir.toString()))
         assertDoesNotThrow { gen.execute(loader) }
+    }
+
+    @Test
+    fun `a string the view requires must not be empty unless a min is authored`() {
+        val loader = loadJson(
+            "view-required.json",
+            """
+            {
+              "metadata.root": {
+                "package": "acme::wg",
+                "children": [
+                  { "object.entity": {
+                    "name": "Entry",
+                    "children": [
+                      { "source.rdb":       { "@table": "entries" } },
+                      { "field.long":       { "name": "id" } },
+                      { "field.string":     { "name": "title", "children": [
+                        { "view.text": { "name": "entry", "children": [
+                          { "validator.required": { "name": "req" } }
+                        ] } }
+                      ] } },
+                      { "field.string":     { "name": "note", "children": [
+                        { "view.text": { "name": "entry", "children": [
+                          { "validator.required": { "name": "req" } },
+                          { "validator.length": { "name": "len", "@min": 0 } }
+                        ] } }
+                      ] } },
+                      { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } },
+                      { "group.views":      { "name": "create", "@views": ["title.entry", "note.entry"] } },
+                      { "group.views":      { "name": "update", "@views": ["title.entry", "note.entry"] } }
+                    ]
+                  }}
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+        val outDir = tempDir.resolve("out-view-required")
+        val gen = KotlinSpringControllerGenerator()
+        gen.setArgs(mapOf("outputDir" to outDir.toString()))
+        gen.execute(loader)
+        val src = outDir.toFile().walkTopDown().single { it.name == "EntryController.kt" }.readText()
+
+        // Create, create field by field when the body does not bind whole, and update.
+        assertEquals(3, Regex("field 'title' must not be empty").findAll(src).count(), src)
+        assertFalse(src.contains("field 'note' must not be empty"), src)
     }
 }

@@ -1727,6 +1727,8 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteCreateViewValidation(CsWriter w, IReadOnlyList<ViewCheckEntry>? entries)
     {
         if (entries is null || entries.Count == 0) return;
+        // A pattern variable in an `if` is scoped to the enclosing block, so each check needs its own name.
+        var n = 0;
         foreach (var e in entries)
         {
             var isArray = e.Field.ResolvedIsArray();
@@ -1738,28 +1740,28 @@ public class RoutesGenerator : PerEntityGenerator
                 if (v.SubType == VALIDATOR_SUBTYPE_LENGTH && isString)
                 {
                     if (v.Min is long lmin && lmin > 0)
-                        w.Line($"if (input.{e.Prop} is {{ }} __v && __v.Length < {lmin}) __issues.Add(\"too_small\", \"{e.Wire} must be at least {lmin} characters\", \"{e.Wire}\");");
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n}.Length < {lmin}) __issues.Add(\"too_small\", \"{e.Wire} must be at least {lmin} characters\", \"{e.Wire}\");");
                     if (v.Max is long lmax)
-                        w.Line($"if (input.{e.Prop} is {{ }} __v && __v.Length > {lmax}) __issues.Add(\"too_big\", \"{e.Wire} must be at most {lmax} characters\", \"{e.Wire}\");");
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n}.Length > {lmax}) __issues.Add(\"too_big\", \"{e.Wire} must be at most {lmax} characters\", \"{e.Wire}\");");
                 }
                 else if (v.SubType == VALIDATOR_SUBTYPE_REGEX && isString && v is MetaRegexValidator { Pattern: { } pat })
                 {
                     var esc = CSharpNaming.CSharpStringLiteral(pat);
-                    w.Line($"if (input.{e.Prop} is {{ }} __v && !{Fx}System.Text.RegularExpressions.Regex.IsMatch(__v, \"^(?:{esc})$\")) __issues.Add(\"invalid_format\", \"{e.Wire} does not match pattern\", \"{e.Wire}\");");
+                    w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && !{Fx}System.Text.RegularExpressions.Regex.IsMatch(__v{n}, \"^(?:{esc})\\\\z\")) __issues.Add(\"invalid_format\", \"{e.Wire} does not match pattern\", \"{e.Wire}\");");
                 }
                 else if (v.SubType == VALIDATOR_SUBTYPE_NUMERIC && !isArray)
                 {
                     if (v.Min is long nmin)
-                        w.Line($"if (input.{e.Prop} is {{ }} __v && __v < {nmin}) __issues.Add(\"too_small\", \"{e.Wire} must be at least {nmin}\", \"{e.Wire}\");");
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n} < {nmin}) __issues.Add(\"too_small\", \"{e.Wire} must be at least {nmin}\", \"{e.Wire}\");");
                     if (v.Max is long nmax)
-                        w.Line($"if (input.{e.Prop} is {{ }} __v && __v > {nmax}) __issues.Add(\"too_big\", \"{e.Wire} must be at most {nmax}\", \"{e.Wire}\");");
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n} > {nmax}) __issues.Add(\"too_big\", \"{e.Wire} must be at most {nmax}\", \"{e.Wire}\");");
                 }
                 else if (v.SubType == VALIDATOR_SUBTYPE_ARRAY && isArray)
                 {
                     if (v.Min is long amin)
-                        w.Line($"if (input.{e.Prop} is {{ }} __v && __v.Count < {amin}) __issues.Add(\"too_small\", \"{e.Wire} must have at least {amin} items\", \"{e.Wire}\");");
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n}.Count < {amin}) __issues.Add(\"too_small\", \"{e.Wire} must have at least {amin} items\", \"{e.Wire}\");");
                     if (v.Max is long amax)
-                        w.Line($"if (input.{e.Prop} is {{ }} __v && __v.Count > {amax}) __issues.Add(\"too_big\", \"{e.Wire} must have at most {amax} items\", \"{e.Wire}\");");
+                        w.Line($"if (input.{e.Prop} is {{ }} __v{++n} && __v{n}.Count > {amax}) __issues.Add(\"too_big\", \"{e.Wire} must have at most {amax} items\", \"{e.Wire}\");");
                 }
                 else if (v.SubType == VALIDATOR_SUBTYPE_REQUIRED && isString && !hasAuthoredMinLen)
                 {
@@ -2258,38 +2260,40 @@ public class RoutesGenerator : PerEntityGenerator
             var isString = !isArray && e.Field.SubType == FIELD_SUBTYPE_STRING;
             var hasAuthoredMinLen = e.Field.Validators().Concat(e.Validators)
                 .Any(v => v.SubType == VALIDATOR_SUBTYPE_LENGTH && v.Min is not null);
+            // A pattern variable in an `if` is scoped to the enclosing block, so each check needs its own name.
             var checks = new List<string>();
+            var n = 0;
             foreach (var v in e.Validators)
             {
                 if (v.SubType == VALIDATOR_SUBTYPE_LENGTH && isString)
                 {
                     if (v.Min is long lmin && lmin > 0)
-                        checks.Add($"if (__val is string __s && __s.Length < {lmin}) {{ __issues.Add(\"too_small\", \"{e.Wire} must be at least {lmin} characters\", __wire); __viewOk = false; }}");
+                        checks.Add($"if (__val is string __s{++n} && __s{n}.Length < {lmin}) {{ __issues.Add(\"too_small\", \"{e.Wire} must be at least {lmin} characters\", __wire); __viewOk = false; }}");
                     if (v.Max is long lmax)
-                        checks.Add($"if (__val is string __s && __s.Length > {lmax}) {{ __issues.Add(\"too_big\", \"{e.Wire} must be at most {lmax} characters\", __wire); __viewOk = false; }}");
+                        checks.Add($"if (__val is string __s{++n} && __s{n}.Length > {lmax}) {{ __issues.Add(\"too_big\", \"{e.Wire} must be at most {lmax} characters\", __wire); __viewOk = false; }}");
                 }
                 else if (v.SubType == VALIDATOR_SUBTYPE_REGEX && isString && v is MetaRegexValidator { Pattern: { } pat })
                 {
                     var esc = CSharpNaming.CSharpStringLiteral(pat);
-                    checks.Add($"if (__val is string __s && !{Fx}System.Text.RegularExpressions.Regex.IsMatch(__s, \"^(?:{esc})$\")) {{ __issues.Add(\"invalid_format\", \"{e.Wire} does not match pattern\", __wire); __viewOk = false; }}");
+                    checks.Add($"if (__val is string __s{++n} && !{Fx}System.Text.RegularExpressions.Regex.IsMatch(__s{n}, \"^(?:{esc})\\\\z\")) {{ __issues.Add(\"invalid_format\", \"{e.Wire} does not match pattern\", __wire); __viewOk = false; }}");
                 }
                 else if (v.SubType == VALIDATOR_SUBTYPE_NUMERIC && !isArray)
                 {
                     if (v.Min is long nmin)
-                        checks.Add($"if (__val is {Fx}System.IConvertible __c && {Fx}System.Convert.ToDecimal(__c, {Fx}System.Globalization.CultureInfo.InvariantCulture) < {nmin}m) {{ __issues.Add(\"too_small\", \"{e.Wire} must be at least {nmin}\", __wire); __viewOk = false; }}");
+                        checks.Add($"if (__val is {Fx}System.IConvertible __c{++n} && {Fx}System.Convert.ToDecimal(__c{n}, {Fx}System.Globalization.CultureInfo.InvariantCulture) < {nmin}m) {{ __issues.Add(\"too_small\", \"{e.Wire} must be at least {nmin}\", __wire); __viewOk = false; }}");
                     if (v.Max is long nmax)
-                        checks.Add($"if (__val is {Fx}System.IConvertible __c && {Fx}System.Convert.ToDecimal(__c, {Fx}System.Globalization.CultureInfo.InvariantCulture) > {nmax}m) {{ __issues.Add(\"too_big\", \"{e.Wire} must be at most {nmax}\", __wire); __viewOk = false; }}");
+                        checks.Add($"if (__val is {Fx}System.IConvertible __c{++n} && {Fx}System.Convert.ToDecimal(__c{n}, {Fx}System.Globalization.CultureInfo.InvariantCulture) > {nmax}m) {{ __issues.Add(\"too_big\", \"{e.Wire} must be at most {nmax}\", __wire); __viewOk = false; }}");
                 }
                 else if (v.SubType == VALIDATOR_SUBTYPE_ARRAY && isArray)
                 {
                     if (v.Min is long amin)
-                        checks.Add($"if (__val is {Fx}System.Collections.ICollection __col && __col.Count < {amin}) {{ __issues.Add(\"too_small\", \"{e.Wire} must have at least {amin} items\", __wire); __viewOk = false; }}");
+                        checks.Add($"if (__val is {Fx}System.Collections.ICollection __col{++n} && __col{n}.Count < {amin}) {{ __issues.Add(\"too_small\", \"{e.Wire} must have at least {amin} items\", __wire); __viewOk = false; }}");
                     if (v.Max is long amax)
-                        checks.Add($"if (__val is {Fx}System.Collections.ICollection __col && __col.Count > {amax}) {{ __issues.Add(\"too_big\", \"{e.Wire} must have at most {amax} items\", __wire); __viewOk = false; }}");
+                        checks.Add($"if (__val is {Fx}System.Collections.ICollection __col{++n} && __col{n}.Count > {amax}) {{ __issues.Add(\"too_big\", \"{e.Wire} must have at most {amax} items\", __wire); __viewOk = false; }}");
                 }
                 else if (v.SubType == VALIDATOR_SUBTYPE_REQUIRED && isString && !hasAuthoredMinLen)
                 {
-                    checks.Add($"if (__val is string __s && __s.Length == 0) {{ __issues.Add(\"too_small\", \"{e.Wire} must not be empty\", __wire); __viewOk = false; }}");
+                    checks.Add($"if (__val is string __s{++n} && __s{n}.Length == 0) {{ __issues.Add(\"too_small\", \"{e.Wire} must not be empty\", __wire); __viewOk = false; }}");
                 }
             }
             if (checks.Count == 0) continue;

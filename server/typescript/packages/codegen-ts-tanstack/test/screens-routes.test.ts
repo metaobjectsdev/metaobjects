@@ -163,7 +163,7 @@ const SHOP_WITH_PLACES_YAML = `metadata:
           - source.rdb: { table: customers }
           - field.long: { name: id }
           - field.string: { name: name, required: true, maxLength: 120, filterable: true }
-          - field.string: { name: email, maxLength: 200, filterable: true }
+          - field.string: { name: email, title: "Email {work}, < 200", maxLength: 200, filterable: true }
           - identity.primary: { name: pk, fields: id, generation: increment }
 
     - object.entity:

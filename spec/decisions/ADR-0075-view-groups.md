@@ -9,8 +9,7 @@ This record covers the vocabulary (`group.views` with `@views`, and `validator.*
 `view.*`), the load checks, the two authoring advisories, the default-resolution helper
 `groupViews(object, name)`, the names kept free for applications, entry kinds (relationships,
 sections, actions and places), `@confirm` / `@opens`, server `create`/`update` route enforcement
-across all six ports, and docs/agent/`_meta` outputs. Generated forms, grids and records land in
-follow-up changes.
+across all six ports, and docs/agent/`_meta` outputs.
 
 ## Context
 
@@ -64,8 +63,7 @@ owning object says what it draws:
 ports enforce the field's own validators together with the validators attached to the views
 resolved by the reserved `create` and `update` groups (first entry wins when a field appears
 twice in a group). A validator attached to a view referenced only by another group (such as a
-custom `review` group) is a **form check only** and does not run on the server. Generated forms,
-lists and docs land in follow-up builds.
+custom `review` group) is a **form check only** and does not run on the server.
 
 `metaobjects-screens` is bundled rather than an independent pack under `packs/` because core form,
 grid, record and route generators read groups, and core never depends on an independent pack
