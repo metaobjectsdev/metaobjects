@@ -1,0 +1,10 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_RENAMED_FROM_NOT_APPLIED",
+      "path": "acme::crm::Client",
+      "message": "acme::crm::Client @collectionName was renamed from \"customerList\" to \"clientList\". MetaObjects has no tool that renames an object.entity @collectionName. Nothing was changed."
+    }
+  ]
+}

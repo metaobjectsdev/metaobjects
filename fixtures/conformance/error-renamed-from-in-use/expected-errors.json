@@ -1,0 +1,31 @@
+{
+  "errors": [
+    {
+      "code": "ERR_RENAMED_FROM_IN_USE",
+      "messageIncludes": [
+        "'@renamedFrom' key 'column' names 'public.customers.contact_email', which is this item's present value. Remove it from the entry."
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.crm.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[4]['field.string']"
+      }
+    },
+    {
+      "code": "ERR_RENAMED_FROM_IN_USE",
+      "messageIncludes": [
+        "'@renamedFrom' key 'name' names 'acme::crm::Customer.email', which is in use now. Remove it from the entry."
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.crm.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[4]['field.string']"
+      }
+    }
+  ],
+  "warnings": []
+}

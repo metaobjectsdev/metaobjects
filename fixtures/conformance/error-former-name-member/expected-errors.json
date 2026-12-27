@@ -1,0 +1,18 @@
+{
+  "errors": [
+    {
+      "code": "ERR_INVALID_INDEX",
+      "messageIncludes": [
+        " 'email' is an old name: it was renamed to 'acme::crm::Client.workEmail'."
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.crm.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[4]['index.lookup']"
+      }
+    }
+  ],
+  "warnings": []
+}

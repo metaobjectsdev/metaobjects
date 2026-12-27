@@ -34,8 +34,9 @@ export {
   scopedDiffInputs,
 } from "./scope.js";
 export type { ObjectScopePredicate, ScopedExpectedSchema, GovernedScope } from "./scope.js";
-export { qualifiedDbName } from "./qualified-name.js";
+export { fullDropName, qualifiedDbName } from "./qualified-name.js";
 export { computeDrift, computeDriftFromActual, type ComputeDriftOptions, type DriftResult } from "./drift/drift.js";
+export type { RenamedFromUse } from "./drift/renamed-from-use.js";
 export { classifyDrift, driftAgainstSnapshot } from "./drift/classify.js";
 export type { DriftClassification } from "./drift/classify.js";
 export { emit } from "./emit/index.js";
@@ -49,6 +50,7 @@ export { writeMigrationFlyway, withoutFlywayHistory, FLYWAY_HISTORY_TABLE } from
 // Reference-snapshot generation (offline, deterministic).
 export {
   serializeSnapshot,
+  serializeExpectedSchema,
   parseSnapshot,
   SNAPSHOT_FORMAT_VERSION,
 } from "./snapshot/serialize.js";
@@ -60,6 +62,7 @@ export type { PlanOfflineArgs, PlanOfflineResult } from "./snapshot/plan.js";
 // Errors
 export {
   BlockedChangesError, SetNullNotNullableError, PrimaryKeyChangeError, DeclaredRenameError,
+  ModelRenameError, isModelRenameError,
   DuplicateSqlNameError,
   allowOptionFor, isBlockedChangesError, isPrimaryKeyChangeError, isDeclaredRenameError,
   isDuplicateSqlNameError,
@@ -152,7 +155,8 @@ export { adoptGeneratedSpelling } from "./snapshot/adopt-generated-spelling.js";
 // renderD1 is exported directly (unlike renderSqlite/renderPostgres) so
 // consumers writing raw wrangler batch scripts can apply the safety pass
 // independently without going through emit().
-export { renderD1 } from "./emit/d1.js";
+export { withRecordedOrigins } from "./recorded-origins.js";
+export { renderD1, renderD1Files } from "./emit/d1.js";
 export { applyD1SafetyPass, D1UnsupportedStatementError } from "./emit/d1-safety-pass.js";
 export {
   findReferencedRebuilds, D1ReferencedTableRebuildError, D1CyclicForeignKeyError, D1RenamedTableRebuildError,

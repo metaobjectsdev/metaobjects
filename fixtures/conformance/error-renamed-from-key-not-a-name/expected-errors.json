@@ -1,0 +1,18 @@
+{
+  "errors": [
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "messageIncludes": [
+        "'@renamedFrom' has the key 'maxLength', which is not a name of this item. Legal keys: name, column."
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.crm.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[3]['field.string']"
+      }
+    }
+  ],
+  "warnings": []
+}

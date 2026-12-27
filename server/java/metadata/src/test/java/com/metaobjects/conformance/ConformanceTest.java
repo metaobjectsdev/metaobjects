@@ -166,6 +166,10 @@ public class ConformanceTest {
             java.util.Map.entry("metaobjects-screens", List.of(
                 "screens-types"
             )),
+            // @renamedFrom (ADR-0076).
+            java.util.Map.entry("metaobjects-renames", List.of(
+                "renames-types"
+            )),
             // ADR-0066 business-rules pack (api / operation / binding / transition) and the
             // rc.21 view-expressions pack (origin.function, @union / @grain on a projection):
             // their own providers, in the default bundle, left out of a fixture that does not
@@ -399,6 +403,9 @@ public class ConformanceTest {
         if (fix.hasProvidersJson && fix.requiredProviders.contains("example-app-own-groups")) {
             extraTestProviders.add(ConformanceTestProviders.EXAMPLE_APP_OWN_GROUPS);
         }
+        if (fix.hasProvidersJson && fix.requiredProviders.contains("example-marked-name")) {
+            extraTestProviders.add(ConformanceTestProviders.EXAMPLE_MARKED_NAME);
+        }
         if (!extraTestProviders.isEmpty()) {
             opts.setProviders(extraTestProviders);
         }
@@ -424,6 +431,9 @@ public class ConformanceTest {
             }
             if (!fix.requiredProviders.contains("metaobjects-screens")) {
                 packsLeftOut.add("screens-types");
+            }
+            if (!fix.requiredProviders.contains("metaobjects-renames")) {
+                packsLeftOut.add("renames-types");
             }
         }
         if (!packsLeftOut.isEmpty() && !handledByCompose) {

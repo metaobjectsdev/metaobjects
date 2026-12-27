@@ -587,6 +587,7 @@ public static class RequirementCheck
         }
         if (scan.Addressed.Count == 0) return output; // opt-in by declaration
 
+        var formerNameHint = Renames.RenamedFrom.FormerNameHints(root);
         foreach (var (req, reqPath) in scan.Addressed)
         {
             var architectural = req.IsArchitectural();
@@ -670,8 +671,10 @@ public static class RequirementCheck
                     // object resolved and only the member is gone, name the member instead.
                     // The hint builder is given the OWNER alone: it cuts a reference at the first
                     // `.` of the whole string, which is right only once the reference is split.
-                    var hint = node is null
-                        ? NamingRefs.DidYouMeanHint(root, split.Owner)
+                    // A name the model says was renamed has one answer, so it replaces the guesses.
+                    var renamed = formerNameHint($"'{reference}'.");
+                    var hint = renamed.Length > 0 ? renamed
+                        : node is null ? NamingRefs.DidYouMeanHint(root, split.Owner)
                         : MissingMemberHint(node, split.Path);
                     output.Add(Error(ERR_REQUIREMENT_DANGLING_REF, reqPath,
                         $"'{reference}' does not resolve in the loaded model (status '{Show(req.Status)}' — " +

@@ -39,6 +39,18 @@ pub struct AttrSchema {
     /// The reference facet (`ref`, `spec/metamodel-definitions.md`): what node the
     /// attribute's value must name. `None` for an attribute that is not a reference.
     pub reference: Option<ReferenceFacet>,
+    /// The name facet (`names`, `spec/metamodel-definitions.md`): the attribute holds a name
+    /// of the item it is written on, so `@renamedFrom` may carry an old value of it. A
+    /// provider written in code sets it to mark its own attribute.
+    pub names: Option<NameFacet>,
+}
+
+/// The name facet of an attribute (ADR-0076).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameFacet {
+    /// The full form of an old name: labels joined by dots (`schema.table.column`). An old
+    /// value has one part per label, and the labels are printed in the error.
+    pub form: String,
 }
 
 impl AttrSchema {
@@ -58,6 +70,7 @@ impl AttrSchema {
             example: None,
             when_to_use: None,
             reference: None,
+            names: None,
         }
     }
 }

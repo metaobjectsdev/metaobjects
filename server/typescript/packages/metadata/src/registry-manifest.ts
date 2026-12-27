@@ -28,7 +28,7 @@
 // (the intended intermediate state, same as the FR-032 sweep).
 
 import type { AttrSchema, ChildRule, TypeDefinition, TypeRegistry } from "./registry.js";
-import type { ReferenceFacet } from "./validation-types.js";
+import type { NameFacet, ReferenceFacet } from "./validation-types.js";
 import { ATTR_SUBTYPE_STRING, ATTR_SUBTYPE_STRINGARRAY } from "./core/attr/attr-constants.js";
 import {
   EXCLUDED_PER_TYPE_ATTRS,
@@ -59,6 +59,8 @@ export interface ManifestAttr {
   ports?: readonly string[];
   /** The reference facet (spec/metamodel-definitions.md). Emitted ONLY when the attr has one. */
   ref?: ManifestRef;
+  /** The name facet (spec/metamodel-definitions.md). Emitted ONLY when the attr has one. */
+  names?: NameFacet;
   /** FR-033 — human/AI-facing description of the attribute (required, non-empty). */
   description: string;
   /** FR-033 — prose documenting the complex rules enforced in code. Emitted only when present. */
@@ -198,6 +200,7 @@ function toManifestAttr(attr: AttrSchema): ManifestAttr {
       : {}),
     ...(attr.ports !== undefined && attr.ports.length > 0 ? { ports: [...attr.ports].sort(compareStrings) } : {}),
     ...(attr.ref !== undefined ? { ref: toManifestRef(attr.ref) } : {}),
+    ...(attr.names !== undefined ? { names: { form: attr.names.form } } : {}),
     description: attr.description,
   };
   if (attr.rules !== undefined) out.rules = attr.rules;

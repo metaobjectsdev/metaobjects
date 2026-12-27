@@ -19,6 +19,9 @@ import {
   OBJECT_ATTR_DISCRIMINATOR,
   OBJECT_ATTR_DISCRIMINATOR_VALUE,
   isWritableSource,
+  isReadOnlySource,
+  SOURCE_ATTR_TABLE,
+  SOURCE_ATTR_VIEW,
   isMetaObject,
   refTarget,
   IDENTITY_REFERENCE_ATTR_REFERENCES,
@@ -94,6 +97,7 @@ import type { ColumnDefault,
 import { qualifiedDbName } from "./qualified-name.js";
 import { SQLITE_ISO_NOW } from "./column-default.js";
 import { viewFingerprint } from "./view-fingerprint.js";
+import { columnOldNames, relationOldNames, sourceNaming } from "./expected-renames.js";
 import { createHash } from "node:crypto";
 import { DIALECT_SQLITE, PG_IDENTIFIER_MAX_BYTES, isSqliteFamily, storedIdentifier } from "./types.js";
 import {
@@ -593,6 +597,9 @@ export function buildExpectedSchemaWithProvenance(
     if (schema !== undefined) t.schema = schema;
     const qualified = qualifiedDbName(t);
     provenance.set(qualified, entity.resolutionKey());
+    t.origin = entity.resolutionKey();
+    const oldNames = relationOldNames(entity, sourceNaming(entity, isWritableSource), SOURCE_ATTR_TABLE);
+    if (oldNames !== undefined) t.oldNames = oldNames;
     for (const [colName, fullField] of columnOrigins) {
       columnProvenance.set(`${qualified}.${colName}`, fullField);
     }
@@ -711,7 +718,13 @@ export function buildExpectedSchemaWithProvenance(
     };
     // The declaring FQN goes to the provenance map ONLY — never onto the descriptor,
     // which is what the committed snapshot serializes (see ExpectedViewInput.fqn).
-    if (v.fqn !== undefined) provenance.set(qualifiedDbName(descriptor), v.fqn);
+    if (v.fqn !== undefined) {
+      provenance.set(qualifiedDbName(descriptor), v.fqn);
+      const declaring = root.children().find((c): c is MetaObject => isMetaObject(c) && c.resolutionKey() === v.fqn);
+      const oldNames = declaring === undefined ? undefined
+        : relationOldNames(declaring, sourceNaming(declaring, isReadOnlySource), SOURCE_ATTR_VIEW);
+      if (oldNames !== undefined) descriptor.oldNames = oldNames;
+    }
     return descriptor;
   });
 
@@ -924,6 +937,12 @@ function buildTable(
     return field ? resolveColumnName(field, strategy) : applyColumnNamingStrategy(jsName, strategy);
   });
 
+  const recordOrigin = (col: ColumnDescriptor, stored: StoredField): void => {
+    columnOrigins?.set(col.name, stored.fullLabel);
+    col.origin = stored.fullLabel;
+    const oldNames = columnOldNames(entity, stored, strategy);
+    if (oldNames !== undefined) col.oldNames = oldNames;
+  };
   const columns: ColumnDescriptor[] = [];
   for (const stored of storedFieldsOf(entity, root, strategy)) {
     const { field } = stored;
@@ -948,16 +967,17 @@ function buildTable(
       // per-file without typechecking, so that mistake passes the whole suite.
       delete col.default;
       columns.push(col);
-      columnOrigins?.set(col.name, stored.fullLabel);
+      recordOrigin(col, stored);
     } else if (stored.flattenedIn !== undefined) {
-      columns.push({ ...buildColumn(field, /* isPk */ false, /* pkGeneration */ undefined, strategy), name: stored.column });
-      columnOrigins?.set(stored.column, stored.fullLabel);
+      const col = { ...buildColumn(field, /* isPk */ false, /* pkGeneration */ undefined, strategy), name: stored.column };
+      columns.push(col);
+      recordOrigin(col, stored);
     } else {
       const isPk = pkJsNames.includes(field.name);
       const col = buildColumn(field, isPk, isPk ? pkGeneration : undefined, strategy);
       if (isPk && pkGeneration === "increment" && pkIdentity !== undefined) applyDeclaredSequence(col, pkIdentity);
       columns.push(col);
-      columnOrigins?.set(col.name, stored.fullLabel);
+      recordOrigin(col, stored);
     }
   }
 

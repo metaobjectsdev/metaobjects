@@ -1,0 +1,20 @@
+{
+  "errors": [
+    {
+      "code": "ERR_UNRESOLVED_SUPER",
+      "messageIncludes": [
+        " 'acme::crm::Customer.email' is an old name: it was renamed to 'acme::crm::Client.workEmail'."
+      ],
+      "source": {
+        "format": "resolved",
+        "files": [
+          "meta.crm.json"
+        ],
+        "referrer": "email",
+        "target": "acme::crm::Customer.email",
+        "jsonPath": "$['metadata.root'].children[1]['object.value'].children[0]['field.string']"
+      }
+    }
+  ],
+  "warnings": []
+}

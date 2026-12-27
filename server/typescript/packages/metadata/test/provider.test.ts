@@ -12,6 +12,7 @@ import { reportingProvider } from "../src/core/reporting/reporting-provider.js";
 import { requirementsProvider } from "../src/core/requirement/requirements-provider.js";
 import { systemsCoreProvider } from "../src/core/systems/systems-provider.js";
 import { screensProvider } from "../src/presentation/screens/screens-provider.js";
+import { renamesProvider } from "../src/core/renames/renames-provider.js";
 import { TypeRegistry, TypeId } from "../src/registry.js";
 import { MetaField } from "../src/core/field/meta-field.js";
 import {
@@ -103,7 +104,7 @@ describe("coreTypesProvider", () => {
     expect(registry.defaultSubTypeOf(TYPE_METADATA)).toBe(SUBTYPE_ROOT);
   });
 
-  it("coreProviders is a twelve-provider bundle: coreTypesProvider + dbProvider + docProvider + promptProvider + uiProvider + uiWebProvider + rulesProvider + viewExpressionsProvider + reportingProvider + requirementsProvider + systemsCoreProvider + screensProvider", () => {
+  it("coreProviders is a thirteen-provider bundle: coreTypesProvider + dbProvider + docProvider + promptProvider + uiProvider + uiWebProvider + rulesProvider + viewExpressionsProvider + reportingProvider + requirementsProvider + systemsCoreProvider + screensProvider + renamesProvider", () => {
     // FR-033 S1-field-A re-homed the field's filter/sort/teaching/extract/storage
     // attrs out of core into the concern providers. promptProvider (renamed from
     // templateProvider; id metaobjects-prompt) carries @xmlText/@example/@instruction
@@ -120,8 +121,8 @@ describe("coreTypesProvider", () => {
     // reportingProvider (metaobjects-reporting) and requirementsProvider
     // (metaobjects-requirements), split out the same way. systemsCoreProvider
     // (metaobjects-systems-core, ADR-0070) and screensProvider (metaobjects-screens, ADR-0075)
-    // are new in 1.4.0, each its own provider from the start.
-    expect(coreProviders).toHaveLength(12);
+    // and renamesProvider (metaobjects-renames, ADR-0076) are new in 1.4.0, each its own provider from the start.
+    expect(coreProviders).toHaveLength(13);
     expect(coreProviders[0]).toBe(coreTypesProvider);
     expect(coreProviders[1]).toBe(dbProvider);
     expect(coreProviders[2]).toBe(docProvider);
@@ -134,6 +135,7 @@ describe("coreTypesProvider", () => {
     expect(coreProviders[9]).toBe(requirementsProvider);
     expect(coreProviders[10]).toBe(systemsCoreProvider);
     expect(coreProviders[11]).toBe(screensProvider);
+    expect(coreProviders[12]).toBe(renamesProvider);
   });
 
   it("registerCoreTypes registers the structural types but not the DB-domain attrs", () => {

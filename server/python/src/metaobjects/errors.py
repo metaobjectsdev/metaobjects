@@ -222,6 +222,10 @@ class ErrorCode(str, Enum):
     ERR_INVALID_TEMPLATE = "ERR_INVALID_TEMPLATE"
     # A template.prompt's @payloadRef object reaches a credential field (@secret / view.password).
     ERR_PROMPT_PAYLOAD_CREDENTIAL = "ERR_PROMPT_PAYLOAD_CREDENTIAL"
+    # ADR-0076 — a @renamedFrom entry names something that is in use now, or that two items claim.
+    ERR_RENAMED_FROM_IN_USE = "ERR_RENAMED_FROM_IN_USE"
+    # ADR-0076 — a member's old name in @renamedFrom is a member of another item.
+    ERR_RENAMED_FROM_OTHER_OWNER = "ERR_RENAMED_FROM_OTHER_OWNER"
     # ADR-0075 — view groups (`group.views`) and places (`place.page`).
     ERR_GROUP_VIEW_UNRESOLVED = "ERR_GROUP_VIEW_UNRESOLVED"
     ERR_GROUP_VIEW_AMBIGUOUS = "ERR_GROUP_VIEW_AMBIGUOUS"

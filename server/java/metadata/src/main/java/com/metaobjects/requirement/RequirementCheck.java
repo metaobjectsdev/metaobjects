@@ -12,6 +12,7 @@ import com.metaobjects.object.MetaObject;
 import com.metaobjects.source.MetaSource;
 import com.metaobjects.validation.SymbolTable;
 
+import com.metaobjects.renames.RenamedFrom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -21,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /**
  * The requirement gate ({@code verify}): reads the {@code requirement.*} nodes of a loaded
@@ -488,6 +490,7 @@ public final class RequirementCheck {
         if (scan.addressed().isEmpty()) return out; // opt-in by declaration
 
         Map<String, MetaRequirement> ledger = ledgerIndex(scan.addressed());
+        UnaryOperator<String> formerNameHint = RenamedFrom.formerNameHints(root);
 
         for (Addressed a : scan.addressed()) {
             MetaRequirement req = a.node();
@@ -557,8 +560,10 @@ public final class RequirementCheck {
                 if (!resolved && req.requiresLiveNodes()) {
                     // The hint answers an OBJECT that failed to resolve; when the object resolved
                     // and only the member is gone, name the member instead.
-                    String hint = node == null
-                        ? ValidationPhase.didYouMeanHint(root, split.owner())
+                    // A name the model says was renamed has one answer, so it replaces the guesses.
+                    String renamed = formerNameHint.apply("'" + ref + "'.");
+                    String hint = !renamed.isEmpty() ? renamed
+                        : node == null ? ValidationPhase.didYouMeanHint(root, split.owner())
                         : missingMemberHint(node, split.path());
                     out.add(error(ERR_REQUIREMENT_DANGLING_REF, reqPath,
                         "'" + ref + "' does not resolve in the loaded model (status '" + show(req.getStatus())
