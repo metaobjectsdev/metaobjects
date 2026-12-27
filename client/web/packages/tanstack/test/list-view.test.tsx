@@ -275,7 +275,7 @@ describe("a whole list: actions", () => {
     const post = calls.findIndex((c) => c.method === "POST");
     expect(calls[post]!.path).toBe("/orders/2/refund");
     await waitFor(() => expect(calls.length).toBeGreaterThan(post + 1));
-    expect(screen.getByText("Refund complete.")).toBeDefined();
+    expect(screen.getByText("Refund: done.")).toBeDefined();
     expect(opened).toEqual([]);
   });
 
