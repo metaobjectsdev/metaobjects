@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
@@ -211,7 +211,7 @@ metadata.root:
     expect(orderForm).toMatch(/"updateEditableFields":\s*\[\s*"customerId",\s*"notes",?\s*\]/);
     // Repeat field `orderNumber` marked readOnly/duplicate or non-input, joined section carries Customer's view regex validator!
     expect(orderForm).toContain('^[^@ ]+@[^@ ]+$');
-    expect(orderForm).toContain("export const orderFormPickers =");
+    expect(orderForm).toContain("export const orderFormPickers:");
     expect(orderForm).toContain('"/customers"');
 
     // Operation @inputRef value object gets its own form with view-level validator!
@@ -313,15 +313,16 @@ metadata.root:
         target: ts.ScriptTarget.ES2023,
         module: ts.ModuleKind.ESNext,
         moduleResolution: ts.ModuleResolutionKind.Bundler,
+        lib: ["lib.es2023.d.ts", "lib.dom.d.ts"],
         strict: true,
         noEmit: true,
         skipLibCheck: true,
         experimentalDecorators: true,
         baseUrl: dir,
         paths: {
-          "@metaobjectsdev/angular": [join(angularPkg, "dist/index.d.ts")],
-          "@metaobjectsdev/runtime-web": [join(runtimeWebPkg, "dist/index.d.ts")],
-          "@metaobjectsdev/runtime-ts/*": [join(runtimeTsPkg, "dist/*")],
+          "@metaobjectsdev/angular": [join(angularPkg, "src/index.ts")],
+          "@metaobjectsdev/runtime-web": [join(runtimeWebPkg, "src/index.ts")],
+          "@metaobjectsdev/runtime-ts/*": [join(runtimeTsPkg, "src/*")],
           "@angular/*": [join(angularNm, "@angular/*")],
           zod: [join(codegenNm, "zod")],
           "drizzle-orm": [join(codegenNm, "drizzle-orm")],
@@ -482,15 +483,16 @@ describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs
         target: ts.ScriptTarget.ES2023,
         module: ts.ModuleKind.ESNext,
         moduleResolution: ts.ModuleResolutionKind.Bundler,
+        lib: ["lib.es2023.d.ts", "lib.dom.d.ts"],
         strict: true,
         noEmit: true,
         skipLibCheck: true,
         experimentalDecorators: true,
         baseUrl: dir,
         paths: {
-          "@metaobjectsdev/angular": [join(angularPkg, "dist/index.d.ts")],
-          "@metaobjectsdev/runtime-web": [join(runtimeWebPkg, "dist/index.d.ts")],
-          "@metaobjectsdev/runtime-ts/*": [join(runtimeTsPkg, "dist/*")],
+          "@metaobjectsdev/angular": [join(angularPkg, "src/index.ts")],
+          "@metaobjectsdev/runtime-web": [join(runtimeWebPkg, "src/index.ts")],
+          "@metaobjectsdev/runtime-ts/*": [join(runtimeTsPkg, "src/*")],
           "@angular/*": [join(angularNm, "@angular/*")],
           zod: [join(codegenNm, "zod")],
           "drizzle-orm": [join(codegenNm, "drizzle-orm")],
@@ -591,24 +593,32 @@ describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs
     );
     try { TestBed.initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting()); } catch { /* already init */ }
 
-    const ngRuntime = await import(join(angularPkg, "src/index.ts"));
-    const specMap: Record<string, string> = {
-      "@angular/core": join(angularPkg, "node_modules/@angular/core/fesm2022/core.mjs"),
-      "@angular/common": join(angularPkg, "node_modules/@angular/common/fesm2022/common.mjs"),
-      "@metaobjectsdev/angular": join(angularPkg, "src/index.ts"),
-      "@metaobjectsdev/runtime-web": join(runtimeWebPkg, "src/index.ts"),
-    };
+    const angularCoreUrl = join(angularPkg, "node_modules/@angular/core/fesm2022/core.mjs");
+    const angularCommonUrl = join(angularPkg, "node_modules/@angular/common/fesm2022/common.mjs");
+    const angularFormsUrl = join(angularPkg, "node_modules/@angular/forms/fesm2022/forms.mjs");
+    const runtimeWebUrl = join(runtimeWebPkg, "src/index.ts");
 
     const dir = mkdtempSync(join(tmpdir(), "ng-gen-render-"));
     try {
-      for (const [rel, raw] of files) {
-        if (!rel.endsWith(".ts")) continue;
-        let rewritten = raw;
-        for (const [pkg, target] of Object.entries(specMap)) {
+      // Transpile `@metaobjectsdev/angular/src/*.ts` with legacy TypeScript decorators
+      // (`experimentalDecorators: true`) so Angular 18 JIT works even when `bun test` runs
+      // under `codegen-ts-angular/tsconfig.json` (which does not enable legacy decorators).
+      const ngSrcDir = join(angularPkg, "src");
+      const ngOutDir = join(dir, "_angular");
+      mkdirSync(ngOutDir, { recursive: true });
+      const ngSpecMap: Record<string, string> = {
+        "@angular/core": angularCoreUrl,
+        "@angular/common": angularCommonUrl,
+        "@angular/forms": angularFormsUrl,
+        "@metaobjectsdev/runtime-web": runtimeWebUrl,
+      };
+      const transpileAngularTs = (source: string, map: Record<string, string>): string => {
+        let rewritten = source;
+        for (const [pkg, target] of Object.entries(map)) {
           rewritten = rewritten.replaceAll(`from "${pkg}"`, `from ${JSON.stringify(target)}`);
         }
-        rewritten = rewritten.replace(/from "\.\/([^"]+)"/g, (_, m: string) => `from "./${m}.mjs"`);
-        const js = ts.transpileModule(rewritten, {
+        rewritten = rewritten.replace(/from "(\.[^"]+?)(\.js)?"/g, (_, m: string) => `from "${m}.mjs"`);
+        return ts.transpileModule(rewritten, {
           compilerOptions: {
             target: ts.ScriptTarget.ES2022,
             module: ts.ModuleKind.ESNext,
@@ -616,6 +626,23 @@ describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs
             useDefineForClassFields: false,
           },
         }).outputText;
+      };
+      for (const name of readdirSync(ngSrcDir)) {
+        if (!name.endsWith(".ts")) continue;
+        const js = transpileAngularTs(readFileSync(join(ngSrcDir, name), "utf-8"), ngSpecMap);
+        writeFileSync(join(ngOutDir, name.replace(/\.ts$/, ".mjs")), js, "utf-8");
+      }
+
+      const ngIndexUrl = join(ngOutDir, "index.mjs");
+      const ngRuntime = await import(ngIndexUrl);
+      const specMap: Record<string, string> = {
+        ...ngSpecMap,
+        "@metaobjectsdev/angular": ngIndexUrl,
+      };
+
+      for (const [rel, raw] of files) {
+        if (!rel.endsWith(".ts")) continue;
+        const js = transpileAngularTs(raw, specMap);
         const abs = join(dir, rel.replace(/\.ts$/, ".mjs"));
         mkdirSync(dirname(abs), { recursive: true });
         writeFileSync(abs, js, "utf-8");

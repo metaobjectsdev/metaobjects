@@ -16,7 +16,7 @@ export interface WholeFormFieldNode {
   readonly kind: "field";
   readonly key: string;
   readonly field: string;
-  readonly mode: "input" | "readonly";
+  readonly mode: "input" | "readOnly";
   readonly duplicateOfInput?: boolean | undefined;
   readonly view: string;
   readonly label: string;
@@ -122,7 +122,7 @@ export interface WholeFormPickerMeta {
         <ng-container *ngIf="node.kind === 'field' && isFieldShown(node)">
           <div class="metaobjects-field"
                [attr.data-field]="node.key"
-               [attr.data-readonly]="node.mode === 'readonly' ? 'true' : null">
+               [attr.data-readonly]="node.mode === 'readOnly' ? 'true' : null">
             <ng-container *ngIf="customField(node) as hookOut; else standardField">
               <label>{{ fieldLabel(node) }}</label>
               <span data-field-hook="true">{{ hookOut }}</span>
@@ -133,7 +133,7 @@ export interface WholeFormPickerMeta {
                 <span *ngIf="isFieldRequired(node)" aria-hidden="true">*</span>
               </label>
 
-              <output *ngIf="node.mode === 'readonly'" [attr.id]="'mo-f-' + node.key" data-readonly-value="true">
+              <output *ngIf="node.mode === 'readOnly'" [attr.id]="'mo-f-' + node.key" data-readonly-value="true">
                 {{ displayReadOnly(node, controller.values()[node.field]) }}
               </output>
 
@@ -268,7 +268,7 @@ export interface WholeFormPickerMeta {
                      class="metaobjects-field"
                      [attr.data-joined-field]="node.key + '.' + entry.key">
                   <label [attr.for]="'mo-jf-' + node.key + '-' + entry.key">{{ entry.label }}</label>
-                  <output *ngIf="entry.mode === 'readonly' || !controller.canEditJoined(node.key)"
+                  <output *ngIf="entry.mode === 'readOnly' || !controller.canEditJoined(node.key)"
                           data-readonly-value="true">
                     {{ displayReadOnly(entry, joinedValues(node.key)[entry.field]) }}
                   </output>

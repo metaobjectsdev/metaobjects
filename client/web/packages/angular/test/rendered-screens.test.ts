@@ -164,7 +164,7 @@ describe("Rendered Angular Form (<mo-whole-form>) — controls, sections, joined
       },
     ],
     update: [
-      { kind: "field", key: "status", field: "status", mode: "readonly", view: "text", label: "Status", fieldType: "enum" },
+      { kind: "field", key: "status", field: "status", mode: "readOnly", view: "text", label: "Status", fieldType: "enum" },
       { kind: "field", key: "orderNumber", field: "orderNumber", mode: "input", view: "text", label: "Order Number", fieldType: "string", required: true },
       { kind: "field", key: "gift", field: "gift", mode: "input", view: "checkbox", label: "Gift", fieldType: "boolean", required: true },
       { kind: "field", key: "giftMessage", field: "giftMessage", mode: "input", view: "text", label: "Gift Message", fieldType: "string" },
