@@ -3,7 +3,7 @@
 // hooks keyed by entry text, inheritance on extended objects, and projection refusals).
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -1169,7 +1169,7 @@ describe("the generated list", () => {
 
   test("offers what the API declares, where it acts: a row, the list or a selection", async () => {
     const { outDir, warnings } = await generate(DESK_MODEL, true);
-    expect(warnings.filter((w) => w.includes("no list offers"))).toEqual([]);
+    expect(warnings.filter((w) => w.includes("no screen offers"))).toEqual([]);
     const { orderList } = makeModuleEvaluator(outDir)("Order.columns") as any;
     expect(orderList).toMatchObject({
       object: "Order",
@@ -1318,6 +1318,160 @@ describe("the generated list", () => {
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2]!.path).toMatch(/1/);
     expect(sent[2]!.body).toEqual({ reason: "changed mind" });
+  });
+});
+
+// The same actions on one record, its state changes, and the typed functions a hand page calls.
+describe("the actions of a record", () => {
+  function lifecycle(viewGroup?: string[]): Json[] {
+    const model = structuredClone(DESK_MODEL) as any[];
+    const order = model[1]["object.entity"];
+    Object.assign(order.children.find((c: any) => c["field.enum"]?.name === "status")["field.enum"], {
+      "@default": "open",
+      children: [
+        { "transition.action": { name: "ship", "@from": ["open"], "@to": "shipped", "@title": "Mark shipped" } },
+        { "transition.action": { name: "cancel", "@from": ["open", "shipped"], "@to": "cancelled" } },
+      ],
+    });
+    const cancelOrder = model.at(-2)["api.operational"].children.find((c: any) => c["operation.command"].name === "cancelOrder");
+    cancelOrder["operation.command"]["@transitions"] = ["cancel"];
+    if (viewGroup !== undefined) order.children.find((c: any) => c["group.views"]?.name === "view")["group.views"]["@views"] = viewGroup;
+    return model;
+  }
+
+  async function generate(model: Json[]) {
+    const outDir = scratchDir("record-actions-");
+    const result = await runGen({
+      config: defineConfig({
+        outDir, extStyle: "none", dbImport: "../db", dialect: "postgres", outputLayout: "flat",
+        generators: [entityFile(), formFile(), recordFile(), tanstackGrid(), tanstackQuery()],
+      }),
+      metadata: await loadModel(model),
+    });
+    return { outDir, load: makeModuleEvaluator(outDir), warnings: result.warnings as string[] };
+  }
+
+  test("record and list offer edit, each state change, each command with its key, and delete", async () => {
+    const { outDir, load } = await generate(lifecycle());
+    const { orderActions } = load("Order.record") as any;
+    const { orderList } = load("Order.columns") as any;
+    expect(orderActions.keyFields).toEqual(["id"]);
+    expect(orderActions.actions.map((a: any) => a.name)).toEqual(["update", "ship", "shipOrder", "cancelOrder", "delete"]);
+    for (const { actions } of [orderActions, orderList]) {
+      const byName = Object.fromEntries(actions.map((a: any) => [a.name, a]));
+      expect(byName.ship).toMatchObject({
+        title: "Mark shipped", on: "row", method: "POST", path: "/orders/:key/ship", when: { field: "status", in: ["open"] },
+      });
+      // `cancel` is made by the command that claims it, from the states it may start in.
+      expect(byName.cancel).toBeUndefined();
+      expect(byName.cancelOrder.when).toEqual({ field: "status", in: ["open", "shipped"] });
+    }
+    expect(orderActions.actions.at(-1).opens).toEqual({ place: "Order.list", replace: true });
+    // The model is unguarded; `can`, when an application gives one, is still asked about each of these.
+    for (const { actions } of [orderActions, orderList]) {
+      const permissions = Object.fromEntries(actions.map((a: any) => [a.name, a.permission]));
+      expect(permissions).toMatchObject({ update: "shop.Order.update", delete: "shop.Order.delete" });
+    }
+    expect([orderList.create.permission, orderList.view.permission]).toEqual(["shop.Order.create", "shop.Order.get"]);
+    expect(compile(outDir, ["Order.record.tsx", "Order.columns.tsx", "Order.hooks.ts"])).toEqual([]);
+  });
+
+  test("a `view` group that names actions offers exactly those", async () => {
+    const { load, warnings } = await generate(lifecycle(["orderNumber", "ship"]));
+    expect((load("Order.record") as any).orderActions.actions.map((a: any) => a.name)).toEqual(["ship"]);
+    expect(warnings.filter((w) => w.includes("ship"))).toEqual([]);
+  });
+
+  test("a typed function and a hook for each command and state change", async () => {
+    const { outDir, load } = await generate(lifecycle());
+    const sent: unknown[] = [];
+    const fetcher = async (path: string, init?: { method?: string; body?: string }) => {
+      sent.push([init?.method, path, init?.body === undefined ? undefined : JSON.parse(init.body)]);
+    };
+    const hooks = load("Order.hooks") as any;
+    // The state change is `ship` of an order, the command its own `shipOrder`: two different things.
+    const names = Object.keys(hooks).filter((name) => /ship/i.test(name)).sort();
+    expect(names).toHaveLength(4);
+    await hooks.cancelOrder(fetcher, 5, { reason: "late" });
+    await hooks.holdOrders(fetcher, { held: [1, 2] });
+    expect(sent).toEqual([
+      ["POST", "/orders/5/cancelOrder", { reason: "late" }],
+      ["POST", "/orders/holdOrders", { held: [1, 2] }],
+    ]);
+    writeFileSync(join(outDir, "hand.ts"), `
+import type { EntityFetcher } from "@metaobjectsdev/runtime-web";
+import { cancelOrder, holdOrders } from "./Order.hooks";
+export const ok = (f: EntityFetcher) => [cancelOrder(f, 5, { reason: "late" }), holdOrders(f, { held: [1] })];
+// @ts-expect-error the input is typed
+export const badInput = (f: EntityFetcher) => cancelOrder(f, 5, { why: "late" });
+// @ts-expect-error the path carries the key
+export const badKey = (f: EntityFetcher) => cancelOrder(f, 5, { reason: "late", orderId: 5 });
+`);
+    expect(compile(outDir, ["hand.ts"])).toEqual([]);
+  });
+
+  test("the money an answer carries is written as on a record", async () => {
+    const model = lifecycle() as any[];
+    model.push({ "object.value": { name: "CancelReceipt", children: [{ "field.currency": { name: "backCents", "@currency": "EUR" } }] } });
+    for (const node of model) {
+      for (const c of node["api.operational"]?.children ?? []) {
+        if (c["operation.command"]?.name === "cancelOrder") c["operation.command"]["@outputRef"] = "CancelReceipt";
+      }
+    }
+    const { load } = await generate(model);
+    const cancel = (load("Order.record") as any).orderActions.actions.find((a: any) => a.name === "cancelOrder");
+    expect(cancel).toMatchObject({ showResult: true, money: { backCents: { currency: "EUR", locale: "en-US" } } });
+  });
+
+  test("the create, update and delete hooks tell the lists and records on the page", async () => {
+    const { load } = await generate(lifecycle());
+    const hooks = load("Order.hooks") as any;
+    let refused = false;
+    const fetcher = async () => {
+      if (refused) throw new Error("HTTP 409");
+      return { id: 5 };
+    };
+    const seen: { mutate?: (() => Promise<unknown>)[] } = {};
+    function Probe() {
+      const create = hooks.useCreateOrder();
+      const update = hooks.useUpdateOrder();
+      const remove = hooks.useDeleteOrder();
+      seen.mutate = [
+        () => create.mutateAsync({}),
+        () => update.mutateAsync({ id: 5, input: {} }),
+        () => remove.mutateAsync(5),
+      ];
+      return null;
+    }
+    render(
+      React.createElement(QueryClientProvider, { client: new QueryClient() },
+        React.createElement(tanstackRuntime.EntityFetcherProvider, { fetcher }, React.createElement(Probe))),
+    );
+    const act = fromReact("@testing-library/react").act as (fn: () => Promise<unknown>) => Promise<void>;
+    let told = 0;
+    const stop = runtimeWeb.onRecordsChanged(() => { told += 1; });
+    try {
+      for (const [index, mutate] of seen.mutate!.entries()) {
+        await act(mutate);
+        expect(told).toBe(index + 1);
+      }
+      refused = true;
+      for (const mutate of seen.mutate!) await act(async () => { await expect(mutate()).rejects.toThrow("HTTP 409"); });
+      expect(told).toBe(3);
+    } finally {
+      stop();
+    }
+  });
+
+  test("a model without view groups gets neither", async () => {
+    const model = lifecycle() as any[];
+    for (const node of model) {
+      const entity = node["object.entity"];
+      if (entity !== undefined) entity.children = entity.children.filter((c: any) => c["group.views"] === undefined);
+    }
+    const { outDir } = await generate(model);
+    expect(readFileSync(join(outDir, "Order.record.tsx"), "utf8")).not.toContain("orderActions");
+    expect(readFileSync(join(outDir, "Order.hooks.ts"), "utf8")).not.toMatch(/cancelOrder|recordsChanged/);
   });
 });
 

@@ -18,13 +18,14 @@ import {
   createGridState,
   encodeRecordKey,
   gridFiltersToListFilter,
+  onRecordsChanged,
   partStateFromError,
+  recordKeyOf,
   type GridExportFormat,
   type GridPagingMode,
   type GridSortKey,
   type GridState,
   type GridStateAdapter,
-  type KeyPrimitive,
   type PartState,
   type RecordKey,
   type ScreensConfig,
@@ -104,19 +105,6 @@ export interface UseEntityListDataResult<Row> {
 /** The field a column entry reads: `id.link` draws the field `id`. */
 export function entryField(entry: string): string {
   return entry.split(".")[0] ?? entry;
-}
-
-/** A row's key: the value of a single key field, an object of a key over several fields. */
-export function rowKeyOf(row: object, keyFields: readonly string[] | undefined): RecordKey | undefined {
-  if (keyFields === undefined || keyFields.length === 0) return undefined;
-  const rec = row as Record<string, unknown>;
-  const parts: Record<string, KeyPrimitive> = {};
-  for (const field of keyFields) {
-    const v = rec[field];
-    if (typeof v !== "string" && typeof v !== "number") return undefined;
-    parts[field] = v;
-  }
-  return keyFields.length === 1 ? parts[keyFields[0]!] : parts;
 }
 
 interface ListPage<Row> {
@@ -296,6 +284,8 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
   const refetch = useCallback(() => {
     setReloadTick((n) => n + 1);
   }, []);
+  // An action on another part of the page may have changed these rows.
+  useEffect(() => onRecordsChanged(refetch), [refetch]);
 
   const total = mode === "count" ? result.page?.total : undefined;
   const pageCount = total === undefined ? undefined : Math.max(1, Math.ceil(total / pageSize));
@@ -352,14 +342,14 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
     return {
       count: grid.selection.length,
       isSelected: (row: object) => {
-        const key = rowKeyOf(row, keyFields);
+        const key = recordKeyOf(row, keyFields);
         return key !== undefined && chosen.has(encodeRecordKey(key));
       },
       setSelected: (rows: readonly object[], selected: boolean) =>
         patch((prev) => {
           const next = new Map(prev.selection.map((k) => [encodeRecordKey(k), k]));
           for (const row of rows) {
-            const key = rowKeyOf(row, keyFields);
+            const key = recordKeyOf(row, keyFields);
             if (key === undefined) continue;
             if (selected) next.set(encodeRecordKey(key), key);
             else next.delete(encodeRecordKey(key));

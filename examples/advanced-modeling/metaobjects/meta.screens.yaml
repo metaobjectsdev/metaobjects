@@ -45,6 +45,10 @@ metadata:
               filterable: true
               children:
                 - view.badge: {}
+                # No command claims `complete`, so the API and the screens have it as an action of
+                # its own; `refund` is made by the command `refundPurchase` below.
+                - transition.action: { name: complete, title: Mark as completed, from: [pending], to: completed }
+                - transition.action: { name: refund, from: [completed], to: refunded }
           - field.currency: { name: amountCents, currency: USD, filterable: true }
           - field.timestamp: { name: purchasedAt, filterable: true }
           - field.uuid:
@@ -117,6 +121,14 @@ metadata:
               children:
                 - view.text: { name: form }
 
+    # What a refund answers. It is not a purchase, so the screen shows it until it is dismissed.
+    - object.value:
+        name: RefundReceipt
+        children:
+          - field.string: { name: receiptNumber, required: true }
+          - field.date: { name: refundedOn, required: true }
+          - field.currency: { name: refundedCents, required: true, currency: USD }
+
     - api.operational:
         name: CatalogApi
         children:
@@ -124,6 +136,9 @@ metadata:
               name: refundPurchase
               confirm: true
               inputRef: RefundPurchaseInput
+              outputRef: RefundReceipt
+              transitions: [refund]
+              errors: [refund_window_closed]
           - operation.command:
               name: archivePurchases
               inputRef: ArchivePurchasesInput
