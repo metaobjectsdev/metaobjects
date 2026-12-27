@@ -172,6 +172,8 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         val readObj = if (writeThrough) KotlinNaming.viewObjectName(shortName) else writeObj
         val repoName = KotlinNaming.repositoryBaseName(shortName)
         val pkFieldName = primary?.let { KotlinGenUtil.keyFields(entity, it).firstOrNull() } ?: DEFAULT_PK_FIELD
+        val pkCol = KotlinNaming.safeColumnProperty(pkFieldName, api)
+        fun colProp(name: String): String = KotlinNaming.safeColumnProperty(name, api)
         val pkParamType = primaryKeyParamType(entity, pkFieldName)
 
         // Scalar columns only — ObjectField / MapField carry a jsonb/flattened shape the mapper
@@ -216,7 +218,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             for (field in scalarFields) {
                 if (field.name == pkFieldName) continue
                 if (field.name in autoSetNames) continue
-                w.line(KotlinGenUtil.insertColumnLine(stmt, writeObj, field))
+                w.line(KotlinGenUtil.insertColumnLine(stmt, writeObj, field, api))
             }
         }
 
@@ -249,7 +251,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             // table). A `@kind:materializedView` (unrefreshed) or a filtered replica that does not
             // surface the row throws here; that is an unsupported write-through replica shape (the
             // data-oriented ports degrade to the table row instead) — a documented limitation.
-            val readBack = "$readObj.selectAll().where { $readObj.$pkFieldName eq %s }.single().let(::rowTo$shortName)"
+            val readBack = "$readObj.selectAll().where { $readObj.$pkCol eq %s }.single().let(::rowTo$shortName)"
             if (uuidPk) w.line("val newId = UUID.randomUUID()")
             val knownKey = when {
                 incrementPk -> null
@@ -257,11 +259,11 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 else -> "dto.$pkFieldName"
             }
             fun columns() {
-                if (knownKey != null) w.line("it[$writeObj.$pkFieldName] = $knownKey")
+                if (knownKey != null) w.line("it[$writeObj.$pkCol] = $knownKey")
                 insertColumns(preserve)
             }
             if (writeThrough) {
-                if (knownKey == null) w.block("val newId = $writeObj.insert {", "}[$writeObj.$pkFieldName]") { columns() }
+                if (knownKey == null) w.block("val newId = $writeObj.insert {", "}[$writeObj.$pkCol]") { columns() }
                 else w.block("$writeObj.insert {") { columns() }
                 w.line(readBack.format(knownKey ?: "newId"))
                 return
@@ -274,7 +276,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             w.open("if (${ExposedImports.returningDialectCheck(api)}) {")
             w.line("$writeObj.insertReturning(body = values).single().let(::rowTo$shortName)")
             w.reopen("} else {")
-            if (knownKey == null) w.line("val newId = $writeObj.insert(values)[$writeObj.$pkFieldName]")
+            if (knownKey == null) w.line("val newId = $writeObj.insert(values)[$writeObj.$pkCol]")
             else w.line("$writeObj.insert(values)")
             w.line(readBack.format(knownKey ?: "newId"))
             w.close("}")
@@ -316,7 +318,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             w.doc("Map an Exposed ResultRow to the $shortName data class.")
             w.block("open fun rowTo$shortName(row: ResultRow): $shortName = $shortName(", ")") {
                 for (field in readScalarFields) {
-                    w.line("${field.name} = row[$readObj.${field.name}],")
+                    w.line("${field.name} = row[$readObj.${colProp(field.name)}],")
                 }
             }
             w.blank()
@@ -343,7 +345,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             // --- findById ---
             w.doc("The $shortName with this primary key, or null.")
             w.block("open fun findById(id: $pkParamType): $shortName? = $txn {") {
-                w.line("$readObj.selectAll().where { $readObj.$pkFieldName eq id }.singleOrNull()?.let(::rowTo$shortName)")
+                w.line("$readObj.selectAll().where { $readObj.$pkCol eq id }.singleOrNull()?.let(::rowTo$shortName)")
             }
             w.blank()
 
@@ -361,7 +363,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 val params = CodeWriter.list("(", finder.keys.map { "${it.name}: ${finderParamType(w, entity, it)}" }, ")")
                 val result = if (finder.unique) "$shortName?" else "List<$shortName>"
                 val where = finder.keys.joinToString(" and ") {
-                    val eq = "$readObj.${it.name} eq ${it.name}"
+                    val eq = "$readObj.${colProp(it.name)} eq ${it.name}"
                     if (finder.keys.size > 1) "($eq)" else eq
                 }
                 w.block(listOf("open fun ${finder.name}", params, ": $result = $txn {")) {
@@ -401,12 +403,12 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                     if (onCreateFields.isNotEmpty()) {
                         w.block("if (includeOnCreate) {") {
                             for (field in onCreateFields) {
-                                w.line("stmt[$writeObj.${field.name}] = if (stampAutoSet) ${nowExpr(field)} else ${autoSetFromDto(field)}")
+                                w.line("stmt[$writeObj.${colProp(field.name)}] = if (stampAutoSet) ${nowExpr(field)} else ${autoSetFromDto(field)}")
                             }
                         }
                     }
                     for (field in onUpdateFields) {
-                        w.line("stmt[$writeObj.${field.name}] = if (stampAutoSet) ${nowExpr(field)} else ${autoSetFromDto(field)}")
+                        w.line("stmt[$writeObj.${colProp(field.name)}] = if (stampAutoSet) ${nowExpr(field)} else ${autoSetFromDto(field)}")
                     }
                 }
                 w.blank()
@@ -437,26 +439,27 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 w.doc("Overwrite every column of the row (present-non-null merge). Null if no such row.")
                 w.block("open fun update(id: $pkParamType, dto: $shortName): $shortName? = $txn {") {
                     statements(holdsSecret) {
-                        w.block("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }) {") {
+                        w.block("val n = $writeObj.update({ $writeObj.$pkCol eq id }) {") {
                             for (field in scalarFields) {
                                 if (field.name == pkFieldName) continue
                                 // @autoSet columns are owned by applyAutoSetColumns (onUpdate stamped, onCreate
                                 // skipped) — never in the caller-value merge loop.
                                 if (field.name in autoSetNames) continue
+                                val col = "$writeObj.${colProp(field.name)}"
                                 // Required fields are non-null in the DTO → write unconditionally (a null-guard would
                                 // be an always-true `-Werror` warning). Optional fields are nullable → guard, so an
                                 // absent value does not clobber the stored one. Matches the controller PATCH fix.
                                 if (KotlinGenUtil.isRequiredField(field) && KotlinGenUtil.declaresDbDefault(field)) {
-                                    w.line("dto.${field.name}?.let { value -> it[$writeObj.${field.name}] = value }")
+                                    w.line("dto.${field.name}?.let { value -> it[$col] = value }")
                                 } else if (KotlinGenUtil.isRequiredField(field)) {
-                                    w.line("it[$writeObj.${field.name}] = dto.${field.name}")
+                                    w.line("it[$col] = dto.${field.name}")
                                 } else {
-                                    w.line("if (dto.${field.name} != null) it[$writeObj.${field.name}] = dto.${field.name}")
+                                    w.line("if (dto.${field.name} != null) it[$col] = dto.${field.name}")
                                 }
                             }
                             if (hasOnUpdate) w.line("applyAutoSetColumns(it, includeOnCreate = false)")
                         }
-                        w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkFieldName eq id }.single().let(::rowTo$shortName)")
+                        w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkCol eq id }.single().let(::rowTo$shortName)")
                     }
                 }
                 w.blank()
@@ -476,14 +479,14 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                     statements(holdsSecret) {
                         if (hasOnUpdate) {
                             // Stamp onUpdate first, then let the caller's block win on any column it names.
-                            w.block("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }) {") {
+                            w.block("val n = $writeObj.update({ $writeObj.$pkCol eq id }) {") {
                                 w.line("applyAutoSetColumns(it, includeOnCreate = false)")
                                 w.line("this.block(it)")
                             }
                         } else {
-                            w.line("val n = $writeObj.update({ $writeObj.$pkFieldName eq id }, body = block)")
+                            w.line("val n = $writeObj.update({ $writeObj.$pkCol eq id }, body = block)")
                         }
-                        w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkFieldName eq id }.single().let(::rowTo$shortName)")
+                        w.line("if (n == 0) null else $readObj.selectAll().where { $readObj.$pkCol eq id }.single().let(::rowTo$shortName)")
                     }
                 }
                 w.blank()
@@ -497,11 +500,11 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                             // no longer provides an implicit SqlExpressionBuilder receiver, so the `with(...)`
                             // wrapper 0.x needed is both unnecessary and unavailable (SqlExpressionBuilder
                             // is not imported in this file under V1 — see the import block above).
-                            w.line("$writeObj.deleteWhere { $writeObj.$pkFieldName eq id } > 0")
+                            w.line("$writeObj.deleteWhere { $writeObj.$pkCol eq id } > 0")
                         } else {
                             // `eq` must resolve through SqlExpressionBuilder inside deleteWhere's receiver (same
                             // gotcha the controller documents — a bare `Table.pk eq id` is "Unresolved reference: eq").
-                            w.line("$writeObj.deleteWhere { with(SqlExpressionBuilder) { $writeObj.$pkFieldName eq id } } > 0")
+                            w.line("$writeObj.deleteWhere { with(SqlExpressionBuilder) { $writeObj.$pkCol eq id } } > 0")
                         }
                     }
                 }
