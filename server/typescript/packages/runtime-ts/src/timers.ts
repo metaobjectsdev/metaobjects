@@ -13,8 +13,8 @@ export const OVERFLOW_TIMER_KIND = "overflow";
 export const TIMER_BUCKET_COUNT = 100;
 
 // Bucket 0 covers [0, 0.01 ms). Buckets 1..98 span 0.01 ms * 1.185^(i-1) to 0.01 ms * 1.185^i
-// (~166.7 s at i=98), giving at most sqrt(1.185) - 1 = 8.86% (< 9%) relative error from the
-// geometric midpoint. Bucket 99 holds durations >= 166.7 s.
+// (~167.6 s at i=98), giving at most sqrt(1.185) - 1 = 8.86% (< 9%) relative error from the
+// geometric midpoint. Bucket 99 holds durations >= 167.6 s.
 const BUCKET_MIN_MS = 0.01;
 const BUCKET_RATIO = 1.185;
 const LOG_BUCKET_MIN = Math.log(BUCKET_MIN_MS);
