@@ -222,17 +222,27 @@ __FIND_BY_ID__
                 }
             }
 
-            /** SQL LIKE with `%` (any run) and `_` (any single char), anchored full-string match. */
+            /** SQL LIKE with `%` (any run), `_` (any single char), and backslash escape, anchored full-string match. */
             private static boolean sqlLike(String value, String pattern) {
                 StringBuilder re = new StringBuilder("^");
                 for (int i = 0; i < pattern.length(); i++) {
                     char c = pattern.charAt(i);
-                    if (c == '%') re.append(".*");
+                    if (c == '\\\\') {
+                        if (i + 1 < pattern.length()) {
+                            char next = pattern.charAt(i + 1);
+                            if (next == '%' || next == '_' || next == '\\\\') {
+                                re.append(java.util.regex.Pattern.quote(String.valueOf(next)));
+                                i++;
+                                continue;
+                            }
+                        }
+                        re.append(java.util.regex.Pattern.quote("\\\\"));
+                    } else if (c == '%') re.append(".*");
                     else if (c == '_') re.append('.');
                     else re.append(java.util.regex.Pattern.quote(String.valueOf(c)));
                 }
                 re.append("$");
-                return value.matches(re.toString());
+                return java.util.regex.Pattern.compile(re.toString(), java.util.regex.Pattern.DOTALL).matcher(value).matches();
             }
 
             private static Comparator<__NAME__Dto> comparatorFor(SortClause sort) {

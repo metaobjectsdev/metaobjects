@@ -760,7 +760,7 @@ def _op_clause(
     if op == "gte":    return f"{qc} >= {ph}", [value]
     if op == "lt":     return f"{qc} < {ph}", [value]
     if op == "lte":    return f"{qc} <= {ph}", [value]
-    # `like` is case-SENSITIVE SQL LIKE — verbatim pattern, %/_ wildcards
+    # `like` is case-SENSITIVE SQL LIKE — %/_ wildcards, backslash escapes %, _ and \
     # (ADR-0049; the de-blinded filter-like-and-ne fixture gates this). The dialect
     # spells it where the engine's own LIKE is not case-sensitive.
     if op == "like":   return dialect.like_clause(qc, value)

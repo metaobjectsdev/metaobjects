@@ -1,6 +1,6 @@
 {
   "src/generated/ArchivePurchasesInput.form.tsx": {
-    "hash": "7b2df4a563583e59ed00446337de69c17071dd2796e7c02b9a4cbf19249826ad",
+    "hash": "f8b393e0443dad15ac89cee840b2c9afb2356ca2b047ba222ceaed2e26f0d021",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::ArchivePurchasesInput"
   },
@@ -10,7 +10,7 @@
     "sourceNode": "acme::learn::ArchivePurchasesInput"
   },
   "src/generated/Author.form.tsx": {
-    "hash": "7ec037dc0e5043167fec64d358576216bb1909a0f5ae80d70c5adb5cb1ce6501",
+    "hash": "5b3dd202a9f1d4b6475b56dcede5942fae40527047b73819365bc846fd132b84",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Author"
   },
@@ -35,7 +35,7 @@
     "sourceNode": "acme::learn::InstructorProfile"
   },
   "src/generated/Lesson.form.tsx": {
-    "hash": "311f6d033690009db9ba96bc8993f2d46b2cdf91a247ebca55d28c17a8fb6169",
+    "hash": "ed12771892487f4a5eca69b28880276ebe1bb7faf353e90daae70e78be74ff0a",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Lesson"
   },
@@ -55,7 +55,7 @@
     "sourceNode": "acme::learn::Lesson"
   },
   "src/generated/Program.form.tsx": {
-    "hash": "78999f3d48e242e288acd31da67fac75f3dcf7fde309ff08f6f1ae7259d0bec5",
+    "hash": "5e61951cf341758fa4414f4bb7e69f55deefbe2adf9a19ecddab015f8c3dc67e",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Program"
   },
@@ -102,7 +102,7 @@
   },
   "src/generated/Purchase.export.ts": "8e4621ad32e4c516d6701ad18fd79a799784954dc165062a7d03bbff0dc6ee72",
   "src/generated/Purchase.form.tsx": {
-    "hash": "988b9f0c282482aa1190f83732e306361570a710bb19919e32460b8a4876d176",
+    "hash": "551f94dac41ad46796579600664f0f55dc223c4596da7ca45b945a12a6115ed5",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Purchase"
   },
@@ -127,7 +127,7 @@
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/RefundPurchaseInput.form.tsx": {
-    "hash": "96bfd01ac9a6febe9ac33c334be760977fbeaa548d85f6350844fc92290039f0",
+    "hash": "cdc930392a6aa5d30075e9f4130b929b1f38fc4495f3290fba74f64618f1c994",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::RefundPurchaseInput"
   },

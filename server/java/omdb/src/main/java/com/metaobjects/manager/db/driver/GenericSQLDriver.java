@@ -1110,10 +1110,9 @@ public class GenericSQLDriver implements DatabaseDriver {
                         set.append("<= " + comparisonPlaceholder(f));
                         break;
 
-                    // Case-sensitive, verbatim pattern — the column is NOT UPPER-wrapped
-                    // above for LIKE, so this is a plain SQL LIKE.
+                    // Case-sensitive SQL LIKE with explicit backslash escape (ADR-0049).
                     case Expression.LIKE:
-                        set.append("LIKE ?");
+                        set.append(likeSqlClause());
                         break;
 
                     case Expression.EQUALS_IGNORE_CASE:
@@ -1141,10 +1140,10 @@ public class GenericSQLDriver implements DatabaseDriver {
                 if (c == Expression.EQUAL || c == Expression.NOT_EQUAL
                         || c == Expression.GREATER || c == Expression.LESSER
                         || c == Expression.EQUAL_GREATER
-                        || c == Expression.EQUAL_LESSER
-                        // LIKE binds the pattern VERBATIM — no %-wrapping, no UPPER().
-                        || c == Expression.LIKE) {
+                        || c == Expression.EQUAL_LESSER) {
                     args.add(new SQLArg(f, exp.getValue()));
+                } else if (c == Expression.LIKE) {
+                    args.add(new SQLArg(f, likeSqlPattern(exp.getValue())));
                 } else if (c == Expression.CONTAIN
                         || c == Expression.NOT_CONTAIN
                         || c == Expression.START_WITH
@@ -1870,6 +1869,66 @@ public class GenericSQLDriver implements DatabaseDriver {
                 return;
             }
         }
+    }
+
+    /** SQL clause for {@link Expression#LIKE}; dialect subclasses override for SQLite/MySQL. */
+    protected String likeSqlClause() {
+        return "LIKE ? ESCAPE '\\'";
+    }
+
+    /** Bound parameter for {@link Expression#LIKE}; dialect subclasses override for SQLite GLOB. */
+    protected Object likeSqlPattern(Object value) {
+        return value == null ? null : normalizeLikePattern(value.toString());
+    }
+
+    /** Double any backslash not followed by {@code %}, {@code _}, or {@code \}. */
+    protected static String normalizeLikePattern(String pattern) {
+        StringBuilder out = new StringBuilder(pattern.length());
+        for (int i = 0; i < pattern.length(); i++) {
+            char ch = pattern.charAt(i);
+            if (ch == '\\') {
+                if (i + 1 < pattern.length()) {
+                    char next = pattern.charAt(i + 1);
+                    if (next == '%' || next == '_' || next == '\\') {
+                        out.append('\\').append(next);
+                        i++;
+                        continue;
+                    }
+                }
+                out.append("\\\\");
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.toString();
+    }
+
+    /** Translate a contract LIKE pattern to a case-sensitive SQLite GLOB pattern. */
+    protected static String likePatternToGlob(String pattern) {
+        StringBuilder out = new StringBuilder(pattern.length());
+        for (int i = 0; i < pattern.length(); i++) {
+            char ch = pattern.charAt(i);
+            if (ch == '\\') {
+                if (i + 1 < pattern.length()) {
+                    char next = pattern.charAt(i + 1);
+                    if (next == '%' || next == '_' || next == '\\') {
+                        out.append(next);
+                        i++;
+                        continue;
+                    }
+                }
+                out.append('\\');
+            } else if (ch == '%') {
+                out.append('*');
+            } else if (ch == '_') {
+                out.append('?');
+            } else if (ch == '*' || ch == '?' || ch == '[') {
+                out.append('[').append(ch).append(']');
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.toString();
     }
 
     // /////////////////////////////////////////////////////

@@ -322,3 +322,92 @@ describe("ObjectManager Fastify list mount — default page without api.paginati
     });
   });
 });
+
+describe("LIKE wildcard escaping across in-memory, Kysely SQLite, and Drizzle SQLite", () => {
+  const SPECIAL: Row[] = [
+    { id: 1, name: "A_10", category: "tool", stock: 1, notes: null },
+    { id: 2, name: "AX10", category: "tool", stock: 1, notes: null },
+    { id: 3, name: "100%Pure", category: "tool", stock: 1, notes: null },
+    { id: 4, name: "1000Pure", category: "tool", stock: 1, notes: null },
+    { id: 5, name: "%off-deal", category: "tool", stock: 1, notes: null },
+    { id: 6, name: "xoff-deal", category: "tool", stock: 1, notes: null },
+    { id: 7, name: "a\\b", category: "tool", stock: 1, notes: null },
+    { id: 8, name: "a\\_b", category: "tool", stock: 1, notes: null },
+    { id: 9, name: "a\\xb", category: "tool", stock: 1, notes: null },
+    { id: 10, name: "axb", category: "tool", stock: 1, notes: null },
+    { id: 11, name: "end\\", category: "tool", stock: 1, notes: null },
+  ];
+
+  const CASES: readonly [string, () => Promise<{ driver: PersistenceDriver; close: () => Promise<void> }>][] = [
+    ["in-memory", async () => ({
+      driver: inMemoryDriver({ seed: { parts: SPECIAL.map((r) => ({ ...r })) }, pkFields: { parts: ["id"] } }),
+      close: async () => {},
+    })],
+    ["kysely-sqlite", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "mo-like-esc-kysely-"));
+      const url = `file:${join(dir, "t.db")}`;
+      const db = new Kysely<Record<string, Row>>({ dialect: new LibsqlDialect({ url }) });
+      await sql`CREATE TABLE parts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, stock INTEGER NOT NULL, notes TEXT)`.execute(db);
+      for (const r of SPECIAL) await db.insertInto("parts").values(r).execute();
+      return {
+        driver: kyselyDriver({ db, dialect: "sqlite" }),
+        close: async () => { await db.destroy(); rmSync(dir, { recursive: true, force: true }); },
+      };
+    }],
+    ["drizzle-sqlite", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "mo-like-esc-drizzle-"));
+      const client = createClient({ url: `file:${join(dir, "t.db")}` });
+      await client.execute("CREATE TABLE parts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, stock INTEGER NOT NULL, notes TEXT)");
+      const parts = sqliteTable("parts", {
+        id: integer("id").primaryKey(),
+        name: text("name").notNull(),
+        category: text("category").notNull(),
+        stock: integer("stock").notNull(),
+        notes: text("notes"),
+      });
+      const db = drizzleLibsql(client, { schema: { parts } });
+      await db.insert(parts).values(SPECIAL as any);
+      return {
+        driver: drizzleDriver({ db, schema: { parts }, dialect: "sqlite" }),
+        close: async () => { client.close(); rmSync(dir, { recursive: true, force: true }); },
+      };
+    }],
+  ];
+
+  for (const [label, create] of CASES) {
+    test(`${label}: escaped _, %, leading %, and backslash match literally`, async () => {
+      const { driver, close } = await create();
+      const om = new ObjectManager({ metadata: await load(), driver });
+      const app = Fastify();
+      mountCrudRoutes({
+        fastify: app, path: "/parts", entity: "Part", insertSchema: z.object({}), updateSchema: z.object({}),
+        om: async () => om, filterAllowlist: FILTERS, sortAllowlist: SORTS, expose: ["list"] as const,
+      });
+      await app.ready();
+      try {
+        const ids = async (q: string) => {
+          const r = await app.inject({ method: "GET", url: `/parts?${q}&sort=id:asc` });
+          expect(r.statusCode).toBe(200);
+          return (r.json() as { id: number }[]).map((x) => x.id);
+        };
+        expect(await ids("filter[name][like]=A%5C_1%25")).toEqual([1]);
+        expect(await ids("filter[name][like]=A_1%25")).toEqual([1, 2]);
+        expect(await ids("filter[name][like]=100%5C%25%25")).toEqual([3]);
+        expect(await ids("filter[name][like]=100%25")).toEqual([3, 4]);
+        expect(await ids("filter[name][like]=%5C%25off%25")).toEqual([5]);
+        expect(await ids("filter[name][like]=a%5C%5Cb")).toEqual([7]);
+        expect(await ids("filter[name][like]=a%5C%5C_b")).toEqual([8, 9]);
+        expect(await ids("filter[name][like]=a%5C%5C%5C_b")).toEqual([8]);
+        expect(await ids("filter[name][like]=a%5Cxb")).toEqual([9]);
+        expect(await ids("filter[name][like]=end%5C")).toEqual([11]);
+
+        const refused = await app.inject({ method: "GET", url: "/parts?filter[name][like]=%25off%25" });
+        expect(refused.statusCode).toBe(400);
+        expect(refused.json()).toEqual({ error: "filter.leading_wildcard_disallowed", field: "name" });
+      } finally {
+        await app.close();
+        await close();
+      }
+    });
+  }
+});

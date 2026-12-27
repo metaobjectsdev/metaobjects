@@ -226,6 +226,11 @@ public class MySQLDriver extends GenericSQLDriver {
     }
 
     @Override
+    protected String likeSqlClause() {
+        return "LIKE ? COLLATE utf8mb4_bin ESCAPE '\\\\'";
+    }
+
+    @Override
     public String toString() {
         return "MySQL Database Driver (Enhanced for MySQL 8.0+)";
     }

@@ -43,6 +43,9 @@ public interface BulkOperationSupport {
     
     /**
      * Performs bulk updates of objects using database-specific batch operations
+     *
+     * <p>Each object arrives with the stored {@code @autoSet: onCreate} values, not the
+     * caller's, so writing them back leaves the row's creation stamp unchanged.
      * 
      * @param conn Database connection
      * @param mc MetaObject describing the objects

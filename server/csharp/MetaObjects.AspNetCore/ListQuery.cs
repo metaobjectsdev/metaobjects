@@ -359,6 +359,8 @@ public static class ListQueryParser
                 return new FilterLeaf(field, op, list);
             }
             case "like":
+                // Index 0 cannot be escaped, so StartsWith('%') refuses only an unescaped leading wildcard;
+                // an escaped leading `\%` starts with `\` and passes through.
                 if (operand.StartsWith('%') && !rule.LeadingWildcard)
                     throw new Refusal("filter.leading_wildcard_disallowed", $"Leading wildcard not allowed for field \"{field}\".", ("field", field));
                 return new FilterLeaf(field, op, operand);

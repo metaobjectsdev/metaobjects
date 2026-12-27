@@ -2151,4 +2151,46 @@ describe("whole generated TypeScript forms: saving, drafts and reloading", () =>
     expect(valueOf(container, "orderNumber")).toBe("ORD-NEWEST");
     expect(api.record?.updatedAt).toBe("ord-v3");
   });
+
+  test("record-valued form hint updates live with edits, saved notice uses the saved record, and both switch with a second words table", async () => {
+    const { load } = await generateShop();
+    const OrderForm = load("Order.form").OrderForm as any;
+    const calls: Call[] = [];
+    const fetcher = recordingFetcher(calls, (call) => {
+      if (call.method === "PATCH") return { ...ORDER_ROW, customerId: null, ...call.body, updatedAt: "ord-v2" };
+      return [];
+    });
+    type OrderLike = { id: number; orderNumber: string; status: string; notes?: string | null };
+    const enWords = {
+      "Order.notes.hint": (o: OrderLike) => `Order ${o.orderNumber} is ${o.status}.`,
+      "Order.update.done": (o: OrderLike) => `Saved order ${o.orderNumber} (${o.status}).`,
+    };
+    const frWords = {
+      "Order.notes.hint": (o: OrderLike) => `La commande ${o.orderNumber} est ${o.status}.`,
+      "Order.update.done": (o: OrderLike) => `Commande ${o.orderNumber} enregistrée (${o.status}).`,
+    };
+    const enScreens = runtimeWeb.defineScreens({ fetcher, baseUrl: "/api", words: enWords as never });
+    const frScreens = runtimeWeb.defineScreens({ fetcher, baseUrl: "/api", words: frWords as never });
+    const row = { ...ORDER_ROW, customerId: null, status: "draft" };
+
+    const view = render(withScreens(enScreens, React.createElement(OrderForm, { defaultValues: row })));
+    expect(view.container.querySelector(".metaobjects-field-hint")?.textContent).toBe("Order ORD-042 is draft.");
+
+    // Live edit updates the record-valued hint immediately.
+    fireEvent.change(view.container.querySelector('[name="status"]')!, { target: { value: "shipped" } });
+    await waitFor(() => {
+      expect(view.container.querySelector(".metaobjects-field-hint")?.textContent).toBe("Order ORD-042 is shipped.");
+    });
+
+    // Saving renders `<Entity>.update.done` with the saved record.
+    submit(view.container);
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-notice="saved"]')?.textContent).toContain("Saved order ORD-042 (shipped).");
+    });
+
+    // Swapping to the second language table translates both the hint and the saved notice.
+    view.rerender(withScreens(frScreens, React.createElement(OrderForm, { defaultValues: row })));
+    expect(view.container.querySelector(".metaobjects-field-hint")?.textContent).toBe("La commande ORD-042 est shipped.");
+    expect(view.container.querySelector('[data-notice="saved"]')?.textContent).toContain("Commande ORD-042 enregistrée (shipped).");
+  });
 });

@@ -408,7 +408,10 @@ final class AuthorApiServer implements AutoCloseable {
                 case "gte" -> { sb.append(col).append(" >= ?"); bindParams.add(p.value()); }
                 case "lt"  -> { sb.append(col).append(" < ?");  bindParams.add(p.value()); }
                 case "lte" -> { sb.append(col).append(" <= ?"); bindParams.add(p.value()); }
-                case "like" -> { sb.append(col).append(" LIKE ?"); bindParams.add(p.value()); }
+                case "like" -> {
+                    sb.append(col).append(" LIKE ? ESCAPE '\\'");
+                    bindParams.add(com.metaobjects.generator.spring.runtime.ListQuerySql.normalizeLikePattern(String.valueOf(p.value())));
+                }
                 case "isNull" -> {
                     if (Boolean.TRUE.equals(p.value())) sb.append(col).append(" IS NULL");
                     else sb.append(col).append(" IS NOT NULL");

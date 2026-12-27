@@ -41,12 +41,12 @@ const SHARED: &[&str] = &[
 /// reports and 3 projections are each a model type and a store module (about 2 KB apiece).
 /// The service crate (ADR-0067 layer 4) adds about 185 KB: each writable entity's file holds
 /// its create, update and delete twice (the write and its `_in` twin) with their checks. A
-/// writable entity costs about 16–17 KB in all (which is what `Worksheet` and
-/// `EnrollmentExtended` each added). Request-key filter entries (`eq`/`in` on unmarked single-field
-/// primary keys and to-many back-references) add about 6.5 KB across the client, CLI and HTTP
-/// crates. The note in each file's header, which names what `gen` and `verify` do with a hand
-/// edit, is about 100 bytes a file (25 KB).
-const BUDGET_BYTES: usize = 680_000;
+/// writable entity costs about 21.5 KB in all with its client, CLI and HTTP parts (which is what
+/// `StampedNote` added, following `Worksheet` and `EnrollmentExtended`). Request-key filter
+/// entries (`eq`/`in` on unmarked single-field primary keys and to-many back-references) add
+/// about 6.5 KB across the client, CLI and HTTP crates. The note in each file's header, which
+/// names what `gen` and `verify` do with a hand edit, is about 100 bytes a file (25 KB).
+const BUDGET_BYTES: usize = 700_000;
 /// The longest generated file for the fitness model, in lines.
 const BUDGET_LONGEST_FILE: usize = 500;
 const CEILING_GEN: Duration = Duration::from_secs(120);
