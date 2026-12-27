@@ -231,6 +231,7 @@ def test_detailed_exitcode(project: Path, capsys) -> None:
 def test_only_a_refusal_of_the_model_is_wrong(project: Path, monkeypatch, capsys) -> None:
     from metaobjects.codegen.generators.entity_model import EntityModelGenerator
     from metaobjects.codegen.writer.code_writer import WriterError
+    from metaobjects.meta.core.relationship.derive_m2m_fields import M2MDerivationError
 
     def verify_when(error: Exception) -> int:
         def generate(self, ctx):
@@ -240,6 +241,7 @@ def test_only_a_refusal_of_the_model_is_wrong(project: Path, monkeypatch, capsys
         return main(["verify", "--codegen", "--full", "--detailed-exitcode"])
 
     assert verify_when(ValueError("two objects map to one file")) == 3
+    assert verify_when(M2MDerivationError("junction has no primary source")) == 3
     assert verify_when(WriterError("ERR_WRITER", "unbalanced block")) == 1
 
 

@@ -2037,6 +2037,7 @@ def _run_plan(
 ) -> tuple[list[str], list[str]]:
     from metaobjects.codegen.runner import GeneratedSyntaxError, StringifiedObjectError
     from metaobjects.codegen.writer.code_writer import WriterError
+    from metaobjects.meta.core.relationship.derive_m2m_fields import M2MDerivationError
     from metaobjects.render.renderer import RenderError
 
     # A target holding a generator that reads the run's output runs after every other target,
@@ -2082,7 +2083,7 @@ def _run_plan(
                     manifest=session, sink=sink,
                     entity_scope=t.entities, capture_keys=capture, plan=record,
                 )
-        except ValueError as exc:  # intra-target run_gen collision → clean error
+        except (ValueError, M2MDerivationError) as exc:  # intra-target run_gen collision → clean error
             not_the_model = isinstance(
                 exc, (ConfigError, WriterError, GeneratedSyntaxError, StringifiedObjectError))
             errors.append((_CouldNotRun if not_the_model else str)(f"target '{t.name}': {exc}"))
