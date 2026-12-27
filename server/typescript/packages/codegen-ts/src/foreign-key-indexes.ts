@@ -10,9 +10,13 @@ import type { MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
 import {
   buildExpectedSchemaWithProvenance,
   storedIdentifier,
+  subtypeUniqueIndexesOf,
   type SchemaBuildSettings,
+  type SubtypeUniqueIndex,
 } from "@metaobjectsdev/migrate-ts/expected";
 import type { Dialect } from "./column-mapper.js";
+
+export { subtypeUniqueIndexesOf, type SubtypeUniqueIndex };
 
 export interface ForeignKeyIndex {
   name: string;
