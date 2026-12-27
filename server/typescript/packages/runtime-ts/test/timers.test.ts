@@ -2,6 +2,9 @@
 // name cap + overflow row, error passthrough, fail-safe timing, and Fastify/Hono/service hooks.
 
 import { describe, expect, test } from "bun:test";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import Fastify from "fastify";
 import { Hono } from "hono";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
@@ -188,6 +191,27 @@ describe("TimerRegistry core guarantees", () => {
     const row = findRow(getTimerSnapshot(), tag, "run");
     expect(row?.calls).toBe(1);
     expect(row?.failed).toBe(0);
+  });
+
+  test("an ejected copy of timers.ts and the package share one default registry", async () => {
+    const dir = mkdtempSync(join(process.env.DEV_SCRATCH || tmpdir(), "mo-timers-"));
+    try {
+      const file = join(dir, "timers.ts");
+      copyFileSync(join(import.meta.dir, "../src/timers.ts"), file);
+      const copy = (await import(file)) as typeof import("../src/timers.js");
+      expect(copy.timed).not.toBe(timed);
+
+      const tag = `acme::ejected::Step_${Date.now()}`;
+      copy.timed(tag, "fromCopy", () => 1);
+      timed(tag, "fromPackage", () => 2);
+
+      for (const rows of [getTimerSnapshot(), copy.getTimerSnapshot()]) {
+        expect(findRow(rows, tag, "fromCopy")?.calls).toBe(1);
+        expect(findRow(rows, tag, "fromPackage")?.calls).toBe(1);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

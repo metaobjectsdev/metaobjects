@@ -206,7 +206,8 @@ export class TimerRegistry {
       rec.totalMs += ms;
       if (ms < rec.minMs) rec.minMs = ms;
       if (ms > rec.maxMs) rec.maxMs = ms;
-      rec.buckets[bucketIndex(ms)] = rec.buckets[bucketIndex(ms)]! + 1;
+      const idx = bucketIndex(ms);
+      rec.buckets[idx] = rec.buckets[idx]! + 1;
       rec.lastChangedAt = Date.now();
     } catch {
       // A timer error must never surface to application code.
@@ -256,7 +257,9 @@ export class TimerRegistry {
 }
 
 /** Process-wide default timer registry used by generated code and {@link timed}. */
-export const defaultTimers = new TimerRegistry();
+const DEFAULT_TIMERS_KEY: unique symbol = Symbol.for("@metaobjectsdev/runtime-ts/defaultTimers");
+const shared = globalThis as { [DEFAULT_TIMERS_KEY]?: TimerRegistry };
+export const defaultTimers: TimerRegistry = (shared[DEFAULT_TIMERS_KEY] ??= new TimerRegistry());
 
 /**
  * Time one call in application code (sync or async), whether `timers.generate` is on or off:
