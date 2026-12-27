@@ -309,7 +309,8 @@ describe.skipIf(!RUN)("the generated purchase screens in a browser", () => {
     await press("Refund", "form");
     await says("R-1042");
     await says("2026-12-02");
-    await says("$45.00");
+    // The receipt writes its amount as the record does.
+    expect((await text()).replaceAll(/\s+/g, " ")).toContain("Refunded Cents $89.00");
     await says("Bought twice");
     expect(stored(PURCHASE.completed)).toMatchObject({ status: "refunded", refund_reason: "Bought twice" });
     expect(await buttons("main")).not.toContain("Refund");
