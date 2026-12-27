@@ -144,6 +144,12 @@ same document describes the type on every dialect:
 A snapshot `meta migrate` took from a database can also record a view's `dependents`, the
 relations that depend on it. The expected schema never has them.
 
+## Rows
+
+`rows` is in the committed file only, and only in a project with [rows files](fixed-rows.md). It
+records what the last migration loaded, per entity, so that a row that later leaves the file is
+noticed. `meta schema` never prints it, and nothing but `meta migrate` reads it.
+
 ## Versions
 
 `formatVersion` is bumped when a descriptor gains a field. A reader refuses a document newer than
@@ -153,7 +159,7 @@ it knows and upgrades an older one:
 - 3: views gained `fingerprint` and `dependents`.
 - 4: a comment and a generated identity read back from a database are recorded, so absence means
   none, not unknown.
-- 5: tables and columns gained `origin`. A `meta` older than this format refuses the file. Format 4
+- 5: tables and columns gained `origin`, and the file gained `rows`. A `meta` older than this format refuses the file. Format 4
   and older still load. The next migration that is written, or `meta migrate baseline --from-db`,
   records the origins.
 

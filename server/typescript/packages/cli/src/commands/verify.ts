@@ -147,6 +147,7 @@ import {
   type SchemaSnapshot,
   introspectD1,
   parseD1Rows,
+  type RowsQuery,
   findWranglerConfig,
   parseWranglerConfig,
   resolveD1Binding,
@@ -218,6 +219,7 @@ import {
   scanUuidPlaces, uuidPlacesOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumnResult, type UuidScanDialect,
 } from "../lib/uuid-values-check.js";
 import { sql } from "kysely";
+import { verifyFixedRows } from "../lib/fixed-rows.js";
 
 // Loader error code (from @metaobjectsdev/metadata's ERROR_CODES) raised by the
 // ADR-0023 strict-attr check for an undeclared/typo'd own @attr. Not individually
@@ -1967,7 +1969,18 @@ export async function verifyCommand(
         }
       }
 
-      return reportSchemaDrift(driftResult, [...ledgerDrift, ...snapshotDrift, ...functionDrift, ...roleDrift], kysely.displayUrl);
+      const live = kysely.db;
+      let rowsDrift: string[];
+      try {
+        rowsDrift = await checkFixedRows(kysely.dialect, expectedViews, actual,
+          async (q) => (await sql.raw<Record<string, unknown>>(q).execute(live)).rows);
+      } catch (err) {
+        schemaRunError = `failed to compare the fixed rows of ${kysely.displayUrl}: ${describeError(err)}`;
+        log.error(`verify: ${schemaRunError}`);
+        return 1;
+      }
+
+      return reportSchemaDrift(driftResult, [...ledgerDrift, ...snapshotDrift, ...functionDrift, ...roleDrift, ...rowsDrift], kysely.displayUrl);
     } finally {
       await shadow?.close();
       try {
@@ -2018,7 +2031,28 @@ export async function verifyCommand(
       return 1;
     }
 
-    return reportSchemaDrift(driftResult, ledgerDrift, displayUrl);
+    let rowsDrift: string[];
+    try {
+      rowsDrift = await checkFixedRows("d1", expectedViews, actual, async (q) => parseD1Rows(await d1Runner(q)));
+    } catch (err) {
+      log.error(`verify: failed to compare the fixed rows of ${displayUrl}: ${describeError(err)}`);
+      return 1;
+    }
+    return reportSchemaDrift(driftResult, [...ledgerDrift, ...rowsDrift], displayUrl);
+  }
+
+  /** The database against the project's `rows/` files. Returns what fails and prints the rest. */
+  async function checkFixedRows(
+    dialect: Dialect,
+    views: ReturnType<typeof buildProjectionViews>,
+    actual: SchemaSnapshot,
+    query: RowsQuery,
+  ): Promise<string[]> {
+    const built = buildExpectedSchemaWithProvenance(root, { ...schema, dialect, views });
+    const expected = scopeExpectedSchema(built, schemaScope, { prior: actual, ...importedOption(collection) }).snapshot;
+    const result = await verifyFixedRows({ collection, root, dialect, expected }, query);
+    for (const line of result?.lines ?? []) say(line);
+    return result?.failures ?? [];
   }
 
   /**

@@ -452,6 +452,7 @@ function assertSchemaDialect(dialect: string | undefined): void {
     throw new Error(
       "invalid --dialect 'mysql': MetaObjects does not own a MySQL schema. " +
         `Write the DDL yourself; \`dialect: "mysql"\` in metaobjects.config.ts is for generated code. ` +
+        "The fixed rows in `rows/` load on Postgres, SQLite and D1 only. " +
         `Schema dialects: ${DIALECTS.join(", ")}`,
     );
   }

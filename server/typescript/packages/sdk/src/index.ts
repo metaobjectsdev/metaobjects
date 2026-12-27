@@ -169,6 +169,10 @@ export type { DiscoveredRoot } from "./discovery.js";
 export { resolveCollection, REFERENCE_ID_PREFIX } from "./collection.js";
 export type { Collection } from "./collection.js";
 
+// Fixed rows — the `rows/` files beside the source roots, found and parsed
+export { loadRowsFiles, parseRowsText, ROWS_DIR } from "./rows-files.js";
+export type { LoadedRowsFile, RowsFiles } from "./rows-files.js";
+
 // DEPRECATED (removed in 2.0) — workspace discovery over the v0.3 package.meta.json
 // prototype. Nothing in the toolchain calls it; cross-repo sharing is FR-023.
 export { discoverWorkspace, resolveExtendsOrder, packageLabel } from "./workspace.js";

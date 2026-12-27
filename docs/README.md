@@ -32,6 +32,7 @@ docs/
 │   ├── templates-and-payloads.md
 │   ├── loaders.md
 │   ├── migrations-and-drift.md
+│   ├── fixed-rows.md                # rows every environment needs (statuses, countries, texts): one file, loaded by migrate, checked by verify
 │   ├── schema-snapshot-format.md    # the expected schema as JSON: what `meta schema --as json` prints and migrate commits
 │   ├── metadata-snapshot-format.md  # one application's model, vocabulary and build facts in one file, for a server that reads snapshots (ADR-0071)
 │   ├── migrations/                  # per-version migration guides (start at upgrading-1.0-to-1.1.md for 1.0.x → 1.1)

@@ -12,10 +12,15 @@ import { formatMigrateResult, formatMigrateResultToon, type BlockedEntry, type M
 import { formatMigrateResultJson } from "../lib/output-json.js";
 import type { OutputFormat } from "../lib/format.js";
 import { emitStructured, narrate, toonEncode } from "../lib/format.js";
+import { sql } from "kysely";
 import { buildKyselyFromUrl, inferDialect, redactUrl } from "../lib/kysely.js";
 import { describeExprCanonPath, shadowSession } from "../lib/shadow.js";
 import { OwnerConnectError, ownerDatabaseUrl } from "../lib/migrate-owner.js";
 import { log } from "../lib/log.js";
+import {
+  NO_SCHEMA_SQL, ROWS_FILE_HINT, ROWS_WITHOUT_SNAPSHOT_HINT, d1RowsRecordPath, planFixedRows, readD1RowsRecord,
+  withRowsCount, withRowsRecord, withRowsSql, writeD1RowsRecord, writesRows,
+} from "../lib/fixed-rows.js";
 import { warnUnenforcedFkTargets } from "../lib/fk-target-warning.js";
 import { loadMemory, resolveCollection, resolveConfigDir, type Collection } from "@metaobjectsdev/sdk";
 import { configNotLoadedWarning, loadMemoryOptionsFrom, loadMetaobjectsConfig, RemovedNamingConfigError, resolveGenConfigDir } from "../lib/load-metaobjects-config.js";
@@ -24,6 +29,7 @@ import { schemaBuildOptions, type SchemaBuildOptions } from "../lib/schema-build
 import { exclusionNotes, importedOption, migrateScopeMismatch } from "../lib/migrate-scope.js";
 import {
   isBlockedChangesError,
+  isRowsFileError,
   isPrimaryKeyChangeError,
   isDeclaredRenameError,
   isModelRenameError,
@@ -53,6 +59,7 @@ import {
   writeMigrationD1,
   writeMigrationFlyway,
   introspectD1,
+  parseD1Rows,
   withoutFlywayHistory,
   applyPending,
   discoverMigrationNames,
@@ -67,6 +74,7 @@ import {
   type Dialect,
   type D1Binding,
   type EmitResult,
+  type RowsMigration,
   type D1Runner,
   type SchemaProvenance,
   type SchemaSnapshot,
@@ -110,6 +118,9 @@ export const MIGRATE_HELP_TEXT = `meta migrate — diff metadata vs live DB; emi
 
 USAGE:
   meta migrate [baseline|apply-pending|status] [flags]
+
+  Rows files in rows/, beside the model, are written into the same migration
+  (order statuses, countries, message texts): docs/features/fixed-rows.md.
 
 SUBCOMMANDS:
   baseline             Snapshot an EXISTING database's schema as the reference point
@@ -1154,8 +1165,35 @@ export async function migrateCommand(
     if (diffResult.exprCanonPath !== undefined) {
       notes.push(describeExprCanonPath(diffResult.exprCanonPath, diffResult.shadowUnavailable));
     }
-    if (diffResult.changes.length === 0) {
+    const live = kysely.db;
+    const committedPath = snapshotPath(resolvePath(metaRoot, config.outDir), kysely.dialect);
+    let committedSnapshot: SchemaSnapshot | null;
+    try {
+      committedSnapshot = await readSnapshot(committedPath);
+    } catch (err) {
+      log.error(`migrate: cannot read schema snapshot at ${committedPath}: ${describeError(err)}`);
+      return 2;
+    }
+    const rows = await planFixedRows({
+      collection, root: metadata, dialect: kysely.dialect, expected, changes: diffResult.changes,
+      previous: committedSnapshot?.rows,
+      query: async (q) => (await sql.raw<Record<string, unknown>>(q).execute(live)).rows,
+    });
+    changeCounts = withRowsCount(changeCounts, rows);
+    notes.push(...(rows?.notices ?? []));
+    const rowsOnly = diffResult.changes.length === 0 && writesRows(rows);
+    // Recording this model as the schema the migrations build, when none of them built it, would
+    // hide every table from the next offline run. `baseline` is the command that decides that.
+    if (rowsOnly && committedSnapshot === null && !config.dryRun) {
+      log.error(`migrate: there are fixed rows to load, and no schema snapshot at ${committedPath}: ${ROWS_WITHOUT_SNAPSHOT_HINT}`);
+      emitStructuredError("migrate: there are fixed rows to load, and no schema snapshot", ROWS_WITHOUT_SNAPSHOT_HINT, fmt);
+      return 2;
+    }
+    if (diffResult.changes.length === 0 && !rowsOnly) {
       // no-op — output will say "No schema changes"
+      if (rows?.recordChanged === true && committedSnapshot !== null && !config.dryRun) {
+        await writeSnapshot(committedPath, withRowsRecord(committedSnapshot, rows.records));
+      }
     } else {
       notes.push(...viewRecreateNotes(diffResult.changes));
       const refused = refusedChanges(diffResult, ambiguity.unresolved(diffResult.changes));
@@ -1165,12 +1203,12 @@ export async function migrateCommand(
         if (fmt !== "text") logBlocked(blocked);
         exitCode = 1;
       } else {
-        const emitted = emit(diffResult.changes, {
+        const emitted = withRowsSql(rowsOnly ? NO_SCHEMA_SQL : emit(diffResult.changes, {
           dialect: kysely.dialect,
           expectedSchema: expected,
           actualSchema: actual,
           ...(actual.meta !== undefined ? { actualMeta: actual.meta } : {}),
-        });
+        }), rows);
         // Read-only duplicate pre-check for every unique add-index on an existing table,
         // before anything is written or applied. Never prints duplicated key values.
         const dupViolations = await findUniqueIndexDuplicates(
@@ -1297,8 +1335,12 @@ export async function migrateCommand(
         // `baseline --from-db` writes for every table it adopts.
         const committed = carryForwardOutOfScope(expected, actual, scoped.outOfScope);
         await writeSnapshot(
-          snapshotPath(resolvePath(metaRoot, config.outDir), kysely.dialect),
-          actual.meta !== undefined ? { ...committed, meta: actual.meta } : committed,
+          committedPath,
+          withRowsRecord(
+            rowsOnly && committedSnapshot !== null ? committedSnapshot
+            : actual.meta !== undefined ? { ...committed, meta: actual.meta } : committed,
+            rows?.records,
+          ),
         );
       } catch (err) {
         // The migration itself is written (and possibly applied) — report the
@@ -1367,6 +1409,8 @@ export async function migrateCommand(
     if (isFkTargetNotUniqueError(err)) return refuseFkTargetError(err, fmt);
     // A metadata defect too: an enum member longer than the project's enums.maxLength.
     if (isEnumLengthRefusal(err)) return refuseEngineError(err, ENUM_LENGTH_HINT, fmt);
+    // A rows file that does not fit the model, or a row that left the files without a delete line.
+    if (isRowsFileError(err)) return refuseEngineError(err, ROWS_FILE_HINT, fmt);
     // Unexpected error: emit structured error on stdout in the active format, then exit 1.
     const msg = describeError(err) ?? String(err);
     log.error(`migrate: unexpected error: ${msg}`);
@@ -1581,6 +1625,15 @@ export async function runBaseline(
     snapshot = baselineFromMetadata(metadata, config.dialect, baselineViews, schema);
   }
 
+  // A baseline restates the schema. The rows the migrations loaded are still the rows they loaded.
+  let loaded: SchemaSnapshot["rows"];
+  try {
+    loaded = (await readSnapshot(path))?.rows;
+  } catch (err) {
+    log.error(`migrate: cannot read schema snapshot at ${path}: ${describeError(err)}`);
+    return 2;
+  }
+
   if (config.dryRun) {
     finishMigrate(fmt, [`migrate baseline (dry-run): would write schema snapshot ${path}`], {
       snapshot: path, written: [], summary: "baseline preview only (nothing written)", help: ["re-run without --dry-run to write the snapshot"],
@@ -1588,7 +1641,7 @@ export async function runBaseline(
     return 0;
   }
 
-  await writeSnapshot(path, snapshot);
+  await writeSnapshot(path, withRowsRecord(snapshot, loaded));
   finishMigrate(fmt, [`migrate: wrote schema snapshot ${path}`], {
     snapshot: path, written: [path], summary: "wrote schema snapshot", help: ["commit the snapshot; later runs diff against it"],
   });
@@ -2207,7 +2260,18 @@ export async function runOfflineGenerate(
   warnUngovernedFkTargets(plan.ungovernedFkTargetViolations);
   warnUnenforcedFkTargets("migrate", plan.unenforcedFkTargetViolations, plan.fkTargetsAllowed !== undefined);
 
-  const offlineNotes = viewRecreateNotes(diffResult.changes);
+  let rows: RowsMigration | undefined;
+  try {
+    rows = await planFixedRows({
+      collection, root: metadata, dialect: offlineDialect, expected: governedExpected,
+      changes: diffResult.changes, previous: snapshot.rows,
+    });
+  } catch (err) {
+    if (isRowsFileError(err)) return refuseEngineError(err, ROWS_FILE_HINT, fmt);
+    throw err;
+  }
+
+  const offlineNotes = [...viewRecreateNotes(diffResult.changes), ...(rows?.notices ?? [])];
   // Which comparison ran (every Postgres run says so): this one never reads the database, so
   // a change somebody made there by hand is not seen here.
   if (config.dialect === "postgres") {
@@ -2217,7 +2281,7 @@ export async function runOfflineGenerate(
   const offlineResult = (extra: Partial<MigrateResultShape>): MigrateResultShape => ({
     dialect: offlineDialect,
     displayUrl: "",
-    changeCounts: summarizeChanges(diffResult.changes),
+    changeCounts: withRowsCount(summarizeChanges(diffResult.changes), rows),
     ...migrateResultDefaults(config.dryRun),
     format: config.format,
     notes: offlineNotes,
@@ -2230,18 +2294,22 @@ export async function runOfflineGenerate(
     if (fmt !== "text") emitStructured(migrateResultToData(offlineResult({ blocked, warnings: renameWarnings })), fmt);
     return 1;
   }
-  if (diffResult.changes.length === 0) {
+  const rowsOnly = diffResult.changes.length === 0 && writesRows(rows);
+  if (diffResult.changes.length === 0 && !rowsOnly) {
+    if (rows?.recordChanged === true && !config.dryRun) {
+      await writeSnapshot(path, withRowsRecord(snapshot, rows.records));
+    }
     finishMigrate(fmt, [`migrate: no changes`, ...narratedNotes(offlineNotes)], migrateResultToData(offlineResult({ warnings: renameWarnings })));
     return 0;
   }
   const offlineWarnings = [...renameWarnings, ...warnDataHazards(diffResult.hazards), ...warnAdvisories(diffResult.advisories)];
 
-  const emitResult = emit(diffResult.changes, {
+  const emitResult = withRowsSql(rowsOnly ? NO_SCHEMA_SQL : emit(diffResult.changes, {
     dialect: config.dialect,
     expectedSchema: governedExpected,
     actualSchema: snapshot,
     ...(snapshot.meta ? { actualMeta: snapshot.meta } : {}),
-  });
+  }), rows);
 
   // The emitter's own notices (e.g. a view dropped and recreated, its grants carried over).
   offlineNotes.push(...(emitResult.notices ?? []));
@@ -2279,7 +2347,7 @@ export async function runOfflineGenerate(
         { up: emitResult.up, down: emitResult.down },
         { dir: writeDir, slug: config.slug },
       );
-  await writeSnapshot(path, nextSnapshot);
+  await writeSnapshot(path, withRowsRecord(rowsOnly ? snapshot : nextSnapshot, rows?.records));
   finishMigrate(
     fmt,
     [`migrate: wrote ${res.upPath}`, `migrate: wrote ${res.downPath}`, ...narratedNotes(offlineNotes)],
@@ -2502,8 +2570,24 @@ async function runD1Migrate(
     throw err;
   }
 
-  const changeCounts = summarizeChanges(diffResult.changes);
-  const d1Notes = viewRecreateNotes(diffResult.changes);
+  // Migration dir resolution — same convention `warnIfLedgerRelocated` was
+  // just given above, so the two cannot drift apart.
+  const migrationsDir = resolveD1OutDir(config, metaRoot, binding.migrations_dir);
+  const rowsRecordPath = d1RowsRecordPath(migrationsDir);
+  let rows: RowsMigration | undefined;
+  try {
+    rows = await planFixedRows({
+      collection, root: metadata, dialect: "d1", expected, changes: diffResult.changes,
+      previous: await readD1RowsRecord(rowsRecordPath),
+      query: async (q) => parseD1Rows(await d1Runner(q)),
+    });
+  } catch (err) {
+    if (isRowsFileError(err)) return refuseEngineError(err, ROWS_FILE_HINT, fmt);
+    throw err;
+  }
+
+  const changeCounts = withRowsCount(summarizeChanges(diffResult.changes), rows);
+  const d1Notes = [...viewRecreateNotes(diffResult.changes), ...(rows?.notices ?? [])];
   warnDataHazards(diffResult.hazards);
   warnAdvisories(diffResult.advisories);
 
@@ -2521,7 +2605,9 @@ async function runD1Migrate(
     ...migrateResultDefaults(config.dryRun),
     ...extra,
   });
-  if (diffResult.changes.length === 0) {
+  const rowsOnly = diffResult.changes.length === 0 && writesRows(rows);
+  if (diffResult.changes.length === 0 && !rowsOnly) {
+    if (rows?.recordChanged === true && !config.dryRun) await writeD1RowsRecord(rowsRecordPath, rows.records);
     finishMigrate(fmt, [`migrate: no schema changes for d1 binding '${binding.binding}'`], migrateResultToData(d1Result({})));
     return 0;
   }
@@ -2536,12 +2622,9 @@ async function runD1Migrate(
   }
   // Usually one file. A renamed table that is also rebuilt takes two: D1 runs a file as one
   // transaction and has no way to switch foreign keys off for the rebuild alone.
-  const files = renderD1Files(diffResult.changes, expected, actual.meta, actual);
+  const files: EmitResult[] = rowsOnly ? [NO_SCHEMA_SQL] : renderD1Files(diffResult.changes, expected, actual.meta, actual);
+  files.push(withRowsSql(files.pop()!, rows));
   d1Notes.push(...files.flatMap((f) => f.notices ?? []));
-
-  // Migration dir resolution — same convention `warnIfLedgerRelocated` was
-  // just given above, so the two cannot drift apart.
-  const migrationsDir = resolveD1OutDir(config, metaRoot, binding.migrations_dir);
 
   if (config.dryRun) {
     const sql = {
@@ -2564,6 +2647,7 @@ async function runD1Migrate(
     const written = await writeMigrationD1({ up, down }, { dir: migrationsDir, slug: config.slug });
     writtenPaths.push(written.upPath, written.downPath);
   }
+  if (rows?.recordChanged === true) await writeD1RowsRecord(rowsRecordPath, rows.records);
   finishMigrate(
     fmt,
     [
