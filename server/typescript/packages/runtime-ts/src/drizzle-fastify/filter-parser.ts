@@ -136,8 +136,8 @@ function compileLeaf(leaf: FilterLeaf, col: unknown, rule: FilterFieldRule, dial
     case "in":  return inArray(c, (leaf.value as readonly FilterScalar[]).map(bind));
     case "like": {
       const s = leaf.value as string;
-      // Cross-port contract (ADR-0049): `like` is case-SENSITIVE SQL LIKE — verbatim
-      // pattern, `%`/`_` wildcards. Postgres LIKE already is. SQLite's built-in LIKE folds
+      // Cross-port contract (ADR-0049): `like` is case-SENSITIVE SQL LIKE — `%`/`_` wildcards,
+      // and a backslash escapes `%`, `_` or a backslash. Postgres LIKE already is. SQLite's built-in LIKE folds
       // ASCII case by default (and `PRAGMA case_sensitive_like` is connection-global on a
       // consumer-owned connection), so sqlite lowers to GLOB with an exactly-translated
       // pattern. MySQL's LIKE follows the column's collation, so the pattern carries an

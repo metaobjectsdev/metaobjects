@@ -335,7 +335,10 @@ export class ObjectManager {
     const coerced = coerceRowOnWrite(entity, restricted, driver.dialect);
     // FR-017 TPH: scope the by-id update to the subtype (cross-subtype → not found).
     const spec = buildUpdateSpec(entity, coerced, this.coerceIdArg(entity, id), this.columnNamingStrategy, this.tphScope(entity));
-    const dbRow = await driver.update(spec);
+    // Nothing to write (e.g. a patch of `@autoSet: onCreate` fields only): answer as a read.
+    const dbRow = Object.keys(spec.values).length === 0
+      ? await driver.selectOne({ table: spec.table, schema: spec.schema, columns: spec.returning, where: spec.where, limit: 1 })
+      : await driver.update(spec);
     if (dbRow === null) {
       const mode = opts.ifMissing ?? DEFAULT_IF_MISSING;
       if (mode === "throw") throw new NotFoundError(`${entityName} ${String(id)} not found`, { entity: entityName, id });
@@ -461,6 +464,7 @@ export class ObjectManager {
       values: this.toDbRow(entity, coerced),
       where: this.manyWhere(entity, filter, "updateMany", driver.dialect),
     };
+    if (Object.keys(spec.values).length === 0) return 0;
     return driver.updateMany(spec);
   }
 

@@ -400,7 +400,7 @@ public class AutoSetStampsTest {
             ValueObject toUpdate = (ValueObject) mc.newInstance();
             toUpdate.setLong("id", seededId);
             toUpdate.setString("title", "NativeBulkUpdate");
-            toUpdate.setDate("createdAt", OLD_DATE);
+            toUpdate.setDate("createdAt", SPOOF_DATE);
             toUpdate.setDate("updatedAt", OLD_DATE);
             long t2 = System.currentTimeMillis();
             bulkOm.updateObjects(oc, List.of(toUpdate));

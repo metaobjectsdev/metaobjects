@@ -416,6 +416,22 @@ public abstract class ObjectManager
 		return AUTO_SET_ON_CREATE.equals(p) || AUTO_SET_ON_UPDATE.equals(p);
 	}
 
+	/** The {@code @autoSet: onCreate} fields of {@code mc}: written on create, never by an update. */
+	protected static List<MetaField> getOnCreateFields(MetaObject mc) {
+		List<MetaField> fields = new ArrayList<>();
+		for (MetaField f : mc.getMetaFields()) {
+			if (isAutoSetOnCreate(f)) fields.add(f);
+		}
+		return fields;
+	}
+
+	/** Replaces the {@code @autoSet: onCreate} values of {@code obj} with those of {@code stored}. */
+	protected static void keepStoredOnCreate(MetaObject mc, Object stored, Object obj) {
+		for (MetaField f : getOnCreateFields(mc)) {
+			f.setObject(obj, f.getObject(stored));
+		}
+	}
+
 	/** True iff {@code mf} stamps on every update ({@code @autoSet: onUpdate} or legacy {@code auto: update}). */
 	protected static boolean isAutoUpdateField(MetaField mf) {
 		if (isAutoSetOnUpdate(mf)) return true;

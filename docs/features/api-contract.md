@@ -298,7 +298,7 @@ and only these nine.
 
 **`like` is case-SENSITIVE SQL LIKE**
 ([ADR-0049](../../spec/decisions/ADR-0049-filter-like-is-case-sensitive-sql-like.md)):
-the author-supplied pattern binds verbatim — `%` (any run) and `_` (any
+in the author-supplied pattern, `%` (any run) and `_` (any
 single character) are the only wildcards, there is no `%`-wrapping and no
 case folding — identically on every port and every engine. **Backslash
 escape:** a backslash (`\`) makes the immediately following `%`, `_`, or `\`
@@ -310,7 +310,7 @@ and in-memory drivers follow the same rule. Engines whose
 native LIKE is not case-sensitive are lowered around, not deferred to: on
 SQLite/D1 (whose built-in LIKE folds ASCII case) the TS runtime lowers
 `like` to GLOB with an exactly-translated pattern; on MySQL, whose LIKE follows the column's
-collation, it compares the binary value. Case-insensitive
+collation, the comparison names `utf8mb4_bin`. Case-insensitive
 matching is deliberately NOT in the operator vocabulary (FR-009 §7 /
 ADR-0036 reserve `ilike` as a future additive operator, gated on real
 consumer demand); until then, normalize case in the data or the pattern —

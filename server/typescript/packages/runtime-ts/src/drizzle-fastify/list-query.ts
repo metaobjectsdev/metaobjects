@@ -329,7 +329,7 @@ function leaf(field: string, rule: FilterFieldRule, op: string, operand: unknown
       if (s.startsWith("%") && !rule.leadingWildcard) {
         throw new FilterParseError("filter.leading_wildcard_disallowed", `Leading wildcard not allowed for field "${field}".`, { field });
       }
-      // `like` is case-SENSITIVE SQL LIKE (ADR-0049): the pattern is kept verbatim.
+      // `like` is case-SENSITIVE SQL LIKE (ADR-0049): the parse keeps the pattern, escapes included.
       return { field, op: filterOp, value: s };
     }
     case "isNull":

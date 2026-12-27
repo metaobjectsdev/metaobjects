@@ -403,8 +403,9 @@ class MySqlDialect(Dialect):
         return f"`{ident}`"
 
     def like_clause(self, quoted_column: str, pattern: str) -> tuple[str, list[Any]]:
-        # The default collation is case-INSENSITIVE; BINARY makes the match case-sensitive.
-        return f"{quoted_column} LIKE BINARY {self.placeholder} ESCAPE '\\\\'", [normalize_like_pattern(pattern)]
+        # The default collation is case-INSENSITIVE; utf8mb4_bin is case-sensitive and matches whole characters.
+        clause = f"{quoted_column} LIKE {self.placeholder} COLLATE utf8mb4_bin ESCAPE '\\\\'"
+        return clause, [normalize_like_pattern(pattern)]
 
     def encode_param(self, value: Any) -> Any:
         if isinstance(value, list):

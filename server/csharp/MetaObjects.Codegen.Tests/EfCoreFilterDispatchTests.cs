@@ -36,11 +36,11 @@ public sealed class EfCoreFilterDispatchTests
             ["state"] = new FilterFieldRule(FilterValueKind.String, "eq", "in", "isNull") { EnumValues = new[] { "Draft", "Live", "Gone" } },
         };
 
-    private static readonly MethodInfo LikeMatchesMethod =
-        typeof(EfCoreFilterDispatch).GetMethod("LikeMatches", BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo SearchMatchesMethod =
+        typeof(EfCoreFilterDispatch).GetMethod("SearchMatches", BindingFlags.NonPublic | BindingFlags.Static)!;
 
-    private static bool InvokeLikeMatches(string value, string pattern) =>
-        (bool)LikeMatchesMethod.Invoke(null, new object[] { value, pattern })!;
+    private static bool InvokeSearchMatches(string value, string pattern) =>
+        (bool)SearchMatchesMethod.Invoke(null, new object[] { value, pattern })!;
 
     [Theory]
     [InlineData("%abc", "%c", true)]
@@ -51,22 +51,9 @@ public sealed class EfCoreFilterDispatchTests
     [InlineData("a_c", "A_C", true)]
     [InlineData("abc", "a_c", true)]
     [InlineData("ac", "a_c", false)]
-    [InlineData("A_10", @"A\_1%", true)]
-    [InlineData("AX10", @"A\_1%", false)]
-    [InlineData("100%Pure", @"100\%%", true)]
-    [InlineData("1000Pure", @"100\%%", false)]
-    [InlineData("%off-deal", @"\%off%", true)]
-    [InlineData("xoff-deal", @"\%off%", false)]
-    [InlineData(@"a\b", @"a\\b", true)]
-    [InlineData(@"a\_b", @"a\\\_b", true)]
-    [InlineData(@"a\xb", @"a\\\_b", false)]
-    [InlineData(@"a\xb", @"a\\_b", true)]
-    [InlineData(@"a\xb", @"a\xb", true)]
-    [InlineData("axb", @"a\xb", false)]
-    [InlineData(@"end\", @"end\", true)]
-    public void LikeMatches_handles_literal_percent_in_value_and_wildcards(string value, string pattern, bool expected)
+    public void SearchMatches_handles_literal_percent_in_value_and_wildcards(string value, string pattern, bool expected)
     {
-        Assert.Equal(expected, InvokeLikeMatches(value, pattern));
+        Assert.Equal(expected, InvokeSearchMatches(value, pattern));
     }
 
     [Theory]

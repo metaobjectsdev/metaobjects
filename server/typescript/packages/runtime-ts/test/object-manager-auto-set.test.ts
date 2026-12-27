@@ -42,6 +42,17 @@ const MODEL = {
       },
       {
         "object.entity": {
+          name: "Entry",
+          children: [
+            { "source.rdb": { "@table": "entries" } },
+            { "field.long": { name: "id" } },
+            { "field.timestamp": { name: "createdAt", "@required": true, "@autoSet": "onCreate" } },
+            { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } },
+          ],
+        },
+      },
+      {
+        "object.entity": {
           name: "TemporalKinds",
           children: [
             { "source.rdb": { "@table": "temporal_kinds" } },
@@ -94,6 +105,7 @@ async function sqliteManager(name: string): Promise<{ om: ObjectManager; db: Kys
   await sql.raw(
     "CREATE TABLE temporal_kinds (id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, created_date TEXT NOT NULL, updated_time TEXT NOT NULL, local_stamp TEXT NOT NULL)",
   ).execute(db);
+  await sql.raw("CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL)").execute(db);
   return { om: new ObjectManager({ metadata: root, driver: kyselyDriver({ db, dialect: "sqlite" }) }), db };
 }
 
@@ -194,6 +206,27 @@ describe("ObjectManager @autoSet stamping", () => {
       assertRecent(rows[1]!["updatedAt"], t0, t1);
       expect(rows[2]!["createdAt"]).toBe(OLD);
       expect(rows[2]!["updatedAt"]).toBe(OLD);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  test("update of onCreate fields only answers the stored record", async () => {
+    const { om, db } = await sqliteManager("update-empty");
+    try {
+      await sql.raw(`INSERT INTO entries (id, created_at) VALUES (1, '${OLD}')`).execute(db);
+      expect(await om.update("Entry", 1, { createdAt: SPOOF })).toEqual({ id: 1, createdAt: OLD });
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  test("updateMany of onCreate fields only writes nothing and counts 0", async () => {
+    const { om, db } = await sqliteManager("update-many-empty");
+    try {
+      await sql.raw(`INSERT INTO entries (id, created_at) VALUES (1, '${OLD}')`).execute(db);
+      expect(await om.updateMany("Entry", { id: 1 }, { createdAt: SPOOF })).toBe(0);
+      expect((await om.findById("Entry", 1))!["createdAt"]).toBe(OLD);
     } finally {
       await db.destroy();
     }

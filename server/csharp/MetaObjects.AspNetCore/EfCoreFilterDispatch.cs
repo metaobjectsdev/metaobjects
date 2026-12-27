@@ -301,31 +301,6 @@ public static class EfCoreFilterDispatch
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     }
 
-    // A SQL LIKE pattern (`%` any run, `_` one character, `\` escapes `%`, `_`, `\`; any other `\`
-    // is a plain backslash) matched in memory.
-    private static bool LikeMatches(string value, string pattern)
-    {
-        var re = new System.Text.StringBuilder("^");
-        for (int i = 0; i < pattern.Length; i++)
-        {
-            char ch = pattern[i];
-            if (ch == '\\')
-            {
-                if (i + 1 < pattern.Length && (pattern[i + 1] == '%' || pattern[i + 1] == '_' || pattern[i + 1] == '\\'))
-                    re.Append(System.Text.RegularExpressions.Regex.Escape(pattern[++i].ToString()));
-                else
-                    re.Append(@"\\");
-            }
-            else
-            {
-                re.Append(ch switch { '%' => ".*", '_' => ".", _ => System.Text.RegularExpressions.Regex.Escape(ch.ToString()) });
-            }
-        }
-        re.Append('$');
-        return System.Text.RegularExpressions.Regex.IsMatch(value, re.ToString(),
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-    }
-
     // A neutral operand (string, long, double, bool) as the text CoerceTo reads.
     private static string OperandText(object? value) => value switch
     {

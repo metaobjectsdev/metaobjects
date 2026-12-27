@@ -227,7 +227,7 @@ public class MySQLDriver extends GenericSQLDriver {
 
     @Override
     protected String likeSqlClause() {
-        return "LIKE BINARY ? ESCAPE '\\\\'";
+        return "LIKE ? COLLATE utf8mb4_bin ESCAPE '\\\\'";
     }
 
     @Override

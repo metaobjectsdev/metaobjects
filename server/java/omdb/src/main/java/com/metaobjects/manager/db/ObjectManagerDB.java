@@ -653,9 +653,10 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
                                                 Map<String, Object> values) {
         Object carrier = getNewObject(mc);
         Set<MetaField> fields = new LinkedHashSet<>();
+        java.util.List<MetaField> onCreate = getOnCreateFields(mc);
         for (Map.Entry<String, Object> e : values.entrySet()) {
             MetaField f = mc.getMetaField(e.getKey()); // throws on a name the class does not have
-            if (isAutoSetField(f)) continue; // onCreate is immutable; onUpdate is stamped below
+            if (onCreate.contains(f) || isAutoSetOnUpdate(f)) continue; // onCreate is immutable; onUpdate is stamped below
             f.setObject(carrier, e.getValue());
             fields.add(f);
         }
@@ -898,10 +899,8 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
             fields = getModifiedPersistableFields((StateAwareMetaObject) mc, fields, obj);
         }
         // @autoSet: onCreate is write-once on insert — never overwrite it on update.
-        java.util.List<MetaField> writableFields = new java.util.ArrayList<>(fields.size());
-        for (MetaField f : fields) {
-            if (!isAutoSetOnCreate(f)) writableFields.add(f);
-        }
+        java.util.List<MetaField> writableFields = new java.util.ArrayList<>(fields);
+        writableFields.removeAll(getOnCreateFields(mc));
         fields = writableFields;
 
         // If nothing needs to be persisted, then don't bother
@@ -1322,7 +1321,16 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         try {
             // Use database driver for bulk updates if supported
             if (getDatabaseDriver() instanceof BulkOperationSupport bulkDriver) {
-                for (Object obj : objects) handleAutoFields(c, mc, obj, AUTO_PRIOR, UPDATE);
+                boolean hasOnCreate = !getOnCreateFields(mc).isEmpty();
+                for (Object obj : objects) {
+                    if (hasOnCreate) {
+                        Expression exp = scopeToSubtype(mc, buildPrimaryKeyExpressionFromObject(mc, obj));
+                        for (Object stored : getTypedDatabaseDriver().readMany(conn, mc, mapping, new QueryOptions(exp))) {
+                            keepStoredOnCreate(mc, stored, obj);
+                        }
+                    }
+                    handleAutoFields(c, mc, obj, AUTO_PRIOR, UPDATE);
+                }
                 bulkDriver.updateBulk(conn, mc, mapping, objects);
             } else {
                 // Fallback to individual updates

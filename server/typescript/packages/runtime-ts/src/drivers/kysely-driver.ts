@@ -192,30 +192,18 @@ type KyselyDialect = "sqlite" | "postgres" | "mysql";
 /**
  * `like` is case-SENSITIVE SQL LIKE on every engine (ADR-0049). Postgres LIKE already is.
  * SQLite's is not, so it is the core `glob(pattern, value)` function over the translated
- * pattern. MySQL's follows the column's collation (case-insensitive by default), so both
- * sides are compared as binary strings. (Kysely, an optional peer, is only TYPE-imported
- * here, so there is no `sql` tag for a `COLLATE` clause; binary matching differs from it only
- * in `_` matching one byte, not one character, of a multi-byte character.)
+ * pattern. MySQL's follows the column's collation (case-insensitive by default), so the
+ * comparison names `utf8mb4_bin`: case-sensitive, and `_` still matches one whole character.
  */
 function caseSensitiveLike(eb: AnyExprBuilder, column: string, pattern: string, dialect: KyselyDialect): Expression<SqlBool> {
   if (dialect === "sqlite") return eb(eb.fn("glob", [eb.val(likePatternToGlob(pattern)), eb.ref(column)]), "=", 1);
-  const normalized = normalizeLikePattern(pattern);
-  if (dialect === "mysql") {
-    return {
-      expressionType: undefined,
-      toOperationNode: () => ({
-        kind: "RawNode",
-        sqlFragments: ["", " LIKE ", " ESCAPE '\\\\'"],
-        parameters: [eb.cast(eb.ref(column), "binary").toOperationNode(), eb.cast(eb.val(normalized), "binary").toOperationNode()],
-      }),
-    } as unknown as Expression<SqlBool>;
-  }
+  const escape = dialect === "mysql" ? " COLLATE utf8mb4_bin ESCAPE '\\\\'" : " ESCAPE '\\'";
   return {
     expressionType: undefined,
     toOperationNode: () => ({
       kind: "RawNode",
-      sqlFragments: ["", " LIKE ", " ESCAPE '\\'"],
-      parameters: [eb.ref(column).toOperationNode(), eb.val(normalized).toOperationNode()],
+      sqlFragments: ["", " LIKE ", escape],
+      parameters: [eb.ref(column).toOperationNode(), eb.val(normalizeLikePattern(pattern)).toOperationNode()],
     }),
   } as unknown as Expression<SqlBool>;
 }
