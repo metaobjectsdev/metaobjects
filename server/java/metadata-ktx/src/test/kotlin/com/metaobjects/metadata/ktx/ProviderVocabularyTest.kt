@@ -2,6 +2,7 @@ package com.metaobjects.metadata.ktx
 
 import com.metaobjects.MetaData
 import com.metaobjects.MetaDataException
+import com.metaobjects.`object`.MetaObject
 import com.metaobjects.field.StringField
 import com.metaobjects.io.json.CanonicalJsonSerializer
 import com.metaobjects.layout.MetaLayout
@@ -41,6 +42,7 @@ class ProviderVocabularyTest {
             registry.registerType(PickerLayout::class.java) { def ->
                 def.type("layout").subType("picker").inheritsFrom("layout", "base")
                 def.optionalAttributeWithConstraints("displayField").ofType("string").asSingle()
+                def.optionalAttributeWithConstraints("optionNotes").ofType("properties").asSingle()
             }
             registry.extendType(StringField::class.java) { def ->
                 def.optionalAttributeWithConstraints("searchable").ofType("boolean").asSingle()
@@ -137,5 +139,59 @@ class ProviderVocabularyTest {
     @Test fun `no providers leaves the default registry in place`() {
         val loader = loadString("x", """{ "metadata.root": { "package": "acme", "children": [] } }""")
         assertTrue(loader.typeRegistry.isSealed)
+    }
+
+    @Test fun `declared map settings refuse nested objects and free properties keep structured values`() {
+        fun unwrap(ex: MetaDataException): MetaDataException =
+            if (ex.code.isPresent) ex else (ex.cause as? MetaDataException) ?: ex
+
+        val coreEx = unwrap(assertFailsWith<MetaDataException> {
+            loadString(
+                "coreMapObj",
+                """{ "metadata.root": { "package": "acme", "children": [
+                  { "object.value": { "name": "Ticket", "children": [
+                    { "field.enum": { "name": "status", "@values": ["OPEN", "CLOSED"],
+                      "@enumDoc": { "OPEN": { "summary": "Active" }, "CLOSED": "Done" } } }
+                  ] } }
+                ] } }""",
+                opts = strict(),
+            )
+        })
+        assertEquals("ERR_BAD_ATTR_VALUE", coreEx.code.get().name)
+        assertTrue(coreEx.message!!.contains("cannot be an object"))
+
+        val providerEx = unwrap(assertFailsWith<MetaDataException> {
+            loadString(
+                "providerMapObj",
+                """{ "metadata.root": { "package": "examples", "children": [
+                  { "object.value": { "name": "Contact", "children": [
+                    { "field.string": { "name": "name" } },
+                    { "layout.picker": { "name": "contactPicker", "@displayField": "name",
+                      "@optionNotes": { "active": { "tone": "calm" } } } }
+                  ] } }
+                ] } }""",
+                opts = strict(),
+                providers = listOf(ContactVocabulary()),
+            )
+        })
+        assertEquals("ERR_BAD_ATTR_VALUE", providerEx.code.get().name)
+        assertTrue(providerEx.message!!.contains("cannot be an object"))
+
+        val bagLoader = loadString(
+            "freeBag",
+            """{ "metadata.root": { "package": "acme", "children": [
+              { "object.value": { "name": "Widget", "children": [
+                { "attr.properties": { "name": "settings",
+                  "value": { "tags": ["a", "b"], "nested": { "k": "v" }, "retries": 3 } } }
+              ] } }
+            ] } }""",
+            opts = strict(),
+        )
+        assertTrue(bagLoader.errors.isEmpty())
+        val settings = bagLoader.root.getChild("acme::Widget", MetaObject::class.java)
+            .getMetaAttr("settings").value as Map<*, *>
+        assertEquals(listOf("a", "b"), settings["tags"])
+        assertEquals(mapOf("k" to "v"), settings["nested"])
+        assertEquals(3L, settings["retries"])
     }
 }

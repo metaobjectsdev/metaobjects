@@ -26,8 +26,8 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 702 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (702 / 702, empty ledger) |
-| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 24 | 24 / 24 | 24 / 24 | inherits via Java | 23 / 24 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 24 / 24 | 24 / 24 |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 705 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (705 / 705, empty ledger) |
+| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 25 | 25 / 25 | 25 / 25 | inherits via Java | 24 / 25 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 25 / 25 | 25 / 25 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
 | [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 26 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
@@ -464,7 +464,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (702)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (705)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -499,7 +499,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 | `place-*`, `error-place-unresolved` | [fixtures/screen-map-conformance/README.md](../fixtures/screen-map-conformance/README.md) (written `place.page` screens and nested steps, `@opens` on `place.page` / `view.hotlink` / `operation.command` / `transition.action`, place-name entries in `group.views` with object-member precedence, and `ERR_PLACE_UNRESOLVED`) |
 | `smoke-empty-metadata` | [features/entities.md](features/entities.md) |
 
-### `fixtures/yaml-conformance/` (24)
+### `fixtures/yaml-conformance/` (25)
 
 All 24 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
 splits into 15 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
@@ -1113,7 +1113,7 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 702 + yaml 24 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 705 + yaml 25 + verify 45
 + render 26 + persistence 76 + api-contract 305 + source-resolution 30 + scope 10 +
 dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining

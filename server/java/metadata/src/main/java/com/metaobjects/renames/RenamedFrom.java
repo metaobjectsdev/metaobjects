@@ -22,7 +22,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.UnaryOperator;
@@ -132,23 +131,26 @@ public final class RenamedFrom {
     }
 
     /** The {@code @renamedFrom} map written ON this node, or {@code null} when it carries none. */
-    private static Properties ownMap(MetaData node) {
+    private static Map<?, ?> ownMap(MetaData node) {
         // ADR-0039: own — a rename is a fact about the node that declares it. Read through `extends`,
         // one renamed base would claim its old name once for every child.
         if (!node.hasMetaAttr(ATTR_RENAMED_FROM, false)) return null;
         Object value = node.getMetaAttr(ATTR_RENAMED_FROM, false).getValue();
-        return value instanceof Properties map ? map : null;
+        return value instanceof Map<?, ?> map ? map : null;
     }
 
-    private static Map<String, String> sorted(Properties map) {
+    private static Map<String, String> sorted(Map<?, ?> map) {
         Map<String, String> out = new TreeMap<>();
-        for (String key : map.stringPropertyNames()) out.put(key, map.getProperty(key));
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            if (entry.getKey() == null) continue;
+            out.put(String.valueOf(entry.getKey()), entry.getValue() instanceof String s ? s : "");
+        }
         return out;
     }
 
     /** The entries written ON this node, in key order. Keys whose value does not parse are left out. */
     public static List<Entry> entries(MetaData node) {
-        Properties map = ownMap(node);
+        Map<?, ?> map = ownMap(node);
         if (map == null) return List.of();
         List<Entry> entries = new ArrayList<>();
         sorted(map).forEach((key, value) -> {
@@ -485,7 +487,7 @@ public final class RenamedFrom {
 
         private void checkNode(MetaData current) {
             // A value that is not a map is the parser's error already.
-            Properties map = ownMap(current);
+            Map<?, ?> map = ownMap(current);
             if (map == null) return;
             node = current;
 

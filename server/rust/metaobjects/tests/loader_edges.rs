@@ -322,3 +322,103 @@ fn declared_properties_attr_refuses_list_values_and_undeclared_bag_allows_them()
     )]);
     assert!(bag.errors.is_empty(), "{:?}", bag.errors);
 }
+
+#[test]
+fn declared_properties_attr_refuses_object_values_and_undeclared_bag_allows_them() {
+    // 1. Inline JSON @enumDoc with a nested object
+    let inline = load(&[(
+        "meta.ai.json",
+        r#"{"metadata.root": {"package": "acme::ai", "children": [
+              {"object.value": {"name": "AnswerPayload", "children": [
+                {"field.enum": {"name": "confidence", "@values": ["HIGH", "LOW"],
+                  "@enumDoc": {"HIGH": {"short": "Direct", "detail": "Verified."}, "LOW": "A guess."}}}
+              ]}}
+            ]}}"#,
+    )]);
+    assert_eq!(codes(&inline), ["ERR_BAD_ATTR_VALUE"]);
+    assert!(inline.errors[0].message.contains("field.enum 'confidence'"));
+    assert!(inline.errors[0].message.contains("@enumDoc"));
+    assert!(inline.errors[0].message.contains("'HIGH'"));
+    assert!(inline.errors[0].message.contains("cannot be an object"));
+    assert!(
+        inline.errors[0]
+            .message
+            .contains("single text, number or true/false")
+    );
+
+    // 2. Explicit attr.properties child for declared @enumAlias with a nested object
+    let child = load(&[(
+        "meta.ai.json",
+        r#"{"metadata.root": {"package": "acme::ai", "children": [
+              {"object.value": {"name": "AnswerPayload", "children": [
+                {"field.enum": {"name": "confidence", "@values": ["HIGH", "LOW"], "children": [
+                  {"attr.properties": {"name": "enumAlias", "value": {"hi": {"target": "HIGH"}}}}
+                ]}}
+              ]}}
+            ]}}"#,
+    )]);
+    assert_eq!(codes(&child), ["ERR_BAD_ATTR_VALUE"]);
+    assert!(child.errors[0].message.contains("@enumAlias"));
+    assert!(child.errors[0].message.contains("'hi'"));
+    assert!(child.errors[0].message.contains("cannot be an object"));
+
+    // 3. @stringValueMap with a nested object emits one ERR_BAD_ATTR_VALUE
+    let svm = load(&[(
+        "meta.ai.json",
+        r#"{"metadata.root": {"package": "acme::ai", "children": [
+              {"object.value": {"name": "AnswerPayload", "children": [
+                {"field.enum": {"name": "confidence", "@values": ["HIGH", "LOW"],
+                  "@stringValueMap": {"HIGH": {"db": "hi"}, "LOW": "lo"}}}
+              ]}}
+            ]}}"#,
+    )]);
+    assert_eq!(codes(&svm), ["ERR_BAD_ATTR_VALUE"]);
+    assert!(svm.errors[0].message.contains("@stringValueMap"));
+    assert!(svm.errors[0].message.contains("'HIGH'"));
+    assert!(svm.errors[0].message.contains("cannot be an object"));
+
+    // 4. Overlay file adding @enumDoc with a nested object
+    let overlay = load(&[
+        (
+            "meta.base.json",
+            r#"{"metadata.root": {"package": "acme::ai", "children": [
+                  {"object.value": {"name": "AnswerPayload", "children": [
+                    {"field.enum": {"name": "confidence", "@values": ["HIGH", "LOW"]}}
+                  ]}}
+                ]}}"#,
+        ),
+        (
+            "meta.overlay.json",
+            r#"{"metadata.root": {"package": "acme::ai", "children": [
+                  {"object.value": {"name": "AnswerPayload", "overlay": true, "children": [
+                    {"field.enum": {"name": "confidence", "overlay": true, "@enumDoc": {"HIGH": {"summary": "Direct"}}}}
+                  ]}}
+                ]}}"#,
+        ),
+    ]);
+    assert_eq!(codes(&overlay), ["ERR_BAD_ATTR_VALUE"]);
+    assert!(overlay.errors[0].message.contains("'HIGH'"));
+    assert!(overlay.errors[0].message.contains("cannot be an object"));
+
+    // 5. YAML inline enumDoc with a nested object
+    let yaml = load(&[(
+        "meta.ai.yaml",
+        "metadata:\n  package: acme::ai\n  children:\n    - object.value:\n        name: AnswerPayload\n        children:\n          - field.enum:\n              name: confidence\n              values: [HIGH, LOW]\n              enumDoc:\n                HIGH:\n                  summary: Direct\n                LOW: A guess.\n",
+    )]);
+    assert_eq!(codes(&yaml), ["ERR_BAD_ATTR_VALUE"]);
+    assert!(yaml.errors[0].message.contains("field.enum 'confidence'"));
+    assert!(yaml.errors[0].message.contains("@enumDoc"));
+    assert!(yaml.errors[0].message.contains("'HIGH'"));
+    assert!(yaml.errors[0].message.contains("cannot be an object"));
+
+    // 6. Undeclared attr.properties bag stays free-form and allows nested objects, lists, and numbers
+    let bag = load(&[(
+        "meta.cli.json",
+        r#"{"metadata.root": {"package": "acme::ai", "children": [
+              {"object.value": {"name": "Cli", "children": [
+                {"attr.properties": {"name": "cli", "value": {"bin": "tool", "retries": 3, "refused": ["add", "rm"], "nested": {"mode": "fast"}}}}
+              ]}}
+            ]}}"#,
+    )]);
+    assert!(bag.errors.is_empty(), "{:?}", bag.errors);
+}

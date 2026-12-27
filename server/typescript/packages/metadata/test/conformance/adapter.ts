@@ -38,7 +38,7 @@ import { TypeId } from "../../src/registry.js";
 import { MetaTemplate } from "../../src/template/meta-template.js";
 import { TYPE_TEMPLATE, TYPE_ATTR, TYPE_FIELD, TYPE_LAYOUT, TYPE_OBJECT, TYPE_GROUP, TYPE_SOURCE } from "../../src/shared/base-types.js";
 import { CHILD_RULE_WILDCARD } from "../../src/shared/structural.js";
-import { ATTR_SUBTYPE_BOOLEAN, ATTR_SUBTYPE_STRING } from "../../src/core/attr/attr-constants.js";
+import { ATTR_SUBTYPE_BOOLEAN, ATTR_SUBTYPE_PROPERTIES, ATTR_SUBTYPE_STRING } from "../../src/core/attr/attr-constants.js";
 import { MetaLayout } from "../../src/presentation/layout/meta-layout.js";
 import { FIELD_SUBTYPE_STRING } from "../../src/core/field/field-constants.js";
 import { navigate } from "./navigator.js";
@@ -108,6 +108,7 @@ const exampleCustomVocabularyProvider: MetaDataTypeProvider = {
       childRules: [],
       attributes: [
         { name: "displayField", valueType: ATTR_SUBTYPE_STRING, required: false, description: "Field shown for each choice." },
+        { name: "optionNotes", valueType: ATTR_SUBTYPE_PROPERTIES, required: false, description: "Optional note per option value." },
       ],
     });
     registry.extend(TYPE_FIELD, FIELD_SUBTYPE_STRING, {

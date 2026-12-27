@@ -754,13 +754,11 @@ public final class CanonicalJsonSerializer {
      *       serializes its single value as a one-element JSON array.</li>
      *   <li>A {@link com.metaobjects.attr.StringArrayAttribute} (whose value is a
      *       {@code List<String>}) serializes as a JSON array.</li>
-     *   <li>OBJECT-datatype attrs (e.g. {@code attr.filter}) whose value is a
-     *       {@link java.util.Map} serialize as a JSON object via {@code Gson.toJsonTree}.
-     *       This covers nested Maps and List values inside the map (e.g. the
-     *       {@code {in: [...]} } form produced by {@code FilterAttribute} desugar).
-     *       {@link com.metaobjects.attr.PropertiesAttribute} is NOT affected — it
-     *       declares {@link com.metaobjects.DataTypes#CUSTOM}, not OBJECT, and does
-     *       not reach this branch.</li>
+     *   <li>OBJECT-datatype attrs (e.g. {@code attr.filter}, {@code attr.properties},
+     *       {@code attr.intMap}, {@code attr.expression}) whose value is a
+     *       {@link java.util.Map} serialize as a JSON object via {@code Gson.toJsonTree},
+     *       recursively sorting all-scalar maps and preserving declaration order for
+     *       maps carrying nested objects or arrays (matching TS/Python/C#/Rust).</li>
      *   <li>Boolean, int/long, double values map to their JSON primitive types.</li>
      *   <li>Everything else serializes as a JSON string.</li>
      * </ul>
@@ -771,37 +769,20 @@ public final class CanonicalJsonSerializer {
 
         // OBJECT-datatype attr with a Map value: emit as a JSON object.
         // Guard: DataTypes.OBJECT ensures only attrs that explicitly declare object
-        // semantics (e.g. FilterAttribute, IntMapAttribute) take this path.
-        // Gson.toJsonTree handles nested Maps/Lists/primitives natively, so the full
-        // desugared filter structure ({field: {op: value}, ...}) round-trips correctly.
+        // semantics (FilterAttribute, IntMapAttribute, ExpressionAttribute,
+        // PropertiesAttribute) take this path. Gson.toJsonTree handles nested
+        // Maps/Lists/primitives/nulls natively.
         //
         // Cross-port value-shape heuristic (mirrors TS's sortAttrValue / C#'s
-        // AttrObjectToJsonNode): the schema-free serializer distinguishes canonical
-        // key order by value SHAPE, not by attribute subtype —
-        //   • a flat scalar-valued map (e.g. attr.intMap's @intValueMap: {member: int})
-        //     sorts its keys alphabetically in canonical form (matches the Java
-        //     PropertiesAttribute-style sorted-object precedent below).
-        //   • a map carrying at least one nested object/array value (e.g. attr.filter's
-        //     desugared {field: {op: value}} clauses, or/and composition arrays, or
-        //     attr.expression's expression tree) preserves declaration order — that
-        //     order is semantically significant and must not be reordered.
+        // AttrObjectToJsonNode / Python's _sort_attr_value / Rust's sort_value):
+        // recursively, any map whose values are all scalar sorts its keys
+        // alphabetically; any map carrying at least one nested object/array value
+        // preserves declaration order.
         if (attr.getDataType() == DataTypes.OBJECT && value instanceof Map) {
-            Map<?, ?> map = (Map<?, ?>) value;
-            boolean allScalar = map.values().stream().allMatch(v ->
-                v == null || v instanceof String || v instanceof Boolean || v instanceof Number);
-            if (allScalar) {
-                Map<String, Object> sorted = new java.util.TreeMap<>();
-                for (Map.Entry<?, ?> e : map.entrySet()) {
-                    sorted.put(String.valueOf(e.getKey()), e.getValue());
-                }
-                return GSON.toJsonTree(sorted);
-            }
-            return GSON.toJsonTree(value);
+            return GSON.toJsonTree(sortAttrValue(value));
         }
 
-        // PropertiesAttribute (DataTypes.CUSTOM, value is java.util.Properties):
-        // emit as a JSON object with string-valued keys. Cross-port: TS/C# both
-        // serialize attr.properties as `@<name>: { key: value, ... }`.
+        // Legacy fallback for custom DataTypes.CUSTOM attributes holding java.util.Properties:
         if (value instanceof java.util.Properties) {
             java.util.Properties props = (java.util.Properties) value;
             JsonObject obj = new JsonObject();
@@ -839,6 +820,35 @@ public final class CanonicalJsonSerializer {
         }
 
         return primitiveToJson(value);
+    }
+
+    /**
+     * Recursively normalizes an object-shaped attribute value for canonical JSON:
+     * any map whose values are all scalar sorts its keys alphabetically; any map
+     * carrying at least one nested list or map preserves declaration order. Mirrors
+     * TS {@code sortAttrValue}, Python {@code _sort_attr_value}, C# {@code AttrObjectToJsonNode},
+     * and Rust {@code sort_value}.
+     */
+    private static Object sortAttrValue(Object value) {
+        if (value instanceof List<?> list) {
+            List<Object> out = new ArrayList<>(list.size());
+            for (Object item : list) {
+                out.add(sortAttrValue(item));
+            }
+            return out;
+        }
+        if (value instanceof Map<?, ?> map) {
+            boolean allScalar = map.values().stream().allMatch(v ->
+                v == null || v instanceof String || v instanceof Boolean || v instanceof Number);
+            Map<String, Object> out = allScalar
+                ? new java.util.TreeMap<>()
+                : new java.util.LinkedHashMap<>();
+            for (Map.Entry<?, ?> e : map.entrySet()) {
+                out.put(String.valueOf(e.getKey()), sortAttrValue(e.getValue()));
+            }
+            return out;
+        }
+        return value;
     }
 
     /** An attribute's authored (pre-canonicalization) value: a string, or a list of strings. */

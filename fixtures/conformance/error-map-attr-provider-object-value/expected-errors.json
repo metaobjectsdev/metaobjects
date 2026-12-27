@@ -1,0 +1,22 @@
+{
+  "errors": [
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "messageIncludes": [
+        "contactPicker",
+        "optionNotes",
+        "active",
+        "cannot be an object",
+        "single text, number or true/false"
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.contacts.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.value'].children[1]['layout.picker']"
+      }
+    }
+  ],
+  "warnings": []
+}
