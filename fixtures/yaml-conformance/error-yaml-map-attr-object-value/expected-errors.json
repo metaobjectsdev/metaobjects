@@ -1,0 +1,23 @@
+{
+  "errors": [
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "messageIncludes": [
+        "status",
+        "enumDoc",
+        "OPEN",
+        "cannot be an object",
+        "single text, number or true/false"
+      ],
+      "source": {
+        "format": "yaml",
+        "files": [
+          "input.yaml"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[1]['field.enum']",
+        "yamlPosition": { "line": 9, "col": 13 }
+      }
+    }
+  ],
+  "warnings": []
+}

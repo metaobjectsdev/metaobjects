@@ -45,7 +45,6 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
 
 /**
@@ -381,12 +380,14 @@ public final class MetaObjectExtractor {
             return Map.of();
         }
         Object raw = field.getMetaAttr(EnumField.ATTR_ENUM_ALIAS).getValue();
-        if (!(raw instanceof Properties props) || props.isEmpty()) {
+        if (!(raw instanceof Map<?, ?> props) || props.isEmpty()) {
             return Map.of();
         }
         Map<String, String> aliases = new java.util.LinkedHashMap<>();
-        for (String key : props.stringPropertyNames()) {
-            aliases.put(key, props.getProperty(key));
+        for (Map.Entry<?, ?> entry : props.entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null) {
+                aliases.put(String.valueOf(entry.getKey()), String.valueOf(entry.getValue()));
+            }
         }
         return aliases;
     }

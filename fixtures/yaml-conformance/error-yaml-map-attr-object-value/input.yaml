@@ -1,0 +1,21 @@
+metadata:
+  package: acme
+  children:
+    - object:
+        name: Ticket
+        children:
+          - field.long:
+              name: id
+          - field.enum:
+              name: status
+              values:
+                - OPEN
+                - CLOSED
+              enumDoc:
+                OPEN:
+                  summary: Active ticket
+                  owner: triage
+                CLOSED: Resolved
+          - identity.primary:
+              name: id
+              fields: id

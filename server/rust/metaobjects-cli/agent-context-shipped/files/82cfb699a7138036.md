@@ -133,8 +133,10 @@ emitted too, and a measure with `@default` is a `COALESCE` whose column MySQL re
   generated write schema for a `field.time` column accepts `HH:MM[:SS[.fff]]` only and answers
   an offset with a 400. A `field.time` inside a value object is stored as JSON and still
   accepts an offset.
-- **Index options.** MySQL has no partial indexes, so `@where` is not emitted. `@using` is not
-  emitted either, because MySQL's index types are not access methods. Expression indexes
-  (`@expr`) are emitted.
+- **Index options.** MySQL has no partial indexes, so `@where` is not emitted on base indexes,
+  and a TPH subtype unique key (`identity.secondary` or `@unique` declared on a subtype) is
+  refused by Drizzle codegen with `ERR_DRIZZLE_UNSUPPORTED_INDEX` rather than emitted
+  unfiltered or silently dropped. `@using` is not emitted either, because MySQL's index types
+  are not access methods. Expression indexes (`@expr`) are emitted.
 - **The `callable` generator** (stored procedures and table functions) emits Postgres calls
   only.

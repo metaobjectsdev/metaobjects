@@ -222,6 +222,8 @@ _TEMPLATE_SUBTYPE_ONLY_ATTRS: dict[str, frozenset[str]] = {
     tc.TEMPLATE_ATTR_TOOL_NAME: frozenset({tc.TEMPLATE_SUBTYPE_TOOLCALL}),
 }
 
+_PROPERTIES_SCALAR_HINT = "each value must be a single text, number or true/false"
+
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
@@ -652,13 +654,17 @@ def _validate_attr_schema(
                     and isinstance(raw_value, dict)
                     and attr_node.name != ATTR_RENAMED_FROM
                 ):
-                    list_keys = [k for k, v in raw_value.items() if isinstance(v, list)]
-                    if list_keys:
-                        for key in list_keys:
+                    bad_entries = [
+                        (k, "a list" if isinstance(v, list) else "an object")
+                        for k, v in raw_value.items()
+                        if isinstance(v, (list, dict))
+                    ]
+                    if bad_entries:
+                        for key, kind in bad_entries:
                             errors.append(
                                 MetaError(
                                     f"{_node_label(node)} attribute '@{attr_node.name}' key '{key}' "
-                                    f"cannot be a list; each value must be a single text, number or true/false",
+                                    f"cannot be {kind}; {_PROPERTIES_SCALAR_HINT}",
                                     ErrorCode.ERR_BAD_ATTR_VALUE,
                                     envelope=node.source,
                                 )
@@ -942,8 +948,8 @@ def _validate_enum_string_value_map(node: MetaData, errors: list[MetaError]) -> 
         bad(f"keys must exactly match '@{FIELD_ATTR_VALUES}' members ({'; '.join(parts)}).")
     seen: dict[str, str] = {}
     for member, value in raw.items():
-        if isinstance(value, list):
-            continue  # Check 2 already reported list value in properties map
+        if isinstance(value, (list, dict)):
+            continue  # Check 2 already reported list/object value in properties map
         if not isinstance(value, str) or value == "":
             bad(f"member {member!r} must map to a non-empty string.")
             continue
