@@ -5,10 +5,9 @@ import {
   type GeneratorFactory,
   packageToPath,
   servesClientTier,
-  servesWriteApi,
-  isProjection,
   effectivePackage,
 } from "@metaobjectsdev/codegen-ts";
+import { hasGeneratedFormTarget, isOperationInputObject } from "@metaobjectsdev/codegen-ts/templates/form-whole";
 import {
   GENERATED_HEADER,
   GENERATED_EDIT_NOTE,
@@ -60,9 +59,13 @@ export const barrel = function barrel(opts?: AngularBarrelOpts): Generator {
         // that was never emitted is a hard build break in the consumer app.
         if (servesClientTier(e)) {
           reExport(`${e.name}.service`, pkg);
+          reExport(`${e.name}.record.component`, pkg);
         }
-        if (servesWriteApi(e) && !isProjection(e)) {
-          reExport(`${e.name}.form.component`, pkg);
+        if (hasGeneratedFormTarget(e, ctx.loadedRoot)) {
+          const outName = isOperationInputObject(e, ctx.loadedRoot)
+            ? ctx.renderContext.valueObjectEmittedName(e)
+            : e.name;
+          reExport(`${outName}.form.component`, pkg);
         }
         if (servesClientTier(e) && hasDataGridLayout(e)) {
           reExport(`${e.name}.grid.component`, pkg);

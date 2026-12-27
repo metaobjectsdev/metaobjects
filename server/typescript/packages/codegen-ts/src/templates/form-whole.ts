@@ -12,7 +12,7 @@
 //     reference pickers (`identity.reference` -> target `choice` + list route), model
 //     `@default` literals, and `@autoSet: onUpdate` lock fields.
 
-import { CodegenError } from "@metaobjectsdev/codegen-ts/engine";
+import { CodegenError } from "../errors.js";
 import {
   apiPaginationOf,
   AUTO_SET_ON_UPDATE,
@@ -76,22 +76,17 @@ import {
   type MetaRoot,
   type MetaView,
 } from "@metaobjectsdev/metadata";
-import {
-  VIEW_CONTEXT_FORM,
-  flatSurfaceFields,
-  getPkFields,
-  hasGeneratedForm,
-  isCredentialField,
-  restPath,
-  servesReadApi,
-  viewForContext,
-} from "@metaobjectsdev/codegen-ts/engine";
-import { humanize, labelForEntry, viewKindForEntry } from "@metaobjectsdev/codegen-ts/templates/field-meta";
-import { drawsWholeForms, modelHasAnyGroup } from "@metaobjectsdev/codegen-ts/templates/record-groups";
+import { VIEW_CONTEXT_FORM, viewForContext } from "../view-context.js";
+import { flatSurfaceFields } from "../flattened.js";
+import { getPkFields } from "../pk-resolver.js";
+import { hasGeneratedForm, isCredentialField, servesReadApi } from "../api-surface.js";
+import { restPath } from "./entity-ui-descriptor.js";
+import { humanize, labelForEntry, viewKindForEntry } from "./field-meta.js";
+import { drawsWholeForms, modelHasAnyGroup } from "./record-groups.js";
 import {
   NUMERIC_FIELD_SUBTYPES,
   crossFieldLiteral,
-} from "@metaobjectsdev/codegen-ts/templates/zod-validators";
+} from "./zod-validators.js";
 
 export interface WholeFormFieldEntry {
   readonly key: string;

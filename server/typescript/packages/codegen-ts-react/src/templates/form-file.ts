@@ -124,7 +124,7 @@ import {
   type ReferencePickerSpec,
   type WholeFormFieldEntry,
   type WholeFormViewCheck,
-} from "./form-whole.js";
+} from "@metaobjectsdev/codegen-ts/templates/form-whole";
 import {
   humanize,
   inferViewKind,
