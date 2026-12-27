@@ -87,6 +87,12 @@ import type { DocsViewAttrValue, DocsViewLink } from "@metaobjectsdev/metadata";
 import type { PageNode, ReqEntry, ViewIndex } from "./view-index.js";
 import { STATUSES } from "./view-index.js";
 import {
+  defaultScreenMapScope,
+  filterScreenMapScope,
+  renderScreenMapSvg,
+  type ExplorerScreensData,
+} from "../screen-map-svg.js";
+import {
   dispositionPill,
   esc,
   GATE_SOURCE,
@@ -102,6 +108,7 @@ import {
 
 export const PAGE_OVERVIEW = "index.html";
 export const PAGE_MAP = "map.html";
+export const PAGE_SCREENS = "screens.html";
 export const PAGE_FEATURES = "requirements/features.html";
 export const PAGE_QUALITIES = "requirements/qualities.html";
 export const PAGE_MATRIX = "matrix.html";
@@ -347,6 +354,115 @@ export class Pages {
     return {
       sliceGroups: groups.map((g) => ({ label: esc(g.label), options: g.options.map((o) => ({ value: esc(o.value), label: esc(o.label) })) })),
       hasRequirements: ix.hasRequirements(),
+    };
+  }
+
+  // ─── Screens: places, SVG map and table ─────────────────────────────────────
+
+  screens(data: ExplorerScreensData): Record<string, unknown> {
+    const from = PAGE_SCREENS;
+    const defaultScope = defaultScreenMapScope(data);
+    const isLarge = data.places.length > data.largeThreshold;
+    const scoped = filterScreenMapScope(data, defaultScope);
+    const defaultScopeSet = new Set(scoped.places.map((p) => p.name));
+    const svgHtml = renderScreenMapSvg(scoped.places, scoped.arrows, {
+      ariaLabel: "Screen map",
+    });
+
+    const scopeGroups: { label: string; options: { value: string; label: string; selected: boolean }[] }[] = [
+      {
+        label: "Whole app",
+        options: [
+          {
+            value: "",
+            label: `All screens (${data.places.length})`,
+            selected: defaultScope === "",
+          },
+        ],
+      },
+    ];
+    if (data.frames.length > 0) {
+      scopeGroups.push({
+        label: "Frame",
+        options: data.frames.map((f) => ({
+          value: f.id,
+          label: `${f.label} (${f.places.length})`,
+          selected: defaultScope === f.id,
+        })),
+      });
+    }
+    if (data.objects.length > 0) {
+      scopeGroups.push({
+        label: "Object",
+        options: data.objects.map((o) => ({
+          value: o.id,
+          label: `${o.label} (${o.places.length})`,
+          selected: defaultScope === o.id,
+        })),
+      });
+    }
+
+    const defaultScopeLabel =
+      defaultScope === ""
+        ? "All screens"
+        : defaultScope.startsWith("frame:")
+          ? `frame ${data.frames.find((f) => f.id === defaultScope)?.label ?? defaultScope.slice("frame:".length)}`
+          : defaultScope.startsWith("object:")
+            ? `object ${data.objects.find((o) => o.id === defaultScope)?.label ?? defaultScope.slice("object:".length)}`
+            : defaultScope;
+
+    const formatArrows = (
+      items: readonly { readonly target: string; readonly kind: "free" | "written" }[],
+    ): string => {
+      if (items.length === 0) return '<span class="sub">—</span>';
+      return items
+        .map(
+          (a) =>
+            `<span class="sm-arr-chip sm-arr-${a.kind}" title="${a.kind === "written" ? "written (@opens)" : "free"}">${esc(a.target)}</span>`,
+        )
+        .join(" ");
+    };
+
+    const rows = data.places.map((p) => {
+      const labelHtml =
+        p.nodeId !== null && this.pageOf(p.nodeId) !== undefined
+          ? this.link(from, p.nodeId, p.label)
+          : `<strong>${esc(p.label)}</strong>`;
+      return {
+        name: esc(p.name),
+        labelHtml,
+        parent: p.parent !== null ? esc(p.parent) : "",
+        isFrame: p.isFrame,
+        isHandPage: p.kind === "page" && !p.isFrame,
+        isUnreachable: !p.reachable,
+        kind: esc(p.isFrame ? "frame" : p.kind === "page" ? "hand page" : p.kind),
+        hasAddress: p.address !== null && p.address !== undefined && p.address !== "",
+        address: esc(p.address ?? ""),
+        whoMayOpen: esc(p.whoMayOpen),
+        hasComponent: p.component !== null && p.component !== undefined && p.component !== "",
+        component: esc(p.component ?? ""),
+        arrowsInHtml: formatArrows(p.arrowsIn.map((a) => ({ target: a.from, kind: a.kind }))),
+        arrowsOutHtml: formatArrows(p.arrowsOut.map((a) => ({ target: a.to, kind: a.kind }))),
+        hiddenByDefault: isLarge && defaultScope !== "" && !defaultScopeSet.has(p.name),
+      };
+    });
+
+    return {
+      totalPlaces: data.places.length,
+      placesPlural: data.places.length === 1 ? "" : "s",
+      totalArrows: data.arrows.length,
+      arrowsPlural: data.arrows.length === 1 ? "" : "s",
+      largeThreshold: data.largeThreshold,
+      isLarge,
+      hasScopes: data.frames.length > 0 || data.objects.length > 0,
+      filterRowsByDefault: isLarge && defaultScope !== "",
+      defaultScopeLabel: esc(defaultScopeLabel),
+      scopeGroups: scopeGroups.map((g) => ({
+        label: esc(g.label),
+        options: g.options.map((o) => ({ value: esc(o.value), label: esc(o.label), selected: o.selected })),
+      })),
+      svgHtml,
+      rows,
     };
   }
 

@@ -493,8 +493,8 @@ export {
 } from "./loader/shortcuts.js";
 
 // Errors
-export { ParseError, MetaModelError, ERROR_CODES } from "./errors.js";
-export type { ErrorCode } from "./errors.js";
+export { ParseError, MetaModelError, ERROR_CODES, WARNING_CODES } from "./errors.js";
+export type { ErrorCode, WarningCode } from "./errors.js";
 
 // FR5a — loader error envelope + source-on-node (ADR-0009).
 // Re-exported from the package root so consumers that catch + repackage
@@ -678,6 +678,8 @@ export {
 export {
   WARN_GROUP_REPLACES_BASE,
   WARN_GROUP_EMPTY,
+  WARN_PLACE_UNREACHABLE,
+  WARN_PLACE_NO_COMPONENT,
   GROUPS_RULE_ID,
   groupsFindings,
   groupsRule,

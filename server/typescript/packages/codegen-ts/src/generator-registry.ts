@@ -57,6 +57,7 @@ import {
   agentDocsFile,
   metamodelDocsFile,
   docsSiteFile,
+  screenMapFile,
   cubeModel,
   jsonSchemaFile,
   openApiFile,
@@ -558,6 +559,17 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     options: "prompts?, subDir?, title?, stamp?, target?",
     ejectable: ejectable("docs-site"),
     note: "its builder stays packaged; `meta eject docs-site` copies the site's templates and assets into codegen/docs-site/.",
+  },
+  "screen-map": {
+    name: "screen-map",
+    kind: "generator",
+    layer: "docs",
+    description: "Standalone SVG diagram of every screen place and move (hand pages marked, steps inside their page, free arrows grey, written arrows colored).",
+    tier: "neutral",
+    factory: () => screenMapFile(),
+    factoryExport: "screenMapFile",
+    options: "subDir?, fileName?, title?, target?",
+    ejectable: ejectable("screen-map"),
   },
 
   // ----- capability -------------------------------------------------------

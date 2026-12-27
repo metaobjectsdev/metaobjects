@@ -60,6 +60,7 @@ import { renderAgentSchemaPage } from "../generators/agent-schema-page.js";
 import { renderAgentSchemaPageFromView } from "../generators/docs-view-pages.js";
 import { buildDocsView } from "@metaobjectsdev/metadata";
 import { renderAgentUiPage } from "../generators/agent-ui-page.js";
+import { renderAgentScreensPage } from "../generators/agent-screens-page.js";
 import { renderAgentRequirementsPage } from "../generators/agent-requirements-page.js";
 
 /** All three pages live here, under the docs root. */
@@ -153,6 +154,10 @@ export const agentDocsFile = function agentDocsFile(opts?: AgentDocsFileOpts): G
           }
         }
       }
+
+      // ---- screens.md
+      const screens = renderAgentScreensPage(ctx.loadedRoot, ctx.inputRoot ?? ctx.projectRoot);
+      if (screens !== "") files.push({ path: `${dir}/screens.md`, content: screens });
 
       // ---- requirements.md
       const requirements = renderAgentRequirementsPage(ctx.loadedRoot, ctx.inLedger, provider);

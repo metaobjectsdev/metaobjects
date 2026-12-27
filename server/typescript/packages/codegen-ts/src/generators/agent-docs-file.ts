@@ -44,6 +44,7 @@ import { renderAgentSchemaPage } from "./agent-schema-page.js";
 import { renderAgentSchemaPageFromView } from "./docs-view-pages.js";
 import { buildDocsView } from "@metaobjectsdev/metadata";
 import { renderAgentUiPage } from "./agent-ui-page.js";
+import { renderAgentScreensPage } from "./agent-screens-page.js";
 import { renderAgentRequirementsPage } from "./agent-requirements-page.js";
 import type { AgentSchemaInput } from "./agent-schema-input.js";
 import { enumConstantNames } from "../enum-constant-names.js";
@@ -142,6 +143,10 @@ export const agentDocsFile = function agentDocsFile(opts?: AgentDocsFileOpts): G
           }
         }
       }
+
+      // ---- screens.md
+      const screens = renderAgentScreensPage(ctx.loadedRoot, ctx.inputRoot ?? ctx.projectRoot);
+      if (screens !== "") files.push({ path: `${dir}/screens.md`, content: screens });
 
       // ---- requirements.md
       const requirements = renderAgentRequirementsPage(ctx.loadedRoot, ctx.inLedger, provider);

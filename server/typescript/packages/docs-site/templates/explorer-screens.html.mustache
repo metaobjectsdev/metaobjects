@@ -1,0 +1,44 @@
+<h1>Screens <span class="h-sub">{{totalPlaces}} place{{placesPlural}} · {{totalArrows}} arrow{{arrowsPlural}}</span></h1>
+<div class="sub">Every screen place in the model and the moves between them. Hand pages are marked, steps sit inside their page, free arrows are grey and written <code>@opens</code> arrows are colored.</div>
+{{#hasScopes}}
+<div class="toolbar">
+  <label>Scope <select id="screenScope">{{#scopeGroups}}<optgroup label="{{{label}}}">{{#options}}<option value="{{{value}}}"{{#selected}} selected{{/selected}}>{{{label}}}</option>{{/options}}</optgroup>{{/scopeGroups}}</select></label>
+  <label><input type="checkbox" id="screenFilterRows"{{#filterRowsByDefault}} checked{{/filterRowsByDefault}}> filter table to scope</label>
+</div>
+{{/hasScopes}}
+<div id="screenScopeNote" class="note"{{^isLarge}} hidden{{/isLarge}}>{{#isLarge}}This app has {{totalPlaces}} places (more than {{largeThreshold}}), so the picture opens on <strong>{{{defaultScopeLabel}}}</strong>. Pick another frame or object above, or choose All screens.{{/isLarge}}</div>
+<div class="card screen-map-card">
+  <div id="screenMapSvg" class="sm-wrap">{{{svgHtml}}}</div>
+</div>
+<h2>Places <span class="h-sub" id="screenTableCount">{{totalPlaces}}</span></h2>
+<div class="card tablewrap">
+  <table id="screenPlacesTable">
+    <thead>
+      <tr>
+        <th>Place</th>
+        <th>Kind</th>
+        <th>Address</th>
+        <th>Who may open</th>
+        <th>Component</th>
+        <th>Arrows in</th>
+        <th>Arrows out</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#rows}}
+      <tr data-place="{{{name}}}"{{#hiddenByDefault}} hidden{{/hiddenByDefault}}>
+        <td>
+          <div>{{{labelHtml}}}{{#isFrame}} <span class="pill sm-pill-frame">frame</span>{{/isFrame}}{{#isHandPage}} <span class="pill sm-pill-hand">hand page</span>{{/isHandPage}}{{#isUnreachable}} <span class="chip v-warn" title="WARN_PLACE_UNREACHABLE: no arrow leads here from any frame">unreachable</span>{{/isUnreachable}}</div>
+          <div class="small mono sub">{{{name}}}{{#parent}} · step of {{{parent}}}{{/parent}}</div>
+        </td>
+        <td><code>{{{kind}}}</code></td>
+        <td>{{#hasAddress}}<code>{{{address}}}</code>{{/hasAddress}}{{^hasAddress}}<span class="sub">—</span>{{/hasAddress}}</td>
+        <td>{{{whoMayOpen}}}</td>
+        <td>{{#hasComponent}}<code>{{{component}}}</code>{{/hasComponent}}{{^hasComponent}}<span class="sub">—</span>{{/hasComponent}}</td>
+        <td>{{{arrowsInHtml}}}</td>
+        <td>{{{arrowsOutHtml}}}</td>
+      </tr>
+      {{/rows}}
+    </tbody>
+  </table>
+</div>

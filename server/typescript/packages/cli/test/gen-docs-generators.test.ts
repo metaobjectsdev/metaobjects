@@ -492,7 +492,7 @@ describe("meta gen --list — documentation rows are wired like the rest", () =>
     }>;
     const docs = list.filter((r) => r.layer === "docs");
     expect(docs.map((r) => r.name).sort()).toEqual(
-      ["agent-docs", "api-docs", "docs-site", "metamodel-docs", "requirements"],
+      ["agent-docs", "api-docs", "docs-site", "metamodel-docs", "requirements", "screen-map"],
     );
     for (const r of docs) expect(r.wire?.import, r.name).toContain("@metaobjectsdev/codegen-ts/generators");
     expect(list.some((r) => r.name === "mermaid-er")).toBe(false);

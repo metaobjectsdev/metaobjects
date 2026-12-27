@@ -19,6 +19,12 @@ export const WARN_GROUP_REPLACES_BASE = "WARN_GROUP_REPLACES_BASE";
 /** A group has no effective views and nothing extends it. */
 export const WARN_GROUP_EMPTY = "WARN_GROUP_EMPTY";
 
+/** A place on the screen map that no arrow reaches from any frame. */
+export const WARN_PLACE_UNREACHABLE = "WARN_PLACE_UNREACHABLE";
+
+/** A written place with no component bound in `defineScreens({ pages })`. */
+export const WARN_PLACE_NO_COMPONENT = "WARN_PLACE_NO_COMPONENT";
+
 /** The rule id registered under `metaobjects-screens`. */
 export const GROUPS_RULE_ID = "groups";
 

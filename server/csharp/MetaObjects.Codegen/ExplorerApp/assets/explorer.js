@@ -144,6 +144,62 @@
     });
   }
 
+  // ── Screens page scope switcher (pure SVG, no Cytoscape required) ────────
+  var screenScopeSel = $("#screenScope"), screenSvgHost = $("#screenMapSvg");
+  if (screenScopeSel && screenSvgHost && D.screenSvgs) {
+    var screenFilterCb = $("#screenFilterRows");
+    var screenNote = $("#screenScopeNote");
+    var screenCount = $("#screenTableCount");
+    var screenParams = new URLSearchParams(query());
+    var initScope = screenParams.get("scope");
+    if (initScope !== null && Object.prototype.hasOwnProperty.call(D.screenSvgs, initScope)) {
+      screenScopeSel.value = initScope;
+    }
+    var applyScreenScope = function (writeUrl) {
+      var scope = screenScopeSel.value;
+      var svg = D.screenSvgs[scope];
+      if (typeof svg === "string") screenSvgHost.innerHTML = svg;
+      var inScopeList = (D.screenScopePlaces && D.screenScopePlaces[scope]) || null;
+      var inScope = null;
+      if (inScopeList) {
+        inScope = {};
+        inScopeList.forEach(function (n) { inScope[n] = 1; });
+      }
+      var filterRows = !!(screenFilterCb && screenFilterCb.checked && scope !== "" && inScope);
+      var visible = 0;
+      document.querySelectorAll("#screenPlacesTable tbody tr").forEach(function (tr) {
+        var name = tr.getAttribute("data-place");
+        var showRow = !filterRows || !!(name && inScope[name]);
+        tr.hidden = !showRow;
+        if (showRow) visible++;
+      });
+      if (screenCount) {
+        screenCount.textContent = filterRows ? visible + " of " + (D.screenTotal || visible) : String(D.screenTotal || visible);
+      }
+      if (screenNote) {
+        var isLarge = (D.screenTotal || 0) > (D.screenLargeThreshold || 60);
+        if (isLarge) {
+          var label = (D.screenScopeLabels && D.screenScopeLabels[scope]) || scope || "All screens";
+          screenNote.hidden = false;
+          screenNote.innerHTML = scope === ""
+            ? "Showing all " + esc(D.screenTotal) + " places at once. Pick a frame or object above to narrow the picture."
+            : "This app has " + esc(D.screenTotal) + " places (more than " + esc(D.screenLargeThreshold || 60) + "), so the picture is scoped to <strong>" + esc(label) + "</strong>. Pick another frame or object above, or choose All screens.";
+        } else {
+          screenNote.hidden = true;
+        }
+      }
+      if (writeUrl) {
+        var nextP = new URLSearchParams(query());
+        if (scope) nextP.set("scope", scope); else nextP.delete("scope");
+        var qs = nextP.toString();
+        setQuery(qs ? "?" + qs : "");
+      }
+    };
+    screenScopeSel.addEventListener("change", function () { applyScreenScope(true); });
+    if (screenFilterCb) screenFilterCb.addEventListener("change", function () { applyScreenScope(false); });
+    applyScreenScope(false);
+  }
+
   if (typeof window.cytoscape !== "function") {
     document.querySelectorAll(".graph").forEach(function (g) {
       g.innerHTML = '<div class="note" style="margin:12px">The graph library did not load. Every node still has its own page.</div>';

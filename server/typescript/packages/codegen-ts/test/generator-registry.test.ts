@@ -55,6 +55,7 @@ const EXPECTED_NEUTRAL = [
   "agent-docs",
   "metamodel-docs",
   "docs-site",
+  "screen-map",
   "contract-schema",
   "openapi",
 ] as const;
@@ -94,7 +95,7 @@ describe("generator-registry (ADR-0021 D3)", () => {
   test("every docs-layer entry writes to the docs target by default", () => {
     const docsLayer = Object.values(generatorRegistry).filter((e) => e.layer === "docs");
     expect(docsLayer.map((e) => e.name).sort()).toEqual(
-      ["agent-docs", "api-docs", "docs-site", "metamodel-docs", "requirements"],
+      ["agent-docs", "api-docs", "docs-site", "metamodel-docs", "requirements", "screen-map"],
     );
     for (const entry of docsLayer) expect(entry.factory().target, entry.name).toBe("docs");
   });
