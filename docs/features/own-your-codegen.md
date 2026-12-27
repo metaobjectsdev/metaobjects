@@ -456,9 +456,9 @@ This is the one statement of the hand-edit guard. The other docs point here.
 
 **Change the model and run `gen`.** When the output has the wrong shape, change the generator
 instead. Do not plan on editing a generated file: an edit is a second copy of a rule the model
-owns, and `verify --codegen` fails on it. In TypeScript a project can allow hand edits
-(`verify.handEdits` set to `"notice"`, or not set; `meta init` writes `"fail"`), except in a
-`*.names.ts` file, where one always fails. In every other port any hand edit fails. The note at
+owns, and `verify --codegen` reports it. In TypeScript, `verify.handEdits` decides whether that
+fails: `"fail"` (what `meta init` writes) fails the run, while `"notice"` or no setting only reports
+it. A `*.names.ts` file always fails. In every other port any hand edit fails. The note at
 the top of each generated file says this for its own language, and an opt-in
 [end-of-turn check](end-of-turn-check.md) says it to a coding agent.
 

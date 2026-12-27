@@ -97,7 +97,7 @@ export { decideAndWrite, GitMissingError, WRITE_STATUSES } from "./overwrite-pol
 // `listGeneratedPaths` answers the sibling question — WHICH paths we have ever
 // written — which is how the gate scopes itself to its own output instead of
 // convicting every stranger's file that happens to sit in the same directory.
-export { contentHash, readGeneratedHash, listGeneratedPaths, listGeneratedProvenance, recordGeneratedProvenance } from "./overwrite-policy.js";
+export { contentHash, readGeneratedHash, readGeneratedHashes, listGeneratedPaths, listGeneratedProvenance, recordGeneratedProvenance } from "./overwrite-policy.js";
 export {
   HASHES_DIR,
   LEGACY_HASHES_FILE,

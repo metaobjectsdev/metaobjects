@@ -137,6 +137,26 @@ function ownerHasGroups(field: MetaField, owner: MetaObject | undefined): boolea
 }
 
 /**
+ * True when `field` declares several explicitly named views, none is named for `context`,
+ * and neither `owner` nor `field`'s declaring object carries `group.views`.
+ *
+ * `viewForContext` throws `CodegenError` for this shape because a screen must choose one
+ * view; documentation pages such as `agent/ui.md` use this predicate to list every named
+ * view instead of swallowing unrelated `CodegenError`s.
+ */
+export function hasAmbiguousNamedViewsForContext(
+  field: MetaField,
+  context: string,
+  owner?: MetaObject,
+): boolean {
+  const declared = field.views();
+  if (declared.length <= 1) return false;
+  if (declared.some((v) => v.name === context)) return false;
+  if (ownerHasGroups(field, owner)) return false;
+  return declared.every((v) => v.name.length > 0);
+}
+
+/**
  * The view a field declares for `context`, or `undefined` when it declares none
  * at all (the caller's existing "no view" path — an inferred default — applies).
  *

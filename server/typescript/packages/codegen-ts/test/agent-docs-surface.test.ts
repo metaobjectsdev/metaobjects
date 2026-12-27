@@ -14,6 +14,12 @@ import { makeRenderContext } from "../src/render-context.js";
 import { buildPkMap } from "../src/pk-resolver.js";
 import { buildRelationMap } from "../src/relation-resolver.js";
 import type { GenContext } from "../src/generator.js";
+import { CodegenError } from "../src/errors.js";
+import {
+  buildAgentUiFieldDescriptor,
+  buildEntityUiDescriptor,
+} from "../src/templates/entity-ui-descriptor.js";
+import { VIEW_CONTEXT_FORM, VIEW_CONTEXT_GRID, viewForContext } from "../src/view-context.js";
 
 async function load(model: unknown): Promise<MetaRoot> {
   const res = await new MetaDataLoader().load([
@@ -877,5 +883,171 @@ describe("agent/ui.md not written: advisory through ctx.warn", () => {
     const ctx: GenContext = { ...makeCtx(root, "", false), warn: (m) => warnings.push(m) };
     await agentDocsFile().generate(ctx);
     expect(warnings).toEqual([]);
+  });
+});
+
+describe("agent/ui.md — inherited field with two named views and no group.views", () => {
+  const MULTI_VIEW_MODEL = {
+    "metadata.root": {
+      package: "acme::shop",
+      children: [
+        {
+          "object.entity": {
+            name: "Tracked",
+            abstract: true,
+            children: [
+              {
+                "field.long": {
+                  name: "id",
+                  children: [
+                    { "view.text": { name: "plain" } },
+                    { "view.hotlink": { name: "link" } },
+                  ],
+                },
+              },
+              { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            ],
+          },
+        },
+        // Inherits `id` (with `plain` + `link` views) via entity extends, declares NO group.views.
+        {
+          "object.entity": {
+            name: "Customer",
+            extends: "acme::shop::Tracked",
+            children: [
+              { "source.rdb": { "@table": "customers" } },
+              { "field.string": { name: "name", "@required": true } },
+            ],
+          },
+        },
+        // Inherits `id` via field-level extends, declares NO group.views.
+        {
+          "object.entity": {
+            name: "Invoice",
+            children: [
+              { "source.rdb": { "@table": "invoices" } },
+              { "field.long": { name: "id", extends: "acme::shop::Tracked.id" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              { "field.string": { name: "number", "@required": true } },
+            ],
+          },
+        },
+        // Sibling that DOES declare group.views — keeps its exact single-view default behavior.
+        {
+          "object.entity": {
+            name: "Order",
+            extends: "acme::shop::Tracked",
+            children: [
+              { "source.rdb": { "@table": "orders" } },
+              { "field.string": { name: "reference", "@required": true } },
+              { "group.views": { name: "list", "@views": ["id", "id.link", "reference"] } },
+            ],
+          },
+        },
+      ],
+    },
+  };
+
+  test("agentDocsFile() generates agent pages and ui.md names both views for entities without group.views", async () => {
+    const root = await load(MULTI_VIEW_MODEL);
+    const files = await emit(root, undefined, "", true);
+    expect(files.has("agent/schema.md")).toBe(true);
+    const ui = files.get("agent/ui.md");
+    expect(ui).toBeDefined();
+
+    for (const entityKey of ["acme::shop::Customer", "acme::shop::Invoice"]) {
+      const start = ui!.indexOf(`## \`${entityKey}\``);
+      expect(start).toBeGreaterThan(-1);
+      const nextHeading = ui!.indexOf("\n## `", start + 1);
+      const section = nextHeading === -1 ? ui!.slice(start) : ui!.slice(start, nextHeading);
+      const idRow = section.split("\n").find((l) => l.startsWith("| `id` |"));
+      expect(idRow).toBeDefined();
+      const cells = idRow!.split("|").map((c) => c.trim());
+      // Control cell (index 3) names both declared views (`plain` and `link`) with their controls.
+      expect(cells[3]).toContain("plain");
+      expect(cells[3]).toContain("text");
+      expect(cells[3]).toContain("link");
+      expect(cells[3]).toContain("hotlink");
+      // HTML type cell (index 4) stays empty when no single form view is selected.
+      expect(cells[4]).toBe("");
+    }
+
+    // Order declares group.views, so its `id` row keeps the single default control (`text`).
+    const orderStart = ui!.indexOf("## `acme::shop::Order`");
+    expect(orderStart).toBeGreaterThan(-1);
+    const orderSection = ui!.slice(orderStart);
+    const orderIdRow = orderSection.split("\n").find((l) => l.startsWith("| `id` |"));
+    expect(orderIdRow).toBeDefined();
+    expect(orderIdRow!.split("|").map((c) => c.trim())[3]).toBe("`text`");
+
+    // Headless run (includeUiTier: false) also succeeds without throwing CodegenError.
+    const headlessFiles = await emit(root, undefined, "", false);
+    expect(headlessFiles.has("agent/schema.md")).toBe(true);
+    expect(headlessFiles.has("agent/ui.md")).toBe(false);
+  });
+
+  test("viewForContext and buildEntityUiDescriptor still throw CodegenError where a screen must choose one view", async () => {
+    const root = await load(MULTI_VIEW_MODEL);
+    const customer = root.objects().find((o) => o.name === "Customer")!;
+    const customerId = customer.fields().find((f) => f.name === "id")!;
+    expect(() => viewForContext(customerId, VIEW_CONTEXT_FORM, customer)).toThrow(CodegenError);
+    expect(() => viewForContext(customerId, VIEW_CONTEXT_GRID, customer)).toThrow(CodegenError);
+    expect(() => buildEntityUiDescriptor(customer, root)).toThrow(CodegenError);
+  });
+
+  test("two unnamed views without group.views still throw CodegenError in agentDocsFile()", async () => {
+    const unnamedModel = {
+      "metadata.root": {
+        package: "acme::shop",
+        children: [
+          {
+            "object.entity": {
+              name: "Broken",
+              children: [
+                { "source.rdb": { "@table": "broken" } },
+                {
+                  "field.string": {
+                    name: "title",
+                    children: [{ "view.text": {} }, { "view.textarea": {} }],
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    };
+    const root = await load(unnamedModel);
+    await expect(emit(root, undefined, "", true)).rejects.toThrow(CodegenError);
+  });
+
+  test("buildAgentUiFieldDescriptor rethrows unrelated CodegenError even when a field has multiple named views", async () => {
+    const root = await load(MULTI_VIEW_MODEL);
+    // Order declares group.views over `id` (`plain` + `link`), so `hasAmbiguousNamedViewsForContext`
+    // is false; an unrelated CodegenError from field metadata resolution must not be swallowed.
+    const order = root.objects().find((o) => o.name === "Order")!;
+    const orderId = order.fields().find((f) => f.name === "id")!;
+    const sentinel = new CodegenError("unrelated descriptor failure", { code: "ERR_TEST_SENTINEL" });
+    const throwingField = Object.create(orderId, {
+      validators: {
+        value: () => {
+          throw sentinel;
+        },
+      },
+    });
+    expect(() => buildAgentUiFieldDescriptor(throwingField, root, order)).toThrow(sentinel);
+
+    // Likewise on Customer (no group.views, two named views), a CodegenError from validators
+    // must propagate instead of being masked as named views.
+    const customer = root.objects().find((o) => o.name === "Customer")!;
+    const customerId = customer.fields().find((f) => f.name === "id")!;
+    const throwingCustomerField = Object.create(customerId, {
+      validators: {
+        value: () => {
+          throw sentinel;
+        },
+      },
+    });
+    expect(() => buildAgentUiFieldDescriptor(throwingCustomerField, root, customer)).toThrow(sentinel);
   });
 });

@@ -290,7 +290,7 @@ import { EntityFetcherProvider, EntityGrid } from "@metaobjectsdev/tanstack";
 - For new features or non-trivial changes, prefer the **brainstorming → plan → implementation** flow. Don't jump to implementation without a plan.
 - Entity records are **prescriptive** (drive codegen + runtime). The other record types (decision, principle, convention, glossary, failure) are **descriptive** (supporting context for reasoning).
 - Confidence and provenance are first-class on memory records. Bias toward under-flagging on drift checks (false-positive rate >15% is a kill criterion).
-- Templates are user-owned plain TS. Change a generated file through the model or its generator: `meta gen` merges a hand edit, but `meta verify --codegen` fails on it unless the project allows hand edits.
+- Templates are user-owned plain TS. Change a generated file through the model or its generator: `meta gen` merges a hand edit, but `meta verify --codegen` reports it, and fails on it if `verify.handEdits` is `fail`.
 - TDD discipline throughout implementation.
 - **Cross-language conformance fixtures** live at `fixtures/conformance/`. Adding new metamodel behavior means adding a conformance fixture so every language port (TS, Java, Python, C#) automatically verifies it. See `spec/conformance-tests.md` for the fixture format and canonical serializer contract.
 

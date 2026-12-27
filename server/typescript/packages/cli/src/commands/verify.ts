@@ -73,7 +73,7 @@ import { responseFindings } from "../lib/response-verify.js";
 import { loadMemoryOptionsFrom, loadMetaobjectsConfig, RemovedNamingConfigError, resolveGenCollection, resolveGenConfigDir } from "../lib/load-metaobjects-config.js";
 import { collectionLoadOptions } from "../lib/collection-load-options.js";
 import { schemaBuildOptions, type SchemaBuildOptions } from "../lib/schema-build-options.js";
-import { computeCodegenDrift } from "../lib/codegen-drift.js";
+import { computeCodegenDrift, generatorsReproduce } from "../lib/codegen-drift.js";
 import { computeGenInputs, decideVerifyNoDrift, isCi, withModel } from "../lib/gen-fingerprint.js";
 import { declaredGeneratorNames, isModelRefusal, modelHashTree, partitionGeneratorsOff, walkRequirements } from "@metaobjectsdev/codegen-ts";
 import { composeCatalog, packagedWiring } from "../lib/catalog.js";
@@ -2494,20 +2494,29 @@ export async function verifyCommand(
     // that regenerating would "fix" by changing the JSON the API writes. Name the setting.
     const stale = result.driftedFiles.length - result.handEditedNames.length -
       result.editedOrphans.length - result.outdatedNotes.length;
-    if (stale > 0) {
+    // Only the files that differ are rendered again; a setting that explains those is then
+    // confirmed over the complete output. `wire` changes content, never which files exist, so a
+    // missing or left-over file means no setting can match and nothing is rendered again.
+    if (stale > 0 && result.onlyContentDiffers) {
       const used = codegenRoot.wireFormat;
+      const drift = result;
+      const outdated = new Set(drift.outdatedNotes);
+      const differing = drift.driftedFiles.filter((file) => !outdated.has(file));
       const committed = await matchingWire(used, async (wire) => {
         codegenRoot.wireFormat = wire;
         try {
-          const probe = await computeCodegenDrift(config, codegenRoot, genConfigDir, genCollection.inScope,
-            genCollection.ownFiles, {
+          const probeArgs: Parameters<typeof computeCodegenDrift> = [
+            config, codegenRoot, genConfigDir, genCollection.inScope, genCollection.ownFiles, {
               sourceRoots: sourceRootsOf(genCollection),
               agentSchema: () => buildAgentSchemaInput(codegenRoot, config.dialect, () => {}, codegenSchema, genCollection.migrateDialect !== undefined),
               schemaSettings: codegenSchema,
               requirementLedger,
               inLedger: genCollection.inLedger,
               imported: genCollection.imported,
-            });
+            },
+          ];
+          if (!(await generatorsReproduce(differing, drift, ...probeArgs))) return false;
+          const probe = await computeCodegenDrift(...probeArgs);
           return probe.error === undefined && probe.driftedFiles.length === probe.outdatedNotes.length;
         } finally {
           codegenRoot.wireFormat = used;

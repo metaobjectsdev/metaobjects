@@ -4,6 +4,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Requires core 1.4 (`>=1.4.0-0 <2.0.0`).** The range was `>=1.3.0 <2.0.0`; `-0` lets a 1.4.0 release candidate in.
+  Upgrading: move every pack you use in the same change as core. `pack-config` `0.1.0-rc.1` does not load on core 1.4.
+
 - **Scheduled jobs report `@timeZone`.** When `app.job @timeZone` is set, the Compose comment and
   `unexpressed.md` print the job's time zone beside its schedule.
 

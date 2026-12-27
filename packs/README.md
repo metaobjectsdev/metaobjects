@@ -56,7 +56,7 @@ packs/<name>/
   "stability": "preview",
   "requires": { "metamodel": ">=1.3 <2", "packs": {} },
   "ports": {
-    "typescript": { "package": "@metaobjectsdev/pack-<name>", "core": ">=1.3.0 <2.0.0", "publish": false }
+    "typescript": { "package": "@metaobjectsdev/pack-<name>", "core": ">=1.4.0-0 <2.0.0", "publish": false }
   }
 }
 ```

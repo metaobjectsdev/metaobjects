@@ -5,6 +5,8 @@ Pack releases are tagged `pack-files-v<version>`.
 
 ## [0.1.0] - Unreleased (preview)
 
+- **Requires core 1.4 (`>=1.4.0-0 <2.0.0`).** The range was `>=1.3.0 <2.0.0`; `-0` lets a 1.4.0 release candidate in.
+  Upgrading: move core to 1.4 in the same change.
 - Added provider `metaobjects-files` extending core `field.*` with optional `@fileKey`,
   per-subtype `@fileFormat` (`timestamp`: `iso8601 | unixSeconds | unixMillis`; `date`:
   `isoDate | basicDate`; `boolean`: `trueFalse | onOff | yesNo | oneZero`; `string`:

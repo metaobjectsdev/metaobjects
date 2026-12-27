@@ -45,7 +45,8 @@ import { GENERATED_HEADER } from "../constants.js";
 import { generatableObjects, isReport } from "../source-detect.js";
 import { hasGeneratedForm, isCredentialField, restPath, servedPath, servesClientHooks, tphHierarchy, viewGroupLines } from "../api-surface.js";
 import {
-  buildEntityUiDescriptor,
+  buildAgentEntityUiDescriptor,
+  type AgentUiFieldDescriptor,
   type UiFieldDescriptor,
   type UiRule,
 } from "../templates/entity-ui-descriptor.js";
@@ -85,9 +86,16 @@ function ruleText(r: UiRule): string {
  * descriptor bug, one subtype family over; the predicate is shared with the form
  * generator (`valueObjectFor`) so the two cannot answer differently again.
  */
-function controlCell(f: UiFieldDescriptor): string {
-  if (f.nested === undefined) return `\`${f.view}\``;
-  return f.nested.isArray ? "nested sub-form (repeatable)" : "nested sub-form";
+function controlCell(f: AgentUiFieldDescriptor): string {
+  if (f.nested !== undefined) {
+    return f.nested.isArray ? "nested sub-form (repeatable)" : "nested sub-form";
+  }
+  if (f.namedViews !== undefined && f.namedViews.length > 0) {
+    return f.namedViews
+      .map((v) => `\`${mdCell(v.subType)}\` (\`${mdCell(v.name)}\`)`)
+      .join(", ");
+  }
+  return `\`${f.view}\``;
 }
 
 /** The HTML type cell — empty for a nested sub-form, which is not an input at all. */
@@ -252,7 +260,7 @@ export function renderAgentUiPage(root: MetaRoot, apiPrefix = ""): string {
   for (const obj of withUi) {
     out.push(`## \`${obj.resolutionKey()}\``);
     out.push("");
-    const descriptor = buildEntityUiDescriptor(obj, root);
+    const descriptor = buildAgentEntityUiDescriptor(obj, root);
     out.push(endpointLine(obj, root, apiPrefix));
     out.push("");
     if (descriptor.fields.length > 0) {

@@ -481,7 +481,7 @@ private registry for estate validation before flipping `publish: true`:
 
 ```bash
 # Verify the pack builds and passes its smoke test against the lowest published core
-# allowed by packs/<name>/pack.json (e.g. 1.3.0 for ">=1.3.0 <2.0.0"):
+# allowed by packs/<name>/pack.json (1.4.0 for ">=1.4.0-0 <2.0.0"):
 bun scripts/pack-core-floor-test.mjs files
 
 # Publish @metaobjectsdev/pack-files@0.1.0-rc.<N> to the configured private npm registry
@@ -503,11 +503,10 @@ metamodel newer than the floor cannot pass it: the composed registry is missing 
 a provider, the pack's definition needs, and the failure says nothing about the cores the pack
 will actually run on. Do not weaken the check to make it pass; skip it, and say why.
 
-`delivery` and `cloudflare` are written against metamodel 1.4 — the core systems and estate
-vocabulary (ADR-0070) that no published core carries yet. The lowest core their `>=1.3.0 <2.0.0`
-range allows is 1.3.0, which predates it, so both publish with `--skip-floor-test`. The floor
-test becomes meaningful for them when a core that carries 1.4 is published and the range's floor
-names it. `config` is written against 1.3 vocabulary and runs the floor test as usual.
+Every pack's range is `>=1.4.0-0 <2.0.0`: each needs core 1.4, and the `-0` admits a 1.4.0 release
+candidate, which a plain `>=1.4.0` does not. The floor test installs 1.4.0 itself from the public
+registry, so until that release is published every pack publishes with `--skip-floor-test`; after
+it, none needs the flag.
 
 The three publish in dependency order, and `pack-prerelease.mjs` enforces it: `cloudflare`
 depends on `config` and `delivery` through `workspace:*`, and the run pins each such dependency
@@ -515,7 +514,7 @@ to the newest private `-rc.N` of that sibling — refusing the publish when the 
 yet. So the two the cloudflare pack stands on go first:
 
 ```bash
-bun scripts/pack-prerelease.mjs config
+bun scripts/pack-prerelease.mjs config --skip-floor-test
 bun scripts/pack-prerelease.mjs delivery --skip-floor-test
 bun scripts/pack-prerelease.mjs cloudflare --skip-floor-test
 ```
