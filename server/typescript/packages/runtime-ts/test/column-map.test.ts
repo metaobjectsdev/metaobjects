@@ -121,7 +121,7 @@ describe("mountM2mRoute with a columnMap", () => {
     const app = Fastify();
     mountM2mRoute({
       fastify: app,
-      path: "/users",
+      path: "/members",
       relationName: "auths",
       db: drizzle(client),
       junctionTable: sqliteTable("links", { userId: integer("user_id"), authId: integer("auth_id") }),
@@ -137,7 +137,7 @@ describe("mountM2mRoute with a columnMap", () => {
       columnMap: { discriminator: "type", byValue: { Bridge: { code: "bridgeCode" }, Coupon: { code: "couponCode" } } },
     });
 
-    const res = await app.inject({ method: "GET", url: "/users/7/auths" });
+    const res = await app.inject({ method: "GET", url: "/members/7/auths" });
 
     expect(res.json()).toEqual([
       { id: 1, type: "Bridge", code: "BR1" },
