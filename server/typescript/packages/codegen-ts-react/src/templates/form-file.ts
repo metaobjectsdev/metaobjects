@@ -2072,6 +2072,7 @@ function writeWholeFormFile(
   const notShown = insertSchemaFields(entity)
     .filter((f) => !shown.has(f.name) && (!f.optional || moved.has(f.name)))
     .map((f) => f.name);
+  const toAdd = notShown.filter((name) => !moved.has(name));
   const shownRules = crossFieldRefinement(entity, shown);
   const ownCreateSchema = hasInsertRefinements(entity)
     && (notShown.length > 0 || shownRules.rules.length < crossFieldRefinement(entity).rules.length);
@@ -2349,9 +2350,9 @@ function writeWholeFormFile(
   w.doc(
     `Generated React form for ${entityName}. Delegates state, validation, drafts,`,
     `joined sections, and \`If-Match\` saves to \`use${entityName}Form\`.`,
-    ...(notShown.length === 0 ? [] : [
+    ...(toAdd.length === 0 ? [] : [
       "",
-      `Not shown here, but required to create a ${entityName}: ${notShown.join(", ")}.`,
+      `Not shown here, but required to create a ${entityName}: ${toAdd.join(", ")}.`,
       "The server refuses a create without them, so add them in `onSubmit` or `initialValues`.",
     ]),
   );

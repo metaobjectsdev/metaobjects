@@ -655,7 +655,9 @@ describe("whole generated TypeScript forms (build 12)", () => {
     const model = structuredClone(WHOLE_SHOP_MODEL) as any[];
     const status = model[1]["object.entity"].children.find((c: any) => c["field.enum"]?.name === "status")["field.enum"];
     status.children = [{ "transition.action": { name: "ship", "@from": ["pending"], "@to": "shipped" } }];
-    const { load } = await generateShop(model);
+    const { load, outDir } = await generateShop(model);
+    // Nobody has to add the state by hand, so the file does not ask for it.
+    expect(readFileSync(join(outDir, "Order.form.tsx"), "utf8")).not.toContain("required to create a Order: status");
     const OrderForm = load("Order.form").OrderForm as any;
     let created: Json | undefined;
     const fresh = render(React.createElement(OrderForm, { onSubmit: (v: Json) => { created = v; } })).container;
