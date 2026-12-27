@@ -270,9 +270,11 @@ describe.skipIf(!RUN)("the generated purchase screens in a browser", () => {
     await picture("2-record-pending");
     await press("Edit");
     await at(`#/Purchase.update/${PURCHASE.pending}`);
-    // The state is read here: only its actions move it.
-    expect(await view.evaluate<boolean>(`document.querySelector('form [name="status"]') === null`)).toBe(true);
     await fill("promoNote", "summer offer");
+    // The state is read here: only its actions move it.
+    const state = `document.querySelector('form [data-entry="status"]')`;
+    expect(await view.evaluate<boolean>(`${state}.querySelector("input, select, textarea") === null`)).toBe(true);
+    expect(await view.evaluate<string>(`${state}.textContent`)).toContain("pending");
     await picture("3-edit");
     await press("Submit");
     await at(`#/Purchase.view/${PURCHASE.pending}`);
@@ -346,6 +348,8 @@ describe.skipIf(!RUN)("the generated purchase screens in a browser", () => {
     await says("Watercolour basics");
     await view.click(`${row(PURCHASE.spare)} a[href$="${PURCHASE.spare}"]`);
     await at(`#/Purchase.view/${PURCHASE.spare}`);
+    // The address changes a moment before the list, with its own Delete buttons, is gone.
+    await until("the record is there", () => view.evaluate<boolean>(`document.querySelector("article") !== null`));
     await press("Delete");
     await until("it asks", async () => view.evaluate<boolean>(`document.querySelector("[role=dialog],[role=alertdialog],dialog[open]") !== null`));
     expect(stored(PURCHASE.spare)).not.toBeNull();

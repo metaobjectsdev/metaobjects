@@ -102,12 +102,12 @@
   },
   "src/generated/Purchase.export.ts": "50bfc1352692ae2a5e871e08eec8af2d3e5d5012001c0e1606619e988b3ab7a7",
   "src/generated/Purchase.form.tsx": {
-    "hash": "8128a8da52f49ef11f4d39b603654fb2cdb12b2bc480e2f88d021e3348a05dfc",
+    "hash": "7394390a45c3e512ef63f6d2a28e3aad063bde33616ed8576c6fbad54573fe8c",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/Purchase.hooks.ts": {
-    "hash": "a6c713e539cea7ee50b5470be9be18ee97cca4b94abe76d2e99848cb4f4db211",
+    "hash": "f4dd6325a6c2ad506819ff60bb2249c64550cbadf97d913443b855d1f96de598",
     "generatedBy": "tanstack-query",
     "sourceNode": "acme::learn::Purchase"
   },

@@ -65,6 +65,7 @@ export function useCreatePurchase(
     ...opts,
     onSuccess: (...args) => {
       qc.invalidateQueries({ queryKey: purchaseKeys.all() });
+      recordsChanged();
       opts?.onSuccess?.(...args);
     },
   });
@@ -84,6 +85,7 @@ export function useUpdatePurchase(
     ...opts,
     onSuccess: (...args) => {
       qc.invalidateQueries({ queryKey: purchaseKeys.all() });
+      recordsChanged();
       opts?.onSuccess?.(...args);
     },
   });
@@ -99,6 +101,7 @@ export function useDeletePurchase(
     ...opts,
     onSuccess: (...args) => {
       qc.invalidateQueries({ queryKey: purchaseKeys.all() });
+      recordsChanged();
       opts?.onSuccess?.(...args);
     },
   });

@@ -18,6 +18,7 @@ input, select, textarea { max-width: 100%; box-sizing: border-box; padding: 6px 
 .metaobjects-field-hint { color: #5b6675; }
 .metaobjects-field-error, .metaobjects-notice-error { color: #a11622; }
 .metaobjects-notice { margin: 0 0 12px; padding: 8px 12px; border: 1px solid #b7d3bd; border-radius: 8px; background: #fff; }
+.metaobjects-notice-error { border-color: #e3b3b7; }
 .metaobjects-button-danger { color: #a11622; border-color: #d99aa0; }
 .metaobjects-action { display: inline-block; margin: 2px 6px 2px 0; vertical-align: top; }
 .metaobjects-action-refusal { max-width: 22rem; margin: 4px 0; color: #a11622; }
