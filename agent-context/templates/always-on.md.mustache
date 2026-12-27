@@ -30,10 +30,9 @@ database by hand.
 - At boot or deploy: `npx meta migrate apply-pending --db <url>`.
 - A later change: edit the metadata, regenerate, then
   `npx meta migrate --dialect <dialect> --slug <name>` (offline, from the committed snapshot).
-  Both rename flags take database names, not metadata field or object names: a renamed column
-  needs `--rename-column <db_table>.<old_column>=<new_column>` and a renamed table needs
-  `--rename-table <old_table>=<new_table>` (pass `--rename-table` before `--rename-column` and use
-  the new database table name in `--rename-column` when both change in one run) to keep data. A destructive change is refused until you
+  Renaming a field or an object? Add its old full name to that item, so the data is kept:
+  `"@renamedFrom": { "name": "acme::shop::Customer.email" }`. A forgotten one is refused, and the
+  message prints the line to add. A destructive change is refused until you
   allow its kind by name: `--allow drop-check` for a changed enum, `--allow drop-column` only
   when the data should go.
 

@@ -41,6 +41,7 @@ export * from "./core/api/api-constants.js";
 export * from "./core/systems/systems-constants.js";
 export * from "./core/attr/attr-constants.js";
 export * from "./core/documentation/doc-constants.js";
+export * from "./core/renames/renames-constants.js";
 export * from "./core/field/field-constants.js";
 export * from "./core/identity/identity-constants.js";
 export * from "./core/index/index-constants.js";

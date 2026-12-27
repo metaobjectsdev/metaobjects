@@ -31,9 +31,17 @@ package com.metaobjects.registry;
  *                    registry-conformance manifest emits this on each common attr.
  * @param ref         the reference facet ({@code spec/metamodel-definitions.md}) when the common
  *                    attr is a reference; {@code null} otherwise
+ * @param names       the name facet when the common attr holds a name; {@code null} otherwise
  */
 public record CommonAttributeDef(String name, String valueType, boolean isArray, String description,
-                                 com.metaobjects.validation.ReferenceFacet ref) {
+                                 com.metaobjects.validation.ReferenceFacet ref,
+                                 com.metaobjects.validation.NameFacet names) {
+
+    /** A common attr that holds no name. */
+    public CommonAttributeDef(String name, String valueType, boolean isArray, String description,
+                              com.metaobjects.validation.ReferenceFacet ref) {
+        this(name, valueType, isArray, description, ref, null);
+    }
 
     /** A common attr that is not a reference. */
     public CommonAttributeDef(String name, String valueType, boolean isArray, String description) {
@@ -47,11 +55,16 @@ public record CommonAttributeDef(String name, String valueType, boolean isArray,
 
     /** A copy of this def carrying the given FR-033 description. */
     public CommonAttributeDef withDescription(String description) {
-        return new CommonAttributeDef(name, valueType, isArray, description != null ? description : "", ref);
+        return new CommonAttributeDef(name, valueType, isArray, description != null ? description : "", ref, names);
     }
 
     /** A copy of this def carrying the given reference facet. */
     public CommonAttributeDef withRef(com.metaobjects.validation.ReferenceFacet ref) {
-        return new CommonAttributeDef(name, valueType, isArray, description, ref);
+        return new CommonAttributeDef(name, valueType, isArray, description, ref, names);
+    }
+
+    /** A copy of this def carrying the given name facet. */
+    public CommonAttributeDef withNames(com.metaobjects.validation.NameFacet names) {
+        return new CommonAttributeDef(name, valueType, isArray, description, ref, names);
     }
 }

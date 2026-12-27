@@ -142,4 +142,26 @@ public sealed class VerifyModelLintTests : IDisposable
         foreach (var other in new[] { "WARN_OVERLAY_IMPLICIT", "WARN_NAME_SURROUNDING_WHITESPACE", "WARN_DEPRECATED_REFERENCE" }.Where(c => c != code))
             Assert.Contains(other, stderr);
     }
+
+    [Fact]
+    public void A_renames_advisory_prints_and_the_run_succeeds()
+    {
+        var (model, templates) = Project(clean: true);
+        File.WriteAllText(Path.Combine(model, "meta.crm.json"), """
+            { "metadata.root": { "package": "acme::crm", "children": [
+              { "object.entity": { "name": "Order", "children": [
+                { "source.rdb": { "@table": "orders" } },
+                { "field.long": { "name": "id" } },
+                { "field.object": { "name": "address", "@objectRef": "Address" } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } } ] } },
+              { "object.value": { "name": "Address", "children": [
+                { "field.string": { "name": "city", "@renamedFrom": { "name": "acme::crm::Address.town" } } } ] } }
+            ] } }
+            """);
+        var (exitCode, stdout, stderr) = CliProcess.Run(_tmp, "verify", model, "--templates", "--prompts", templates);
+
+        Assert.True(exitCode == 0, $"exit={exitCode}\nstdout={stdout}\nstderr={stderr}");
+        Assert.Contains("dotnet meta verify — renames: 1 old name(s) to change by hand (advisory — does not fail the build):", stderr);
+        Assert.Contains("  WARN_RENAMED_FROM_STORED_JSON [acme::crm::Address.city]: acme::crm::Address.city was renamed from \"town\"", stderr);
+    }
 }

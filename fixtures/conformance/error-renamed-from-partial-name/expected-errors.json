@@ -1,0 +1,31 @@
+{
+  "errors": [
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "messageIncludes": [
+        "'@renamedFrom' key 'column' must be a full old name, schema.table.column, but is 'e_mail'. Write 'public.customers.e_mail'."
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.crm.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[3]['field.string']"
+      }
+    },
+    {
+      "code": "ERR_BAD_ATTR_VALUE",
+      "messageIncludes": [
+        "'@renamedFrom' key 'name' must be a full old name, pkg::Object.member, but is 'email'. Write 'acme::crm::Customer.email'."
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.crm.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[3]['field.string']"
+      }
+    }
+  ],
+  "warnings": []
+}

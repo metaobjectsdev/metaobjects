@@ -1,0 +1,36 @@
+{
+  "metadata.root": {
+    "package": "acme::crm",
+    "children": [
+      {
+        "object.entity": {
+          "name": "OrderEvents",
+          "children": [
+            {
+              "source.topic": {
+                "@renamedFrom": {
+                  "topic": "orders"
+                },
+                "@topic": "orders.v2"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ],
+                "@generation": "increment"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

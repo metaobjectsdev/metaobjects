@@ -6,6 +6,7 @@
  *   bun scripts/write-requirement-corpus-expected.ts check
  *   bun scripts/write-requirement-corpus-expected.ts identity
  *   bun scripts/write-requirement-corpus-expected.ts rules
+ *   bun scripts/write-requirement-corpus-expected.ts renames
  *
  * ── What this is, and what it is not ───────────────────────────────────────────
  *
@@ -34,11 +35,14 @@ import {
   ATTR_SUBTYPE_STRING,
   MetaData,
   MetaDataLoader,
+  MetaRoot,
+  MetaSource,
   OBJECT_SUBTYPE_ENTITY,
   REQUIREMENT_SUBTYPE_FUNCTIONAL,
   TYPE_METADATA,
   TYPE_OBJECT,
   TYPE_REQUIREMENT,
+  TYPE_SOURCE,
   TypeId,
   composeRegistry,
   coreProviders,
@@ -60,7 +64,9 @@ import {
 } from "../server/typescript/packages/cli/src/lib/requirement-check.js";
 import { readJUnitResults } from "../server/typescript/packages/cli/src/lib/requirement-results.js";
 import { checkRules, type RulesSummary } from "../server/typescript/packages/cli/src/lib/rules-check.js";
+import { checkRenames } from "../server/typescript/packages/cli/src/lib/renames-check.js";
 import { ConfigSchema } from "../server/typescript/packages/sdk/src/config.js";
+import { apiGuardFromConfig } from "../server/typescript/packages/sdk/src/config.js";
 import { rulesSettingsOf } from "../server/typescript/packages/metadata/src/rules-settings.js";
 import {
   requirementTestIdentities,
@@ -154,8 +160,27 @@ const ESTATE_LINKS_PROVIDER: MetaDataTypeProvider = {
   },
 };
 
+/** Canonical named test provider for `renamed-from-check-conformance`: a project's own
+ *  `source.topic`, whose `@topic` is marked as a name (ADR-0076). */
+const EXAMPLE_MARKED_NAME_PROVIDER: MetaDataTypeProvider = {
+  id: "example-marked-name",
+  dependencies: ["metaobjects-core-types"],
+  registerTypes(registry: TypeRegistry) {
+    registry.register({
+      typeId: new TypeId(TYPE_SOURCE, "topic"),
+      description: "A message topic an object is read from (test-only).",
+      factory: (typeId, name) => new MetaSource(typeId, name),
+      childRules: [],
+      attributes: [
+        { name: "topic", valueType: ATTR_SUBTYPE_STRING, required: true, names: { form: "topic" }, description: "The topic's name." },
+      ],
+    });
+  },
+};
+
 const NAMED_PROVIDERS: ReadonlyMap<string, MetaDataTypeProvider> = new Map([
   ["estate-links", ESTATE_LINKS_PROVIDER],
+  ["example-marked-name", EXAMPLE_MARKED_NAME_PROVIDER],
 ]);
 
 // ---------------------------------------------------------------------------
@@ -324,6 +349,18 @@ function rulesExpected(root: MetaData, options: Readonly<Record<string, unknown>
   };
 }
 
+// ---------------------------------------------------------------------------
+// renames — fixtures/renamed-from-check-conformance (ADR-0076)
+// ---------------------------------------------------------------------------
+
+/** A case's `options.json` holds the `rules` and `api` config blocks as a project writes them. */
+function renamesExpected(root: MetaData, options: Readonly<Record<string, unknown>>): unknown {
+  const { providers: _providers, ...blocks } = options;
+  const config = ConfigSchema.pick({ rules: true, api: true }).strict().parse(blocks);
+  (root as MetaRoot).apiGuard = apiGuardFromConfig(config);
+  return { diagnostics: checkRenames(root, rulesSettingsOf(config)).map(diagnosticRecord) };
+}
+
 const CORPORA: Readonly<Record<string, Corpus>> = {
   check: {
     dir: "fixtures/requirement-check-conformance",
@@ -339,6 +376,11 @@ const CORPORA: Readonly<Record<string, Corpus>> = {
     dir: "fixtures/rules-check-conformance",
     optionKeys: ["rules", "verify"],
     expected: rulesExpected,
+  },
+  renames: {
+    dir: "fixtures/renamed-from-check-conformance",
+    optionKeys: ["api", "providers", "rules"],
+    expected: renamesExpected,
   },
 };
 

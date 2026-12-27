@@ -308,7 +308,9 @@ public final class RegistryManifest {
                 new com.metaobjects.template.PromptTypesMetaDataProvider(),
                 new com.metaobjects.object.CoreObjectsMetaDataProvider(),
                 new com.metaobjects.systems.SystemsTypesMetaDataProvider(),
-                new com.metaobjects.screens.ScreensTypesMetaDataProvider());
+                new com.metaobjects.screens.ScreensTypesMetaDataProvider(),
+                // @renamedFrom (renames.json, ADR-0076).
+                new com.metaobjects.renames.RenamesTypesMetaDataProvider());
     }
 
     /**
@@ -450,6 +452,7 @@ public final class RegistryManifest {
     private record ManifestAttr(String name, String valueType, boolean isArray, boolean required,
                                 List<String> allowedValues, List<String> implementedIn, List<String> ports,
                                 com.metaobjects.validation.ReferenceFacet ref,
+                                com.metaobjects.validation.NameFacet names,
                                 String description, String rules, String example, String whenToUse) {}
 
     /**
@@ -544,8 +547,13 @@ public final class RegistryManifest {
             if (ref == null && existing != null) {
                 ref = existing.ref();
             }
+            // The name facet, preserved the same way.
+            com.metaobjects.validation.NameFacet names = req.getNames();
+            if (names == null && existing != null) {
+                names = existing.names();
+            }
             byName.put(name, new ManifestAttr(name, valueType, isArray, required, allowedValues, implementedIn, ports,
-                    ref, description, null, null, null));
+                    ref, names, description, null, null, null));
         }
 
         List<ManifestAttr> attrs = new ArrayList<>(byName.values());
@@ -776,8 +784,11 @@ public final class RegistryManifest {
         for (CommonAttributeDef def : registry.getCommonAttributes()) {
             // ADR-0036 Wave 1 — no common attr declares a closed value-set today
             // (null → the allowedValues key is omitted by the serializer).
+            var doc = SPEC.commonAttrDoc(def.name());
             commonAttrs.add(new ManifestAttr(def.name(), def.valueType(), def.isArray(), false,
-                null, null, null, def.ref(), def.description() != null ? def.description() : "", null, null, null));
+                null, null, null, def.ref(), def.names(), def.description() != null ? def.description() : "",
+                doc != null ? doc.rules() : null, doc != null ? doc.example() : null,
+                doc != null ? doc.whenToUse() : null));
         }
         commonAttrs.sort(Comparator.comparing(ManifestAttr::name));
 
@@ -933,6 +944,12 @@ public final class RegistryManifest {
                 sb.append(fieldIndent).append("\"ref\": ");
                 appendRef(sb, a.ref(), fieldIndent);
                 sb.append(",\n");
+            }
+            // The name facet, ONLY when the attr holds a name.
+            if (a.names() != null) {
+                sb.append(fieldIndent).append("\"names\": {\n")
+                        .append(fieldIndent).append("  \"form\": ").append(jsonString(a.names().form())).append('\n')
+                        .append(fieldIndent).append("},\n");
             }
             // FR-033: `description` (required) follows `required`; the optional
             // `rules`/`example`/`whenToUse` follow, emitted ONLY when present.

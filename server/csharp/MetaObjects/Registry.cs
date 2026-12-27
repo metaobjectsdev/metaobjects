@@ -75,7 +75,8 @@ public sealed record AttrSchema(
     string? WhenToUse = null,
     IReadOnlyList<string>? Ports = null,
     IReadOnlyList<string>? ImplementedIn = null,
-    MetaObjects.Validation.ReferenceFacet? Ref = null);
+    MetaObjects.Validation.ReferenceFacet? Ref = null,
+    MetaObjects.Validation.NameFacet? Names = null);
 
 // ---------------------------------------------------------------------------
 // TypeDefinition
@@ -776,7 +777,8 @@ public sealed class TypeRegistry
             Default: a.Default,
             AllowedValues: a.AllowedValues,
             IsArray: a.IsArray,
-            Ref: a.Ref);
+            Ref: a.Ref,
+            Names: a.Names);
 
     // ------------------------------------------------------------------
     // FR-033 (sub-step B1) — apply spec/metamodel descriptions (pre-seal)
@@ -837,6 +839,7 @@ public sealed class TypeRegistry
                         ImplementedIn = a.ImplementedIn,
                         // The reference facet comes from the definition when it states one.
                         Ref = a.Ref ?? attr.Ref,
+                        Names = a.Names ?? attr.Names,
                     };
             }).ToList();
 
@@ -872,6 +875,7 @@ public sealed class TypeRegistry
                     Example = a.Example,
                     WhenToUse = a.WhenToUse,
                     Ref = a.Ref ?? attr.Ref,
+                    Names = a.Names ?? attr.Names,
                 };
             }
         }

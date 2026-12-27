@@ -1,0 +1,10 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_RENAMED_FROM_STORED_JSON",
+      "path": "acme::crm::Client.workEmail",
+      "message": "acme::crm::Client.workEmail was renamed from \"email\" to \"workEmail\". What is already stored keeps the old key, in: acme::crm::Client (source.document). MetaObjects does not rewrite stored data; rewrite those keys yourself."
+    }
+  ]
+}

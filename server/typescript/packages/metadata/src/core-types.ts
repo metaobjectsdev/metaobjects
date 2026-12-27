@@ -11,6 +11,7 @@ import { viewExpressionsProvider } from "./persistence/view-expressions/view-exp
 import { reportingProvider } from "./core/reporting/reporting-provider.js";
 import { systemsCoreProvider } from "./core/systems/systems-provider.js";
 import { screensProvider } from "./presentation/screens/screens-provider.js";
+import { renamesProvider } from "./core/renames/renames-provider.js";
 import { credentialByViewRule } from "./core/field/credential-by-view-rule.js";
 import { requirementsProvider } from "./core/requirement/requirements-provider.js";
 import { type DataType } from "./data-type.js";
@@ -548,6 +549,7 @@ export const coreProviders: readonly MetaDataTypeProvider[] = [
   requirementsProvider,
   systemsCoreProvider,
   screensProvider,
+  renamesProvider,
 ];
 
 /**

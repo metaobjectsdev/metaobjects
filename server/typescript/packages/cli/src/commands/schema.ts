@@ -21,7 +21,7 @@ import {
   isFkTargetNotUniqueError,
   isUnknownSchemaConventionsError,
   planOffline,
-  serializeSnapshot,
+  serializeExpectedSchema,
   type Dialect,
 } from "@metaobjectsdev/migrate-ts";
 import { loadMemory, resolveCollection, resolveConfigDir } from "@metaobjectsdev/sdk";
@@ -149,7 +149,7 @@ export async function schemaCommand(args: string[], cwd: string): Promise<number
   // The governed side: under migrate.scope or a dependency, the objects this project does not
   // govern are left out, as `meta migrate` leaves them out of the DDL it writes.
   const text = flags.as === "json"
-    ? serializeSnapshot(plan.expected)
+    ? serializeExpectedSchema(plan.expected)
     : ddl(emit(plan.diff.changes, { dialect, expectedSchema: plan.expected, actualSchema: { tables: [], views: [] } }).up);
 
   if (flags.out !== undefined) {

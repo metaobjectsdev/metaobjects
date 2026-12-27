@@ -22,7 +22,11 @@ import { checkExprEquals, checkExprRespelledNullSafe, normalizeCheckExpr, rename
 import { checkMatchesLive, columnDefaultMatchesLive, indexExprMatchesLive, NO_EXPR_CANON, type ExprCanon, type ExprCanonProbe, type IndexExprCanon } from "../expr-canon.js";
 import { isPgAutoSequenceDefault } from "../pg-identity-default.js";
 import { DEFAULT_DB_SCHEMA_POSTGRES } from "@metaobjectsdev/metadata";
-import { qualifiedDbName } from "../qualified-name.js";
+import { qualifiedDbName, renameSource } from "../qualified-name.js";
+import {
+  applyColumnRenames, applyTableRenames, flagsBeyondModel, resolveColumnRenames, resolveTableRenames,
+  resolveViewRenames, type Renamed,
+} from "./model-renames.js";
 import { columnDefaultsEqual } from "../column-default.js";
 import { schemaSpread } from "../schema-spread.js";
 import { dataHazardOf } from "../hazards.js";
@@ -242,6 +246,17 @@ export async function diff(
       .map((t) => [tableIdentity(t), t] as const),
   );
 
+  // Before anything is compared: the renames the model itself records. The tables of a schema
+  // the model does not declare take part, because a table may have moved out of one; only a
+  // table that did is then compared.
+  const everyActualTable = new Map(
+    args.actual.tables
+      .filter((t) => !shouldIgnoreTable(t.name, ignorePatterns) && !unmanaged.has(tableIdentity(t)))
+      .map((t) => [tableIdentity(t), t] as const),
+  );
+  const modelTables = resolveTableRenames(expectedTables, everyActualTable, args.renames ?? []);
+  for (const { from } of modelTables.pairs) actualTables.set(tableIdentity(from), from);
+
   // Pass 1: tables present in expected but not actual → create-table + add-index + add-fk
   // Indexes and FKs are separate SQL statements (not part of CREATE TABLE), so they
   // must be emitted as individual changes even for brand-new tables.
@@ -289,7 +304,9 @@ export async function diff(
     ...(args.provenance !== undefined ? { provenance: args.provenance } : {}),
     ...(args.columnProvenance !== undefined ? { columnProvenance: args.columnProvenance } : {}),
   };
-  await detectTableRenames(changes, args.onAmbiguous, args.renames, renameCtx);
+  applyTableRenames(changes, modelTables.pairs);
+  await detectTableRenames(
+    changes, args.onAmbiguous, flagsBeyondModel(args.renames, modelTables.pairs, new Map()), renameCtx);
   let exprCanonPath: ExprCanonPath = "normaliser";
   let canonProbe: ExprCanonProbe | undefined;
   if (args.dialect === "postgres") {
@@ -301,6 +318,17 @@ export async function diff(
   const catalog = shadow !== undefined && given.expected.meta?.identityAndCommentsUnknown !== true;
   const canon: ExprCanon = catalog ? { ...probed, catalog: true } : probed;
   const { renamed, predecessors } = diffRenamedTables(changes, expectedTables, actualTables, args.dialect, canon);
+
+  // The columns the model says were renamed, for every table that is on both sides by now.
+  const modelColumns = new Map<string, Renamed<ColumnDescriptor>[]>();
+  const advisories: SchemaAdvisory[] = [...modelTables.advisories];
+  for (const [id, expectedTable] of expectedTables) {
+    const live = predecessors.get(id) ?? actualTables.get(id);
+    if (live === undefined) continue;
+    const found = resolveColumnRenames(expectedTable, live, args.renames ?? []);
+    if (found.pairs.length > 0) modelColumns.set(id, found.pairs);
+    advisories.push(...found.advisories);
+  }
 
   // Pass 2: tables in both → compare columns/indexes/FKs
   const demotedKeys: { table: TableDescriptor; columns: readonly string[] }[] = [];
@@ -360,6 +388,13 @@ export async function diff(
   // with the deparse of the live one.
   const catalogBodies = new Map((shadow?.views ?? []).flatMap((v) => (v.sql !== undefined ? [[viewIdentity(v), v.sql] as const] : [])));
   await diffViews(expectedViewsInScope, actualViewsInScope, changes, args.dialect, args.viewReplaceProbe, catalogBodies);
+  for (const { from, to } of resolveViewRenames(expectedViewsInScope, actualViewsInScope)) {
+    for (const c of changes) {
+      if (c.kind === "drop-view" && viewIdentity({ name: c.view, schema: c.schema }) === viewIdentity(from)) {
+        c.replacedBy = viewIdentity(to);
+      }
+    }
+  }
 
   // Pass 2c: a change that disturbs the table under a view forces the view to be
   // dropped before and recreated after — postgres blocks ALTER on a column a view
@@ -383,8 +418,20 @@ export async function diff(
   applyStatus(changes, args.allow ?? {});
   annotateUnownedColumnReaders(args.actual.views, changes);
 
-  // Pass 3: column renames (table renames were resolved in Pass 1c).
-  await detectColumnRenames(changes, args.onAmbiguous, args.renames, {
+  // Pass 3: column renames (table renames were resolved in Pass 1c), the model's own first. A
+  // renamed column that also changed is compared with its old self under its new name.
+  for (const [id, pairs] of modelColumns) {
+    const table = expectedTables.get(id)!;
+    applyColumnRenames(changes, table, pairs, ({ from, to }) => {
+      const reshaped: Change[] = [];
+      diffTableColumns(
+        { ...table, columns: [to] }, { ...table, columns: [{ ...from, name: to.name }] },
+        reshaped, args.dialect, canon);
+      return reshaped;
+    });
+  }
+  const flags = flagsBeyondModel(args.renames, modelTables.pairs, modelColumns)?.filter((d) => d.kind === "column");
+  await detectColumnRenames(changes, args.onAmbiguous, flags, {
     ...renameCtx,
     renamedTables: renamed,
     predecessors,
@@ -434,6 +481,7 @@ export async function diff(
     blocked: changes.filter((c) => c.status.state === "blocked"),
     hazards: changes.flatMap((c) => dataHazardOf(c, createdTables) ?? []),
     advisories: [
+      ...advisories,
       ...intervalAsStringAdvisories(expectedTables, (id) => actualTables.get(id) ?? predecessors.get(id)),
       ...(args.dialect === "sqlite" || args.dialect === "d1" ? sequenceNotAppliedAdvisories(changes) : []),
       ...viewsNamingRenamedColumns(changes),
@@ -473,7 +521,7 @@ function diffRenamedTables(
     (c): c is Extract<Change, { kind: "rename-table" }> => c.kind === "rename-table",
   );
   const renamed = new Map(
-    renames.map((r) => [tableIdentity({ name: r.from, ...schemaSpread(r.schema) }), r.to] as const),
+    renames.map((r) => [tableIdentity(renameSource(r)), r.to] as const),
   );
   const predecessors = new Map<string, TableDescriptor>();
   if (renames.length === 0) return { renamed, predecessors };
@@ -491,9 +539,10 @@ function diffRenamedTables(
   for (const r of renames) {
     const newId = tableIdentity({ name: r.to, ...schemaSpread(r.schema) });
     const expected = expectedTables.get(newId)!;
-    const actual = actualTables.get(tableIdentity({ name: r.from, ...schemaSpread(r.schema) }))!;
+    const actual = actualTables.get(tableIdentity(renameSource(r)))!;
     predecessors.set(newId, actual);
-    const carried = withRenamedRefTables({ ...actual, name: r.to }, renamed);
+    const { schema: _left, ...unmoved } = withRenamedRefTables(actual, renamed);
+    const carried = { ...unmoved, name: r.to, ...schemaSpread(expected.schema) };
     const tableChanges: Change[] = [];
     diffTablePair(expected, carried, tableChanges, dialect, canon);
     if (dialect !== "postgres") { changes.push(...tableChanges); continue; }
@@ -524,7 +573,7 @@ async function probeExprCanon(
   const liveOf = new Map<string, TableDescriptor>();
   for (const c of changes) {
     if (c.kind !== "rename-table") continue;
-    const live = actualTables.get(tableIdentity({ name: c.from, ...schemaSpread(c.schema) }));
+    const live = actualTables.get(tableIdentity(renameSource(c)));
     if (live !== undefined) liveOf.set(tableIdentity({ name: c.to, ...schemaSpread(c.schema) }), live);
   }
   const checks = new Map<CheckDescriptor, string>();

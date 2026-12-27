@@ -520,6 +520,10 @@ public class MetaDataLoader
             errors.AddRange(attrResult.Errors);
             warnings.AddRange(attrResult.Warnings);
 
+            // ADR-0076 — @renamedFrom: legal keys, full old names, none in use, none claimed
+            // twice, a member's old name in its own object.
+            errors.AddRange(MetaObjects.Core.Renames.RenamedFrom.Validate(root, _registry));
+
             // Pass 6b: generic singleton-cardinality (MaxOccurs) enforcement —
             // ERR_TOO_MANY_OCCURRENCES (e.g. two identity.primary on one object).
             errors.AddRange(ValidationPasses.ValidateMaxOccurs(root, _registry));
@@ -692,6 +696,14 @@ public class MetaDataLoader
             // ADR-0059 R5 — after the last validation pass, before freeze: resolve every
             // reference once, record its target and rewrite it to its canonical spelling.
             ResolveReferences.Run(root, _registry);
+
+            // ADR-0076 — an error that quotes a former name says what the item is called now.
+            if (errors.Count > 0)
+            {
+                var hint = MetaObjects.Core.Renames.RenamedFrom.FormerNameHints(root);
+                for (int i = 0; i < errors.Count; i++)
+                    errors[i] = errors[i] with { Message = errors[i].Message + hint(errors[i].Message) };
+            }
         }
 
         // If nothing parsed successfully, synthesize an empty root so callers

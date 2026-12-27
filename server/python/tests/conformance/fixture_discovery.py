@@ -34,6 +34,8 @@ _DEFAULT_PROVIDERS: tuple[str, ...] = (
     "metaobjects-systems-core",
     # The screens vocabulary (ADR-0075): view groups (group.views and validators under view.*).
     "metaobjects-screens",
+    # The rename record (ADR-0076): the universal @renamedFrom attribute.
+    "metaobjects-renames",
 )
 
 

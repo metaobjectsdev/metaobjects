@@ -103,6 +103,7 @@ import {
   type TestOutcome,
 } from "../lib/requirement-results.js";
 import { lintRequirements } from "../lib/requirement-lint.js";
+import { checkRenames } from "../lib/renames-check.js";
 import { checkRules, type RulesSummary } from "../lib/rules-check.js";
 import { checkModelRules, type ModelRulesSummary } from "../lib/model-rules-check.js";
 import { lintOverlays } from "../lib/overlay-lint.js";
@@ -111,6 +112,7 @@ import { lintDeprecatedReferences } from "../lib/deprecation-lint.js";
 import { lintDuplicateFields, lintReferenceFields } from "../lib/field-lint.js";
 import { FileSource } from "@metaobjectsdev/metadata/core";
 import { describeExprCanonPath, shadowSession, type ShadowSession } from "../lib/shadow.js";
+import { withCommittedOrigins } from "../lib/committed-origins.js";
 import { resolveD1Config, resolveMigrateConfig, type ResolvedMigrateConfig } from "../lib/config.js";
 import {
   buildWranglerExecuteArgs,
@@ -126,6 +128,8 @@ import { tokensToAllowOptions, describeChange } from "../lib/allow.js";
 import {
   computeDrift,
   computeDriftFromActual,
+  isModelRenameError,
+  type RenamedFromUse,
   collectUnmanagedNames,
   excludeFromSnapshot,
   scopedDiffInputs,
@@ -544,6 +548,9 @@ export async function verifyCommand(
     skippedSection("the deprecated-reference lint did not run");
   let fieldSection: AdvisorySection<AdvisoryDiagnosticRow> =
     skippedSection("the field lint did not run");
+  // ADR-0076 — old names no tool here renames.
+  let renameSection: AdvisorySection<AdvisoryDiagnosticRow> =
+    skippedSection("the renames check did not run");
   // The ledger counts `meta verify` prints on every run. Undefined for a project
   // declaring no requirement.* node at all (opt-in by declaration) — the payload
   // then omits the block rather than reporting zeroes that would read as an empty
@@ -614,6 +621,10 @@ export async function verifyCommand(
   // Whitespace in a node's `name` — loads clean on every port, almost never meant.
   // Runs on every `meta verify`; warnings ONLY, never changes the exit code.
   runNameLintAdvisory();
+
+  // What a rename in the model leaves for a person to do (ADR-0076): an old name no tool here
+  // renames. Runs on every `meta verify`; warnings ONLY, never changes the exit code.
+  runRenamesAdvisory();
 
   // #305 — a node that depends (extends/@objectRef/@references/origin
   // @from/@of/@via) on a `deprecated` node. Runs on every `meta verify`;
@@ -687,6 +698,7 @@ export async function verifyCommand(
         names: nameSection,
         deprecations: deprecationSection,
         fields: fieldSection,
+        renames: renameSection,
         ...(rulesSection !== undefined ? { rules: rulesSection } : {}),
         ...(rulesSummary !== undefined ? { rulesCounts: rulesSummary } : {}),
         ...(modelRulesSection !== undefined ? { modelRules: modelRulesSection } : {}),
@@ -873,7 +885,7 @@ export async function verifyCommand(
           dialect,
           views: buildProjectionViews(root, { dialect }),
         });
-        governed = scopeExpectedSchema(built, schemaScope, importedOption(collection));
+        governed = scopeExpectedSchema(built, schemaScope, { prior: snapshot, ...importedOption(collection) });
       } catch (err) {
         if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
         if (isDuplicateSqlNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
@@ -1042,6 +1054,13 @@ export async function verifyCommand(
       return wrongExit;
     }
     return 0;
+  }
+
+  // -- renames nothing here applies (ADR-0076) --------------------------------
+  function runRenamesAdvisory(): void {
+    const found = checkRenames(root, collection.rulesSettings);
+    warnCapped(found.map(formatDiagnostic), flags.limit, { structured });
+    renameSection = ranSection(found.map((d) => toDiagnosticRow(d, "lint")));
   }
 
   // -- business rules (ADR-0066) ----------------------------------------------
@@ -1888,6 +1907,9 @@ export async function verifyCommand(
         if (migrateConfig.format === "flyway") {
           actual = withoutFlywayHistory(actual);
         }
+        actual = await withCommittedOrigins(
+          actual, snapshotPath(resolvePath(projectRoot, migrateConfig.outDir), kysely.dialect),
+        );
         driftResult = await computeDriftFromActual(actual, kysely.dialect, root, {
           ...schema,
           allow,
@@ -1914,6 +1936,11 @@ export async function verifyCommand(
           return 1;
         }
         if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
+        if (isModelRenameError(err)) {
+          schemaRunError = err.message;
+          log.error(`verify: ${err.message}`);
+          return 1;
+        }
         schemaRunError = `failed to introspect ${kysely.displayUrl}: ${describeError(err)}`;
         log.error(`verify: ${schemaRunError}`);
         return 1;
@@ -2275,8 +2302,21 @@ export async function verifyCommand(
 
     for (const line of schemaAdvisoryLines(driftResult.advisories)) log.warn(`verify: ${line}`);
 
+    // An old name may be deleted from the model once no database needs it, and only the person
+    // knows every database: each run answers for the one it was given.
+    for (const u of driftResult.renamedFrom) {
+      say(
+        `meta verify — @renamedFrom of ${u.item} (${u.key}: ${u.oldName}): ${displayUrl} ` +
+          (u.needed ? "still needs it; meta migrate renames it there." : "does not need it."),
+      );
+    }
+
     const changes = collapseViewPairs(driftResult.changes);
-    schemaDrift = { changes: changes.map(toSchemaDriftRow), findings: ledgerDrift };
+    schemaDrift = {
+      changes: changes.map(toSchemaDriftRow),
+      findings: ledgerDrift,
+      ...(driftResult.renamedFrom.length > 0 ? { renamedFrom: driftResult.renamedFrom } : {}),
+    };
     if (changes.length === 0 && ledgerDrift.length === 0) {
       say(`meta verify — schema in sync with ${displayUrl}.`);
       return 0;
@@ -2668,6 +2708,8 @@ interface SchemaDriftRow {
 interface SchemaDriftSection {
   changes: SchemaDriftRow[];
   findings: string[];
+  /** Each `@renamedFrom` entry, and whether this database still needs it. Absent when none. */
+  renamedFrom?: readonly RenamedFromUse[];
 }
 
 function toSchemaDriftRow(c: Change): SchemaDriftRow {
@@ -2871,6 +2913,8 @@ function buildVerifyPayload(input: {
   names: AdvisorySection<AdvisoryDiagnosticRow>;
   deprecations: AdvisorySection<AdvisoryDiagnosticRow>;
   fields: AdvisorySection<AdvisoryDiagnosticRow>;
+  /** Old names no tool here renames (ADR-0076): never affects the exit code. */
+  renames: AdvisorySection<AdvisoryDiagnosticRow>;
   /** The business-rules gate (ADR-0066), only when the model declares operations or transitions. */
   rules?: AdvisorySection<AdvisoryDiagnosticRow>;
   rulesCounts?: RulesSummary;
@@ -2917,6 +2961,9 @@ function buildVerifyPayload(input: {
   }
   if (input.fields.status === "ran" && input.fields.total > 0) {
     parts.push(`${input.fields.total} field authoring finding(s)`);
+  }
+  if (input.renames.status === "ran" && input.renames.total > 0) {
+    parts.push(`${input.renames.total} rename finding(s)`);
   }
   const rulesTotal = input.rules?.total ?? 0;
   if (rulesTotal > 0) {
@@ -2967,6 +3014,11 @@ function buildVerifyPayload(input: {
       `${input.fields.total} field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, a field name declared twice in one children list, an unlinked copy of another field, or differing @maxLength for one field name`,
     );
   }
+  if (input.renames.total > 0) {
+    help.push(
+      `${input.renames.total} rename(s) with something left to do by hand — see renames.rows[]; each names an old name MetaObjects does not change where it is used: another store, stored JSON, or a permission already granted`,
+    );
+  }
   if (rulesTotal > 0) {
     help.push(
       `${rulesTotal} business-rules finding(s) — see rules.rows[]; each names a lifecycle state or transition nothing can reach, a lifecycle that cannot move, or a permission name the model derived instead of declaring`,
@@ -3005,6 +3057,7 @@ function buildVerifyPayload(input: {
     names: input.names,
     deprecations: input.deprecations,
     fields: input.fields,
+    renames: input.renames,
     ...(input.rules !== undefined ? { rules: input.rules } : {}),
     ...(input.rulesCounts !== undefined ? { rulesCounts: input.rulesCounts } : {}),
     ...(input.modelRules !== undefined ? { modelRules: input.modelRules } : {}),

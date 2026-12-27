@@ -1,0 +1,18 @@
+{
+  "errors": [
+    {
+      "code": "ERR_RENAMED_FROM_OTHER_OWNER",
+      "messageIncludes": [
+        "'@renamedFrom' key 'name' names 'acme::crm::Supplier.email', a member of another item. A renamed member stays in its own object: write 'acme::crm::Customer.email'. Moving a member to another object is not a rename."
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.crm.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.entity'].children[3]['field.string']"
+      }
+    }
+  ],
+  "warnings": []
+}

@@ -39,6 +39,7 @@ def attr_schema_from_entry(entry: AttrEntry) -> AttrSchema:
         default=entry.default,
         is_array=entry.is_array,
         ref=entry.ref,
+        names=entry.names,
     )
 
 

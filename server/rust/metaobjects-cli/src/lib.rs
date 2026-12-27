@@ -27,12 +27,12 @@ use metaobjects::dependency_check::{
 use metaobjects::naming::NamingRegistry;
 use metaobjects::providers::Provider;
 use metaobjects::requirement_check::{RequirementCheckResult, format_requirement_summary};
-use metaobjects::rules_check::Severity;
+use metaobjects::rules_check::{Diagnostic, Severity};
 use metaobjects::sources::{CONFIG_FILE, DEFAULT_METADATA_DIR, DEFAULT_METAOBJECTS_DIR};
 use metaobjects::timing::{LoadTimings, ms, render_table};
 use metaobjects_codegen::eject::{self, CopyState, EjectError, EngineSource};
 use metaobjects_codegen::engine::{
-    ChangeKind, OWNED_MANIFEST, Outcome, RunError, RunOptions, RunReport, VerifyReport,
+    ChangeKind, OWNED_MANIFEST, Outcome, RunError, RunOptions, RunReport, VerifyReport, renames_of,
     verify_requirements,
 };
 use metaobjects_codegen::generator_list::{self, GENERATOR_LIST_FILE};
@@ -661,6 +661,13 @@ fn rules_lines(r: &VerifyReport) -> Vec<String> {
     lines
 }
 
+/// The `@renamedFrom` advisories, one line each on stderr.
+fn print_renames(err: &mut dyn Write, found: &[Diagnostic]) {
+    for d in found {
+        let _ = writeln!(err, "  {}: {}", d.code, d.message);
+    }
+}
+
 /// The model-rules gate's lines (all on stderr): nothing when no rule is registered, else the
 /// summary, the errors, then the advice, and, when any is an error, the count. A finding with
 /// no node and no path has no `[path]`.
@@ -793,6 +800,13 @@ fn cmd_verify(
     let root = project_root(&s, cwd);
     let wants_requirements = asks_for_requirements(&options, &root);
     let mut code = 0;
+    // ADR-0076 advisories print on every run; the codegen gate prints them from its report.
+    if !s.has("--codegen")
+        && named
+        && let Ok(project) = options.load()
+    {
+        print_renames(err, &renames_of(&project));
+    }
     if s.has("--deps") {
         code = verify_deps(&root, out, err);
     }
@@ -947,6 +961,7 @@ fn verify_codegen(
             for line in to_err {
                 let _ = writeln!(err, "{line}");
             }
+            print_renames(err, &report.renames);
             let rules = !s.has("--codegen") && !s.has("--templates");
             let requirements = rules || wants_requirements;
             if rules {

@@ -8,7 +8,7 @@ export { diff } from "./diff/index.js";
 export { planOffline } from "./snapshot/plan.js";
 export { emit } from "./emit/index.js";
 export { resolveSchemaConventions, type SchemaConventions } from "./schema-conventions.js";
-export { qualifiedDbName } from "./qualified-name.js";
+export { fullDropName, qualifiedDbName } from "./qualified-name.js";
 export { columnTypeSql } from "./column-type-sql.js";
 export { withoutFlywayHistory } from "./write-migration-flyway.js";
 export { snapshotPath, readSnapshot } from "./snapshot/store.js";
@@ -21,4 +21,4 @@ export {
 export { describeSqlType } from "./sql-type.js";
 export { isViewRecreateOnly, viewsNamingRenamedColumns } from "./view-change-reason.js";
 export { findWranglerConfig, parseWranglerConfig, type D1Binding } from "./wrangler-config.js";
-export type { AllowOptions, Change, RenameChoices, ViewChangeReason } from "./types.js";
+export type { AllowOptions, AmbiguousChange, Change, ColumnDescriptor, RenameChoices, ViewChangeReason } from "./types.js";
