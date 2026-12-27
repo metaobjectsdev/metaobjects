@@ -1326,6 +1326,7 @@ for the per-port pass/skip ledger.
 
 ## See also
 
+- [fixed-rows.md](fixed-rows.md) — load the rows an app needs, and check them
 - [entities.md](entities.md) — what's being migrated
 - [source-kinds.md](source-kinds.md) — `meta migrate` emits view + table DDL
 - [templates-and-payloads.md](templates-and-payloads.md) — `Renderer.verify` is the FR-004 drift gate
