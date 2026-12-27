@@ -1456,7 +1456,7 @@ export const badKey = (f: EntityFetcher) => cancelOrder(f, 5, { reason: "late", 
         expect(told).toBe(index + 1);
       }
       refused = true;
-      for (const mutate of seen.mutate!) await act(() => expect(mutate()).rejects.toThrow("HTTP 409"));
+      for (const mutate of seen.mutate!) await act(async () => { await expect(mutate()).rejects.toThrow("HTTP 409"); });
       expect(told).toBe(3);
     } finally {
       stop();
