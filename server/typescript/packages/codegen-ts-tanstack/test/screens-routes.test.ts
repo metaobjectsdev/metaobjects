@@ -523,11 +523,11 @@ export const s = defineScreens<ScreensModel>({
 
 describe("screens-routes — live generated <ScreensApp> routes & free arrows (reqs 2, 3, 4, 7)", () => {
   const VARIANTS = [
-    { model: "without groups", yaml: SHOP_WITHOUT_GROUPS_YAML, record: false, newLabel: "New Order", customerLabel: "Customer Id" },
-    { model: "with groups", yaml: SHOP_WITH_PLACES_YAML, record: false, newLabel: "New", customerLabel: "Customer" },
-    { model: "with groups and recordFile()", yaml: SHOP_WITH_PLACES_YAML, record: true, newLabel: "New", customerLabel: "Customer" },
+    { model: "without groups", yaml: SHOP_WITHOUT_GROUPS_YAML, record: false, newLabel: "New Order", editLabel: "Edit Order", customerLabel: "Customer Id" },
+    { model: "with groups", yaml: SHOP_WITH_PLACES_YAML, record: false, newLabel: "New", editLabel: "Edit Order", customerLabel: "Customer" },
+    { model: "with groups and recordFile()", yaml: SHOP_WITH_PLACES_YAML, record: true, newLabel: "New", editLabel: "Edit", customerLabel: "Customer" },
   ];
-  test.each(VARIANTS)("drives landing page, menu navigation, deep link, all 5 free arrows, projection read-only, and canOpen denial ($model)", async ({ yaml, record, newLabel, customerLabel }) => {
+  test.each(VARIANTS)("drives landing page, menu navigation, deep link, all 5 free arrows, projection read-only, and canOpen denial ($model)", async ({ yaml, record, newLabel, editLabel, customerLabel }) => {
     const dir = makeScratchDir("mo-live-");
     try {
       const root = await loadYaml(yaml, { guarded: true });
@@ -672,10 +672,10 @@ export function createTestApp(fetcher: EntityFetcher, initialUrl: string, can: (
       // Free arrow 1: row click -> record view (`/orders/1`).
       fireEvent.click(view.getByText("ORD-100").closest("tr")!);
       await waitFor(() => expect(addr.current()).toBe("/orders/1"));
-      await waitFor(() => expect(view.getByText("Edit Order")).toBeDefined());
+      await waitFor(() => expect(view.getByText(editLabel)).toBeDefined());
 
       // Free arrow 3: record -> edit (`/orders/1/edit`).
-      fireEvent.click(view.getByText("Edit Order"));
+      fireEvent.click(view.getByText(editLabel));
       await waitFor(() => expect(addr.current()).toBe("/orders/1/edit"));
       const orderNumInput = await waitFor(() => view.getByLabelText("Order Number") as { value: string });
       expect(orderNumInput.value).toBe("ORD-100");
@@ -691,8 +691,8 @@ export function createTestApp(fetcher: EntityFetcher, initialUrl: string, can: (
       const dialog = await waitFor(() => view.getByRole("dialog"));
       fireEvent.click(within(dialog).getByText("Delete"));
       await waitFor(() => expect(addr.current()).toBe("/orders"));
-      await waitFor(() => expect(view.queryByText("ORD-100-EDITED")).toBeNull());
-      expect(view.getByText("ORD-200")).toBeDefined();
+      await waitFor(() => expect(view.getByText("ORD-200")).toBeDefined());
+      expect(view.queryByText("ORD-100-EDITED")).toBeNull();
 
       // Free arrow 2 + 4 (create): list -> create (`/orders/new`) -> save -> record (`/orders/3`).
       fireEvent.click(view.getByText(newLabel));

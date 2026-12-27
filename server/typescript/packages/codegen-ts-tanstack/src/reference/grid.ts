@@ -35,6 +35,7 @@ import {
   VIEW_CONTEXT_GRID,
   warnMissingAppOwnedViewDrawings,
   assertNoProjectionWriteGroups,
+  inputFormsOf,
   isTphSubtype,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { hasGridSurface, warnMissingDataGridLayout } from "@metaobjectsdev/codegen-ts-tanstack";
@@ -104,12 +105,6 @@ export const tanstackGrid = function tanstackGrid(opts?: TanstackGridOpts): Gene
     servesClientTier(e)
     && userFilter(e)
     && (!isTphSubtype(e) || tphSubtypeGrids(e));
-  // A command that asks for something is offered with the form formFile() writes for its input,
-  // which the list imports as a sibling, so both have to write to one target.
-  const inputFormsOf = (ctx: GenContext) => {
-    const forms = ctx.generators?.find((g) => g.name === "form-file" && g.target === opts?.target);
-    return (input: MetaObject): boolean => forms !== undefined && (forms.filter?.(input) ?? true);
-  };
   const emit = perEntity(async (entity: MetaObject, ctx) => {
     if (!ctx.renderContext) {
       throw new Error("tanstack-grid: renderContext is required (provided by runGen)");
@@ -120,7 +115,7 @@ export const tanstackGrid = function tanstackGrid(opts?: TanstackGridOpts): Gene
         renderColumnsFile(entity, ctx.renderContext, {
           componentMap: opts?.componentMap,
           screens: opts?.screens,
-          hasInputForm: inputFormsOf(ctx),
+          hasInputForm: inputFormsOf(ctx, opts?.target),
         }),
         ctx.renderContext.clientDirective,
       ),
@@ -142,7 +137,7 @@ export const tanstackGrid = function tanstackGrid(opts?: TanstackGridOpts): Gene
       for (const entity of ctx.entities) {
         if (!ctx.matches(entity) || !(ctx.selected?.(entity) ?? true)) continue;
         for (const subType of gridViewSubTypes(entity, ctx.loadedRoot)) appViews.add(subType);
-        for (const warning of listWarnings(entity, ctx.loadedRoot, inputFormsOf(ctx))) ctx.warn(`tanstack-grid: ${warning}`);
+        for (const warning of listWarnings(entity, ctx.loadedRoot, inputFormsOf(ctx, opts?.target))) ctx.warn(`tanstack-grid: ${warning}`);
       }
       warnMissingAppOwnedViewDrawings(ctx, appViews, VIEW_CONTEXT_GRID, opts?.screens);
       return emit(ctx);

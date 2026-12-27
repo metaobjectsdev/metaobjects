@@ -1,4 +1,4 @@
-import { arr, json, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
+import { arr, json, props, str, TsWriter, type HasInputForm, type Props } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaField, MetaRoot, TextSortCaseValue } from "@metaobjectsdev/metadata";
 import {
   GROUP_NAME_CREATE,
@@ -62,7 +62,6 @@ import {
   setListSurface,
   type ColumnFilter,
   type ColumnLink,
-  type HasInputForm,
 } from "./list-surface.js";
 import {
   isTphDiscriminatorBase,

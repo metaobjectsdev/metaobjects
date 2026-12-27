@@ -1,6 +1,6 @@
 import { call, str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject } from "@metaobjectsdev/metadata";
-import type { RenderContext, RelationEntry } from "@metaobjectsdev/codegen-ts/engine";
+import type { RenderContext, RelationEntry, ServiceOperation } from "@metaobjectsdev/codegen-ts/engine";
 
 import {
   GENERATED_HEADER,
@@ -18,6 +18,7 @@ import {
   isTphDiscriminatorBase,
   tphPlan,
 } from "@metaobjectsdev/codegen-ts/templates/tph-discriminator";
+import { writeCommandHooks, writeEntityActionHooks } from "./action-hooks.js";
 import { declaredFilterFieldNames } from "@metaobjectsdev/codegen-ts/templates/filter-type";
 
 const TANSTACK_QUERY = "@tanstack/react-query";
@@ -58,6 +59,14 @@ const sub = (expr: string): string => `\${${expr}}`;
 export function renderHooksFile(entity: MetaObject, ctx: RenderContext): string {
   const w = new TsWriter();
   writeHooksFile(w, entity, ctx);
+  return w.toString();
+}
+
+/** Render commands.hooks.ts — the commands that act on no object. */
+export function renderCommandHooksFile(operations: readonly ServiceOperation[], ctx: RenderContext): string {
+  const w = new TsWriter();
+  w.header(`// ${GENERATED_HEADER}-tanstack — ${GENERATED_EDIT_NOTE}`, "// Source metadata: the commands that act on no object");
+  writeCommandHooks(w, operations, ctx);
   return w.toString();
 }
 
@@ -394,6 +403,7 @@ function writeFullHooksFile(w: TsWriter, entity: MetaObject, entityModule: strin
   writeListHook(w, `use${hookListNameSegment(entity)}`, row, filter, filterFields, path, `${keysVar}.list(filter)`);
   writeM2mHooks(w, entity, ctx, keysVar, m2mEntries);
   writeCrudMutations(w, { name: entityName, row, createInput: insert, updateInput: update, pkType, path, keysVar });
+  writeEntityActionHooks(w, [entity], ctx, () => row);
 }
 
 // ---------------------------------------------------------------------------
@@ -459,4 +469,6 @@ function writeTphHooksFile(w: TsWriter, base: MetaObject, ctx: RenderContext, ba
       keysVar,
     });
   }
+  writeEntityActionHooks(w, [base, ...plan.subtypes.map((st) => st.entity)], ctx, (e) =>
+    e === base ? baseRef : w.useType(e.name, entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(e), e.name, ctx.extStyle)));
 }

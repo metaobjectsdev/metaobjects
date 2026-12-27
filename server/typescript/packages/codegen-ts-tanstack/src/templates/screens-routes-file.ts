@@ -18,6 +18,7 @@ import {
   type ScreensObjectInfo,
   type ScreensPlacesModel,
 } from "@metaobjectsdev/codegen-ts/engine";
+import { modelHasAnyGroup } from "@metaobjectsdev/codegen-ts/templates/record-groups";
 
 /** Options of the screens routes template. */
 export interface ScreensRoutesRenderOpts {
@@ -471,7 +472,9 @@ function writeObjectDerivedScreens(
   const updateType = useTypeIf(!parts.form && canUpdate, `${obj.name}Update`, entitySpec, `${id}Update`);
   const useCreate = useIf(!parts.form && canCreate, `useCreate${obj.name}`, hooksSpec, `useCreate${id}`);
   const useUpdate = useIf(!parts.form && canUpdate, `useUpdate${obj.name}`, hooksSpec, `useUpdate${id}`);
-  const useDelete = useIf(canDelete, `useDelete${obj.name}`, hooksSpec, `useDelete${id}`);
+  // The generated record of a model with groups draws its own actions.
+  const drawsActions = (canUpdate || canDelete) && !(parts.record && modelHasAnyGroup(ctx.loadedRoot));
+  const useDelete = useIf(canDelete && drawsActions, `useDelete${obj.name}`, hooksSpec, `useDelete${id}`);
 
   const listFn = `${id}GeneratedList`;
   const viewFn = `${id}GeneratedRecord`;
@@ -605,8 +608,8 @@ function writeObjectDerivedScreens(
       writeTitle();
       writeKey();
       w.line(`const query = ${useRecord ?? useDetail!}(id, { enabled: validKey });`);
-      if (canDelete) {
-        w.line(`const del = ${useDelete!}();`);
+      if (useDelete !== undefined) {
+        w.line(`const del = ${useDelete}();`);
       }
       w.line(`if (!validKey) return ${notFound("Missing record key.")};`);
       w.line(useRecord !== undefined ? "const state = query.state;" : `const state = ${refs.partStateFromResult()}(query);`);
@@ -621,7 +624,7 @@ function writeObjectDerivedScreens(
           }
         }, "];");
       }
-      if (canUpdate || canDelete) {
+      if (drawsActions) {
         w.line(`const allowUpdate = ${canUpdate ? `ctx.canOpen(${updatePlaceStr})` : "false"};`);
         w.line(`const allowDelete = ${canDelete ? `ctx.canDelete(${str(obj.qualifier)})` : "false"};`);
         w.block("const actions = (allowUpdate || allowDelete) ? (", () => {
@@ -648,11 +651,11 @@ function writeObjectDerivedScreens(
         }, ") : undefined;");
       }
       if (recordComp !== undefined) {
-        w.line(`return <${recordComp} id={id} record={record} title={title}${canUpdate || canDelete ? " actions={actions}" : ""} />;`);
+        w.line(`return <${recordComp} id={id} record={record} title={title}${drawsActions ? " actions={actions}" : ""} />;`);
         return;
       }
       w.line(
-        `return <ctx.ui.Record entity=${str(obj.name)} title={title} fields={fields}${canUpdate || canDelete ? " actions={actions}" : ""} />;`,
+        `return <ctx.ui.Record entity=${str(obj.name)} title={title} fields={fields}${drawsActions ? " actions={actions}" : ""} />;`,
       );
     },
   );
