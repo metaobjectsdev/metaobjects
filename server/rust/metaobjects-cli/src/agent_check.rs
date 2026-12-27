@@ -209,10 +209,7 @@ pub fn decide(state: &Value, now: &Now<'_>, verdict: &Verdict) -> (Value, Option
         _ => Vec::new(),
     };
     let failure = json!(sha256_hex(text.as_bytes()));
-    let taken = now.stop_hook_active
-        && state["session"]
-            .as_str()
-            .is_some_and(|s| s != now.session);
+    let taken = now.stop_hook_active && state["session"].as_str().is_some_and(|s| s != now.session);
     if taken || handed.contains(&failure) || handed.len() >= MOST_HAND_BACKS {
         let mut next: Map<String, Value> = state.as_object().cloned().unwrap_or_default();
         next.insert("tool".to_string(), json!(now.tool));
