@@ -269,6 +269,53 @@
       },
       {
         "object.entity": {
+          "name": "AuditNote",
+          "@appendOnly": true,
+          "@description": "An append-only record: its update group shows values and accepts none.",
+          "children": [
+            {
+              "source.rdb": {
+                "name": "primary",
+                "@role": "primary",
+                "@kind": "table",
+                "@table": "audit_notes"
+              }
+            },
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": ["id"],
+                "@generation": "increment"
+              }
+            },
+            {
+              "field.string": {
+                "name": "message",
+                "@required": true
+              }
+            },
+            {
+              "group.views": {
+                "name": "create",
+                "@views": ["message"]
+              }
+            },
+            {
+              "group.views": {
+                "name": "update",
+                "@views": ["message"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
           "name": "Tag",
           "@description": "Control entity with no view groups.",
           "children": [

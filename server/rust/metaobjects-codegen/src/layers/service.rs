@@ -350,7 +350,7 @@ pub fn service_packages_in(
                         patch: f.patch,
                     });
                 }
-                if e.key.is_some() && !e.read_only {
+                if e.key.is_some() && !e.read_only && !e.append_only {
                     for c in &n.names.commands {
                         let what = format!("transition {}.{}.{}", e.object, c.lifecycle, c.name);
                         let t = n
@@ -415,8 +415,8 @@ pub fn service_packages_in(
                     list: perm("list"),
                     get: keyed.then(|| perm("get")),
                     create: writable.then(|| perm("create")),
-                    update: (writable && keyed).then(|| perm("update")),
-                    delete: (writable && keyed).then(|| perm("delete")),
+                    update: (writable && keyed && !e.append_only).then(|| perm("update")),
+                    delete: (writable && keyed && !e.append_only).then(|| perm("delete")),
                     traversals,
                 })
             } else {
@@ -457,6 +457,15 @@ pub fn service_packages_in(
                 let has_key = target.is_some_and(|i| list[i].store.key.is_some());
                 let keyed = o.keyed && has_key;
                 let key_list = o.input_key_list_field.as_ref().filter(|_| has_key);
+                if !o.transitions.is_empty()
+                    && let Some(i) = target
+                    && list[i].store.append_only
+                {
+                    return Err(unsupported(format!(
+                        "service: command {} lists @transitions on @appendOnly entity \"{}\": a lifecycle transition updates rows, which an append-only entity refuses (ADR-0074)",
+                        o.name, list[i].store.object
+                    )));
+                }
                 if !o.transitions.is_empty() && !keyed && key_list.is_none() {
                     return Err(unsupported(format!(
                         "service: command {} lists @transitions but addresses no row by key, so it has no row to move",
@@ -625,7 +634,7 @@ pub fn entity_verbs(e: &ServiceEntity) -> Vec<&'static str> {
     }
     if e.writable() {
         v.push("create");
-        if keyed {
+        if keyed && !e.store.append_only {
             v.extend(["update", "delete"]);
         }
     }

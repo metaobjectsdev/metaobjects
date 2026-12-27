@@ -1,26 +1,33 @@
-// The `appendOnly` list of .metaobjects/config.json (ADR-0074): what is read, and what is refused.
-
+// The removed `appendOnly` preview setting of .metaobjects/config.json (ADR-0074):
+// rejected with a clear error naming the `@appendOnly` word in the model.
 import { describe, expect, test } from "bun:test";
-import { appendOnlyFromConfig, ConfigSchema } from "../src/config.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ConfigSchema, CONFIG_TOP_LEVEL_KEYS, loadConfig } from "../src/config.js";
 
-const refusal = (appendOnly: unknown): string => {
-  const result = ConfigSchema.safeParse({ schema_version: 1, appendOnly });
-  if (result.success) throw new Error("the list was accepted");
-  return result.error.issues.map((i) => i.message).join("\n");
-};
-
-describe("appendOnly config", () => {
-  test("absent and empty both mean no object is listed", () => {
-    expect(appendOnlyFromConfig(ConfigSchema.parse({ schema_version: 1 }))).toBeUndefined();
-    expect(appendOnlyFromConfig(ConfigSchema.parse({ schema_version: 1, appendOnly: [] }))).toBeUndefined();
+describe("removed appendOnly config setting", () => {
+  test("not in CONFIG_TOP_LEVEL_KEYS", () => {
+    expect(CONFIG_TOP_LEVEL_KEYS).not.toContain("appendOnly");
   });
 
-  test("the names are read as written", () => {
-    expect(appendOnlyFromConfig(ConfigSchema.parse({ schema_version: 1, appendOnly: ["acme::Entry"] }))).toEqual(["acme::Entry"]);
+  test("ConfigSchema refuses appendOnly and names @appendOnly", () => {
+    const result = ConfigSchema.safeParse({ schema_version: 1, appendOnly: ["acme::Entry"] });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const msg = result.error.issues.map((i) => i.message).join("; ");
+      expect(msg).toContain("appendOnly");
+      expect(msg).toContain("@appendOnly");
+    }
   });
 
-  test("anything but a list of names is refused, naming the key", () => {
-    expect(refusal("acme::Entry")).toContain('"appendOnly" must be a list');
-    for (const bad of [[""], [1]]) expect(refusal(bad)).toContain('"appendOnly" must name objects');
+  test("loadConfig refuses appendOnly (even empty) and names @appendOnly", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mo-cfg-append-only-"));
+    try {
+      writeFileSync(join(dir, "config.json"), JSON.stringify({ schema_version: 1, appendOnly: [] }));
+      await expect(loadConfig(dir)).rejects.toThrow(/@appendOnly/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

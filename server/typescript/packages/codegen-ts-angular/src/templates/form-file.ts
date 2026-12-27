@@ -30,6 +30,7 @@ import {
 import { type RenderContext, GENERATED_HEADER, GENERATED_EDIT_NOTE, entityModuleSpecifier,
   effectivePackage, isCredentialField,
 } from "@metaobjectsdev/codegen-ts";
+import { isAppendOnlyObject } from "@metaobjectsdev/codegen-ts/engine";
 
 function primaryFieldNames(entity: MetaObject): Set<string> {
   const set = new Set<string>();
@@ -160,7 +161,9 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   w.block(`export class ${entityName}FormComponent {`, () => {
     w.line(`private readonly fb = ${w.use("inject", "@angular/core")}(${w.use("FormBuilder", "@angular/forms")});`);
     w.blank();
-    w.line(`readonly entity = ${w.use("input", "@angular/core")}<${row} | null>(null);`);
+    if (!isAppendOnlyObject(entity)) {
+      w.line(`readonly entity = ${w.use("input", "@angular/core")}<${row} | null>(null);`);
+    }
     w.line(`readonly submitted = ${w.use("output", "@angular/core")}<Partial<${row}>>();`);
     w.blank();
     w.line("readonly form = this.fb.group(", controls, ");");

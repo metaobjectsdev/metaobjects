@@ -25,6 +25,8 @@ OBJECT_ATTR_DISCRIMINATOR_VALUE = "discriminatorValue"
 # ["csharp"]). Loaded and type-checked here on
 # object.entity / projection / report; no Python generator acts on it yet.
 OBJECT_ATTR_COLLECTION_NAME = "collectionName"
+# ADR-0074 — rows of this entity are only ever added, never updated or deleted.
+OBJECT_ATTR_APPEND_ONLY = "appendOnly"
 # ADR-0026: marks an object.value as externally provided — codegen writes no class,
 # schema type or file for it and references the outside type instead. Default false.
 OBJECT_ATTR_PROVIDED = "provided"

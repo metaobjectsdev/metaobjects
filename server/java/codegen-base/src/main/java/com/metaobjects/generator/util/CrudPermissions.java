@@ -2,6 +2,7 @@ package com.metaobjects.generator.util;
 
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.References;
+import com.metaobjects.object.AppendOnly;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.relationship.MetaRelationship;
 import com.metaobjects.reporting.ReportReadModel;
@@ -31,6 +32,9 @@ public final class CrudPermissions {
 
     private static final List<String> ALL_VERBS = List.of(
             VERB_LIST, VERB_GET, VERB_CREATE, VERB_UPDATE, VERB_DELETE);
+
+    private static final List<String> APPEND_ONLY_VERBS = List.of(
+            VERB_LIST, VERB_GET, VERB_CREATE);
 
     private CrudPermissions() {
     }
@@ -101,15 +105,19 @@ public final class CrudPermissions {
                 perms.add(permission(entity, VERB_GET));
                 addM2mPermissions(entity, perms);
                 for (MetaObject st : subtypes) {
-                    for (String verb : ALL_VERBS) perms.add(permission(st, verb));
+                    for (String verb : writableVerbs(st, loader)) perms.add(permission(st, verb));
                     addM2mPermissions(st, perms);
                 }
             } else {
-                for (String verb : ALL_VERBS) perms.add(permission(entity, verb));
+                for (String verb : writableVerbs(entity, loader)) perms.add(permission(entity, verb));
                 addM2mPermissions(entity, perms);
             }
         }
         return out;
+    }
+
+    private static List<String> writableVerbs(MetaObject entity, MetaDataLoader loader) {
+        return AppendOnly.isAppendOnly(entity, loader.getRoot()) ? APPEND_ONLY_VERBS : ALL_VERBS;
     }
 
     private static void addM2mPermissions(MetaObject source, Set<String> out) {

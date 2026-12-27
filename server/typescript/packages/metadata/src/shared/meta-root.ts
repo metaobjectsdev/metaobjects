@@ -75,13 +75,6 @@ export class MetaRoot extends MetaData {
   tenancy: TenancySettings | undefined = undefined;
 
   /**
-   * The objects whose rows are only ever added (`appendOnly` in `.metaobjects/config.json`,
-   * ADR-0074), set by the project-aware load and read through `isAppendOnly`. Undefined when
-   * the project lists none, and then no generator's output changes.
-   */
-  appendOnly: readonly string[] | undefined = undefined;
-
-  /**
    * Whether generated code records timings (`timers` in `.metaobjects/config.json`), set by the
    * project-aware load and read through `timersGenerateOf`. Undefined when absent (off).
    */

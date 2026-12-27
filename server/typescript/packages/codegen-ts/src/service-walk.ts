@@ -18,7 +18,6 @@
 
 import { CodegenError } from "./errors.js";
 import {
-  CONFIG_KEY_APPEND_ONLY,
   API_GUARD_REQUIRED,
   API_SUBTYPE_OPERATIONAL,
   DB_COLUMN_TYPE_JSONB,
@@ -436,7 +435,7 @@ function operationOf(op: MetaData, target: ServiceEntity | undefined, settings: 
   const transitions = lifecycles.flatMap((l) => l.transitions.filter((t) => names.has(t.name)).map((t) => transitionOf(t, l.field.name)));
   if (target?.appendOnly === true && transitions.length > 0) {
     throw new CodegenError(
-      `service: command ${op.name} lists @transitions, and '${target.obj.resolutionKey()}' is listed in ${CONFIG_KEY_APPEND_ONLY} (.metaobjects/config.json), so no generated code may move its rows`,
+      `service: command ${op.name} lists @transitions, and '${target.obj.resolutionKey()}' is @appendOnly, so no generated code may move its rows`,
     );
   }
   // The service is the HTTP surface, so the binding it reads is the rest one, chosen by subtype:
@@ -563,7 +562,8 @@ export function modelPermissionsOf(root: MetaRoot): string[] {
       if (!servesReadApi(obj)) continue;
       // An object the service leaves out (a composite key) is still served by the flat routes.
       const verbs = hasServiceOperations(obj) ? shapeOf(obj, root).verbs : DERIVED_OPERATIONS;
-      for (const v of verbs) out.add(crudPermission(obj, v));
+      const appendOnly = isAppendOnlyObject(obj);
+      for (const v of verbs) if (!appendOnly || (v !== "update" && v !== "delete")) out.add(crudPermission(obj, v));
       for (const r of relationMap.get(obj.name) ?? []) if (r.junction !== undefined) out.add(crudPermission(r.target, "list"));
     }
   }

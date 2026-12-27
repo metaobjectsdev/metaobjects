@@ -20,7 +20,8 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /** ADR-0072 section 6: this port refuses to generate data access when the project sets {@code tenancy},
- * ADR-0074 when it lists {@code appendOnly} objects, and ADR-0073 when {@code api.rowCheck} is on. */
+ * and ADR-0073 when {@code api.rowCheck} is on. Also verifies the removed {@code appendOnly} config key
+ * is refused at config load with a message naming {@code @appendOnly} (ADR-0074). */
 public class TenancyRefusalTest extends SharedRegistryTestBase {
 
     @Rule
@@ -63,10 +64,26 @@ public class TenancyRefusalTest extends SharedRegistryTestBase {
         assertRefused(load(), "`tenancy` is set in .metaobjects/config.json");
     }
 
+    private static String fullMessage(Throwable t) {
+        StringBuilder sb = new StringBuilder();
+        for (Throwable cur = t; cur != null; cur = cur.getCause()) {
+            if (cur.getMessage() != null) sb.append(cur.getMessage()).append('\n');
+        }
+        return sb.toString();
+    }
+
     @Test
-    public void refusesEveryDataAccessGeneratorWhenAnObjectIsAppendOnly() throws Exception {
-        assertRefused(load("\"appendOnly\": [\"acme::shop::Item\"]"),
-            "`appendOnly` lists objects in .metaobjects/config.json");
+    public void refusesRemovedAppendOnlyConfigKeyNamingTheWord() {
+        Exception e = assertThrows(Exception.class, () -> load("\"appendOnly\": [\"acme::shop::Item\"]"));
+        String msg = fullMessage(e);
+        assertTrue(msg, msg.contains("@appendOnly"));
+    }
+
+    @Test
+    public void refusesEmptyRemovedAppendOnlyConfigKeyNamingTheWord() {
+        Exception e = assertThrows(Exception.class, () -> load("\"appendOnly\": []"));
+        String msg = fullMessage(e);
+        assertTrue(msg, msg.contains("@appendOnly"));
     }
 
     @Test
@@ -81,15 +98,6 @@ public class TenancyRefusalTest extends SharedRegistryTestBase {
         SpringRepositoryGenerator repository = new SpringRepositoryGenerator();
         repository.setArgs(Map.of("outputDir", out.toString()));
         repository.execute(load("\"api\": { \"guard\": \"required\", \"rowCheck\": \"off\" }"));
-        assertTrue(filesIn(out) > 0);
-    }
-
-    @Test
-    public void anEmptyAppendOnlyListRefusesNothing() throws Exception {
-        Path out = tempFolder.newFolder().toPath();
-        SpringRepositoryGenerator repository = new SpringRepositoryGenerator();
-        repository.setArgs(Map.of("outputDir", out.toString()));
-        repository.execute(load("\"appendOnly\": []"));
         assertTrue(filesIn(out) > 0);
     }
 

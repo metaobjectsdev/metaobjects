@@ -62,17 +62,21 @@ public sealed class TenancyRefusalTests : IDisposable
     private void Configure(string setting) => File.WriteAllText(
         Path.Combine(_root, ".metaobjects", "config.json"), $$"""{ "schema_version": 1, {{setting}} }""");
 
-    [Theory]
-    [InlineData("db-context")]
-    [InlineData("routes")]
-    [InlineData("service")]
-    public void Refuses_a_data_access_generator_when_an_object_is_append_only(string generator)
+    [Fact]
+    public void Refuses_removed_append_only_config_key_and_names_the_word()
     {
         Configure("\"appendOnly\": [\"acme::shop::Item\"]");
-        var outcome = Gen("entity", generator);
-        Assert.False(outcome.Ok);
-        Assert.Contains(outcome.LoadErrors, e => e.Contains("`appendOnly` lists objects in .metaobjects/config.json", StringComparison.Ordinal));
-        Assert.True(Gen("entity").Ok);
+        var ex = Assert.Throws<MetaObjects.MetaModelException>(() => MetadataLocation.Resolve(MetaDir, _root));
+        Assert.Contains("appendOnly", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("@appendOnly", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Refuses_empty_append_only_config_key_and_names_the_word()
+    {
+        Configure("\"appendOnly\": []");
+        var ex = Assert.Throws<MetaObjects.MetaModelException>(() => MetadataLocation.Resolve(MetaDir, _root));
+        Assert.Contains("@appendOnly", ex.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -92,14 +96,6 @@ public sealed class TenancyRefusalTests : IDisposable
     public void A_row_check_that_is_off_refuses_nothing()
     {
         Configure("\"api\": { \"guard\": \"required\", \"rowCheck\": \"off\" }");
-        var outcome = Gen("entity", "db-context");
-        Assert.True(outcome.Ok, string.Join("; ", outcome.LoadErrors));
-    }
-
-    [Fact]
-    public void An_empty_append_only_list_refuses_nothing()
-    {
-        Configure("\"appendOnly\": []");
         var outcome = Gen("entity", "db-context");
         Assert.True(outcome.Ok, string.Join("; ", outcome.LoadErrors));
     }

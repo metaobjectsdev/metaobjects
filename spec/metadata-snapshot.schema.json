@@ -106,7 +106,6 @@
         "dependencies": { "$ref": "#/$defs/dependenciesBlock" },
         "checks": { "$ref": "#/$defs/checksBlock" },
         "tenancy": { "$ref": "#/$defs/tenancyBlock" },
-        "appendOnly": { "$ref": "#/$defs/appendOnlyBlock" },
         "nodes": { "$ref": "#/$defs/nodesBlock" }
       },
       "additionalProperties": { "$ref": "#/$defs/block" }
@@ -342,23 +341,6 @@
               "shared": { "description": "Objects every tenant reads and none writes.", "type": "array", "items": { "$ref": "#/$defs/name" } },
               "ownedBy": { "description": "The owning field of an object whose references do not settle it.", "type": "object", "additionalProperties": { "$ref": "#/$defs/name" } },
               "sharedDefaults": { "description": "Objects that hold built-in rows beside one tenant's own.", "type": "array", "items": { "$ref": "#/$defs/name" } }
-            }
-          }
-        }
-      }
-    },
-    "appendOnlyBlock": {
-      "$ref": "#/$defs/block",
-      "if": { "$ref": "#/$defs/isVersion1" },
-      "then": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "description": "The project's append-only objects: the appendOnly setting of .metaobjects/config.json (ADR-0074, preview). Generated code adds rows to them and never updates or deletes one.",
-            "type": "object",
-            "required": ["objects"],
-            "properties": {
-              "objects": { "description": "The listed objects, by full name.", "type": "array", "items": { "$ref": "#/$defs/name" } }
             }
           }
         }

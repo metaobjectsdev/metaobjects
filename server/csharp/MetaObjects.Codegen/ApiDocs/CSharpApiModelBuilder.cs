@@ -24,6 +24,7 @@
 // TPH subtypes are model-only (the routes/dbcontext generators suppress them), so they
 // document MODEL only.
 
+using MetaObjects.Core.Object;
 using MetaObjects.Codegen.Generators;
 using MetaObjects.Core.Field;
 using MetaObjects.Meta;
@@ -191,11 +192,12 @@ public sealed class CSharpApiModelBuilder
             {
                 var mode = g.Name == GROUP_NAME_CREATE ? InputMode.Create : InputMode.Update;
                 var discriminator = obj.Attr("discriminator") as string;
+                var refused = mode == InputMode.Update && AppendOnly.IsAppendOnly(obj);
                 var accepted = new List<string>();
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var e in entries)
                 {
-                    if (e.Field is null || seen.Contains(e.Field.Name)) continue;
+                    if (refused || e.Field is null || seen.Contains(e.Field.Name)) continue;
                     if (mode == InputMode.Update && !string.IsNullOrEmpty(discriminator) && discriminator == e.Field.Name) continue;
                     bool writeDenied = e.Field.Attr(FIELD_ATTR_FORM_EXCLUDE) is true || CredentialFields.IsCredential(e.Field);
                     if (FieldInput.TakesInput(e.Field, mode, obj) && !writeDenied)
@@ -244,9 +246,12 @@ public sealed class CSharpApiModelBuilder
         if (writable)
         {
             AddRest(symbols, routesClass, ns, "POST " + basePath, "create");
-            AddRest(symbols, routesClass, ns, "PATCH " + basePath + "/{id}", "update");
-            AddRest(symbols, routesClass, ns, "PUT " + basePath + "/{id}", "update (PUT alias)");
-            AddRest(symbols, routesClass, ns, "DELETE " + basePath + "/{id}", "delete");
+            if (!AppendOnly.IsAppendOnly(entity, root))
+            {
+                AddRest(symbols, routesClass, ns, "PATCH " + basePath + "/{id}", "update");
+                AddRest(symbols, routesClass, ns, "PUT " + basePath + "/{id}", "update (PUT alias)");
+                AddRest(symbols, routesClass, ns, "DELETE " + basePath + "/{id}", "delete");
+            }
         }
         // M:N traversal — GET /<source-plural>/{id}/<relation>, only on a single-PK source.
         if (hasItem)

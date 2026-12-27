@@ -54,6 +54,7 @@ from metaobjects.meta.core.api.api_constants import (
     OPERATION_SUBTYPE_COMMAND,
     OPERATION_SUBTYPE_QUERY,
 )
+from metaobjects.meta.core.object.append_only import is_append_only
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.core.object.object_constants import (
     OBJECT_ATTR_DISCRIMINATOR,
@@ -233,11 +234,13 @@ def crud_permissions_by_package(entities: list[MetaObject]) -> dict[str, list[st
             perms.append(crud_permission(obj, "get"))
             perms.extend(_m2m_list_permissions(obj))
             for st in plan.subtypes:
-                for verb in CRUD_VERBS:
+                st_verbs = ("list", "get", "create") if is_append_only(st.entity) else CRUD_VERBS
+                for verb in st_verbs:
                     perms.append(crud_permission(st.entity, verb))
                 perms.extend(_m2m_list_permissions(st.entity))
             continue
-        for verb in CRUD_VERBS:
+        entity_verbs = ("list", "get", "create") if is_append_only(obj) else CRUD_VERBS
+        for verb in entity_verbs:
             perms.append(crud_permission(obj, verb))
         perms.extend(_m2m_list_permissions(obj))
     return {pkg: list(dict.fromkeys(ps)) for pkg, ps in by_pkg.items() if ps}
@@ -303,6 +306,11 @@ def _operation_of(op: MetaData, target: MetaObject | None, require_names: bool) 
     out = _object_ref(op, OPERATION_ATTR_OUTPUT_REF)
     keyed = target is not None and operation_is_keyed(op)
     transitions = string_list(op, OPERATION_ATTR_TRANSITIONS) if kind == OPERATION_SUBTYPE_COMMAND else []
+    if transitions and target is not None and is_append_only(target):
+        raise OperationWalkError(
+            f'{what} lists @transitions {transitions} on @appendOnly entity "{target.name}": '
+            "a lifecycle transition updates rows, which an append-only entity refuses (ADR-0074)."
+        )
     if transitions:
         raise OperationWalkError(
             f"{what} lists @transitions {transitions}: a move needs the Python service layer "

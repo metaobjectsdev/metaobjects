@@ -7,6 +7,39 @@
   "hasTables": true,
   "tables": [
     {
+      "heading": "`audit_notes`",
+      "tableDeclaredBy": "acme::shop::AuditNote",
+      "tableDescription": "An append-only record: its update group shows values and accepts none.",
+      "columns": [
+        {
+          "name": "id",
+          "fieldCell": "`id`",
+          "declaredCell": "`field.long`",
+          "sqlTypeCell": "",
+          "nullCell": "no",
+          "defaultCell": "",
+          "keyCell": "PK"
+        },
+        {
+          "name": "message",
+          "fieldCell": "`message`",
+          "declaredCell": "`field.string`",
+          "sqlTypeCell": "",
+          "nullCell": "no",
+          "defaultCell": "",
+          "keyCell": ""
+        }
+      ],
+      "hasDescribed": false,
+      "described": [],
+      "hasIndexes": false,
+      "indexes": [],
+      "hasForeignKeys": false,
+      "foreignKeys": [],
+      "hasChecks": false,
+      "checks": []
+    },
+    {
       "heading": "`customers`",
       "tableDeclaredBy": "acme::shop::Customer",
       "tableDescription": "A customer who places orders.",
@@ -318,6 +351,8 @@
     "`acme::shop::PriorityOrder.create` · views: `id`, `orderNumber`, `customerId`, `email.entry`, `notes`, `secretToken` · accepts: `orderNumber`, `customerId`, `email` · view validators: `email.entry` (`looksLikeEmail` `validator.regex`)",
     "`acme::shop::PriorityOrder.update` · views: `email.entry`, `expediteCode` · accepts: `email` · view validators: `email.entry` (`looksLikeEmail` `validator.regex`)",
     "`acme::shop::PriorityOrder.brief` · views: `id`, `id.link`, `orderNumber`, `email` · view validators: `email.entry` (`looksLikeEmail` `validator.regex`)",
-    "`acme::shop::OrderSummary.list` · views: `id`, `id.link`, `orderNumber`"
+    "`acme::shop::OrderSummary.list` · views: `id`, `id.link`, `orderNumber`",
+    "`acme::shop::AuditNote.create` · views: `message` · accepts: `message`",
+    "`acme::shop::AuditNote.update` · views: `message` · accepts: none"
   ]
 }

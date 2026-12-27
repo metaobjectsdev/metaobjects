@@ -48,6 +48,7 @@ import {
   collectUnmanagedNames,
   carryForwardOutOfScope,
   emit,
+  appendOnlyTablesOf,
   writeMigration,
   baselineFromMetadata,
   planOffline,
@@ -1207,6 +1208,7 @@ export async function migrateCommand(
           dialect: kysely.dialect,
           expectedSchema: expected,
           actualSchema: actual,
+          appendOnlyTables: appendOnlyTablesOf(metadata),
           ...(actual.meta !== undefined ? { actualMeta: actual.meta } : {}),
         }), rows);
         // Read-only duplicate pre-check for every unique add-index on an existing table,
@@ -2308,6 +2310,7 @@ export async function runOfflineGenerate(
     dialect: config.dialect,
     expectedSchema: governedExpected,
     actualSchema: snapshot,
+    appendOnlyTables: appendOnlyTablesOf(metadata),
     ...(snapshot.meta ? { actualMeta: snapshot.meta } : {}),
   }), rows);
 

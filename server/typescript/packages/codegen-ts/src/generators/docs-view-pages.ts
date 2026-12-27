@@ -251,6 +251,7 @@ function cardinalityPhrase(cardinality: unknown, through: string | undefined): s
 
 function fieldAcceptsSaveFromView(node: DocsViewNode, field: DocsViewMember, mode: "create" | "update"): boolean {
   if (node.subType === SUBTYPE_PROJECTION) return false;
+  if (mode === "update" && attrValue(node.attrs, "appendOnly") === true) return false;
   if (directMembers(field, TYPE_ORIGIN).length > 0) return false;
   const autoSet = attrValue(field.attrs, "autoSet");
   if (autoSet === "onCreate" || autoSet === "onUpdate") return false;

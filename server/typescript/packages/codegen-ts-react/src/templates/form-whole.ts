@@ -12,7 +12,7 @@
 //     reference pickers (`identity.reference` -> target `choice` + list route), model
 //     `@default` literals, and `@autoSet: onUpdate` lock fields.
 
-import { CodegenError } from "@metaobjectsdev/codegen-ts/engine";
+import { CodegenError, isAppendOnlyObject } from "@metaobjectsdev/codegen-ts/engine";
 import {
   apiPaginationOf,
   AUTO_SET_ON_UPDATE,
@@ -124,6 +124,8 @@ export interface JoinedSectionSpec {
   readonly targetLockField: string | undefined;
   readonly targetUpdatePermission: string;
   readonly title: string;
+  /** False when the joined record is append-only: the section only shows it (ADR-0074). */
+  readonly editable: boolean;
   readonly entries: readonly WholeFormFieldEntry[];
   readonly viewChecks: readonly WholeFormViewCheck[];
   readonly editableFields: readonly string[];
@@ -482,13 +484,14 @@ function buildJoinedSectionSpec(
     );
   }
   const tenantOwner = tenantOwnerFieldOf(target);
+  const editable = !isAppendOnlyObject(target);
   const entries: WholeFormFieldEntry[] = [];
   const seenInputFields = new Set<string>();
   for (const item of groupViews(target, targetGroup.name)) {
     if (item.kind !== "field" || item.field === undefined) continue;
     const field = item.field;
     if (isCredentialField(field) || field.name === tenantOwner) continue;
-    const canInput = !isJoinedDisplayOnly(field, item.view)
+    const canInput = editable && !isJoinedDisplayOnly(field, item.view)
       && entryCanInput(field, "update", target, tenantOwner, undefined);
     if (!canInput) {
       entries.push({
@@ -548,6 +551,7 @@ function buildJoinedSectionSpec(
     targetLockField: findLockField(target),
     targetUpdatePermission: crudPermission(target, "update"),
     title,
+    editable,
     entries,
     dependentRules: extractDependentFieldRules(target),
     viewChecks: collectWholeViewValidatorChecks(entries),
