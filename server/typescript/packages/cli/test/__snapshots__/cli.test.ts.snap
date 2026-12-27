@@ -112,7 +112,8 @@ VERIFY FLAGS (ADR-0021 D2 — explicit subverbs; combine any; exit 1 on ANY drif
                         its installed artifact's hash against .metaobjects/deps.lock.json
                         (the same check 'meta deps check' runs). Never part of the bare-verify
                         default — it needs the publisher reachable, which CI may not have.
-  --db <url>            Schema drift — live DB URL enables the schema-drift gate.
+  --db <url>            Schema drift — live DB URL enables the schema-drift gate,
+                        and compares the fixed rows in rows/ with the database.
                         Supports: file:, libsql:, postgres:, postgresql:. Omit to skip.
                         D1 has no URL — use --dialect d1 / --d1 <binding> instead.
   --shadow-db <url>     Postgres: a scratch database to apply the expected schema to, so CHECKs,
