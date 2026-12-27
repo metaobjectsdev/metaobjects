@@ -85,8 +85,11 @@ export function indexExprMatchesLive(
   stored: string | undefined,
   expected: string,
   live: string,
+  textColumns?: ReadonlySet<string>,
 ): boolean {
-  return stored !== undefined ? stored === live : normalizeCheckExpr(expected) === normalizeCheckExpr(live);
+  return stored !== undefined
+    ? stored === live
+    : normalizeCheckExpr(expected, textColumns) === normalizeCheckExpr(live, textColumns);
 }
 
 /**

@@ -32,6 +32,7 @@ import { entityFile, routesFile } from "@metaobjectsdev/codegen-ts/generators";
 import { apiGenerators, serveApi, type ApiLane } from "./api-lane.ts";
 import pg from "pg";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { DEFAULT_PHYSICAL_NAMING } from "@metaobjectsdev/metadata";
 import { loadMetadataFile } from "./load-metadata.ts";
 
@@ -133,6 +134,7 @@ export const db = drizzle(pool);
   //    in no relationship; it is mounted so the corpus can gate the COLLECTION-URL spelling of a
   //    multi-word, y-ending entity name.
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
   const served = await serveApi(lane, tmp, dbMod.db, async (fastify) => {
     for (const name of ["Post", "Person", "Account", "PostCategory"]) {
       const mod = (await import(pathToFileURL(emitted.locate(`${name}.routes.ts`)).href)) as Record<string, (f: FastifyInstance) => Promise<void>>;
@@ -148,7 +150,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await served.close();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };

@@ -38,6 +38,7 @@ import {
 import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, not, or, sql, type SQL } from "drizzle-orm";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
 import { extractRowCount } from "../drizzle-fastify/util.js";
+import { fromTableRow, tableKeyFor, type ColumnMap } from "../column-map.js";
 // Called at run time only, so the cycle with ./index.ts (which re-exports this module) is harmless.
 import { notFound, readOne, refuse, REFUSAL_STATUS, type ServiceErrorBody } from "./index.js";
 
@@ -198,20 +199,23 @@ export async function makeTransition(
   key: SQL,
   t: TransitionSpec,
   dialect: SqlDialect,
+  columnMap?: ColumnMap,
 ): Promise<Record<string, unknown>> {
-  const guards: SQL[] = [key, inArray(table[t.field], [...t.from])];
-  if (t.condition !== undefined) guards.push(conditionSql(table, t.condition));
+  const fieldKey = tableKeyFor(t.field, columnMap);
+  const guards: SQL[] = [key, inArray(table[fieldKey], [...t.from])];
+  if (t.condition !== undefined) guards.push(conditionSql(table, t.condition, columnMap));
   const where = and(...guards)!;
-  const set = { [t.field]: t.to };
+  const set = { [fieldKey]: t.to };
   let written: Record<string, unknown> | undefined;
   if (supportsReturning(dialect)) {
-    written = ((await tx.update(table).set(set).where(where).returning()) as Record<string, unknown>[])[0];
+    const raw = ((await tx.update(table).set(set).where(where).returning()) as Record<string, unknown>[])[0];
+    written = raw === undefined ? undefined : fromTableRow(raw, columnMap);
   } else if (extractRowCount(await tx.update(table).set(set).where(where)) > 0) {
     // MySQL: no RETURNING. mysql2 reports matched rows (FOUND_ROWS), so a self-transition counts.
-    written = await readOne(tx, table, key);
+    written = await readOne(tx, table, key, columnMap);
   }
   if (written !== undefined) return written;
-  const now = await readOne(tx, table, key);
+  const now = await readOne(tx, table, key, columnMap);
   if (now === undefined) notFound();
   refuse({ error: inFromState(now, t) ? TRANSITION_CONDITION_FAILED : INVALID_TRANSITION }, REFUSAL_STATUS);
 }
@@ -252,19 +256,19 @@ type Operand = SQL | Drizzle;
  * the column stores (an int-backed enum's member is its integer). A node outside the subset is
  * refused, never dropped: a guard that loses its condition makes a move the model forbids.
  */
-export function conditionSql(table: Drizzle, node: ExprNode): SQL {
+export function conditionSql(table: Drizzle, node: ExprNode, columnMap?: ColumnMap): SQL {
   const n = node as Node;
   const op = n["op"];
   if (typeof op === "string" && COMPARE.has(op)) {
-    const left = operand(table, n["left"], partnerColumn(table, n["right"]));
-    const right = operand(table, n["right"], partnerColumn(table, n["left"]));
+    const left = operand(table, n["left"], partnerColumn(table, n["right"], columnMap), columnMap);
+    const right = operand(table, n["right"], partnerColumn(table, n["left"], columnMap), columnMap);
     return COMPARE.get(op)!(left, right);
   }
-  if (op === FILTER_OP_IS_NULL) return isNull(operand(table, n["arg"], undefined));
-  if (op === EXPR_OP_IS_NOT_NULL) return isNotNull(operand(table, n["arg"], undefined));
-  if (op === EXPR_OP_NOT) return not(conditionSql(table, n["arg"] as ExprNode));
+  if (op === FILTER_OP_IS_NULL) return isNull(operand(table, n["arg"], undefined, columnMap));
+  if (op === EXPR_OP_IS_NOT_NULL) return isNotNull(operand(table, n["arg"], undefined, columnMap));
+  if (op === EXPR_OP_NOT) return not(conditionSql(table, n["arg"] as ExprNode, columnMap));
   if (op === FILTER_COMPOSE_AND || op === FILTER_COMPOSE_OR) {
-    const parts = (n["args"] as ExprNode[]).map((a) => conditionSql(table, a));
+    const parts = (n["args"] as ExprNode[]).map((a) => conditionSql(table, a, columnMap));
     return (op === FILTER_COMPOSE_AND ? and(...parts) : or(...parts))!;
   }
   throw new Error(`@condition: ${JSON.stringify(node)} is not a condition the guarded update can apply`);
@@ -279,36 +283,36 @@ const COMPARE = new Map<string, (l: Operand, r: Operand) => SQL>([
   [FILTER_OP_LTE, (l, r) => lte(l, r)],
 ]);
 
-function column(table: Drizzle, field: string): Drizzle {
-  const c = table[field];
+function column(table: Drizzle, field: string, columnMap?: ColumnMap): Drizzle {
+  const c = table[tableKeyFor(field, columnMap)];
   if (c === undefined) throw new Error(`@condition names "${field}", which is not a column of the table`);
   return c;
 }
 
 /** The column a literal compared with `node` is bound through: `node`'s field, or a coalesce's first. */
-function partnerColumn(table: Drizzle, node: unknown): Drizzle | undefined {
+function partnerColumn(table: Drizzle, node: unknown, columnMap?: ColumnMap): Drizzle | undefined {
   const n = (node ?? {}) as Node;
-  if (typeof n["field"] === "string") return column(table, n["field"]);
+  if (typeof n["field"] === "string") return column(table, n["field"], columnMap);
   if (n["fn"] === EXPR_FN_COALESCE && Array.isArray(n["args"])) {
     for (const a of n["args"] as unknown[]) {
-      const c = partnerColumn(table, a);
+      const c = partnerColumn(table, a, columnMap);
       if (c !== undefined) return c;
     }
   }
   return undefined;
 }
 
-function operand(table: Drizzle, x: unknown, partner: Drizzle | undefined): Operand {
+function operand(table: Drizzle, x: unknown, partner: Drizzle | undefined, columnMap?: ColumnMap): Operand {
   const n = (x ?? {}) as Node;
-  if (typeof n["field"] === "string") return column(table, n["field"]);
+  if (typeof n["field"] === "string") return column(table, n["field"], columnMap);
   if ("value" in n) {
     const v = n["value"];
     return v === null ? sql`null` : partner === undefined ? sql.param(v) : sql.param(v, partner);
   }
   if (n["fn"] === EXPR_FN_COALESCE && Array.isArray(n["args"])) {
     // The arguments of a coalesce share its type, so a literal among them takes the first field's form.
-    const own = partnerColumn(table, n) ?? partner;
-    const args = (n["args"] as unknown[]).map((a) => operand(table, a, own));
+    const own = partnerColumn(table, n, columnMap) ?? partner;
+    const args = (n["args"] as unknown[]).map((a) => operand(table, a, own, columnMap));
     return sql`coalesce(${sql.join(args, sql`, `)})`;
   }
   throw new Error(`@condition: ${JSON.stringify(x)} is not an operand the guarded update can apply`);

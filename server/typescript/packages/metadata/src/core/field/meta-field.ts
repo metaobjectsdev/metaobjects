@@ -43,6 +43,8 @@ import {
   FIELD_ATTR_PRECISION,
   FIELD_ATTR_SCALE,
   FIELD_ATTR_OBJECT_REF,
+  FIELD_ATTR_FILTERABLE,
+  FIELD_ATTR_SORTABLE,
 } from "./field-constants.js";
 import { FIELD_ATTR_COLUMN } from "../../persistence/db/db-constants.js";
 import { VALIDATOR_SUBTYPE_REQUIRED } from "../validator/validator-constants.js";
@@ -229,6 +231,21 @@ export class MetaField extends MetaData implements DataTypeAware {
   /** The typed supertype field if `extends:` resolved, else undefined. */
   resolveSuper(): MetaField | undefined {
     return this.superData as MetaField | undefined;
+  }
+
+  /**
+   * Array fields do not inherit `@filterable` or `@sortable` from an extended field:
+   * a list column has no scalar filter-operator band or ordering, so only flags written
+   * on the list itself take effect.
+   */
+  protected override inheritsAttr(name: string): boolean {
+    if (
+      (name === FIELD_ATTR_FILTERABLE || name === FIELD_ATTR_SORTABLE) &&
+      this.resolvedIsArray()
+    ) {
+      return false;
+    }
+    return true;
   }
 
   // ---------------------------------------------------------------------------

@@ -709,6 +709,23 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
     }
 
     /**
+     * Array fields do not inherit {@code @filterable} or {@code @sortable} from an extended
+     * field: a list column has no scalar filter-operator band or ordering, so only flags
+     * written on the list itself take effect.
+     */
+    @Override
+    protected boolean filterWhenParentData(MetaData d) {
+        if (super.filterWhenParentData(d)) return true;
+        if (d instanceof MetaAttribute) {
+            String attrName = d.getName();
+            if ((ATTR_FILTERABLE.equals(attrName) || ATTR_SORTABLE.equals(attrName)) && isArrayType()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * RESOLVING read of the native {@code isArray} flag: true if this field OR any
      * field in its {@code extends} super chain declares {@code isArray:true}. The
      * flag physically lives on the node that declared it (extends is a
@@ -716,8 +733,12 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
      * inheritance (ADR-0039).
      */
     private boolean resolvedNativeIsArray() {
-        MetaData node = this;
-        while (node instanceof MetaField) {
+        if (this.isArray) return true;
+        MetaData node = getSuperData();
+        if (node == null) return false;
+        java.util.Set<MetaData> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        visited.add(this);
+        while (node instanceof MetaField && visited.add(node)) {
             if (((MetaField) node).isArray) return true;   // own-only flag read on each hop
             node = node.getSuperData();
         }

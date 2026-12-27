@@ -10,6 +10,7 @@ import { crossEntitySpecifier } from "@metaobjectsdev/codegen-ts/engine";
 import type { RelationEntry } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
 import { tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
+import { tphColumnPlan } from "./tph-discriminator.js";
 import { pkInfoOf } from "@metaobjectsdev/codegen-ts/engine";
 
 /**
@@ -92,7 +93,9 @@ function relationEntry(
   if (entry.cardinality === CARDINALITY_ONE) {
     const pkInfo = pkInfoOf(targetTable);
     const targetPkField = pkInfo?.fieldName ?? "id";
-    return `${entry.name}: one(${targetVar}, { fields: [${thisVarName}.${entry.fkField ?? "id"}], references: [${targetVar}.${targetPkField}] })`;
+    const fkKey = tphColumnPlan(thisEntity, ctx.loadedRoot, ctx.columnNamingStrategy)
+      .keyFor(entry.source ?? thisEntity, entry.fkField ?? "id");
+    return `${entry.name}: one(${targetVar}, { fields: [${thisVarName}.${fkKey}], references: [${targetVar}.${targetPkField}] })`;
   }
   return `${entry.name}: many(${targetVar})`;
 }

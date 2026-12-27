@@ -88,12 +88,26 @@ def test_transitions_are_refused_until_the_python_service_layer_lands(tmp_path: 
 
 
 def test_a_command_answering_its_target_row_is_refused(tmp_path: Path) -> None:
-    doc = _with_operation({"operation.command": {
+    unkeyed_dir = tmp_path / "unkeyed"
+    unkeyed_dir.mkdir()
+    unkeyed = _with_operation({"operation.command": {
         "name": "pinNote", "@outputRef": "Note", "@objectRef": "Note", "@permission": "notes.write",
         "children": [{"binding.rest": {"@method": "POST", "@path": "/notes/pin"}}],
     }})
-    with pytest.raises(OperationWalkError, match=r"answers its target's row \(@outputRef \"Note\"\)"):
-        packages_of(_load(tmp_path, doc))
+    with pytest.raises(
+        OperationWalkError,
+        match=r"addresses no row by key and answers one Note \(@outputRef\); answer a value object instead",
+    ) as exc:
+        packages_of(_load(unkeyed_dir, unkeyed))
+    assert "TypeScript or Rust" not in str(exc.value)
+
+    keyed_dir = tmp_path / "keyed"
+    keyed_dir.mkdir()
+    keyed = _with_operation({"operation.command": {
+        "name": "pinNote", "@inputRef": "NoteRef", "@outputRef": "Note", "@permission": "notes.write",
+    }})
+    with pytest.raises(OperationWalkError, match=r"answers its target's row \(@outputRef \"Note\"\).*Python service layer"):
+        packages_of(_load(keyed_dir, keyed))
 
 
 def test_an_operation_on_a_derived_route_is_refused(tmp_path: Path) -> None:

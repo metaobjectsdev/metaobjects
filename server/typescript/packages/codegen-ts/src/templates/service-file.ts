@@ -52,6 +52,7 @@ import {
 import { TsWriter, str } from "../writer/ts-writer.js";
 import { CodegenError } from "../errors.js";
 import { readsBuiltIns, stampsTenant, type TenantReferenceModel } from "../service-tenancy.js";
+import { formatPolymorphicColumnMap, formatSubtypeColumnMap, formatTargetColumnMap, tphColumnPlan } from "./tph-discriminator.js";
 
 /** One emitted file of the service or transport layer. */
 export interface ServiceFile {
@@ -299,6 +300,15 @@ function scopeExpr(w: TsWriter, e: ServiceEntity, table: string, runtime: string
   return `${w.use("scopeCondition", runtime)}(${table}, ${str(e.discriminator.field)}, ${str(e.discriminator.value)})`;
 }
 
+/** The TPH `columnMap` literal for `e`, or undefined when its table has no colliding subtype columns. */
+function serviceColumnMap(e: ServiceEntity, ctx: RenderContext): string | undefined {
+  if (e.kind !== "entity") return undefined;
+  const colPlan = tphColumnPlan(e.storage, ctx.loadedRoot, ctx.columnNamingStrategy);
+  if (!colPlan.hasCollisions) return undefined;
+  if (e.discriminator !== undefined) return formatSubtypeColumnMap(colPlan, e.obj);
+  return e.hierarchy.length > 1 ? formatPolymorphicColumnMap(colPlan) : undefined;
+}
+
 function renderOperation(
   op: "list" | "get" | "create" | "update" | "delete",
   e: ServiceEntity,
@@ -315,6 +325,8 @@ function renderOperation(
   const mods = modulesOf(path, obj, ctx);
   const src = sourcesOf(w, e, path, ctx);
   const table = src.table;
+  const colMap = serviceColumnMap(e, ctx);
+  const colMapArg = colMap === undefined ? "" : `, ${colMap}`;
   const row = rowTypeOf(w, e, path, ctx);
   const deps = `${w.useType("ServiceDeps", indexSpecifier(ctx))}<A>`;
   const opOptions = `${w.useType("OpOptions", runtime)}<A>`;
@@ -445,6 +457,7 @@ function renderOperation(
               ...(exportOption === undefined ? [] : [`export: ${exportOption},`]),
               ...paginationMembers(obj, ctx.loadedRoot),
               ...(scope === undefined ? [] : [`scope: ${scope},`]),
+              ...(colMap === undefined ? [] : [`columnMap: ${colMap},`]),
             ],
             ";",
           );
@@ -463,7 +476,7 @@ function renderOperation(
     w.block(`export async function ${fn}<A>(deps: ${deps}, ${id}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
       w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
         emitGuard("db");
-        w.line(`const row = await ${readOne}(db, ${src.read}, ${addressed(src.read, "read")});`);
+        w.line(`const row = await ${readOne}(db, ${src.read}, ${addressed(src.read, "read")}${colMapArg});`);
         w.line(`if (row === undefined) ${notFound}();`);
         emitRowCheck("row", "undefined", "db");
         w.line(`return row as ${row};`);
@@ -513,12 +526,12 @@ function renderOperation(
     if (builtIns) w.line(`const readable = ${addressed(table, "read")};`);
     w.line(`const cond = ${addressed(table, "write")};`);
     if (rowCheck && src.view !== undefined) {
-      w.line(`const locked = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
+      w.line(`const locked = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
       w.line(`if (locked === undefined) ${notFound}();`);
       if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(tenancy!.ownerField)});`);
       w.line(`const current = ${readBack("locked")};`);
     } else {
-      w.line(`const current = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
+      w.line(`const current = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
       w.line(`if (current === undefined) ${notFound}();`);
       if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
     }
@@ -589,7 +602,7 @@ function renderOperation(
             emitPrepare();
             emitRowCheck("undefined", "values", "tx");
           }
-          w.line(`const row = ${readBack(`(await ${insertRow}(tx, ${table}, values, ${dialect}, ${keyField}))`)} as ${row};`);
+          w.line(`const row = ${readBack(`(await ${insertRow}(tx, ${table}, values, ${dialect}, ${keyField}${colMapArg}))`)} as ${row};`);
           if (tx) {
             w.line(`await deps.hooks?.after${toPascalCase(fn)}?.(row, ctx);`);
             w.line(
@@ -650,7 +663,7 @@ function renderOperation(
             if (rowCheck) emitStateCheck();
           }
           w.line(`if (Object.keys(data).length === 0) return ${rowCheck && src.view !== undefined ? "current" : readBack("current")};`);
-          w.line(`const written = (await ${updateRow}(tx, ${table}, data, cond, ${dialect})) as ${row} | undefined;`);
+          w.line(`const written = (await ${updateRow}(tx, ${table}, data, cond, ${dialect}${colMapArg})) as ${row} | undefined;`);
           w.line(`if (written === undefined) ${notFound}();`);
           w.line(`const row = ${readBack("written")};`);
           if (tx) {
@@ -714,6 +727,11 @@ function physicalColumn(obj: MetaObject, fieldName: string, ctx: RenderContext):
   return field === undefined ? fieldName : resolveColumnName(field, ctx.columnNamingStrategy);
 }
 
+/** The TPH `columnMap` literal for an M:N target, or undefined when the target table has no colliding columns. */
+function relationTargetColumnMap(r: ServiceRelation, ctx: RenderContext): string | undefined {
+  return formatTargetColumnMap(r.target, r.targetObjects, r.targetDiscriminator !== undefined, ctx.loadedRoot, ctx.columnNamingStrategy);
+}
+
 /** A many-to-many traversal of `e`: the target rows the junction links a source row to. */
 function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx: RenderContext, pkg: ServicePackage): string {
   const w = new TsWriter();
@@ -726,6 +744,7 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
   const junction = w.use(ctx.collectionName(r.junction), modulesOf(path, r.junction, ctx).entity);
   const target = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
   const targetRow = w.useType(r.target.name, modulesOf(path, r.target, ctx).contract);
+  const relColMap = relationTargetColumnMap(r, ctx);
   w.doc(
     `The ${r.name} of the ${e.obj.name} row \`id\` names: the target rows its junction links it to.`,
     ...(e.discriminator !== undefined ? [`An id that is no ${e.obj.name} (another subtype's row) has none.`] : []),
@@ -742,6 +761,7 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
       `targetPkColumn: ${str(physicalColumn(r.target, pkInfoOf(r.target)?.fieldName ?? "id", ctx))},`,
       `symmetric: ${r.symmetric},`,
       ...paginationMembers(e.obj, ctx.loadedRoot),
+      ...(relColMap === undefined ? [] : [`columnMap: ${relColMap},`]),
       ...(r.targetDiscriminator === undefined
         ? []
         : [`targetDiscriminator: { column: ${str(physicalColumn(r.target, r.targetDiscriminator.field, ctx))}, value: ${str(r.targetDiscriminator.value)} },`]),
@@ -842,6 +862,8 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
   header(w, `${name} (${obj.fqn()}) — transition ${t.field}.${t.name}, service operation ${c.fn} (ADR-0066 §2)`);
   const runtime = runtimeSpecifierFrom(path, "service", ctx);
   const { table, cond } = addressedOf(w, e, path, ctx, runtime);
+  const colMap = serviceColumnMap(e, ctx);
+  const colMapArg = colMap === undefined ? "" : `, ${colMap}`;
   const row = w.useType(name, modulesOf(path, obj, ctx).contract);
   const deps = `${w.useType("ServiceDeps", indexSpecifier(ctx))}<A>`;
   const opOptions = `${w.useType("OpOptions", runtime)}<A>`;
@@ -890,18 +912,18 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
       if (builtIns) w.line(`const readable = ${cond("read")};`);
       w.line(`const cond = ${cond("write")};`);
       if (readView !== undefined) {
-        w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
+        w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
         w.line(`if (locked === undefined) ${w.use("notFound", runtime)}();`);
         if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(tenancy!.ownerField)});`);
         w.line(`const current = ${readBack("locked")};`);
       } else {
-        w.line(`const current = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
+        w.line(`const current = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
         w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
         if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
       }
       if (tenancy === undefined || rowCheck) emitPermission("current");
       w.line(`${w.use("checkState", runtime)}(current, [move]);`);
-      w.line(`const row = (await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect})) as ${row};`);
+      w.line(`const row = (await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect}${colMapArg})) as ${row};`);
       if (inTx) {
         w.line(
           emitWriteCall(w, runtime, `{ kind: "transition", entity: ${str(name)}, key: current.${e.keyField}, lifecycle: move.field, transition: move.name, from: String(current.${t.field}), to: move.to, operation: ${str(c.fn)}, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
@@ -931,6 +953,11 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
       `service: command ${op.name} acts on every ${op.target!.obj.name} its ${op.input!.name}.${keyList} names and answers one ${op.target!.obj.name} (@outputRef); answer a value object instead`,
     );
   }
+  if (!op.keyed && outputIsTargetRow(op)) {
+    throw new Error(
+      `service: command ${op.name} addresses no row by key and answers one ${op.target!.obj.name} (@outputRef); give it a key or answer a value object instead`,
+    );
+  }
   const w = new TsWriter();
   header(w, `${pkg.package === "" ? "the model" : pkg.package} — ${op.kind} ${op.name}, a service operation (ADR-0066 §1)`);
   const runtime = runtimeSpecifierFrom(path, "service", ctx);
@@ -947,6 +974,8 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
   const viewQuery = !command && rowCheck && target?.readView === true;
   const addressed = target === undefined || !usesRow || viewQuery ? undefined : addressedOf(w, target, path, ctx, runtime);
   const table = addressed?.table;
+  const colMap = target === undefined ? undefined : serviceColumnMap(target, ctx);
+  const colMapArg = colMap === undefined ? "" : `, ${colMap}`;
   const row = target === undefined || !usesRow ? undefined : w.useType(target.obj.name, modulesOf(path, target.obj, ctx).contract);
   // Every declared operation of a project with `tenancy` receives the tenant. One whose target's rows
   // carry one needs it; any other may run without, as the operation that creates a tenant does.
@@ -1024,15 +1053,15 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         if (builtIns) w.line(`const readable = ${addressed!.cond("read")};`);
         emitCond();
         if (readView !== undefined && command) {
-          w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})) as ${row} | undefined;`);
+          w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
           w.line(`if (locked === undefined) ${w.use("notFound", runtime)}();`);
           if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(keyedTenant!.ownerField)});`);
           const viewScope = keyedTenant === undefined ? "" : `, ${tenantTerm(w, keyedTenant, readView, runtime, "write")}`;
           w.line(`const current = (await ${w.use("readThroughView", runtime)}(tx, ${readView}, ${str(target!.keyField)}, locked${viewScope})) as ${row};`);
         } else {
           const load = command
-            ? `await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect})`
-            : `await ${w.use("readOne", runtime)}(tx, ${readView ?? table}, cond)`;
+            ? `await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})`
+            : `await ${w.use("readOne", runtime)}(tx, ${readView ?? table}, cond${readView === undefined ? colMapArg : ""})`;
           w.line(`const current = (${load}) as ${row} | undefined;`);
           w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
           if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(keyedTenant!.ownerField)});`);
@@ -1088,7 +1117,7 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         w.line(`const made = ${both ? "outcome.transition" : "outcome"};`);
         w.block(`if (made === "none") {`, () => w.line(commandEvent));
         const emitMove = () => {
-          w.line(`await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect});`);
+          w.line(`await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect}${colMapArg});`);
           w.line(
             emitWriteCall(
               w,
@@ -1107,12 +1136,12 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
             emitMove();
           });
         });
-        if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond)) as ${row};`);
+        if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond${colMapArg})) as ${row};`);
         else if (both) w.line("return outcome.output;");
         return;
       }
       w.line(commandEvent);
-      if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond)) as ${row};`);
+      if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond${colMapArg})) as ${row};`);
       else if (op.output !== undefined) w.line("return outcome;");
     }, "});");
   });
@@ -1326,9 +1355,11 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
       e.discriminator !== undefined
         ? wireOptionMembers(e.obj, ctx.loadedRoot, e.hierarchy)
         : wireOptionMembers(e.hierarchy.length > 1 ? e.hierarchy : e.obj, ctx.loadedRoot);
+    const colMap = serviceColumnMap(e, ctx);
+    const tsWire = colMap === undefined ? `${timestampWire()}(${src.read})` : `${w.use("timestampWireMapped", runtime)}(${src.read}, ${colMap})`;
     w.blank();
     w.doc(`The wire form (ADR-0019) of a ${e.obj.name} row: what a transport sends.`);
-    objectLiteral(w, `export const ${wireMapperName(e.obj.name)} = ${withWire()}(${timestampWire()}(${src.read}), `, decimals, ");");
+    objectLiteral(w, `export const ${wireMapperName(e.obj.name)} = ${withWire()}(${tsWire}, `, decimals, ");");
     if (src.view !== undefined) {
       w.blank();
       w.doc(
@@ -1341,7 +1372,9 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
       w.blank();
       w.doc(`The wire form of a row of ${e.obj.name}'s ${r.name}.`);
       const target = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
-      objectLiteral(w, `export const ${wireMapperName(r.fn)} = ${withWire()}(${timestampWire()}(${target}), `, wireOptionMembers(r.targetObjects, ctx.loadedRoot), ");");
+      const relColMap = relationTargetColumnMap(r, ctx);
+      const relTs = relColMap === undefined ? `${timestampWire()}(${target})` : `${w.use("timestampWireMapped", runtime)}(${target}, ${relColMap})`;
+      objectLiteral(w, `export const ${wireMapperName(r.fn)} = ${withWire()}(${relTs}, `, wireOptionMembers(r.targetObjects, ctx.loadedRoot), ");");
     }
   }
   return w.toString();

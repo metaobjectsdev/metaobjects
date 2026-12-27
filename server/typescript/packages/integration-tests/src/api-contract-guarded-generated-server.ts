@@ -14,6 +14,7 @@ import { apiGenerators, serveApi, type ApiLane } from "./api-lane.ts";
 import type pg from "pg";
 import type { OutputLayout } from "./output-layout.ts";
 import { executeSql } from "./postgres-sql.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { applyNearestNaming, loadMetadataFile } from "./load-metadata.ts";
 
 export type GuardedLane = ApiLane | "routes-hono";
@@ -137,6 +138,7 @@ export const db = drizzle(pool);
 
   await executeSql(connectionUri, SCHEMA_SQL);
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
 
   let baseUrl: string;
   let closeServer: () => Promise<void>;
@@ -210,7 +212,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await closeServer();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };

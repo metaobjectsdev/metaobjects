@@ -599,8 +599,8 @@ export function buildExpectedSchemaWithProvenance(
     return t;
   });
 
-  // Checked against the BUILT tables, before the conventions add FK indexes: a key the model
-  // declares but never emits (on a TPH subtype) is no key a database can reference.
+  // Checked against the BUILT tables, before the conventions add FK indexes: a partial
+  // unique index (including one declared on a TPH subtype) is not a key a database FK can reference.
   const fkTargetViolations = collectFkTargetViolations(tables, fkCtx.origins, provenance);
   const foreignKeyIndexes = applySchemaConventions(tables, conventions, dialect, opts?.foreignKeyIndexes === true);
   checkDeclaredCheckNames(tables, dialect);
@@ -1066,6 +1066,140 @@ function buildSecondaryIndexes(
     indexes.push(index);
   }
 
+  // FR-017 TPH: unique keys (`@unique` and `identity.secondary`) declared on a subtype
+  // (direct, abstract intermediate, or deep) are emitted as discriminator-filtered
+  // (partial) unique indexes over the declaring subtype and its concrete descendants,
+  // so uniqueness is enforced for those subtypes without rejecting rows of other subtypes.
+  // Keys inherited from the base are already emitted unfiltered above and are skipped here.
+  if (entity.attr(OBJECT_ATTR_DISCRIMINATOR) !== undefined) {
+    const discField = discriminatorFieldOf(entity);
+    const concreteSubtypes = tphConcreteSubtypes(entity, root);
+    if (discField !== undefined && concreteSubtypes.length > 0) {
+      const discCol = resolveColumnName(discField, strategy);
+      const qDiscCol = quoteCheckCol(discCol);
+
+      // (a-sub) Subtype `@unique` fields — grouped by field node across concrete descendants.
+      const baseUniqueFieldNames = new Set(
+        entity.fields().filter((f) => f.attr(FIELD_ATTR_UNIQUE) === true).map((f) => f.name),
+      );
+      const uniqueFieldsReached = new Map<
+        MetaField,
+        { declarer: MetaObject; values: Set<string> }
+      >();
+      for (const sub of concreteSubtypes) {
+        const discLit = renderDiscriminatorLiteral(
+          sub.attr(OBJECT_ATTR_DISCRIMINATOR_VALUE),
+          discField,
+          dialect,
+        );
+        for (const field of sub.fields()) {
+          if (field.isDerived()) continue;
+          if (field.attr(FIELD_ATTR_UNIQUE) !== true) continue;
+          if (baseUniqueFieldNames.has(field.name)) continue;
+          const entry = uniqueFieldsReached.get(field);
+          if (entry === undefined) {
+            const declarer =
+              field.parent !== undefined && isMetaObject(field.parent) ? field.parent : sub;
+            uniqueFieldsReached.set(field, { declarer, values: new Set([discLit]) });
+          } else {
+            entry.values.add(discLit);
+          }
+        }
+      }
+      for (const [field, { declarer, values: valueSet }] of uniqueFieldsReached) {
+        const baseField = findField(entity, field.name);
+        const colName = resolveColumnName(baseField ?? field, strategy);
+        const values = [...valueSet].sort();
+        const where = formatDiscriminatorFilter(qDiscCol, values);
+        const indexName = storedIdentifier(
+          `${tableName}_${declarer.name.toLowerCase()}_${colName}_unique`,
+          dialect,
+        );
+        const index: IndexDescriptor = {
+          name: indexName,
+          columns: [colName],
+          unique: true,
+          where,
+          subtypeFilter: { column: discCol, values },
+        };
+        indexOwnerLabels.set(
+          index,
+          `field "${declarer.name}.${field.name}" @unique on ${declarer.resolutionKey()} (table "${tableName}")`,
+        );
+        indexes.push(index);
+      }
+
+      // (b-sub) Subtype `identity.secondary` — grouped by identity node across concrete descendants.
+      const baseSecondaries = new Set<MetaData>(entity.secondaryIdentities());
+      const secondariesReached = new Map<
+        MetaData,
+        { holder: MetaObject; declarer: MetaObject; values: Set<string> }
+      >();
+      for (const sub of concreteSubtypes) {
+        const discLit = renderDiscriminatorLiteral(
+          sub.attr(OBJECT_ATTR_DISCRIMINATOR_VALUE),
+          discField,
+          dialect,
+        );
+        for (const identity of sub.secondaryIdentities()) {
+          if (baseSecondaries.has(identity)) continue;
+          const entry = secondariesReached.get(identity);
+          if (entry === undefined) {
+            const declarer =
+              identity.parent !== undefined && isMetaObject(identity.parent) ? identity.parent : sub;
+            secondariesReached.set(identity, { holder: sub, declarer, values: new Set([discLit]) });
+          } else {
+            entry.values.add(discLit);
+          }
+        }
+      }
+      for (const [identity, { holder, declarer, values: valueSet }] of secondariesReached) {
+        const exprRaw = identity.attr(IDENTITY_ATTR_EXPR);
+        const expr = typeof exprRaw === "string" && exprRaw.trim().length > 0 ? exprRaw.trim() : undefined;
+        const fieldNames = readIdentityFields(identity);
+        if (fieldNames.length === 0 && expr === undefined) continue;
+        const cols = fieldNames.map((jsName) => {
+          const field = findField(entity, jsName) ?? findField(holder, jsName);
+          return field ? resolveColumnName(field, strategy) : applyColumnNamingStrategy(jsName, strategy);
+        });
+        const resolvedName = resolveIndexName(identity);
+        const values = [...valueSet].sort();
+        const discFilter = formatDiscriminatorFilter(qDiscCol, values);
+        const whereRaw = identity.attr(IDENTITY_ATTR_WHERE);
+        const userWhere = typeof whereRaw === "string" && whereRaw.trim().length > 0 ? whereRaw.trim() : undefined;
+        const where = userWhere !== undefined ? `(${discFilter}) AND (${userWhere})` : discFilter;
+        const index: IndexDescriptor = {
+          name: storedIdentifier(resolvedName, dialect),
+          columns: expr ? [] : cols,
+          unique: true,
+          where,
+          subtypeFilter: {
+            column: discCol,
+            values,
+            ...(userWhere !== undefined ? { userWhere } : {}),
+          },
+        };
+        if (expr) index.expr = expr;
+        const usingRaw = identity.attr(IDENTITY_ATTR_USING);
+        if (typeof usingRaw === "string" && usingRaw.trim().length > 0 && usingRaw.trim() !== "btree") {
+          index.using = usingRaw.trim();
+        }
+        const ordersRaw = identity.attr(IDENTITY_ATTR_ORDERS);
+        if (Array.isArray(ordersRaw)) {
+          const orders = cols.map((_, i) => (ordersRaw[i] === "desc" ? "desc" : "asc")) as (
+            "asc" | "desc"
+          )[];
+          if (orders.some((o) => o === "desc")) index.orders = orders;
+        }
+        indexOwnerLabels.set(
+          index,
+          `${identity.type}.${identity.subType} "${resolvedName}" on ${declarer.resolutionKey()} (table "${tableName}")`,
+        );
+        indexes.push(index);
+      }
+    }
+  }
+
   // (c) index.lookup — always non-unique. Physical attrs @orders/@using/@where/@expr share
   // the same constant names as identity.secondary (both registered by the db provider).
   // FR-017 TPH: `tableLookupIndexesOf` folds every concrete subtype's lookup indexes (at any
@@ -1492,6 +1626,29 @@ function renderEquals(
   // rc.21: a member of a @stringValueMap enum is compared as its stored string.
   const stored = whenField.subType === FIELD_SUBTYPE_ENUM ? storedEnumValue(whenField, s) : s;
   return `'${stored.replace(/'/g, "''")}'`;
+}
+
+/** Render a TPH `@discriminatorValue` as its stored SQL literal for partial-index predicates. */
+function renderDiscriminatorLiteral(
+  raw: unknown,
+  discField: MetaField,
+  dialect: Dialect | undefined,
+): string {
+  if (discField.subType === FIELD_SUBTYPE_ENUM) {
+    const intMap = intValueMapOf(discField);
+    if (intMap !== undefined) {
+      const mapped = intMap[String(raw)];
+      if (typeof mapped === "number") return String(mapped);
+    }
+  }
+  return renderEquals(raw, discField, dialect);
+}
+
+/** Format a discriminator filter: `col = val` for a single subtype, `col IN (...)` for several. */
+function formatDiscriminatorFilter(qDiscCol: string, values: readonly string[]): string {
+  return values.length === 1
+    ? `${qDiscCol} = ${values[0]!}`
+    : `${qDiscCol} IN (${values.join(", ")})`;
 }
 
 /** Whether a validator or field.enum opts out of its CHECK (`@dbCheck: false`; ADR-0039 resolving).

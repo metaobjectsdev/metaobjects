@@ -211,3 +211,10 @@ export {
 } from "./wrangler-config.js";
 export { splitSqlStatements, type SplitSqlDialect } from "./sql/split-statements.js";
 export { viewFingerprint } from "./view-fingerprint.js";
+export {
+  findUniqueIndexDuplicates,
+  formatUniqueDuplicateError,
+  UNIQUE_DUPLICATE_SAMPLE_LIMIT,
+  type UniqueIndexDuplicateViolation,
+} from "./unique-duplicates.js";
+export { splitIndexKeyExpressions, uniqueIndexDuplicateSelectSql } from "./unique-duplicate-sql.js";

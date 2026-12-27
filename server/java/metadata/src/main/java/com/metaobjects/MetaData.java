@@ -1475,30 +1475,30 @@ public class MetaData implements Cloneable, Serializable {
         Set<MetaData> visited = includeParentData && getSuperData() != null
             ? Collections.newSetFromMap(new java.util.IdentityHashMap<>()) : null;
         List<T> items = new ArrayList<>();
-        addChildren( keys, visited, items, type, c, includeParentData, false, false );
+        addChildren( this, keys, visited, items, type, c, includeParentData, false, false );
         return items;
     }
 
     /** Add all the matching children to the map - refactored for better maintainability */
     @SuppressWarnings("unchecked")
-    private <T extends MetaData> void addChildren( Set<String> keys, Set<MetaData> visited, List<T> items, String type, Class<T> c, boolean includeParentData, boolean isParent, boolean firstOnly ) {
+    private <T extends MetaData> void addChildren( MetaData requester, Set<String> keys, Set<MetaData> visited, List<T> items, String type, Class<T> c, boolean includeParentData, boolean isParent, boolean firstOnly ) {
         if (visited != null && !visited.add(this)) {
             return;
         }
-        addLocalChildren(keys, items, type, c, isParent, firstOnly);
-        addParentChildren(keys, visited, items, type, c, includeParentData, firstOnly);
+        addLocalChildren(requester, keys, items, type, c, isParent, firstOnly);
+        addParentChildren(requester, keys, visited, items, type, c, includeParentData, firstOnly);
     }
     
     /**
      * Adds matching local children to the results
      */
     @SuppressWarnings("unchecked")
-    private <T extends MetaData> void addLocalChildren(Set<String> keys, List<T> items, String type, Class<T> c, boolean isParent, boolean firstOnly) {
+    private <T extends MetaData> void addLocalChildren(MetaData requester, Set<String> keys, List<T> items, String type, Class<T> c, boolean isParent, boolean firstOnly) {
         for (Iterator<MetaData> it = children.stream().iterator(); it.hasNext(); ) {
             MetaData child = it.next();
             if (shouldStopEarly(firstOnly, items)) return;
             if (!matchesSearchCriteria(child, type, c)) continue;
-            if (isParent && filterWhenParentData(child)) continue;
+            if (isParent && requester.filterWhenParentData(child)) continue;
             // A node holds one child per (type, name), so a repeat only comes from the extends chain.
             if (keys == null || keys.add(createChildKey(child))) {
                 items.add((T) child);
@@ -1509,9 +1509,9 @@ public class MetaData implements Cloneable, Serializable {
     /**
      * Recursively adds children from parent metadata
      */
-    private <T extends MetaData> void addParentChildren(Set<String> keys, Set<MetaData> visited, List<T> items, String type, Class<T> c, boolean includeParentData, boolean firstOnly) {
+    private <T extends MetaData> void addParentChildren(MetaData requester, Set<String> keys, Set<MetaData> visited, List<T> items, String type, Class<T> c, boolean includeParentData, boolean firstOnly) {
         if (getSuperData() != null && includeParentData) {
-            getSuperData().addChildren(keys, visited, items, type, c, true, true, firstOnly);
+            getSuperData().addChildren(requester, keys, visited, items, type, c, true, true, firstOnly);
         }
     }
     

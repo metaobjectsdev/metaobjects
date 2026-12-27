@@ -337,17 +337,25 @@ function segmentName(segment: string): string {
  *
  * Each parameter carries the list's key before its name (`Order.list.sort=placedAt:desc`), so two
  * lists on one page keep their own filters, order and page. After the key, the parameters are the
- * list request's own. Everything else in the address is left as it is.
+ * list request's own. In an address whose screens live after a `#` (`/#/authors`), the parameters
+ * join the query before the `#` and the hash stays at the end untouched. Everything else in the
+ * address is left as it is.
  */
 export function addressState(options: AddressStateOptions = {}): GridStateAdapter {
   const address = options.address ?? browserAddress();
   const mode = options.mode ?? "replace";
 
-  const split = (addr: string): { pathname: string; segments: string[] } => {
-    const q = addr.indexOf("?");
+  const split = (addr: string): { pathname: string; segments: string[]; hash: string } => {
+    // A hash screen address (`/#/authors`) is kept whole: everything from the first `#` is the
+    // hash, and a `?` inside it is part of the hash, not a query separator.
+    const h = addr.indexOf("#");
+    const hash = h === -1 ? "" : addr.slice(h);
+    const base = h === -1 ? addr : addr.slice(0, h);
+    const q = base.indexOf("?");
     return {
-      pathname: (q === -1 ? addr : addr.slice(0, q)) || "/",
-      segments: q === -1 ? [] : addr.slice(q + 1).split("&").filter(Boolean),
+      pathname: (q === -1 ? base : base.slice(0, q)) || "/",
+      segments: q === -1 ? [] : base.slice(q + 1).split("&").filter(Boolean),
+      hash,
     };
   };
   /** The list's own name for a segment, or `undefined` for a segment that is not this list's. */
@@ -359,11 +367,12 @@ export function addressState(options: AddressStateOptions = {}): GridStateAdapte
   };
 
   const writeQuery = (gridKey: string, gridQs: string): void => {
-    const { pathname, segments } = split(address.current());
+    const { pathname, segments, hash } = split(address.current());
     const others = segments.filter((s) => ownName(gridKey, s) === undefined);
     const own = gridQs.split("&").filter(Boolean).map((s) => `${encodeURIComponent(gridKey)}.${s}`);
     const query = [...others, ...own].join("&");
-    const next = query ? `${pathname}?${query}` : pathname;
+    // The list's parameters travel in the query, before the #; the hash stays at the end as it is.
+    const next = `${query ? `${pathname}?${query}` : pathname}${hash}`;
     if (mode === "push") address.push(next);
     else address.replace(next);
   };

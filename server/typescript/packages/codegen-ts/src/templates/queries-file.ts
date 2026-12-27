@@ -27,7 +27,7 @@ import {
 import { getPkInfo, getPkFields } from "../pk-resolver.js";
 import { findByIdFnName, listFnName, createFnName, insertPreservingFnName, updateFnName, singleRowVarName } from "../naming.js";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "../constants.js";
-import { isTphDiscriminatorBase, tphConcreteSubtypes } from "./tph-discriminator.js";
+import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes } from "./tph-discriminator.js";
 import { tphStorageObject } from "../tph.js";
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import { isReport } from "../source-detect.js";
@@ -352,8 +352,11 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
   ];
 
   // --- Per-subtype CRUD against the single base table ---
+  const colPlan = tphColumnPlan(base, ctx.loadedRoot, ctx.columnNamingStrategy);
   for (const sub of tphConcreteSubtypes(base, ctx.loadedRoot)) {
-    sections.push(() => writeTphSubtypeFns(w, sub, ctx, { table, discField, pkField, pkType, byPk }));
+    sections.push(() =>
+      writeTphSubtypeFns(w, sub, ctx, { table, discField, pkField, pkType, byPk, colMap: colPlan.subtypeFieldsMap(sub) }),
+    );
   }
   writeSections(w, sections);
 }
@@ -363,9 +366,14 @@ function writeTphSubtypeFns(
   w: TsWriter,
   sub: MetaObject,
   ctx: RenderContext,
-  t: { table: string; discField: string; pkField: string; pkType: string; byPk: string },
+  t: { table: string; discField: string; pkField: string; pkType: string; byPk: string; colMap: Readonly<Record<string, string>> },
 ): void {
-  const { table, discField, pkField, pkType, byPk } = t;
+  const { table, discField, pkField, pkType, byPk, colMap } = t;
+  const remapped = Object.entries(colMap);
+  const parseRow = (rowExpr: string, subSchema: string): string =>
+    remapped.length === 0
+      ? `${subSchema}.parse(${rowExpr})`
+      : `${subSchema}.parse({ ...${rowExpr}, ${remapped.map(([f, k]) => `${f}: ${rowExpr}.${k}`).join(", ")} })`;
   // ADR-0039: own — each concrete subtype declares its OWN @discriminatorValue.
   const valueLit = str(sub.ownAttr(OBJECT_ATTR_DISCRIMINATOR_VALUE) as string);
   const subSpec = entitySpecifier(sub, ctx);
@@ -401,22 +409,29 @@ function writeTphSubtypeFns(
   w.block(`export async function ${listFnName(sub)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${subType}[]> {`, () => {
     writePagedSelect(w, `db.select().from(${table}).where(${tenant.and(byDisc, table, "read")}).$dynamic()`);
     w.line("const rows = await q;");
-    w.line(`return rows.map((r) => ${subSchema}.parse(r));`);
+    w.line(`return rows.map((r) => ${parseRow("r", subSchema)});`);
   });
   w.blank();
   w.block(`export async function find${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${subType} | null> {`, () => {
     w.line(`const [row] = await db.select().from(${table})${readable}.limit(1);`);
-    w.line(`return row ? ${subSchema}.parse(row) : null;`);
+    w.line(`return row ? ${parseRow("row", subSchema)} : null;`);
   });
   w.blank();
   if (!returning) w.line("// No RETURNING on this dialect: each write reads the row back by key.");
   w.block(`export async function create${sub.name}(db: Db, ${tenant.insertParam}data: ${subCreate}): Promise<${subType}> {`, () => {
     w.line(`const validated = ${subInsert}.parse(data);`);
     tenant.checkInsert();
-    const insert = `await db.insert(${table}).values({ ...validated${tenant.stamp}, ${discField}: ${valueLit} })`;
+    let valuesExpr = `{ ...validated${tenant.stamp}, ${discField}: ${valueLit} }`;
+    if (remapped.length > 0) {
+      const destruct = remapped.map(([f]) => `${f}: _col_${f}`).join(", ");
+      const assigns = remapped.map(([f, k]) => `...(_col_${f} === undefined ? {} : { ${k}: _col_${f} })`).join(", ");
+      w.line(`const { ${destruct}, ...rest } = validated;`);
+      valuesExpr = `{ ...rest${tenant.stamp}, ${assigns}, ${discField}: ${valueLit} }`;
+    }
+    const insert = `await db.insert(${table}).values(${valuesExpr})`;
     if (returning) {
       w.line(`const [row] = ${insert}.returning();`);
-      w.line(`return ${subSchema}.parse(row!);`);
+      w.line(`return ${parseRow("row!", subSchema)};`);
       return;
     }
     w.line(`const [inserted] = ${insert}.$returningId();`);
@@ -430,10 +445,17 @@ function writeTphSubtypeFns(
     w.line(`const validated = ${subShape}.partial().parse(data) as Record<string, unknown>;`);
     tenant.checkUpdate(pkField, true);
     w.line(`// The discriminator is immutable — a ${sub.name} can never become another subtype.`);
-    w.line(`const { [${str(discField)}]: _disc, ...safe } = validated;`);
+    if (remapped.length === 0) {
+      w.line(`const { [${str(discField)}]: _disc, ...safe } = validated;`);
+    } else {
+      const destruct = remapped.map(([f]) => `${f}: _col_${f}`).join(", ");
+      const assigns = remapped.map(([f, k]) => `...(_col_${f} === undefined ? {} : { ${k}: _col_${f} })`).join(", ");
+      w.line(`const { [${str(discField)}]: _disc, ${destruct}, ...safeRest } = validated;`);
+      w.line(`const safe: Record<string, unknown> = { ...safeRest, ${assigns} };`);
+    }
     if (returning) {
       w.line(`const [row] = await db.update(${table}).set(safe)${scoped}.returning();`);
-      w.line(`return row ? ${subSchema}.parse(row) : null;`);
+      w.line(`return row ? ${parseRow("row", subSchema)} : null;`);
       return;
     }
     w.block("if (Object.keys(safe).length > 0) {", () => {
@@ -441,7 +463,7 @@ function writeTphSubtypeFns(
     });
     if (tenant.builtIns) {
       w.line(`const [row] = await db.select().from(${table})${scoped}.limit(1);`);
-      w.line(`return row ? ${subSchema}.parse(row) : null;`);
+      w.line(`return row ? ${parseRow("row", subSchema)} : null;`);
       return;
     }
     w.line(`return find${sub.name}ById(db, ${tenant.arg}${pkField});`);

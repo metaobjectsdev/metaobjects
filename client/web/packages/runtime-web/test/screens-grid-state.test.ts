@@ -8,6 +8,7 @@ import {
   serializeGridStateQuery,
   parseGridStateQuery,
   addressState,
+  browserAddress,
   localStorageState,
   memoryAddress,
   type StorageLike,
@@ -109,6 +110,98 @@ describe("GridState", () => {
     expect(adapter.read("Customer.list")).toEqual(customers);
     // The page's own parameters stay byte for byte, also one named like a list's.
     expect(address.current()).toStartWith("/today?sort=name&q=a%2Cb&Customer.list.tab=2&");
+  });
+
+  test("addressState keeps a hash screen address: list params join the query before the #, the hash stays at the end", () => {
+    const address = memoryAddress("/?tab=mine#/authors");
+    const adapter = addressState({ address });
+    const state = createGridState({
+      sort: [{ field: "dueOn", order: "desc" }],
+      filters: { status: "open" },
+      page: 2,
+      pageSize: 25,
+    });
+
+    adapter.write("WorkOrder.list", state);
+    const current = address.current();
+    // The screen address stays at the very end, byte for byte.
+    expect(current.endsWith("#/authors")).toBe(true);
+    // The list's own parameters travel in the query, before the #, after the page's own params.
+    const q = current.indexOf("?");
+    const h = current.indexOf("#");
+    expect(q).toBeGreaterThan(-1);
+    expect(h).toBeGreaterThan(q);
+    const query = current.slice(q + 1, h);
+    expect(query.startsWith("tab=mine&")).toBe(true);
+    const dec = decodeURIComponent(query);
+    expect(dec).toContain("WorkOrder.list.sort=dueOn:desc");
+    expect(dec).toContain("WorkOrder.list.filter[status]=open");
+    expect(dec).toContain("WorkOrder.list.limit=25");
+    expect(dec).toContain("WorkOrder.list.page=2");
+
+    // A reload reads the same state back.
+    expect(adapter.read("WorkOrder.list")).toEqual(state);
+
+    // Clearing the list keeps the screen address too.
+    adapter.clear?.("WorkOrder.list");
+    expect(address.current()).toBe("/?tab=mine#/authors");
+    expect(adapter.read("WorkOrder.list")).toBeUndefined();
+  });
+
+  test("addressState leaves a ? inside the hash alone", () => {
+    const address = memoryAddress("/#/authors?x=1");
+    const adapter = addressState({ address });
+    const state = createGridState({ sort: [{ field: "dueOn", order: "desc" }] });
+
+    adapter.write("WorkOrder.list", state);
+    const current = address.current();
+    // The hash is kept byte for byte, its ? and all, at the end of the address.
+    expect(current.endsWith("#/authors?x=1")).toBe(true);
+    // The list's parameters went into the query before the #, and the hash's ? is not a query.
+    const beforeHash = current.slice(0, current.indexOf("#"));
+    expect(beforeHash.startsWith("/?WorkOrder.list.")).toBe(true);
+    expect(beforeHash).not.toContain("x=1");
+    expect(adapter.read("WorkOrder.list")).toEqual(state);
+
+    adapter.clear?.("WorkOrder.list");
+    expect(address.current()).toBe("/#/authors?x=1");
+  });
+
+  test("browserAddress reports the hash, so a grid write keeps the screen and a reload reads it back", () => {
+    // A stand-in location + history that model a browser: a URL without a "#" clears the fragment,
+    // exactly as history.replaceState does.
+    const location = { pathname: "/", search: "", hash: "" };
+    const applyUrl = (_state: unknown, _title: string, url: string): void => {
+      const h = url.indexOf("#");
+      const hash = h === -1 ? "" : url.slice(h);
+      const base = h === -1 ? url : url.slice(0, h);
+      const q = base.indexOf("?");
+      location.pathname = q === -1 ? base : base.slice(0, q);
+      location.search = q === -1 ? "" : base.slice(q);
+      location.hash = hash;
+    };
+    const previous = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      location,
+      history: { pushState: applyUrl, replaceState: applyUrl },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    try {
+      applyUrl(null, "", "/?tab=mine#/authors"); // the app lands on its hash screen
+      const state = createGridState({ sort: [{ field: "dueOn", order: "desc" }], filters: { status: "open" } });
+      addressState().write("WorkOrder.list", state); // the default browserAddress, default mode "replace"
+
+      expect(location.hash).toBe("#/authors");
+      expect(location.pathname).toBe("/");
+      expect(location.search.startsWith("?tab=mine&WorkOrder.list.")).toBe(true);
+      expect(decodeURIComponent(location.search)).toContain("WorkOrder.list.filter[status]=open");
+
+      // A reload: a fresh adapter over the same location reads the same list state.
+      expect(addressState().read("WorkOrder.list")).toEqual(state);
+    } finally {
+      (globalThis as { window?: unknown }).window = previous;
+    }
   });
 
   test("a column's own alternatives become alternatives over whole filters", () => {

@@ -35,12 +35,19 @@ export function expectedFromShadow(shadow: SchemaSnapshot, expected: SchemaSnaps
       const read = byId.get(qualifiedDbName(model));
       if (read === undefined) return model;
       const declared = new Map(model.columns.map((c) => [c.name, c.sequence] as const));
+      const subtypeFilters = new Map(
+        model.indexes.flatMap((ix) => (ix.subtypeFilter !== undefined ? [[ix.name, ix.subtypeFilter] as const] : [])),
+      );
       return {
         ...read,
         columns: read.columns.map((c) => {
           const { liveSequence: _live, sequence: _read, ...rest } = c;
           const seq = declared.get(c.name);
           return seq === undefined ? rest : { ...rest, sequence: seq };
+        }),
+        indexes: read.indexes.map((ix) => {
+          const sf = subtypeFilters.get(ix.name);
+          return sf === undefined ? ix : { ...ix, subtypeFilter: sf };
         }),
       };
     }),

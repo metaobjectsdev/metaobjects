@@ -8,6 +8,8 @@ import { DEFAULT_DB_SCHEMA_POSTGRES } from "@metaobjectsdev/metadata";
 import { renderFingerprintMarker, viewFingerprint } from "../view-fingerprint.js";
 import { columnDefaultsEqual } from "../column-default.js";
 import { dataHazardOf } from "../hazards.js";
+import { qualifiedDbName } from "../qualified-name.js";
+import { uniqueIndexDuplicateSelectSql } from "../unique-duplicate-sql.js";
 
 // Stages run low → high. drop-view runs BEFORE drop-table so a view that
 // depends on a soon-to-be-dropped table is removed first. create-view runs
@@ -63,8 +65,13 @@ export function renderPostgres(changes: Change[]): EmitResult {
   const downStmts: string[] = [];
   const recreated = recreatedViews(sorted);
   const recreatedDown = recreatedViewsOnDown(sorted);
+  const createdTables = new Set(
+    sorted
+      .filter((c): c is Extract<Change, { kind: "create-table" }> => c.kind === "create-table")
+      .map((c) => qualifiedDbName({ name: c.table.name, ...(c.schema !== undefined ? { schema: c.schema } : {}) })),
+  );
   for (const c of sorted) {
-    const hazard = dataHazardOf(c);
+    const hazard = dataHazardOf(c, createdTables);
     upStmts.push(hazard === undefined ? renderUp(c, recreated) : `${hazardComment(hazard)}\n${renderUp(c, recreated)}`);
     downStmts.push(renderDown(c, recreatedDown));
   }
@@ -598,6 +605,12 @@ function hazardComment(h: DataHazard): string {
     case "add-check":
       return `-- WARNING: fails if any row of ${t} violates ${quote(h.check)}. Find them first:\n`
         + `-- SELECT * FROM ${t} WHERE NOT (${h.expression});`;
+    case "add-unique-index": {
+      const whereNote = h.where !== undefined ? ` where (${h.where})` : "";
+      const select = uniqueIndexDuplicateSelectSql(t, h.columns, h.expr, h.where);
+      return `-- WARNING: fails if existing rows of ${t}${whereNote} have duplicate keys for ${quote(h.index)}. Find them first:\n`
+        + `-- ${select}`;
+    }
   }
 }
 
