@@ -9,7 +9,7 @@ import {
   InMemoryStringSource,
   composeRegistry,
   coreProviders,
-  extractDocsView,
+  buildDocsView,
   screenMap,
 } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
@@ -326,7 +326,7 @@ describe("sample apps — screenMapFile(), docsSiteFile() Screens page, and agen
     const res = await loader.load([new InMemoryStringSource(JSON.stringify(model), { id: "nest.json", format: "json" })]);
     expect(res.errors).toEqual([]);
 
-    const view = extractDocsView(res.root);
+    const view = buildDocsView({ root: res.root });
     const data = buildScreensDocData(res.root, { view });
     const wizardPlace = data.places.find((p) => p.name === "wizard");
     const stepAPlace = data.places.find((p) => p.name === "stepA");
