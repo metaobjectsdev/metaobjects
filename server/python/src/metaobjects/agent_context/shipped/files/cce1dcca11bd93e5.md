@@ -33,7 +33,7 @@ derived from it. `verify` finds where a derived artifact has stopped matching, a
 
 | File | Open it when |
 |---|---|
-| `references/migration.md` | emitting or applying a migration, baselining, a first migration on a new database, view ownership (`@sql` / `@unmanaged`) |
+| `references/migration.md` | emitting or applying a migration, loading reference data (`rows/`), baselining, a first migration on a new database, view ownership (`@sql` / `@unmanaged`) |
 | `references/requirements.md` | the project declares `requirement.*` nodes, or a requirement diagnostic appears in a run |
 | `references/upgrading.md` | before upgrading MetaObjects, or when the project runs more than one port |
 
