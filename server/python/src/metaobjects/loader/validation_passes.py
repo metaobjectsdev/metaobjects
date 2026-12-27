@@ -87,6 +87,7 @@ from ..meta.persistence.db.db_constants import (
 from ..meta.core.object.collection_names import collection_name_of
 from ..meta.core.object.meta_object import MetaObject
 from ..meta.core.relationship.meta_relationship import MetaRelationship
+from ..meta.core.renames.renames_constants import ATTR_RENAMED_FROM
 from ..meta.meta_data import MetaData
 from ..meta.persistence.source.meta_source import MetaSource
 from ..meta.persistence.source.source_constants import (
@@ -645,7 +646,12 @@ def _validate_attr_schema(
                         )
                     )
                     continue  # type wrong — skip allowed_values check
-                if effective_value_type == ATTR_SUBTYPE_PROPERTIES and isinstance(raw_value, dict):
+                # @renamedFrom has its own check, which says how to write several old names (ADR-0076).
+                if (
+                    effective_value_type == ATTR_SUBTYPE_PROPERTIES
+                    and isinstance(raw_value, dict)
+                    and attr_node.name != ATTR_RENAMED_FROM
+                ):
                     list_keys = [k for k, v in raw_value.items() if isinstance(v, list)]
                     if list_keys:
                         for key in list_keys:

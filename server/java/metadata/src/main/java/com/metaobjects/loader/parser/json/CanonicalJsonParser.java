@@ -1865,7 +1865,9 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
         if (valueEl == null || !valueEl.isJsonObject()) {
             return;
         }
-        if (!isDeclaredPropertiesAttribute(owner, attrName)) {
+        // @renamedFrom has its own check, which says how to write several old names (ADR-0076).
+        if (com.metaobjects.renames.RenamedFrom.ATTR_RENAMED_FROM.equals(attrName)
+                || !isDeclaredPropertiesAttribute(owner, attrName)) {
             return;
         }
         String head = owner.getType() + "." + owner.getSubType();
