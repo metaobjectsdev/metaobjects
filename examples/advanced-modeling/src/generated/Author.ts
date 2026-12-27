@@ -59,10 +59,10 @@ export type AuthorPatch = z.input<typeof AuthorUpdateSchema>;
  * placeholder and helpText are NOT emitted — no provider registers an attribute
  * for them, so nothing here could derive one. (htmlType is emitted, but derived
  * from the view subtype; the @htmlType override was removed for the same reason.)
- * useEntityForm still honours placeholder if you add it: this file is generated,
- * hand edits inside it survive regeneration through the three-way merge, and the
- * consumers read this const rather than the metadata. That is the intended way
- * to set it.
+ * useEntityForm still honours a placeholder. Add it in a module of your own, not
+ * here, and pass that object to the form:
+ *
+ *   const AuthorUi = { ...Author, id: { ...Author.id, placeholder: '…' } };
  *
  * Typical usage with the metaobjects React form helper:
  *
