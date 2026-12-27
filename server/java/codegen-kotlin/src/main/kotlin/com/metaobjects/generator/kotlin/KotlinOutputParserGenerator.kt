@@ -4,6 +4,7 @@ package com.metaobjects.generator.kotlin
 // com.metaobjects.generator.kotlin when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.FindInbound
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinExtractSchemaEmitter
@@ -135,7 +136,7 @@ open class KotlinOutputParserGenerator : MultiFileDirectGeneratorBase<MetaObject
         KotlinExtractSchemaEmitter.emitMirrorFiles(responseVo, outRoot, emittedMirrors, providedEnums)
 
         val w = KotlinWriter().packageName(outPkg)
-        w.header("// GENERATED — DO NOT EDIT — response parser for template.prompt `${template.name}`")
+        w.header("// GENERATED — DO NOT EDIT — response parser for template.prompt `${template.name}`", "// " + GeneratorUtil.EDIT_NOTE)
         if (emitStrict) w.use("com.fasterxml.jackson.module.kotlin.jacksonObjectMapper")
         w.use("com.metaobjects.loader.MetaDataLoader")
         w.use("com.metaobjects.`object`.extract.MetaObjectExtractor")

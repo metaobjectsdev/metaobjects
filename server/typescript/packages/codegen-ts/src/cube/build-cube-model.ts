@@ -19,6 +19,7 @@
 //
 // Lossless or an error: what Cube cannot hold is a CubeModelError naming the node.
 
+import { CodegenError } from "../errors.js";
 import {
   CARDINALITY_ONE,
   CHILD_REF_SEPARATOR,
@@ -461,7 +462,7 @@ class CubeModelBuilder {
       const field = draft.entity.fields().find((f) => f.name === fieldName);
       const label = `primary-key dimension '${fieldName}' (identity.primary '${memberKey(identity)}')`;
       const where = `cube '${draft.name}': ${label}`;
-      if (field === undefined) throw new Error(`${where} names a field '${draft.entity.name}' does not declare.`);
+      if (field === undefined) throw new CodegenError(`${where} names a field '${draft.entity.name}' does not declare.`);
       draft.namespace.add(fieldName, label);
       const { sql, type } = this.columnOf(field, where);
       draft.keyDims.push({ name: fieldName, sql, type, primaryKey: true });
@@ -519,7 +520,7 @@ class CubeModelBuilder {
   /** A dimension's `@of` field; refused when it names a value-object member (FR-044 R12). */
   private memberFreeDimensionField(draft: CubeDraft, dim: MetaDimension, where: string): MetaField {
     const ref = resolveDimensionOf(dim, draft.entity, this.root);
-    if (ref === undefined) throw new Error(`${where} @of '${dim.of() ?? ""}' does not resolve.`);
+    if (ref === undefined) throw new CodegenError(`${where} @of '${dim.of() ?? ""}' does not resolve.`);
     if (ref.embedding !== undefined) throw valueObjectMemberError(where, authoredText(dim, REPORTING_ATTR_OF) ?? dim.of() ?? "");
     return ref.field;
   }
@@ -802,17 +803,17 @@ class CubeModelBuilder {
       const cubes = dim === undefined ? undefined : from.viaCubes.get(dim);
       // Rule R9, which the loader enforces: a tree built past the loader is refused here, by name.
       if (path === undefined || cubes === undefined || !hops.every((h, i) => path[i]?.relationship === h)) {
-        throw new Error(`${where}: dimension '${f.name}' is not reached through @spine '${spine}' (rule R9).`);
+        throw new CodegenError(`${where}: dimension '${f.name}' is not reached through @spine '${spine}' (rule R9).`);
       }
       const at = cubes[hops.length]!;
       if (spineCube !== undefined && at !== spineCube) {
-        throw new Error(`${where}: the listed dimensions reach @spine '${spine}' through different cubes.`);
+        throw new CodegenError(`${where}: the listed dimensions reach @spine '${spine}' through different cubes.`);
       }
       spineCube = at;
       steps = path.slice(0, hops.length);
     }
     // Rule R9: a @spine report lists at least one dimension.
-    if (spineCube === undefined) throw new Error(`${where}: declares @spine '${spine}' and lists no dimension (rule R9).`);
+    if (spineCube === undefined) throw new CodegenError(`${where}: declares @spine '${spine}' and lists no dimension (rule R9).`);
 
     const facts = this.draft(from.entity, "facts", new Map(), `${report.name}Facts`, report);
     facts.sql = this.factsSql(report, from.entity, where);
@@ -826,7 +827,7 @@ class CubeModelBuilder {
     for (let i = 0; i < steps.length - 1; i++) {
       const step = steps[i]!;
       const entity = this.byKey.get(step.targetEntity);
-      if (entity === undefined) throw new Error(`${where}: @spine '${spine}' reaches '${step.targetEntity}', which is not in the model.`);
+      if (entity === undefined) throw new CodegenError(`${where}: @spine '${spine}' reaches '${step.targetEntity}', which is not in the model.`);
       const link = this.draft(entity, "chain", new Map(), `${report.name}_${step.relationship}`, report);
       this.addKeyDimensions(link);
       link.hops.push(this.reverseHop(step, below, where));
@@ -854,7 +855,7 @@ class CubeModelBuilder {
         (c.type === TYPE_RELATIONSHIP || (c.type === TYPE_IDENTITY && c.subType === IDENTITY_SUBTYPE_REFERENCE)),
     );
     if (reference === undefined || node === undefined) {
-      throw new Error(`${where}: spine hop '${step.relationship}' of '${holder.resolutionKey()}' has no identity.reference.`);
+      throw new CodegenError(`${where}: spine hop '${step.relationship}' of '${holder.resolutionKey()}' has no identity.reference.`);
     }
     // referenceHolder "source": the holder (the facts side) holds the foreign key; "target": the
     // entity the hop reaches (this side) does.
@@ -985,7 +986,7 @@ class CubeModelBuilder {
   private discriminatorClause(entity: MetaObject, prefix: string, where: string): ViewFilterClause {
     const pin = tphDiscriminatorPin(entity)!;
     const field = entity.fields().find((f) => f.name === pin.fieldName);
-    if (field === undefined) throw new Error(`${where}: discriminator field '${pin.fieldName}' is not a field of '${entity.name}'.`);
+    if (field === undefined) throw new CodegenError(`${where}: discriminator field '${pin.fieldName}' is not a field of '${entity.name}'.`);
     const value =
       field.subType === FIELD_SUBTYPE_ENUM
         ? encodeIntEnumFilterValue(pin.value, FILTER_OP_EQ, enumStorageMapOf(field), pin.fieldName, where)

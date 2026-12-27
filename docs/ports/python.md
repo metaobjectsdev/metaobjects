@@ -14,6 +14,10 @@ by design.
 
 ## Regeneration and hand edits
 
+Change the model and run `metaobjects gen`; do not edit a generated file. `metaobjects verify --codegen`
+fails on any hand edit. `metaobjects agent-docs --end-of-turn-check on` has Claude Code run
+that check each time it finishes ([End-of-turn check](../features/end-of-turn-check.md)).
+
 `metaobjects gen` has no three-way merge (that is TypeScript-only). It decides per file from a
 committed hash manifest, `.metaobjects/.gen-state/.hashes/`: a file that still matches what
 the generator wrote is overwritten, and an edited one is refused by name. To change what a

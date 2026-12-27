@@ -80,7 +80,7 @@ public sealed class OutputPathsTests
     [Fact]
     public void One_namespace_still_refuses_the_pair_with_PackageNamespaces_as_the_remedy()
     {
-        var ex = Assert.Throws<InvalidOperationException>(() => new EntityGenerator().Generate(OneNamespace(Load())).ToList());
+        var ex = Assert.Throws<ModelRefusedException>(() => new EntityGenerator().Generate(OneNamespace(Load())).ToList());
         Assert.Contains(NameClaims.ERR_NAME_COLLISION, ex.Message);
         Assert.Contains("GenConfig.PackageNamespaces", ex.Message);
     }
@@ -116,7 +116,7 @@ public sealed class OutputPathsTests
     public void A_duplicate_in_one_namespace_is_a_named_refusal_not_CS0101(string generator)
     {
         IGenerator gen = generator == "names" ? new NamesGenerator() : new FilterAllowlistGenerator();
-        var ex = Assert.Throws<InvalidOperationException>(() => gen.Generate(OneNamespace(Load())).ToList());
+        var ex = Assert.Throws<ModelRefusedException>(() => gen.Generate(OneNamespace(Load())).ToList());
         Assert.Contains(NameClaims.ERR_NAME_COLLISION, ex.Message);
         Assert.Contains("acme::alpha::Note", ex.Message);
         Assert.Contains("acme::beta::Note", ex.Message);
@@ -154,7 +154,7 @@ public sealed class OutputPathsTests
             _ => new ExtractorGenerator(),
         };
         // The template tier always emits into GenConfig.Namespace, so mapping the packages cannot help.
-        var ex = Assert.Throws<InvalidOperationException>(() => gen.Generate(Ctx(r.Root, mapped: true)).ToList());
+        var ex = Assert.Throws<ModelRefusedException>(() => gen.Generate(Ctx(r.Root, mapped: true)).ToList());
         Assert.Contains(NameClaims.ERR_NAME_COLLISION, ex.Message);
         Assert.Contains("rename one", ex.Message);
         // The refusal says why: the tier stays in the home namespace, whatever the package.
@@ -178,7 +178,7 @@ public sealed class OutputPathsTests
             new InMemoryStringSource(Proc("acme::beta"), id: "b.json")]);
         Assert.Empty(r.Errors);
         // The wrapper class is declared in GenConfig.Namespace, so mapping the packages cannot help.
-        var ex = Assert.Throws<InvalidOperationException>(() => new CallableGenerator().Generate(Ctx(r.Root, mapped: true)).ToList());
+        var ex = Assert.Throws<ModelRefusedException>(() => new CallableGenerator().Generate(Ctx(r.Root, mapped: true)).ToList());
         Assert.Contains(NameClaims.ERR_NAME_COLLISION, ex.Message);
         Assert.Contains("rename one (a callable wrapper is declared in the configured namespace, GenConfig.Namespace, whatever its package", ex.Message);
     }
@@ -215,7 +215,7 @@ public sealed class OutputPathsTests
             new InMemoryStringSource(Report("acme::alpha"), id: "a.json"),
             new InMemoryStringSource(Report("acme::beta"), id: "b.json")]);
         Assert.Empty(r.Errors);
-        var ex = Assert.Throws<InvalidOperationException>(() => new ReportExportGenerator().Generate(OneNamespace(r.Root)).ToList());
+        var ex = Assert.Throws<ModelRefusedException>(() => new ReportExportGenerator().Generate(OneNamespace(r.Root)).ToList());
         Assert.Contains(NameClaims.ERR_NAME_COLLISION, ex.Message);
         Assert.Contains("InvoiceTotalsExport", ex.Message);
     }

@@ -1,4 +1,5 @@
 // GENERATED — DO NOT EDIT — response parser for template.prompt `acme::ai::Opinion`
+// Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
 
 package acme.ai.prompts
 

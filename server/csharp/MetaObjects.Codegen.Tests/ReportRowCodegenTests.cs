@@ -722,7 +722,7 @@ public class ReportRowCodegenTests
         var outDir = Path.Combine(Path.GetTempPath(), "report-rows-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var ex = Assert.Throws<InvalidOperationException>(() =>
+            var ex = Assert.Throws<ModelRefusedException>(() =>
                 CodegenRunner.Run(Config() with { OutDir = outDir }, root, [new DbContextGenerator()]));
             Assert.Contains("ERR_COLLECTION_NAME_COLLISION", ex.Message);
             Assert.Contains("both generate \"Sales\" in the DbSet properties", ex.Message);
@@ -752,7 +752,7 @@ public class ReportRowCodegenTests
         var root = Load(Report(report, "\"@kind\": \"view\", \"@view\": \"v_x\"", dims, measures));
         foreach (var generator in new IGenerator[] { new EntityGenerator(), new DbContextGenerator() })
         {
-            var ex = Assert.Throws<InvalidOperationException>(() => generator.Generate(RunnerContext(root)).ToList());
+            var ex = Assert.Throws<ModelRefusedException>(() => generator.Generate(RunnerContext(root)).ToList());
             Assert.Contains($"report \"{report}\"", ex.Message);
             Assert.Contains(names, ex.Message);
             Assert.Contains("rename the report or the", ex.Message);

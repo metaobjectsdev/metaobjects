@@ -72,7 +72,7 @@ public class ResolveIndexNameTests
         Assert.Empty(r.Errors);
 
         var lookup = Widget(r).LookupIndexes().Single();
-        var ex = Assert.Throws<InvalidOperationException>(() => IndexNaming.ResolveIndexName(lookup));
+        var ex = Assert.Throws<ModelRefusedException>(() => IndexNaming.ResolveIndexName(lookup));
         Assert.Contains("empty name", ex.Message);
         Assert.Contains("index.lookup", ex.Message);
     }

@@ -26,7 +26,7 @@ public class InitMojoTest {
         Path root = tmp.newFolder().toPath();
         InitMojo.Result result = InitMojo.scaffold(root);
 
-        assertEquals(java.util.List.of(InitMojo.CONFIG, InitMojo.METADATA), result.wrote());
+        assertEquals(java.util.List.of(InitMojo.CONFIG, InitMojo.METADATA, InitMojo.GITIGNORE), result.wrote());
         assertTrue(result.kept().isEmpty());
         String config = Files.readString(root.resolve(InitMojo.CONFIG));
         assertTrue(config, config.contains("\"defaultLimit\": 50"));
@@ -60,7 +60,7 @@ public class InitMojoTest {
         InitMojo.Result result = InitMojo.scaffold(root);
 
         assertEquals(java.util.List.of(InitMojo.CONFIG), result.kept());
-        assertEquals(java.util.List.of(InitMojo.METADATA), result.wrote());
+        assertEquals(java.util.List.of(InitMojo.METADATA, InitMojo.GITIGNORE), result.wrote());
         assertEquals("{ \"mine\": true }\n", Files.readString(config));
     }
 

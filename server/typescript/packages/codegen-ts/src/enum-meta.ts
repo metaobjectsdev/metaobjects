@@ -2,6 +2,7 @@
 // field-meta.ts, inferred-types.ts, and column-mapper.ts so the @values
 // extraction and the z.enum([...]) expression are derived in exactly one place.
 
+import { CodegenError } from "./errors.js";
 import type { MetaField } from "@metaobjectsdev/metadata";
 import { FIELD_ATTR_VALUES, FIELD_ATTR_INT_VALUE_MAP, stringValueMapOf } from "@metaobjectsdev/metadata";
 
@@ -51,7 +52,7 @@ export function intValueForMember(
 ): number {
   const n = intMap[member];
   if (typeof n !== "number") {
-    throw new Error(`@intValueMap has no integer for member '${member}' (${context}).`);
+    throw new CodegenError(`@intValueMap has no integer for member '${member}' (${context}).`);
   }
   return n;
 }

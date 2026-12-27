@@ -95,7 +95,7 @@ public static class WriteGroups
             if (DatabaseDefault.HasStartingValue(f)) continue;
             if (f.IsRequired || assignedPk.Contains(f.Name))
             {
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"Entity \"{entity.Name}\" omits required field \"{f.Name}\" from its \"create\" group with no default or generated value.");
             }
         }

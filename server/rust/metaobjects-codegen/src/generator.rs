@@ -81,6 +81,22 @@ impl GenError {
             message: message.into(),
         }
     }
+
+    /// The generator refuses the loaded model, so the author has to change the model. Every other
+    /// code is a setting, a file that cannot be read or a defect in a generator, which says nothing
+    /// about the model. An unknown code (a project's own generator) is one of those.
+    pub fn refuses_model(&self) -> bool {
+        matches!(
+            self.code,
+            ERR_NAME_COLLISION
+                | ERR_PATH_COLLISION
+                | ERR_UNSUPPORTED
+                | ERR_CRATE_CYCLE
+                | ERR_SECRET_SENT
+                | crate::render_helper::ERR_TEMPLATE_REF_UNRESOLVED
+                | crate::requirement_tests::ERR_WITNESS_KEY_COLLISION
+        )
+    }
 }
 
 impl From<crate::writer::WriterError> for GenError {

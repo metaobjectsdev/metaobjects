@@ -1,5 +1,6 @@
 package com.metaobjects.generator.kotlin
 
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 import com.metaobjects.generator.util.GeneratedFileWriter
 import java.nio.file.Path
@@ -49,7 +50,7 @@ object KotlinValidationIssuesEmitter {
         w.text(
             """
             /**
-             * GENERATED — do not hand-edit. The validation envelope a controller collects every issue into
+             * GENERATED — ${GeneratorUtil.EDIT_NOTE} The validation envelope a controller collects every issue into
              * before answering `400 {"error": "validation", "issues": [...]}`.
              */
             """

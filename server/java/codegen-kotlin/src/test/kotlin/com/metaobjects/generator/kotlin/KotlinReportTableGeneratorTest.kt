@@ -109,7 +109,9 @@ class KotlinReportTableGeneratorTest {
             |import org.jetbrains.exposed.sql.Table
             |
             |/** READ-ONLY VIEW — generated from view metadata; do not insert/update/delete directly. */
-            |/** GENERATED — do not hand-edit. Regenerated from metadata. */
+            |/**
+            | * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
+            | */
             |object ProgramMinutesTable : Table("v_program_minutes") {
             |    val program = long("program")
             |    val programTitle = varchar("programTitle", 200)
@@ -232,7 +234,9 @@ class KotlinReportTableGeneratorTest {
             |import org.jetbrains.exposed.sql.Table
             |
             |/** READ-ONLY VIEW — generated from view metadata; do not insert/update/delete directly. */
-            |/** GENERATED — do not hand-edit. Regenerated from metadata. */
+            |/**
+            | * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
+            | */
             |object ProgramRosterTable : Table("v_program_roster") {
             |    val programKey = long("programKey")
             |    val programTitle = varchar("programTitle", 200)

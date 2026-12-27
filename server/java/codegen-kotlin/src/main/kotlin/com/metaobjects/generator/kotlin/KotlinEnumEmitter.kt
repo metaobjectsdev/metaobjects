@@ -3,6 +3,7 @@ package com.metaobjects.generator.kotlin
 // Eject note (ADR-0034 Amendment 8): `mvn metaobjects:eject` copies this file with the generator
 // that calls it. The engine siblings stay in com.metaobjects.generator.kotlin, so each is imported
 // by name — a bare same-package reference would not resolve from the copy.
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinTypeMapper
 import com.metaobjects.generator.kotlin.writer.KotlinClassName
@@ -94,7 +95,7 @@ object KotlinEnumEmitter {
     /** The `enum class` file for [enumClassName] with [members], in declaration order. */
     private fun enumSource(enumClassName: KotlinClassName, members: List<String>): String {
         val w = KotlinWriter().packageName(enumClassName.packageName)
-        w.doc("GENERATED — do not hand-edit. Regenerated from metadata.")
+        w.doc("GENERATED — ${GeneratorUtil.EDIT_NOTE}")
         w.line("@", w.use("kotlinx.serialization.Serializable"))
         w.block("enum class ${KotlinWriter.escapeName(enumClassName.simpleName)} {") {
             for (member in members) w.line(KotlinWriter.escapeName(member), ",")

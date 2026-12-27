@@ -1,5 +1,6 @@
 package com.metaobjects.generator.kotlin
 
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.config.WireFormat
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 import com.metaobjects.generator.util.GeneratedFileWriter
@@ -69,7 +70,7 @@ object KotlinDecimalWireEmitter {
         w.text(
             """
             /**
-             * GENERATED (ADR-0019 Amendment 1) — do not hand-edit. The decimal wire rule: a decimal is
+             * GENERATED (ADR-0019 Amendment 1) — ${GeneratorUtil.EDIT_NOTE} The decimal wire rule: a decimal is
             """
         )
         w.commentLine(

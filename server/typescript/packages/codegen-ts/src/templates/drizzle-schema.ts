@@ -2,6 +2,7 @@
 // with FK .references() on FK columns derived from relationship children,
 // plus the relations() block auto-emitted at the end.
 
+import { CodegenError } from "../errors.js";
 import { frag, importName, importType, type Frag } from "../writer/ts-fragment.js";
 import { MetaObject, MetaField, MetaIndex, isMetaObject } from "@metaobjectsdev/metadata";
 import {
@@ -499,7 +500,7 @@ export function writeDrizzleSchema(
     for (const c of checkConstraints) {
       const seen = byName.get(c.key);
       if (seen !== undefined && seen !== c.text) {
-        throw new Error(
+        throw new CodegenError(
           `object.entity '${obj.name}': two CHECK constraints are both named '${c.key}' (${seen} | ${c.text}); ` +
             "Postgres requires each constraint on a table to have its own name. Give one a @constraintName.",
         );

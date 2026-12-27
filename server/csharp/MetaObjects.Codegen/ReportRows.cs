@@ -90,7 +90,7 @@ public static class ReportRows
     public static MetaObject RowModel(MetaObject report, MetaRoot root)
     {
         var source = ReportShapes.ReadSource(report)
-            ?? throw new InvalidOperationException($"report '{report.Name}' declares no read-only source.");
+            ?? throw new ModelRefusedException($"report '{report.Name}' declares no read-only source.");
         var shape = ReportShapes.Of(report, root);
         RefuseFieldNamedAfterTheRow(report, shape);
         RefuseObjectField(report, shape);
@@ -124,7 +124,7 @@ public static class ReportRows
             if (CSharpNaming.Pascal(f.Name) != className) continue;
             string role = ReportShapes.RoleName(f.Role);
             string item = f.Role == ReportFieldRole.Dimension ? f.Dimension!.Name : f.Measure!.Name;
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"report \"{report.Name}\" and its {role} \"{item}\" both generate the C# name " +
                 $"\"{className}\" (the row class, and the property for derived field \"{f.Name}\"), " +
                 $"and a C# member cannot be named after its enclosing type — rename the report " +
@@ -150,7 +150,7 @@ public static class ReportRows
             string role = ReportShapes.RoleName(f.Role);
             string item = f.Role == ReportFieldRole.Dimension ? f.Dimension!.Name : f.Measure!.Name;
             string owner = src.Parent?.ResolutionKey() ?? "";
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"report \"{report.Name}\": its {role} \"{item}\" reads \"{owner}.{src.Name}\", " +
                 $"a field.{src.SubType}. A report over a field.object is not supported; group by a scalar field.");
         }

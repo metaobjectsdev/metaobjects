@@ -301,7 +301,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         if (uuidPk || hasUuidColumn) w.use("java.util.UUID")
 
         w.doc(
-            "GENERATED — persistence repository base for $shortName. Do not hand-edit.",
+            "GENERATED — persistence repository base for $shortName. ${GeneratorUtil.EDIT_NOTE}",
             "",
             "`open` so a consumer can subclass and override; NOT `@Repository` (a subclass",
             "would create an ambiguous bean — wiring is the consumer's, per FR-035 §8.2).",

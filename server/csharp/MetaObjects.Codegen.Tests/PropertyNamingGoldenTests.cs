@@ -144,7 +144,9 @@ public class PropertyNamingGoldenTests
         {
             var name = System.IO.Path.GetFileName(f.Path);
             var golden = File.ReadAllText(Path.Combine(dir, name));
-            if (golden != f.Content) Assert.Fail(FirstDifference(name, golden, f.Content));
+            // The goldens keep the header note of the version that captured them.
+            var content = f.Content.Replace(EditNote.Text, "Do not edit by hand.");
+            if (golden != content) Assert.Fail(FirstDifference(name, golden, content));
         }
     }
 

@@ -161,7 +161,7 @@ public sealed class PackageNamespaceTests
             OutDir = "/tmp", Namespace = "Acme.App",
             PackageNamespaces = new() { ["acme::alpha"] = "Acme.Shared", ["acme::beta"] = "Acme.Shared" },
         });
-        var ex = Assert.Throws<InvalidOperationException>(() => new EntityGenerator().Generate(ctx).ToList());
+        var ex = Assert.Throws<ModelRefusedException>(() => new EntityGenerator().Generate(ctx).ToList());
         Assert.Contains(NameClaims.ERR_NAME_COLLISION, ex.Message);
         Assert.Contains("Acme.Shared", ex.Message);
         Assert.Matches("\"acme::alpha::(Note|Comment|Payload)\" and \"acme::beta::(Note|Comment|Payload)\"", ex.Message);

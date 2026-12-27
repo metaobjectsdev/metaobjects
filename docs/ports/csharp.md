@@ -9,6 +9,10 @@ built for earlier runtimes.
 
 ## Regeneration and hand edits
 
+Change the model and run `dotnet meta gen`; do not edit a generated file. `dotnet meta verify --codegen`
+fails on any hand edit. `dotnet meta agent-docs --end-of-turn-check on` has Claude Code run
+that check each time it finishes ([End-of-turn check](../features/end-of-turn-check.md)).
+
 `dotnet meta gen` has no three-way merge (that is TypeScript-only). It decides per file from a
 committed hash manifest, `.metaobjects/.gen-state/.hashes/`: a file that still matches what
 the generator wrote is overwritten, and an edited one is refused by name. To change what a

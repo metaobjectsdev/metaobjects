@@ -1315,7 +1315,7 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
             }
             catch (Exception e) {
                 //getLog().error("Error getting ProjectClassLoader, using SystemClassLoader: "+e.getMessage(), e);
-                throw new MetaDataException( "Error getting ProjectClassLoader, using SystemClassLoader: "
+                throw new ProjectClassLoaderException( "Error getting ProjectClassLoader, using SystemClassLoader: "
                         + e.getMessage(), e);
             }
         } else {
@@ -1520,6 +1520,13 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
      */
     protected List<String> resolveNeutralReferenceSourcesIfPomIsSilent(LoaderParam loaderConfig) {
         return neutralSourcesIfPomIsSilent(loaderConfig, true);
+    }
+
+    /** The project's classpath could not be opened: a fault of the build, not of the model. */
+    static final class ProjectClassLoaderException extends MetaDataException {
+        ProjectClassLoaderException(String message, Throwable cause) {
+            super(message, cause);
+        }
     }
 
     /** The resolved neutral collection, once per mojo run (both source lists read it). */
