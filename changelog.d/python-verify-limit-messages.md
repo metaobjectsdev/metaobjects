@@ -1,0 +1,1 @@
+- **Python `metaobjects verify` gains a `--limit` flag, and its messages now name what was checked.**
