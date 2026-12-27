@@ -96,7 +96,7 @@
     "sourceNode": "acme::learn::ProgramSummary"
   },
   "src/generated/Purchase.columns.tsx": {
-    "hash": "21d362f9817780bd96f5330cd520e8810bb41688414e698574ff61867b7af185",
+    "hash": "8763c42f3c52bf52922cfe361ae4b9242ed45520886f6aafe4e0f4d11e010663",
     "generatedBy": "tanstack-grid",
     "sourceNode": "acme::learn::Purchase"
   },

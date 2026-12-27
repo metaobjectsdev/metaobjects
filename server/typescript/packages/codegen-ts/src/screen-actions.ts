@@ -299,14 +299,11 @@ export function screenActionsOf(
 ): ScreenActionEntry[] {
   const service = serviceEntityOf(entity, root);
   if (service === undefined) return [];
-  const guarded = isApiGuarded(root);
-  const permissionOf = (verb: "update" | "delete"): { permission?: string } =>
-    guarded ? { permission: crudPermission(entity, verb) } : {};
   const actions: ScreenActionEntry[] = [];
 
   const updatePlace = derivedPlaceName(root, entity, GROUP_NAME_UPDATE);
   if (updatePlace !== undefined && service.verbs.includes("update")) {
-    actions.push({ name: "update", word: `${entity.name}.update`, title: EDIT_LABEL, on: "row", place: updatePlace, ...permissionOf("update") });
+    actions.push({ name: "update", word: `${entity.name}.update`, title: EDIT_LABEL, on: "row", place: updatePlace, permission: crudPermission(entity, "update") });
   }
   const transitions = new Map(entityTransitions(entity).map((t) => [t.name, t]));
   for (const command of service.commands) {
@@ -332,7 +329,7 @@ export function screenActionsOf(
       path: `${service.path}/:key`,
       confirm: true,
       danger: true,
-      ...permissionOf("delete"),
+      permission: crudPermission(entity, "delete"),
     });
   }
   return actions;
@@ -411,16 +408,8 @@ export function recordActionsOf(
   const listPlace = derivedPlaceName(root, entity, GROUP_NAME_LIST);
   const own = screenActionsOf(entity, root, hasInputForm, warnings)
     .filter((a) => a.on === "row" && (named === undefined || named.includes(a.name)))
-    .map((a): ScreenActionEntry => {
-      // The same facts the screens ask for the edit page and for deleting.
-      if (a.name === "update") return { ...a, permission: crudPermission(entity, "update") };
-      if (a.name !== "delete") return a;
-      return {
-        ...a,
-        permission: crudPermission(entity, "delete"),
-        ...(listPlace !== undefined ? { opens: { place: listPlace, replace: true as const } } : {}),
-      };
-    });
+    .map((a): ScreenActionEntry =>
+      a.name === "delete" && listPlace !== undefined ? { ...a, opens: { place: listPlace, replace: true } } : a);
   const actions = [...own, ...pages.filter((page) => !own.some((a) => a.name === page.name))];
   for (const name of named ?? []) {
     if (actions.some((a) => a.name === name)) continue;

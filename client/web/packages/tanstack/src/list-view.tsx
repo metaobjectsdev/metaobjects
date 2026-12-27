@@ -86,6 +86,8 @@ export interface ListSpec {
   readonly view?: ListPlaceSpec | undefined;
   /** Groups that name an action: they offer exactly those, `create` among them. */
   readonly groupActions?: Readonly<Record<string, readonly string[]>> | undefined;
+  /** The API refuses what no permission allows: without `can`, nothing that needs one is offered. */
+  readonly guarded?: boolean | undefined;
 }
 
 /** What the `toolbar` and `footer` hooks get. */
@@ -461,7 +463,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     });
   }, [props.baseColumns, spec.object, words]);
   const allowed = (permission: string | undefined): boolean =>
-    permission === undefined || can === undefined || can(permission);
+    permission === undefined || (can !== undefined ? can(permission) : spec.guarded !== true);
 
   const actions = offeredActions(spec, group, screens?.grid?.rowActions ?? "declared", allowed);
   const rowActions = actions.filter((a) => a.on === "row");

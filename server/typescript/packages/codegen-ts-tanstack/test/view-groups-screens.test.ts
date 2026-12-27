@@ -1367,6 +1367,12 @@ describe("the actions of a record", () => {
       expect(byName.cancelOrder.when).toEqual({ field: "status", in: ["open", "shipped"] });
     }
     expect(orderActions.actions.at(-1).opens).toEqual({ place: "Order.list", replace: true });
+    // The model is unguarded; `can`, when an application gives one, is still asked about each of these.
+    for (const { actions } of [orderActions, orderList]) {
+      const permissions = Object.fromEntries(actions.map((a: any) => [a.name, a.permission]));
+      expect(permissions).toMatchObject({ update: "shop.Order.update", delete: "shop.Order.delete" });
+    }
+    expect([orderList.create.permission, orderList.view.permission]).toEqual(["shop.Order.create", "shop.Order.get"]);
     expect(compile(outDir, ["Order.record.tsx", "Order.columns.tsx", "Order.hooks.ts"])).toEqual([]);
   });
 
@@ -1418,10 +1424,42 @@ export const badKey = (f: EntityFetcher) => cancelOrder(f, 5, { reason: "late", 
   });
 
   test("the create, update and delete hooks tell the lists and records on the page", async () => {
-    const { outDir } = await generate(lifecycle());
-    const hooks = readFileSync(join(outDir, "Order.hooks.ts"), "utf8");
-    for (const verb of ["Create", "Update", "Delete"]) {
-      expect(hooks.split(`export function use${verb}Order(`)[1]!.split("\n}\n")[0]).toContain("recordsChanged();");
+    const { load } = await generate(lifecycle());
+    const hooks = load("Order.hooks") as any;
+    let refused = false;
+    const fetcher = async () => {
+      if (refused) throw new Error("HTTP 409");
+      return { id: 5 };
+    };
+    const seen: { mutate?: (() => Promise<unknown>)[] } = {};
+    function Probe() {
+      const create = hooks.useCreateOrder();
+      const update = hooks.useUpdateOrder();
+      const remove = hooks.useDeleteOrder();
+      seen.mutate = [
+        () => create.mutateAsync({}),
+        () => update.mutateAsync({ id: 5, input: {} }),
+        () => remove.mutateAsync(5),
+      ];
+      return null;
+    }
+    render(
+      React.createElement(QueryClientProvider, { client: new QueryClient() },
+        React.createElement(tanstackRuntime.EntityFetcherProvider, { fetcher }, React.createElement(Probe))),
+    );
+    const act = fromReact("@testing-library/react").act as (fn: () => Promise<unknown>) => Promise<void>;
+    let told = 0;
+    const stop = runtimeWeb.onRecordsChanged(() => { told += 1; });
+    try {
+      for (const [index, mutate] of seen.mutate!.entries()) {
+        await act(mutate);
+        expect(told).toBe(index + 1);
+      }
+      refused = true;
+      for (const mutate of seen.mutate!) await act(() => expect(mutate()).rejects.toThrow("HTTP 409"));
+      expect(told).toBe(3);
+    } finally {
+      stop();
     }
   });
 

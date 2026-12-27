@@ -293,10 +293,17 @@ export const purchaseList: ListSpec = {
   filterable: true,
   defaultSort: { field: "purchasedAt", order: "desc" },
   keyFields: ["id"],
-  create: { "place": "Purchase.create" },
-  view: { "place": "Purchase.view" },
+  create: { "place": "Purchase.create", "permission": "acme::learn.Purchase.create" },
+  view: { "place": "Purchase.view", "permission": "acme::learn.Purchase.get" },
   actions: [
-    { name: "update", word: "Purchase.update", title: "Edit", on: "row", place: "Purchase.update" },
+    {
+      name: "update",
+      word: "Purchase.update",
+      title: "Edit",
+      on: "row",
+      place: "Purchase.update",
+      permission: "acme::learn.Purchase.update",
+    },
     {
       name: "complete",
       word: "Purchase.complete",
@@ -338,6 +345,7 @@ export const purchaseList: ListSpec = {
       path: "/purchases/:key",
       confirm: true,
       danger: true,
+      permission: "acme::learn.Purchase.delete",
     },
     {
       name: "importPurchases",

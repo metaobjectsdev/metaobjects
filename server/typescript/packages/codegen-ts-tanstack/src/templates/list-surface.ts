@@ -107,8 +107,9 @@ export function columnLinkOf(entity: MetaObject, entry: GroupViewEntry, root: Me
 export interface ListSurface {
   keyFields: string[];
   actions: ScreenActionEntry[];
-  create?: { place: string; permission?: string };
-  view?: { place: string; permission?: string };
+  create?: { place: string; permission: string };
+  view?: { place: string; permission: string };
+  guarded: boolean;
   groupActions: Record<string, string[]>;
   warnings: string[];
 }
@@ -121,20 +122,16 @@ export function listSurfaceOf(
   hasInputForm: HasInputForm,
 ): ListSurface {
   const service = serviceEntityOf(entity, root);
-  const guarded = isApiGuarded(root);
-  const permissionOf = (verb: "get" | "create"): { permission?: string } =>
-    guarded ? { permission: crudPermission(entity, verb) } : {};
-
   const warnings: string[] = [];
   const actions = screenActionsOf(entity, root, hasInputForm, warnings);
-  const surface: ListSurface = { keyFields: keyFieldsOf(entity), actions, groupActions: {}, warnings };
+  const surface: ListSurface = { keyFields: keyFieldsOf(entity), actions, guarded: isApiGuarded(root), groupActions: {}, warnings };
   const createPlace = derivedPlaceName(root, entity, GROUP_NAME_CREATE);
   const viewPlace = derivedPlaceName(root, entity, GROUP_NAME_VIEW);
   if (createPlace !== undefined && service?.verbs.includes("create") === true) {
-    surface.create = { place: createPlace, ...permissionOf("create") };
+    surface.create = { place: createPlace, permission: crudPermission(entity, "create") };
   }
   if (viewPlace !== undefined && service?.verbs.includes("get") === true) {
-    surface.view = { place: viewPlace, ...permissionOf("get") };
+    surface.view = { place: viewPlace, permission: crudPermission(entity, "get") };
   }
   for (const group of groups) {
     const { named, pages } = groupActionsOf(entity, root, group, warnings);
@@ -147,6 +144,7 @@ export function listSurfaceOf(
 /** The surface as members of the generated `ListSpec`, importing the forms it names. */
 export function setListSurface(w: TsWriter, spec: Props, surface: ListSurface, entity: MetaObject, ctx: RenderContext): Props {
   spec.set("keyFields", json(surface.keyFields));
+  if (surface.guarded) spec.set("guarded", "true");
   if (surface.create !== undefined) spec.set("create", json(surface.create));
   if (surface.view !== undefined) spec.set("view", json(surface.view));
   if (surface.actions.length > 0) {

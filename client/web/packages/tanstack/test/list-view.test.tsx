@@ -475,6 +475,16 @@ describe("a whole list: moving on", () => {
     expect(opened).toEqual([]);
   });
 
+  test("a guarded list without `can` offers only what needs no permission", async () => {
+    const { opened } = setup({ props: { spec: { ...spec, guarded: true } }, screens: { grid: { rowActions: "all" } } });
+    await ready();
+    expect(screen.queryByRole("button", { name: "New" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Refund" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Recount" })).toBeDefined();
+    fireEvent.click(screen.getByText("Order 3"));
+    expect(opened).toEqual([]);
+  });
+
   test("a row opens its record when the list itself stands in a dialog", async () => {
     const { opened, element } = setup();
     cleanup();
