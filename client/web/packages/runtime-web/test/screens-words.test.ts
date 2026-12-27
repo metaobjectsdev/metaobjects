@@ -146,4 +146,15 @@ describe("words — key forms, model defaults, record functions, and second lang
     expect(switched("A.x.label")).toBe("Equis");
     expect(switched("A.list.empty")).toBe("en empty");
   });
+
+  test("function word falls back cleanly when called without a record", () => {
+    const t = createWords<WorkshopWordKey, WorkshopRecords>({
+      words: {
+        "WorkOrder.view.title": (w) => `Order #${w.id}: ${w.title}`,
+      },
+      model: WORKSHOP_MODEL,
+    });
+    expect(t("WorkOrder.view.title", { id: 12, title: "Brakes", status: "open" })).toBe("Order #12: Brakes");
+    expect(t("WorkOrder.view.title")).toBe("Work Order");
+  });
 });

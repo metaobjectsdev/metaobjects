@@ -14,6 +14,11 @@ import {
   webOpen,
 } from "@metaobjectsdev/runtime-web";
 import type { ComponentType } from "react";
+import type { Customer } from "./Customer";
+import type { Part } from "./Part";
+import type { Technician } from "./Technician";
+import type { WorkOrder } from "./WorkOrder";
+import type { WorkOrderLine } from "./WorkOrderLine";
 
 /** Every place on the model's screen map (derived places, written pages, and steps). */
 export type Place = "Customer.create" | "Customer.list" | "Customer.update" | "Customer.view" | "Part.create" | "Part.list" | "Part.update" | "Part.view" | "Technician.create" | "Technician.list" | "Technician.update" | "Technician.view" | "WorkOrder.create" | "WorkOrder.list" | "WorkOrder.update" | "WorkOrder.view" | "WorkOrderLine.create" | "WorkOrderLine.list" | "WorkOrderLine.update" | "WorkOrderLine.view" | "catalog" | "today" | "workshop";
@@ -63,11 +68,44 @@ export type PlaceTitleWordKey = "Customer.create.title" | "Customer.list.title" 
 /** Every generated word key for places, groups, fields, enums, and actions. */
 export type ScreenWordKey = "Customer.active.hint" | "Customer.active.label" | "Customer.active.placeholder" | "Customer.billingAddress.hint" | "Customer.billingAddress.label" | "Customer.billingAddress.placeholder" | "Customer.create.confirm" | "Customer.create.description" | "Customer.create.done" | "Customer.create.empty" | "Customer.create.label" | "Customer.create.pending" | "Customer.create.title" | "Customer.delete.confirm" | "Customer.delete.done" | "Customer.delete.label" | "Customer.delete.pending" | "Customer.email.hint" | "Customer.email.label" | "Customer.email.placeholder" | "Customer.id.hint" | "Customer.id.label" | "Customer.id.placeholder" | "Customer.list.description" | "Customer.list.empty" | "Customer.list.title" | "Customer.name.hint" | "Customer.name.label" | "Customer.name.placeholder" | "Customer.tier.gold" | "Customer.tier.hint" | "Customer.tier.label" | "Customer.tier.placeholder" | "Customer.tier.platinum" | "Customer.tier.standard" | "Customer.update.confirm" | "Customer.update.description" | "Customer.update.done" | "Customer.update.empty" | "Customer.update.label" | "Customer.update.pending" | "Customer.update.stale_write" | "Customer.update.title" | "Customer.view.description" | "Customer.view.empty" | "Customer.view.title" | "Part.create.confirm" | "Part.create.description" | "Part.create.done" | "Part.create.empty" | "Part.create.label" | "Part.create.pending" | "Part.create.title" | "Part.delete.confirm" | "Part.delete.done" | "Part.delete.label" | "Part.delete.pending" | "Part.discontinued.hint" | "Part.discontinued.label" | "Part.discontinued.placeholder" | "Part.id.hint" | "Part.id.label" | "Part.id.placeholder" | "Part.list.description" | "Part.list.empty" | "Part.list.title" | "Part.name.hint" | "Part.name.label" | "Part.name.placeholder" | "Part.sku.hint" | "Part.sku.label" | "Part.sku.placeholder" | "Part.stockQty.hint" | "Part.stockQty.label" | "Part.stockQty.placeholder" | "Part.unitPriceCents.hint" | "Part.unitPriceCents.label" | "Part.unitPriceCents.placeholder" | "Part.update.confirm" | "Part.update.description" | "Part.update.done" | "Part.update.empty" | "Part.update.label" | "Part.update.pending" | "Part.update.stale_write" | "Part.update.title" | "Part.view.description" | "Part.view.empty" | "Part.view.title" | "Technician.create.confirm" | "Technician.create.description" | "Technician.create.done" | "Technician.create.empty" | "Technician.create.label" | "Technician.create.pending" | "Technician.create.title" | "Technician.delete.confirm" | "Technician.delete.done" | "Technician.delete.label" | "Technician.delete.pending" | "Technician.hiredOn.hint" | "Technician.hiredOn.label" | "Technician.hiredOn.placeholder" | "Technician.hourlyRate.hint" | "Technician.hourlyRate.label" | "Technician.hourlyRate.placeholder" | "Technician.id.hint" | "Technician.id.label" | "Technician.id.placeholder" | "Technician.level.apprentice" | "Technician.level.hint" | "Technician.level.journeyman" | "Technician.level.label" | "Technician.level.master" | "Technician.level.placeholder" | "Technician.list.description" | "Technician.list.empty" | "Technician.list.title" | "Technician.name.hint" | "Technician.name.label" | "Technician.name.placeholder" | "Technician.update.confirm" | "Technician.update.description" | "Technician.update.done" | "Technician.update.empty" | "Technician.update.label" | "Technician.update.pending" | "Technician.update.stale_write" | "Technician.update.title" | "Technician.view.description" | "Technician.view.empty" | "Technician.view.title" | "WorkOrder.create.confirm" | "WorkOrder.create.description" | "WorkOrder.create.done" | "WorkOrder.create.empty" | "WorkOrder.create.label" | "WorkOrder.create.pending" | "WorkOrder.create.title" | "WorkOrder.customerId.hint" | "WorkOrder.customerId.label" | "WorkOrder.customerId.placeholder" | "WorkOrder.delete.confirm" | "WorkOrder.delete.done" | "WorkOrder.delete.label" | "WorkOrder.delete.pending" | "WorkOrder.dueOn.hint" | "WorkOrder.dueOn.label" | "WorkOrder.dueOn.placeholder" | "WorkOrder.estimatedHours.hint" | "WorkOrder.estimatedHours.label" | "WorkOrder.estimatedHours.placeholder" | "WorkOrder.id.hint" | "WorkOrder.id.label" | "WorkOrder.id.placeholder" | "WorkOrder.list.description" | "WorkOrder.list.empty" | "WorkOrder.list.title" | "WorkOrder.notes.hint" | "WorkOrder.notes.label" | "WorkOrder.notes.placeholder" | "WorkOrder.priority.hint" | "WorkOrder.priority.label" | "WorkOrder.priority.low" | "WorkOrder.priority.normal" | "WorkOrder.priority.placeholder" | "WorkOrder.priority.urgent" | "WorkOrder.status.blocked" | "WorkOrder.status.done" | "WorkOrder.status.hint" | "WorkOrder.status.in_progress" | "WorkOrder.status.label" | "WorkOrder.status.open" | "WorkOrder.status.placeholder" | "WorkOrder.technicianId.hint" | "WorkOrder.technicianId.label" | "WorkOrder.technicianId.placeholder" | "WorkOrder.title.hint" | "WorkOrder.title.label" | "WorkOrder.title.placeholder" | "WorkOrder.update.confirm" | "WorkOrder.update.description" | "WorkOrder.update.done" | "WorkOrder.update.empty" | "WorkOrder.update.label" | "WorkOrder.update.pending" | "WorkOrder.update.stale_write" | "WorkOrder.update.title" | "WorkOrder.view.description" | "WorkOrder.view.empty" | "WorkOrder.view.title" | "WorkOrderLine.create.confirm" | "WorkOrderLine.create.description" | "WorkOrderLine.create.done" | "WorkOrderLine.create.empty" | "WorkOrderLine.create.label" | "WorkOrderLine.create.pending" | "WorkOrderLine.create.title" | "WorkOrderLine.delete.confirm" | "WorkOrderLine.delete.done" | "WorkOrderLine.delete.label" | "WorkOrderLine.delete.pending" | "WorkOrderLine.id.hint" | "WorkOrderLine.id.label" | "WorkOrderLine.id.placeholder" | "WorkOrderLine.list.description" | "WorkOrderLine.list.empty" | "WorkOrderLine.list.title" | "WorkOrderLine.partId.hint" | "WorkOrderLine.partId.label" | "WorkOrderLine.partId.placeholder" | "WorkOrderLine.quantity.hint" | "WorkOrderLine.quantity.label" | "WorkOrderLine.quantity.placeholder" | "WorkOrderLine.update.confirm" | "WorkOrderLine.update.description" | "WorkOrderLine.update.done" | "WorkOrderLine.update.empty" | "WorkOrderLine.update.label" | "WorkOrderLine.update.pending" | "WorkOrderLine.update.stale_write" | "WorkOrderLine.update.title" | "WorkOrderLine.view.description" | "WorkOrderLine.view.empty" | "WorkOrderLine.view.title" | "WorkOrderLine.workOrderId.hint" | "WorkOrderLine.workOrderId.label" | "WorkOrderLine.workOrderId.placeholder" | "catalog.title" | "today.title" | "workshop.title";
 
+/** Model record types for record-valued `words` entries; recordless keys map to `never`. */
+export type ScreenWordRecords = {
+  readonly Customer: Customer;
+  readonly Part: Part;
+  readonly Technician: Technician;
+  readonly WorkOrder: WorkOrder;
+  readonly WorkOrderLine: WorkOrderLine;
+  readonly "Customer.delete.label": Customer;
+  readonly "Customer.update.label": Customer;
+  readonly "Part.delete.label": Part;
+  readonly "Part.update.label": Part;
+  readonly "Technician.delete.label": Technician;
+  readonly "Technician.update.label": Technician;
+  readonly "WorkOrder.delete.label": WorkOrder;
+  readonly "WorkOrder.update.label": WorkOrder;
+  readonly "WorkOrderLine.delete.label": WorkOrderLine;
+  readonly "WorkOrderLine.update.label": WorkOrderLine;
+  readonly "Customer.tier.gold": never;
+  readonly "Customer.tier.platinum": never;
+  readonly "Customer.tier.standard": never;
+  readonly "Technician.level.apprentice": never;
+  readonly "Technician.level.journeyman": never;
+  readonly "Technician.level.master": never;
+  readonly "WorkOrder.priority.low": never;
+  readonly "WorkOrder.priority.normal": never;
+  readonly "WorkOrder.priority.urgent": never;
+  readonly "WorkOrder.status.blocked": never;
+  readonly "WorkOrder.status.done": never;
+  readonly "WorkOrder.status.in_progress": never;
+  readonly "WorkOrder.status.open": never;
+};
+
 /** Model type parameter for `defineScreens<ScreensModel>({ ... })`. */
 export interface ScreensModel {
   readonly places: RoutePlace;
   readonly permissions: AppPermission;
   readonly words: ScreenWordKey;
+  readonly wordRecords: ScreenWordRecords;
   readonly component: ComponentType<any>;
   readonly parts: UiComponentMap;
 }
@@ -339,8 +377,8 @@ export function createAppOpen(options?: Omit<WebOpenOptions<RoutePlace>, "places
 }
 
 /** Create the model-aware `words` lookup seeded with generated place titles. */
-export function createAppWords(options?: { readonly words?: WordsTable<ScreenWordKey> | undefined; readonly locales?: Readonly<Record<string, WordsTable<ScreenWordKey>>> | undefined; readonly locale?: string | undefined }): WordsLookup<ScreenWordKey> {
-  return createWords<ScreenWordKey>({
+export function createAppWords(options?: { readonly words?: WordsTable<ScreenWordKey, ScreenWordRecords> | undefined; readonly locales?: Readonly<Record<string, WordsTable<ScreenWordKey, ScreenWordRecords>>> | undefined; readonly locale?: string | undefined }): WordsLookup<ScreenWordKey, ScreenWordRecords> {
+  return createWords<ScreenWordKey, ScreenWordRecords>({
     words: options?.words,
     fallback: PLACE_WORDS,
     locales: options?.locales,
@@ -354,7 +392,7 @@ export interface BuildMenuOptions {
   readonly open?: OpenFn<RoutePlace> | undefined;
   readonly pages?: ScreenPages<RoutePlace, any> | undefined;
   readonly currentPlace?: RoutePlace | undefined;
-  readonly words?: WordsLookup<ScreenWordKey> | undefined;
+  readonly words?: WordsLookup<ScreenWordKey, ScreenWordRecords> | undefined;
 }
 
 function isMenuItemActive(itemPlace: RoutePlace, currentPlace: RoutePlace | undefined): boolean {

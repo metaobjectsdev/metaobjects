@@ -31,9 +31,11 @@ import {
   encodeRecordKey,
   fetchReferenceRows,
   joinBaseUrl,
+  lookupWordOverride,
   partStateFromError,
   sharedEntityFetcherContext,
   webOpen,
+  type AnyWordsTable,
   type ChoiceEntrySpec,
   type DrawRenderer,
   type EntityFetcher,
@@ -48,8 +50,6 @@ import {
   type UiGridColumnFilter,
   type UiGridPagination,
   type UiGridSort,
-  type WordValue,
-  type WordsTable,
 } from "@metaobjectsdev/runtime-web";
 import { renderRecordFieldValue } from "./draw-value.js";
 import { useOptionalScreens } from "./screens-context.js";
@@ -87,18 +87,12 @@ export function useResolvedEntityFetcher(appScreens?: ScreensConfig<any> | undef
 
 /** Resolve one wording key against the shared `words` table first, else return `fallback`. */
 export function resolveScreenWord(
-  words: WordsTable<any, any> | undefined,
+  words: AnyWordsTable | undefined,
   key: string,
   record: unknown,
   fallback: string,
 ): string {
-  if (words !== undefined) {
-    const entry = (words as Readonly<Record<string, WordValue<unknown> | undefined>>)[key];
-    if (entry !== undefined) {
-      return typeof entry === "function" ? entry(record) : entry;
-    }
-  }
-  return fallback;
+  return lookupWordOverride(words, key, record) ?? fallback;
 }
 
 /** Options for {@link useRecordData}. */
@@ -525,7 +519,7 @@ export function RecordStateNotice(props: {
   readonly entity: string;
   readonly group?: string | undefined;
   readonly parts?: Partial<UiComponentMap> | undefined;
-  readonly words?: WordsTable<any, any> | undefined;
+  readonly words?: AnyWordsTable | undefined;
 }): ReactElement {
   const NoticePart = props.parts?.Notice ?? defaultComponents.Notice;
   const group = props.group ?? "view";
@@ -623,7 +617,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
   const ctxScreens = useOptionalScreens();
   const effectiveScreens = ctxScreens ?? props.screens;
   const parts = (props.parts ?? effectiveScreens?.parts) as Partial<UiComponentMap> | undefined;
-  const words = effectiveScreens?.words as WordsTable<any, any> | undefined;
+  const words = effectiveScreens?.words as AnyWordsTable | undefined;
   const open = effectiveScreens?.open as OpenFn<any, any> | undefined;
   const can = effectiveScreens?.can as ((perm: string) => boolean) | undefined;
   const draw = props.draw ?? (effectiveScreens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
@@ -656,7 +650,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
 
   const refLookup = useReferenceBatchLookup(refRequests, { screens: effectiveScreens });
 
-  const t = useMemo(() => createWords({ words }), [words]);
+  const t = useMemo(() => createWords({ words: words as never }), [words]);
   const title =
     resolveScreenWord(words, `${props.parentEntity}.${props.relationName}.title`, undefined, "") ||
     resolveScreenWord(words, `${props.targetEntity}.${props.targetGroup}.title`, undefined, props.title);
@@ -875,7 +869,7 @@ export function RecordToOneGroupSection(props: {
   const ctxScreens = useOptionalScreens();
   const effectiveScreens = ctxScreens ?? props.screens;
   const parts = (props.parts ?? effectiveScreens?.parts) as Partial<UiComponentMap> | undefined;
-  const words = effectiveScreens?.words as WordsTable<any, any> | undefined;
+  const words = effectiveScreens?.words as AnyWordsTable | undefined;
   const open = effectiveScreens?.open as OpenFn<any, any> | undefined;
   const draw = props.draw ?? (effectiveScreens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
 

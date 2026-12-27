@@ -515,6 +515,53 @@ export const s = defineScreens<ScreensModel>({
       const badProjDiags = compileDir(dir, ["screens.routes.tsx", "bad-proj.tsx"]);
       expect(badProjDiags.length).toBeGreaterThan(0);
       expect(badProjDiags.join("\n")).toMatch(/OrderSummary\.create/);
+
+      // 7. Record-valued words type against the model; wrong fields and functions on recordless keys fail to compile.
+      writeFileSync(
+        join(dir, "good-words.tsx"),
+        `import { defineScreens, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import type { ScreensModel } from "./screens.routes";
+const fetcher: EntityFetcher = async <T,>() => ({} as T);
+export const s = defineScreens<ScreensModel>({
+  fetcher,
+  words: {
+    "Order.view.title": (o) => \`Order \${o.orderNumber}\`,
+    "Order.delete.confirm": (o) => \`Delete \${o.orderNumber}?\`,
+    "Order.list.empty": "No orders.",
+    "Order.orderNumber.label": "Order #",
+  },
+});
+`,
+      );
+      expect(compileDir(dir, ["screens.routes.tsx", "good-words.tsx"])).toEqual([]);
+
+      writeFileSync(
+        join(dir, "bad-word-field.tsx"),
+        `import { defineScreens, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import type { ScreensModel } from "./screens.routes";
+const fetcher: EntityFetcher = async <T,>() => ({} as T);
+export const s = defineScreens<ScreensModel>({
+  fetcher,
+  words: { "Order.delete.confirm": (o) => String(o.bogusField) },
+});
+`,
+      );
+      const badWordFieldDiags = compileDir(dir, ["screens.routes.tsx", "bad-word-field.tsx"]);
+      expect(badWordFieldDiags.length).toBeGreaterThan(0);
+      expect(badWordFieldDiags.join("\n")).toMatch(/bogusField/);
+
+      writeFileSync(
+        join(dir, "bad-recordless-word.tsx"),
+        `import { defineScreens, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import type { ScreensModel } from "./screens.routes";
+const fetcher: EntityFetcher = async <T,>() => ({} as T);
+export const s1 = defineScreens<ScreensModel>({ fetcher, words: { "Order.list.empty": () => "None" } });
+export const s2 = defineScreens<ScreensModel>({ fetcher, words: { "Order.orderNumber.label": () => "No" } });
+`,
+      );
+      const badRecordlessDiags = compileDir(dir, ["screens.routes.tsx", "bad-recordless-word.tsx"]);
+      expect(badRecordlessDiags).toHaveLength(2);
+      for (const diag of badRecordlessDiags) expect(diag).toMatch(/not assignable to type 'string'/);
     } finally {
       removeScratchDir(dir);
     }

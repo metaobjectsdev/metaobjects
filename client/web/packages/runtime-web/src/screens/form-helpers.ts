@@ -39,7 +39,10 @@ export function lookupWordOverride(
   if (!words) return undefined;
   const entry = words[key];
   if (entry === undefined) return undefined;
-  return typeof entry === "function" ? (entry as (rec: unknown) => string)(record) : entry;
+  if (typeof entry === "function") {
+    return record === undefined ? undefined : (entry as (rec: unknown) => string)(record);
+  }
+  return entry;
 }
 
 /** Format one related record row using its `choice` group fields into a picker option. */

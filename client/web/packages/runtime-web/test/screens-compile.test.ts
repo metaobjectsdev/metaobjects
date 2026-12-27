@@ -332,6 +332,77 @@ describe("compile-time type guarantees (Check #1)", () => {
     expect(inLookup.join("\n")).toMatch(/WorkOrder\.bogus\.label/);
   });
 
+  test("record-valued words check field names against the model; recordless words reject functions", () => {
+    const valid = compileFiles({
+      "model.ts": WORKSHOP_MODEL_TYPES,
+      "ok.ts": `
+        import { defineScreens, type EntityFetcher, type WordsTable } from "@metaobjectsdev/runtime-web";
+        import type { WorkshopScreensModel, WorkshopWordKey, WorkOrder } from "./model.js";
+        const fetcher: EntityFetcher = async <T,>() => ({} as T);
+        const en: WordsTable<WorkshopWordKey, { WorkOrder: WorkOrder }> = {
+          "WorkOrder.delete.confirm": (w) => \`Delete \${w.title}?\`,
+          "WorkOrder.title.hint": (w) => \`Status: \${w.status}\`,
+          "WorkOrder.list.empty": "No work orders.",
+          "WorkOrder.title.label": "Title",
+        };
+        const fr: WordsTable<WorkshopWordKey, { WorkOrder: WorkOrder }> = {
+          "WorkOrder.delete.confirm": (w) => \`Supprimer \${w.title} ?\`,
+          "WorkOrder.title.hint": (w) => \`Statut : \${w.status}\`,
+          "WorkOrder.list.empty": "Aucun ordre.",
+          "WorkOrder.title.label": "Titre",
+        };
+        export const s = defineScreens<WorkshopScreensModel>({ fetcher, words: en });
+        export const sFr = defineScreens<WorkshopScreensModel>({ fetcher, words: fr });
+      `,
+    });
+    expect(valid).toEqual([]);
+
+    const badField = compileFiles({
+      "model.ts": WORKSHOP_MODEL_TYPES,
+      "bad.ts": `
+        import { defineScreens, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+        import type { WorkshopScreensModel } from "./model.js";
+        const fetcher: EntityFetcher = async <T,>() => ({} as T);
+        defineScreens<WorkshopScreensModel>({
+          fetcher,
+          words: { "WorkOrder.title.hint": (w) => w.noSuchField },
+        });
+      `,
+    });
+    expect(badField.length).toBeGreaterThan(0);
+    expect(badField.join("\n")).toMatch(/noSuchField/);
+
+    const emptyFn = compileFiles({
+      "model.ts": WORKSHOP_MODEL_TYPES,
+      "bad.ts": `
+        import { defineScreens, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+        import type { WorkshopScreensModel } from "./model.js";
+        const fetcher: EntityFetcher = async <T,>() => ({} as T);
+        defineScreens<WorkshopScreensModel>({
+          fetcher,
+          words: { "WorkOrder.list.empty": () => "Empty" },
+        });
+      `,
+    });
+    expect(emptyFn.length).toBeGreaterThan(0);
+    expect(emptyFn.join("\n")).toMatch(/not assignable to type 'string'/);
+
+    const headingFn = compileFiles({
+      "model.ts": WORKSHOP_MODEL_TYPES,
+      "bad.ts": `
+        import { defineScreens, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+        import type { WorkshopScreensModel } from "./model.js";
+        const fetcher: EntityFetcher = async <T,>() => ({} as T);
+        defineScreens<WorkshopScreensModel>({
+          fetcher,
+          words: { "WorkOrder.title.label": () => "Title" },
+        });
+      `,
+    });
+    expect(headingFn.length).toBeGreaterThan(0);
+    expect(headingFn.join("\n")).toMatch(/not assignable to type 'string'/);
+  });
+
   test("a wrong permission comparison in can fails to compile", () => {
     const diagnostics = compileFiles({
       "model.ts": WORKSHOP_MODEL_TYPES,
