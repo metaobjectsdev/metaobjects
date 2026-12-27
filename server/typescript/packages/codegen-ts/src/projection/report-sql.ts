@@ -8,6 +8,7 @@
 // as the view lowering writes them (VIEW_SQL). The Cube exporter passes one that also escapes
 // Cube's `{...}` reference syntax and Jinja (cube/cube-sql.ts); the clause structure, the
 // operators and the relative-date SQL are the same for both.
+import { CodegenError } from "../errors.js";
 import {
   FIELD_ATTR_LOCAL_TIME,
   FIELD_SUBTYPE_DATE,
@@ -146,14 +147,14 @@ export function resolveReportFilter(
     // ADR-0039: resolving fields(), so a field inherited through extends is found.
     const field = entity.fields().find((f) => f.name === key);
     if (field === undefined) {
-      throw new Error(`${where}: filter field "${key}" is not a field of '${entity.name}'.`);
+      throw new CodegenError(`${where}: filter field "${key}" is not a field of '${entity.name}'.`);
     }
     const columnRef = `${alias}.${sourceColumnNameFor(field, ctx)}`;
     for (const [op, raw] of Object.entries(desugarClause(val))) {
       // `IN ()` is a syntax error on Postgres and MySQL, so it would fail when the migration is
       // applied, far from the report. The loader accepts the empty list; refuse it here by name.
       if (op === FILTER_OP_IN && Array.isArray(raw) && raw.length === 0) {
-        throw new Error(
+        throw new CodegenError(
           `${where}: the 'in' list on "${key}" is empty, which no row can match and no database accepts ` +
             `as SQL (IN ()). List at least one value, or remove the clause.`,
         );
@@ -167,7 +168,7 @@ export function resolveReportFilter(
 function lowerFilterValue(raw: unknown, op: string, field: MetaField, key: string, where: string): unknown {
   const relative = (v: Record<string, unknown>) => {
     if (field.subType !== FIELD_SUBTYPE_DATE && field.subType !== FIELD_SUBTYPE_TIMESTAMP) {
-      throw new Error(`${where}: a relative-date value on "${key}" needs a field.date or field.timestamp.`);
+      throw new CodegenError(`${where}: a relative-date value on "${key}" needs a field.date or field.timestamp.`);
     }
     return {
       kind: "relativeNow" as const,
@@ -206,7 +207,7 @@ export function segmentClause(
 ): ViewFilterClause | undefined {
   if (segmentName === undefined) return undefined;
   const segment = declared(from, TYPE_SEGMENT, segmentName) as MetaSegment | undefined;
-  if (segment === undefined) throw new Error(`${where}: segment '${segmentName}' is not declared on '${from.name}'.`);
+  if (segment === undefined) throw new CodegenError(`${where}: segment '${segmentName}' is not declared on '${from.name}'.`);
   return resolveReportFilter(segment.filter(), from, alias, ctx, `${where} segment '${segmentName}'`);
 }
 

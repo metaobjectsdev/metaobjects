@@ -1,3 +1,4 @@
+import { CodegenError } from "@metaobjectsdev/codegen-ts";
 import { arr, json, props, str, TsWriter, type HasInputForm, type Props } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaField, MetaRoot, TextSortCaseValue } from "@metaobjectsdev/metadata";
 import {
@@ -333,7 +334,7 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo, ctx
       // dropping the clause would silently change which rows the grid shows.
       const credential = credentialInFilter(filter, credentials);
       if (credential !== undefined) {
-        throw new Error(
+        throw new CodegenError(
           `dataGrid layout "${grid.name}" on entity "${entity.name}" has @filter over credential ` +
             `field "${credential}" (it is marked @secret or declares view.password). A credential is never filterable: ` +
             "remove the clause from @filter.",

@@ -54,7 +54,7 @@ public static class SentSecrets
     {
         var at = $"{path}.{field.Name}";
         if (whole && field.Attr(FIELD_ATTR_SECRET) is true)
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"{subject} would send the @secret member \"{field.Name}\" of \"{owner.Name}\" ({at}): an object inside " +
                 "an answer, or a value object, is sent whole. Move the secret to the entity, as a field of its own, " +
                 "where the generated routes leave it out.");

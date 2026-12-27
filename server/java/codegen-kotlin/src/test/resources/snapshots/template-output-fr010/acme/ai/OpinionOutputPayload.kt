@@ -3,7 +3,9 @@ package acme.ai
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
 
-/** GENERATED — do not hand-edit. Regenerated from metadata. */
+/**
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
+ */
 data class OpinionOutputPayload(
     @field:NotNull
     @field:Size(min = 1)

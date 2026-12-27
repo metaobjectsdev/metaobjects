@@ -205,7 +205,7 @@ public class LlmTraceHelperGenerator extends MultiFileDirectGeneratorBase<MetaOb
         String fnName = "record" + SpringNaming.capitalize(shortName);
 
         SpringJavaWriter w = new SpringJavaWriter();
-        w.header("// GENERATED — DO NOT EDIT — LLM-trace helper for object.entity `" + entity.getName() + "`");
+        w.header("// GENERATED — DO NOT EDIT — LLM-trace helper for object.entity `" + entity.getName() + "`", "// " + GeneratorUtil.EDIT_NOTE);
         if (!pkg.isEmpty()) w.packageName(pkg);
         w.line("/**");
         w.commentLine(" * Typed LLM-trace helper for {@code " + shortName + "}.");

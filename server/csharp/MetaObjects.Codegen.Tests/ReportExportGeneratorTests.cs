@@ -261,7 +261,8 @@ public class ReportExportGeneratorTests
 
     // field.duration: the writer of a model with no duration column is the writer from before
     // durations existed, byte for byte (the hash of that writer for this model, pinned) bar the one
-    // newline the code writer ends every file with, which the hash leaves out.
+    // newline the code writer ends every file with, which the hash leaves out, and the header note, which
+    // is hashed as it read then.
     [Fact]
     public void The_writer_of_a_model_without_a_duration_column_is_unchanged()
     {
@@ -269,7 +270,7 @@ public class ReportExportGeneratorTests
         Assert.DoesNotContain("TimeSpan ts", writer);
         Assert.DoesNotContain("duration", writer, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("@DURATION", writer);
-        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(writer.Replace("\r\n", "\n").TrimEnd('\n'))));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(writer.Replace(MetaObjects.Codegen.Writer.CsWriter.GeneratedNote, "Do not edit by hand.").Replace("\r\n", "\n").TrimEnd('\n'))));
         Assert.Equal("78913C645BB9D25C334F2285C210D0192510618A63C564AA7833C8AEA4A0B5AF", hash);
     }
 

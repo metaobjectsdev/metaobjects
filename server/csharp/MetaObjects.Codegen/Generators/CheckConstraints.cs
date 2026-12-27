@@ -81,7 +81,7 @@ public static class CheckConstraints
                 var why = IsSqlite(dialect)
                     ? "EF Core keeps one check constraint per name, so the model would hold only the last"
                     : "Postgres requires each constraint on a table to have its own name";
-                throw new InvalidOperationException(
+                throw new ModelRefusedException(
                     $"object.entity '{entity.Name}': two CHECK constraints are both named '{c.Name}' ({seen.Expression} | {c.Expression}); {why}. " +
                     "Give one of the validators (or enums) a @constraintName.");
             }
@@ -112,7 +112,7 @@ public static class CheckConstraints
                 ? values.Select(v => Literal(EnumStorage.StoredValue(field, v)))
                 : values.Select(v => ints.TryGetValue(v, out var n) && n is not null
                     ? Number(n)
-                    : throw new InvalidOperationException(
+                    : throw new ModelRefusedException(
                         $"field.enum '{field.Name}' @intValueMap has no integer for member '{v}' — cannot build the CHECK constraint for column '{col}'."));
             checks.Add((Named(new CheckConstraint($"{table}_{col}_chk", $"{qcol} IN ({string.Join(", ", members)})"), field), DeclaredName(field) is not null));
         }
@@ -475,7 +475,7 @@ public static class CheckConstraints
     private static string DurationLiteral(MetaField field, object? raw, string? dialect, string where)
     {
         if (raw is not string text || ParseDuration(text) is not { } micros)
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"{where} compares field.duration '{field.Name}' with {System.Text.Json.JsonSerializer.Serialize(raw)}, which is not an ISO-8601 " +
                 "duration (such as PT1H30M; no years or months) — cannot build the CHECK.");
         if (IsSqlite(dialect)) return micros.ToString(CultureInfo.InvariantCulture);
@@ -546,7 +546,7 @@ public static class CheckConstraints
         IReadOnlyDictionary<string, object?> n, Func<string, string?> column, string? dialect, Func<string, object?, string?> stored)
     {
         if (n.TryGetValue(KeyField, out var fieldRaw) && fieldRaw is string field)
-            return column(field) ?? throw new InvalidOperationException($"@condition names \"{field}\", which is not a field of the entity");
+            return column(field) ?? throw new ModelRefusedException($"@condition names \"{field}\", which is not a field of the entity");
         if (n.TryGetValue(KeyValue, out var value)) return ConditionLiteral(value, dialect);
         string Sub(object? x) => Render((IReadOnlyDictionary<string, object?>)x!, column, dialect, stored);
         string Operand(object? x, object? other)
@@ -565,7 +565,7 @@ public static class CheckConstraints
             return string.Join(op == FILTER_COMPOSE_AND ? " AND " : " OR ", Args(n).Select(a => $"({Sub(a)})"));
         if (n.TryGetValue(KeyFn, out var fn) && fn as string == ExpressionGrammar.EXPR_FN_COALESCE)
             return $"COALESCE({string.Join(", ", Args(n).Select(a => Sub(a)))})";
-        throw new InvalidOperationException($"@condition: an expression node a CHECK cannot render: {System.Text.Json.JsonSerializer.Serialize(n)}");
+        throw new ModelRefusedException($"@condition: an expression node a CHECK cannot render: {System.Text.Json.JsonSerializer.Serialize(n)}");
     }
 
     /// <summary>The field whose column form a literal compared with <paramref name="node"/> takes.</summary>

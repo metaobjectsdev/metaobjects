@@ -18,7 +18,7 @@
  *     spread the WHOLE super, so the table name is stated once, on the base.
  */
 import type { ColumnNamingStrategy, MetaObject } from "@metaobjectsdev/metadata";
-import { GENERATED_HEADER, GENERATED_EDIT_NOTE } from "../constants.js";
+import { GENERATED_HEADER, NAMES_EDIT_NOTE } from "../constants.js";
 import { PHYSICAL_NAME_ATTR_BY_KIND, primaryRdbSource } from "@metaobjectsdev/metadata";
 import {
   resolveObjectNames, resolveSuperFragmentNames,
@@ -89,7 +89,7 @@ export function writeNamesDecl(
     : resolveObjectNames(obj, o.strategy);
   if (n === undefined) return false;
 
-  w.header(`// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`, `// Source metadata: ${obj.name}`);
+  w.header(`// ${GENERATED_HEADER} — ${NAMES_EDIT_NOTE}`, `// Source metadata: ${obj.name}`);
   const superSym = n.superNames === undefined || o.superSpecifier === undefined
     ? undefined
     : w.use(`${n.superNames.name}Names`, o.superSpecifier);

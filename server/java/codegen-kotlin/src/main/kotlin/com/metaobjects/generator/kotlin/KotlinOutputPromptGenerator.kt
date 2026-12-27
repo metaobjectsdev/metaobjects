@@ -4,6 +4,7 @@ package com.metaobjects.generator.kotlin
 // com.metaobjects.generator.kotlin when this generator is copied out via
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.FindInbound
 import com.metaobjects.generator.kotlin.KotlinNaming
 import com.metaobjects.generator.kotlin.KotlinOutputFormatSpecEmitter
@@ -108,7 +109,7 @@ open class KotlinOutputPromptGenerator : MultiFileDirectGeneratorBase<MetaObject
         val specLiteral = KotlinOutputFormatSpecEmitter.specLiteral(payloadVo, template, rootName)
 
         val w = KotlinWriter().packageName(outPkg)
-        w.header("// GENERATED — DO NOT EDIT — output-format prompt for template.output `${template.name}`")
+        w.header("// GENERATED — DO NOT EDIT — output-format prompt for template.output `${template.name}`", "// " + GeneratorUtil.EDIT_NOTE)
         for (name in listOf("OutputFormatRenderer", "OutputFormatSpec", "PromptField", "PromptOverrides", "PromptStyle")) {
             w.use("com.metaobjects.render.prompt.$name")
         }

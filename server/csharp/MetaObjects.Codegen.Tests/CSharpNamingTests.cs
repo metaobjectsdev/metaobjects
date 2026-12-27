@@ -342,7 +342,7 @@ public class CSharpNamingTests
         // name (Address/Addresses) or its route segment (ApiKey/APIKey).
         var root = MultiEntityRoot((c.EntityA, false), (c.EntityB, false));
         var ex = Record.Exception(() => { Run(new DbContextGenerator(), root); Run(new RoutesGenerator(), root); });
-        var refusal = Assert.IsType<InvalidOperationException>(ex);
+        var refusal = Assert.IsType<ModelRefusedException>(ex);
         Assert.Contains($"\"{c.CollidesOn}\"", refusal.Message);
     }
 
@@ -374,7 +374,7 @@ public class CSharpNamingTests
         foreach (var c in NamingCorpus("crossPackageCollisionCases").EnumerateArray())
         {
             var root = PackagedObjects(ReadObject(c.GetProperty("entityA")), ReadObject(c.GetProperty("entityB")));
-            var ex = Assert.Throws<InvalidOperationException>(() => Run(new DbContextGenerator(), root));
+            var ex = Assert.Throws<ModelRefusedException>(() => Run(new DbContextGenerator(), root));
             Assert.Contains("ERR_COLLECTION_NAME_COLLISION", ex.Message);
             Assert.Contains($"both generate \"{c.GetProperty("collidesOn").GetString()}\" in the DbSet properties", ex.Message);
             Assert.Contains("@collectionName", ex.Message);
@@ -385,7 +385,7 @@ public class CSharpNamingTests
     public void Two_emitting_entities_in_one_routes_entry_are_refused_by_segment()
     {
         var root = PackagedObjects(new("enterprise", "Payer", false, true, "enterprise"), new("core", "Payer", false, true, "core"));
-        var ex = Assert.Throws<InvalidOperationException>(() => Run(new RoutesGenerator(), root));
+        var ex = Assert.Throws<ModelRefusedException>(() => Run(new RoutesGenerator(), root));
         Assert.Contains("ERR_COLLECTION_NAME_COLLISION", ex.Message);
         Assert.Contains("both generate \"payers\" in the REST collection segments", ex.Message);
     }
@@ -544,7 +544,7 @@ public class CSharpNamingTests
     public void A_dbSetName_that_cannot_be_the_property_is_refused_at_codegen(string bad)
     {
         var root = PackagedObjects(new NamedObject("core", "Payer", false, true, DbSetName: bad));
-        var ex = Assert.Throws<InvalidOperationException>(() => Run(new DbContextGenerator(), root));
+        var ex = Assert.Throws<ModelRefusedException>(() => Run(new DbContextGenerator(), root));
         Assert.Contains("@collectionName", ex.Message);
         Assert.Contains($"\"{bad}\"", ex.Message);
     }
@@ -560,7 +560,7 @@ public class CSharpNamingTests
         var root = PackagedObjects(
             new("enterprise", "Payer", false, true, schema, DbSetName: "EnterprisePayers"),
             new("core", "Payer", false, true, schema));
-        var ex = Assert.Throws<InvalidOperationException>(() => Run(new DbContextGenerator(), root));
+        var ex = Assert.Throws<ModelRefusedException>(() => Run(new DbContextGenerator(), root));
         Assert.Contains("ERR_DUPLICATE_SQL_NAME", ex.Message);
         Assert.Contains("\"enterprise::Payer\"", ex.Message);
         Assert.Contains("\"core::Payer\"", ex.Message);
@@ -586,7 +586,7 @@ public class CSharpNamingTests
             """;
         var r = new MetaDataLoader().Load([new InMemoryStringSource(json, id: "routine.json")]);
         Assert.Empty(r.Errors);
-        var ex = Assert.Throws<InvalidOperationException>(() => Run(new DbContextGenerator(), r.Root));
+        var ex = Assert.Throws<ModelRefusedException>(() => Run(new DbContextGenerator(), r.Root));
         Assert.Contains("ERR_DUPLICATE_SQL_NAME", ex.Message);
         Assert.Contains("acme::Alpha", ex.Message);
         Assert.Contains("acme::Beta", ex.Message);

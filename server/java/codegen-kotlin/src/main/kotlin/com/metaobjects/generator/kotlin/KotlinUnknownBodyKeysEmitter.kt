@@ -1,5 +1,6 @@
 package com.metaobjects.generator.kotlin
 
+import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 import com.metaobjects.generator.util.GeneratedFileWriter
 import java.nio.file.Path
@@ -44,7 +45,7 @@ object KotlinUnknownBodyKeysEmitter {
         w.text(
             """
             /**
-             * GENERATED — do not hand-edit. The answer for a write body naming a key the entity does not declare.
+             * GENERATED — ${GeneratorUtil.EDIT_NOTE} The answer for a write body naming a key the entity does not declare.
              */
             internal object MetaUnknownBodyKeys {
                 /**

@@ -2,7 +2,9 @@ package acme
 
 import jakarta.validation.constraints.NotNull
 
-/** GENERATED — do not hand-edit. Regenerated from metadata. */
+/**
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
+ */
 data class SubscriberBlurbPayload(
     val name: String? = null,
     @field:NotNull

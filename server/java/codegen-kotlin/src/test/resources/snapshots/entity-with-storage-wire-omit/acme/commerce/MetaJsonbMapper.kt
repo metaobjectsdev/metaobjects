@@ -1,7 +1,7 @@
 package acme.commerce
 
 /**
- * GENERATED — do not hand-edit.
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it.
  * Shared Jackson ObjectMapper backing the typed `field.object @storage:jsonb` and
  * `field.map` Exposed `jsonb()` columns in this package. Jackson (not kotlinx) is the
  * codec, so the generated entity/value data classes carry NO `@Serializable` and need

@@ -66,6 +66,7 @@ docs/
 │   ├── metadata-driven-runtime.md   # one grid, one form and one route mount for every entity, read from the loaded metadata (TypeScript example, measured)
 │   ├── target-naming.md             # per-target field naming (@column, @fileKey, @envName) and file value formats (@fileFormat, @fileListFormat)
 │   ├── own-your-codegen.md          # scaffold-and-own generator ownership (ADR-0034)
+│   ├── end-of-turn-check.md         # Claude Code runs verify --codegen when it finishes (opt-in, every port)
 │   └── stability-labels.md          # which pieces are stable, preview or experimental today (a list of facts, no promise)
 └── ports/                       # one file per language/framework port
     ├── typescript.md

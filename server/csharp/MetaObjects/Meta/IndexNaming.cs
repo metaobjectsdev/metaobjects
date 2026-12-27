@@ -52,7 +52,7 @@ public static class IndexNaming
         var sep = name.LastIndexOf(PACKAGE_SEPARATOR, StringComparison.Ordinal);
         var shortName = sep < 0 ? name : name[(sep + PACKAGE_SEPARATOR.Length)..];
         if (shortName.Length == 0)
-            throw new InvalidOperationException(
+            throw new ModelRefusedException(
                 $"{node.Type}.{node.SubType} declares an empty name; an index's database name IS " +
                 "its metamodel name, so there is nothing to emit. Give it a name.");
         return shortName;

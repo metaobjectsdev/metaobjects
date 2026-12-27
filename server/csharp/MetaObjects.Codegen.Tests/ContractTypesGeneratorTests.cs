@@ -224,7 +224,7 @@ public class ContractTypesGeneratorTests
         var r = new MetaDataLoader().Load([new InMemoryStringSource(clash, id: "forms.json")]);
         Assert.Empty(r.Errors);
         var ctx = new GenContext { Entities = r.Root.Objects(), Root = r.Root, Config = new GenConfig { OutDir = "/unused", Namespace = Ns } };
-        var ex = Assert.Throws<InvalidOperationException>(() => new ContractTypesGenerator().Generate(ctx).ToList());
+        var ex = Assert.Throws<ModelRefusedException>(() => new ContractTypesGenerator().Generate(ctx).ToList());
         Assert.Contains("Form.fields", ex.Message);
         Assert.Contains("FormUpdate", ex.Message);
     }

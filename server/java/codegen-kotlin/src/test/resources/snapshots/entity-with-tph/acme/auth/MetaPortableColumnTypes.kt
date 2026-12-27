@@ -14,7 +14,7 @@ private fun isPostgres(): Boolean = currentDialect.name.equals("postgresql", ign
 
 private fun isSqlite(): Boolean = currentDialect.name.equals("sqlite", ignoreCase = true)
 
-/** GENERATED — do not hand-edit. A `java.util.UUID` column: native `uuid` on Postgres, text elsewhere. */
+/** GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it. A `java.util.UUID` column: native `uuid` on Postgres, text elsewhere. */
 internal class MetaPortableUuidColumnType : ColumnType<UUID>() {
     private val delegate = UUIDColumnType()
     override fun sqlType(): String = delegate.sqlType()
@@ -29,7 +29,7 @@ internal class MetaPortableUuidColumnType : ColumnType<UUID>() {
 internal fun Table.portableUuid(name: String): Column<UUID> =
     registerColumn(name, MetaPortableUuidColumnType())
 
-/** GENERATED — do not hand-edit. A decimal column: the exact decimal everywhere but SQLite, which gets a REAL. */
+/** GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it. A decimal column: the exact decimal everywhere but SQLite, which gets a REAL. */
 internal class MetaPortableDecimalColumnType(precision: Int, scale: Int) : ColumnType<BigDecimal>() {
     private val delegate = DecimalColumnType(precision, scale)
     override fun sqlType(): String = delegate.sqlType()
@@ -51,7 +51,7 @@ internal fun Table.portableDecimal(name: String, precision: Int, scale: Int): Co
     registerColumn(name, MetaPortableDecimalColumnType(precision, scale))
 
 /**
- * GENERATED — do not hand-edit. A decimal column with no declared `@precision`: plain unbounded
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it. A decimal column with no declared `@precision`: plain unbounded
  * `NUMERIC`, read exactly. Exposed's own `DecimalColumnType` would round every value to its scale
  * (HALF_EVEN) on read, so this type does not delegate the read to it.
  */
@@ -72,7 +72,7 @@ internal fun Table.portableDecimal(name: String): Column<BigDecimal> =
     registerColumn(name, MetaUnboundedDecimalColumnType())
 
 /**
- * GENERATED — do not hand-edit. An `isArray` decimal column: a native `NUMERIC[]` on Postgres, and on
+ * GENERATED — Change the model and run mvn metaobjects:generate. A hand edit here is not merged, and mvn metaobjects:verify fails on it. An `isArray` decimal column: a native `NUMERIC[]` on Postgres, and on
  * MySQL and SQLite (no array type) a JSON text array of canonical strings. Elements are read exactly.
  */
 internal class MetaDecimalArrayColumnType : ColumnType<List<BigDecimal>>() {

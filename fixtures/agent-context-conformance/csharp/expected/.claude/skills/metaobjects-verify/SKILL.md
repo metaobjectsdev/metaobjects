@@ -179,7 +179,14 @@ statement.
   `git checkout -- <file>` restores it. If the edit changed a rule the model declares (a
   length, a range, a required field), make the change in the metadata so the database and
   every port follow it. An `<Entity>.names.ts` artifact always fails on a hand edit, and the
-  C#, Java, Kotlin and Python gates compare bytes, so any edit fails there.
+  C#, Java, Kotlin, Python and Rust gates compare bytes, so any edit fails there.
+
+  **In Claude Code this gate can run each time the agent finishes.** It is off until someone
+  runs the port's `agent-docs` command with `--end-of-turn-check on` (Maven:
+  `-Dmetaobjects.endOfTurnCheck=on`), which adds a `Stop` hook to `.claude/settings.json`;
+  `off` removes it. It runs only when the model or a generated file changed since the last
+  clean check, and hands a failure back once. When it does, undo the edit, change the model
+  and run `gen`; do not change `verify.handEdits` or remove the hook to get past it.
 - **`--templates`**: for every `template.prompt` and `template.output`, resolves the text,
   parses each `{{...}}` reference, and fails if one is not on the payload value object.
 - **`--deps`**: re-resolves each declared dependency and compares its artifact's hash with

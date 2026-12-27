@@ -114,7 +114,7 @@ public static class SourceResolution
         if (distinct.Count <= 1) return;
         // Sorted, so the message is identical in every port regardless of source order.
         var joined = string.Join(" vs ", distinct);
-        throw new InvalidOperationException(
+        throw new ModelRefusedException(
             $"{obj.Name}: role=primary sources disagree on the object's physical address — " +
             $"{joined}. Every consumer binds ONE address. Give them a matching @kind, @schema " +
             "and physical name, or drop the extra role=primary declaration.");

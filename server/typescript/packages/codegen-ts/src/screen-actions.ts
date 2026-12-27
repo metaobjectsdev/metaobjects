@@ -33,6 +33,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import { crossEntitySpecifier } from "./import-path.js";
 import { effectivePackage } from "./docs-paths.js";
+import { CodegenError } from "./errors.js";
 import { flatKeyOfPath, flatSurfaceFields } from "./flattened.js";
 import { currencyMetaFor } from "./templates/field-meta.js";
 import { VIEW_CONTEXT_RECORD } from "./view-context.js";
@@ -196,7 +197,7 @@ function opensOf(
     const key = source === undefined ? undefined : keyCarriersIn(source, object);
     if (key !== undefined && key.length > 0) return { place: target.place, from, key };
   }
-  throw new Error(
+  throw new CodegenError(
     `${what} opens ${target.place}, but neither its answer nor the ${entity.name} it acts on has exactly one ` +
       `field that says which ${object.name}. Let it answer ${object.name}, or open a place that needs no key.`,
   );
