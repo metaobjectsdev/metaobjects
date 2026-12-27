@@ -32,10 +32,11 @@ conformance corpora. This guide covers how to propose changes.
 
 1. **Fork** the repo and create a branch from `main`.
 2. Make your change following the discipline below — **tests first (TDD)**.
-3. Run the gates locally with **`scripts/ci-local.sh --quick`** and make sure it's
-   green. On a pull request GitHub Actions runs the leak scan (`hygiene.yml`) and the
-   unit, conformance and docker integration tests of the ports your change touches
-   (`pr-ci.yml`) — see the *Local CI* section below.
+3. Before opening a pull request, run the narrow tests of the changed files, the type
+   check, and **`scripts/ci-local.sh --only gates`** and make sure they are green. On a
+   pull request GitHub Actions runs the leak scan (`hygiene.yml`) and the full unit,
+   conformance and docker integration tests of the ports your change touches
+   (`pr-ci.yml`), which is required to merge — see the *Local CI* section below.
 4. If users would notice the change, add a changelog entry as a new file under
    [`changelog.d/`](changelog.d/README.md). Do not edit `CHANGELOG.md` directly: the release
    folds the fragments into it.
@@ -115,7 +116,7 @@ In `server/typescript/packages/codegen-ts`, a new test that needs a temp directo
 and `removeTree` (`src/scratch-dir.ts`), not `mkdtempSync` and `rmSync(..., { recursive: true })`:
 Bun's recursive `rmSync` can fail with `EFAULT` under parallel test load and fail the test.
 
-### Local CI (the checks GitHub runs — run it before opening a PR)
+### Local CI (the checks GitHub runs)
 
 GitHub Actions is enabled on this repository. The check workflows in
 `.github/workflows/` are thin wrappers over `scripts/ci-local.sh`, the single
@@ -126,20 +127,24 @@ runs the unit tests, conformance corpora and docker integration suites of only t
 under `fixtures/`, `spec/`, `scripts/`, `.github/`, `agent-context/` or `docs/`, or to any file
 outside a port's directory that the selector does not recognise, touches every port; a
 change only to the root prose files above runs just the offline gates). Its `pr-ci` job is
-green only when every selected lane is, and a newer push cancels the superseded run. Run the script locally before opening or merging a PR, so nothing red
-reaches `main`:
+green only when every selected lane is, a newer push cancels the superseded run, and branch
+protection requires `pr-ci` and `leak-scan` to merge — `pr-ci` on GitHub is the full test.
+Before opening a pull request, run the narrow tests of the changed files, the type check, and
+`scripts/ci-local.sh --only gates`. The broader local modes stay available as options when you
+want to reproduce a lane or run before a release tag:
 
 ```bash
-scripts/ci-local.sh            # full parity: hygiene.yml's leak-scan, all-port
-                               # conformance, the java reactor, the drift/mutation
-                               # gates, the showcase current in all five ports, +
-                               # integration-tests.yml's docker suite
-scripts/ci-local.sh --quick    # hygiene.yml in full + the TypeScript half of
-                               # conformance.yml; skips the C#/Java/Kotlin/Python
-                               # ports, the java reactor and the docker suite
-scripts/ci-local.sh --affected # only the lanes this change needs (see below)
+scripts/ci-local.sh --only gates   # offline drift/hygiene gates (run before a PR)
+scripts/ci-local.sh                # optional full parity: hygiene.yml's leak-scan, all-port
+                                   # conformance, the java reactor, the drift/mutation
+                                   # gates, the showcase current in all five ports, +
+                                   # integration-tests.yml's docker suite (used before a tag)
+scripts/ci-local.sh --quick        # optional: hygiene.yml in full + the TypeScript half of
+                                   # conformance.yml; skips the C#/Java/Kotlin/Python
+                                   # ports, the java reactor and the docker suite
+scripts/ci-local.sh --affected     # optional: only the lanes this change needs (see below)
 scripts/ci-local.sh --only java-slow --java-shard reactor   # one of the parts the pull request
-                               # checks run side by side (scripts/lib/java-shards.sh)
+                                   # checks run side by side (scripts/lib/java-shards.sh)
 MO_CI_LIST_ONLY=1 scripts/ci-local.sh --quick   # print the steps, run nothing
 ```
 
@@ -212,15 +217,14 @@ author and committer of every outgoing commit against the private denylist; not 
 every push (activate hooks once per clone: `git config core.hooksPath .githooks`).
 
 If you drive changes through the no-mistakes validation gate, `.no-mistakes.yaml` pins its
-`test` step to `bun install && bun run build && scripts/ci-local.sh --affected --strict-toolchains`
-and its `lint` step to `scripts/ci-local.sh --only gates --strict-toolchains`, split so the
-gates run after the build. The `test` step runs the suites of every language the branch changed, side
-by side. `pr-ci.yml` runs them again on the pull request, with the docker suites and, for a shared
-path, every language; a failure there blocks the merge into `main` and `release/1.3`. Run the tests of
-the code you changed first. `--strict-toolchains` promotes a SKIP to a FAIL, so a gate host missing
-a toolchain cannot report green. Those commands are
-read from the **default branch**, so editing them on a feature branch has no effect until it
-merges.
+`test` step to `bun install && bun run build` (no language test suites) and its `lint` step to
+`scripts/ci-local.sh --only gates --strict-toolchains`, split so the gates run after the build.
+Run the narrow tests of the changed files and the type check first; `pr-ci.yml` on GitHub is the
+full test and runs every affected suite on the pull request, with the docker suites and, for a
+shared path, every language, where branch protection requires it to merge into `main` and
+`release/1.3`. `--strict-toolchains` promotes a SKIP to a FAIL, so a gate host missing a toolchain
+cannot report green. Those commands are read from the **default branch**, so editing them on a
+feature branch has no effect until it merges.
 
 ## Releasing
 

@@ -302,8 +302,9 @@ separate opt-in.
 - `scripts/ci-local.sh` — locally, whose `integration-tests` steps run this corpus for
   every port.
 
-It needs a Docker daemon and `--quick` skips it, so run the flagless
-`scripts/ci-local.sh` (or `scripts/integration-test.sh <port>`) before you open a PR. See
+It needs a Docker daemon and `--quick` skips it; `pr-ci.yml` runs it on the pull request
+for every touched port (required to merge), and `scripts/integration-test.sh <port>` or
+the flagless `scripts/ci-local.sh` stay available locally when you want to reproduce a run. See
 [`docs/CONFORMANCE.md`](../../docs/CONFORMANCE.md) for the corpus x port matrix and
 the per-port runner commands.
 
