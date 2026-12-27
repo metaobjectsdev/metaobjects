@@ -207,7 +207,7 @@ ALTER TABLE "customers" RENAME COLUMN "email" TO "work_email";
 | `name` | any object or member | `pkg::Object`, or `pkg::Object.member` |
 | `column` | a field whose `@column` changed | `schema.table.column` |
 | `table`, `view` | a source whose `@table`, `@view` or `@schema` changed | `schema.table`, `schema.view` |
-| `collectionName` | an object whose `@collectionName` changed | the old collection name |
+| `collectionName` | an object whose `@collectionName` changed | the old collection name. No migration renames it: `verify` reports `WARN_RENAMED_FROM_NOT_APPLIED` |
 | an attribute your own provider marks as a name | the item that has it | the form the provider declares ([extending with providers](extending-with-providers.md#mark-an-attribute-that-holds-a-name)) |
 
 - **Write old names in full.** The schema is always part of a database name: `public` when the
