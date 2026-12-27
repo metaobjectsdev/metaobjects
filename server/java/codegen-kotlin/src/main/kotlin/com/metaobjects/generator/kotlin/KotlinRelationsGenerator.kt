@@ -216,12 +216,13 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
 
         w.doc("GENERATED — extension fns for `$ownerShort` to-many relationships. ${GeneratorUtil.EDIT_NOTE}")
         var first = true
+        val fkColProp = KotlinNaming.safeColumnProperty(fkColName, api)
         for (h in helpers) {
             if (!first) w.blank()
             first = false
             w.doc("Query `$ownerShort.${h.relShortName}` (cardinality=many) on the ${h.targetTable.removeSuffix("Table")} side.")
             w.line("fun $ownerTable.${h.relShortName}Query($fkColName: $pkParamSimpleName): Query =")
-            w.indented { w.line("${h.targetTable}.selectAll().where { ${h.targetTable}.$fkColName eq $fkColName }") }
+            w.indented { w.line("${h.targetTable}.selectAll().where { ${h.targetTable}.$fkColProp eq $fkColName }") }
         }
 
         // FR-018 M:N junction-join query helpers. Each emits an Exposed Query that
@@ -242,6 +243,9 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
             val symMarker = if (nav.symmetric) " (symmetric — union on read)" else ""
             val junction = nav.junctionTableObj
             val target = nav.targetTableObj
+            val srcCol = KotlinNaming.safeColumnProperty(nav.sourceField, api)
+            val tgtCol = KotlinNaming.safeColumnProperty(nav.targetField, api)
+            val tgtPkCol = KotlinNaming.safeColumnProperty(nav.targetPkField, api)
             w.doc("Query `$ownerShort.${nav.relationName}` (M:N via ${nav.junctionShortName})$symMarker — the related ${nav.targetShortName} rows.")
             w.line("fun $ownerTable.${named.queryFnName}(sourceId: $pkParamSimpleName): Query =")
             w.indented {
@@ -259,11 +263,13 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
                     // and the directional ON clause already constrains to junction rows touching the
                     // source, so no extra WHERE is needed.
                     val symDisc = nav.targetDiscriminator
-                    val tail = if (symDisc != null) ".where { $target.${symDisc.column} eq ${symDisc.valueExpr} }" else ""
+                    val tail = if (symDisc != null) {
+                        ".where { $target.${KotlinNaming.safeColumnProperty(symDisc.column, api)} eq ${symDisc.valueExpr} }"
+                    } else ""
                     w.block("$target.join($junction, JoinType.INNER) {", "}.select($target.columns)$tail") {
-                        w.line("(($junction.${nav.sourceField} eq $target.${nav.targetPkField}) and ($junction.${nav.targetField} eq sourceId)) or")
+                        w.line("(($junction.$srcCol eq $target.$tgtPkCol) and ($junction.$tgtCol eq sourceId)) or")
                         w.indented {
-                            w.line("(($junction.${nav.targetField} eq $target.${nav.targetPkField}) and ($junction.${nav.sourceField} eq sourceId))")
+                            w.line("(($junction.$tgtCol eq $target.$tgtPkCol) and ($junction.$srcCol eq sourceId))")
                         }
                     }
                 } else {
@@ -272,14 +278,14 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
                     // TPH-subtype target ANDs the discriminator into the SAME where — the shared
                     // storage table's join keeps every subtype's rows, so this is what narrows the
                     // result back to just the declared target's own rows.
-                    w.line("$target.join($junction, JoinType.INNER) { $target.${nav.targetPkField} eq $junction.${nav.targetField} }")
+                    w.line("$target.join($junction, JoinType.INNER) { $target.$tgtPkCol eq $junction.$tgtCol }")
                     w.indented {
                         w.line(".select($target.columns)")
                         val disc = nav.targetDiscriminator
                         if (disc != null) {
-                            w.line(".where { ($junction.${nav.sourceField} eq sourceId) and ($target.${disc.column} eq ${disc.valueExpr}) }")
+                            w.line(".where { ($junction.$srcCol eq sourceId) and ($target.${KotlinNaming.safeColumnProperty(disc.column, api)} eq ${disc.valueExpr}) }")
                         } else {
-                            w.line(".where { $junction.${nav.sourceField} eq sourceId }")
+                            w.line(".where { $junction.$srcCol eq sourceId }")
                         }
                     }
                 }

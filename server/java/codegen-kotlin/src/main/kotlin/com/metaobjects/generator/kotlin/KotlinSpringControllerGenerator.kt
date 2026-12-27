@@ -115,6 +115,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      */
     protected fun exposedApi(): ExposedApi = ExposedApi.parse(getArg(ExposedApi.ARG_EXPOSED_API))
 
+    /** The Exposed table property name for [fieldName] in the active [exposedApi] mode. */
+    private fun colProp(fieldName: String): String = KotlinNaming.safeColumnProperty(fieldName, exposedApi())
+
     /**
      * The row cap of a served report's list route, from the `reportMaxRows` generator arg
      * (default [DEFAULT_REPORT_MAX_ROWS], the same in every port). With no `limit` a report
@@ -323,11 +326,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * the table does not have.
      */
     private fun appendInsertReturningSaved(w: KotlinWriter, table: String, readObj: String, pkFieldName: String, columns: () -> Unit) {
-        val readBack = "$readObj.selectAll().where { $readObj.$pkFieldName eq newId }.single()"
+        val pkCol = colProp(pkFieldName)
+        val readBack = "$readObj.selectAll().where { $readObj.$pkCol eq newId }.single()"
         if (readObj != table) {
             w.open("val newId = $table.insert {")
             columns()
-            w.close("}[$table.$pkFieldName]")
+            w.close("}[$table.$pkCol]")
             w.line("val saved = $readBack")
             return
         }
@@ -339,7 +343,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.open("val saved = if (${ExposedImports.returningDialectCheck(api)}) {")
         w.line("$table.insertReturning(body = values).single()")
         w.reopen("} else {")
-        w.line("val newId = $table.insert(values)[$table.$pkFieldName]")
+        w.line("val newId = $table.insert(values)[$table.$pkCol]")
         w.line(readBack)
         w.close("}")
     }
@@ -947,12 +951,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         openTransactionBody(w, valueFree = creds.isNotEmpty())
         // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
         for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
+        val pkCol = colProp(pkFieldName)
         appendInsertReturningSaved(w, tableObjectName, readObj, pkFieldName) {
             // A `@generation: uuid` key is minted HERE, not left to the column's database default:
             // Exposed hands back `[Table.id]` only for a value it inserted or an autoIncrement
             // column, so a DB-defaulted uuid key read back as "id is not in record set" on every
             // driver that will not return it. Minting app-side is what the TS runtime does too.
-            if (uuidGeneratedPk(entity, pkFieldName)) w.line("it[${tableObjectName}.${pkFieldName}] = java.util.UUID.randomUUID()")
+            if (uuidGeneratedPk(entity, pkFieldName)) w.line("it[${tableObjectName}.${pkCol}] = java.util.UUID.randomUUID()")
             for (field in KotlinGenUtil.columnFields(entity)) {
                 // Program D: a field.object value-object jsonb column IS written on create — the
                 // DTO property is the typed VO (record / List<VO>) and the Exposed Column<VO> codec
@@ -965,7 +970,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 // increment/uuid key is the store's (or minted above) and is skipped.
                 if (field.name == pkFieldName) {
                     if (KotlinGenUtil.isAssignedPrimaryKeyField(field)) {
-                        w.line("it[${tableObjectName}.${field.name}] = dto.${field.name}")
+                        w.line("it[${tableObjectName}.${colProp(field.name)}] = dto.${field.name}")
                     }
                     continue
                 }
@@ -975,7 +980,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 // #203/ADR-0045: insert stamps onCreate+onUpdate @autoSet columns from the captured
                 // now() (the caller's value is ignored — never bound from the dto).
                 if (KotlinGenUtil.isAutoSetField(field)) {
-                    w.line("it[${tableObjectName}.${field.name}] = ${insertNowVal[KotlinTypeMapper.nowExpr(field)]}")
+                    w.line("it[${tableObjectName}.${colProp(field.name)}] = ${insertNowVal[KotlinTypeMapper.nowExpr(field)]}")
                     continue
                 }
                 // #484: a @formExclude / credential column is never bound from the request body.
@@ -993,7 +998,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 // jsonb-open-bag-roundtrip corpus). PATCH cannot (the raw-JsonNode path can't bind
                 // a JsonElement without surfacing the un-imported type the #179 guard forbids), so
                 // an open bag is a create-only column on the generated CRUD — see KNOWN_GAPS.
-                w.line(KotlinGenUtil.insertColumnLine("it", tableObjectName, field))
+                w.line(KotlinGenUtil.insertColumnLine("it", tableObjectName, field, api))
             }
         }
         w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
@@ -1089,16 +1094,16 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
                 // Apply the already-bound + validated values. Columns are qualified (`Table.col`)
                 // so a field named like the `body`/`id` params can't shadow them.
-                w.open("${tableObjectName}.update({ ${tableObjectName}.${pkFieldName} eq id }) {")
+                w.open("${tableObjectName}.update({ ${tableObjectName}.${pkCol} eq id }) {")
                 // #203/ADR-0045: bump every onUpdate @autoSet column first (server-owned); onCreate
                 // columns are never touched on update (createdAt is immutable).
                 for (field in onUpdateAutoSetFields) {
-                    w.line("it[${tableObjectName}.${field.name}] = ${KotlinTypeMapper.nowExpr(field)}")
+                    w.line("it[${tableObjectName}.${colProp(field.name)}] = ${KotlinTypeMapper.nowExpr(field)}")
                 }
                 for (field in patchSettableFields) {
                     val fn = field.name
                     val cap = capitalizeFirst(fn)
-                    val col = "$tableObjectName.$fn"
+                    val col = "$tableObjectName.${colProp(fn)}"
                     if (KotlinGenUtil.isRequiredField(field)) {
                         w.line("if (has$cap) it[$col] = v$cap!!")
                     } else {
@@ -1110,15 +1115,15 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 if (!mustStampOnUpdate) w.close("}")
             } else if (mustStampOnUpdate) {
                 // No caller-settable columns, but onUpdate @autoSet must still bump on every patch.
-                w.open("${tableObjectName}.update({ ${tableObjectName}.${pkFieldName} eq id }) {")
+                w.open("${tableObjectName}.update({ ${tableObjectName}.${pkCol} eq id }) {")
                 for (field in onUpdateAutoSetFields) {
-                    w.line("it[${tableObjectName}.${field.name}] = ${KotlinTypeMapper.nowExpr(field)}")
+                    w.line("it[${tableObjectName}.${colProp(field.name)}] = ${KotlinTypeMapper.nowExpr(field)}")
                 }
                 w.close("}")
             }
             // #214: read the (possibly-updated) row back through the READ object so the response
             // carries the derived fields; the write above targeted the write table.
-            w.line("val row = ${readObj}.selectAll().where { ${readObj}.${pkFieldName} eq id }.singleOrNull()")
+            w.line("val row = ${readObj}.selectAll().where { ${readObj}.${pkCol} eq id }.singleOrNull()")
             w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
             w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
             closeCheckedHandler(w, valueFree = creds.isNotEmpty())
@@ -1138,9 +1143,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 // takes the table as an ordinary (unused) parameter, not an implicit receiver, so
                 // the `with(SqlExpressionBuilder)` wrapper 0.x needed is both unavailable and
                 // unnecessary (bare top-level `eq` resolves regardless of lambda receiver).
-                w.line("val deleted = ${tableObjectName}.deleteWhere { ${tableObjectName}.${pkFieldName} eq id }")
+                w.line("val deleted = ${tableObjectName}.deleteWhere { ${tableObjectName}.${pkCol} eq id }")
             } else {
-                w.line("val deleted = ${tableObjectName}.deleteWhere { with(SqlExpressionBuilder) { ${tableObjectName}.${pkFieldName} eq id } }")
+                w.line("val deleted = ${tableObjectName}.deleteWhere { with(SqlExpressionBuilder) { ${tableObjectName}.${pkCol} eq id } }")
             }
             w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
             w.line("else ResponseEntity.noContent().build<Any>()")
@@ -1411,10 +1416,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendSortRules(w, shortName, sortRuleFields, RestSurfaceGate.declaredEntityTextSortCases(base))
         emitFilterPipeline(w, shortName, table, allowlistName, filterSpecs, keysetSpecs, identityFields, nonNullFields, creds)
 
+        val pkCol = colProp(pkFieldName)
+        val discCol = colProp(plan.discriminatorField)
+
         // rowTo<Base>: union ResultRow → data class
         w.line("/** GENERATED — map an Exposed ResultRow to the union $shortName data class. */")
         w.open("private fun rowTo${shortName}(row: ResultRow): $shortName = $shortName(")
-        for (field in scalarFields) w.line("${field.name} = row[$table.${field.name}],")
+        for (field in scalarFields) w.line("${field.name} = row[$table.${colProp(field.name)}],")
         w.close(")").blank()
         appendRedactor(w, shortName, creds, strips)
 
@@ -1460,7 +1468,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // polymorphic get
         w.line("@GetMapping(\"/{id}\")")
         openTransactionHandler(w, "fun get(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", baseGetPerm)
-        w.line("val row = $table.selectAll().where { $table.$pkFieldName eq id }.singleOrNull()")
+        w.line("val row = $table.selectAll().where { $table.$pkCol eq id }.singleOrNull()")
         w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
         w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
         closeTransactionHandler(w, baseGetPerm)
@@ -1520,7 +1528,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.close("} else null")
             openTransactionBody(w)
             w.line("val whereOp = listWhere(listQuery, ${shortName}SearchColumns, ::${shortName}LeafOp)")
-            val discOpExpr = if (api == ExposedApi.V1) "$table.${plan.discriminatorField} eq $disc" else "with(SqlExpressionBuilder) { $table.${plan.discriminatorField} eq $disc }"
+            val discOpExpr = if (api == ExposedApi.V1) "$table.$discCol eq $disc" else "with(SqlExpressionBuilder) { $table.$discCol eq $disc }"
             w.line("val discOp = $discOpExpr")
             w.line("val baseWhere = if (whereOp != null) discOp and whereOp else discOp")
             w.line("val baseQ = $table.selectAll().where { baseWhere }")
@@ -1548,14 +1556,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 anyFileExport = true
                 val module = if (stPkg == pkg || stPkg.isEmpty()) "${stShort}Export" else "$stPkg.${stShort}Export"
                 appendEntityExportHandler(
-                    w, shortName, table, "export$sfx", module, "$table.${plan.discriminatorField} eq $disc", routeRules,
+                    w, shortName, table, "export$sfx", module, "$table.$discCol eq $disc", routeRules,
                 )
             }
 
             // per-subtype get
             w.line("@GetMapping(\"/$seg/{id}\")")
             openTransactionHandler(w, "fun get$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stGetPerm)
-            w.line("val row = $table.selectAll().where { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }.singleOrNull()")
+            w.line("val row = $table.selectAll().where { ($table.$pkCol eq id) and ($table.$discCol eq $disc) }.singleOrNull()")
             w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
             w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
             closeTransactionHandler(w, stGetPerm)
@@ -1620,11 +1628,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
             for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
             appendInsertReturningSaved(w, table, table, pkFieldName) {
-                w.line("it[$table.${plan.discriminatorField}] = $disc")
+                w.line("it[$table.$discCol] = $disc")
                 // `@generation: uuid` key minted app-side — see the vanilla create.
-                if (uuidGeneratedPk(base, pkFieldName)) w.line("it[$table.$pkFieldName] = java.util.UUID.randomUUID()")
+                if (uuidGeneratedPk(base, pkFieldName)) w.line("it[$table.$pkCol] = java.util.UUID.randomUUID()")
                 // An ASSIGNED key is the caller's: write it from the body (the union DTO field is nullable).
-                if (assignedPk) w.line("it[$table.$pkFieldName] = dto.$pkFieldName!!")
+                if (assignedPk) w.line("it[$table.$pkCol] = dto.$pkFieldName!!")
                 // Only what THIS route's subtype may set on create: its effective (base + own)
                 // columns, never a readOnly or derived one and never a sibling subtype's column.
                 val stCreateAllowed = stCreateGroup.allowedFields
@@ -1638,16 +1646,17 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                     // DTO field is still nullable, so force non-null on create (create bodies for
                     // that subtype always supply it); nullable columns bind the nullable value as-is.
                     val colNonNull = baseFieldNames.contains(f) && KotlinGenUtil.isRequiredField(scalarFields.first { it.name == f })
+                    val col = "$table.${colProp(f)}"
                     // The database fills an absent one: naming the column would store NULL instead.
                     if (st.entity.metaFields.any { it.name == f && KotlinGenUtil.isDatabaseFilled(it) }) {
-                        w.line("dto.$f?.let { value -> it[$table.$f] = value }")
-                    } else if (colNonNull) w.line("it[$table.$f] = dto.$f!!")
-                    else w.line("it[$table.$f] = dto.$f")
+                        w.line("dto.$f?.let { value -> it[$col] = value }")
+                    } else if (colNonNull) w.line("it[$col] = dto.$f!!")
+                    else w.line("it[$col] = dto.$f")
                 }
                 // #203/ADR-0045: insert stamps onCreate+onUpdate @autoSet columns from the captured
                 // now() (the caller's dto value is ignored — never bound).
                 for (f in insertAutoSetFields) {
-                    w.line("it[$table.${f.name}] = ${insertNowVal[KotlinTypeMapper.nowExpr(f)]}")
+                    w.line("it[$table.${colProp(f.name)}] = ${insertNowVal[KotlinTypeMapper.nowExpr(f)]}")
                 }
             }
             w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
@@ -1698,16 +1707,16 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                     if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
                     // Apply the already-bound + validated values, scoped to (pk eq id) and (disc eq value).
                     // Columns are qualified ($table.col) so a field named like the body/id params can't shadow.
-                    w.open("$table.update({ ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }) {")
+                    w.open("$table.update({ ($table.$pkCol eq id) and ($table.$discCol eq $disc) }) {")
                     // #203/ADR-0045: bump every onUpdate @autoSet column first (server-owned); onCreate
                     // columns are never touched on update (createdAt is immutable).
                     for (field in onUpdateAutoSetFields) {
-                        w.line("it[$table.${field.name}] = ${KotlinTypeMapper.nowExpr(field)}")
+                        w.line("it[$table.${colProp(field.name)}] = ${KotlinTypeMapper.nowExpr(field)}")
                     }
                     for (field in stPatch) {
                         val fn = field.name
                         val cap = capitalizeFirst(fn)
-                        val col = "$table.$fn"
+                        val col = "$table.${colProp(fn)}"
                         if (KotlinGenUtil.isRequiredField(field)) {
                             w.line("if (has$cap) it[$col] = v$cap!!")
                         } else {
@@ -1719,13 +1728,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                     if (!mustStampOnUpdate) w.close("}")
                 } else if (mustStampOnUpdate) {
                     // No caller-settable columns for this subtype, but onUpdate @autoSet must still bump.
-                    w.open("$table.update({ ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }) {")
+                    w.open("$table.update({ ($table.$pkCol eq id) and ($table.$discCol eq $disc) }) {")
                     for (field in onUpdateAutoSetFields) {
-                        w.line("it[$table.${field.name}] = ${KotlinTypeMapper.nowExpr(field)}")
+                        w.line("it[$table.${colProp(field.name)}] = ${KotlinTypeMapper.nowExpr(field)}")
                     }
                     w.close("}")
                 }
-                w.line("val row = $table.selectAll().where { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }.singleOrNull()")
+                w.line("val row = $table.selectAll().where { ($table.$pkCol eq id) and ($table.$discCol eq $disc) }.singleOrNull()")
                 w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
                 w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
                 closeCheckedHandler(w, valueFree = creds.isNotEmpty())
@@ -1737,9 +1746,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 if (api == ExposedApi.V1) {
                     // issue #390 — see the vanilla controller's delete() for why V1 drops the
                     // `with(SqlExpressionBuilder)` wrapper (bare top-level eq/and resolve here).
-                    w.line("val deleted = $table.deleteWhere { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }")
+                    w.line("val deleted = $table.deleteWhere { ($table.$pkCol eq id) and ($table.$discCol eq $disc) }")
                 } else {
-                    w.line("val deleted = $table.deleteWhere { with(SqlExpressionBuilder) { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) } }")
+                    w.line("val deleted = $table.deleteWhere { with(SqlExpressionBuilder) { ($table.$pkCol eq id) and ($table.$discCol eq $disc) } }")
                 }
                 w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
                 w.line("else ResponseEntity.noContent().build<Any>()")
@@ -2465,7 +2474,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val creds = nav.targetCredentialFields
         val capPlusOne = (maxLimit + 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         w.line("val fetchLimit = requestedLimit ?: $capPlusOne")
-        val ordered = "$query.orderBy(${nav.targetTableObj}.${nav.targetPkField} to SortOrder.ASC)"
+        val ordered = "$query.orderBy(${nav.targetTableObj}.${colProp(nav.targetPkField)} to SortOrder.ASC)"
         val paged = if (api == ExposedApi.V1) {
             "$ordered.limit(fetchLimit).offset(effectiveOffset)"
         } else {
@@ -2475,7 +2484,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (creds.isNotEmpty()) w.open("stripCredentials(").line("objectMapper,")
         w.open("$targetType(")
         for (fname in nav.targetScalarFields) {
-            w.line("$fname = row[${nav.targetTableObj}.$fname],")
+            w.line("$fname = row[${nav.targetTableObj}.${colProp(fname)}],")
         }
         w.close(")${if (creds.isNotEmpty()) "," else ""}")
         if (creds.isNotEmpty()) {
@@ -2528,7 +2537,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         openCheckedHandler(w, "fun ${nav.relationName}$sfx(@PathVariable id: $pkParamType, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?$reqParam): ResponseEntity<Any>", perm)
         appendM2mBounds(w, maxLimit)
         openTransactionBody(w)
-        w.open("if ($table.selectAll().where { ($table.$pkFieldName eq id) and ($table.$discField eq $discExpr) }.singleOrNull() == null) {")
+        w.open("if ($table.selectAll().where { ($table.${colProp(pkFieldName)} eq id) and ($table.${colProp(discField)} eq $discExpr) }.singleOrNull() == null) {")
         w.line("return@transaction ResponseEntity.ok(emptyList<Any>() as Any)")
         w.close("}")
         w.line("if (requestedLimit == 0) return@transaction ResponseEntity.ok(emptyList<Any>() as Any)")
@@ -3181,7 +3190,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val reqParam = if (permission != null) ", request: HttpServletRequest" else ""
         w.line("@GetMapping(\"/{id}\")")
         openTransactionHandler(w, "fun get(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", permission)
-        w.line("val row = ${readObj}.selectAll().where { ${readObj}.${pkFieldName} eq id }.singleOrNull()")
+        w.line("val row = ${readObj}.selectAll().where { ${readObj}.${colProp(pkFieldName)} eq id }.singleOrNull()")
         w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
         w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
         closeTransactionHandler(w, permission)
