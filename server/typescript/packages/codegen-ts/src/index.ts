@@ -111,6 +111,7 @@ export type { GeneratedProvenance } from "./overwrite-policy.js";
 export { modelHashTree, MODEL_HASH_FORMAT, type ModelHashTree, type ModelHashNode } from "./model-hash.js";
 
 export { CodegenError } from "./errors.js";
+export { withCurrentEditNote, withRetiredEditNotes } from "./edit-note.js";
 export { GENERATED_HEADER, GENERATED_EDIT_NOTE, NAMES_FILE_SUFFIX, DEFAULT_OUT_DIR, RETIRED_CODEGEN_ATTRS, sidecarLine, type RetiredCodegenAttr } from "./constants.js";
 export { warnRetiredCodegenAttrs } from "./retired-codegen-attrs.js";
 

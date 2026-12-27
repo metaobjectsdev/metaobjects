@@ -36,6 +36,7 @@ COMMANDS:
                         Scaffold with plainContracts() wired: TypeScript contracts that import no
                         package, MetaObjects in devDependencies only
   init --config-only    Write only .metaobjects/config.json — for a Maven- or pip-rooted project
+  agent-check           The end-of-turn check for Claude Code (agent-docs --end-of-turn-check on)
   agent-docs            Scaffold only the agent-context (.metaobjects/AGENTS.md + skills) — canonical redirect target for all language ports
   gen [<entity>...]     Codegen TS targets from your declared metadata
   generator new <name>  Write a generator of your own into codegen/generators/ and wire it — the
@@ -393,6 +394,9 @@ FLAGS:
                         code for this run, whatever verify.handEdits says.
   --allow-hand-edits    With --codegen: list hand edits as a notice and exit 0 for this
                         run, relaxing verify.handEdits: "fail".
+  --detailed-exitcode   With --codegen: exit 3 when the model or the generated code is wrong
+                        (a model that does not load included); 1 and 2 then mean the check
+                        could not run. Without it, both exit 1.
   --full                With --codegen: render and compare everything. Without it, a LOCAL
                         run whose inputs match the last successful 'meta gen' and whose
                         generated files all still match their recorded hashes answers "no
@@ -729,9 +733,28 @@ FLAGS:
   --skills-dir <dir>    Where the skills install (default .claude/skills; .agents/skills for
                         assistants that read that). Remembered for later refreshes
   --no-wire-root        Skip wiring the import into the root AGENTS.md / CLAUDE.md
+  --end-of-turn-check <on|off>
+                        Switch the end-of-turn check for Claude Code on or off, for a
+                        TypeScript project (default: leave it as it is; it starts off). When
+                        on, 'meta verify --codegen' runs as the agent finishes, if the model
+                        or a generated file changed, and a failure goes back to the agent
+                        once. Written to .claude/settings.json
   --help, -h            Print this help
 
 NOTE: This is the canonical scaffolder for all language ports. Non-Node CLIs redirect here.
+`,
+  "agent-check": `meta agent-check — the end-of-turn check for Claude Code
+
+USAGE:
+  meta agent-check
+
+Claude Code runs this as the agent finishes; 'meta agent-docs --end-of-turn-check on' sets that
+up. It reads the event on stdin. When the model or a generated file changed since the last clean
+check it runs 'meta verify --codegen', and prints a failure for the agent to repair. It prints
+nothing when all is well, and always exits 0.
+
+FLAGS:
+  --help, -h            Print this help
 `,
   "prompt-snapshot": `meta prompt-snapshot — snapshot rendered template.* output
 
@@ -842,7 +865,7 @@ export async function run(argv: string[]): Promise<number> {
   // ADR-0058 Amendment 1: an application's naming strategies are registered before any
   // command reads .metaobjects/config.json, so its `naming` block can select one by name.
   // A no-op unless that block names a strategy nothing has registered yet.
-  if (cmd !== undefined && cmd !== "--help" && cmd !== "-h" && !isVersionFlag(cmd) && cmd !== "init") {
+  if (cmd !== undefined && cmd !== "--help" && cmd !== "-h" && !isVersionFlag(cmd) && cmd !== "init" && cmd !== "agent-check") {
     const failure = await registerProjectNamingStrategies(cwd);
     if (failure !== undefined) {
       log.error(failure);
@@ -904,6 +927,10 @@ export async function run(argv: string[]): Promise<number> {
         log.error(describeError(err));
         return 2;
       }
+      if (flags.endOfTurnCheck === "on" && flags.servers.length > 0 && !flags.servers.includes("typescript")) {
+        log.error("--end-of-turn-check here checks a TypeScript project. For another language, run that language's own agent-docs command.");
+        return 2;
+      }
       const targetCwd = flags.out !== undefined ? resolve(cwd, flags.out) : cwd;
       try {
         const result = await init({
@@ -918,11 +945,17 @@ export async function run(argv: string[]): Promise<number> {
         log.info(`Scaffolded the MetaObjects agent context (${result.created.length} files): .metaobjects/AGENTS.md + the metaobjects-* skills.`);
         for (const w of result.warnings) log.info(`  ${w}`);
         log.info("Re-run agent-docs to update; --no-wire-root to skip the root AGENTS.md/CLAUDE.md @import.");
-        return 0;
+        if (flags.endOfTurnCheck === undefined) return 0;
+        const { switchEndOfTurnCheck } = await import("./commands/end-of-turn-check.js");
+        return switchEndOfTurnCheck(targetCwd, flags.endOfTurnCheck);
       } catch (err) {
         log.error(describeError(err));
         return 1;
       }
+    }
+    case "agent-check": {
+      const { agentCheckCommand } = await import("./commands/agent-check.js");
+      return agentCheckCommand(cwd);
     }
     case "gen": {
       const { genCommand } = await import("./commands/gen.js");

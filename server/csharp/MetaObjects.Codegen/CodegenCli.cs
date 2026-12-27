@@ -599,7 +599,7 @@ public static class CodegenCli
     private static readonly string[] GenBoolFlags = ["--emit-abstract-shapes", "--strict", "--force"];
     private static readonly string[] VerifyValueFlags =
         ["--out", "--namespace", "--generators", "--template-root", "--column-naming", "--entities"];
-    private static readonly string[] VerifyBoolFlags = ["--codegen", "--lax", "--full"];
+    private static readonly string[] VerifyBoolFlags = ["--codegen", "--lax", "--full", "--detailed-exitcode"];
 
     /// <summary>The flags both commands share, parsed once.</summary>
     private sealed class OwnedArgs
@@ -607,7 +607,7 @@ public static class CodegenCli
         public string? MetadataDir, OutDir, TemplateRoot, TemplateSpecPath, ColumnNamingRaw, GeneratorsCsv, EntitiesCsv;
         public string? Namespace;
         public string Baseline = "default";
-        public bool EmitAbstractShapes, Codegen, Lax, Strict, Force, Full;
+        public bool EmitAbstractShapes, Codegen, Lax, Strict, Force, Full, DetailedExit;
         /// <summary>1.0 docs flags given (<see cref="LegacyDocsFlags"/>), in order.</summary>
         public List<string> LegacyDocs = [];
         /// <summary>The usage error the arguments earn, or <c>null</c>.</summary>
@@ -665,6 +665,7 @@ public static class CodegenCli
                     else if (flag == "--strict") a.Strict = true;
                     else if (flag == "--force") a.Force = true; // ADR-0064: render even when nothing changed
                     else if (flag == "--full") a.Full = true;   // ADR-0064: verify renders even when it could answer from the key
+                    else if (flag == "--detailed-exitcode") a.DetailedExit = true;
                 }
                 else
                 {
@@ -966,7 +967,7 @@ public static class CodegenCli
             var root = load();
             root.PhysicalNaming = candidate;
             var probe = CodegenDrift.Compute(config with { ColumnNamingStrategy = candidate.Columns }, root, suite, narrowed);
-            if (probe.Error is null && probe.Clean) return candidate;
+            if (probe.Error is null && probe.DriftedFiles.Count == 0) return candidate;
         }
         return null;
     }
@@ -1027,7 +1028,7 @@ public static class CodegenCli
                     var root = load();
                     root.WireFormat = candidate;
                     var probe = CodegenDrift.Compute(config, root, suite, narrowed);
-                    if (probe.Error is null && probe.Clean) return candidate;
+                    if (probe.Error is null && probe.DriftedFiles.Count == 0) return candidate;
                 }
         return null;
     }
@@ -1101,13 +1102,16 @@ public static class CodegenCli
         }
         if (ResolveOrReport(a.MetadataDir) is not { } meta) return 2;
 
+        // --detailed-exitcode tells a wrong model or wrong output (3) from a check that could not run.
+        var wrong = a.DetailedExit ? 3 : 1;
+
         // Strict unless --lax, as `dotnet meta verify` is (ADR-0023).
         var load = meta.Load(strict: !a.Lax);
         if (load.Errors.Count > 0)
         {
             foreach (var e in load.Errors) Console.Error.WriteLine($"  load error: {e.CodeName}: {e.Message}");
             Console.Error.WriteLine($"{VerifyCommandName}: FAILED (metadata did not load cleanly)");
-            return 1;
+            return wrong;
         }
         if (RefuseEntities(a, load.Root, VerifyCommandName) is { } unknownEntity)
         {
@@ -1200,6 +1204,11 @@ public static class CodegenCli
             Console.WriteLine($"{VerifyCommandName}: OK (generated output is in sync)");
             return 0;
         }
+        if (result.DriftedFiles.Count == 0)
+        {
+            foreach (var line in CodegenDrift.OutdatedNoteBlock(result)) Console.Error.WriteLine(line);
+            return wrong;
+        }
         Console.Error.WriteLine($"{VerifyCommandName}: drift ({result.DriftedFiles.Count} file(s) differ from a fresh regen):");
         foreach (var line in result.Lines) Console.Error.WriteLine($"  {line}");
         // The committed output may be right and this run's naming wrong: the naming reaches
@@ -1209,7 +1218,7 @@ public static class CodegenCli
         if (MatchingNaming(config, () => meta.Load(strict: !a.Lax).Root, suite, a.Selection is { Count: > 0 } || a.Entities is not null, naming) is { } committed)
         {
             Console.Error.WriteLine(NamingDiffers(committed, naming));
-            return 1;
+            return wrong;
         }
         // The same for the wire setting: it reaches every decimal property's converter and every
         // value object's null handling, so a regen under the wrong one changes the API's JSON.
@@ -1217,9 +1226,10 @@ public static class CodegenCli
         if (MatchingWire(config, () => meta.Load(strict: !a.Lax).Root, suite, a.Selection is { Count: > 0 } || a.Entities is not null, wire) is { } committedWire)
         {
             Console.Error.WriteLine(WireDiffers(committedWire, wire));
-            return 1;
+            return wrong;
         }
         foreach (var line in CodegenDrift.Remedy(result)) Console.Error.WriteLine(line);
-        return 1;
+        foreach (var line in CodegenDrift.OutdatedNoteBlock(result)) Console.Error.WriteLine(line);
+        return wrong;
     }
 }

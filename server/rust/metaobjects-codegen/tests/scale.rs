@@ -44,8 +44,9 @@ const SHARED: &[&str] = &[
 /// writable entity costs about 16–17 KB in all (which is what `Worksheet` and
 /// `EnrollmentExtended` each added). Request-key filter entries (`eq`/`in` on unmarked single-field
 /// primary keys and to-many back-references) add about 6.5 KB across the client, CLI and HTTP
-/// crates.
-const BUDGET_BYTES: usize = 655_000;
+/// crates. The note in each file's header, which names what `gen` and `verify` do with a hand
+/// edit, is about 100 bytes a file (25 KB).
+const BUDGET_BYTES: usize = 680_000;
 /// The longest generated file for the fitness model, in lines.
 const BUDGET_LONGEST_FILE: usize = 500;
 const CEILING_GEN: Duration = Duration::from_secs(120);

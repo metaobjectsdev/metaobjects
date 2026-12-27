@@ -37,6 +37,9 @@ public sealed class CliSurfaceTests : IDisposable
         Assert.Contains("usage: dotnet meta <command>", stdout);
         // --namespace has a default (config, else the metadata package); the banner must not show it as required.
         Assert.Contains("--out <dir> [--namespace <ns>]", stdout);
+        Assert.Contains("agent-check", stdout);
+        Assert.Contains("--end-of-turn-check on|off", stdout);
+        Assert.Contains("--detailed-exitcode", stdout);
     }
 
     [Theory]
@@ -45,6 +48,8 @@ public sealed class CliSurfaceTests : IDisposable
     [InlineData("init", "usage: dotnet meta init")]
     [InlineData("fmt", "usage: dotnet meta fmt")]
     [InlineData("eject", "usage: dotnet meta eject")]
+    [InlineData("agent-docs", "[--end-of-turn-check on|off]")]
+    [InlineData("agent-check", "usage: dotnet meta agent-check")]
     public void A_command_help_prints_that_commands_usage_and_exits_0(string command, string expected)
     {
         var (exit, stdout, _) = CliProcess.Run(_tmp, command, "--help");

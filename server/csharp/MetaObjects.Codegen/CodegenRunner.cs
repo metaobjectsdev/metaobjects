@@ -434,7 +434,9 @@ public static class CodegenRunner
             return "unchanged";
         }
 
-        if (manifest!.IsPristine(key, current, legacyKey))
+        // The second test is for a file the manifest has no record of: it is exactly what an earlier
+        // version wrote, so the note changing between versions must not read as a hand edit.
+        if (manifest!.IsPristine(key, current, legacyKey) || EditNote.DiffersOnlyInNote(current, content))
         {
             WriteFile(full, content);
             manifest!.Record(key, content, legacyKey);

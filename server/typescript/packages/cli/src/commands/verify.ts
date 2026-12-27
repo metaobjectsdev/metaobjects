@@ -332,6 +332,9 @@ export async function verifyCommand(
   // narrowing TS performs on a same-scope `let x;` reassignment, so a bare
   // `let collection;` type-checked clean until this task added exactly that nested
   // reference — the reader who removes the annotation next reintroduces TS7034.
+  /** The exit code for a wrong model or wrong generated code (see `VerifyFlags.detailedExitcode`). */
+  const wrongExit = flags.detailedExitcode ? 3 : 1;
+
   let collection: Awaited<ReturnType<typeof resolveCollection>>;
   try {
     collection = await resolveCollection(cwd);
@@ -479,7 +482,7 @@ export async function verifyCommand(
         ? suggestions.join(" ")
         : isStrictAttr ? strictHint : "fix the metadata error above and re-run",
     }, fmt);
-    return 1;
+    return wrongExit;
   }
   // rc.21 part B (I2): an extender whose view now returns every row of a TPH base.
   warnWidenedExtenders(root, (line) => log.warn(line));
@@ -1030,7 +1033,7 @@ export async function verifyCommand(
 
     if (errors.length > 0) {
       log.error(`meta verify — requirements: ${errors.length} error(s).`);
-      return 1;
+      return wrongExit;
     }
     return 0;
   }
@@ -1054,7 +1057,7 @@ export async function verifyCommand(
     rulesSection = ranSection(result.diagnostics.map((d) => toDiagnosticRow(d, "gate")));
     if (errors.length > 0) {
       log.error(`meta verify — rules: ${errors.length} error(s).`);
-      return 1;
+      return wrongExit;
     }
     return 0;
   }
@@ -1096,7 +1099,7 @@ export async function verifyCommand(
     modelRulesSection = ranSection(result.diagnostics.map((d) => toDiagnosticRow(d, "gate")));
     if (errors.length > 0) {
       log.error(`meta verify — model rules: ${errors.length} error(s).`);
-      return 1;
+      return wrongExit;
     }
     return 0;
   }
@@ -2309,7 +2312,7 @@ export async function verifyCommand(
         // and the loader's own remedies. It printed a bare message plus a hand-rolled
         // suggestions read — the half-true rule this file's sibling comment warns about.
         reportLoadError(log, "verify --codegen: failed to load this package's metadata", err);
-        return 1;
+        return wrongExit;
       }
     }
 
@@ -2383,7 +2386,9 @@ export async function verifyCommand(
 
     // ADR-0019 Amendment 2: committed output generated under another `wire` setting is drift
     // that regenerating would "fix" by changing the JSON the API writes. Name the setting.
-    if (!result.clean && result.driftedFiles.length > result.handEditedNames.length + result.editedOrphans.length) {
+    const stale = result.driftedFiles.length - result.handEditedNames.length -
+      result.editedOrphans.length - result.outdatedNotes.length;
+    if (stale > 0) {
       const used = codegenRoot.wireFormat;
       const committed = await matchingWire(used, async (wire) => {
         codegenRoot.wireFormat = wire;
@@ -2397,14 +2402,14 @@ export async function verifyCommand(
               inLedger: genCollection.inLedger,
               imported: genCollection.imported,
             });
-          return probe.error === undefined && probe.clean;
+          return probe.error === undefined && probe.driftedFiles.length === probe.outdatedNotes.length;
         } finally {
           codegenRoot.wireFormat = used;
         }
       });
       if (committed !== undefined) {
         log.error(wireDiffersMessage(committed, used));
-        return 1;
+        return wrongExit;
       }
     }
 
@@ -2434,8 +2439,16 @@ export async function verifyCommand(
       return handEditExit;
     }
 
+    if (result.outdatedNotes.length > 0) {
+      log.error(
+        `meta verify — ${result.outdatedNotes.length} generated file(s) carry the note from an earlier ` +
+          "version of MetaObjects. Nothing else in the generated code changed. Run 'meta gen' once and commit:",
+      );
+      for (const file of result.outdatedNotes) log.error(`  ~ ${file}`);
+    }
+    if (result.driftedFiles.length === result.outdatedNotes.length) return wrongExit;
     log.error(
-      `meta verify — codegen drift (${result.driftedFiles.length} file(s) differ from a fresh regen):`,
+      `meta verify — codegen drift (${result.driftedFiles.length - result.outdatedNotes.length} file(s) differ from a fresh regen):`,
     );
     for (const line of result.lines) log.error(`  ${line}`);
     // The remedy is PER CONVICTION KIND, not one line for the whole gate. `meta gen`
@@ -2443,7 +2456,7 @@ export async function verifyCommand(
     // it MERGES the edit and exits 0 — so prescribing it there was the unbreakable loop
     // the hand-edit exemption exists to end, reintroduced for the one file the exemption
     // deliberately excludes. Both lines print when the drift set holds both kinds.
-    if (result.driftedFiles.length > result.handEditedNames.length + result.editedOrphans.length) {
+    if (stale > 0) {
       log.error("Run 'meta gen' to regenerate, then commit the result.");
     }
     // A hand-edited orphan is the other kind `meta gen` cannot fix: it deletes an untouched
@@ -2462,7 +2475,7 @@ export async function verifyCommand(
           "re-emit it), and keep constants of your own in a file of your own.",
       );
     }
-    return 1;
+    return wrongExit;
   }
 
   /**
@@ -2480,7 +2493,7 @@ export async function verifyCommand(
     if (fail) {
       // A failure lists every path: truncating the list a build failed on hides the cause.
       for (const line of [header!, ...paths, ...footer]) log.error(line);
-      return 1;
+      return wrongExit;
     }
     log.warn(header!);
     warnCapped(paths, flags.limit, { structured });

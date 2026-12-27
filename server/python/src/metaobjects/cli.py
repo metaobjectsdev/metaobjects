@@ -179,6 +179,12 @@ from metaobjects.codegen.generator_skeleton import (
 from metaobjects.codegen.project_import import import_project_symbol
 from metaobjects.codegen.orphan_sweep import refused_orphan_message, sweep_orphans, sweep_scope
 from metaobjects.codegen.runner import run_gen
+from metaobjects.agent_check import (
+    ensure_state_ignored,
+    run_agent_check,
+    switch_end_of_turn_check,
+)
+from metaobjects.codegen.constants import only_note_differs
 from metaobjects.codegen import eject as owned
 from metaobjects.codegen.generators.render_helper_generator import (
     _derive_payload_field_tree,
@@ -1669,6 +1675,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
         wrote.append(rel)
+    ensure_state_ignored(root)
     for rel in wrote:
         print(f"wrote {rel}")
     for rel in kept:
@@ -2624,6 +2631,12 @@ def _is_ours_for(gen_state_dir: str | None, out_prefix: str = ""):
     return is_ours
 
 
+def _wrong_exit(args: argparse.Namespace) -> int:
+    """The exit code for a wrong model or wrong generated code. ``--detailed-exitcode`` makes it
+    3, so that 1 and 2 are left to mean that the check could not run."""
+    return 3 if getattr(args, "detailed_exitcode", False) else 1
+
+
 def _verify_codegen(args: argparse.Namespace) -> int:
     """``verify --codegen`` — regenerate the config's generator list into a temp tree and diff
     it against each target's committed ``outDir`` (ADR-0034 Amendment 9: the list ``gen``
@@ -2663,6 +2676,8 @@ class _DirReport:
     edited_extra: list[str]
     replaced: list[str]
     overwrite_dir: bool
+    #: Project-relative paths whose only difference is the header note of an earlier version.
+    outdated: list[str]
 
 
 def _verify_codegen_config(args: argparse.Namespace) -> int:
@@ -2684,6 +2699,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
     narrowed run does not emit is some other entry's), and skips an outDir no selected
     entry writes into.
     """
+    wrong = _wrong_exit(args)
     config, code = _load_generator_list(args, "metaobjects verify --codegen")
     if config is None:
         return code
@@ -2740,7 +2756,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
             print(f"  {msg}", file=sys.stderr)
         if strict and any("ERR_UNKNOWN_ATTR" in m for m in load_errors):
             print(_strict_load_hint(), file=sys.stderr)
-        return 1
+        return wrong
 
     selection = _selection_from_args(args)
     if _refuse_narrowing(args, selection, root, "metaobjects verify --codegen"):
@@ -2863,9 +2879,11 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
                     [Path(declared_for[o]) for o in inside])
                 expected = {k: declared[k] for k in expected if k in declared}
 
-            changed = sorted(
+            differs = sorted(
                 k for k in expected if k in committed and expected[k] != committed[k]
             )
+            old_note = [k for k in differs if only_note_differs(committed[k], expected[k])]
+            changed = [k for k in differs if k not in old_note]
             missing = sorted(k for k in expected if k not in committed)
             project_gen_state = gen_state_dir_for(config.metadata_dir())
             prefix = _out_prefix(real_outdir, project_root_for(config.metadata_dir()))
@@ -2904,6 +2922,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
             reports.append(_DirReport(
                 names, len(expected), changed, missing, extra, edited_extra, replaced,
                 _overwrites_hand_edits(config, real_outdir),
+                [os.path.join(prefix, k) for k in old_note],
             ))
         return [], reports
 
@@ -2911,14 +2930,17 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
     if errors:
         for msg in errors:
             print(f"error: {msg}", file=sys.stderr)
-        return 1
+        return wrong
 
     failed = False
     regenerable = False
     edited_orphans: list[str] = []
+    outdated: list[str] = []
     for rep in reports:
+        outdated.extend(rep.outdated)
         if _report_clean(rep.changed, rep.missing, rep.extra):
-            print(f"metaobjects verify [{rep.names}]: in sync ({rep.expected_count} file(s)).")
+            if not rep.outdated:
+                print(f"metaobjects verify [{rep.names}]: in sync ({rep.expected_count} file(s)).")
             continue
         failed = True
         print(
@@ -2947,8 +2969,17 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
         edited_orphans.extend(kept_orphans)
         regenerable = regenerable or bool(
             rep.changed or rep.missing or len(rep.extra) > len(kept_orphans))
+    if outdated:
+        print(
+            f"error: {len(outdated)} generated file(s) carry the note from an earlier version of "
+            "MetaObjects. Nothing else in the generated code changed. Run 'metaobjects gen' once "
+            "and commit:",
+            file=sys.stderr,
+        )
+        for path in outdated:
+            print(f"  {path}", file=sys.stderr)
     if not failed:
-        return 0
+        return wrong if outdated else 0
 
     # The committed output may be right and this run's naming wrong: the naming reaches every
     # column and table name, so "regenerate" would commit names the database does not have.
@@ -2966,7 +2997,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
             _report_clean(rep.changed, rep.missing, rep.extra) for rep in other_reports
         ):
             print(naming_differs_message(candidate, used), file=sys.stderr)
-            return 1
+            return wrong
     # The same question for the `wire` setting: it reaches the JSON every generated route
     # writes, so "regenerate" would change the contract existing clients read.
     used_wire = root.wire
@@ -2980,7 +3011,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
             _report_clean(rep.changed, rep.missing, rep.extra) for rep in other_reports
         ):
             print(wire_differs_message(wire_candidate, used_wire), file=sys.stderr)
-            return 1
+            return wrong
     if regenerable:
         print("regenerate (metaobjects gen) and commit the result.", file=sys.stderr)
     if edited_orphans:
@@ -2990,8 +3021,7 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
             "delete each one, or move your edits into a file of your own first.",
             file=sys.stderr,
         )
-    return 1
-
+    return wrong
 
 def naming_candidates(used: NamingRules) -> list[NamingRules]:
     """Every naming other than ``used``, in the order ``verify --codegen`` probes them (the C#
@@ -3324,6 +3354,7 @@ def _load_verify_model(
                 return unread("error: invalid --provider:", *(f"  {m}" for m in provider_errors))
             root, errors = _load_root(args.metadata_dir, strict=strict, providers=providers)
             if root is None:
+                args.model_refused = True
                 return unread(*_load_failure_lines(errors, strict))
             files = [source.path for source in DirectorySource(args.metadata_dir).expand()]
             collection = None
@@ -3358,12 +3389,14 @@ def _load_verify_model(
                 collection, strict=strict, providers=providers, libraries=libraries
             )
             if root is None:
+                args.model_refused = True
                 return unread(*_load_failure_lines(errors, strict))
             files = list(collection.own_files)
             loaded_files = len(collection.files)
     except ConfigError as exc:
         return unread(f"error: {exc}")
     except ParseError as exc:
+        args.model_refused = True
         return unread(*_load_failure_lines([f"{exc.code}: {exc}"], strict))
     except OSError as exc:
         return unread(*_load_failure_lines([str(exc)], strict))
@@ -3564,7 +3597,7 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
         print(_format_requirement_diagnostic(d), file=sys.stderr)
     if errors:
         print(f"metaobjects verify — requirements: {len(errors)} error(s).", file=sys.stderr)
-        return 1
+        return _wrong_exit(args)
     return 0
 
 
@@ -3596,11 +3629,11 @@ def _verify_rules(args: argparse.Namespace, model: "_VerifyModel | None") -> int
         print(_format_requirement_diagnostic(d), file=sys.stderr)
     if errors:
         print(f"metaobjects verify — rules: {len(errors)} error(s).", file=sys.stderr)
-        return 1
+        return _wrong_exit(args)
     return 0
 
 
-def _verify_model_rules(model: "_VerifyModel | None") -> int:
+def _verify_model_rules(model: "_VerifyModel | None", wrong_exit: int = 1) -> int:
     """The model-rules gate (round 2 call 16(a), see :mod:`metaobjects.model_rules`) — runs on
     EVERY ``verify``, with no subverb: each whole-model rule a provider registered (the bundled
     systems provider registers three, ADR-0070 Amendment 5) runs once over the loaded model.
@@ -3628,7 +3661,7 @@ def _verify_model_rules(model: "_VerifyModel | None") -> int:
         print(_format_requirement_diagnostic(d), file=sys.stderr)
     if errors:
         print(f"metaobjects verify — model rules: {len(errors)} error(s).", file=sys.stderr)
-        return 1
+        return wrong_exit
     return 0
 
 
@@ -3702,7 +3735,15 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     if naming_refusal is not None:
         print(naming_refusal, file=sys.stderr)
         return 2
-    _warn_if_agent_context_stale()
+    if args.detailed_exitcode and not args.codegen:
+        print(
+            "metaobjects verify: --detailed-exitcode only applies to the codegen gate. Run: "
+            "metaobjects verify --codegen --detailed-exitcode",
+            file=sys.stderr,
+        )
+        return 2
+    if not args.detailed_exitcode:  # its reader wants findings, not advice
+        _warn_if_agent_context_stale()
 
     run_db = args.db is not None
     run_templates = bool(args.templates)
@@ -3746,12 +3787,15 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     load_failure: list[str] = []
     model = _load_verify_model(args, load_failure)
     if model is None:
-        exit_code = max(exit_code, _report_unloaded_model(load_failure, gates_stderr.lines()))
+        unloaded = _report_unloaded_model(load_failure, gates_stderr.lines())
+        if getattr(args, "model_refused", False):
+            unloaded = _wrong_exit(args)
+        exit_code = max(exit_code, unloaded)
     exit_code = max(exit_code, _verify_requirements(args, model))
     # ADR-0066: the business-rules gate, also on every verify and also opt-in by declaration.
     exit_code = max(exit_code, _verify_rules(args, model))
     # Round 2 call 16(a): the whole-model rules providers register, also on every verify.
-    exit_code = max(exit_code, _verify_model_rules(model))
+    exit_code = max(exit_code, _verify_model_rules(model, _wrong_exit(args)))
     _run_field_lint_advisory(args, model)
     if exit_code != 2:  # 2 is a refused invocation: its own message is the whole answer
         _run_routes_unguarded_advisory(args, model)
@@ -3764,6 +3808,14 @@ def _cmd_agent_docs(args: argparse.Namespace) -> int:
     from metaobjects.agent_context.shipped import ShippedContextError
 
     out = Path(args.out) if args.out is not None else Path.cwd()
+    servers = args.server or []
+    if args.end_of_turn_check == "on" and servers and "python" not in servers:
+        print(
+            "metaobjects agent-docs: --end-of-turn-check here checks a Python project. For "
+            "another language, run that language's own agent-docs command.",
+            file=sys.stderr,
+        )
+        return 2
     try:
         created, notes = run_agent_docs(
             servers=args.server or [],
@@ -3781,7 +3833,9 @@ def _cmd_agent_docs(args: argparse.Namespace) -> int:
     for note in notes:
         print(f"  {note}")
     print("Re-run agent-docs to update; --no-wire-root skips the root AGENTS.md/CLAUDE.md @import.")
-    return 0
+    if args.end_of_turn_check is None:
+        return 0
+    return switch_end_of_turn_check(out, args.end_of_turn_check)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -3961,6 +4015,15 @@ def _build_parser() -> argparse.ArgumentParser:
         # Still PARSED so passing it gets the refusal message, but hidden from --help: a
         # removed flag advertised in the usage text reads as a supported one.
         help=argparse.SUPPRESS,
+    )
+    verify.add_argument(
+        "--detailed-exitcode",
+        action="store_true",
+        help=(
+            "with --codegen: exit 3 when the model or the generated code is wrong (a model that "
+            "does not load included); 1 and 2 then mean the check could not run. Without it, "
+            "both exit 1"
+        ),
     )
     verify.add_argument(
         "--templates",
@@ -4228,7 +4291,29 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-wire-root", action="store_true",
         help="do not add the @import to the root AGENTS.md / CLAUDE.md",
     )
+    agent_docs.add_argument(
+        "--end-of-turn-check", choices=("on", "off"), default=None,
+        help=(
+            "switch the end-of-turn check for Claude Code on or off, for a Python project "
+            "(default: leave it as it is; it starts off). When on, 'metaobjects verify "
+            "--codegen' runs as the agent finishes, if the model or a generated file changed, "
+            "and a failure goes back to the agent once. Written to .claude/settings.json"
+        ),
+    )
     agent_docs.set_defaults(func=_cmd_agent_docs)
+
+    agent_check = sub.add_parser(
+        "agent-check",
+        help="the end-of-turn check for Claude Code (agent-docs --end-of-turn-check on)",
+        description=(
+            "Claude Code runs this as the agent finishes; 'metaobjects agent-docs "
+            "--end-of-turn-check on' sets that up. It reads the event on stdin. When the model "
+            "or a generated file changed since the last clean check it runs 'metaobjects verify "
+            "--codegen', and prints a failure for the agent to repair. It prints nothing when "
+            "all is well, and always exits 0."
+        ),
+    )
+    agent_check.set_defaults(func=lambda _args: run_agent_check())
 
     return parser
 

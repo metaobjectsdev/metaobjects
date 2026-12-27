@@ -97,6 +97,10 @@ public class GeneratorGoldenTests
     private static string GoldenDir() =>
         Path.Combine(CorpusPaths.RepoRoot(), "server", "csharp", "MetaObjects.Codegen.Tests", "Golden", "pre-hooks");
 
+    // The goldens are frozen output of an earlier version, header note included; the note is the one
+    // thing that has changed since.
+    private static string WithCapturedNote(string content) => content.Replace(EditNote.Text, "Do not edit by hand.");
+
     [Fact]
     public void Default_output_matches_the_output_captured_before_the_hooks()
     {
@@ -120,7 +124,7 @@ public class GeneratorGoldenTests
         var expected = Directory.GetFiles(dir).Select(p => Path.GetFileName(p)).Order().ToList();
         Assert.Equal(expected, files.Select(f => f.Path).Order().ToList());
         foreach (var f in files)
-            Assert.Equal(File.ReadAllText(Path.Combine(dir, f.Path)), f.Content);
+            Assert.Equal(File.ReadAllText(Path.Combine(dir, f.Path)), WithCapturedNote(f.Content));
     }
 
     // The constructs the second round of hooks reaches (captured as described at the top):
@@ -220,6 +224,6 @@ public class GeneratorGoldenTests
         var expected = Directory.GetFiles(dir).Select(p => Path.GetFileName(p)).Order().ToList();
         Assert.Equal(expected, files.Select(f => f.Path).Order().ToList());
         foreach (var f in files)
-            Assert.Equal(File.ReadAllText(Path.Combine(dir, f.Path)), f.Content);
+            Assert.Equal(File.ReadAllText(Path.Combine(dir, f.Path)), WithCapturedNote(f.Content));
     }
 }
