@@ -94,8 +94,8 @@ object KotlinRedaction {
      * the stored row (Postgres adds a `Detail: Failing row contains (...)` line), and both Exposed, which
      * logs every failed attempt itself, and Spring would log it. So the error is replaced INSIDE the
      * transaction block, before Exposed sees it. The replacement is a `java.sql.SQLException` with the
-     * same SQLSTATE, vendor code and constraint words, so Exposed still rolls back and retries, and
-     * a constraint handler still classifies it.
+     * same SQLSTATE and vendor code (SQLite's generic code becomes the extended one for the constraint),
+     * so Exposed still rolls back and retries, and a constraint handler still classifies it.
      */
     fun writeValueFree(w: KotlinWriter, subject: String) {
         w.doc(
@@ -107,29 +107,77 @@ object KotlinRedaction {
         w.indented { w.line("try { write() } catch (e: java.sql.SQLException) { throw valueFreeError(e) }") }.blank()
         w.doc(
             "The error to log in place of [e]: the entity, each exception's class, SQLSTATE and vendor",
-            "code, the words that say which constraint failed, and the original stack trace. An",
-            "exception with no database error in it is the application's own and is returned as it is.",
+            "code, and the original stack trace. An exception with no database error in it is the",
+            "application's own and is returned as it is.",
         )
         w.open("private fun valueFreeError(e: Exception): Exception {")
         w.line("if (e is ValueFreeSqlException) return e")
         w.line("val chain = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }.take(8).toList()")
         w.line("val errors = chain.filterIsInstance<java.sql.SQLException>()")
+        w.indented { w.line(".flatMap { head -> generateSequence(head) { if (it.nextException === it) null else it.nextException }.take(8) }") }
         w.line("if (errors.isEmpty()) return e")
         w.open("val kinds = chain.joinToString(\"; \") { t ->")
         w.line("t.javaClass.name + if (t is java.sql.SQLException) \" (SQLSTATE \" + t.sqlState + \", code \" + t.errorCode + \")\" else \"\"")
         w.close("}")
-        w.line("val text = chain.mapNotNull { it.message }.joinToString(\" \").uppercase()")
-        w.open("val words = listOf(")
-        w.line("\"FOREIGN KEY\", \"UNIQUE CONSTRAINT\", \"CHECK CONSTRAINT\", \"NOT NULL\", \"SQLITE_CONSTRAINT_FOREIGNKEY\",")
-        w.line("\"SQLITE_CONSTRAINT_UNIQUE\", \"SQLITE_CONSTRAINT_CHECK\", \"SQLITE_CONSTRAINT_NOTNULL\",")
-        w.close(").filter { it in text }.joinToString(\"\") { \"; \" + it }")
+        w.line("val classified = errors.firstOrNull { constraintKind(it) != null }")
+        w.line("val state = (classified ?: errors.firstOrNull { !it.sqlState.isNullOrEmpty() })?.sqlState?.ifEmpty { null }")
+        w.line("val code = (classified ?: errors.firstOrNull { it.errorCode != 0 })?.errorCode ?: 0")
+        w.open("val sqliteCode = if (classified != null && state == null && (code == 0 || code == 19 || code == 1811)) {")
+        w.open("when (constraintKind(classified)) {")
+        w.line("\"foreign_key\" -> 787")
+        w.line("\"unique\" -> 2067")
+        w.line("\"check\" -> 275")
+        w.line("\"not_null\" -> 1299")
+        w.line("else -> null")
+        w.close("}")
+        w.close("} else null")
         w.open("return ValueFreeSqlException(")
-        w.line("\"$subject database call failed: \" + kinds + words + \". The driver's text is left out: it can carry a secret.\",")
-        w.line("errors.firstNotNullOfOrNull { it.sqlState },")
-        w.line("errors.first().errorCode,")
+        w.line("\"$subject database call failed: \" + kinds + \". The driver's text is left out: it can carry a secret.\",")
+        w.line("state,")
+        w.line("sqliteCode ?: code,")
         w.close(").apply { stackTrace = e.stackTrace }")
         w.close("}").blank()
         w.line("private class ValueFreeSqlException(message: String, state: String?, code: Int) :")
         w.indented { w.line("java.sql.SQLException(message, state, code)") }.blank()
+        writeConstraintKind(w)
+    }
+
+    /**
+     * The one classification of a database error, read by the constraint handler and by
+     * [writeValueFree]'s redaction. Message text is read ONLY from a leaf SQLite SQLException with no
+     * SQLSTATE and a generic code (0 or 19), anchored to its fixed opening prefix, so wrapper messages
+     * carrying SQL and written values are never searched.
+     */
+    fun writeConstraintKind(w: KotlinWriter) {
+        w.doc("The constraint [sql] itself reports, or null.")
+        w.open("private fun constraintKind(sql: java.sql.SQLException): String? = when (sql.sqlState) {")
+        w.line("\"23001\", \"23503\", \"23506\" -> \"foreign_key\"")
+        w.line("\"23505\" -> \"unique\"")
+        w.line("\"23513\", \"23514\" -> \"check\"")
+        w.line("\"23502\" -> \"not_null\"")
+        w.open("else -> when (sql.errorCode) {")
+        w.line("787, 1216, 1217, 1451, 1452 -> \"foreign_key\"")
+        w.line("2067, 1555, 1062 -> \"unique\"")
+        w.line("275, 3819 -> \"check\"")
+        w.line("1299, 1048 -> \"not_null\"")
+        w.open("0, 19, 1811 -> if (sql.sqlState.isNullOrEmpty() && sql.cause !is java.sql.SQLException) {")
+        w.line("val msg = sql.message ?: \"\"")
+        w.line("val triggerFk = Regex(\"^(?:\\\\[SQLITE_CONSTRAINT_TRIGGER] [^\\\\n(]*\\\\(FOREIGN KEY constraint failed\\\\)|FOREIGN KEY constraint failed)\\$\")")
+        w.open("if (triggerFk.matches(msg)) \"foreign_key\" else if (sql.errorCode != 1811) {")
+        w.line("val sqlitePrefix = Regex(\"^(?:\\\\[SQLITE_CONSTRAINT_(FOREIGNKEY|UNIQUE|PRIMARYKEY|CHECK|NOTNULL)]|(?:\\\\[SQLITE_CONSTRAINT] [^\\\\n(]*\\\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\\\)|\\$))\")")
+        w.line("val m = sqlitePrefix.find(msg)")
+        w.open("when (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] }) {")
+        w.line("\"FOREIGNKEY\", \"FOREIGN KEY\" -> \"foreign_key\"")
+        w.line("\"UNIQUE\", \"PRIMARYKEY\", \"PRIMARY KEY\" -> \"unique\"")
+        w.line("\"CHECK\" -> \"check\"")
+        w.line("\"NOTNULL\", \"NOT NULL\" -> \"not_null\"")
+        w.line("else -> null")
+        w.close("}")
+        w.close("} else null")
+        w.close("} else null")
+        w.line("else -> null")
+        w.close("}")
+        w.close("}")
+        w.blank()
     }
 }

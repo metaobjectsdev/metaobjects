@@ -4,34 +4,7 @@
 //   - insert: the key is the written key columns, plus the AUTO_INCREMENT id the server
 //     reports when the table has one and the caller did not supply it;
 //   - update: the row is re-selected with the same WHERE (absent → null).
-// Constraint errors are recognised by mysql2's error `code`, walked through any wrapper's
-// `cause` chain (Drizzle wraps driver errors).
 import type { Row } from "../persistence-driver.js";
-
-export type ConstraintKindName = "unique" | "foreign_key" | "not_null" | "check";
-
-const MYSQL_CODES: Record<string, ConstraintKindName> = {
-  ER_DUP_ENTRY: "unique",
-  ER_NO_REFERENCED_ROW_2: "foreign_key",
-  ER_ROW_IS_REFERENCED_2: "foreign_key",
-  ER_NO_REFERENCED_ROW: "foreign_key",
-  ER_ROW_IS_REFERENCED: "foreign_key",
-  ER_BAD_NULL_ERROR: "not_null",
-  ER_CHECK_CONSTRAINT_VIOLATED: "check",
-};
-
-/** The constraint kind a mysql2 error (or a wrapper around one) reports, else null. */
-export function mysqlConstraintKind(err: unknown): ConstraintKindName | null {
-  let cur: unknown = err;
-  for (let depth = 0; depth < 8 && typeof cur === "object" && cur !== null; depth++) {
-    const code = (cur as { code?: unknown }).code;
-    if (typeof code === "string" && code in MYSQL_CODES) return MYSQL_CODES[code]!;
-    const next = (cur as { cause?: unknown }).cause;
-    if (next === cur) break;
-    cur = next;
-  }
-  return null;
-}
 
 /**
  * The key-column values of a row just inserted: every key column the caller wrote, and the

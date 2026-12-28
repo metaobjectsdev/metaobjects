@@ -145,4 +145,109 @@ public class ConstraintErrorsTest {
         RuntimeException own = new IllegalStateException("the app's own words");
         assertSame(own, ConstraintErrors.withoutValues("Account", own));
     }
+
+    @Test
+    public void writtenValuesHoldingCodeAndWordsAreNotClassified() {
+        SQLException tooLong = new SQLException(
+            "ERROR: value too long for type character varying(10)\n"
+                + "  Detail: Failing row contains (23505, unique constraint).",
+            "22001");
+        RuntimeException springWrapped = new RuntimeException(
+            "PreparedStatementCallback; SQL [insert into items (id, title) values ('23505', 'unique constraint')]",
+            tooLong);
+
+        assertNull("value too long must stay unclassified even when row holds 23505 and 'unique constraint'",
+            ConstraintErrors.classify(springWrapped));
+    }
+
+    @Test
+    public void classifiesMysqlVendorCodesAndIgnoresQuotedValues() {
+        // MySQL's duplicate message quotes the value; the vendor code (1062) must decide, not the quoted words.
+        ConstraintErrors.Failure dup = ConstraintErrors.classify(wrapped(
+            new SQLException("Duplicate entry 'FOREIGN KEY constraint failed' for key 'items.title'", "23000", 1062)));
+        assertNotNull(dup);
+        assertEquals(409, dup.status());
+        assertEquals(ConstraintErrors.Kind.UNIQUE, dup.kind());
+
+        for (int fkCode : new int[] { 1216, 1217, 1451, 1452 }) {
+            ConstraintErrors.Failure fk = ConstraintErrors.classify(wrapped(
+                new SQLException("Cannot add or update a child row", "23000", fkCode)));
+            assertNotNull("vendor code " + fkCode, fk);
+            assertEquals(409, fk.status());
+            assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, fk.kind());
+        }
+
+        ConstraintErrors.Failure chk = ConstraintErrors.classify(wrapped(
+            new SQLException("Check constraint 'items_chk_1' is violated.", "HY000", 3819)));
+        assertNotNull(chk);
+        assertEquals(400, chk.status());
+        assertEquals(ConstraintErrors.Kind.CHECK, chk.kind());
+
+        ConstraintErrors.Failure nn = ConstraintErrors.classify(wrapped(
+            new SQLException("Column 'title' cannot be null", "23000", 1048)));
+        assertNotNull(nn);
+        assertEquals(400, nn.status());
+        assertEquals(ConstraintErrors.Kind.NOT_NULL, nn.kind());
+
+        // MySQL 1406 (ER_DATA_TOO_LONG) carrying 23505 and 'unique constraint' must stay unclassified.
+        assertNull(ConstraintErrors.classify(wrapped(
+            new SQLException("Data too long for column 'title': 23505 unique constraint", "22001", 1406))));
+    }
+
+    @Test
+    public void classifiesSqliteExtendedCodesAndOpeningPrefixesOnly() {
+        // Extended result codes via vendor errorCode.
+        assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, ConstraintErrors.classify(wrapped(new SQLException("x", null, 787))).kind());
+        assertEquals(ConstraintErrors.Kind.UNIQUE, ConstraintErrors.classify(wrapped(new SQLException("x", null, 2067))).kind());
+        assertEquals(ConstraintErrors.Kind.UNIQUE, ConstraintErrors.classify(wrapped(new SQLException("x", null, 1555))).kind());
+        assertEquals(ConstraintErrors.Kind.CHECK, ConstraintErrors.classify(wrapped(new SQLException("x", null, 275))).kind());
+        assertEquals(ConstraintErrors.Kind.NOT_NULL, ConstraintErrors.classify(wrapped(new SQLException("x", null, 1299))).kind());
+
+        // sqlite-jdbc generic errorCode 19 with its fixed opening prefix.
+        assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, ConstraintErrors.classify(wrapped(
+            new SQLException("[SQLITE_CONSTRAINT_FOREIGNKEY] A foreign key constraint failed (FOREIGN KEY constraint failed)", null, 19))).kind());
+        assertEquals(ConstraintErrors.Kind.UNIQUE, ConstraintErrors.classify(wrapped(
+            new SQLException("[SQLITE_CONSTRAINT_UNIQUE] A UNIQUE constraint failed (UNIQUE constraint failed: t.c)", null, 19))).kind());
+        assertEquals(ConstraintErrors.Kind.UNIQUE, ConstraintErrors.classify(wrapped(
+            new SQLException("[SQLITE_CONSTRAINT_PRIMARYKEY] A PRIMARY KEY constraint failed (UNIQUE constraint failed: t.id)", null, 19))).kind());
+        assertEquals(ConstraintErrors.Kind.CHECK, ConstraintErrors.classify(wrapped(
+            new SQLException("[SQLITE_CONSTRAINT_CHECK] A CHECK constraint failed (CHECK constraint failed: age > 0)", null, 19))).kind());
+        assertEquals(ConstraintErrors.Kind.NOT_NULL, ConstraintErrors.classify(wrapped(
+            new SQLException("[SQLITE_CONSTRAINT_NOTNULL] A NOT NULL constraint failed (NOT NULL constraint failed: t.c)", null, 19))).kind());
+        assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, ConstraintErrors.classify(wrapped(
+            new SQLException("[SQLITE_CONSTRAINT] Abort due to constraint violation (FOREIGN KEY constraint failed)", null, 19))).kind());
+
+        // sqlite-jdbc ON DELETE RESTRICT reports SQLITE_CONSTRAINT_TRIGGER (1811 or 19) with exact FOREIGN KEY constraint failed.
+        assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, ConstraintErrors.classify(wrapped(
+            new SQLException("[SQLITE_CONSTRAINT_TRIGGER] A RAISE function within a trigger fired, causing the SQL statement to abort (FOREIGN KEY constraint failed)", null, 19))).kind());
+        assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, ConstraintErrors.classify(wrapped(
+            new SQLException("FOREIGN KEY constraint failed", null, 1811))).kind());
+
+        // A trigger or unrelated SQLite error holding 'UNIQUE constraint failed' later in the text must stay null.
+        assertNull(ConstraintErrors.classify(wrapped(
+            new SQLException("[SQLITE_CONSTRAINT_TRIGGER] trigger refused: 23505 UNIQUE constraint failed", null, 19))));
+        assertNull(ConstraintErrors.classify(wrapped(
+            new SQLException("[SQLITE_CONSTRAINT_TRIGGER] A RAISE function within a trigger fired, causing the SQL statement to abort (UNIQUE constraint failed: fake)", null, 1811))));
+    }
+
+    @Test
+    public void classifiesH2AndDerbyAndPostgresRestrictSqlStates() {
+        ConstraintErrors.Failure pgRestrict = ConstraintErrors.classify(
+            wrapped(new SQLException("update or delete violates restrict constraint", "23001")));
+        assertNotNull(pgRestrict);
+        assertEquals(409, pgRestrict.status());
+        assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, pgRestrict.kind());
+
+        ConstraintErrors.Failure fkMissingParent = ConstraintErrors.classify(
+            wrapped(new SQLException("Referential integrity constraint violation", "23506", 23506)));
+        assertNotNull(fkMissingParent);
+        assertEquals(409, fkMissingParent.status());
+        assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, fkMissingParent.kind());
+
+        ConstraintErrors.Failure chk = ConstraintErrors.classify(
+            wrapped(new SQLException("Check constraint violation", "23513", 23513)));
+        assertNotNull(chk);
+        assertEquals(400, chk.status());
+        assertEquals(ConstraintErrors.Kind.CHECK, chk.kind());
+    }
 }

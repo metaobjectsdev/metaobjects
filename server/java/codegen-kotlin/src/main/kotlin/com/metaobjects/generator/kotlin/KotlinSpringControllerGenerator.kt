@@ -1874,28 +1874,19 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // RuntimeException never matched and Spring answered every conflict with a 500.
         w.line("@ExceptionHandler(RuntimeException::class, java.sql.SQLException::class)")
         w.open("fun handleConstraintViolation(e: Exception): ResponseEntity<Any> {")
-        // Depth-bounded and self-reference-guarded: a wrapper whose cause is itself is legal.
-        // SQLState is read via the JDK's own java.sql.SQLException (FQN inline — the #179 guard
-        // forbids surfacing an un-imported type), so no driver is referenced.
-        w.line("val text = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }")
+        // Depth-bounded and self-reference-guarded: each SQLException in the cause/nextException
+        // chains is classified on its own (see [KotlinRedaction.writeConstraintKind]).
+        w.line("val sqlErrors = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }")
         w.indented {
             w.line(".take(8)")
-            w.line(".flatMap { t -> sequenceOf((t as? java.sql.SQLException)?.sqlState, t.message) }")
-            w.line(".filterNotNull()")
-            w.line(".joinToString(\" \")")
-            w.line(".uppercase()")
+            w.line(".filterIsInstance<java.sql.SQLException>()")
+            w.line(".flatMap { head -> generateSequence(head) { if (it.nextException === it) null else it.nextException }.take(8) }")
         }
-        w.open("val kind = when {")
-        w.line("\"23503\" in text || \"FOREIGN KEY\" in text || \"SQLITE_CONSTRAINT_FOREIGNKEY\" in text -> \"foreign_key\"")
-        w.line("\"23505\" in text || \"UNIQUE CONSTRAINT\" in text || \"SQLITE_CONSTRAINT_UNIQUE\" in text -> \"unique\"")
-        w.line("\"23514\" in text || \"CHECK CONSTRAINT\" in text || \"SQLITE_CONSTRAINT_CHECK\" in text -> \"check\"")
-        w.line("\"23502\" in text || \"NOT NULL\" in text || \"SQLITE_CONSTRAINT_NOTNULL\" in text -> \"not_null\"")
-        w.line(if (redactAs == null) "else -> throw e" else "else -> throw valueFreeError(e)")
-        w.close("}")
+        w.line("val kind = sqlErrors.firstNotNullOfOrNull { constraintKind(it) } ?: throw ", if (redactAs == null) "e" else "valueFreeError(e)")
         w.line("val status = if (kind == \"foreign_key\" || kind == \"unique\") HttpStatus.CONFLICT else HttpStatus.BAD_REQUEST")
         w.line("return ResponseEntity.status(status).body(mapOf(\"error\" to \"constraint_violation\", \"constraint\" to kind) as Any)")
         w.close("}").blank()
-        if (redactAs != null) KotlinRedaction.writeValueFree(w, redactAs)
+        if (redactAs == null) KotlinRedaction.writeConstraintKind(w) else KotlinRedaction.writeValueFree(w, redactAs)
     }
 
     /** A path id that does not convert to the key type is `400 {"error": "invalid_id"}`. */

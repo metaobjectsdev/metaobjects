@@ -117,6 +117,24 @@ describe("inWriteTransaction", () => {
       console.error = quiet;
     }
   });
+
+  test("an unrelated Drizzle failure whose row holds 23505 and 'unique constraint' is not answered as 409", async () => {
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      const bogus = sqliteTable("no_such_table", {
+        id: integer("id").primaryKey(),
+        title: text("title").notNull(),
+      });
+      await expect(
+        inWriteTransaction(db, undefined, (tx) =>
+          insertRow(tx, bogus, { id: 23505, title: "unique constraint" }, "sqlite"),
+        ),
+      ).rejects.toBeInstanceOf(RedactedDatabaseError);
+    } finally {
+      console.error = quiet;
+    }
+  });
 });
 
 describe("validateBody", () => {
