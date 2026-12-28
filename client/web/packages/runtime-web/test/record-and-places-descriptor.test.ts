@@ -149,19 +149,17 @@ describe("buildRecordDescriptor & buildPlacesDescriptor", () => {
     const serverMap = screenMap(loaded.root);
     const runtimeMap = buildPlacesDescriptor(model);
 
-    // Same set of places (derived, extra screen groups like Order.brief, written pages, and nested steps).
-    const sortByName = <T extends { readonly name: string }>(arr: readonly T[]) =>
-      [...arr].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-
+    // Exact parity with `screenMap(root)` on both places and arrows (free + written, canonical order).
     expect(
-      sortByName(runtimeMap.places).map((p) => ({
+      runtimeMap.places.map((p) => ({
         name: p.name, kind: p.kind, parent: p.parent, object: p.object, group: p.group,
       })),
     ).toEqual(
-      sortByName(serverMap.places).map((p) => ({
+      serverMap.places.map((p) => ({
         name: p.name, kind: p.kind, parent: p.parent, object: p.object, group: p.group,
       })),
     );
+    expect(runtimeMap.arrows).toEqual(serverMap.arrows);
 
     // Steps are non-addressable; written pages and derived places are addressable.
     expect(runtimeMap.places.filter((p) => p.kind === "step").every((p) => !p.addressable && p.defaultPath === null)).toBe(true);

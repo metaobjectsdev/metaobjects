@@ -2,17 +2,22 @@
 // Mirrors `screenMap(root)` and `screensPlacesModelOf(root)` for browser-side navigation.
 
 import {
-  APP_ATTR_SHELL, APP_SUBTYPE_CLIENT, DOC_ATTR_TITLE, ENTITY_SCREEN_GROUP_NAMES,
+  APP_ATTR_SHELL, APP_SUBTYPE_CLIENT, CARDINALITY_ONE, DOC_ATTR_TITLE, ENTITY_SCREEN_GROUP_NAMES,
   GROUP_NAME_CREATE, GROUP_NAME_LIST, GROUP_NAME_UPDATE, GROUP_NAME_VIEW,
-  GROUP_SUBTYPE_VIEWS, OBJECT_SUBTYPE_ENTITY, PLACE_ATTR_OPENS, PROJECTION_SCREEN_GROUP_NAMES,
-  STANDARD_GROUP_NAMES,
+  GROUP_SUBTYPE_VIEWS, IDENTITY_ATTR_FIELDS, IDENTITY_REFERENCE_ATTR_REFERENCES,
+  IDENTITY_SUBTYPE_REFERENCE, OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION,
+  ORIGIN_PASSTHROUGH_ATTR_FROM, ORIGIN_PASSTHROUGH_ATTR_VIA, ORIGIN_SUBTYPE_PASSTHROUGH,
+  PLACE_ATTR_OPENS, PROJECTION_SCREEN_GROUP_NAMES, RELATIONSHIP_ATTR_CARDINALITY,
+  RELATIONSHIP_ATTR_OBJECT_REF, STANDARD_GROUP_NAMES, VIEW_SUBTYPE_HOTLINK,
 } from "@metaobjectsdev/metadata/constants";
-import type { MetaModelRead, MetaPlaceRead, MetaRead } from "../meta-read.js";
-import { crudPermissionFor, strList } from "./group-views.js";
-import { buildListDescriptor } from "./list-descriptor.js";
+import type { MetaFieldRead, MetaModelRead, MetaPlaceRead, MetaRead } from "../meta-read.js";
+import {
+  crudPermissionFor, findGroup, groupViews, pkFieldsOf, resolveObjectRef, strList,
+} from "./group-views.js";
+import { buildActionsDescriptor } from "./list-descriptor.js";
 import {
   canonicalOpensTarget, derivedPlaceNameFor, isAppendOnlyObject, isDrawnObject,
-  objectAddressOf, objectVerbsOf, screenKindOf, writtenPlaceNameFor,
+  objectAddressOf, objectVerbsOf, resolveWrittenPlace, screenKindOf, writtenPlaceNameFor,
 } from "./surface-rules.js";
 import { humanizeWord } from "./words.js";
 
@@ -59,20 +64,57 @@ function defaultPathFor(model: MetaModelRead, object: MetaRead, group: string, k
   return kind === GROUP_NAME_LIST ? `${base}/${group}` : `${base}/:key/${group}`;
 }
 
+function derivedHotlinkTargetOf(model: MetaModelRead, obj: MetaRead, field: MetaFieldRead): MetaRead | undefined {
+  if (pkFieldsOf(obj).includes(field.name)) return obj;
+  const fromPkg = obj.package ?? model.package;
+  for (const id of obj.identities?.() ?? []) {
+    if (id.subType !== IDENTITY_SUBTYPE_REFERENCE) continue;
+    if (!strList(id.attr(IDENTITY_ATTR_FIELDS)).includes(field.name)) continue;
+    const target = resolveObjectRef(model, id.attr(IDENTITY_REFERENCE_ATTR_REFERENCES), fromPkg);
+    if (target !== undefined && isDrawnObject(target)) return target;
+  }
+  for (const o of field.origins?.() ?? []) {
+    if (o.subType !== ORIGIN_SUBTYPE_PASSTHROUGH) continue;
+    const target = resolveObjectRef(model, o.attr(ORIGIN_PASSTHROUGH_ATTR_FROM), fromPkg);
+    if (target === undefined || !isDrawnObject(target)) continue;
+    if (typeof o.attr(ORIGIN_PASSTHROUGH_ATTR_VIA) === "string") return target;
+    let base: MetaRead | undefined;
+    if (obj.subType === OBJECT_SUBTYPE_PROJECTION) {
+      for (const f of obj.fields()) {
+        for (const fo of f.origins?.() ?? []) {
+          if (fo.subType === ORIGIN_SUBTYPE_PASSTHROUGH && fo.attr(ORIGIN_PASSTHROUGH_ATTR_VIA) === undefined) {
+            base = resolveObjectRef(model, fo.attr(ORIGIN_PASSTHROUGH_ATTR_FROM), fromPkg);
+            break;
+          }
+        }
+        if (base !== undefined) break;
+      }
+    }
+    if (target !== obj && target !== base) return target;
+  }
+  return undefined;
+}
+
 /** Build the runtime places, arrows, frames/menus, and permissions descriptor from `MetaModelRead`. */
 export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescriptor {
   const clientFrames: Record<string, string> = {};
   const frameSet = new Set<string>();
   for (const app of model.apps?.() ?? []) {
     if (app.subType !== APP_SUBTYPE_CLIENT) continue;
-    const shell = app.attr(APP_ATTR_SHELL);
-    if (typeof shell === "string" && shell.length > 0) { clientFrames[app.name] = shell; frameSet.add(shell); }
+    const rawShell = app.attr(APP_ATTR_SHELL);
+    if (typeof rawShell === "string" && rawShell.length > 0) {
+      const resolved = resolveWrittenPlace(model, rawShell, app.package ?? model.package);
+      const canonical = resolved !== undefined ? writtenPlaceNameFor(model, resolved) : rawShell;
+      clientFrames[app.name] = canonical;
+      frameSet.add(canonical);
+    }
   }
 
   const arrowKey = new Set<string>();
   const arrows: RuntimeScreenArrow[] = [];
   const opensByPlace = new Map<string, string[]>();
   const addArrow = (from: string, to: string, kind: "free" | "written") => {
+    if (from === to) return;
     const k = `${from}\0${to}\0${kind}`;
     if (arrowKey.has(k)) return;
     arrowKey.add(k);
@@ -106,17 +148,18 @@ export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescrip
     };
     places.push(desc);
     placeByName.set(desc.name, desc);
-    for (const step of steps) { addArrow(placeName, step.name, "free"); visitPlace(step, placeName); }
+    if (steps[0] !== undefined) addArrow(placeName, steps[0].name, "free");
+    for (const step of steps) visitPlace(step, placeName);
   };
   for (const p of model.places?.() ?? []) visitPlace(p, null);
 
   for (const obj of model.objects()) {
     if (!isDrawnObject(obj)) continue;
-    const baseGroups: readonly RuntimePlaceKind[] = obj.subType === OBJECT_SUBTYPE_ENTITY
+    const isEntity = obj.subType === OBJECT_SUBTYPE_ENTITY;
+    const baseGroups: readonly RuntimePlaceKind[] = isEntity
       ? ENTITY_SCREEN_GROUP_NAMES : PROJECTION_SCREEN_GROUP_NAMES;
     const verbs = objectVerbsOf(model, obj);
     const appendOnly = isAppendOnlyObject(model, obj);
-    const listDesc = buildListDescriptor(model, obj);
     const extraGroups: Array<{ group: string; kind: RuntimePlaceKind }> = [];
     for (const g of obj.groups?.() ?? []) {
       if (g.subType !== GROUP_SUBTYPE_VIEWS || STANDARD_SET.has(g.name)) continue;
@@ -128,6 +171,18 @@ export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescrip
       ...baseGroups.map((k) => ({ group: k, kind: k })),
       ...extraGroups,
     ];
+    const listName = derivedPlaceNameFor(model, obj, GROUP_NAME_LIST)!;
+    const viewName = derivedPlaceNameFor(model, obj, GROUP_NAME_VIEW)!;
+    const createName = derivedPlaceNameFor(model, obj, GROUP_NAME_CREATE)!;
+    const updateName = derivedPlaceNameFor(model, obj, GROUP_NAME_UPDATE)!;
+    const qualifier = listName.slice(0, -(GROUP_NAME_LIST.length + 1));
+    const listedActions = new Map<string, Set<string>>();
+    const ownNames = new Set<string>([
+      ...obj.fields().map((f) => f.name),
+      ...(obj.groups?.() ?? []).map((g) => g.name),
+      ...(obj.relationships?.() ?? []).map((r) => r.name),
+    ]);
+
     for (const { group, kind } of derivedSpecs) {
       const name = derivedPlaceNameFor(model, obj, group)!;
       const verb = VERB_BY_GROUP[kind]!;
@@ -136,38 +191,80 @@ export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescrip
       const rawTitle = obj.attr(DOC_ATTR_TITLE);
       const baseTitle = typeof rawTitle === "string" && rawTitle.length > 0 ? rawTitle : humanizeWord(obj.name);
       const desc: RuntimePlaceDescriptor = {
-        name, kind, title: baseTitle, parent: null, object: obj.name, group,
+        name, kind, title: baseTitle, parent: null, object: qualifier, group,
         isFrame: false, hasSteps: false, addressable: true, defaultPath: defaultPathFor(model, obj, group, kind),
         permission: perm, alwaysDenied: (kind === GROUP_NAME_UPDATE && (appendOnly || !verbs.has("update"))) || (kind === GROUP_NAME_CREATE && !verbs.has("create")),
         wordKey: `${name}.title`, opens: [],
       };
       places.push(desc);
       placeByName.set(desc.name, desc);
+
+      if (kind === GROUP_NAME_LIST) {
+        addArrow(name, viewName, "free");
+        if (isEntity) addArrow(name, createName, "free");
+      } else if (kind === GROUP_NAME_VIEW && isEntity) {
+        addArrow(name, updateName, "free");
+        addArrow(name, listName, "free");
+      } else if ((kind === GROUP_NAME_CREATE || kind === GROUP_NAME_UPDATE) && isEntity) {
+        addArrow(name, viewName, "free");
+      }
+
+      const drawsLinks = kind === GROUP_NAME_LIST || kind === GROUP_NAME_VIEW;
+      const actionsHere = new Set<string>();
+      listedActions.set(name, actionsHere);
+      const hasExplicitGroup = findGroup(obj, group) !== undefined;
+      for (const entry of groupViews(model, obj, group)) {
+        if (drawsLinks && entry.view?.subType === VIEW_SUBTYPE_HOTLINK) {
+          const explicitOpens = entry.view.attr(PLACE_ATTR_OPENS);
+          if (typeof explicitOpens === "string" && explicitOpens.length > 0) {
+            addArrow(name, canonicalOpensTarget(model, obj, explicitOpens, true).place, "written");
+          } else if (entry.field !== undefined) {
+            const derived = derivedHotlinkTargetOf(model, obj, entry.field);
+            const targetView = derived !== undefined ? derivedPlaceNameFor(model, derived, GROUP_NAME_VIEW) : undefined;
+            if (targetView !== undefined) addArrow(name, targetView, "free");
+          }
+        }
+        if (entry.kind === "action") {
+          actionsHere.add(entry.text);
+        } else if (entry.relationship !== undefined) {
+          const target = resolveObjectRef(model, entry.relationship.attr(RELATIONSHIP_ATTR_OBJECT_REF), obj.package ?? model.package);
+          if (target !== undefined && isDrawnObject(target)) {
+            const tView = derivedPlaceNameFor(model, target, GROUP_NAME_VIEW)!;
+            const tList = derivedPlaceNameFor(model, target, GROUP_NAME_LIST)!;
+            if (entry.relationship.attr(RELATIONSHIP_ATTR_CARDINALITY) !== CARDINALITY_ONE) {
+              addArrow(name, tView, "free");
+              addArrow(name, tList, "free");
+            } else if (kind !== GROUP_NAME_CREATE && kind !== GROUP_NAME_UPDATE) {
+              addArrow(name, tView, "free");
+            }
+          }
+        } else if (hasExplicitGroup && entry.kind === "unresolved" && !entry.text.includes(".") && !ownNames.has(entry.text)) {
+          const written = resolveWrittenPlace(model, entry.text, obj.package ?? model.package);
+          if (written !== undefined) addArrow(name, writtenPlaceNameFor(model, written), "written");
+        }
+      }
     }
 
-    const listName = derivedPlaceNameFor(model, obj, GROUP_NAME_LIST)!;
-    const viewName = derivedPlaceNameFor(model, obj, GROUP_NAME_VIEW)!;
-    const createName = derivedPlaceNameFor(model, obj, GROUP_NAME_CREATE)!;
-    const updateName = derivedPlaceNameFor(model, obj, GROUP_NAME_UPDATE)!;
-    if (verbs.has("create") && placeByName.has(createName)) { addArrow(listName, createName, "free"); addArrow(createName, listName, "free"); }
-    if (verbs.has("get") && placeByName.has(viewName)) { addArrow(listName, viewName, "free"); addArrow(viewName, listName, "free"); }
-    if (verbs.has("update") && placeByName.has(updateName)) {
-      addArrow(listName, updateName, "free");
-      if (placeByName.has(viewName)) { addArrow(viewName, updateName, "free"); addArrow(updateName, viewName, "free"); }
-    }
-    for (const [groupName, cols] of Object.entries(listDesc.groups)) {
-      const from = derivedPlaceNameFor(model, obj, groupName);
-      if (from === undefined || !placeByName.has(from)) continue;
-      for (const col of cols) if (col.link?.place) addArrow(from, col.link.place, "written");
-    }
-    for (const act of listDesc.actions) {
-      if (act.permission) permissions.add(act.permission);
-      if (act.opens?.place) addArrow(listName, act.opens.place, "written");
-      if (act.place) addArrow(listName, act.place, "written");
+    if (isEntity) {
+      for (const act of buildActionsDescriptor(model, obj)) {
+        if (act.permission) permissions.add(act.permission);
+        if (act.opens?.place === undefined || act.name === "edit" || act.name === "delete") continue;
+        const defaultKind: RuntimePlaceKind = act.on === "row" ? GROUP_NAME_VIEW : GROUP_NAME_LIST;
+        for (const { group, kind } of derivedSpecs) {
+          const dpName = derivedPlaceNameFor(model, obj, group)!;
+          if (kind === defaultKind || listedActions.get(dpName)?.has(act.name)) {
+            addArrow(dpName, act.opens.place, "written");
+          }
+        }
+      }
     }
   }
 
-  const finalizedPlaces = places.map((p) => ({ ...p, opens: opensByPlace.get(p.name) ?? [] }));
+  const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  const finalizedPlaces = places
+    .map((p) => ({ ...p, opens: opensByPlace.get(p.name) ?? [] }))
+    .sort((a, b) => cmp(a.name, b.name));
+  const sortedArrows = [...arrows].sort((a, b) => cmp(a.from, b.from) || cmp(a.to, b.to) || cmp(a.kind, b.kind));
   const finalByName = new Map(finalizedPlaces.map((p) => [p.name, p] as const));
 
   const buildMenu = (name: string, trail: Set<string>): RuntimeMenuNode[] => {
@@ -189,5 +286,5 @@ export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescrip
     framePlace, items: buildMenu(framePlace, new Set([framePlace])),
   }));
 
-  return { places: finalizedPlaces, arrows, frames, clientFrames, permissions: [...permissions].sort() };
+  return { places: finalizedPlaces, arrows: sortedArrows, frames, clientFrames, permissions: [...permissions].sort() };
 }

@@ -1,2 +1,0 @@
-- **runtime-web: runtime form screen descriptor and browser-safe validator (`buildFormDescriptor`, `buildFormSchema`).**
-  `@metaobjectsdev/runtime-web` now exports `buildFormDescriptor` and `buildFormSchema` to derive create/update form layouts, nested sections, joined to-one sections, dependent-field rules (`presentIff` / `requiredWhen`), model defaults, reference pickers, operation `@inputRef` forms, and `{ safeParse }` validators directly from `GET /_meta`, backed by `surface-rules.ts`.
