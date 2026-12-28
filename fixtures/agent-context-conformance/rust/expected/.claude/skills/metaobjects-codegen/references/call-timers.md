@@ -62,8 +62,9 @@ those calls by hand (or resync an unmodified ejected copy with `eject --force`).
     hand-written database query, a file or object-store read/write, or a queue call.
   - Jobs or heavy steps that can take long (batch runs, imports, report rendering).
   - Wrap the slow call itself, not the whole operation around it: in Java, Kotlin, C#, Python,
-    and Rust, a manual timer suppresses automatic inner layers, so a timer around a whole job
-    also hides the generated database and service rows inside it.
+    and Rust a manual timer hides the automatic rows inside it, so a timer around a whole job
+    also hides its database calls; for a job whose inner calls matter, time those calls and
+    leave the job alone.
 - **Never wrap:**
   - Fast pure in-memory code (mappers, formatting, simple calculations) — it wastes CPU and
     memory without revealing real slowness.
@@ -79,8 +80,8 @@ those calls by hand (or resync an unmodified ejected copy with `eject --force`).
 3. Mount the `GET /timers` read address with the environment variable name holding the secret.
 4. Find the calls in custom code that leave the process (HTTP clients, AI providers, own SQL,
    queues, files) and long jobs.
-5. Wrap each slow call once at its own outermost function (not the whole surrounding operation)
-   with the model name and a fixed operation name.
+5. Wrap each slow call itself, once, with the model name and a fixed operation name; not the
+   whole operation around it.
 6. Run the application, exercise a normal call and a failing call, read `GET /timers`, and
    verify that the rows appear and that the failed call is counted.
 
