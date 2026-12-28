@@ -18,6 +18,7 @@ package com.metaobjects.relationship;
 import com.metaobjects.MetaData;
 import com.metaobjects.MetaRoot;
 import com.metaobjects.identity.MetaIdentity;
+import com.metaobjects.identity.ReferenceIdentity;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.loader.References;
 
@@ -86,6 +87,9 @@ public final class M2MFields {
         return targetField;
     }
 
+    /** The junction's two references of an M:N relationship (every column of both keys). */
+    public record M2MReferences(ReferenceIdentity source, ReferenceIdentity target) {}
+
     /** Thrown when a M:N relationship's junction FK fields cannot be derived. */
     public static final class M2MDerivationException extends RuntimeException {
         public M2MDerivationException(String message) {
@@ -107,6 +111,12 @@ public final class M2MFields {
      *         self-join is ambiguous.
      */
     public static M2MFields derive(MetaRelationship rel, MetaObject source, MetaRoot root) {
+        M2MReferences refs = deriveReferences(rel, source, root);
+        return new M2MFields(refFkField(refs.source()), refFkField(refs.target()));
+    }
+
+    /** Derive the source/target junction references for a M:N relationship. */
+    public static M2MReferences deriveReferences(MetaRelationship rel, MetaObject source, MetaRoot root) {
         // The entity that DECLARES `rel` — see the class note. getParent() is the
         // owning entity for both an own declaration and an inherited one (an
         // unmodified inherited child is the SAME node object; an override is a
@@ -137,7 +147,7 @@ public final class M2MFields {
         }
         MetaObject target = References.refTarget(rel, MetaRelationship.ATTR_OBJECT_REF);
 
-        List<MetaIdentity> refs = referenceIdentities(junction);
+        List<ReferenceIdentity> refs = referenceIdentities(junction);
         if (refs.size() != 2) {
             throw new M2MDerivationException(
                 "junction \"" + throughName + "\" for relationship \"" + declaring.getShortName()
@@ -168,8 +178,8 @@ public final class M2MFields {
             // Hetero: match each reference by the ENTITY OBJECT its @references
             // resolves to (FQN-exact), so a same-bare-name cross-package reference
             // binds the correct package rather than the first bare-tail match.
-            MetaIdentity sourceRef = findRefToSubject(refs, declaring, source);
-            MetaIdentity targetRef = findRefToObject(refs, target);
+            ReferenceIdentity sourceRef = findRefToSubject(refs, declaring, source);
+            ReferenceIdentity targetRef = findRefToObject(refs, target);
             String sourceField = sourceRef != null ? refFkField(sourceRef) : null;
             String targetField = targetRef != null ? refFkField(targetRef) : null;
             if (sourceField == null || targetField == null) {
@@ -181,7 +191,7 @@ public final class M2MFields {
                         + "." + rel.getShortName() + "\" must declare one identity.reference to "
                         + subjectLabel + " and one to \"" + stripPackage(targetName) + "\"");
             }
-            return new M2MFields(sourceField, targetField);
+            return new M2MReferences(sourceRef, targetRef);
         }
 
         // Self-join: both references resolve to the same entity.
@@ -194,7 +204,7 @@ public final class M2MFields {
                     "symmetric junction \"" + throughName + "\" for \"" + declaring.getShortName()
                         + "." + rel.getShortName() + "\" has a reference with no @fields");
             }
-            return new M2MFields(a, b);
+            return new M2MReferences(refs.get(0), refs.get(1));
         }
 
         String sourceRefField = rel.getSourceRefField();
@@ -206,8 +216,8 @@ public final class M2MFields {
         }
 
         // Directed self-join: @sourceRefField names the source-side FK; the other ref is the target.
-        MetaIdentity sourceRef = null;
-        for (MetaIdentity ref : refs) {
+        ReferenceIdentity sourceRef = null;
+        for (ReferenceIdentity ref : refs) {
             if (sourceRefField.equals(refFkField(ref))) {
                 sourceRef = ref;
                 break;
@@ -219,19 +229,19 @@ public final class M2MFields {
                     + rel.getShortName() + "\" does not match any identity.reference FK field on"
                     + " junction \"" + throughName + "\"");
         }
-        String targetField = null;
-        for (MetaIdentity ref : refs) {
-            if (ref != sourceRef) {
-                targetField = refFkField(ref);
+        ReferenceIdentity targetRef = null;
+        for (ReferenceIdentity ref : refs) {
+            if (ref != sourceRef && refFkField(ref) != null) {
+                targetRef = ref;
                 break;
             }
         }
-        if (targetField == null) {
+        if (targetRef == null) {
             throw new M2MDerivationException(
                 "junction \"" + throughName + "\" for \"" + declaring.getShortName() + "."
                     + rel.getShortName() + "\" has no distinct target-side reference");
         }
-        return new M2MFields(sourceRefField, targetField);
+        return new M2MReferences(sourceRef, targetRef);
     }
 
     // --- helpers -----------------------------------------------------------
@@ -245,11 +255,11 @@ public final class M2MFields {
      * {@code identities()}. Own-only would drop an inherited reference and
      * mis-derive the M:N FK direction.
      */
-    private static List<MetaIdentity> referenceIdentities(MetaObject junction) {
-        List<MetaIdentity> out = new ArrayList<>();
+    private static List<ReferenceIdentity> referenceIdentities(MetaObject junction) {
+        List<ReferenceIdentity> out = new ArrayList<>();
         for (MetaIdentity child : junction.getIdentities()) {
-            if (MetaIdentity.SUBTYPE_REFERENCE.equals(child.getSubType())) {
-                out.add(child);
+            if (child instanceof ReferenceIdentity ref) {
+                out.add(ref);
             }
         }
         return out;
@@ -280,17 +290,17 @@ public final class M2MFields {
     }
 
     /** The junction reference resolving to either subject entity, or {@code null}. */
-    private static MetaIdentity findRefToSubject(List<MetaIdentity> refs,
-                                                 MetaObject declaring, MetaObject source) {
-        for (MetaIdentity ref : refs) {
+    private static ReferenceIdentity findRefToSubject(List<ReferenceIdentity> refs,
+                                                      MetaObject declaring, MetaObject source) {
+        for (ReferenceIdentity ref : refs) {
             if (isSubject(refTargetObject(ref), declaring, source)) return ref;
         }
         return null;
     }
 
-    private static MetaIdentity findRefToObject(List<MetaIdentity> refs, MetaObject entity) {
+    private static ReferenceIdentity findRefToObject(List<ReferenceIdentity> refs, MetaObject entity) {
         if (entity == null) return null;
-        for (MetaIdentity ref : refs) {
+        for (ReferenceIdentity ref : refs) {
             MetaObject t = refTargetObject(ref);
             if (t != null && t.getName().equals(entity.getName())) return ref;
         }

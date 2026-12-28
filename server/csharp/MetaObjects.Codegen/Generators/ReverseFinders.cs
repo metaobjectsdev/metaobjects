@@ -57,7 +57,7 @@ public static class ReverseFinderBuilder
         var result = new List<ReverseFk>();
         foreach (var reference in entity.ReferenceIdentities())
         {
-            var fkField = reference.Fields.Count > 0 ? reference.Fields[0] : null;
+            var fkField = reference.Fields.Count == 1 ? reference.Fields[0] : null;
             var target = reference.TargetEntity;
             if (string.IsNullOrEmpty(fkField) || string.IsNullOrEmpty(target)) continue;
             // A reference over a flattened value-object member (`address.countryId`) is no property

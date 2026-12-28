@@ -1,0 +1,80 @@
+{
+  "description": "Shared composite-key M:N expectations. Rows share the first key column so a first-column-only join returns wrong rows.",
+  "cases": [
+    {
+      "name": "student-ada-courses",
+      "entity": "Student",
+      "relation": "courses",
+      "by": { "tenantId": 1, "id": 10 },
+      "expectNames": ["Algebra"]
+    },
+    {
+      "name": "student-ben-courses",
+      "entity": "Student",
+      "relation": "courses",
+      "by": { "tenantId": 1, "id": 11 },
+      "expectNames": ["Biology"]
+    },
+    {
+      "name": "student-cy-courses",
+      "entity": "Student",
+      "relation": "courses",
+      "by": { "tenantId": 2, "id": 10 },
+      "expectNames": ["Chess"]
+    },
+    {
+      "name": "student-ben-mentors-reordered-ref",
+      "entity": "Student",
+      "relation": "mentors",
+      "by": { "tenantId": 1, "id": 11 },
+      "expectNames": ["Ada"]
+    },
+    {
+      "name": "student-ada-mentors-empty",
+      "entity": "Student",
+      "relation": "mentors",
+      "by": { "tenantId": 1, "id": 10 },
+      "expectNames": []
+    },
+    {
+      "name": "catalog-7-courses-single-source-composite-target",
+      "entity": "Catalog",
+      "relation": "courses",
+      "by": { "id": 7 },
+      "singleId": 7,
+      "expectNames": ["Biology"]
+    },
+    {
+      "name": "person-eve-friends-symmetric-composite",
+      "entity": "Person",
+      "relation": "friends",
+      "by": { "id": 1, "tenantId": 1 },
+      "singleId": 1,
+      "expectNames": ["Gus"]
+    },
+    {
+      "name": "person-gus-friends-symmetric-composite",
+      "entity": "Person",
+      "relation": "friends",
+      "by": { "id": 2, "tenantId": 2 },
+      "singleId": 2,
+      "expectNames": ["Eve"]
+    },
+    {
+      "name": "member-jo-allies-symmetric-explicit-ref",
+      "entity": "Member",
+      "relation": "allies",
+      "by": { "id": 2, "tenantId": 1 },
+      "singleId": 2,
+      "expectNames": ["Ida"]
+    },
+    {
+      "name": "member-kim-allies-wrong-tenant-empty",
+      "entity": "Member",
+      "relation": "allies",
+      "by": { "id": 3, "tenantId": 1 },
+      "singleId": 3,
+      "expectNames": []
+    }
+  ]
+}

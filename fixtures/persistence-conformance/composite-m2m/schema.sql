@@ -1,0 +1,10 @@
+CREATE TABLE students (tenant_id BIGINT NOT NULL, id BIGINT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+CREATE TABLE courses (tenant_id BIGINT NOT NULL, id BIGINT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+CREATE TABLE enrollments (tenant_id BIGINT NOT NULL, student_id BIGINT NOT NULL, course_id BIGINT NOT NULL, PRIMARY KEY (tenant_id, student_id, course_id));
+CREATE TABLE mentorships (tenant_id BIGINT NOT NULL, pupil_id BIGINT NOT NULL, mentor_id BIGINT NOT NULL, PRIMARY KEY (tenant_id, pupil_id, mentor_id));
+CREATE TABLE catalogs (id BIGINT NOT NULL PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE catalog_courses (catalog_id BIGINT NOT NULL, course_tenant_id BIGINT NOT NULL, course_id BIGINT NOT NULL, PRIMARY KEY (catalog_id, course_tenant_id, course_id));
+CREATE TABLE persons (id BIGINT NOT NULL, tenant_id BIGINT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (id, tenant_id));
+CREATE TABLE friendships (a_id BIGINT NOT NULL, a_tenant_id BIGINT NOT NULL, b_id BIGINT NOT NULL, b_tenant_id BIGINT NOT NULL, PRIMARY KEY (a_id, a_tenant_id, b_id, b_tenant_id));
+CREATE TABLE members (id BIGINT NOT NULL PRIMARY KEY, tenant_id BIGINT NOT NULL, name TEXT NOT NULL);
+CREATE TABLE alliances (a_id BIGINT NOT NULL, a_tenant_id BIGINT NOT NULL, b_id BIGINT NOT NULL, b_tenant_id BIGINT NOT NULL, PRIMARY KEY (a_id, a_tenant_id, b_id, b_tenant_id));

@@ -27,8 +27,6 @@ from ..meta.persistence.source.meta_source import MetaSource
 from ..source_resolution import primary_rdb_source, resolve_table_name
 from .n2m_resolver import (
     N2mDescriptor,
-    collect_column_ids,
-    collect_symmetric_target_ids,
     resolve_n2m_descriptor,
 )
 from .dialect import MYSQL, POSTGRES, Dialect
@@ -481,48 +479,67 @@ class ObjectManagerDb(ObjectManager):
         junction = self._require_entity(desc.junction_entity_name)
         target = self._require_entity(desc.target_entity_name)
 
-        # Source PK value from the in-process record (the relate `by` key).
-        source_pk_field = self._primary_pk_field(entity)
-        source_id = record.get(source_pk_field)
-        if source_id is None:
+        source_key = desc.source_key or ()
+        target_key = desc.target_key or ()
+        if not source_key or not target_key:
+            source_pk_field = self._primary_pk_field(entity)
+            target_pk_field = self._primary_pk_field(target)
+            src_vals = [record.get(source_pk_field)]
+            sym_vals = src_vals
+            src_pairs = ((desc.source_field, source_pk_field),)
+            tgt_pairs = ((desc.target_field, target_pk_field),)
+        else:
+            src_pairs = tuple((p.field, p.target_field) for p in source_key)
+            tgt_pairs = tuple((p.field, p.target_field) for p in target_key)
+            src_vals = [record.get(tf) for _, tf in src_pairs]
+            sym_vals = [record.get(tf) for _, tf in tgt_pairs] if desc.symmetric else []
+        if any(v is None for v in src_vals) or (desc.symmetric and any(v is None for v in sym_vals)):
             return []
 
-        # Physical junction columns for the derived FK fields.
-        source_col = self._junction_column(junction, desc.source_field)
-        target_col = self._junction_column(junction, desc.target_field)
-
-        # Query the junction. Symmetric unions both FK columns; directed/hetero
-        # filter only the source side.
-        select_cols = f"{self._d.quote(source_col)}, {self._d.quote(target_col)}"
+        src_cols = [self._junction_column(junction, f) for f, _ in src_pairs]
+        tgt_cols = [self._junction_column(junction, f) for f, _ in tgt_pairs]
+        all_cols = list(dict.fromkeys([*src_cols, *tgt_cols]))
+        select_cols = ", ".join(self._d.quote(c) for c in all_cols)
+        ph = self._d.placeholder
+        src_where = " AND ".join(f"{self._d.quote(c)} = {ph}" for c in src_cols)
         if desc.symmetric:
-            sql = (
-                f"SELECT {select_cols} FROM {self._relation(junction)} "
-                f"WHERE {self._d.quote(source_col)} = {self._d.placeholder} OR {self._d.quote(target_col)} = {self._d.placeholder}"
-            )
-            params: tuple[Any, ...] = (source_id, source_id)
+            tgt_where = " AND ".join(f"{self._d.quote(c)} = {ph}" for c in tgt_cols)
+            sql = f"SELECT {select_cols} FROM {self._relation(junction)} WHERE ({src_where}) OR ({tgt_where})"
+            params: tuple[Any, ...] = (*src_vals, *sym_vals)
         else:
-            sql = (
-                f"SELECT {select_cols} FROM {self._relation(junction)} "
-                f"WHERE {self._d.quote(source_col)} = {self._d.placeholder}"
-            )
-            params = (source_id,)
+            sql = f"SELECT {select_cols} FROM {self._relation(junction)} WHERE {src_where}"
+            params = tuple(src_vals)
         join_rows = self._driver.select(sql, params).rows
 
-        # Collect the related (target) ids.
-        if desc.symmetric:
-            target_ids = collect_symmetric_target_ids(
-                join_rows, source_col, target_col, {source_id}
-            )
-        else:
-            target_ids = collect_column_ids(join_rows, target_col)
-        if not target_ids:
+        def _key_text(vals: list[Any]) -> str:
+            return "\0".join(str(v) for v in vals)
+
+        src_text = _key_text(src_vals)
+        sym_text = _key_text(sym_vals) if desc.symmetric else ""
+        matched: dict[str, tuple[tuple[str, ...], list[Any]]] = {}
+        src_target_fields = tuple(tf for _, tf in src_pairs)
+        tgt_target_fields = tuple(tf for _, tf in tgt_pairs)
+        for row in join_rows:
+            a = [row.get(c) for c in src_cols]
+            b = [row.get(c) for c in tgt_cols]
+            if desc.symmetric:
+                if all(v is not None for v in a) and _key_text(a) == src_text and all(v is not None for v in b):
+                    matched.setdefault(_key_text(b), (tgt_target_fields, b))
+                if all(v is not None for v in b) and _key_text(b) == sym_text and all(v is not None for v in a):
+                    matched.setdefault(_key_text(a), (src_target_fields, a))
+            elif all(v is not None for v in b):
+                matched.setdefault(_key_text(b), (tgt_target_fields, b))
+        if not matched:
             return []
 
-        # Load the target rows by PK. Reuse find_many so the row shape (metadata
-        # field names) + last_column_oids match every other read path.
-        target_pk_field = self._primary_pk_field(target)
+        if len(tgt_pairs) == 1 and len(src_pairs) == 1:
+            return self.find_many(
+                desc.target_entity_name,
+                {tgt_target_fields[0]: {"in": [vals[0] for _, vals in matched.values()]}},
+            )
         return self.find_many(
-            desc.target_entity_name, {target_pk_field: {"in": target_ids}}
+            desc.target_entity_name,
+            {"or": [dict(zip(fields, vals)) for fields, vals in matched.values()]},
         )
 
     # --- Helpers ---------------------------------------------------------------
@@ -714,6 +731,21 @@ def _compile_filter(
                 if compiled is not None:
                     parts.append("(" + compiled[0] + ")")
                     params.extend(compiled[1])
+            continue
+
+        if field_name == "or" and isinstance(ops, list):
+            or_parts: list[str] = []
+            for child in ops:
+                if not isinstance(child, dict):
+                    raise ValueError(
+                        f"Filter 'or' on '{entity.resolution_key()}' expects filter dicts"
+                    )
+                compiled = _compile_filter(child, entity, column_naming, dialect, subtypes)
+                if compiled is not None:
+                    or_parts.append("(" + compiled[0] + ")")
+                    params.extend(compiled[1])
+            if or_parts:
+                parts.append("(" + " OR ".join(or_parts) + ")")
             continue
 
         mf, col = _resolve_query_field(entity, field_name, column_naming, "filter", subtypes)

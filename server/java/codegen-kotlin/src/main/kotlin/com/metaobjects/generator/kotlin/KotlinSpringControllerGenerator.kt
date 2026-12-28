@@ -2474,7 +2474,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val creds = nav.targetCredentialFields
         val capPlusOne = (maxLimit + 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         w.line("val fetchLimit = requestedLimit ?: $capPlusOne")
-        val ordered = "$query.orderBy(${nav.targetTableObj}.${colProp(nav.targetPkField)} to SortOrder.ASC)"
+        val ordered = if (nav.targetKeyPairs != null) {
+            "$query.orderBy(" + nav.targetKeyPairs.joinToString(", ") {
+                "${nav.targetTableObj}.${colProp(it.targetField)} to SortOrder.ASC"
+            } + ")"
+        } else {
+            "$query.orderBy(${nav.targetTableObj}.${colProp(nav.targetPkField)} to SortOrder.ASC)"
+        }
         val paged = if (api == ExposedApi.V1) {
             "$ordered.limit(fetchLimit).offset(effectiveOffset)"
         } else {

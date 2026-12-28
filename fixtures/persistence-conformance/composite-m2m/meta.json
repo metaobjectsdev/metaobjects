@@ -1,0 +1,143 @@
+{
+  "metadata.root": {
+    "package": "acme::composite",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Student",
+          "children": [
+            { "source.rdb": { "@table": "students" } },
+            { "field.long": { "name": "tenantId", "@column": "tenant_id" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "name" } },
+            { "identity.primary": { "name": "pk", "@fields": ["tenantId", "id"] } },
+            { "relationship.association": { "name": "courses", "@cardinality": "many", "@objectRef": "Course", "@through": "Enrollment" } },
+            { "relationship.association": { "name": "mentors", "@cardinality": "many", "@objectRef": "Student", "@through": "Mentorship", "@sourceRefField": "pupilId" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Course",
+          "children": [
+            { "source.rdb": { "@table": "courses" } },
+            { "field.long": { "name": "tenantId", "@column": "tenant_id" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "name" } },
+            { "identity.primary": { "name": "pk", "@fields": ["tenantId", "id"] } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Enrollment",
+          "children": [
+            { "source.rdb": { "@table": "enrollments" } },
+            { "field.long": { "name": "tenantId", "@column": "tenant_id" } },
+            { "field.long": { "name": "studentId", "@column": "student_id" } },
+            { "field.long": { "name": "courseId", "@column": "course_id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["tenantId", "studentId", "courseId"] } },
+            { "identity.reference": { "name": "student", "@fields": ["tenantId", "studentId"], "@references": "Student" } },
+            { "identity.reference": { "name": "course", "@fields": ["tenantId", "courseId"], "@references": "Course" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Mentorship",
+          "children": [
+            { "source.rdb": { "@table": "mentorships" } },
+            { "field.long": { "name": "tenantId", "@column": "tenant_id" } },
+            { "field.long": { "name": "pupilId", "@column": "pupil_id" } },
+            { "field.long": { "name": "mentorId", "@column": "mentor_id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["tenantId", "pupilId", "mentorId"] } },
+            { "identity.reference": { "name": "pupil", "@fields": ["pupilId", "tenantId"], "@references": "Student.id,tenantId" } },
+            { "identity.reference": { "name": "mentor", "@fields": ["mentorId", "tenantId"], "@references": "Student.id,tenantId" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Catalog",
+          "children": [
+            { "source.rdb": { "@table": "catalogs" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "name" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+            { "relationship.association": { "name": "courses", "@cardinality": "many", "@objectRef": "Course", "@through": "CatalogCourse" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "CatalogCourse",
+          "children": [
+            { "source.rdb": { "@table": "catalog_courses" } },
+            { "field.long": { "name": "catalogId", "@column": "catalog_id" } },
+            { "field.long": { "name": "courseTenantId", "@column": "course_tenant_id" } },
+            { "field.long": { "name": "courseId", "@column": "course_id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["catalogId", "courseTenantId", "courseId"] } },
+            { "identity.reference": { "name": "catalog", "@fields": ["catalogId"], "@references": "Catalog" } },
+            { "identity.reference": { "name": "course", "@fields": ["courseTenantId", "courseId"], "@references": "Course" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Person",
+          "children": [
+            { "source.rdb": { "@table": "persons" } },
+            { "field.long": { "name": "id" } },
+            { "field.long": { "name": "tenantId", "@column": "tenant_id" } },
+            { "field.string": { "name": "name" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id", "tenantId"] } },
+            { "relationship.association": { "name": "friends", "@cardinality": "many", "@objectRef": "Person", "@through": "Friendship", "@symmetric": true } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Friendship",
+          "children": [
+            { "source.rdb": { "@table": "friendships" } },
+            { "field.long": { "name": "aId", "@column": "a_id" } },
+            { "field.long": { "name": "aTenantId", "@column": "a_tenant_id" } },
+            { "field.long": { "name": "bId", "@column": "b_id" } },
+            { "field.long": { "name": "bTenantId", "@column": "b_tenant_id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["aId", "aTenantId", "bId", "bTenantId"] } },
+            { "identity.reference": { "name": "a", "@fields": ["aId", "aTenantId"], "@references": "Person" } },
+            { "identity.reference": { "name": "b", "@fields": ["bId", "bTenantId"], "@references": "Person" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Member",
+          "children": [
+            { "source.rdb": { "@table": "members" } },
+            { "field.long": { "name": "id" } },
+            { "field.long": { "name": "tenantId", "@column": "tenant_id" } },
+            { "field.string": { "name": "name" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+            { "relationship.association": { "name": "allies", "@cardinality": "many", "@objectRef": "Member", "@through": "Alliance", "@symmetric": true } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Alliance",
+          "children": [
+            { "source.rdb": { "@table": "alliances" } },
+            { "field.long": { "name": "aId", "@column": "a_id" } },
+            { "field.long": { "name": "aTenantId", "@column": "a_tenant_id" } },
+            { "field.long": { "name": "bId", "@column": "b_id" } },
+            { "field.long": { "name": "bTenantId", "@column": "b_tenant_id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["aId", "aTenantId", "bId", "bTenantId"] } },
+            { "identity.reference": { "name": "a", "@fields": ["aId", "aTenantId"], "@references": "Member.id,tenantId" } },
+            { "identity.reference": { "name": "b", "@fields": ["bId", "bTenantId"], "@references": "Member.id,tenantId" } }
+          ]
+        }
+      }
+    ]
+  }
+}

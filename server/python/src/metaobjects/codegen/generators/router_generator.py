@@ -953,10 +953,10 @@ def reverse_fks_for(entity: MetaObject) -> list[ReverseFk]:
             continue
         fields = c.get_meta_attr(IDENTITY_ATTR_FIELDS)  # ADR-0039: resolving (identity attr)
         fk_field: str | None = None
-        if isinstance(fields, (list, tuple)) and fields and isinstance(fields[0], str):
+        if isinstance(fields, (list, tuple)) and len(fields) == 1 and isinstance(fields[0], str):
             fk_field = fields[0]
-        elif isinstance(fields, str) and fields:
-            fk_field = fields.split(",")[0].strip() or None
+        elif isinstance(fields, str) and fields and "," not in fields:
+            fk_field = fields.strip() or None
         # #368 fallout: @references may be the dotted `Entity.field` /
         # `Entity.fieldA,fieldB` explicit-fields form (e.g. "acme::sport::Team.id"),
         # not just a bare/qualified entity name; ref_target binds the owner entity and

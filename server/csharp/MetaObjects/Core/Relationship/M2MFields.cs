@@ -58,6 +58,9 @@ public sealed class M2MDerivationException(string message) : Exception(message)
 /// <param name="TargetField">The junction FK field holding the target-entity key.</param>
 public readonly record struct M2MFields(string SourceField, string TargetField);
 
+/// <summary>The junction's two references of an M:N relationship (every column of both keys).</summary>
+public readonly record struct M2MReferences(MetaReferenceIdentity Source, MetaReferenceIdentity Target);
+
 /// <summary>
 /// Derives the source/target junction FK fields for a M:N relationship — the C#
 /// analogue of the TS <c>deriveM2MFields</c>.
@@ -90,6 +93,13 @@ public static class M2MDerivation
     /// when the junction is missing/malformed or the self-join is ambiguous.
     /// </exception>
     public static M2MFields DeriveM2MFields(MetaRelationship rel, MetaObject source, MetaRoot root)
+    {
+        var refs = DeriveM2MReferences(rel, source, root);
+        return new M2MFields(RefFkField(refs.Source)!, RefFkField(refs.Target)!);
+    }
+
+    /// <summary>Derive the source/target junction references for a M:N relationship.</summary>
+    public static M2MReferences DeriveM2MReferences(MetaRelationship rel, MetaObject source, MetaRoot root)
     {
         // The entity that DECLARES `rel` — see the header note. Parent is the owning
         // entity for both an own declaration and an inherited one (an unmodified
@@ -160,7 +170,7 @@ public static class M2MDerivation
                     $"junction \"{throughName}\" for relationship \"{declaring.Name}.{rel.Name}\" must declare one " +
                     $"identity.reference to {subjectLabel} and one to \"{StripPackage(targetName)}\"");
             }
-            return new M2MFields(sourceField, targetField);
+            return new M2MReferences(sourceRef!, targetRef!);
         }
 
         // Self-join: both references resolve to the same entity.
@@ -174,7 +184,7 @@ public static class M2MDerivation
                 throw new M2MDerivationException(
                     $"symmetric junction \"{throughName}\" for \"{declaring.Name}.{rel.Name}\" has a reference with no @fields");
             }
-            return new M2MFields(a, b);
+            return new M2MReferences(refs[0], refs[1]);
         }
 
         string? sourceRefField = rel.SourceRefField;
@@ -200,6 +210,6 @@ public static class M2MDerivation
             throw new M2MDerivationException(
                 $"junction \"{throughName}\" for \"{declaring.Name}.{rel.Name}\" has no distinct target-side reference");
         }
-        return new M2MFields(sourceRefField, directedTargetField);
+        return new M2MReferences(directedSourceRef, directedTargetRef!);
     }
 }

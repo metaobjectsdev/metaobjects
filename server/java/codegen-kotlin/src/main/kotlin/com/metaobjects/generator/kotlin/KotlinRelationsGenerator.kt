@@ -195,7 +195,7 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
             // TPH subtype (FW-3): the shared storage table's rows are ANDed with the
             // discriminator so a sibling subtype's row can't come back. `or` is symmetric-only.
             if (m2mNavs.any { it.nav.symmetric }) w.use(ExposedImports.core(api, "or"))
-            if (m2mNavs.any { it.nav.symmetric || it.nav.targetDiscriminator != null }) {
+            if (m2mNavs.any { it.nav.symmetric || it.nav.targetDiscriminator != null || it.nav.targetKeyPairs != null || it.nav.sourceKeyPairs != null }) {
                 w.use(ExposedImports.core(api, "and"))
             }
         }
@@ -266,10 +266,16 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
                     val tail = if (symDisc != null) {
                         ".where { $target.${KotlinNaming.safeColumnProperty(symDisc.column, api)} eq ${symDisc.valueExpr} }"
                     } else ""
+                    val srcMatch = nav.sourceKeyPairs?.joinToString(" and ") {
+                        "($junction.${KotlinNaming.safeColumnProperty(it.field, api)} eq $target.${KotlinNaming.safeColumnProperty(it.targetField, api)})"
+                    } ?: "($junction.$srcCol eq $target.$tgtPkCol)"
+                    val tgtMatch = nav.targetKeyPairs?.joinToString(" and ") {
+                        "($junction.${KotlinNaming.safeColumnProperty(it.field, api)} eq $target.${KotlinNaming.safeColumnProperty(it.targetField, api)})"
+                    } ?: "($junction.$tgtCol eq $target.$tgtPkCol)"
                     w.block("$target.join($junction, JoinType.INNER) {", "}.select($target.columns)$tail") {
-                        w.line("(($junction.$srcCol eq $target.$tgtPkCol) and ($junction.$tgtCol eq sourceId)) or")
+                        w.line("($srcMatch and ($junction.$tgtCol eq sourceId)) or")
                         w.indented {
-                            w.line("(($junction.$tgtCol eq $target.$tgtPkCol) and ($junction.$srcCol eq sourceId))")
+                            w.line("($tgtMatch and ($junction.$srcCol eq sourceId))")
                         }
                     }
                 } else {
@@ -278,7 +284,10 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
                     // TPH-subtype target ANDs the discriminator into the SAME where — the shared
                     // storage table's join keeps every subtype's rows, so this is what narrows the
                     // result back to just the declared target's own rows.
-                    w.line("$target.join($junction, JoinType.INNER) { $target.$tgtPkCol eq $junction.$tgtCol }")
+                    val joinOn = nav.targetKeyPairs?.joinToString(" and ") {
+                        "($target.${KotlinNaming.safeColumnProperty(it.targetField, api)} eq $junction.${KotlinNaming.safeColumnProperty(it.field, api)})"
+                    } ?: "$target.$tgtPkCol eq $junction.$tgtCol"
+                    w.line("$target.join($junction, JoinType.INNER) { $joinOn }")
                     w.indented {
                         w.line(".select($target.columns)")
                         val disc = nav.targetDiscriminator

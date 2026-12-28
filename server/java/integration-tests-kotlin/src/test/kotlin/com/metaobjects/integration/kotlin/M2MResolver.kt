@@ -2,6 +2,7 @@ package com.metaobjects.integration.kotlin
 
 import com.metaobjects.MetaData
 import com.metaobjects.MetaRoot
+import com.metaobjects.identity.ReferenceIdentity
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.relationship.M2MFields
 import com.metaobjects.relationship.MetaRelationship
@@ -112,6 +113,88 @@ object M2MResolver {
                 while (rs.next()) {
                     val row = LinkedHashMap<String, Any?>(targetCols.size)
                     for (col in targetCols) row[col] = rs.getObject(col)
+                    rows.add(row)
+                }
+            }
+        }
+        return rows
+    }
+
+    fun resolveComposite(
+        conn: Connection,
+        sourceMeta: MetaObject,
+        sourceRecord: Map<String, Any?>,
+        rel: MetaRelationship,
+        root: MetaRoot,
+    ): List<Map<String, Any?>> {
+        val refs = M2MFields.deriveReferences(rel, sourceMeta, root)
+        val junction = com.metaobjects.loader.References.refTarget(rel, MetaRelationship.ATTR_THROUGH)
+            ?: error("Entity '${rel.through}' not found in model root")
+        val target = com.metaobjects.loader.References.refTarget(rel, MetaRelationship.ATTR_OBJECT_REF)
+            ?: error("Entity '${rel.objectRef}' not found in model root")
+
+        fun pairsOf(ref: ReferenceIdentity, fallbackPk: String): List<ReferenceIdentity.KeyPair> =
+            ReferenceIdentity.compositeKeyPairs(junction, ref) ?: listOf(ReferenceIdentity.KeyPair(ref.fields[0], fallbackPk))
+        fun colOf(mc: MetaObject, field: String): String =
+            mc.metaFields.firstOrNull { it.name == field }?.let { f ->
+                if (f.hasMetaAttr("column")) f.getMetaAttr("column").valueAsString else null
+            } ?: field
+
+        val sourcePairs = pairsOf(refs.source, primaryKeyField(sourceMeta))
+        val targetPairs = pairsOf(refs.target, primaryKeyField(target))
+        val sourceVals = sourcePairs.map { sourceRecord[it.targetField] ?: return emptyList() }
+        val symSourceVals = if (rel.isSymmetric) targetPairs.map { sourceRecord[it.targetField] ?: return emptyList() } else emptyList()
+
+        val junctionTable = tableName(junction)
+        val srcCols = sourcePairs.map { colOf(junction, it.field) }
+        val tgtCols = targetPairs.map { colOf(junction, it.field) }
+        val allCols = (srcCols + tgtCols).distinct()
+        val selectCols = allCols.joinToString(", ") { "\"$it\"" }
+        val srcWhere = srcCols.joinToString(" AND ") { "\"$it\" = ?" }
+        val tgtWhere = tgtCols.joinToString(" AND ") { "\"$it\" = ?" }
+        val whereSql = if (rel.isSymmetric) "($srcWhere) OR ($tgtWhere)" else srcWhere
+        val params = if (rel.isSymmetric) sourceVals + symSourceVals else sourceVals
+
+        fun keyText(vals: List<Any?>): String = vals.joinToString("\u0000") { it.toString() }
+        val srcKey = keyText(sourceVals)
+        val symSrcKey = if (rel.isSymmetric) keyText(symSourceVals) else ""
+        val targetKeys = LinkedHashMap<String, Pair<List<ReferenceIdentity.KeyPair>, List<Any?>>>()
+        conn.prepareStatement("SELECT $selectCols FROM \"$junctionTable\" WHERE $whereSql").use { ps ->
+            params.forEachIndexed { i, v -> ps.setObject(i + 1, v) }
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val a = srcCols.map { rs.getObject(it) }
+                    val b = tgtCols.map { rs.getObject(it) }
+                    if (rel.isSymmetric) {
+                        if (a.none { it == null } && keyText(a) == srcKey && b.none { it == null }) {
+                            targetKeys.putIfAbsent(keyText(b), targetPairs to b)
+                        }
+                        if (b.none { it == null } && keyText(b) == symSrcKey && a.none { it == null }) {
+                            targetKeys.putIfAbsent(keyText(a), sourcePairs to a)
+                        }
+                    } else if (b.none { it == null }) {
+                        targetKeys.putIfAbsent(keyText(b), targetPairs to b)
+                    }
+                }
+            }
+        }
+        if (targetKeys.isEmpty()) return emptyList()
+
+        val targetTable = tableName(target)
+        val targetFields = target.metaFields
+        val targetClauses = ArrayList<String>(targetKeys.size)
+        val targetParams = ArrayList<Any?>()
+        for ((pairs, vals) in targetKeys.values) {
+            targetClauses.add("(" + pairs.joinToString(" AND ") { "\"${colOf(target, it.targetField)}\" = ?" } + ")")
+            targetParams.addAll(vals)
+        }
+        val rows = ArrayList<Map<String, Any?>>(targetKeys.size)
+        conn.prepareStatement("SELECT * FROM \"$targetTable\" WHERE ${targetClauses.joinToString(" OR ")}").use { ps ->
+            targetParams.forEachIndexed { i, v -> ps.setObject(i + 1, v) }
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val row = LinkedHashMap<String, Any?>(targetFields.size)
+                    for (f in targetFields) row[f.name] = rs.getObject(colOf(target, f.name))
                     rows.add(row)
                 }
             }
