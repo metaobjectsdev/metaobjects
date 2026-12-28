@@ -25,6 +25,7 @@ import { ObjectManager } from "@metaobjectsdev/runtime-ts";
 import { drizzleDriver } from "@metaobjectsdev/runtime-ts/drivers";
 import { apiGenerators, serveApi } from "../src/api-lane.ts";
 import { executeSql } from "../src/postgres-sql.ts";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres } from "../src/postgres-container.ts";
 
 const META = JSON.stringify({
@@ -237,6 +238,7 @@ export const db = drizzle(pool);
     expect(drizzleCols).toEqual(migrateCols);
 
     const dbMod = (await import(pathToFileURL(join(routesTmp, "db.ts")).href)) as { pool: pg.Pool; db: any };
+    const closeDbPool = pgPoolCloser(dbMod.pool);
     const queriesMod = (await import(pathToFileURL(join(routesTmp, "Auth.queries.ts")).href)) as Record<string, any>;
 
     try {
@@ -302,6 +304,7 @@ export const db = drizzle(pool);
       ] as const) {
         await executeSql(pgContainer.connectionUri, 'TRUNCATE TABLE "auths" RESTART IDENTITY;');
         const laneDb = (await import(pathToFileURL(join(dir, "db.ts")).href)) as { pool: pg.Pool; db: any };
+        const closeLanePool = laneDb.pool === dbMod.pool ? undefined : pgPoolCloser(laneDb.pool);
         const seenSingleCmdRows: Array<Record<string, unknown>> = [];
         const seenBulkCmdRows: Array<Array<Record<string, unknown>>> = [];
         const serviceExtras = lane === "service"
@@ -494,11 +497,11 @@ export const db = drizzle(pool);
           }
         } finally {
           await served.close();
-          if (laneDb.pool !== dbMod.pool) await laneDb.pool.end();
+          if (closeLanePool) await closeLanePool();
         }
       }
     } finally {
-      await dbMod.pool.end();
+      await closeDbPool();
     }
   } finally {
     await pgContainer.stop();

@@ -8,6 +8,7 @@ import { LibsqlDialect } from "@libsql/kysely-libsql";
 import { applyPending, diff, emit, splitSqlStatements, type Dialect, type SchemaSnapshot } from "@metaobjectsdev/migrate-ts";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { Pool } from "pg";
+import { pgPoolCloser } from "../pg-pool-close.ts";
 import { startPostgres } from "../postgres-container.ts";
 import { startLocalD1 } from "../query-scenario-d1.ts";
 
@@ -27,7 +28,12 @@ export interface Engine {
   stop(): Promise<void>;
 }
 
-function throughApply(db: Kysely<Record<string, unknown>>, dialect: "postgres" | "sqlite", close: () => Promise<void>): Database {
+function throughApply(
+  db: Kysely<Record<string, unknown>>,
+  dialect: "postgres" | "sqlite",
+  close: () => Promise<void>,
+  destroyDb: () => Promise<void> = () => db.destroy(),
+): Database {
   const dir = mkdtempSync(join(tmpdir(), "fixed-rows-"));
   let count = 0;
   return {
@@ -45,7 +51,7 @@ function throughApply(db: Kysely<Record<string, unknown>>, dialect: "postgres" |
     },
     query: async (text) => (await sql.raw<Row>(text).execute(db)).rows,
     async close() {
-      await db.destroy();
+      await destroyDb();
       await close();
       rmSync(dir, { recursive: true, force: true });
     },
@@ -80,6 +86,7 @@ async function dropDatabase(admin: Pool, name: string): Promise<void> {
 export async function postgresEngine(): Promise<Engine> {
   const server = await startPostgres();
   const admin = new Pool({ connectionString: server.connectionUri });
+  const closeAdmin = pgPoolCloser(admin);
   let count = 0;
   return {
     dialect: "postgres",
@@ -88,11 +95,13 @@ export async function postgresEngine(): Promise<Engine> {
       await admin.query(`CREATE DATABASE ${name}`);
       const url = new URL(server.connectionUri);
       url.pathname = `/${name}`;
-      const db = new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: url.href }) }) });
-      return throughApply(db, "postgres", () => dropDatabase(admin, name));
+      const pool = new Pool({ connectionString: url.href });
+      const db = new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool }) });
+      const closePool = pgPoolCloser(pool, () => db.destroy());
+      return throughApply(db, "postgres", () => dropDatabase(admin, name), closePool);
     },
     async stop() {
-      await admin.end();
+      await closeAdmin();
       await server.stop();
     },
   };

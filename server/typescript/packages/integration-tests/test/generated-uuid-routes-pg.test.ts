@@ -24,6 +24,7 @@ import pg from "pg";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 
 const META = `{
@@ -48,9 +49,10 @@ const META = `{
 let runningPg: RunningPg;
 let pool: pg.Pool;
 let k: Kysely<any>;
+let closeK: (() => Promise<void>) | undefined;
 let tmp: string;
 let fastify: FastifyInstance;
-let genPool: pg.Pool | undefined;
+let closeGenPool: (() => Promise<void>) | undefined;
 let clientId: string;
 
 async function load() {
@@ -70,6 +72,7 @@ beforeAll(async () => {
   runningPg = await startPostgres();
   pool = new pg.Pool({ connectionString: runningPg.connectionUri });
   k = new Kysely<any>({ dialect: new PostgresDialect({ pool }) });
+  closeK = pgPoolCloser(pool, () => k.destroy());
 
   // The schema the migrate engine builds, so the uuid columns are what `meta migrate` makes.
   await sql.raw(`DROP TABLE IF EXISTS "projects", "clients" CASCADE;`).execute(k);
@@ -103,10 +106,11 @@ export const pool = new pg.Pool({ connectionString: ${JSON.stringify(runningPg.c
 export const db = drizzle(pool);
 `, "utf8");
 
+  const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool };
+  closeGenPool = pgPoolCloser(dbMod.pool);
   type RoutesModule = Record<string, (f: FastifyInstance) => Promise<void>>;
   const clientRoutes = (await import(pathToFileURL(join(tmp, "Client.routes.ts")).href)) as RoutesModule;
   const projectRoutes = (await import(pathToFileURL(join(tmp, "Project.routes.ts")).href)) as RoutesModule;
-  genPool = ((await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool }).pool;
   fastify = Fastify();
   await fastify.register(clientRoutes["clientRoutes"]!);
   await fastify.register(projectRoutes["projectRoutes"]!);
@@ -122,8 +126,8 @@ export const db = drizzle(pool);
 
 afterAll(async () => {
   await fastify?.close();
-  await genPool?.end();
-  await k?.destroy();
+  await closeGenPool?.();
+  await closeK?.();
   await runningPg?.stop();
   if (tmp) rmSync(tmp, { recursive: true, force: true });
 });

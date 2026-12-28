@@ -23,6 +23,7 @@ import { Pool } from "pg";
 
 import { applyNearestNaming, loadMetadataDir } from "./load-metadata.ts";
 import { canonicalJson, normalizeRow } from "./normalization.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { executeSql, queryRows } from "./postgres-sql.ts";
 import type { MigrationScenario, MigrationSchemaSettings } from "./scenario.ts";
 
@@ -36,7 +37,7 @@ export async function runMigrationScenario(scenario: MigrationScenario, connecti
   try {
     await runScenario(scenario, connectionUri);
   } finally {
-    await dropRolesCreatedSince(connectionUri, before);
+    await dropRolesCreatedSince(connectionUri, before, scenario.provision);
   }
 }
 
@@ -70,11 +71,11 @@ async function runScenario(scenario: MigrationScenario, connectionUri: string): 
   assertRefused(scenario, run.refused);
   if (run.refused !== undefined) return;
 
-  // Kysely owns its pool exclusively — calling pool.end() ourselves on a pool
-  // shared with kysely produces a "Called end on pool more than once" hang.
+  const pool = new Pool({ connectionString: run.uri });
   const kysely = new Kysely<Record<string, unknown>>({
-    dialect: new PostgresDialect({ pool: new Pool({ connectionString: run.uri }) }),
+    dialect: new PostgresDialect({ pool }),
   });
+  const closePool = pgPoolCloser(pool, () => kysely.destroy());
   try {
     if (run.owner !== undefined) await assertConnectedAsOwner(kysely, run.owner);
     await assertSessionUser(scenario, kysely);
@@ -111,7 +112,7 @@ async function runScenario(scenario: MigrationScenario, connectionUri: string): 
       assertRows(scenario.sourcePath, "apply-up-then-query", scenario.expect.applyUpThenQuery.rows, actualRows);
     }
   } finally {
-    await kysely.destroy();
+    await closePool();
   }
 }
 
@@ -124,9 +125,9 @@ async function roleNames(connectionUri: string): Promise<Set<string>> {
   return new Set(rows.map((r) => String(r["rolname"])));
 }
 
-/** Drop every role that did not exist in `before`, handing what it owns to the administrator first. */
-async function dropRolesCreatedSince(connectionUri: string, before: Set<string>): Promise<void> {
-  const created = [...(await roleNames(connectionUri))].filter((r) => !before.has(r));
+/** Drop only roles created since `before` whose name appears in `provision`, so concurrent tests on the shared CI server keep theirs. */
+export async function dropRolesCreatedSince(connectionUri: string, before: Set<string>, provision: string): Promise<void> {
+  const created = [...(await roleNames(connectionUri))].filter((r) => !before.has(r) && provision.includes(r));
   if (created.length === 0) return;
   const names = created.map((r) => `"${r.replace(/"/g, '""')}"`).join(", ");
   await executeSql(

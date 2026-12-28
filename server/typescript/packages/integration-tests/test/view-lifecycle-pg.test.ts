@@ -30,6 +30,7 @@ import { buildProjectionViews } from "@metaobjectsdev/codegen-ts";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { Pool } from "pg";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 
 /** The project setting `"naming": { "columns": "literal" }` (ADR-0058), set where the
@@ -156,19 +157,22 @@ function metaUnmanagedTable(): string {
 
 let pg: RunningPg;
 let k: Kysely<Record<string, unknown>>;
+let closeK: (() => Promise<void>) | undefined;
 
 // One container for the file; each test gets a pristine `public` schema. Spinning a
 // container per test costs ~5s each and blows the hook timeout.
 beforeAll(async () => {
   pg = await startPostgres();
+  const pool = new Pool({ connectionString: pg.connectionUri });
   k = new Kysely<Record<string, unknown>>({
-    dialect: new PostgresDialect({ pool: new Pool({ connectionString: pg.connectionUri }) }),
+    dialect: new PostgresDialect({ pool }),
   });
+  closeK = pgPoolCloser(pool, () => k.destroy());
 }, 120_000);
 
 afterAll(async () => {
-  await k.destroy();
-  await pg.stop();
+  await closeK?.();
+  await pg?.stop();
 }, 60_000);
 
 beforeEach(async () => {

@@ -25,6 +25,7 @@ import { buildExpectedSchema, diff, emit } from "@metaobjectsdev/migrate-ts";
 import { buildLlmCallRow, ObjectManager } from "@metaobjectsdev/runtime-ts";
 import { kyselyDriver } from "@metaobjectsdev/runtime-ts/drivers";
 
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres } from "../src/postgres-container.ts";
 import { executeSql } from "../src/postgres-sql.ts";
 
@@ -130,14 +131,14 @@ describe("ai-trace #1c — shared-table persistence (real Postgres)", () => {
     const { up: ddl } = emit(diffResult.changes, { dialect: "postgres" });
 
     const pgc = await startPostgres();
-    let kysely: Kysely<Record<string, never>> | null = null;
+    let closeKysely: (() => Promise<void>) | null = null;
     try {
       await executeSql(pgc.connectionUri, ddl);
-      kysely = new Kysely<Record<string, never>>({
-        dialect: new PostgresDialect({
-          pool: new Pool({ connectionString: pgc.connectionUri, options: "-c timezone=UTC" }),
-        }),
+      const pool = new Pool({ connectionString: pgc.connectionUri, options: "-c timezone=UTC" });
+      const kysely = new Kysely<Record<string, never>>({
+        dialect: new PostgresDialect({ pool }),
       });
+      closeKysely = pgPoolCloser(pool, () => kysely.destroy());
       const driver = kyselyDriver({ db: kysely as never, dialect: "postgres" });
       const om = new ObjectManager({ metadata: literalColumns(root), driver });
 
@@ -177,11 +178,8 @@ describe("ai-trace #1c — shared-table persistence (real Postgres)", () => {
       const s = await om.findById("SummarizeCall", S_SPAN) as Record<string, unknown>;
       expect(s.callType).toBe("summarize");
       expect(s.voResponse).toEqual({ summary: "short" });
-
-      await kysely.destroy();
-      kysely = null;
     } finally {
-      if (kysely !== null) await (kysely as Kysely<Record<string, never>>).destroy();
+      if (closeKysely !== null) await closeKysely();
       await pgc.stop();
     }
   }, { timeout: 60_000 });

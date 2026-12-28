@@ -10,6 +10,7 @@ import { apiGenerators, serveApi, type ApiLane } from "./api-lane.ts";
 import { DEFAULT_PHYSICAL_NAMING } from "@metaobjectsdev/metadata";
 import type pg from "pg";
 import type { OutputLayout } from "./output-layout.ts";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { executeSql } from "./postgres-sql.ts";
 import { loadMetadataFile } from "./load-metadata.ts";
 
@@ -84,6 +85,7 @@ export const db = drizzle(pool);
   );
 
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
   const served = await serveApi(lane, tmp, dbMod.db, async () => {
     throw new Error("the append-only corpus runs on the service lanes only");
   });
@@ -107,7 +109,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await served.close();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };

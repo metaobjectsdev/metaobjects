@@ -27,6 +27,7 @@ import { buildProjectionViews } from "@metaobjectsdev/codegen-ts";
 import { MetaDataLoader, InMemoryStringSource, type MetaRoot } from "@metaobjectsdev/metadata";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { Pool } from "pg";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 
 /** The project setting `"naming": { "columns": "literal" }` (ADR-0058), set where the
@@ -40,18 +41,24 @@ type Db = Kysely<Record<string, unknown>>;
 
 let pg: RunningPg;
 let k: Db;
+let closeK: (() => Promise<void>) | undefined;
 
-const connect = (connectionString: string): Db =>
-  new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString }) }) });
+const connect = (connectionString: string): { db: Db; close: () => Promise<void> } => {
+  const pool = new Pool({ connectionString });
+  const db = new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool }) });
+  return { db, close: pgPoolCloser(pool, () => db.destroy()) };
+};
 
 beforeAll(async () => {
   pg = await startPostgres();
-  k = connect(pg.connectionUri);
+  const conn = connect(pg.connectionUri);
+  k = conn.db;
+  closeK = conn.close;
 }, 120_000);
 
 afterAll(async () => {
-  await k.destroy();
-  await pg.stop();
+  await closeK?.();
+  await pg?.stop();
 }, 60_000);
 
 beforeEach(async () => {
@@ -844,15 +851,15 @@ describe("when the probe cannot answer, the plan is a drop and a create (postgre
     try {
       const live = (await introspectPostgres(k)).views.find((v) => v.name === SUMMARY_VIEW)!;
       // It can read the model's tables, so only the temporary view is refused.
-      expect(await scalar(`SELECT count(*)::int FROM "programs"`, limited)).toBe(0);
-      expect(await postgresViewReplaceProbe(limited)(view, live)).toBeUndefined();
+      expect(await scalar(`SELECT count(*)::int FROM "programs"`, limited.db)).toBe(0);
+      expect(await postgresViewReplaceProbe(limited.db)(view, live)).toBeUndefined();
 
-      const adopted = await plan(expected, { adoptView: true }, postgresViewReplaceProbe(limited));
+      const adopted = await plan(expected, { adoptView: true }, postgresViewReplaceProbe(limited.db));
       expect(kindsOf(adopted.changes)).toEqual(["create-view", "drop-view"]);
       await apply(adopted.changes);
       expect((await plan(expected)).changes).toEqual([]);
     } finally {
-      await limited.destroy();
+      await limited.close();
       await sql.raw(`GRANT TEMPORARY ON DATABASE "${database}" TO PUBLIC`).execute(k);
       await sql.raw(`DROP OWNED BY "${role}"`).execute(k);
       await sql.raw(`DROP ROLE "${role}"`).execute(k);

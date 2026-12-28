@@ -20,6 +20,7 @@ import { apiGenerators, serveApi } from "../src/api-lane.ts";
 import { loadMetadataFile } from "../src/load-metadata.ts";
 import { API_CONTRACT_OPERATIONS_DIR } from "../src/paths.ts";
 import { OUTPUT_LAYOUTS, postgresFor } from "../src/output-layout.ts";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { laneLabel } from "../src/api-lane.ts";
 import {
   startGeneratedOperationsServer,
@@ -104,6 +105,7 @@ for (const lane of ["service", "service-hono"] as const) describe(`api client ro
     mkdirSync(genRoot, { recursive: true });
     const dir = mkdtempSync(join(genRoot, "api-client-query-inputs-"));
     const pool = new pg.Pool({ connectionString: db.connectionUri });
+    const closePool = pgPoolCloser(pool);
     let served: { baseUrl: string; close(): Promise<void> } | undefined;
     try {
       const root = await loadMetadataFile(QUERY_INPUTS);
@@ -150,7 +152,7 @@ for (const lane of ["service", "service-hono"] as const) describe(`api client ro
       expect(await probes.purge({ olderThanDays: 30, dryRun: true })).toEqual({ ok: true, status: 200, value: { olderThanDays: 30, dryRun: true } });
     } finally {
       if (served) await served.close();
-      await pool.end();
+      await closePool();
       await db.stop();
       rmSync(dir, { recursive: true, force: true });
     }

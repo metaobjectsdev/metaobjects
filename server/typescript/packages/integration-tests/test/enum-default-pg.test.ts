@@ -26,6 +26,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 
 const META = `{
@@ -60,10 +61,12 @@ function literalColumns<T>(root: T): T {
 let runningPg: RunningPg;
 let pool: Pool;
 let k: Kysely<any>;
+let closeK: (() => Promise<void>) | undefined;
 let tmp: string;
 let q: any;
 let entity: any;
 let gpool: pg.Pool;
+let closeGpool: (() => Promise<void>) | undefined;
 let gdb: any;
 
 async function load() {
@@ -74,6 +77,7 @@ beforeAll(async () => {
   runningPg = await startPostgres();
   pool = new Pool({ connectionString: runningPg.connectionUri });
   k = new Kysely<any>({ dialect: new PostgresDialect({ pool }) });
+  closeK = pgPoolCloser(pool, () => k.destroy());
 
   const here = dirname(fileURLToPath(import.meta.url));
   const genTmpRoot = join(here, "..", ".gen-tmp");
@@ -90,12 +94,13 @@ beforeAll(async () => {
   q = await import(pathToFileURL(join(tmp, "Setting.queries.ts")).href);
   entity = await import(pathToFileURL(join(tmp, "Setting.ts")).href);
   gpool = new pg.Pool({ connectionString: runningPg.connectionUri });
+  closeGpool = pgPoolCloser(gpool);
   gdb = drizzle(gpool);
 }, 180_000);
 
 afterAll(async () => {
-  await gpool?.end();
-  await k?.destroy();
+  await closeGpool?.();
+  await closeK?.();
   await runningPg?.stop();
   if (tmp) rmSync(tmp, { recursive: true, force: true });
 });

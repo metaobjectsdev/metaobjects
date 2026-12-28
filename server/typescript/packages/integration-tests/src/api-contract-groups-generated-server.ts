@@ -9,6 +9,7 @@ import { runGen, defineConfig } from "@metaobjectsdev/codegen-ts";
 import { indexEmitted, type OutputLayout } from "./output-layout.ts";
 import { entityFile, routesFile } from "@metaobjectsdev/codegen-ts/generators";
 import pg from "pg";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 import { executeSql } from "./postgres-sql.ts";
 import { DEFAULT_PHYSICAL_NAMING } from "@metaobjectsdev/metadata";
 import { generateGroupsApiSchemaSql } from "./gen-api-contract-groups-schema.ts";
@@ -71,6 +72,7 @@ export const db = drizzle(pool);
   await executeSql(connectionUri, await generateGroupsApiSchemaSql(root));
 
   const dbMod = (await import(pathToFileURL(join(tmp, "db.ts")).href)) as { pool: pg.Pool; db: unknown };
+  const closePool = pgPoolCloser(dbMod.pool);
   const served = await serveApi(lane, tmp, dbMod.db, async (fastify) => {
     const plugins = [
       ["Category", "categoryRoutes"],
@@ -95,7 +97,7 @@ export const db = drizzle(pool);
     },
     close: async () => {
       await served.close();
-      await dbMod.pool.end();
+      await closePool();
       rmSync(tmp, { recursive: true, force: true });
     },
   };

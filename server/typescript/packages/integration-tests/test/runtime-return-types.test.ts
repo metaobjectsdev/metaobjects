@@ -37,6 +37,7 @@ import { readCanonicalSchemaSql } from "../src/canonical-schema.ts";
 import { loadMetadataDir } from "../src/load-metadata.ts";
 import { CANONICAL_DIR } from "../src/paths.ts";
 import { pristineDefaultTypes } from "../src/pg-pristine-default-types.ts";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { executeSql } from "../src/postgres-sql.ts";
 import { startPostgres } from "../src/postgres-container.ts";
 
@@ -76,11 +77,11 @@ describe("SP-D Unit 4 — runtime returns native types, not wire-strings", () =>
 
       // Pristine per-pool parsers isolate this read from the global temporal-parser
       // mutation the query runner installs — so we see runtime-ts's genuine native return.
+      const pool = new Pool({ connectionString: pg.connectionUri, types: pristineDefaultTypes });
       const kysely = new Kysely<Record<string, never>>({
-        dialect: new PostgresDialect({
-          pool: new Pool({ connectionString: pg.connectionUri, types: pristineDefaultTypes }),
-        }),
+        dialect: new PostgresDialect({ pool }),
       });
+      const closePool = pgPoolCloser(pool, () => kysely.destroy());
       try {
         const driver = kyselyDriver({ db: kysely as never, dialect: "postgres" });
         const om = new ObjectManager({
@@ -117,7 +118,7 @@ describe("SP-D Unit 4 — runtime returns native types, not wire-strings", () =>
         expect(asset.payload).not.toBeNull();
         expect(asset.payload).toEqual({ b: 2, a: 1 });
       } finally {
-        await kysely.destroy();
+        await closePool();
       }
     } finally {
       await pg.stop();
