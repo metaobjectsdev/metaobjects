@@ -17,7 +17,7 @@ import {
 import { intValueMapOf } from "../expected-schema.js";
 import { quoteIdent } from "../unique-duplicate-sql.js";
 import { show } from "./encode.js";
-import { APPEND_ONLY_ROW_STAYS, deleteAdvice, type LineValue } from "./lines.js";
+import { deleteAdvice, type LineValue } from "./lines.js";
 import { renderIsSame } from "./literal.js";
 import { sqlTable } from "./model.js";
 import {
@@ -238,7 +238,9 @@ async function undeclared(plan: RowsPlan, e: PlannedEntity, query: RowsQuery, ma
     });
     if (values.includes(null)) continue; // no `delete:` line can name it
     const shown = values.map(String).join(" ");
-    const advice = isAppendOnly(e.entity.object) ? APPEND_ONLY_ROW_STAYS : deleteAdvice(fromLeaves(shape, [...values]), e.format);
+    const advice = isAppendOnly(e.entity.object)
+      ? "Its table is append-only, so the row stays there."
+      : deleteAdvice(fromLeaves(shape, [...values]), e.format);
     lines.push(`${e.name}: the row ${shown} is in the database and in no file.\n${advice}`);
   }
   const total = Number(found[0]?.total ?? 0);

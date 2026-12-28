@@ -554,10 +554,6 @@ function writeGroupedListComponent(
     w.block("ngOnDestroy(): void {", () => {
       w.line("this.controller?.destroy();");
     });
-    w.blank();
-    w.block(`asRecords(rows: readonly ${row}[]): Record<string, unknown>[] {`, () => {
-      w.line("return rows as unknown as Record<string, unknown>[];");
-    });
   });
 }
 

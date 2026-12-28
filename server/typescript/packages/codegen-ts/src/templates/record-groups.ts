@@ -403,10 +403,10 @@ function readGroupViewTexts(group: MetaData): string[] {
   return raw.filter((v): v is string => typeof v === "string");
 }
 
-function defaultRecordViewKind(field: MetaField): string {
+export function defaultRecordViewKind(field: MetaField, owner: MetaObject): string {
   return (
-    viewForContext(field, VIEW_CONTEXT_RECORD)?.subType ??
-    (field.subType === "object" ? "object" : inferViewKind(field, VIEW_CONTEXT_RECORD))
+    viewForContext(field, VIEW_CONTEXT_RECORD, owner)?.subType ??
+    (field.subType === "object" ? "object" : inferViewKind(field, VIEW_CONTEXT_RECORD, owner))
   );
 }
 
@@ -455,7 +455,7 @@ export function buildRecordLayout(entity: MetaObject, ctx: RenderContext): Recor
     if (isCredentialField(field)) return undefined;
     const viewKind = fromGroup
       ? view?.subType ?? (field.subType === "object" ? "object" : viewKindForEntry(field, view))
-      : defaultRecordViewKind(field);
+      : defaultRecordViewKind(field, entity);
     if (viewKind === VIEW_SUBTYPE_HIDDEN) return undefined;
     const refMeta = referenceTargetForField(entity, field, ctx);
     const label =
@@ -463,10 +463,10 @@ export function buildRecordLayout(entity: MetaObject, ctx: RenderContext): Recor
         ? referenceFieldLabel(field, view, refMeta)
         : fromGroup
           ? labelForEntry(field, view)
-          : labelFor(field, VIEW_CONTEXT_RECORD);
+          : labelFor(field, VIEW_CONTEXT_RECORD, entity);
     const currency = fromGroup
       ? currencyMetaForEntry(field, view)
-      : currencyMetaFor(field, VIEW_CONTEXT_RECORD);
+      : currencyMetaFor(field, VIEW_CONTEXT_RECORD, entity);
     if (refMeta !== undefined) recordReference(field.name, refMeta);
     recordEntryKey(key);
     return {
@@ -484,7 +484,7 @@ export function buildRecordLayout(entity: MetaObject, ctx: RenderContext): Recor
   if (viewGroup === undefined) {
     const leading: RecordFieldEntryMeta[] = [];
     for (const field of fields) {
-      const item = makeFieldEntry(field.name, field, viewForContext(field, VIEW_CONTEXT_RECORD), false);
+      const item = makeFieldEntry(field.name, field, viewForContext(field, VIEW_CONTEXT_RECORD, entity), false);
       if (item !== undefined) leading.push(item);
     }
     return {
