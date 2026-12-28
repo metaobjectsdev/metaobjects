@@ -722,6 +722,7 @@ const CATALOG_MODEL = JSON.stringify({
     ] } },
     { "object.entity": { name: "PromoVoucher", extends: "Voucher", "@discriminatorValue": "Promo", children: [
       { "field.string": { name: "campaign" } },
+      { "field.string": { name: "promoPin", "@secret": true } },
     ] } },
   ] },
 });
@@ -792,6 +793,11 @@ const routeTitleOk = (await app.request("/books?filter[title][eq]=Restored")).st
 const countAll = allBook.countBooks(db);
 const countFiltered = allBook.countBooks(db, { pages: { gte: 200 }, limit: 1, offset: 1, sort: "pages:desc" });
 const countSecretRefused = caught(() => allBook.countBooks(db, { apiToken: "tok-secret" }));
+const baseSubSecretRefused = [
+  caught(() => allVoucher.listVouchers(db, { promoPin: "1234" })),
+  caught(() => allVoucher.listVouchers(db, { sort: "promoPin:asc" })),
+  caught(() => allVoucher.countVouchers(db, { promoPin: "1234" })),
+];
 allVoucher.createPromoVoucher(db, { cents: 500, serial: "S-PROMO", campaign: "Spring" });
 const voucherCounts = [
   allVoucher.countVouchers(db),
@@ -852,7 +858,7 @@ console.log(JSON.stringify({
   secretFilter, secretSort, pwFilter, pwSort, jsonEqRefused,
   defaultPagesRefused, defaultLimitRefused,
   routePagesFilter, routePagesSort, routeTitleOk,
-  countAll, countFiltered, countSecretRefused, voucherCounts,
+  countAll, countFiltered, countSecretRefused, baseSubSecretRefused, voucherCounts,
   upsert: {
     sameId: up1.id === up2.id && up2.id === up3.id,
     onInsertCreatedSet: up1.createdAt !== null,
@@ -930,6 +936,11 @@ describe("allFields, count, deterministic PK order, import insert, upsert and on
     expect(r.countAll).toBe(3);
     expect(r.countFiltered).toBe(2);
     expect(r.countSecretRefused).toContain("RangeError: apiToken:");
+    expect(r.baseSubSecretRefused).toEqual([
+      expect.stringContaining("RangeError: promoPin: not a filterable field"),
+      expect.stringContaining("RangeError: sort: promoPin is not a sortable field"),
+      expect.stringContaining("RangeError: promoPin: not a filterable field"),
+    ]);
     expect(r.voucherCounts).toEqual([2, 1, 1, 1]);
 
     expect(r.upsert).toMatchObject({

@@ -22,7 +22,7 @@ import {
   type MetaField,
   type MetaObject,
 } from "@metaobjectsdev/metadata";
-import { hasByIdQuery } from "../api-surface.js";
+import { hasByIdQuery, isCredentialField, sentRowHiddenNames } from "../api-surface.js";
 import { isAppendOnlyObject } from "../append-only.js";
 import { isRequired, mapColumnType } from "../column-mapper.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER, sidecarComment } from "../constants.js";
@@ -42,7 +42,7 @@ import { refuseTenantScoped } from "../service-tenancy.js";
 import { isReport } from "../source-detect.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 import { filterAllowlistRules, sortAllowlistRules } from "./filter-allowlist.js";
-import { credentialFieldNames, declaredSortDefaultOrder } from "./filter-shared.js";
+import { declaredSortDefaultOrder } from "./filter-shared.js";
 import { writeFilterType } from "./filter-type.js";
 import { fieldTsTypeString, mapValueTsType } from "./inferred-types.js";
 import { NODE_SQLITE_SUPPORT_MODULE } from "./node-sqlite-support.js";
@@ -615,11 +615,11 @@ interface AllFieldsFilterEntry { readonly key: string; readonly field: MetaField
 function allFieldsPlan(
   obj: MetaObject, columns: readonly Column[], exclude: string | undefined, ctx: RenderContext,
 ): { readonly filter: readonly AllFieldsFilterEntry[]; readonly sort: readonly { readonly key: string; readonly defaultOrder: "asc" | "desc" }[] } {
-  const credentials = credentialFieldNames(obj, ctx.loadedRoot);
+  const credentials = new Set(sentRowHiddenNames(obj, ctx.loadedRoot));
   const filter: AllFieldsFilterEntry[] = [];
   const sort: { readonly key: string; readonly defaultOrder: "asc" | "desc" }[] = [];
   for (const c of columns) {
-    if (c.key === exclude || credentials.has(c.key) || ALL_FIELDS_BRANCH_KEYS.has(c.key)) continue;
+    if (c.key === exclude || isCredentialField(c.field) || credentials.has(c.field.name) || ALL_FIELDS_BRANCH_KEYS.has(c.key)) continue;
     const kind = kindOf(c.field);
     const scalar = !c.field.resolvedIsArray() && kind !== "json" && kind !== "enumArray";
     const fieldOps = scalar ? opsForField(c.field) : [];
