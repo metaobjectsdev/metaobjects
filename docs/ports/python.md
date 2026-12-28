@@ -652,8 +652,9 @@ failures, total, fastest, slowest and 100 logarithmic buckets for `p50_ms`, `p95
 for any beyond the cap. A call that passes through multiple instrumented layers (for example a
 generated FastAPI route calling `ObjectManagerDb`) is timed once at the outermost layer using a
 `ContextVar` scope. A failing call (including a cancelled async call) is counted and its exception
-passes through unchanged; timer internals never cause a call to fail. Reading via
-`get_timer_snapshot()` never resets counters.
+passes through unchanged (`ServiceRefusal` and `HTTPException` with status under 500 are counted as
+calls, not failures, in generated services and FastAPI routes); timer internals never cause a call to
+fail. Reading via `get_timer_snapshot()` never resets counters.
 
 Hand-written sync or async code can time any step in one line, whether `timers.generate` is on or
 off:
