@@ -454,4 +454,144 @@ class KotlinTimersEndpointConformanceTest {
             outDir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `real H2 duplicate counts as call not failure and other DB error counts as failure with guard off and secret redacted`() {
+        val suffix = "kcv" + (System.nanoTime() and 0xFFFFFL)
+        val itemFqn = "acme::$suffix::Item"
+        val accountFqn = "acme::$suffix::Account"
+        val model = """
+            { "metadata.root": { "package": "acme::$suffix", "children": [
+              { "object.entity": { "name": "Item", "children": [
+                { "source.rdb": { "@table": "items_$suffix" } },
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "code", "@required": true, "@maxLength": 40 } },
+                { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+                { "identity.secondary": { "name": "itemByCode", "@fields": ["code"] } }
+              ]}},
+              { "object.entity": { "name": "Account", "children": [
+                { "source.rdb": { "@table": "accounts_$suffix" } },
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "code", "@required": true, "@maxLength": 40 } },
+                { "field.string": { "name": "pinHash", "@maxLength": 100, "children": [
+                  { "view.password": {} }
+                ]}},
+                { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+                { "identity.secondary": { "name": "accountByCode", "@fields": ["code"] } }
+              ]}}
+            ]}}
+        """.trimIndent()
+
+        val tempDir = Files.createTempDirectory("kt-timers-h2cv-")
+        try {
+            val metaFile = tempDir.resolve("meta.h2cv.json")
+            Files.writeString(metaFile, model, StandardCharsets.UTF_8)
+            val uri = URIHelper.toURI("model:file:" + metaFile.toAbsolutePath().toString().replace('\\', '/'))
+            val loader = loadUris("kt-h2cv-$suffix", listOf(uri))
+            loader.root.timersSettings = TimersSettings(true)
+            // Guard deliberately OFF (default open ApiSettings)
+
+            val srcDir = tempDir.resolve("src")
+            val args = mapOf("outputDir" to srcDir.toString())
+            GeneratedFileWriter.beginRun().use {
+                KotlinEntityGenerator().apply { setArgs(args) }.execute(loader)
+                KotlinExposedTableGenerator().apply { setArgs(args) }.execute(loader)
+                KotlinFilterAllowlistGenerator().apply { setArgs(args) }.execute(loader)
+                KotlinSpringControllerGenerator().apply { setArgs(args) }.execute(loader)
+            }
+
+            val sources = Files.walk(srcDir).use { s ->
+                s.filter { it.isRegularFile() && it.toString().endsWith(".kt") }
+                    .map { p -> SourceFile.kotlin(srcDir.relativize(p).toString().replace('/', '_'), p.readText()) }
+                    .toList()
+            }
+            val compiled = KotlinCompilation().apply {
+                this.sources = sources
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, compiled.exitCode, compiled.messages)
+
+            val cl = compiled.classLoader
+            val pkg = "acme.$suffix"
+            val itemTable = cl.loadClass("$pkg.ItemTable").getDeclaredField("INSTANCE").get(null) as Table
+            val accountTable = cl.loadClass("$pkg.AccountTable").getDeclaredField("INSTANCE").get(null) as Table
+            val db = Database.connect("jdbc:h2:mem:kt_timers_cv_$suffix;DB_CLOSE_DELAY=-1;MODE=PostgreSQL", driver = "org.h2.Driver")
+            transaction(db) { SchemaUtils.create(itemTable, accountTable) }
+
+            val mapper = jacksonMapper()
+            val validator = Validation.buildDefaultValidatorFactory().validator
+            val itemCtrl = cl.loadClass("$pkg.ItemController")
+                .getDeclaredConstructor(ObjectMapper::class.java, jakarta.validation.Validator::class.java)
+                .newInstance(mapper, validator)
+            val accountCtrl = cl.loadClass("$pkg.AccountController")
+                .getDeclaredConstructor(ObjectMapper::class.java, jakarta.validation.Validator::class.java)
+                .newInstance(mapper, validator)
+
+            val mvc = MockMvcBuilders.standaloneSetup(itemCtrl, accountCtrl)
+                .setMessageConverters(MappingJackson2HttpMessageConverter(mapper))
+                .build()
+
+            // 1. Guard OFF, no secret: normal create (201), duplicate (409 -> call, NOT failure), dropped table (DB error -> failure)
+            assertEquals(
+                201,
+                mvc.perform(post("/api/items").contentType(MediaType.APPLICATION_JSON).content("""{"code":"DUP-1"}"""))
+                    .andReturn().response.status,
+            )
+            val dupItemRes = mvc.perform(
+                post("/api/items").contentType(MediaType.APPLICATION_JSON).content("""{"code":"DUP-1"}"""),
+            ).andReturn()
+            assertEquals(409, dupItemRes.response.status)
+            assertEquals("constraint_violation", mapper.readTree(dupItemRes.response.contentAsString)["error"].asText())
+            assertEquals("unique", mapper.readTree(dupItemRes.response.contentAsString)["constraint"].asText())
+
+            var itemCreate = findRow(itemFqn, "create")
+            assertNotNull(itemCreate)
+            assertEquals(2L, itemCreate.calls)
+            assertEquals(0L, itemCreate.failed, "real H2 duplicate must count as call, not failure")
+
+            transaction(db) { exec("DROP TABLE items_$suffix") }
+            assertFailsWith<Exception> {
+                mvc.perform(post("/api/items").contentType(MediaType.APPLICATION_JSON).content("""{"code":"AFTER-DROP"}"""))
+            }
+            itemCreate = findRow(itemFqn, "create")
+            assertNotNull(itemCreate)
+            assertEquals(3L, itemCreate.calls)
+            assertEquals(1L, itemCreate.failed, "non-constraint DB error must count as failure")
+
+            // 2. Guard OFF, secret field redacted via valueFree: normal create (201, secret stripped), duplicate (409 -> call, NOT failure), dropped table (failure, secret redacted)
+            val okAcctRes = mvc.perform(
+                post("/api/accounts").contentType(MediaType.APPLICATION_JSON).content("""{"code":"ACC-1"}"""),
+            ).andReturn()
+            assertEquals(201, okAcctRes.response.status)
+            assertTrue(!mapper.readTree(okAcctRes.response.contentAsString).has("pinHash"))
+
+            val dupAcctRes = mvc.perform(
+                post("/api/accounts").contentType(MediaType.APPLICATION_JSON).content("""{"code":"ACC-1"}"""),
+            ).andReturn()
+            assertEquals(409, dupAcctRes.response.status)
+            assertEquals("constraint_violation", mapper.readTree(dupAcctRes.response.contentAsString)["error"].asText())
+            assertEquals("unique", mapper.readTree(dupAcctRes.response.contentAsString)["constraint"].asText())
+
+            var acctCreate = findRow(accountFqn, "create")
+            assertNotNull(acctCreate)
+            assertEquals(2L, acctCreate.calls)
+            assertEquals(0L, acctCreate.failed, "real H2 duplicate under valueFree redaction must count as call, not failure")
+
+            transaction(db) { exec("DROP TABLE accounts_$suffix") }
+            val dropErr = assertFailsWith<Exception> {
+                mvc.perform(post("/api/accounts").contentType(MediaType.APPLICATION_JSON).content("""{"code":"ACC-2"}"""))
+            }
+            assertTrue(
+                generateSequence<Throwable>(dropErr) { it.cause }.any { it.javaClass.simpleName == "ValueFreeSqlException" },
+                "expected redacted ValueFreeSqlException in cause chain",
+            )
+            acctCreate = findRow(accountFqn, "create")
+            assertNotNull(acctCreate)
+            assertEquals(3L, acctCreate.calls)
+            assertEquals(1L, acctCreate.failed, "non-constraint DB error under valueFree redaction must count as failure")
+        } finally {
+            tempDir.toFile().deleteRecursively()
+        }
+    }
 }

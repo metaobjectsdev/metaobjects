@@ -145,6 +145,7 @@ class KotlinTimersCodegenTest {
                     assertFalse(content.contains("openLayer"), "$label:$rel must not mention openLayer")
                     assertFalse(content.contains("timedLayer"), "$label:$rel must not mention timedLayer")
                     assertFalse(content.contains("timedTxn"), "$label:$rel must not mention timedTxn")
+                    assertFalse(content.contains("isConstraintError"), "$label:$rel must not mention isConstraintError")
                 }
             } finally {
                 dirAbsent.toFile().deleteRecursively()
@@ -168,9 +169,12 @@ class KotlinTimersCodegenTest {
             for (op in listOf("list", "get", "create", "update", "delete")) {
                 assertTrue(ctrl.contains("CallTimers.openLayer(\"acme::ship::Shipment\", \"$op\")"), "missing $op in:\n$ctrl")
             }
+            assertTrue(ctrl.contains("if (!(isConstraintError(__e))) __t.fail()"), ctrl)
+            assertTrue(ctrl.contains("private fun isConstraintError(e: Throwable): Boolean"), ctrl)
             val viewCtrl = openFiles.getValue("acme/ship/ShipmentViewController.kt")
             assertTrue(viewCtrl.contains("CallTimers.openLayer(\"acme::ship::ShipmentView\", \"list\")"), viewCtrl)
             assertTrue(viewCtrl.contains("CallTimers.openLayer(\"acme::ship::ShipmentView\", \"get\")"), viewCtrl)
+            assertFalse(viewCtrl.contains("isConstraintError"), viewCtrl)
 
             val repo = openFiles.getValue("acme/ship/ShipmentRepositoryBase.kt")
             assertTrue(repo.contains("CallTimers.timedLayer(\"acme::ship::Shipment\", op) { inTransaction { block() } }"), repo)
@@ -184,7 +188,7 @@ class KotlinTimersCodegenTest {
 
             val guardedFiles = emitAll(loadJson(MODEL, "guarded-on", TimersSettings(true), guardRequired = true), guardedDir)
             val guardedCtrl = guardedFiles.getValue("acme/ship/ShipmentController.kt")
-            assertTrue(guardedCtrl.contains("__e is ServiceRefusal && __e.status < 500"), guardedCtrl)
+            assertTrue(guardedCtrl.contains("(__e is ServiceRefusal && __e.status < 500) || isConstraintError(__e)"), guardedCtrl)
 
             val fitnessFiles = emitAll(loadJson(fitnessJson, "fitness-on", TimersSettings(true)), fitnessDir, withReportExport = true)
             assertTrue(fitnessFiles.values.any { it.contains("CallTimers.openLayer(") })

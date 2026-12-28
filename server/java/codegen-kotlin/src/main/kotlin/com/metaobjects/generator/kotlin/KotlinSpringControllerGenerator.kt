@@ -194,6 +194,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private var timerEntity: String? = null
     private var timerSuffix: String = ""
     private var timerActive = false
+    private var timerHasConstraint = false
 
     private fun timersEnabled(loader: MetaDataLoader): Boolean = loader.root.timersSettings.generate()
 
@@ -213,10 +214,16 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private fun closeTimed(w: KotlinWriter) {
         if (timerEntity == null) return
         w.reopen("} catch (__e: Throwable) {")
-        if (guardRequired) {
-            w.line("if (!(__e is ServiceRefusal && __e.status < 500)) __t.fail()")
-        } else {
+        val skip = when {
+            guardRequired && timerHasConstraint -> "(__e is ServiceRefusal && __e.status < 500) || isConstraintError(__e)"
+            guardRequired -> "__e is ServiceRefusal && __e.status < 500"
+            timerHasConstraint -> "isConstraintError(__e)"
+            else -> null
+        }
+        if (skip == null) {
             w.line("__t.fail()")
+        } else {
+            w.line("if (!($skip)) __t.fail()")
         }
         w.line("throw __e")
         w.reopen("} finally {")
@@ -860,6 +867,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         timerEntity = if (timersEnabled(loader)) entity.name else null
         timerSuffix = ""
         timerActive = false
+        timerHasConstraint = timerEntity != null
         if (timerEntity != null) w.use("com.metaobjects.timers.CallTimers")
         if (tablePkg != pkg) w.use(if (tablePkg.isEmpty()) tableObjectName else "$tablePkg.$tableObjectName")
         for (line in KotlinM2mSupport.importLines(m2mNavs, pkg, junction = false, dataClass = true)) {
@@ -1459,6 +1467,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         timerEntity = if (tphTimers) base.name else null
         timerSuffix = ""
         timerActive = false
+        timerHasConstraint = tphTimers
         if (tphTimers) w.use("com.metaobjects.timers.CallTimers")
         for (line in KotlinM2mSupport.importLines(tphNavs, pkg, junction = false, dataClass = true)) {
             w.use("$line")
@@ -1909,6 +1918,19 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("return ResponseEntity.status(status).body(mapOf(\"error\" to \"constraint_violation\", \"constraint\" to kind) as Any)")
         w.close("}").blank()
         if (redactAs == null) KotlinRedaction.writeConstraintKind(w) else KotlinRedaction.writeValueFree(w, redactAs)
+        if (timerHasConstraint) {
+            w.doc("True when [e] is a database constraint violation that [handleConstraintViolation] answers with 400 or 409.")
+            w.open("private fun isConstraintError(e: Throwable): Boolean {")
+            w.line("if (e !is RuntimeException && e !is java.sql.SQLException) return false")
+            w.line("return generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }")
+            w.indented {
+                w.line(".take(8)")
+                w.line(".filterIsInstance<java.sql.SQLException>()")
+                w.line(".flatMap { head -> generateSequence(head) { if (it.nextException === it) null else it.nextException }.take(8) }")
+                w.line(".any { constraintKind(it) != null }")
+            }
+            w.close("}").blank()
+        }
     }
 
     /** A path id that does not convert to the key type is `400 {"error": "invalid_id"}`. */
@@ -2836,6 +2858,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         timerEntity = if (timersEnabled(loader)) entity.name else null
         timerSuffix = ""
         timerActive = false
+        timerHasConstraint = false
         if (timerEntity != null) w.use("com.metaobjects.timers.CallTimers")
         w.blank()
 
