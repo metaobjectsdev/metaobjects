@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
 import { describe, test, expect, afterEach } from "bun:test";
 import "./setup.js";
 import { renderHook, cleanup } from "@testing-library/react";
@@ -71,18 +73,22 @@ describe("defaultCellRenderers.hotlink", () => {
 describe("defaultCellRenderers.month", () => {
   test("a YYYY-MM value renders as that month, in every timezone", () => {
     // `new Date("2026-09")` is UTC midnight, so the obvious implementation shows AUGUST to
-    // every viewer west of Greenwich. Asserted under a negative-offset TZ, which is where
-    // the naive version fails and the shipped one does not.
-    const prev = process.env.TZ;
-    try {
-      process.env.TZ = "America/Los_Angeles";
-      const out = defaultCellRenderers.month!(ctx("2026-09")) as string;
-      expect(out).toContain("2026");
-      expect(out).not.toMatch(/Aug/i);
-    } finally {
-      if (prev === undefined) delete process.env.TZ;
-      else process.env.TZ = prev;
-    }
+    // every viewer west of Greenwich. Run under a child process with TZ=America/Los_Angeles so
+    // mutating TZ never poisons JSC's cached Date#toLocaleDateString() formatter in this worker.
+    const cellRenderersMod = resolve(import.meta.dir, "../src/cell-renderers.tsx");
+    const child = spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `const { defaultCellRenderers } = await import(${JSON.stringify(cellRenderersMod)}); ` +
+          `console.log(defaultCellRenderers.month({ getValue: () => "2026-09", column: { columnDef: { meta: {} } } }));`,
+      ],
+      { env: { ...process.env, TZ: "America/Los_Angeles" }, encoding: "utf8" },
+    );
+    expect(child.status, child.stderr).toBe(0);
+    const out = child.stdout.trim();
+    expect(out).toContain("2026");
+    expect(out).not.toMatch(/Aug/i);
   });
 
   test("an unparseable value falls back to the raw string", () => {
