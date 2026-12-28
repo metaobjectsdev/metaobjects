@@ -88,7 +88,7 @@ const posts = listPosts(db, { title: { like: "sqlite%" }, sort: "createdAt:desc"
 `SCHEMA_SQL` only creates, so run it once, on an empty database; `meta migrate` changes one that
 exists. Its options are `package`, `file` and `prefix`. SQLite is the only dialect it supports so far.
 
-Each `identity.secondary` also gives a `find<Entity>By<Key>` that returns the one row or null:
+Each `identity.secondary` without a `@where` or an `@expr` also gives a `find<Entity>By<Key>` that returns the one row or null:
 `findUserByEmail(db, "a@example.com")`, or `findSeatByRowAndNumber(db, 4, 12)` for a key of two fields.
 On writable non-append-only entities, each such key also gives an `upsert<Entity>By<Key>(db, data)`
 built on SQLite `ON CONFLICT` over those exact fields; `@autoSet: onCreate` timestamps are stamped
