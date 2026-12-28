@@ -71,11 +71,13 @@ def attach_wire(root: "MetaData", project_dir: Path) -> "MetaData":
     for a load site that bypasses the CLI's collection ladder (a conformance harness)."""
     from metaobjects.api_settings import ApiSettings
     from metaobjects.config.neutral_config import read_neutral_config
+    from metaobjects.timers_settings import DEFAULT_TIMERS_SETTINGS
 
     cfg = read_neutral_config(project_dir)
     root.wire = cfg.wire if cfg is not None else WireFormat()  # type: ignore[attr-defined]
     # ADR-0066 — the business-rules settings travel with the wire setting: same file, same load sites.
     root.rules_settings = cfg.rules if cfg is not None else RulesSettings()  # type: ignore[attr-defined]
     root.api = cfg.api if cfg is not None else ApiSettings()  # type: ignore[attr-defined]
+    root.timers = cfg.timers if cfg is not None else DEFAULT_TIMERS_SETTINGS  # type: ignore[attr-defined]
     root.tenancy_set = cfg.tenancy_set if cfg is not None else False  # type: ignore[attr-defined]
     return root

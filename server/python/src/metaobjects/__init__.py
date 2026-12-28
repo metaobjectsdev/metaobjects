@@ -76,6 +76,9 @@ from .meta.presentation.screens.places import (
     screen_map,
 )
 from .serializer_json import canonical_serialize_effective
+from .timers import (
+    TimerRegistry, TimerSnapshotRow, default_timers, get_timer_snapshot, open_layer, timed,
+)
 
 # Module-level shortcuts: the 99% case for callers who don't need a
 # long-lived loader. Signatures + docstrings come straight from the
@@ -148,4 +151,6 @@ __all__ = [
     "or_throw",
     "ExtractError",
     "MAX_NEST_DEPTH",
+    # Call timers
+    "TimerRegistry", "TimerSnapshotRow", "default_timers", "timed", "open_layer", "get_timer_snapshot",
 ]
