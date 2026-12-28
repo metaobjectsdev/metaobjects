@@ -16,24 +16,26 @@ first is what a client actually sees:
 
 This is the Python port of ``runtime-ts``'s ``constraint-errors.ts``, C#'s
 ``ConstraintErrors`` and Java's ``ConstraintErrors``, and it deliberately keeps their
-algorithm rather than inventing a fourth: walk the exception chain, collect codes and
-messages, match driver error CODES first with the constraint-name vocabulary as the
-fallback. ``docs/features/api-contract.md`` states the ``error`` code vocabulary is not a
-hard cross-port invariant beyond ``not_found`` and the filter-parser codes, so there is
-exactly ONE code here — ``constraint_violation``, with the offending KIND.
+algorithm rather than inventing a fourth: walk the exception chain, inspect each error on
+its own, and decide by exact driver error CODE first (Postgres SQLSTATE, extended SQLite
+codes, MySQL codes and errnos), falling back to anchored SQLite opening words ONLY on a
+driver error whose code does not name the constraint kind. ``docs/features/api-contract.md``
+states the ``error`` code vocabulary is not a hard cross-port invariant beyond ``not_found``
+and the filter-parser codes, so there is exactly ONE code here — ``constraint_violation``,
+with the offending KIND.
 
 **Why the chain and not the top level:** a persistence layer wraps the driver error
 (SQLAlchemy's ``IntegrityError`` carries the DBAPI exception in ``.orig``; a bare ``raise
-... from e`` puts it on ``__cause__``), and the wrapper's own text may name no constraint.
-A top-level-only read therefore classifies NOTHING — the same defect the TypeScript
-version hit under Drizzle's wrapper and the Java one under Spring's ``DataAccessException``.
+... from e`` puts it on ``__cause__``), and the wrapper's own text may carry the SQL and
+bound parameters (written user values) while naming no constraint. Each link is therefore
+checked on its own, and wrapper messages are never searched for constraint words or codes.
 
 **Why no driver dependency:** this module must not import psycopg, asyncpg, sqlite3 or
-SQLAlchemy — a consumer may be on any of them. SQLSTATE is read from whichever of the
-conventional attributes the driver populates (``sqlstate``, ``pgcode``, ``pgerror``,
-``code``), and message text covers the drivers that expose none. Only codes and messages
-are read — never a statement or its parameters — so the matched text cannot carry user
-data into a classification decision.
+SQLAlchemy — a consumer may be on any of them. Driver codes are read by their conventional
+attribute names (``sqlstate``, ``pgcode``, ``sqlite_errorname``, ``sqlite_errorcode``,
+``code``, ``errno``, and integer ``args[0]`` for MySQL DBAPI drivers); ``pgerror`` is
+excluded from classification because psycopg2 puts the full message including ``DETAIL``
+row values there.
 """
 
 from __future__ import annotations
@@ -116,37 +118,145 @@ def _chain(exc: BaseException | None) -> list[Any]:
     return links
 
 
-def _chain_text(exc: BaseException | None) -> str:
-    """Codes and messages for ``exc`` and everything in its chain, upper-cased."""
-    parts: list[str] = []
-    for cur in _chain(exc):
-        for attr in _CODE_ATTRS:
-            value = getattr(cur, attr, None)
-            if value is not None and not callable(value):
-                parts.append(str(value))
-        try:
-            parts.append(str(cur))
-        except Exception:  # noqa: BLE001 - a driver's __str__ must never break classification
-            pass
-    return " ".join(parts).upper()
+#: Exact string driver codes (Postgres SQLSTATE, SQLite extended names, MySQL codes).
+_STR_CODE_KIND: dict[str, str] = {
+    "23001": _FOREIGN_KEY,
+    "23503": _FOREIGN_KEY,
+    "23505": _UNIQUE,
+    "23514": _CHECK,
+    "23502": _NOT_NULL,
+    "SQLITE_CONSTRAINT_FOREIGNKEY": _FOREIGN_KEY,
+    "SQLITE_CONSTRAINT_UNIQUE": _UNIQUE,
+    "SQLITE_CONSTRAINT_PRIMARYKEY": _UNIQUE,
+    "SQLITE_CONSTRAINT_CHECK": _CHECK,
+    "SQLITE_CONSTRAINT_NOTNULL": _NOT_NULL,
+    "ER_NO_REFERENCED_ROW": _FOREIGN_KEY,
+    "ER_NO_REFERENCED_ROW_2": _FOREIGN_KEY,
+    "ER_ROW_IS_REFERENCED": _FOREIGN_KEY,
+    "ER_ROW_IS_REFERENCED_2": _FOREIGN_KEY,
+    "ER_DUP_ENTRY": _UNIQUE,
+    "ER_CHECK_CONSTRAINT_VIOLATED": _CHECK,
+    "ER_BAD_NULL_ERROR": _NOT_NULL,
+}
+
+#: Exact integer driver codes (SQLite extended result codes, MySQL errnos).
+_INT_CODE_KIND: dict[int, str] = {
+    787: _FOREIGN_KEY,
+    2067: _UNIQUE,
+    1555: _UNIQUE,
+    275: _CHECK,
+    1299: _NOT_NULL,
+    1216: _FOREIGN_KEY,
+    1217: _FOREIGN_KEY,
+    1451: _FOREIGN_KEY,
+    1452: _FOREIGN_KEY,
+    1062: _UNIQUE,
+    3819: _CHECK,
+    1048: _NOT_NULL,
+}
+
+#: Driver code attributes read for classification (excludes ``pgerror``, which holds message text).
+_CLASSIFY_CODE_ATTRS = ("sqlstate", "pgcode", "sqlite_errorname", "sqlite_errorcode", "code", "errno")
+
+#: Anchored SQLite opening words, consulted only when a driver gives no specific code.
+_SQLITE_MESSAGE_PREFIX = re.compile(
+    r"^(?:SQLITE_CONSTRAINT(?:_[A-Z]+)?:\s*)?"
+    r"(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|$)"
+)
+#: Exact message SQLite writes for ON DELETE/UPDATE RESTRICT under code 1811 (SQLITE_CONSTRAINT_TRIGGER).
+_SQLITE_TRIGGER_FK_MESSAGE = re.compile(
+    r"^(?:SQLITE_CONSTRAINT_TRIGGER:\s*)?FOREIGN KEY constraint failed$"
+)
+_SQLITE_PREFIX_KIND: dict[str, str] = {
+    "FOREIGN KEY": _FOREIGN_KEY,
+    "UNIQUE": _UNIQUE,
+    "PRIMARY KEY": _UNIQUE,
+    "CHECK": _CHECK,
+    "NOT NULL": _NOT_NULL,
+}
 
 
-def _kind_of(haystack: str) -> str | None:
-    """Ordered most- to least-specific, matching the other ports arm for arm.
+def _is_dbapi_database_error(cur: Any) -> bool:
+    """True when ``cur`` inherits from a DB-API ``DatabaseError`` (by MRO class name)."""
+    return any(cls.__name__ == "DatabaseError" for cls in type(cur).__mro__)
 
-    A foreign-key violation's message can also contain the word "KEY" from a unique index
-    name, so the SQLSTATE arm is what actually discriminates on Postgres; the text arms
-    serve the drivers that carry no code.
+
+def _link_kind(cur: Any) -> str | None:
+    """Classify one exception link on its own: exact driver codes first, else SQLite opening words.
+
+    String error codes (SQLSTATE, SQLite and MySQL code names) are accepted on any exception
+    because drivers such as asyncpg do not inherit from DB-API ``DatabaseError``. Numeric codes
+    (``args[0]``, ``code``, ``errno``, ``sqlite_errorcode``), pg8000's dict ``args[0]["C"]``,
+    and anchored SQLite message text are read ONLY from DB-API ``DatabaseError`` subclasses so
+    ordinary application errors such as ``KeyError(1062)`` or ``ValueError(787)`` are never
+    mistaken for database constraints.
     """
-    if "23503" in haystack or "FOREIGN KEY" in haystack or "SQLITE_CONSTRAINT_FOREIGNKEY" in haystack:
-        return _FOREIGN_KEY
-    if "23505" in haystack or "UNIQUE CONSTRAINT" in haystack or "SQLITE_CONSTRAINT_UNIQUE" in haystack:
-        return _UNIQUE
-    if "23514" in haystack or "CHECK CONSTRAINT" in haystack or "SQLITE_CONSTRAINT_CHECK" in haystack:
-        return _CHECK
-    if "23502" in haystack or "NOT NULL" in haystack or "SQLITE_CONSTRAINT_NOTNULL" in haystack:
-        return _NOT_NULL
-    return None
+    is_db_error = _is_dbapi_database_error(cur)
+    has_specific_code = False
+    is_sqlite_trigger = False
+    for attr in _CLASSIFY_CODE_ATTRS:
+        value = getattr(cur, attr, None)
+        if value is None or callable(value) or isinstance(value, bool):
+            continue
+        if isinstance(value, str):
+            kind = _STR_CODE_KIND.get(value)
+            if kind is not None:
+                return kind
+            if value == "SQLITE_CONSTRAINT_TRIGGER":
+                is_sqlite_trigger = True
+            elif value != "SQLITE_CONSTRAINT":
+                has_specific_code = True
+        elif isinstance(value, int) and is_db_error:
+            kind = _INT_CODE_KIND.get(value)
+            if kind is not None:
+                return kind
+            if value == 1811:
+                is_sqlite_trigger = True
+            elif value != 19:
+                has_specific_code = True
+
+    if not is_db_error:
+        return None
+
+    args = getattr(cur, "args", None)
+    if isinstance(args, tuple) and args:
+        first = args[0]
+        # pg8000 carries PostgreSQL error fields in a dict in args[0], with SQLSTATE at key "C".
+        if isinstance(first, dict):
+            state = first.get("C")
+            if isinstance(state, str):
+                kind = _STR_CODE_KIND.get(state)
+                if kind is not None:
+                    return kind
+                has_specific_code = True
+        # PyMySQL / MySQLdb / aiomysql put the numeric MySQL errno in args[0].
+        elif isinstance(first, int) and not isinstance(first, bool):
+            kind = _INT_CODE_KIND.get(first)
+            if kind is not None:
+                return kind
+            if first == 1811:
+                is_sqlite_trigger = True
+            elif first != 19:
+                has_specific_code = True
+
+    if has_specific_code:
+        return None
+    # Never read message text from a wrapper carrying the query, parameters, or wrapped driver error.
+    if (
+        getattr(cur, "orig", None) is not None
+        or getattr(cur, "statement", None) is not None
+        or getattr(cur, "params", None) is not None
+        or getattr(cur, "__cause__", None) is not None
+    ):
+        return None
+    try:
+        message = str(cur)
+    except Exception:  # noqa: BLE001 - a driver's __str__ must never break classification
+        return None
+    if is_sqlite_trigger:
+        return _FOREIGN_KEY if _SQLITE_TRIGGER_FK_MESSAGE.fullmatch(message) is not None else None
+    match = _SQLITE_MESSAGE_PREFIX.match(message)
+    return _SQLITE_PREFIX_KIND[match.group(1)] if match is not None else None
 
 
 def classify_constraint_error(exc: BaseException | None) -> ConstraintFailure | None:
@@ -157,11 +267,11 @@ def classify_constraint_error(exc: BaseException | None) -> ConstraintFailure | 
     :func:`redacted_database_error` instead). Classifying an unknown failure as a
     constraint violation would tell the caller a falsehood.
     """
-    haystack = _chain_text(exc)
-    if not haystack:
-        return None
-
-    kind = _kind_of(haystack)
+    kind: str | None = None
+    for cur in _chain(exc):
+        kind = _link_kind(cur)
+        if kind is not None:
+            break
     if kind is None:
         return None
 

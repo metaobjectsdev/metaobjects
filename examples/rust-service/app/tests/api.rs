@@ -76,3 +76,53 @@ async fn a_task_is_written_listed_and_moved_through_its_lifecycle() {
     let (status, task) = send(&addr, "POST", &format!("/api/tasks/{id}/reopen"), &[], None).await;
     assert_eq!((status, task["status"].clone()), (200, json!("todo")), "{task}");
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn written_values_holding_code_and_words_are_never_classified_as_constraint_violation() {
+    let pool = tasks_app::database("sqlite::memory:").await.unwrap();
+    // A non-constraint failure (SQLITE_CONSTRAINT_TRIGGER -> sqlx ErrorKind::Other) whose message
+    // holds both 23505 and "unique constraint", with a row carrying those values too.
+    sqlx::raw_sql(
+        "CREATE TRIGGER reject_written_values BEFORE INSERT ON tasks \
+         BEGIN SELECT RAISE(ABORT, 'value too long: id=23505 title=unique constraint'); END;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let app = axum::Router::new().nest("/api", tasks_app::app(pool));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let (status, body) = send(
+        &addr,
+        "POST",
+        "/api/tasks",
+        ADA,
+        Some(json!({ "title": "unique constraint", "notes": "23505" })),
+    )
+    .await;
+    assert_eq!(status, 500, "written values must not turn an unrelated error into 409: {body}");
+    assert_eq!(body["error"], json!("internal"), "{body}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn real_sqlite_unique_violation_still_answers_409_constraint_violation() {
+    let pool = tasks_app::database("sqlite::memory:").await.unwrap();
+    sqlx::raw_sql("CREATE UNIQUE INDEX tasks_title_uq ON tasks (title);")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let app = axum::Router::new().nest("/api", tasks_app::app(pool));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let (first, _) =
+        send(&addr, "POST", "/api/tasks", ADA, Some(json!({ "title": "only once" }))).await;
+    assert_eq!(first, 201);
+    let (dup, body) =
+        send(&addr, "POST", "/api/tasks", ADA, Some(json!({ "title": "only once" }))).await;
+    assert_eq!(dup, 409, "{body}");
+    assert_eq!(body, json!({ "error": "constraint_violation", "constraint": "unique" }));
+}
