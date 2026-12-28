@@ -126,6 +126,8 @@ impl ServiceEntity {
 /// One declared operation.
 pub struct ServiceOperation {
     pub names: RulesNamesOperation,
+    /// Full model name of the operation's target entity (or declaring API), for call timers.
+    pub owner_key: String,
     /// The method: the name in snake case.
     pub function: String,
     /// The contract's type stem: the name in pascal case.
@@ -189,6 +191,8 @@ pub struct ServicePackage {
     pub create_initial: bool,
     /// `api.pagination`: the default page and the largest, when the project sets them.
     pub pagination: Option<(u64, u64)>,
+    /// Whether `"timers": { "generate": true }` is enabled for this run.
+    pub timers_on: bool,
 }
 
 impl ServicePackage {
@@ -520,7 +524,15 @@ pub fn service_packages_in(
                     }
                     _ => Vec::new(),
                 };
+                let owner_key = match target {
+                    Some(i) => list[i].store.model_name.clone(),
+                    None => tree
+                        .node(o.node)
+                        .parent
+                        .map_or_else(|| tree.resolution_key(o.node), |p| tree.resolution_key(p)),
+                };
                 operations.push(ServiceOperation {
+                    owner_key,
                     function: snake(&o.name),
                     stem: type_ident(&pascal(&o.name)),
                     target,
@@ -620,6 +632,7 @@ pub fn service_packages_in(
                 .config
                 .api_pagination()
                 .map(|p| (u64::from(p.default_limit), u64::from(p.max_limit))),
+            timers_on: ctx.collection.config.timers_generate(),
         });
     }
     Ok(out)

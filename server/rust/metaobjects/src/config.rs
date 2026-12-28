@@ -41,6 +41,7 @@ pub const CONFIG_TOP_LEVEL_KEYS: &[&str] = &[
     "wire",
     "api",
     "tenancy",
+    "timers",
     "enums",
     "rules",
     "csharp",
@@ -210,6 +211,12 @@ pub struct ApiConfig {
     pub row_check: Option<ApiRowCheckMode>,
 }
 
+/// The `timers` block (`timers.generate`). Absent or `false` is off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TimersConfig {
+    pub generate: bool,
+}
+
 /// The string-stored enum defaults (`enums`); none when absent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct EnumDefaults {
@@ -352,6 +359,7 @@ pub struct Config {
     /// to a tenant yet, so it reads only that the key is there, and the generators that read and
     /// write rows refuse; the block itself is the TypeScript port's to validate.
     pub tenancy_set: bool,
+    pub timers: Option<TimersConfig>,
     pub enums: Option<EnumDefaults>,
     /// `rules.*` and `verify.lifecycle.*`, each absent key at its default.
     pub rules: RulesSettings,
@@ -377,6 +385,7 @@ impl Default for Config {
             wire: None,
             api: None,
             tenancy_set: false,
+            timers: None,
             enums: None,
             rules: RulesSettings::default(),
             csharp: None,
@@ -431,6 +440,11 @@ impl Config {
     /// row, so its data-access generators refuse to run while it is.
     pub fn api_row_check_on(&self) -> bool {
         self.api.and_then(|a| a.row_check) == Some(ApiRowCheckMode::On)
+    }
+
+    /// Whether `"timers": { "generate": true }` is enabled. Absent or `false` is off.
+    pub fn timers_generate(&self) -> bool {
+        self.timers.is_some_and(|t| t.generate)
     }
 }
 
@@ -1045,6 +1059,27 @@ fn parse_api(v: &Value, issues: &mut Issues) -> Option<ApiConfig> {
     Some(cfg)
 }
 
+fn parse_timers(v: &Value, issues: &mut Issues) -> Option<TimersConfig> {
+    let Some(o) = v.as_object() else {
+        issues.add("timers", "\"timers\" must be an object");
+        return None;
+    };
+    if let Some(k) = o.keys().find(|k| k.as_str() != "generate") {
+        issues.add(
+            "timers",
+            format!("\"timers\" has an unknown key \"{k}\" (expected \"generate\")"),
+        );
+    }
+    let mut generate = false;
+    if let Some(g) = o.get("generate") {
+        match g.as_bool() {
+            Some(b) => generate = b,
+            None => issues.add("timers.generate", "\"timers.generate\" must be a boolean"),
+        }
+    }
+    Some(TimersConfig { generate })
+}
+
 fn parse_enums(v: &Value, issues: &mut Issues) -> Option<EnumDefaults> {
     let o = strict_object(v, "enums", &["maxLength"], issues)?;
     let mut out = EnumDefaults::default();
@@ -1388,6 +1423,9 @@ pub fn parse_config(
                 cfg.api = parse_api(v, &mut issues);
             }
             cfg.tenancy_set = o.contains_key("tenancy");
+            if let Some(v) = o.get("timers") {
+                cfg.timers = parse_timers(v, &mut issues);
+            }
             if let Some(v) = o.get("enums") {
                 cfg.enums = parse_enums(v, &mut issues);
             }

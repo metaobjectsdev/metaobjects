@@ -552,6 +552,42 @@ An entity whose source has a read-only view beside its table (`source.rdb @kind:
 role) is written to the table and read back through the view, so the fields that view derives
 (`origin.*`) are in every answer, a write's included.
 
+### Call timers: the `timers` block
+
+Off by default. Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits call
+timers into generated stores (`repository` / `meta_store`), services (`service` / `meta_service`),
+and axum routes (`service-routes` / `meta_http`), at the one shared place each layer already uses.
+Absent or `false` leaves generated code byte-identical. Nothing about timers is metadata.
+
+```json
+{
+  "timers": { "generate": true }
+}
+```
+
+Timers live in `metaobjects::timers` (`TimerRegistry`, `TimerSnapshotRow`, `default_timers`,
+`timed`, `try_timed`, `timed_async`, `try_timed_async`, `time_layer` — zero new dependencies, no
+background thread, no `unsafe`, thread- and async-safe, recovers from poisoned locks without
+panicking). Each `(name, kind)` pair keeps one fixed-size record — calls, failures, total, fastest,
+slowest, and 100 logarithmic buckets for `p50_ms`, `p95_ms`, and `p99_ms` — capped at 10,000
+distinct names per process with a single overflow row (`__other__` / `overflow`) for any beyond the
+cap. A call crossing multiple instrumented layers is timed once at the outermost layer. Failing
+calls, panics, and cancelled (dropped) futures are counted as failures while errors pass through
+unchanged; refusals with status under 500 (including constraint violations) count as calls and not
+failures. Reading via `default_timers().snapshot()` never resets counters.
+
+Hand-written code can time any plain or async step in one line, whether `timers.generate` is on or
+off:
+
+```rust
+use metaobjects::timers::{timed, try_timed_async};
+
+let quote = try_timed_async("acme::shipping::Shipment", "priceCheck", price_order(&order)).await?;
+let tax = timed("acme::shipping::Shipment", "taxCalc", || compute_tax(&quote));
+```
+
+Pass the full model name (`package::Entity`) so the row matches generated rows.
+
 ### `requirements` and `agent-docs`: the requirement and agent pages
 
 `requirements` writes the requirement ledger as `requirements.toon`, for tools; `agent-docs` writes

@@ -37,7 +37,9 @@
 
 use std::collections::BTreeSet;
 
-use metaobjects_codegen::emitted::{SERVICE_RS, model_has_text_sort_case, service_rs};
+use metaobjects_codegen::emitted::{
+    SERVICE_RS, apply_timers_crate, model_has_text_sort_case, service_rs, service_rs_timed,
+};
 use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generator};
 use metaobjects_codegen::layers::service::{
     SERVICE_CRATE, ServiceEntity, ServiceLifecycle, ServiceMove, ServiceOperation, ServicePackage,
@@ -153,6 +155,9 @@ pub fn render<P: ServiceParts + ?Sized>(
                     f.content = fixed(BANNER, &service_rs(true));
                 }
             }
+        }
+        if ctx.collection.config.timers_generate() {
+            apply_timers_crate(&mut crate_files, SERVICE_CRATE, service_rs_timed);
         }
         files.extend(crate_files);
     }
@@ -783,6 +788,23 @@ fn method(w: &mut CodeWriter, doc: &str, name: &str, params: &[String], ret: &st
     w.block(head, |w| body.write(w));
 }
 
+/// Wrap `body` in a call-timer layer when `timers_on` is true; unchanged when off.
+fn timed_body(timers_on: bool, model_name: &str, kind: &str, body: Body) -> Body {
+    if !timers_on {
+        return body;
+    }
+    let mut wrapped = Body::default();
+    wrapped.block("let timer_fut = async {", "};", |b| {
+        b.append(body);
+    });
+    wrapped.line(format!(
+        "meta_service::timed({}, {}, timer_fut).await",
+        literal(model_name),
+        literal(kind)
+    ));
+    wrapped
+}
+
 /// A write and its `_in` twin: the write opens a transaction and runs the twin in it.
 fn write_pair(
     w: &mut CodeWriter,
@@ -790,7 +812,8 @@ fn write_pair(
     name: &str,
     params: &[String],
     ret: &str,
-    body: &Body,
+    body: Body,
+    timer: Option<(&str, &str)>,
 ) {
     let outer: Vec<String> = params
         .iter()
@@ -808,6 +831,10 @@ fn write_pair(
             args.join(", ")
         ))
         .line("meta_service::finish::<D, _>(tx, out).await");
+    let (begin, inner_body) = match timer {
+        Some((m, k)) => (timed_body(true, m, k, begin), timed_body(true, m, k, body)),
+        None => (begin, body),
+    };
     method(
         w,
         &format!("{doc} In one transaction."),
@@ -824,7 +851,7 @@ fn write_pair(
         &format!("{name}_in"),
         &inner,
         ret,
-        body,
+        &inner_body,
     );
 }
 
@@ -1168,6 +1195,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
         list_page.line(format!(
             "meta_service::list_page(&mut *c, &store::TABLE, query, opts, {default_limit}, {max_limit_expr}, {non_null_arg}).await"
         ));
+        let list_page = timed_body(s.timers_on, &st.model_name, "list", list_page);
         let mut page_params = Vec::new();
         if s.guarded {
             page_params.push("actor: Option<&A>".to_string());
@@ -1197,6 +1225,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             get.append(permission_check(s, Some(perm), false, false, "c"));
         }
         get.line("store::get(&mut *c, id).await?.ok_or(ServiceError::NotFound)");
+        let get = timed_body(s.timers_on, &st.model_name, "get", get);
         let mut get_params = Vec::new();
         if s.guarded {
             get_params.push("actor: Option<&A>".to_string());
@@ -1225,6 +1254,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
                 b.line(format!("return Err(ServiceError::LimitTooLarge {{ max: {max_limit} }});"));
             });
             b.line("Ok(rows)");
+            let b = timed_body(s.timers_on, &st.model_name, &t.relation, b);
             let mut t_params = Vec::new();
             if s.guarded {
                 t_params.push("actor: Option<&A>".to_string());
@@ -1287,7 +1317,8 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             &format!("update_{m}"),
             &["actor: Option<&A>".to_string(), id.clone(), "mut patch: Patch".to_string()],
             "Row",
-            &update,
+            update,
+            s.timers_on.then_some((st.model_name.as_str(), "update")),
         );
         let mut delete = Body::default();
         if let Some(perm) = e.crud_permissions.as_ref().and_then(|c| c.delete.as_ref()) {
@@ -1310,7 +1341,8 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             &format!("delete_{m}"),
             &["actor: Option<&A>".to_string(), id.clone()],
             "()",
-            &delete,
+            delete,
+            s.timers_on.then_some((st.model_name.as_str(), "delete")),
         );
         for c in &e.commands {
             let t = &c.transition;
@@ -1333,7 +1365,8 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
                 &c.function,
                 &["actor: Option<&A>".to_string(), id.clone()],
                 "Row",
-                &b,
+                b,
+                s.timers_on.then_some((st.model_name.as_str(), t.name.as_str())),
             );
         }
     }));
@@ -1403,7 +1436,8 @@ fn create(w: &mut CodeWriter, s: &ServicePackage, e: &ServiceEntity, n: &Names) 
             "mut input: Create".to_string(),
         ],
         "Row",
-        &b,
+        b,
+        s.timers_on.then_some((st.model_name.as_str(), "create")),
     );
 }
 
@@ -1660,9 +1694,13 @@ fn operation(w: &mut CodeWriter, s: &ServicePackage, o: &ServiceOperation) {
         steps(o).join(", ")
     );
     let ret = answer(s, o);
+    let timer = s
+        .timers_on
+        .then_some((o.owner_key.as_str(), o.names.name.as_str()));
     if o.command() {
-        write_pair(w, &doc, &o.function, &params, &ret, &body);
+        write_pair(w, &doc, &o.function, &params, &ret, body, timer);
     } else {
+        let body = timed_body(s.timers_on, &o.owner_key, &o.names.name, body);
         method(
             w,
             &format!("{doc} On a read connection, opening no transaction."),
