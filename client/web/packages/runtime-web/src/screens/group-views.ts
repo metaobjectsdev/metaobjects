@@ -32,6 +32,7 @@ import type {
 } from "../meta-read.js";
 import { collectionSegmentFor } from "./place.js";
 import type { ChoiceEntrySpec, ReferenceTargetSpec } from "./references.js";
+import { objectAddressOf } from "./surface-rules.js";
 import { humanizeWord } from "./words.js";
 
 export type RuntimeGroupEntryKind = "field" | "relationship" | "relationshipGroup" | "action" | "unresolved";
@@ -194,7 +195,8 @@ export function commandTargetOf(
   return { target, ...(keys.length === 1 && !keys[0]!.isArray ? { keyField: keys[0]!.name } : {}) };
 }
 
-export function restPathFor(object: MetaRead): string {
+export function restPathFor(object: MetaRead, model?: MetaModelRead): string {
+  if (model !== undefined) return objectAddressOf(model, object);
   const custom = object.attr(OBJECT_ATTR_COLLECTION_NAME);
   const seg = typeof custom === "string" && custom.length > 0 ? custom : collectionSegmentFor(object.name);
   return seg.startsWith("/") ? seg : `/${seg}`;
@@ -285,7 +287,7 @@ export function referenceTargetFor(
     const target = resolveObjectRef(model, id.attr(IDENTITY_REFERENCE_ATTR_REFERENCES), object.package ?? model.package);
     if (target === undefined || !hasItemRouteFor(target)) continue;
     return {
-      entity: target.name, target, path: restPathFor(target), pkField: pkFieldsOf(target)[0] ?? "id",
+      entity: target.name, target, path: restPathFor(target, model), pkField: pkFieldsOf(target)[0] ?? "id",
       choice: choiceEntriesFor(model, target), ...(maxLimit !== undefined ? { maxLimit } : {}),
     };
   }

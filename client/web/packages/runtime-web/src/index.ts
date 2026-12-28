@@ -131,6 +131,12 @@ export type {
   RuntimeGroupEntryKind, RuntimeGroupActionKind, RuntimeGroupViewEntry,
 } from "./screens/group-views.js";
 export { buildActionsDescriptor, buildListDescriptor } from "./screens/list-descriptor.js";
+export {
+  objectAddressOf, isAppendOnlyObject, objectVerbsOf, isPolymorphicBase, tphBaseOf,
+  isDrawnObject, objectQualifierOf, derivedPlaceNameFor, writtenPlaceNameFor,
+  screenKindOf, canonicalOpensTarget,
+} from "./screens/surface-rules.js";
+export type { SurfaceCrudVerb, ResolvedOpensTarget } from "./screens/surface-rules.js";
 export type {
   ListColumnLinkDescriptor, ListColumnDescriptor, RuntimeActionDescriptor,
   ListScreenDescriptor, BuildListDescriptorOptions,

@@ -11,10 +11,9 @@ import {
   FIELD_SUBTYPE_URI, GROUP_NAME_CREATE, GROUP_NAME_LIST, GROUP_NAME_UPDATE, GROUP_NAME_VIEW, GROUP_SUBTYPE_VIEWS,
   LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_FIELD, LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER, LAYOUT_DATA_GRID_ATTR_FILTER,
   LAYOUT_DATA_GRID_ATTR_FILTERABLE, LAYOUT_DATA_GRID_ATTR_PAGE_SIZE, LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE,
-  LAYOUT_SUBTYPE_DATA_GRID, OBJECT_ATTR_APPEND_ONLY, OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION,
-  OBJECT_SUBTYPE_REPORT, OPERATION_ATTR_INPUT_REF, ORIGIN_PASSTHROUGH_ATTR_FROM, ORIGIN_PASSTHROUGH_ATTR_VIA,
-  ORIGIN_SUBTYPE_PASSTHROUGH, PACKAGE_SEPARATOR, SOURCE_ATTR_KIND, SOURCE_ATTR_RESOURCE, SOURCE_ATTR_ROLE,
-  SOURCE_ATTR_SCHEMA, SOURCE_ATTR_TABLE, SOURCE_KIND_TABLE, SOURCE_ROLE_PRIMARY, SOURCE_SUBTYPE_RDB, STANDARD_GROUP_NAMES, OPERATION_ATTR_MANY, OPERATION_ATTR_OUTPUT_REF,
+  LAYOUT_SUBTYPE_DATA_GRID, OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION,
+  OPERATION_ATTR_INPUT_REF, ORIGIN_PASSTHROUGH_ATTR_FROM, ORIGIN_PASSTHROUGH_ATTR_VIA,
+  ORIGIN_SUBTYPE_PASSTHROUGH, OPERATION_ATTR_MANY, OPERATION_ATTR_OUTPUT_REF,
   OPERATION_ATTR_PERMISSION, OPERATION_ATTR_PUBLIC, OPERATION_ATTR_TRANSITIONS, OPERATION_SUBTYPE_COMMAND,
   PLACE_ATTR_OPENS, TEXT_SORT_CASE_INSENSITIVE, TEXT_SORT_CASE_SENSITIVE, TRANSITION_ATTR_FROM,
   TRANSITION_ATTR_PERMISSION, TRANSITION_ATTR_PUBLIC, VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_HOTLINK, opsForField,
@@ -23,11 +22,14 @@ import type { MetaFieldRead, MetaModelRead, MetaNodeRead, MetaOperationRead, Met
 import type { UiColumnFilterKind, UiColumnFilterSpec } from "../ui-catalog.js";
 import type { ActionOpensSpec, ScreenActionSpec } from "./actions.js";
 import {
-  commandTargetOf, crudPermissionFor, entryCurrency, entryLabel, entryViewKind, findGroup, groupViews, hasItemRouteFor,
+  commandTargetOf, crudPermissionFor, entryCurrency, entryLabel, entryViewKind, groupViews,
   isCredentialField, isFilterableField, isSortableField, isTextSortField, lifecycleTransitionsOf, lineageOf,
-  pkFieldsOf, projectionBaseOf, referenceTargetFor, resolveObjectRef, restPathFor, strList, type RuntimeGroupViewEntry,
+  pkFieldsOf, projectionBaseOf, referenceTargetFor, resolveObjectRef, strList, type RuntimeGroupViewEntry,
 } from "./group-views.js";
 import type { ReferenceTargetSpec } from "./references.js";
+import {
+  canonicalOpensTarget, derivedPlaceNameFor, isDrawnObject, objectAddressOf, objectVerbsOf, writtenPlaceNameFor,
+} from "./surface-rules.js";
 
 const PATH_KEY_RE = /:[A-Za-z_]\w*/;
 const NUMERIC_FILTER_SUBTYPES = new Set<string>([
@@ -86,44 +88,8 @@ function columnFilterFor(field: MetaFieldRead, currency?: { readonly currency: s
   return { field: field.name, kind, ops };
 }
 
-function isDrawn(object: MetaRead): boolean {
-  return !object.isAbstract && (object.subType === OBJECT_SUBTYPE_ENTITY || object.subType === OBJECT_SUBTYPE_PROJECTION)
-    && (object.sources?.().length ?? 0) > 0;
-}
-
 function memberOf(ref: string): string {
   return ref.slice(ref.lastIndexOf(CHILD_REF_SEPARATOR) + 1);
-}
-
-function screenKindOf(model: MetaModelRead, object: MetaRead, name: string): string | undefined {
-  if (!isDrawn(object)) return undefined;
-  const kinds = object.subType === OBJECT_SUBTYPE_ENTITY
-    ? [GROUP_NAME_LIST, GROUP_NAME_VIEW, GROUP_NAME_CREATE, GROUP_NAME_UPDATE] : [GROUP_NAME_LIST, GROUP_NAME_VIEW];
-  if ((kinds as string[]).includes(name)) return name;
-  if ((STANDARD_GROUP_NAMES as readonly string[]).includes(name)) return undefined;
-  let owner: MetaRead | undefined = object;
-  let group = findGroup(object, name);
-  const seen = new Set<MetaNodeRead>();
-  while (owner !== undefined && group?.extends !== undefined && !seen.has(group)) {
-    seen.add(group);
-    const ref: string = group.extends;
-    const member = memberOf(ref);
-    if ((kinds as string[]).includes(member)) return member;
-    if (ref.includes(CHILD_REF_SEPARATOR)) owner = resolveObjectRef(model, ref, owner.package ?? model.package);
-    group = owner !== undefined ? findGroup(owner, member) : undefined;
-  }
-  return undefined;
-}
-
-function parseOpensTarget(model: MetaModelRead, owner: MetaRead, raw: string, allowShortForm: boolean) {
-  const short = allowShortForm && !raw.includes(CHILD_REF_SEPARATOR) && !raw.includes(PACKAGE_SEPARATOR)
-    && screenKindOf(model, owner, raw) !== undefined;
-  const place = short ? `${owner.name}.${raw}` : raw;
-  const dot = place.indexOf(CHILD_REF_SEPARATOR);
-  const object = dot < 0 ? undefined : resolveObjectRef(model, place.slice(0, dot), owner.package ?? model.package);
-  const kind = object !== undefined ? screenKindOf(model, object, place.slice(dot + 1)) : undefined;
-  const needsKey = kind === undefined || kind === GROUP_NAME_VIEW || kind === GROUP_NAME_UPDATE;
-  return { place, needsKey, target: needsKey ? object : undefined };
 }
 
 function carriesKeyOf(model: MetaModelRead, object: MetaRead, field: MetaFieldRead, target: MetaRead): boolean {
@@ -163,7 +129,7 @@ function resolvePlaceOpens(
   model: MetaModelRead, owner: MetaRead, raw: unknown, row: MetaRead | undefined, answer?: MetaRead | undefined,
 ): ActionOpensSpec | undefined {
   if (typeof raw !== "string" || raw.length === 0) return undefined;
-  const { place, needsKey, target } = parseOpensTarget(model, owner, raw, false);
+  const { place, needsKey, target } = canonicalOpensTarget(model, owner, raw, false);
   if (!needsKey) return { place };
   if (target === undefined) {
     const rk = row !== undefined ? pkFieldsOf(row) : [];
@@ -177,12 +143,12 @@ function resolvePlaceOpens(
 }
 
 function derivedHotlinkTarget(model: MetaModelRead, object: MetaRead, field: MetaFieldRead, referenced: MetaRead | undefined): MetaRead | undefined {
-  if (pkFieldsOf(object).includes(field.name)) return isDrawn(object) ? object : undefined;
+  if (pkFieldsOf(object).includes(field.name)) return isDrawnObject(object) ? object : undefined;
   if (referenced !== undefined) return referenced;
   for (const origin of field.origins?.() ?? []) {
     if (origin.subType !== ORIGIN_SUBTYPE_PASSTHROUGH) continue;
     const target = resolveObjectRef(model, origin.attr(ORIGIN_PASSTHROUGH_ATTR_FROM), object.package ?? model.package);
-    if (target === undefined || !isDrawn(target)) continue;
+    if (target === undefined || !isDrawnObject(target)) continue;
     if (origin.attr(ORIGIN_PASSTHROUGH_ATTR_VIA) !== undefined) return target;
     const base = object.subType === OBJECT_SUBTYPE_PROJECTION ? projectionBaseOf(model, object) : undefined;
     if (target !== object && target !== base) return target;
@@ -196,12 +162,13 @@ function columnLinkFor(
   const { field, view } = entry;
   if (field === undefined || view?.subType !== VIEW_SUBTYPE_HOTLINK) return undefined;
   const raw = view.attr(PLACE_ATTR_OPENS);
-  let opens: ReturnType<typeof parseOpensTarget>;
-  if (typeof raw === "string" && raw.length > 0) opens = parseOpensTarget(model, object, raw, true);
+  let opens: ReturnType<typeof canonicalOpensTarget>;
+  if (typeof raw === "string" && raw.length > 0) opens = canonicalOpensTarget(model, object, raw, true);
   else {
     const target = derivedHotlinkTarget(model, object, field, referenced);
-    if (target === undefined) return undefined;
-    opens = { place: `${target.name}.${GROUP_NAME_VIEW}`, needsKey: true, target };
+    const place = target !== undefined ? derivedPlaceNameFor(model, target, GROUP_NAME_VIEW) : undefined;
+    if (target === undefined || place === undefined) return undefined;
+    opens = { place, needsKey: true, target };
   }
   const { place, needsKey, target } = opens;
   if (!needsKey) return { place };
@@ -233,31 +200,18 @@ function resolvePerm(model: MetaModelRead, object: MetaRead, node: MetaNodeRead,
   return typeof custom === "string" ? custom : crudPermissionFor(model, object, name);
 }
 
-function tableKeyOf(object: MetaRead): string | undefined {
-  const source = object.sources?.().find((s) => s.subType === SOURCE_SUBTYPE_RDB
-    && (s.attr(SOURCE_ATTR_ROLE) ?? SOURCE_ROLE_PRIMARY) === SOURCE_ROLE_PRIMARY
-    && (s.attr(SOURCE_ATTR_KIND) ?? SOURCE_KIND_TABLE) === SOURCE_KIND_TABLE);
-  const table = source?.attr(SOURCE_ATTR_TABLE);
-  return typeof table === "string"
-    ? JSON.stringify([source!.attr(SOURCE_ATTR_RESOURCE), source!.attr(SOURCE_ATTR_SCHEMA), table]) : undefined;
-}
-
-function isAppendOnly(model: MetaModelRead, object: MetaRead): boolean {
-  const table = tableKeyOf(object);
-  return object.attr(OBJECT_ATTR_APPEND_ONLY) === true || (table !== undefined && model.objects().some((o) =>
-    o.subType === OBJECT_SUBTYPE_ENTITY && !o.isAbstract && o.attr(OBJECT_ATTR_APPEND_ONLY) === true && tableKeyOf(o) === table));
-}
-
 /** Build every action offered on `object` (edit, lifecycle transitions, operational commands, delete). */
 export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): readonly RuntimeActionDescriptor[] {
   if (object.subType !== OBJECT_SUBTYPE_ENTITY || object.isAbstract || (object.sources?.().length ?? 0) === 0) return [];
-  const basePath = restPathFor(object);
-  const writable = !isAppendOnly(model, object);
-  const keyed = hasItemRouteFor(object);
+  const basePath = objectAddressOf(model, object);
+  const verbs = objectVerbsOf(model, object);
+  const canUpdate = verbs.has("update");
+  const canDelete = verbs.has("delete");
   const lineage = lineageOf(model, object);
   const actions: RuntimeActionDescriptor[] = [];
-  if (writable && keyed) {
-    actions.push({ name: "update", word: `${object.name}.update`, title: "Edit", on: "row", place: `${object.name}.update`, permission: crudPermissionFor(model, object, "update") });
+  const updatePlace = derivedPlaceNameFor(model, object, GROUP_NAME_UPDATE);
+  if (canUpdate && updatePlace !== undefined) {
+    actions.push({ name: "update", word: `${object.name}.update`, title: "Edit", on: "row", place: updatePlace, permission: crudPermissionFor(model, object, "update") });
   }
   const transitionMap = new Map<string, { field: string; from: string[]; node: MetaNodeRead }>();
   for (const field of object.fields()) {
@@ -281,7 +235,7 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
     }
   }
   for (const [name, { field, from, node }] of transitionMap) {
-    if (!writable || claimed.has(name) || !keyed) continue;
+    if (!canUpdate || claimed.has(name)) continue;
     const perm = resolvePerm(model, object, node, TRANSITION_ATTR_PUBLIC, TRANSITION_ATTR_PERMISSION, name);
     const opens = resolvePlaceOpens(model, object, node.attr(PLACE_ATTR_OPENS), object, object);
     actions.push({
@@ -319,7 +273,7 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
       ...(opens !== undefined ? { opens } : {}), ...(showResult ? { showResult: true } : {}), ...(money !== undefined ? { money } : {}),
     });
   }
-  if (writable && keyed) {
+  if (canDelete) {
     actions.push({ name: "delete", word: `${object.name}.delete`, on: "row", method: "DELETE", path: `${basePath}/:key`, confirm: true, danger: true, permission: crudPermissionFor(model, object, "delete") });
   }
   return actions;
@@ -358,7 +312,9 @@ export function buildListDescriptor(
         const place = placesByName.get(entry.text);
         if (place !== undefined) {
           namesAnyAction = true; namedActions.push(entry.text);
-          if (!actions.some((a) => a.name === entry.text)) actions.push({ name: entry.text, word: entry.text, ...titleAttr(place), on: "list", place: place.name });
+          if (!actions.some((a) => a.name === entry.text)) {
+            actions.push({ name: entry.text, word: entry.text, ...titleAttr(place), on: "list", place: writtenPlaceNameFor(model, place) });
+          }
         }
         continue;
       }
@@ -399,11 +355,12 @@ export function buildListDescriptor(
   const rawPreset = layout?.attr(LAYOUT_DATA_GRID_ATTR_FILTER);
   const presetFilter = typeof rawPreset === "object" && rawPreset !== null && !Array.isArray(rawPreset)
     ? (rawPreset as Readonly<Record<string, unknown>>) : undefined;
-  const hasSource = !object.isAbstract && (object.sources?.().length ?? 0) > 0;
-  const isReadOnly = object.subType === OBJECT_SUBTYPE_PROJECTION || object.subType === OBJECT_SUBTYPE_REPORT;
+  const verbs = objectVerbsOf(model, object);
+  const createPlace = derivedPlaceNameFor(model, object, GROUP_NAME_CREATE);
+  const viewPlace = derivedPlaceNameFor(model, object, GROUP_NAME_VIEW);
 
   return {
-    object: object.name, path: restPathFor(object), keyFields: pkFieldsOf(object),
+    object: object.name, path: objectAddressOf(model, object), keyFields: pkFieldsOf(object),
     pageSize: Math.min(typeof rawPage === "number" ? rawPage : 25, maxLimit),
     ...(opts.maxLimit !== undefined ? { maxLimit: opts.maxLimit } : {}),
     filterable: layoutFilterable && object.fields().some((f) => isFilterableField(f) && isSearchField(f)),
@@ -411,8 +368,8 @@ export function buildListDescriptor(
     ...(sortField !== undefined ? { defaultSort: { field: sortField, order: sortOrder } } : {}),
     ...(textSort !== undefined ? { textSort } : {}),
     actions,
-    ...(hasSource && !isReadOnly ? { create: { place: `${object.name}.create`, permission: crudPermissionFor(model, object, "create") } } : {}),
-    ...(hasItemRouteFor(object) ? { view: { place: `${object.name}.view`, permission: crudPermissionFor(model, object, "get") } } : {}),
+    ...(verbs.has("create") && createPlace !== undefined ? { create: { place: createPlace, permission: crudPermissionFor(model, object, "create") } } : {}),
+    ...(verbs.has("get") && viewPlace !== undefined ? { view: { place: viewPlace, permission: crudPermissionFor(model, object, "get") } } : {}),
     ...(Object.keys(groupActions).length > 0 ? { groupActions } : {}),
     ...(opts.guarded === true ? { guarded: true } : {}),
     groups,

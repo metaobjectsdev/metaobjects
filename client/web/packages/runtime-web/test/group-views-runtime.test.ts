@@ -8,6 +8,7 @@ import {
   takesInput as serverTakesInput,
 } from "@metaobjectsdev/metadata";
 import {
+  buildListDescriptor,
   choiceEntriesFor,
   commandTargetOf,
   crudPermissionFor,
@@ -305,5 +306,197 @@ describe("loadMetaModel + browser groupViews parity against /_meta", () => {
       },
     });
     expect(groupViews(borrowedEffective, borrowedEffective.object("History")!, "brief").map((e) => e.kind)).toEqual(["unresolved"]);
+  });
+
+  test("address, actions, append-only and canonical place names match generator across TPH, shared default table and cross-package refs", async () => {
+    const surfaceModel = JSON.stringify({
+      "metadata.root": {
+        children: [
+          {
+            "object.entity": {
+              package: "core",
+              name: "Auth",
+              "@discriminator": "kind",
+              children: [
+                { "source.rdb": {} },
+                { "field.long": { name: "id" } },
+                { "field.string": { name: "kind", "@required": true } },
+                {
+                  "field.enum": {
+                    name: "status",
+                    "@values": ["active", "revoked"],
+                    "@default": "active",
+                    children: [{ "transition.action": { name: "revoke", "@from": ["active"], "@to": "revoked" } }],
+                  },
+                },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "group.views": { name: "list", "@views": ["id", "kind", "status"] } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              package: "core",
+              name: "BridgeAuth",
+              extends: "core::Auth",
+              "@discriminatorValue": "bridge",
+              "@appendOnly": true,
+              children: [{ "field.string": { name: "endpoint" } }],
+            },
+          },
+          {
+            "object.entity": {
+              package: "core",
+              name: "TokenAuth",
+              extends: "core::Auth",
+              "@discriminatorValue": "token",
+              children: [{ "field.string": { name: "tokenLabel" } }],
+            },
+          },
+          {
+            "object.entity": {
+              package: "core",
+              name: "AuditNote",
+              children: [
+                { "source.rdb": { "@table": "audit_notes" } },
+                { "field.long": { name: "id" } },
+                { "field.long": { name: "bridgeAuthId" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "identity.reference": { name: "fkBridge", "@fields": ["bridgeAuthId"], "@references": "core::BridgeAuth" } },
+                { "group.views": { name: "list", "@views": ["id", "bridgeAuthId"] } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              package: "acct",
+              name: "LedgerEntry",
+              children: [
+                { "source.rdb": {} },
+                { "field.long": { name: "id" } },
+                {
+                  "field.enum": {
+                    name: "status",
+                    "@values": ["open", "locked"],
+                    "@default": "open",
+                    children: [{ "transition.action": { name: "lock", "@from": ["open"], "@to": "locked" } }],
+                  },
+                },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "group.views": { name: "list", "@views": ["id", "status"] } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              package: "acct",
+              name: "LedgerWriter",
+              "@appendOnly": true,
+              children: [
+                { "source.rdb": { "@table": "ledger_entries" } },
+                { "field.long": { name: "id" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              package: "sales",
+              name: "Customer",
+              children: [
+                { "source.rdb": { "@table": "customers" } },
+                { "field.long": { name: "id" } },
+                { "field.string": { name: "name", "@required": true } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              package: "ops",
+              name: "Shipment",
+              children: [
+                { "source.rdb": { "@table": "shipments" } },
+                { "field.long": { name: "id" } },
+                {
+                  "field.long": {
+                    name: "customerId",
+                    children: [{ "view.hotlink": { name: "link", "@opens": "sales::Customer.view" } }],
+                  },
+                },
+                {
+                  "field.enum": {
+                    name: "status",
+                    "@values": ["queued", "sent"],
+                    "@default": "queued",
+                    children: [{ "transition.action": { name: "dispatch", "@from": ["queued"], "@to": "sent", "@opens": "sales::Customer.view" } }],
+                  },
+                },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "identity.reference": { name: "fkCust", "@fields": ["customerId"], "@references": "sales::Customer" } },
+                { "group.views": { name: "list", "@views": ["id", "customerId.link", "status"] } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              package: "sales",
+              name: "Tag",
+              children: [
+                { "source.rdb": { "@table": "sales_tags" } },
+                { "field.long": { name: "id", children: [{ "view.hotlink": { name: "link" } }] } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "group.views": { name: "list", "@views": ["id.link"] } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              package: "ops",
+              name: "Tag",
+              children: [
+                { "source.rdb": { "@table": "ops_tags" } },
+                { "field.long": { name: "id", children: [{ "view.hotlink": { name: "link" } }] } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "group.views": { name: "list", "@views": ["id.link"] } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    const { restPath } = await import(resolve(REPO_ROOT, "server/typescript/packages/codegen-ts/src/engine.ts"));
+    const { columnLinkOf, listSurfaceOf } = await import(resolve(REPO_ROOT, "server/typescript/packages/codegen-ts/src/templates/list-surface.ts"));
+    const { root, browserModel } = await loadBoth(surfaceModel);
+    for (const serverObj of root.objects()) {
+      const pkg = serverObj.package ?? root.package ?? "";
+      const browserObj = browserModel.objects().find((o) => o.name === serverObj.name && (o.package ?? browserModel.package ?? "") === pkg)!;
+      const desc = buildListDescriptor(browserModel, browserObj);
+      const genSurface = listSurfaceOf(serverObj, root, Object.keys(desc.groups), () => true);
+
+      expect(desc.path, `${pkg}::${serverObj.name} path`).toBe(restPath(serverObj));
+      expect(desc.create, `${pkg}::${serverObj.name} create`).toEqual(genSurface.create);
+      expect(desc.view, `${pkg}::${serverObj.name} view`).toEqual(genSurface.view);
+      expect(
+        desc.actions.map((a) => ({ name: a.name, on: a.on, method: a.method, path: a.path, place: a.place, opens: a.opens, permission: a.permission })),
+        `${pkg}::${serverObj.name} actions`,
+      ).toEqual(
+        genSurface.actions.map((a: Record<string, unknown>) => ({ name: a.name, on: a.on, method: a.method, path: a.path, place: a.place, opens: a.opens, permission: a.permission })),
+      );
+
+      for (const entry of serverGroupViews(serverObj, "list")) {
+        const genLink = columnLinkOf(serverObj, entry, root);
+        const col = desc.groups.list?.find((c) => c.id === entry.text);
+        if (genLink !== undefined) {
+          expect(col?.link, `${pkg}::${serverObj.name}.${entry.text} link`).toEqual(genLink);
+        }
+      }
+    }
+
+    // Reference column to a TPH subtype carries the subtype's `<base>/<segment>` path.
+    const auditDesc = buildListDescriptor(browserModel, browserModel.objects().find((o) => o.name === "AuditNote")!);
+    const bridgeCol = auditDesc.groups.list!.find((c) => c.accessorKey === "bridgeAuthId")!;
+    expect(bridgeCol.reference?.path).toBe(restPath(root.objects().find((o) => o.name === "BridgeAuth")!));
   });
 });
