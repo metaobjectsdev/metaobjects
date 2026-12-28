@@ -36,3 +36,4 @@ one by hand. The core table stays last, because the core script adds its row at 
 | 1.4.0-rc.4 | `9fb68371e215` | 2026-12-25 10:23 | npm |
 | 1.4.0-rc.5 | `fd93ffdca57d` | 2026-12-27 21:20 | npm, python, csharp, java, rust |
 | 1.4.0-rc.6 | `e31e01553aaa` | 2026-12-28 15:11 | npm, python, csharp, java, rust |
+| 1.4.0-rc.7 | `fe1fb0c9f87e` | 2026-12-28 17:12 | npm, python, csharp, java, rust |
