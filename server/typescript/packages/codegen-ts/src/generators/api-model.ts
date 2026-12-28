@@ -140,11 +140,11 @@ import { extendedTableOwner, isTphSubtype } from "../tph.js";
 import { createTakesNull } from "../templates/zod-validators.js";
 import { isTphDiscriminatorBase } from "../templates/tph-discriminator.js";
 import { isCallableEntity } from "../templates/callable-file.js";
-import { hasCompositeKey, hasItemRoute, servedPath, servesReadApi, viewGroupLines } from "../api-surface.js";
+import { hasByIdQuery, hasCompositeKey, hasItemRoute, servedPath, servesReadApi, viewGroupLines } from "../api-surface.js";
 import { isProjection } from "../projection/projection-detector.js";
 import { buildPkMap, getPkFields, subTypeToTsType } from "../pk-resolver.js";
 import { buildRelationMap, type RelationEntry, type RelationMap } from "../relation-resolver.js";
-import { generatableObjects, isReport } from "../source-detect.js";
+import { generatableObjects } from "../source-detect.js";
 import { effectivePackage } from "../docs-paths.js";
 import { isProvidedValueObject } from "../enum-import.js";
 import { DEFAULT_OUTPUT_LAYOUT, entityOutputPath, type OutputLayout } from "../import-path.js";
@@ -604,8 +604,7 @@ function dataAccessSymbols(
   // A read-only object with no column to address a row by gets the list alone: the
   // read-only queries file emits `find<Name>ById` when all declared key fields exist on
   // the projection (including composite keys). Only keyless projections and reports lack one.
-  const hasQueryKey = !isReport(obj) && pkFields.length > 0 && pkFields.every((f) => obj.findField(f) !== undefined);
-  const reads: ApiSymbol[] = isReadOnlySurface(obj) && !hasQueryKey ? [listSymbol] : [findSymbol, listSymbol];
+  const reads: ApiSymbol[] = isReadOnlySurface(obj) && !hasByIdQuery(obj) ? [listSymbol] : [findSymbol, listSymbol];
 
   // A read-only object is served by its reads and nothing else: the read-only queries
   // file emits no create, update or delete, so none is documented.

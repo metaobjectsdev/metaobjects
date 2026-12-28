@@ -206,9 +206,8 @@ export function writeRoutesFile(
   // SSOT) by the relation-resolver pre-pass; here we resolve them to physical
   // column names for the Drizzle two-stage join.
   const compositePk = hasCompositeKey(entity);
-  const rawM2m = m2mEntriesOf(ctx, entity.name);
-  if (compositePk) ctx.warn?.(compositeKeyItemRouteWarning(entity, rawM2m.length > 0));
-  const m2mEntries = compositePk ? [] : rawM2m;
+  if (compositePk) ctx.warn?.(compositeKeyItemRouteWarning(entity, m2mEntriesOf(ctx, entity.name).length > 0));
+  const m2mEntries = mountableM2mEntries(ctx, entity);
   const effectiveExpose = compositePk ? intersectExpose(["list", "create"], expose) : expose;
   const mountedVerbs = effectiveExpose ?? CRUD_VERBS;
   const optsType = guarded

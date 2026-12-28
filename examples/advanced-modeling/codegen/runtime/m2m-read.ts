@@ -86,8 +86,13 @@ export async function m2mRelated(
     ? page
     : parseM2mPage((page ?? {}) as Record<string, unknown>, spec.pagination);
 
-  const sourceId = coerceIdForColumn(srcCol, String(id));
-  if (sourceId === undefined) throw new InvalidIdError();
+  const idFor = (column: Any): unknown => {
+    const value = coerceIdForColumn(column, String(id));
+    if (value === undefined) throw new InvalidIdError();
+    return value;
+  };
+  const sourceId = spec.sourceKey === undefined ? idFor(srcCol) : undefined;
+  const mirrorId = spec.symmetric && spec.targetKey === undefined ? idFor(tgtCol) : undefined;
 
   // When a junction reference on the source side has more than one column, look up the single
   // source row by its PK so every column of the source reference is matched (never just the first).
@@ -131,8 +136,8 @@ export async function m2mRelated(
     key === undefined
       ? [eq(junctionCol, targetPkCol)]
       : key.map((k) => eq(columnRef(spec.junctionTable, k.junction), columnRef(spec.targetTable, k.target)));
-  const sourcePredicates = (key: readonly M2mKeyColumns[] | undefined, junctionCol: Any): SQL[] | null => {
-    if (key === undefined) return [eq(junctionCol, sourceId)];
+  const sourcePredicates = (key: readonly M2mKeyColumns[] | undefined, junctionCol: Any, own: unknown): SQL[] | null => {
+    if (key === undefined) return [eq(junctionCol, own)];
     const preds: SQL[] = [];
     for (const k of key) {
       const val = rowValueForColumn(spec.sourceTable, sourceRow!, k.target);
@@ -144,14 +149,14 @@ export async function m2mRelated(
   let joinMatch: SQL | undefined;
   if (spec.symmetric) {
     const branches: SQL[] = [];
-    const fwd = sourcePredicates(spec.sourceKey, srcCol);
+    const fwd = sourcePredicates(spec.sourceKey, srcCol, sourceId);
     if (fwd !== null) branches.push(and(...fwd, ...joins(spec.targetKey, tgtCol))!);
-    const rev = sourcePredicates(spec.targetKey, tgtCol);
+    const rev = sourcePredicates(spec.targetKey, tgtCol, mirrorId);
     if (rev !== null) branches.push(and(...rev, ...joins(spec.sourceKey, srcCol))!);
     if (branches.length === 0) return [];
     joinMatch = branches.length === 1 ? branches[0] : or(...branches);
   } else {
-    const fwd = sourcePredicates(spec.sourceKey, srcCol);
+    const fwd = sourcePredicates(spec.sourceKey, srcCol, sourceId);
     if (fwd === null) return [];
     joinMatch = and(...fwd, ...joins(spec.targetKey, tgtCol));
   }

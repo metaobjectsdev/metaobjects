@@ -716,6 +716,15 @@ public object KotlinGenUtil {
         return identity.fields
     }
 
+    /** The first field of [entity]'s primary key (`id` when it declares none). */
+    fun primaryKeyField(entity: MetaObject): String {
+        // ADR-0039: identities are inheritable — RESOLVE via getIdentities(true).
+        val primary = entity.getIdentities(true)
+            .filterIsInstance<MetaIdentity>()
+            .firstOrNull { it.isPrimary } ?: return "id"
+        return keyFields(entity, primary).firstOrNull() ?: "id"
+    }
+
     /**
      * True when [field] participates in its owner's ASSIGNED primary key — an
      * `identity.primary` carrying no `@generation` (or an explicit `assigned`) — and has

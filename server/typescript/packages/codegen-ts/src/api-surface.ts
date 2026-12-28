@@ -91,9 +91,10 @@ export function servesReadApi(entity: MetaObject): boolean {
 }
 
 /**
- * True when the read-only surface of the object has `/:id` routes, a by-id query and a
- * detail hook: the object declares a primary identity, and the column it names is a field
- * of the object.
+ * True when the read-only surface of the object has HTTP `/:id` item routes and a detail
+ * hook: the object declares a single-column primary identity, and the column it names is a
+ * field of the object. The by-id query is a separate question ({@link hasByIdQuery}): it
+ * exists for any complete key.
  *
  * - A report (the declared node or its read model) never has one, even when a derived
  *   field happens to be named `id`: a report has no identity, and its rows are groups.
@@ -102,7 +103,7 @@ export function servesReadApi(entity: MetaObject): boolean {
  *   `id`" is a convention, not a key. This is the JVM and C# rule
  *   (`RestSurfaceGate.hasItemRoute`), and the rule of the cross-port `projection/` corpus.
  * - A composite identity answers false: one `/:id` segment cannot name a row by several
- *   columns. The by-id query is still generated, and takes every key column.
+ *   columns.
  */
 export function hasItemRoute(entity: MetaObject): boolean {
   return itemRouteField(entity) !== undefined;
@@ -128,6 +129,16 @@ export function itemRouteField(entity: MetaObject): string | undefined {
   if (fields.length !== 1) return undefined;
   const idField = fields[0];
   return idField !== undefined && entity.findField(idField) !== undefined ? idField : undefined;
+}
+
+/**
+ * True when the read-only surface of the object has a by-id query: every column of its
+ * declared primary identity, one or several, is a field of the object. Never for a report.
+ */
+export function hasByIdQuery(entity: MetaObject): boolean {
+  if (isReport(entity)) return false;
+  const fields = getPkFields(entity);
+  return fields.length > 0 && fields.every((f) => entity.findField(f) !== undefined);
 }
 
 /** True when `entity` (or its TPH storage base) has a multi-column primary key. */

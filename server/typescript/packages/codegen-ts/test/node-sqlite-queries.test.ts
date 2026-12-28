@@ -553,3 +553,70 @@ describe("the emitted modules", () => {
     expect(run).rejects.toThrow('the config\'s dialect is "postgres"');
   });
 });
+
+const COMPOSITE_MODEL = JSON.stringify({
+  "metadata.root": { package: "acme::school", children: [
+    { "object.entity": { name: "Enrollment", children: [
+      { "source.rdb": { "@table": "enrollments" } },
+      { "field.long": { name: "tenantId" } },
+      id,
+      { "field.string": { name: "note", "@required": true } },
+      { "identity.primary": { name: "pk", "@fields": ["tenantId", "id"] } },
+    ] } },
+    { "object.entity": { name: "Doc", "@discriminator": "kind", children: [
+      { "source.rdb": { "@table": "docs" } },
+      { "field.long": { name: "tenantId" } },
+      id,
+      { "field.enum": { name: "kind", "@values": ["Memo"], "@required": true } },
+      { "field.string": { name: "note", "@required": true } },
+      { "identity.primary": { name: "pk", "@fields": ["tenantId", "id"] } },
+    ] } },
+    { "object.entity": { name: "Memo", extends: "Doc", "@discriminatorValue": "Memo" } },
+  ] },
+});
+
+const COMPOSITE_DRIVER = String.raw`
+import { DatabaseSync } from "node:sqlite";
+import * as E from "./sqlite/Enrollment.sqlite";
+import * as D from "./sqlite/Doc.sqlite";
+import SCHEMA from "./schema.json";
+
+const db = new DatabaseSync(":memory:");
+db.exec(SCHEMA.sql);
+for (const tenantId of [1, 2]) {
+  E.createEnrollment(db, { tenantId, id: 7, note: "e" + tenantId });
+  D.createMemo(db, { tenantId, id: 7, kind: "Memo", note: "d" + tenantId });
+}
+const notes = (table) => db.prepare("SELECT note FROM " + table + " ORDER BY tenant_id").all().map((r) => r.note);
+console.log(JSON.stringify({
+  found: [E.findEnrollmentById(db, 2, 7)?.note, E.findEnrollmentById(db, 3, 7), D.findMemoById(db, 2, 7)?.note, D.findDocById(db, 2, 7)?.note],
+  updated: [E.updateEnrollment(db, 2, 7, { note: "changed" })?.note, D.updateMemoById(db, 2, 7, { note: "changed" })?.note],
+  afterUpdate: [notes("enrollments"), notes("docs")],
+  deleted: [E.deleteEnrollmentById(db, 2, 7), D.deleteMemoById(db, 2, 7)],
+  afterDelete: [notes("enrollments"), notes("docs")],
+}));
+`;
+
+describe("node:sqlite queries over a two-part key", () => {
+  test("find, update and delete touch only the row that matches both parts", async () => {
+    const dir = scratch();
+    const root = await load(COMPOSITE_MODEL);
+    await generate(join(dir, "sqlite"), root, [nodeSqliteQueriesFile()]);
+    const empty = { tables: [], views: [] };
+    const plan = await planOffline({ metadata: root, dialect: "sqlite", snapshot: empty, views: [] });
+    const { up } = emit(plan.diff.changes, { dialect: "sqlite", expectedSchema: plan.expected, actualSchema: empty });
+    writeFileSync(join(dir, "schema.json"), JSON.stringify({ sql: up }));
+    writeFileSync(join(dir, "driver.ts"), COMPOSITE_DRIVER);
+    const built = await Bun.build({ entrypoints: [join(dir, "driver.ts")], target: "node", conditions: ["bun"], outdir: dir, naming: "driver.mjs" });
+    expect(built.success).toBe(true);
+    const run = spawnSync("node", [join(dir, "driver.mjs")], { encoding: "utf8" });
+    if (run.status !== 0) throw new Error(run.stderr);
+    expect(JSON.parse(run.stdout)).toEqual({
+      found: ["e2", null, "d2", "d2"],
+      updated: ["changed", "changed"],
+      afterUpdate: [["e1", "changed"], ["d1", "changed"]],
+      deleted: [true, true],
+      afterDelete: [["e1"], ["d1"]],
+    });
+  }, 60_000);
+});

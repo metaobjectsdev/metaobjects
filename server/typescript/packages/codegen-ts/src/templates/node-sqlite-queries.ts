@@ -20,7 +20,7 @@ import {
   type MetaField,
   type MetaObject,
 } from "@metaobjectsdev/metadata";
-import { hasItemRoute } from "../api-surface.js";
+import { hasByIdQuery } from "../api-surface.js";
 import { isAppendOnlyObject } from "../append-only.js";
 import { isRequired, mapColumnType } from "../column-mapper.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER, sidecarComment } from "../constants.js";
@@ -31,7 +31,7 @@ import {
   reverseFinderFnName, reverseFinderInFnName, tableNameFromEntity, TS_RESERVED_WORDS, updateFnName,
 } from "../naming.js";
 import { relativeModuleSpecifier } from "../import-path.js";
-import { getPkFields, getPkInfo, pkInfoOf, subTypeToTsType } from "../pk-resolver.js";
+import { pkInfoOf, subTypeToTsType } from "../pk-resolver.js";
 import { projectionViewName } from "../projection/extract-view-spec.js";
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import type { RenderContext } from "../render-context.js";
@@ -42,7 +42,7 @@ import { filterAllowlistRules, sortAllowlistRules } from "./filter-allowlist.js"
 import { writeFilterType } from "./filter-type.js";
 import { fieldTsTypeString, mapValueTsType } from "./inferred-types.js";
 import { NODE_SQLITE_SUPPORT_MODULE } from "./node-sqlite-support.js";
-import { reverseFksFor } from "./queries.js";
+import { pkPartsOf, reverseFksFor } from "./queries.js";
 import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes } from "./tph-discriminator.js";
 import {
   createTakesNull, hasAutoSetFields, insertSchemaFields, isTphReadNullTolerant, primaryIdentityFieldNames, updateSchemaFields,
@@ -127,16 +127,16 @@ function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void
   const reverse = reverseFksFor(obj).flatMap((fk) => [reverseFinderFnName(obj, fk.fkField), reverseFinderInFnName(obj, fk.fkField)]);
   writeFindByKeys(w, surface, ctx, obj, reverse);
   writeList(w, surface, ctx);
-  const { fieldName: pk, tsType: pkType } = getPkInfo(obj, ctx);
+  const parts = pkPartsOf(obj, ctx);
+  const keys = parts.map((p) => p.fieldName);
+  const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+  const pkArgs = keys.join(", ");
   const db = w.useType("DatabaseSync", "node:sqlite");
   // A write-through write re-reads the row through the view, whose derived columns only it computes.
   const reread = (row: string): string[] => {
-    const keys = getPkFields(obj);
-    const where = keys.map((k) => `${w.use("whereField", s)}(COLUMNS, ${str(k)}, written.${k})`)
-      .reduce((a, b) => `${w.use("whereBoth", s)}(${a}, ${b})`);
     return [
       `const written = ${w.use("decodeRow", s)}<${obj.name}>(TABLE_COLUMNS, ${row});`,
-      `const where = ${where};`,
+      `const where = ${keyWhere(w, s, "COLUMNS", keys, (k) => `written.${k}`)};`,
       `return ${surface.decode(`${w.use("selectOne", s)}(db, { sql: SELECT + " WHERE " + where.sql, params: where.params })!`)};`,
     ];
   };
@@ -157,12 +157,12 @@ function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void
   }
   if (!isAppendOnlyObject(obj)) {
     w.blank();
-    w.block(`export function ${updateFnName(obj.name)}(db: ${db}, ${pk}: ${pkType}, patch: ${obj.name}Patch): ${obj.name} | null {`, () => {
-      writeUpdateBody(w, "TABLE", `${w.use("whereField", s)}(${throughView ? "TABLE_COLUMNS" : "COLUMNS"}, ${str(pk)}, ${pk})`, `${findByIdFnName(obj.name)}(db, ${pk})`, s, returnRow);
+    w.block(`export function ${updateFnName(obj.name)}(db: ${db}, ${pkParams}, patch: ${obj.name}Patch): ${obj.name} | null {`, () => {
+      writeUpdateBody(w, "TABLE", keyWhere(w, s, throughView ? "TABLE_COLUMNS" : "COLUMNS", keys), `${findByIdFnName(obj.name)}(db, ${pkArgs})`, s, returnRow);
     });
     w.blank();
-    w.block(`export function ${deleteByIdFnName(obj.name)}(db: ${db}, ${pk}: ${pkType}): boolean {`, () => {
-      w.line(`return ${w.use("deleteRow", s)}(db, TABLE, ${w.use("whereField", s)}(${throughView ? "TABLE_COLUMNS" : "COLUMNS"}, ${str(pk)}, ${pk}));`);
+    w.block(`export function ${deleteByIdFnName(obj.name)}(db: ${db}, ${pkParams}): boolean {`, () => {
+      w.line(`return ${w.use("deleteRow", s)}(db, TABLE, ${keyWhere(w, s, throughView ? "TABLE_COLUMNS" : "COLUMNS", keys)});`);
     });
   }
   writeReverseFinders(w, surface, ctx);
@@ -184,7 +184,7 @@ function writeReadOnlyFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): vo
     obj, columns: read, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
     decode: (row) => `${w.use("decodeRow", s)}<${obj.name}>(COLUMNS, ${row})`,
   };
-  if (hasItemRoute(obj)) writeFindById(w, findByIdFnName(obj.name), surface, ctx);
+  if (hasByIdQuery(obj)) writeFindById(w, findByIdFnName(obj.name), surface, ctx);
   writeFindByKeys(w, surface, ctx);
   writeList(w, surface, ctx);
 }
@@ -274,8 +274,10 @@ function writeSubtypeFns(
   const { name } = surface.obj;
   const s = support(base, ctx);
   const db = w.useType("DatabaseSync", "node:sqlite");
-  const { fieldName: pk, tsType: pkType } = getPkInfo(base, ctx);
-  const where = `${w.use("whereBoth", s)}(${w.use("whereField", s)}(${surface.columnsConst}, ${str(pk)}, ${pk}), ${surface.scope})`;
+  const parts = pkPartsOf(base, ctx);
+  const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+  const pkArgs = parts.map((p) => p.fieldName).join(", ");
+  const where = `${w.use("whereBoth", s)}(${keyWhere(w, s, surface.columnsConst, parts.map((p) => p.fieldName))}, ${surface.scope})`;
   writeList(w, surface, ctx, base);
   writeFindById(w, `find${name}ById`, surface, ctx, base);
   writeFindByKeys(w, surface, ctx, base);
@@ -285,11 +287,11 @@ function writeSubtypeFns(
   });
   if (isAppendOnlyObject(surface.obj)) return;
   w.blank();
-  w.block(`export function update${name}ById(db: ${db}, ${pk}: ${pkType}, patch: ${name}Patch): ${name} | null {`, () => {
-    writeUpdateBody(w, of.table, where, `find${name}ById(db, ${pk})`, s, (row) => w.line(`return ${surface.decode(row)};`));
+  w.block(`export function update${name}ById(db: ${db}, ${pkParams}, patch: ${name}Patch): ${name} | null {`, () => {
+    writeUpdateBody(w, of.table, where, `find${name}ById(db, ${pkArgs})`, s, (row) => w.line(`return ${surface.decode(row)};`));
   });
   w.blank();
-  w.block(`export function delete${name}ById(db: ${db}, ${pk}: ${pkType}): boolean {`, () => {
+  w.block(`export function delete${name}ById(db: ${db}, ${pkParams}): boolean {`, () => {
     w.line(`return ${w.use("deleteRow", s)}(db, ${of.table}, ${where});`);
   });
 }
@@ -312,10 +314,23 @@ function writeUpdateBody(
   returnRow("row");
 }
 
+/** The condition that names one row: every key column. */
+function keyWhere(
+  w: TsWriter,
+  supportSpec: string,
+  columnsConst: string,
+  keys: readonly string[],
+  valueOf: (key: string) => string = (key) => key,
+): string {
+  return keys
+    .map((k) => `${w.use("whereField", supportSpec)}(${columnsConst}, ${str(k)}, ${valueOf(k)})`)
+    .reduce((a, b) => `${w.use("whereBoth", supportSpec)}(${a}, ${b})`);
+}
+
 /** `keyed` is the object whose key and package the module goes by: the base, for a subtype. */
 function writeFindById(w: TsWriter, fnName: string, surface: Surface, ctx: RenderContext, keyed: MetaObject = surface.obj): void {
-  const { fieldName, tsType: type } = getPkInfo(keyed, ctx);
-  writeFindOne(w, fnName, [{ field: fieldName, param: fieldName, type }], surface, support(keyed, ctx));
+  const key = pkPartsOf(keyed, ctx).map((p) => ({ field: p.fieldName, param: p.fieldName, type: p.tsType }));
+  writeFindOne(w, fnName, key, surface, support(keyed, ctx));
 }
 
 /**

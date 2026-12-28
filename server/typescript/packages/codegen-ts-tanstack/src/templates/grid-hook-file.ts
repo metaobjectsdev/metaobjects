@@ -21,6 +21,7 @@ import {
   effectivePackage,
   assertNoProjectionWriteGroup,
   getPkInfo,
+  hasCompositeKey,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   isTextSortField,
@@ -230,7 +231,8 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
 
   // ADR-0075 (build 11): emit a TanStack list hook for each M:N relationship on grouped models.
   if (hasGroups) {
-    const m2mEntries: RelationEntry[] = (ctx.relationMap.get(entityName) ?? []).filter(
+    // A composite-key source has no `/:id/<relation>` route to list from.
+    const m2mEntries: RelationEntry[] = hasCompositeKey(entity) ? [] : (ctx.relationMap.get(entityName) ?? []).filter(
       (e) => e.cardinality === "many" && e.junctionEntity !== undefined,
     );
     if (m2mEntries.length > 0) {

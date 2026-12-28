@@ -266,7 +266,7 @@ function writeListHook(
 
 /** The M:N relation entries for an entity (cardinality 'many' + a junction). */
 function m2mEntriesFor(entity: MetaObject, ctx: RenderContext): RelationEntry[] {
-  if ((entity.primaryIdentity()?.fields.length ?? 0) > 1) return [];
+  if (hasCompositeKey(entity)) return [];
   return (ctx.relationMap.get(entity.name) ?? []).filter(
     (e) => e.cardinality === "many" && e.junctionEntity !== undefined,
   );

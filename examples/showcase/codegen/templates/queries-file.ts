@@ -34,6 +34,7 @@ import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes } from "./tp
 import { tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
 import { isProjection, isWriteThrough } from "@metaobjectsdev/codegen-ts/engine";
 import { isReport } from "@metaobjectsdev/codegen-ts/engine";
+import { hasByIdQuery } from "@metaobjectsdev/codegen-ts/engine";
 import { createTakesNull, hasAutoSetFields, hasInsertRefinements } from "./zod-validators.js";
 import { isAppendOnlyObject } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
@@ -181,9 +182,7 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
   w.useType(entityName, spec);
 
   const sections: Array<() => void> = [];
-  const pkFields = getPkFields(obj);
-  const hasQueryKey = !isReport(obj) && pkFields.length > 0 && pkFields.every((f) => obj.findField(f) !== undefined);
-  if (hasQueryKey) {
+  if (hasByIdQuery(obj)) {
     sections.push(() => {
       const parts = pkPartsOf(obj, ctx);
       const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");

@@ -225,7 +225,7 @@ object KotlinM2mSupport {
                     junctionShortName = junctionShort,
                     sourceField = refs.source.fields[0],
                     targetField = refs.target.fields[0],
-                    targetPkField = primaryKeyField(target),
+                    targetPkField = KotlinGenUtil.primaryKeyField(target),
                     targetPackage = targetPkg,
                     targetType = targetShort,
                     targetScalarFields = targetScalars,
@@ -323,14 +323,4 @@ object KotlinM2mSupport {
     )
     fun tphQueryFnNames(base: MetaObject, plan: KotlinTphPlan.Plan, loader: MetaDataLoader): Map<M2mNav, String> =
         tphQueryFnNames(base, plan, loader, Fr019SharedEnum.ProvidedEnumConfig.DECLARATION_PACKAGE)
-
-    /** The single primary-key field name of an entity (defaults to `id`). */
-    private fun primaryKeyField(entity: MetaObject): String {
-        // ADR-0039: identities are inheritable — RESOLVE via getIdentities(true);
-        // entity.children (own-only) would miss an inherited primary identity.
-        val pk = entity.getIdentities(true)
-            .filterIsInstance<com.metaobjects.identity.MetaIdentity>()
-            .firstOrNull { it.isPrimary }
-        return pk?.fields?.firstOrNull() ?: "id"
-    }
 }

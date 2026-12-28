@@ -145,4 +145,11 @@ describe("ObjectManager: a reference over two columns", () => {
     expect((await om.load("Student:1,10"))?.name).toBe("Ada");
     expect((await om.load("Student:2,10"))?.name).toBe("Cy");
   });
+
+  test("an include keeps one entry per link row, except on a symmetric self-join", async () => {
+    await sql.raw("INSERT INTO enrollments VALUES (1, 10, 100)").execute(db);
+    const [ada] = await om.findMany("Student", { tenantId: 1, id: 10 }, { include: ["courses", "friends"] });
+    expect(names(ada!.courses)).toEqual(["Algebra", "Algebra"]);
+    expect(names(ada!.friends)).toEqual(["Ben"]);
+  });
 });

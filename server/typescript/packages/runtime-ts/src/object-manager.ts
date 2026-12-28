@@ -569,8 +569,8 @@ export class ObjectManager {
         // Key everything as canonical text over every key column (sorted by target field name):
         // join rows are raw (a BIGINT FK arrives as a string from the driver) while JS rows' keys
         // are coerced, and a symmetric self-join may list its two references' columns in different
-        // orders. Deduplicate per owner by the full related key so duplicate/mirrored junction rows
-        // never attach the same target twice.
+        // orders. A symmetric self-join deduplicates per owner by the full related key, so mirrored
+        // junction rows never attach the same target twice.
         const targetById = new Map(targetRows.map((r) => [keyText(r, targetPk, targetPk), r]));
         const sourceKeys = new Set(records.map((r) => keyText(r, sourcePk, sourcePk)));
         const grouped = new Map<string, Row[]>();
@@ -579,13 +579,11 @@ export class ObjectManager {
           if (ownerKey === null || relatedKey === null) return;
           const t = targetById.get(relatedKey);
           if (!t) return;
-          let ownerSeen = seen.get(ownerKey);
-          if (ownerSeen === undefined) {
-            ownerSeen = new Set();
-            seen.set(ownerKey, ownerSeen);
+          if (n2m.symmetric) {
+            const ownerSeen = seen.get(ownerKey) ?? new Set<string>();
+            if (ownerSeen.has(relatedKey)) return;
+            seen.set(ownerKey, ownerSeen.add(relatedKey));
           }
-          if (ownerSeen.has(relatedKey)) return;
-          ownerSeen.add(relatedKey);
           if (!grouped.has(ownerKey)) grouped.set(ownerKey, []);
           grouped.get(ownerKey)!.push(t);
         };

@@ -463,7 +463,7 @@ function writeObjectDerivedScreens(
 
   const canCreate = !obj.isProjection && obj.hasForm;
   const canUpdate = !obj.isProjection && !obj.isAppendOnly && obj.hasForm && obj.hasItemRoute;
-  const canDelete = !obj.isProjection && !obj.isAppendOnly;
+  const canDelete = !obj.isProjection && !obj.isAppendOnly && obj.hasItemRoute;
 
   const formComp = useIf(canCreate, `${obj.name}Form`, fileSpec("form"), `${id}Form`);
   const drawsRow = !parts.list || (!parts.record && obj.hasItemRoute) || canCreate;
