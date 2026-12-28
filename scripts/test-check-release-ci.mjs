@@ -73,12 +73,20 @@ try {
     "server/java/pom.xml": "<version>8.3.4</version>",
     "server/rust/Cargo.toml": 'version = "1.3.4"',
     "llms.txt": "npm 1.3.4, Maven 8.3.4",
+    "scripts/export-surface/baseline/ts.json": '{"release":"1.3.4"}',
+    // `main` after patches 1.3.5 and 1.3.6 shipped from a maintenance branch.
+    "sheet.md": "for 1.3.4 / Maven 8.3.4",
   });
   commit({ "server/typescript/packages/cli/package.json": '{"version":"1.3.5"}' });
   const java = commit({ "server/java/pom.xml": "<version>8.3.5</version>", "llms.txt": "npm 1.3.5, Maven 8.3.5" });
   const { commitNotVersionOnly } = await import(pathToFileURL(join(repo, "scripts/check-release-ci.mjs")).href);
   check(commitNotVersionOnly(java) === null, "a later version commit may name a version an earlier one moved");
   check(commitNotVersionOnly(commit({ "llms.txt": "npm 1.3.6, Maven 8.3.5" }))?.includes("llms.txt"), "a version no commit set is refused");
+  commit({ "scripts/export-surface/baseline/ts.json": '{"release":"1.3.9"}', "sheet.md": "for 1.3.9 / Maven 8.3.9" });
+  check(commitNotVersionOnly(commit({ "sheet.md": "for 1.3.5 / Maven 8.3.5" }))?.includes("sheet.md"), "the last published version does not move without an npm bump");
+  git("reset", "-q", "--hard", "HEAD~1");
+  const npm = commit({ "server/typescript/packages/cli/package.json": '{"version":"1.4.0"}', "sheet.md": "for 1.4.0 / Maven 8.4.0" });
+  check(commitNotVersionOnly(npm) === null, "the npm bump may move text that names the last published release");
 } finally {
   rmSync(repo, { recursive: true, force: true });
 }

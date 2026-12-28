@@ -415,7 +415,10 @@ resolver is refused.
 
 Before the first `gen` on a new release, read the upgrade guide for every port the project
 uses (the `metaobjects-verify` skill, `references/upgrading.md`, says which): the build can
-stay green while the result is wrong. A project still on 1.0 starts with
+stay green while the result is wrong. Moving from 1.3.x to 1.4.0 starts with
+https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations/upgrading-1.3-to-1.4.md
+(composite keys, `@dbDefault`, strict list queries, dependency package ownership, and format 5
+snapshots); a project still on 1.0 starts with
 https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations/upgrading-1.0-to-1.1.md
 (snake_case default names, documentation as generators, the `wire` setting).
 

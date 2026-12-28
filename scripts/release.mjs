@@ -2,25 +2,27 @@
 // One-command lockstep release of the @metaobjectsdev/* npm packages, and of the Rust crates
 // when they have changed (ADR-0065 Amendment 3).
 //
-//   bun run release <version>               # the default route: stage, then STOP for the owner
-//   bun run release <version> --finalize    # AFTER the owner approved: check live, crates, smoke
+//   bun run release <version>               # commit, push, then STOP: publish-npm.yml publishes npm
+//   bun run release <version> --finalize    # AFTER npm is live: check live, crates, smoke
+//   bun run release <version> --stage       # fallback: stage npm from here for the owner's approval
 //   bun run release <version> --dry-run     # everything except commit/stage/push
 //   bun run release <version> --yes         # skip the interactive confirm
 //   bun run release <version> --preflight-only   # run PHASE 0 and stop
 //   bun run release <version> --crates=publish|skip   # override whether the crates ship
 //
-// npm ends direct publishing with tokens that bypass 2FA (target January 2027), so this script
-// does NOT publish npm. It packs each package with bun, uploads it with `npm stage publish`
-// (staging never prompts for 2FA — that is the point), and STOPS: nothing is live until the
-// OWNER approves each staged package with 2FA (`npm stage approve <stage-id>`, one command per
-// package, in dependency order — printed when staging finishes; this script never runs approve).
-// `--finalize` is the second, separate command that runs after the approval: it checks every
-// package is live at the version (naming any that is missing), publishes the Rust crates when
-// this cut has them, and smoke-tests a clean external install.
+// This script does NOT publish npm. It bumps, checks, commits and pushes the release commit, then
+// prints the next command: a manual start of .github/workflows/publish-npm.yml on that commit. The
+// workflow publishes with npm trusted publishing, so no npm token is stored anywhere (npm ends
+// direct publishing with tokens that bypass 2FA, target January 2027). Pushing a tag starts nothing.
+// `--finalize` is the separate command that runs once npm is live: it checks every package is
+// live at the version (naming any that is missing), publishes the Rust crates when this cut has
+// them, and smoke-tests a clean external install.
 //
-// .github/workflows/publish-npm.yml (npm trusted publishing) is a MANUAL FALLBACK only: it has
-// no tag trigger, and pushing a tag publishes nothing. The two routes must never publish one
-// version — npm's version uniqueness index is what makes a double-publish fail loudly.
+// `--stage` is the FALLBACK for when the workflow cannot run: after the push, this script packs each
+// package with bun, uploads it with `npm stage publish`, and STOPS. Nothing is live until the OWNER
+// approves each staged package with 2FA (`npm stage approve <stage-id>`, printed per package; this
+// script never runs approve). The two routes must never publish one version.
+// The route and the printed text: scripts/lib/npm-route.mjs.
 //
 // The Rust crates publish to crates.io in the --finalize step, after npm is live, in dependency
 // order, when a file they ship changed since the last `rust-v*` tag (or they never shipped,
@@ -33,14 +35,14 @@
 // preflight change.
 //
 // Collapses the manual ceremony into one command: preflight → bump → relock → build +
-// typecheck → pack-verify → [CONFIRM] → commit → push → STAGE (tier order) → stop.
+// typecheck → pack-verify → [CONFIRM] → commit → push → stop (with --stage: stage, then stop).
 // It is the DIRECT-to-`latest` path (no RC) — correct for the common patch/minor where
-// dependencies + package structure don't change; the pack-verify + post-approval external
+// dependencies + package structure don't change; the pack-verify + post-publish external
 // smoke are the safety net the RC used to provide. Use the RC dance manually only when
 // deps/package layout change.
 //
-// Staging is reversible (`npm stage reject <stage-id>`); the owner's approval is the
-// irreversible step. A re-run after a partial staging skips what is already staged or live.
+// The workflow run (or, with --stage, the owner's approval) is the irreversible step. Staging is
+// reversible (`npm stage reject <stage-id>`), and a re-run skips what is already staged or live.
 // Preflight refuses an already-taken version/tag.
 
 import { execSync } from "node:child_process";
@@ -59,6 +61,7 @@ import {
   rustPublishOrder,
 } from "./lib/rust-release.mjs";
 import { distTag, npmSupportsStage, pack, stage } from "./npm-tarballs.mjs";
+import { npmRoute, workflowNextSteps } from "./lib/npm-route.mjs";
 import { findGreen, commitNotVersionOnly } from "./check-release-ci.mjs";
 import { ejectReleaseRefusalAt } from "./eject-release-gate.mjs";
 import {
@@ -71,9 +74,10 @@ const DRY = process.argv.includes("--dry-run");
 const PREFLIGHT_ONLY = process.argv.includes("--preflight-only");
 const YES = process.argv.includes("--yes");
 const FINALIZE = process.argv.includes("--finalize");
+const STAGE = npmRoute(process.argv) === "stage";
 const CRATES_MODE = process.argv.find((a) => a.startsWith("--crates="))?.slice("--crates=".length) ?? "auto";
 
-// A scratch root for the post-approval smoke that no stray node_modules can shadow.
+// A scratch root for the post-publish smoke that no stray node_modules can shadow.
 // See finalize(). Kept beside the other helpers so the reason travels with the call.
 const smokeRoot = () => {
   const root = join(homedir(), ".cache", "metaobjects-release-smoke");
@@ -91,13 +95,13 @@ const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
 const die = (m) => { console.error(`\x1b[31m✗ ${m}\x1b[0m`); process.exit(1); };
 
 if (!VERSION || !/^\d+\.\d+\.\d+(-rc\.\d+)?$/.test(VERSION)) {
-  die("usage: bun run release <version> [--dry-run] [--yes] [--preflight-only] [--finalize]   (e.g. 0.12.6)");
+  die("usage: bun run release <version> [--dry-run] [--yes] [--preflight-only] [--finalize] [--stage]   (e.g. 0.12.6)");
 }
 
-// --- the second command: after the owner approved the staged packages -----------
+// --- the second command: after npm is live ---------------------------------------
 // Everything that needs the packages to be PUBLIC runs here and nowhere else: first the
-// liveness check, then the crates, then the smoke. It never stages and never publishes npm —
-// approval already did that, and this script never runs `npm stage approve`.
+// liveness check, then the crates, then the smoke. It never stages and never publishes npm:
+// the workflow (or the owner's approval of the staged packages) already did.
 if (FINALIZE) {
   await finalize();
   process.exit(0);
@@ -120,12 +124,12 @@ function requireCargoToken() {
 }
 
 /**
- * `bun run release <version> --finalize` — the command that runs AFTER the owner approved
- * the staged packages. Order per docs/RELEASING.md: every package live at the version
+ * `bun run release <version> --finalize` — the command that runs AFTER npm is
+ * live. Order per docs/RELEASING.md: every package live at the version
  * (name any that is missing and stop), then the crates, then the install smoke.
  */
 async function finalize() {
-  console.log(`\n── Finalizing ${VERSION} — after the owner approved the staged npm packages ──\n`);
+  console.log(`\n── Finalizing ${VERSION} — after the npm packages are published ──\n`);
   const { set } = publishSet();
   const cli = set.find((p) => p.short === "cli");
   if (cli === undefined || cli.pkg.version !== VERSION) {
@@ -133,8 +137,8 @@ async function finalize() {
         "  this tree states; run it on the release commit `bun run release <version>` produced.");
   }
 
-  // 1. Every package in the set must be LIVE at the version. Approval publishes; anything
-  //    missing here was not approved (or the approval has not propagated). Name it and stop:
+  // 1. Every package in the set must be LIVE at the version. Anything missing here was not
+  //    published or not approved (or has not propagated). Name it and stop:
   //    the crates and the smoke both need the packages installable.
   const missing = (await Promise.all(set.map(async (p) => {
     try {
@@ -147,7 +151,8 @@ async function finalize() {
   }))).filter(Boolean);
   if (missing.length) {
     die(`not live on npm yet — these packages are missing ${VERSION}:\n  ${missing.join("\n  ")}\n` +
-        "Approve them first (the staging step printed `npm stage approve <stage-id>` per package),\n" +
+        "Finish the npm publish first: \"Re-run failed jobs\" on the publish-npm.yml run, or, for a\n" +
+        "--stage cut, the owner's `npm stage approve <stage-id>` per package,\n" +
         "then re-run:  bun run release " + VERSION + " --finalize");
   }
   ok(`npm: all ${set.length} packages live at ${VERSION} (${distTag(VERSION)})`);
@@ -198,7 +203,7 @@ async function finalize() {
     }
   }
 
-  // 3. The smoke — the RC's safety net, and the proof the approved packages install.
+  // 3. The smoke — the RC's safety net, and the proof the published packages install.
   //    NOT under tmpdir(): Node's resolution walks UP from the scratch dir, so a stale
   //    node_modules shadows anything the throwaway project does not hoist itself. See smokeRoot().
   if (DRY) {
@@ -298,18 +303,18 @@ if (out(`git tag -l ${NPM_TAG}`)) die(`tag ${NPM_TAG} already exists — remove 
 const latestRefusal = latestRegressionRefusal(VERSION, newestNpmReleaseTag(out));
 if (latestRefusal !== null) die(latestRefusal);
 
-// Can we stage AT ALL? Staging needs an npm with the `stage` command and a logged-in account —
+// Can we stage AT ALL? Asked for --stage only; the workflow route uses no npm login here. Staging needs an npm with the `stage` command and a logged-in account —
 // any token type: `npm stage publish` never prompts for 2FA (that is the whole point of
 // staging), and the OWNER approves with 2FA afterwards. npm is ending direct publishing with
 // tokens that bypass 2FA (target January 2027), so this script no longer accepts a stored
 // token at all. Checked here, before the version bump, because the bump is committed and
 // pushed before the first upload — discovering a missing login or an npm without `stage` at
 // the staging step strands the release mid-flight.
-if (!npmSupportsStage()) {
+if (STAGE && !npmSupportsStage()) {
   die(`npm ${out("npm --version")} has no \`npm stage\` command — the staged-publishing route\n` +
       "  needs an npm that does. Upgrade npm (docs/RELEASING.md, \"Prerequisites\").");
 }
-try {
+if (STAGE) try {
   const who = out("npm whoami").trim();
   ok(`npm auth: ${who} (staging needs no 2FA; the owner approves with it)`);
 } catch {
@@ -320,12 +325,12 @@ try {
 }
 
 // The lockstep set = every non-private package at the CURRENT version (cli's version),
-// in tier order. Derived by scripts/publish-set.mjs, which the manual-fallback workflow
+// in tier order. Derived by scripts/publish-set.mjs, which the publish workflow
 // .github/workflows/publish-npm.yml also reads — the publish paths must never disagree about
 // which packages ship (they did: the workflow's hardcoded list omitted docs-site, a runtime
 // dependency of the cli).
 // It throws rather than returns on a set that is untiered, mis-ordered, or not closed over
-// its own sibling deps; everything below this line is irreversible once the owner approves.
+// its own sibling deps; what is pushed below this line is what npm publishes.
 const { lockstep: current, set } = publishSet();
 
 // Changelog computed in memory before anything is written: a "split" layout must stop the
@@ -373,8 +378,8 @@ const taken = (await Promise.all(set.map(async (p) => {
 if (taken.length)
   die(`${VERSION} is already published for:\n  ${taken.join("\n  ")}\n` +
       `npm versions are permanent — pick the next free version.\n` +
-      "(If this release is only HALF-APPROVED — some packages approved, the rest still staged —\n" +
-      "  that is not this case: finish it with `npm stage list` + the owner's approvals, then\n" +
+      "(If this release is only HALF-PUBLISHED, that is not this case: finish it with \"Re-run failed\n" +
+      "  jobs\" on the publish-npm.yml run, or, for a --stage cut, the owner's remaining approvals, then\n" +
       "  `bun run release " + VERSION + " --finalize`. This refusal is for a version that SHIPPED.)");
 ok(`preflight: on ${branch}, synced, ${VERSION} free on all ${set.length} packages`);
 ok(`lockstep set @ ${current}: ${set.length} packages → ${VERSION}`);
@@ -553,42 +558,59 @@ if (promoted.action === "nothing") {
 sh("bun scripts/build-site-payload.ts", { quiet: true });
 ok("site payload regenerated for the new version");
 
-// --- PHASE 6: STOP — confirm before staging --------------------------------
-// Staging uploads each package but publishes NOTHING: the owner's `npm stage approve` (with
-// 2FA) is the irreversible step, and it is the owner's. A final version stages to `latest`;
-// a candidate to `next` (distTag — a candidate never moves `latest`).
+// --- the agent skills' generated blocks, which also name the version -----------------
+// The capability sheet is generated from the cli version Phase 1 changed. Left stale, `gates` goes
+// red on the release commit, and the publish workflows then refuse every later version commit.
+const SHARED_CONTEXT = "agent-context/skills";
+sh("bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts", { quiet: true });
+ok("agent skills: generated blocks name the new version");
+
+// --- PHASE 6: STOP — confirm before the commit is pushed --------------------
+// Nothing here publishes. The workflow run (or, with --stage, the owner's `npm stage approve`)
+// is the irreversible step. A final version goes to `latest`; a candidate to `next` (distTag).
 const npmDistTag = distTag(VERSION);
-console.log(`\n\x1b[1mReady to stage ${VERSION} to npm \`${npmDistTag}\` — uploads, publishes nothing.\x1b[0m`);
+console.log(STAGE
+  ? `\n\x1b[1mReady to stage ${VERSION} to npm \`${npmDistTag}\` — uploads, publishes nothing.\x1b[0m`
+  : `\n\x1b[1mReady to commit and push ${VERSION}, for publish-npm.yml to publish to \`${npmDistTag}\`.\x1b[0m`);
 console.log(`  packages: ${set.length}  |  packed deps: pinned  |  build: clean`);
 console.log(rust.publish
   ? `  and ${crates.length} crates to crates.io in --finalize (IRREVERSIBLE): ${crates.join(", ")}`
   : `  crates.io: none (${rust.reason})`);
-if (DRY) { ok("dry run — stopping before commit/stage (nothing committed, nothing staged)"); process.exit(0); }
+if (DRY) { ok("dry run — stopping before the commit (nothing committed, pushed or staged)"); process.exit(0); }
 if (!YES) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const ans = (await rl.question(`Stage ${VERSION} to ${npmDistTag}? The owner approves afterwards with 2FA. (y/N) `)).trim().toLowerCase();
+  const ans = (await rl.question(STAGE
+    ? `Stage ${VERSION} to ${npmDistTag}? The owner approves afterwards with 2FA. (y/N) `
+    : `Commit and push ${VERSION}? Nothing is published yet. (y/N) `)).trim().toLowerCase();
   rl.close();
-  if (ans !== "y" && ans !== "yes") die("aborted — nothing staged");
+  if (ans !== "y" && ans !== "yes") die("aborted — nothing committed, pushed or staged");
 }
 
 // --- commit the release ---------------------------------------------------
-// Idempotent for a re-run: the first run's commit may already exist (a partial staging stops
-// here and re-running must reach the staging step, which skips what is staged or live).
+// Idempotent for a re-run: the first run's commit may already exist (a re-run after a partial
+// staging must reach the staging step, which skips what is staged or live).
 if (out("git status --porcelain").split("\n").filter((l) => l && !l.startsWith("??")).length === 0) {
   ok("release commit already exists (re-run) — nothing to commit");
 } else {
-  sh(`git add -A server/typescript/packages/*/package.json client/web/packages/*/package.json bun.lock CHANGELOG.md ${FRAGMENT_DIR} examples/showcase/site-payload.json`);
+  sh(`git add -A server/typescript/packages/*/package.json client/web/packages/*/package.json bun.lock CHANGELOG.md ${FRAGMENT_DIR} examples/showcase/site-payload.json ${SHARED_CONTEXT}`);
   if (rust.publish) sh(`git add ${[...rustManifests, join(RUST_DIR, "Cargo.lock")].join(" ")}`);
   sh(`git commit -q -m "chore(release): @metaobjectsdev TypeScript packages ${VERSION}"`);
   ok("committed");
 }
 
-// --- PHASE 7: push the branch, then STAGE the packed files — and stop -------
-// The branch goes first so the commit the staged tarballs were built from is on origin.
+// --- PHASE 7: push the branch, and stop (with --stage: stage the packed files, and stop) ---
+// The branch goes first so the commit the published tarballs are built from is on origin.
 sh(`git push origin ${branch}`, { quiet: true });
 ok(`${branch} is pushed`);
 
-// Pack the whole set with bun — the same pack + sibling-pin check the manual-fallback workflow
+if (!STAGE) {
+  console.log(`\n${workflowNextSteps({ version: VERSION, branch, sha: out("git rev-parse HEAD") })}\n`);
+  console.log(`   Then the rest of the coordinated cut (docs/RELEASING.md): bump PyPI/NuGet/Maven,`);
+  console.log(`   tag the ports, and cut v${VERSION} with finish-release. The \`v\` tag is NOT cut here.`);
+  process.exit(0);
+}
+
+// Pack the whole set with bun — the same pack + sibling-pin check the publish workflow
 // runs (scripts/npm-tarballs.mjs) — then upload each file with `npm stage publish`. Staging is
 // per-package and reversible (`npm stage reject <stage-id>`); it never prompts for 2FA, and
 // nothing is live until the owner approves. This script never runs `npm stage approve`.
@@ -599,7 +621,7 @@ try {
 } catch (e) {
   die(`staging stopped: ${e instanceof Error ? e.message : String(e)}\n` +
       "  Packages already staged stay staged (they are not published). Fix the cause and re-run\n" +
-      "  `bun run release " + VERSION + "` — it skips what is already staged or live.\n" +
+      "  `bun run release " + VERSION + " --stage` — it skips what is already staged or live.\n" +
       "  `npm stage list` shows what is waiting for approval.");
 }
 
