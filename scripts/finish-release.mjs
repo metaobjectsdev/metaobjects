@@ -137,7 +137,8 @@ const r = payload.registries ?? {};
 
 /**
  * Where each coordinate's OWN manifest lives — the same four files `readRegistries`
- * reads when it builds the payload.
+ * reads when it builds the payload, plus the Rust workspace manifest, which gate 5b reads
+ * because the payload carries no crates coordinate.
  *
  * This is the discriminator that makes `--sat-out` safe, and without it the flag is a
  * loaded gun. See the ruling below.
@@ -147,6 +148,7 @@ const MANIFESTS = new Map([
   ["pypi", { file: "server/python/pyproject.toml", re: /^version\s*=\s*"([^"]+)"/m }],
   ["nuget", { file: "server/csharp/Directory.Build.props", re: /<Version>([^<]+)<\/Version>/ }],
   ["maven", { file: "server/java/pom.xml", re: /<version>([^<]+)<\/version>/ }],
+  ["crates", { file: "server/rust/Cargo.toml", re: /^version\s*=\s*"([^"]+)"/m }],
 ]);
 
 /** @type {(key: string) => string | undefined} */
@@ -373,6 +375,66 @@ for (const rel of ["docs/llms/llms.txt", "docs/llms/llms-full.txt"]) {
   }
 }
 ok("the llms mirrors state this release");
+
+// ── 5b. the language guides name this release ────────────────────────────────
+// A guide that still names the previous release is the defect this gate fixes: someone
+// following it copies an old version number. Each checked file may state the current release
+// in multiple places; the check reads EVERY place and refuses if any does not match.
+// The order of operations: build files (manifests, pom, Cargo.toml) are set to the release
+// first, the llms files are refreshed next to match them, and the guides are compared last. Between
+// releases the build files on main may be older than the guides, because the guides name the
+// version people can install today while the manifests wait for the next release cut.
+// The crates are not in the payload, so their own manifest says what they ship.
+const CRATES_SHIPPED = manifestVersion("crates") ?? die("server/rust/Cargo.toml states no workspace version");
+const GUIDE_CHECKS = [
+  { file: "docs/ports/typescript.md", version: VERSION, patterns: [/Published to npm at `(\d+\.\d+\.\d+)`/] },
+  {
+    file: "docs/ports/csharp.md",
+    version: satOut.get("nuget") ?? VERSION,
+    patterns: [
+      /Published to \[NuGet\][^\n]*at `(\d+\.\d+\.\d+)`/,
+      /<PackageReference Include="MetaObjects\.AspNetCore" Version="(\d+\.\d+\.\d+)"/,
+    ],
+  },
+  { file: "docs/ports/rust.md", version: CRATES_SHIPPED, patterns: [/(\d+\.\d+\.\d+) is the latest/] },
+  {
+    file: "docs/ports/java.md",
+    version: MAVEN_SHIPPED,
+    patterns: [
+      /current Maven Central release \(`(\d+\.\d+\.\d+)`\)/,
+      /<metaobjects\.version>(\d+\.\d+\.\d+)<\/metaobjects\.version>/,
+      /metaobjects-codegen-spring-(\d+\.\d+\.\d+)-cli\.jar/,
+      /name="metaobjects-codegen-spring" rev="(\d+\.\d+\.\d+)"/,
+    ],
+  },
+  { file: "docs/ports/kotlin.md", version: MAVEN_SHIPPED, patterns: [/<metaobjects\.version>(\d+\.\d+\.\d+)<\/metaobjects\.version>/] },
+  { file: "server/java/README.md", version: MAVEN_SHIPPED, patterns: [/<version>(\d+\.\d+\.\d+)<\/version>/] },
+];
+
+for (const check of GUIDE_CHECKS) {
+  const path = join(REPO, check.file);
+  if (!existsSync(path)) {
+    die(`${check.file} is missing — the release gate cannot verify the guides`);
+  }
+  const text = readFileSync(path, "utf8");
+  const lines = text.split("\n");
+  for (const pattern of check.patterns) {
+    let foundInPattern = false;
+    for (const [i, line] of lines.entries()) {
+      const m = pattern.exec(line);
+      if (m !== null) {
+        foundInPattern = true;
+        if (m[1] !== check.version) {
+          die(`${check.file}:${i + 1} names ${m[1]}, but this release ships ${check.version}`);
+        }
+      }
+    }
+    if (!foundInPattern) {
+      die(`${check.file} does not name the current release — the marker pattern did not match`);
+    }
+  }
+}
+ok("the language guides name this release");
 
 // ── 6. the tag the DEPLOY will resolve is the one being cut ──────────────────
 // MIRRORS deploy.yml's own selector, so a change to either is caught here rather than on
