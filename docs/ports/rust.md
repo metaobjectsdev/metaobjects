@@ -530,8 +530,8 @@ let app = axum::Router::new().nest("/api", tasks_http::router(
 
 `actor` is an `ActorSource<A>`: the app's own authentication, a function of the request's headers
 (`ActorFn`), or `()`, which reads no one. The routes hand the actor to the service untouched; they
-check nothing of the rules themselves. Each entity gets `GET` and `POST` on `/<plural>`. An entity with a single key also gets `GET`,
-`PATCH`, `PUT` and `DELETE` on `/<plural>/{id}`, `GET /<plural>/{id}/<relation>` for each traversal,
+check nothing of the rules themselves. Each entity gets `GET` and `POST` on `/<plural>`. An entity with a
+single key also gets `GET`, `PATCH`, `PUT` and `DELETE` on `/<plural>/{id}`, `GET /<plural>/{id}/<relation>` for each traversal,
 `POST /<plural>/{id}/<transition>` for each transition command, and each declared operation its
 `binding.rest` route. An entity with a composite key gets only `GET` and `POST` on `/<plural>`:
 its `/{id}` routes are not mounted (see [api-contract.md](../features/api-contract.md)). An entity
