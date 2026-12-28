@@ -5,9 +5,12 @@
 # checks, and every check workflow in `.github/workflows/` is a thin wrapper over it.
 #
 # THE SPLIT.
-#   test   install and build the TypeScript workspace (`bun install && bun run build`), with no
-#          language test suites
-#   lint   `--only gates`, the one lane every change runs
+#   quick_test  runs before the review, builds the workspace, and runs only the changed TypeScript
+#               test files. It records the commit that passed.
+#   test        does nothing when that same commit already passed, and otherwise installs and
+#               builds the TypeScript workspace (`bun install && bun run build`), with no language
+#               test suites.
+#   lint        `--only gates`, the one lane every change runs.
 # The author already ran the narrow tests of the changed files while implementing. On the pull
 # request, `pr-ci.yml` runs every affected language and docker suite — and every language for a
 # shared path — and branch protection requires `pr-ci` to merge. A failure of a suite is found
@@ -34,7 +37,10 @@
 # read the pull request's `pr-ci` check on GitHub for the full language and docker suites.
 
 commands:
-  test: "bun install && bun run build"
+  quick_test: |-
+    bun install --frozen-lockfile && bun run build && (printf '%s\n' "$NM_CHANGED_FILES" | grep -E '^(server/typescript|client/web)/packages/[^/]+/.*\.test\.tsx?$' | while IFS= read -r f; do [ -f "$f" ] || continue; p=$(printf '%s' "$f" | cut -d/ -f1-4); (cd "$p" && bun test "./${f#"$p"/}" </dev/null) || exit 1; done) && git rev-parse HEAD > "$(git rev-parse --git-dir)/nm-quick-test-passed"
+  test: |-
+    [ -z "$(git status --porcelain --untracked-files=no)" ] && [ "$(cat "$(git rev-parse --git-dir)/nm-quick-test-passed" 2>/dev/null)" = "$(git rev-parse HEAD)" ] || { bun install && bun run build; }
   lint: "scripts/ci-local.sh --only gates --strict-toolchains"
 
 # The gate stops after review pass 2 and lists leftover findings in the PR body.

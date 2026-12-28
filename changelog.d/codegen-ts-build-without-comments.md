@@ -1,1 +1,0 @@
-- **`@metaobjectsdev/codegen-ts` ships its built JavaScript without comments, about 0.9 MB less to install.** The comments are still in the `.d.ts` files and in the shipped `src`, so editor help and `meta eject` copies are unchanged.
