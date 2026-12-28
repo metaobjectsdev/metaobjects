@@ -137,7 +137,8 @@ const r = payload.registries ?? {};
 
 /**
  * Where each coordinate's OWN manifest lives — the same four files `readRegistries`
- * reads when it builds the payload.
+ * reads when it builds the payload, plus the Rust workspace manifest, which gate 5b reads
+ * because the payload carries no crates coordinate.
  *
  * This is the discriminator that makes `--sat-out` safe, and without it the flag is a
  * loaded gun. See the ruling below.
@@ -380,7 +381,7 @@ ok("the llms mirrors state this release");
 // following it copies an old version number. Each checked file may state the current release
 // in multiple places; the check reads EVERY place and refuses if any does not match.
 // The order of operations: build files (manifests, pom, Cargo.toml) are set to the release
-// first, the llms files are rebuilt next from them, and the guides are compared last. Between
+// first, the llms files are refreshed next to match them, and the guides are compared last. Between
 // releases the build files on main may be older than the guides, because the guides name the
 // version people can install today while the manifests wait for the next release cut.
 // The crates are not in the payload, so their own manifest says what they ship.
