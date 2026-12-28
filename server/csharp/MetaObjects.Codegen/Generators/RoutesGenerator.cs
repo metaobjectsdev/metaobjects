@@ -219,6 +219,15 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line($"if (await RouteGuard.CheckAsync(global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<{policyType}>(http.RequestServices).AllowsAsync, \"{CSharpNaming.CSharpStringLiteral(perm)}\", actorOf(http), http.RequestAborted) is {{ }} __denied) return __denied;");
     }
 
+    /// <summary>Opt-in call-timer filter suffix (<c>timers.generate</c>): empty when off so output is byte-identical.</summary>
+    protected static string RouteTimerFilter(MetaRoot? root, MetaObject? entity, string kind) =>
+        root is not null && entity is not null && TimersSettings.Of(root).Generate
+            ? $".AddEndpointFilter(new CallTimerEndpointFilter(\"{CSharpNaming.CSharpStringLiteral(entity.ResolutionKey())}\", \"{CSharpNaming.CSharpStringLiteral(kind)}\"))"
+            : "";
+
+    protected static string RouteClose(MetaRoot? root, MetaObject? entity, string kind) =>
+        $"}}){RouteTimerFilter(root, entity, kind)};";
+
     /// <summary>
     /// The most rows a report list answers when its generator sets no cap, the same default in
     /// every port. With no <c>limit</c> a report answers every row up to the cap and is refused
@@ -658,7 +667,7 @@ public class RoutesGenerator : PerEntityGenerator
                 WriteEntityCsvExportBranch(w, $"{cls}Export", route, export.Value);
             WriteListPageAndAnswer(w, p.Ctx.Root.Api.Pagination, $"db.{readDbSet}.AsNoTracking()", $"{cls}FilterAllowlist", fm, credentials);
         }
-        w.Close("});");
+        w.Close(RouteClose(p.Ctx.Root, p.Entity, "list"));
     }
 
     /// <summary>The entity/projection <c>?format=csv</c> export branch (reuses <c>report-export</c> writer and cap).</summary>
@@ -727,7 +736,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line("return await db." + p.ReadDbSet + ".FindAsync(id) is { } found");
         using (w.Hanging()) w.Line("? " + OkResult("found", p.Credentials));
         using (w.Hanging()) w.Line(": Results.NotFound(new { error = \"not_found\" });");
-        w.Close("});");
+        w.Close(RouteClose(p.Ctx.Root, p.Entity, "get"));
     }
 
     /// <summary>The create route: <c>POST /&lt;route&gt;</c> (see <see cref="WriteCreateHandler"/>).</summary>
@@ -851,8 +860,9 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"return {OkResult("existing", credentials)};");
         }
         w.Close("}");
-        w.Line("app.MapPatch(prefix + \"/" + p.Route + "/{id}\", Update" + cls + ");");
-        w.Line("app.MapPut(prefix + \"/" + p.Route + "/{id}\", Update" + cls + ");");
+        var updateTimer = RouteTimerFilter(ctx.Root, entity, "update");
+        w.Line("app.MapPatch(prefix + \"/" + p.Route + "/{id}\", Update" + cls + ")" + updateTimer + ";");
+        w.Line("app.MapPut(prefix + \"/" + p.Route + "/{id}\", Update" + cls + ")" + updateTimer + ";");
     }
 
     /// <summary>The delete route: <c>DELETE /&lt;route&gt;/{id}</c>, 204 on success, 404 <c>not_found</c> when absent.</summary>
@@ -868,7 +878,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line("db." + p.DbSet + ".Remove(existing);");
         WriteGuardedSave(w, p.Credentials.Count > 0 ? p.DbSet : null);
         w.Line("return Results.NoContent();");
-        w.Close("});");
+        w.Close(RouteClose(p.Ctx.Root, p.Entity, "delete"));
     }
 
     /// <summary>
@@ -1152,7 +1162,7 @@ public class RoutesGenerator : PerEntityGenerator
         if (export is not null)
             WriteEntityCsvExportBranch(w, $"{baseCls}Export", p.BaseRoute, export.Value);
         WriteListPageAndAnswer(w, ctx.Root.Api.Pagination, $"db.{dbSet}.AsNoTracking()", $"{baseCls}FilterAllowlist", fmB, p.BaseCredentials);
-        w.Close("});");
+        w.Close(RouteClose(ctx.Root, p.BaseEntity, "list"));
     }
 
     /// <summary>The polymorphic item route, <c>GET /&lt;base&gt;/{id}</c>: one row of whatever subtype.</summary>
@@ -1166,7 +1176,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line($"return await db.{p.DbSet}.AsNoTracking().FirstOrDefaultAsync(x => x.{p.PkProp} == id) is {{ }} found");
         using (w.Hanging()) w.Line("? " + OkResult("found", p.BaseCredentials));
         using (w.Hanging()) w.Line(": Results.NotFound(new { error = \"not_found\" });");
-        w.Close("});");
+        w.Close(RouteClose(p.Ctx.Root, p.BaseEntity, "get"));
     }
 
     /// <summary>The polymorphic sort dispatch over the base's scalar columns.</summary>
@@ -1745,7 +1755,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line("if (__issues.Any) return __issues.ToResult();");
         WriteCreateAutoSet(w, autoSetFields);
         WriteCreatePersist(w, dbSet, createdExpr, reRead, credentials ?? []);
-        w.Close("});");
+        w.Close(RouteClose(root, guardTarget, "create"));
     }
 
     // ADR-0075 — enforce view-level validators attached to the active `create` group views.
@@ -2381,7 +2391,7 @@ public class RoutesGenerator : PerEntityGenerator
         if (exported && exportMaxRows is { } cap)
             WriteEntityCsvExportBranch(w, subExport, seg, cap);
         WriteListPageAndAnswer(w, root.Api.Pagination, $"db.{dbSet}.OfType<{subType}>().AsNoTracking()", subAllowlist, fmS, credentials);
-        w.Close("});");
+        w.Close(RouteClose(root, st.Entity, "list"));
 
         // Per-subtype get: GET /<base>/<seg>/{id} — scoped (cross-subtype → 404).
         w.Blank();
@@ -2392,7 +2402,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line($"return await db.{dbSet}.OfType<{subType}>().AsNoTracking().FirstOrDefaultAsync(x => x.{pkProp} == id) is {{ }} found");
         using (w.Hanging()) w.Line("? " + OkResult("found", credentials));
         using (w.Hanging()) w.Line(": Results.NotFound(new { error = \"not_found\" });");
-        w.Close("});");
+        w.Close(RouteClose(root, st.Entity, "get"));
 
         // Per-subtype create: POST /<base>/<seg> — discriminator injected by EF via the
         // subtype CLR type; the POST body OMITS the discriminator. FR-036 #4: the @required-key
@@ -2483,8 +2493,9 @@ public class RoutesGenerator : PerEntityGenerator
             WriteGuardedSave(w, credentials.Count > 0 ? dbSet : null);
             w.Line($"return {OkResult("existing", credentials)};");
             w.Close("}");
-            w.Line("app.MapPatch(prefix + \"/" + subRoute + "/{id}\", Update" + subCls + ");");
-            w.Line("app.MapPut(prefix + \"/" + subRoute + "/{id}\", Update" + subCls + ");");
+            var stUpdateTimer = RouteTimerFilter(root, st.Entity, "update");
+            w.Line("app.MapPatch(prefix + \"/" + subRoute + "/{id}\", Update" + subCls + ")" + stUpdateTimer + ";");
+            w.Line("app.MapPut(prefix + \"/" + subRoute + "/{id}\", Update" + subCls + ")" + stUpdateTimer + ";");
 
             // Per-subtype delete: DELETE /<base>/<seg>/{id} — scoped (cross-subtype → 404).
             w.Blank();
@@ -2497,7 +2508,7 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"db.{dbSet}.Remove(existing);");
             WriteGuardedSave(w, credentials.Count > 0 ? dbSet : null);
             w.Line("return Results.NoContent();");
-            w.Close("});");
+            w.Close(RouteClose(root, st.Entity, "delete"));
         }
 
         // FW-8 — M:N traversal this SUBTYPE resolves, own + INHERITED (rule b: use the
@@ -2696,7 +2707,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line("var rows = await q.ToListAsync();");
         w.Line($"if (listQuery.Limit is null && rows.Count > {maxLimit}) return RouteErrors.LimitTooLarge({maxLimit});");
         w.Line($"return {OkResult("rows", TphUnionCredentialNames(nav.Target, root, config))};");
-        w.Close("});");
+        w.Close(RouteClose(root, nav.Source, nav.Name));
     }
 
     /// <summary>

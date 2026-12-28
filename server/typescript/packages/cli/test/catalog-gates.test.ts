@@ -59,10 +59,12 @@ describe("the requires gate", () => {
   test("warns, naming what is missing and how to get it", async () => {
     const warnings = (await warningsFor([tanstackGridHook()])).join("\n");
     expect(warnings).toContain('"grid-hook" is wired');
-    // grid-hook declares requires: [entity, grid, hooks] — all three unwired here.
-    for (const dep of ["entity", "grid", "hooks"]) {
+    // catalog-probe declares a data grid with a filter preset, so grid-hook imports
+    // entity and grid (it writes <Entity>.meta.ts itself and never imports hooks).
+    for (const dep of ["entity", "grid"]) {
       expect(warnings, `names the missing "${dep}"`).toContain(`"${dep}"`);
     }
+    expect(warnings).not.toContain('"hooks"');
     expect(warnings).toContain("meta eject");
   });
 
@@ -381,6 +383,157 @@ export default defineConfig({
       expect(ejectRun.code, ejectText).toBe(0);
       expect(ejectText).toContain("Also needed:");
       expect(ejectText).toContain("grid-hook");
+      expect(ejectText).toContain("hooks");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+const GRID_NO_FILTER_YAML = `metadata:
+  package: acme::greenhouse
+  children:
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true, filterable: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - layout.dataGrid: { name: default, columns: [species] }
+`;
+
+const GRID_WITH_FILTER_YAML = `metadata:
+  package: acme::greenhouse
+  children:
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true, filterable: true }
+          - field.boolean: { name: active, filterable: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - layout.dataGrid:
+              name: default
+              columns: [species, active]
+              filter: { active: true }
+`;
+
+const GRID_MIXED_FILTER_YAML = `metadata:
+  package: acme::greenhouse
+  children:
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true, filterable: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - layout.dataGrid: { name: default, columns: [species] }
+    - object.entity:
+        name: SeedLot
+        children:
+          - source.rdb: { table: seed_lots }
+          - field.long: { name: id }
+          - field.string: { name: cultivar, required: true, filterable: true }
+          - field.boolean: { name: active, filterable: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - layout.dataGrid:
+              name: activeOnly
+              columns: [cultivar, active]
+              filter: { active: true }
+`;
+
+const GRID_NONE_YAML = `metadata:
+  package: acme::greenhouse
+  children:
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+`;
+
+describe("grid-hook requires advisory", () => {
+  test("model whose data grids declare no filter gets no hint about grid or hooks", async () => {
+    const warnings = await warningsForYaml(GRID_NO_FILTER_YAML, [
+      gen("entity"),
+      tanstackGridHook(),
+    ]);
+    expect(warnings.filter((w) => w.includes("is wired but"))).toEqual([]);
+  });
+
+  test("model with no grid surface emits nothing and gets no requires hint", async () => {
+    const warnings = await warningsForYaml(GRID_NONE_YAML, [tanstackGridHook()]);
+    expect(warnings.filter((w) => w.includes("is wired but"))).toEqual([]);
+  });
+
+  test("model whose data grid declares a filter still warns when grid is missing, without warning about hooks", async () => {
+    const warnings = (
+      await warningsForYaml(GRID_WITH_FILTER_YAML, [
+        gen("entity"),
+        tanstackGridHook(),
+      ])
+    ).join("\n");
+    expect(warnings).toContain('"grid-hook" is wired');
+    expect(warnings).toContain('"grid"');
+    expect(warnings).not.toContain('"hooks"');
+
+    const satisfied = await warningsForYaml(GRID_WITH_FILTER_YAML, [
+      gen("entity"),
+      tanstackGrid(),
+      tanstackGridHook(),
+    ]);
+    expect(satisfied.filter((w) => w.includes("is wired but"))).toEqual([]);
+  });
+
+  test("model with a mix of filtered and unfiltered data grids warns when the filtered entity is emitted, and stays quiet when excluded", async () => {
+    const mixedWarnings = (
+      await warningsForYaml(GRID_MIXED_FILTER_YAML, [
+        gen("entity"),
+        tanstackGridHook(),
+      ])
+    ).join("\n");
+    expect(mixedWarnings).toContain('"grid-hook" is wired');
+    expect(mixedWarnings).toContain('"grid"');
+    expect(mixedWarnings).not.toContain('"hooks"');
+
+    const excludedWarnings = await warningsForYaml(GRID_MIXED_FILTER_YAML, [
+      gen("entity"),
+      tanstackGridHook({ filter: (e) => e.name === "Planting" }),
+    ]);
+    expect(excludedWarnings.filter((w) => w.includes("is wired but"))).toEqual([]);
+  });
+
+  test("catalog listing, meta eject, and an owned copy of grid-hook keep the static grid and hooks hints", async () => {
+    const rows = await buildCatalogListing();
+    const gridHookRow = rows.find(
+      (r): r is GeneratorCatalogRow => r.kind === "generator" && r.name === "grid-hook",
+    );
+    expect(gridHookRow?.requires).toContain("grid");
+    expect(gridHookRow?.requires).toContain("hooks");
+
+    const ownedCopy: Generator = { name: "tanstack-grid-hook", generate: () => [] };
+    const ownedWarnings = (
+      await warningsForYaml(GRID_NO_FILTER_YAML, [
+        gen("entity"),
+        ownedCopy,
+      ])
+    ).join("\n");
+    expect(ownedWarnings).toContain('"grid-hook" is wired');
+    expect(ownedWarnings).toContain('"grid"');
+    expect(ownedWarnings).toContain('"hooks"');
+
+    const root = mkdtempSync(join(tmpdir(), "grid-hook-eject-"));
+    try {
+      const ejectRun = await captureCli(() => ejectCommand(["grid-hook"], root));
+      const ejectText = `${ejectRun.out}\n${ejectRun.err}`;
+      expect(ejectRun.code, ejectText).toBe(0);
+      expect(ejectText).toContain("Also needed:");
+      expect(ejectText).toContain("grid");
       expect(ejectText).toContain("hooks");
     } finally {
       rmSync(root, { recursive: true, force: true });
