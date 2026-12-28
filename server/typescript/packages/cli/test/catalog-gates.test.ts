@@ -59,10 +59,12 @@ describe("the requires gate", () => {
   test("warns, naming what is missing and how to get it", async () => {
     const warnings = (await warningsFor([tanstackGridHook()])).join("\n");
     expect(warnings).toContain('"grid-hook" is wired');
-    // grid-hook declares requires: [entity, grid, hooks] — all three unwired here.
-    for (const dep of ["entity", "grid", "hooks"]) {
+    // catalog-probe declares a data grid with a filter preset, so grid-hook imports
+    // entity and grid (it writes <Entity>.meta.ts itself and never imports hooks).
+    for (const dep of ["entity", "grid"]) {
       expect(warnings, `names the missing "${dep}"`).toContain(`"${dep}"`);
     }
+    expect(warnings).not.toContain('"hooks"');
     expect(warnings).toContain("meta eject");
   });
 
@@ -424,10 +426,9 @@ const GRID_NONE_YAML = `metadata:
 `;
 
 describe("grid-hook requires advisory", () => {
-  test("model whose data grids declare no filter gets no hint about grid", async () => {
+  test("model whose data grids declare no filter gets no hint about grid or hooks", async () => {
     const warnings = await warningsForYaml(GRID_NO_FILTER_YAML, [
       gen("entity"),
-      tanstackQuery(),
       tanstackGridHook(),
     ]);
     expect(warnings.filter((w) => w.includes("is wired but"))).toEqual([]);
@@ -438,20 +439,19 @@ describe("grid-hook requires advisory", () => {
     expect(warnings.filter((w) => w.includes("is wired but"))).toEqual([]);
   });
 
-  test("model whose data grid declares a filter still warns when grid is missing", async () => {
+  test("model whose data grid declares a filter still warns when grid is missing, without warning about hooks", async () => {
     const warnings = (
       await warningsForYaml(GRID_WITH_FILTER_YAML, [
         gen("entity"),
-        tanstackQuery(),
         tanstackGridHook(),
       ])
     ).join("\n");
     expect(warnings).toContain('"grid-hook" is wired');
     expect(warnings).toContain('"grid"');
+    expect(warnings).not.toContain('"hooks"');
 
     const satisfied = await warningsForYaml(GRID_WITH_FILTER_YAML, [
       gen("entity"),
-      tanstackQuery(),
       tanstackGrid(),
       tanstackGridHook(),
     ]);
@@ -462,38 +462,38 @@ describe("grid-hook requires advisory", () => {
     const mixedWarnings = (
       await warningsForYaml(GRID_MIXED_FILTER_YAML, [
         gen("entity"),
-        tanstackQuery(),
         tanstackGridHook(),
       ])
     ).join("\n");
     expect(mixedWarnings).toContain('"grid-hook" is wired');
     expect(mixedWarnings).toContain('"grid"');
+    expect(mixedWarnings).not.toContain('"hooks"');
 
     const excludedWarnings = await warningsForYaml(GRID_MIXED_FILTER_YAML, [
       gen("entity"),
-      tanstackQuery(),
       tanstackGridHook({ filter: (e) => e.name === "Planting" }),
     ]);
     expect(excludedWarnings.filter((w) => w.includes("is wired but"))).toEqual([]);
   });
 
-  test("catalog listing, meta eject, and an owned copy of grid-hook keep the static grid hint", async () => {
+  test("catalog listing, meta eject, and an owned copy of grid-hook keep the static grid and hooks hints", async () => {
     const rows = await buildCatalogListing();
     const gridHookRow = rows.find(
       (r): r is GeneratorCatalogRow => r.kind === "generator" && r.name === "grid-hook",
     );
     expect(gridHookRow?.requires).toContain("grid");
+    expect(gridHookRow?.requires).toContain("hooks");
 
     const ownedCopy: Generator = { name: "tanstack-grid-hook", generate: () => [] };
     const ownedWarnings = (
       await warningsForYaml(GRID_NO_FILTER_YAML, [
         gen("entity"),
-        tanstackQuery(),
         ownedCopy,
       ])
     ).join("\n");
     expect(ownedWarnings).toContain('"grid-hook" is wired');
     expect(ownedWarnings).toContain('"grid"');
+    expect(ownedWarnings).toContain('"hooks"');
 
     const root = mkdtempSync(join(tmpdir(), "grid-hook-eject-"));
     try {
@@ -502,6 +502,7 @@ describe("grid-hook requires advisory", () => {
       expect(ejectRun.code, ejectText).toBe(0);
       expect(ejectText).toContain("Also needed:");
       expect(ejectText).toContain("grid");
+      expect(ejectText).toContain("hooks");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

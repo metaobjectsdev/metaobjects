@@ -93,14 +93,14 @@ function gridImportsColumns(grid: Pick<GridSpec, "hasFilterPreset">): boolean {
   return grid.hasFilterPreset;
 }
 
-/** Stable names of the generators whose modules `<Entity>.grid.ts` requires for `entities`. */
+/** Stable names of the generators whose modules `<Entity>.grid.ts` imports for `entities`. */
 export function gridHookRequiredGenerators(
   entities: readonly MetaObject[],
   root: MetaRoot,
 ): string[] {
   if (entities.length === 0) return [];
   const needsGrid = entities.some((e) => extractGrids(e, root).some(gridImportsColumns));
-  return needsGrid ? ["entity", "grid", "hooks"] : ["entity", "hooks"];
+  return needsGrid ? ["entity", "grid"] : ["entity"];
 }
 
 function capitalize(s: string): string {
