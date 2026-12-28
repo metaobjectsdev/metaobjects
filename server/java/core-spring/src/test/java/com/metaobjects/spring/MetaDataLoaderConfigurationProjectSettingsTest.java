@@ -380,6 +380,49 @@ public class MetaDataLoaderConfigurationProjectSettingsTest {
     }
 
     @Test
+    public void metadataSourcesResolvesClasspathInJarFileUriAndPlainPathAndRejectsMissing() throws Exception {
+        // Classpath entry inside a packaged jar (the syntax shown in MetaDataLoaderConfiguration's Javadoc).
+        Path jar = createPackagedJar(FULL_CONFIG);
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { jar.toUri().toURL() },
+                Thread.currentThread().getContextClassLoader())) {
+            AppliedSettings fromJar = loadFromProperties(cl,
+                "metaobjects.metadata-sources=classpath:metadata/meta.order.json");
+            assertThat(fromJar.resolvedColumn()).isEqualTo("unitCode");
+            assertThat(fromJar.wireFormat().decimalsAsString()).isTrue();
+        }
+
+        // file: URI and plain filesystem path.
+        Path diskProject = tmp.newFolder("sources-disk").toPath();
+        Files.createDirectories(diskProject.resolve(".metaobjects"));
+        Files.createDirectories(diskProject.resolve("metaobjects"));
+        Files.writeString(diskProject.resolve(".metaobjects/config.json"), FULL_CONFIG, StandardCharsets.UTF_8);
+        Path diskModel = diskProject.resolve("metaobjects/meta.order.json");
+        Files.writeString(diskModel, MODEL, StandardCharsets.UTF_8);
+
+        AppliedSettings fromFileUri = loadFromProperties(null,
+            "metaobjects.metadata-sources=" + diskModel.toUri());
+        AppliedSettings fromPlainPath = loadFromProperties(null,
+            "metaobjects.metadata-sources=" + diskModel);
+        assertThat(fromPlainPath).isEqualTo(fromFileUri);
+
+        // Missing entries (classpath:, file:, plain path) stop startup and name the entry.
+        String missingClasspath = "classpath:metadata/does-not-exist.json";
+        assertThat(fullMessageChain(runExpectingFailure(null,
+            "metaobjects.metadata-sources=" + missingClasspath)))
+            .contains(missingClasspath);
+
+        Path missingPath = tmp.getRoot().toPath().resolve("missing-meta.json");
+        String missingFileUri = missingPath.toUri().toString();
+        assertThat(fullMessageChain(runExpectingFailure(null,
+            "metaobjects.metadata-sources=" + missingFileUri)))
+            .contains(missingFileUri);
+
+        assertThat(fullMessageChain(runExpectingFailure(null,
+            "metaobjects.metadata-sources=" + missingPath)))
+            .contains(missingPath.toString());
+    }
+
+    @Test
     public void absentDefaultLocationStartsSilentlyWithDefaults() throws Exception {
         Path jar = createPackagedJar(null);
         AppliedSettings settings;

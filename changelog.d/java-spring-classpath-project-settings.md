@@ -10,7 +10,10 @@
   location is missing or unreadable (including a directory), when the JSON is malformed, or when any
   setting (including an unknown `naming` strategy) is invalid; an absent default
   `classpath:.metaobjects/config.json` stays silent, and codegen-only keys remain ignored at
-  runtime. Projects loading from disk or with no config see no change.
+  runtime. `metaobjects.metadata-sources` entries now resolve through the same resource locator so
+  `classpath:` (including inside packaged JARs), `file:`, and plain file paths all work, and a
+  missing named source fails startup naming the entry. Projects loading from disk or with no config
+  see no change.
 
   **Upgrading packaged Spring apps (Java and Kotlin):** if your packaged `.metaobjects/config.json`
   already set `wire`, `enums`, `api`, `rules`/`verify`, `migrate`, or `tenancy`, runtime code reading

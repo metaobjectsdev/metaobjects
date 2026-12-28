@@ -5,6 +5,7 @@ import com.metaobjects.config.DependencySet;
 import com.metaobjects.config.NeutralConfig;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.loader.uri.URIHelper;
 
 import com.metaobjects.registry.MetaDataTypeProvider;
 import org.springframework.beans.factory.ObjectProvider;
@@ -127,10 +128,11 @@ public class MetaDataLoaderConfiguration {
             return null;
         }
 
-        // Convert string sources to URIs
+        // Convert string sources to URIs through locate(...), so classpath:, file:, plain
+        // file paths, and existing model:/types: URIs all resolve cleanly.
         List<URI> sourceURIs = new ArrayList<>();
         for (String source : metadataSources) {
-            sourceURIs.add(URI.create(source));
+            sourceURIs.add(resolveSourceUri(source));
         }
 
         // Build a loader via the unified factory (init + load + register in one call).
@@ -230,6 +232,37 @@ public class MetaDataLoaderConfiguration {
                 + source + ": " + e.getMessage(), e);
         }
         return NeutralConfig.parse(content, trimmed);
+    }
+
+    /**
+     * Resolves one {@code metaobjects.metadata-sources} entry through {@link #locate(String)} so
+     * {@code classpath:} (including resources inside a JAR), {@code file:}, and plain file paths
+     * all work, while existing {@code model:}/{@code types:} URIs pass through. A missing or
+     * unreadable named entry stops startup and names the entry.
+     */
+    private static URI resolveSourceUri(String source) throws IOException {
+        String trimmed = source == null ? "" : source.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalStateException("metaobjects.metadata-sources contains a blank entry");
+        }
+        if (trimmed.startsWith("model:") || trimmed.startsWith("types:")) {
+            return URI.create(trimmed);
+        }
+        Resource resource = locate(trimmed);
+        if (!resource.exists()) {
+            throw new IllegalStateException("metaobjects.metadata-sources points at "
+                + trimmed + ", which does not exist");
+        }
+        if (trimmed.startsWith("classpath:")) {
+            String path = trimmed.substring("classpath:".length());
+            while (path.startsWith("/")) path = path.substring(1);
+            return URIHelper.constructURI(URIHelper.URI_TYPE_MODEL, URIHelper.URI_SOURCE_RESOURCE, path);
+        }
+        if (resource.isFile() && resource.getFile().isDirectory()) {
+            throw new IllegalStateException("metaobjects.metadata-sources points at "
+                + trimmed + ", which is a directory");
+        }
+        return resource.getURI();
     }
 
     /** A Spring location when it has a scheme, otherwise a file-system path. */
