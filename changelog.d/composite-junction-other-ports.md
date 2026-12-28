@@ -20,5 +20,6 @@
     `Plan` (warning and skipping mismatched composite references), `TraversalPlan` composite key
     pairs, the `repository` generator, and `meta_store::related_composite`.
 
-  Output for one-column keys is unchanged. A composite reference whose `@fields` do not match the
+  Relations over one-column keys generate as before (the generated Rust `meta_store` crate also gains
+  `related_composite`). A composite reference whose `@fields` do not match the
   referenced key one for one gets no relation or traversal route, with a warning.
