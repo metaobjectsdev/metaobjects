@@ -1,11 +1,14 @@
 package com.metaobjects.generator.spring;
 
 import com.metaobjects.MetaRoot;
+import com.metaobjects.identity.ReferenceIdentity;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.References;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.relationship.M2MFields;
 import com.metaobjects.relationship.MetaRelationship;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +38,8 @@ import java.util.List;
  * {@code name}; related-row order is not contractual.
  */
 public final class SpringM2mSupport {
+
+    private static final Logger LOG = LoggerFactory.getLogger(SpringM2mSupport.class);
 
     private SpringM2mSupport() { /* no instances */ }
 
@@ -89,11 +94,19 @@ public final class SpringM2mSupport {
             String through = rel.getThrough();
             if (through == null || through.isEmpty()) continue;
 
-            M2MFields fields = M2MFields.derive(rel, entity, root);
+            M2MFields.M2MReferences refs = M2MFields.deriveReferences(rel, entity, root);
 
             MetaObject target = References.refTarget(rel, MetaRelationship.ATTR_OBJECT_REF);
             MetaObject junction = References.refTarget(rel, MetaRelationship.ATTR_THROUGH);
             if (target == null || junction == null) continue;
+            try {
+                ReferenceIdentity.compositeKeyPairs(junction, refs.source());
+                ReferenceIdentity.compositeKeyPairs(junction, refs.target());
+            } catch (IllegalArgumentException e) {
+                LOG.warn("M:N relationship \"{}.{}\" gets no traversal route: {}",
+                    entity.getShortName(), rel.getShortName(), e.getMessage());
+                continue;
+            }
 
             String[] targetSplit = SpringNaming.splitFqn(target.getName());
             String targetPkg = targetSplit[0];
@@ -122,8 +135,8 @@ public final class SpringM2mSupport {
                 targetShort,
                 targetDto,
                 junctionShort,
-                fields.getSourceField(),
-                fields.getTargetField(),
+                refs.source().getFields().get(0),
+                refs.target().getFields().get(0),
                 rel.isSymmetric(),
                 targetDiscriminatorValue));
         }

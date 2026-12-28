@@ -69,6 +69,14 @@ class M2MFields:
     target_field: str
 
 
+@dataclass(frozen=True)
+class M2MReferences:
+    """The junction's two identity.reference nodes for a M:N relationship."""
+
+    source: MetaData
+    target: MetaData
+
+
 def _reference_children(junction: MetaData) -> list[MetaData]:
     """The junction's identity.reference children (declaration order).
 
@@ -99,6 +107,19 @@ def derive_m2m_fields(
     source: MetaData,
     object_index: dict[str, MetaData] | None = None,
 ) -> M2MFields:
+    """Derive the first source/target junction FK field of each side for a M:N relationship."""
+    refs = derive_m2m_references(rel, source, object_index)
+    return M2MFields(
+        source_field=_ref_fk_field(refs.source) or "",
+        target_field=_ref_fk_field(refs.target) or "",
+    )
+
+
+def derive_m2m_references(
+    rel: MetaRelationship,
+    source: MetaData,
+    object_index: dict[str, MetaData] | None = None,
+) -> M2MReferences:
     """Derive the source/target junction FK fields for a M:N relationship.
 
     *object_index* is accepted (and defaulted to ``None``) for call-site
@@ -206,7 +227,8 @@ def derive_m2m_fields(
                 f'"{declaring.name}.{rel.name}" must declare one identity.reference '
                 f'to {subject_label} and one to "{target_entity_node.name}"'
             )
-        return M2MFields(source_field=source_field, target_field=target_field)
+        assert source_ref is not None and target_ref is not None
+        return M2MReferences(source=source_ref, target=target_ref)
 
     # Self-join: both references resolve to the same entity.
     if rel.symmetric():
@@ -218,7 +240,7 @@ def derive_m2m_fields(
                 f'symmetric junction "{through_name}" for '
                 f'"{declaring.name}.{rel.name}" has a reference with no @fields'
             )
-        return M2MFields(source_field=a, target_field=b)
+        return M2MReferences(source=refs[0], target=refs[1])
 
     source_ref_field = rel.source_ref_field()
     if source_ref_field is None:
@@ -241,9 +263,9 @@ def derive_m2m_fields(
         )
     target_ref = next((r for r in refs if r is not source_ref), None)
     target_field = _ref_fk_field(target_ref) if target_ref is not None else None
-    if target_field is None:
+    if target_field is None or target_ref is None:
         raise M2MDerivationError(
             f'junction "{through_name}" for "{declaring.name}.{rel.name}" has no '
             f"distinct target-side reference"
         )
-    return M2MFields(source_field=source_ref_field, target_field=target_field)
+    return M2MReferences(source=source_ref, target=target_ref)

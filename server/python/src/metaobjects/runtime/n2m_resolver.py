@@ -24,10 +24,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ..meta.core.identity.identity_constants import IDENTITY_ATTR_FIELDS, IDENTITY_SUBTYPE_PRIMARY
+from ..meta.core.identity.meta_identity import ReferenceKeyPair, composite_key_pairs
 from ..meta.core.object.meta_object import MetaObject
 from ..meta.core.relationship.derive_m2m_fields import (
     M2MDerivationError,
-    derive_m2m_fields,
+    _ref_fk_field,
+    derive_m2m_references,
 )
 from ..meta.core.relationship.meta_relationship import MetaRelationship
 from ..meta.core.relationship.relationship_constants import (
@@ -36,6 +39,7 @@ from ..meta.core.relationship.relationship_constants import (
     RELATIONSHIP_ATTR_THROUGH,
 )
 from ..naming_refs import ref_target
+from ..shared.base_types import TYPE_IDENTITY
 
 
 
@@ -44,8 +48,9 @@ class N2mDescriptor:
     """The resolved coordinates of a M:N traversal.
 
     ``source_field`` / ``target_field`` are the *metadata field names* on the
-    junction (the runtime maps them to physical columns); ``symmetric`` selects
-    the union-on-read read path.
+    junction (the runtime maps them to physical columns); ``source_key`` and
+    ``target_key`` carry every column pair of each side's key; ``symmetric``
+    selects the union-on-read read path.
     """
 
     source_entity_name: str
@@ -54,6 +59,19 @@ class N2mDescriptor:
     source_field: str
     target_field: str
     symmetric: bool
+    source_key: tuple[ReferenceKeyPair, ...] = ()
+    target_key: tuple[ReferenceKeyPair, ...] = ()
+
+
+def _first_pk_field(entity: Any) -> str:
+    for c in entity.children():
+        if c.type == TYPE_IDENTITY and c.sub_type == IDENTITY_SUBTYPE_PRIMARY:
+            raw = c.get_meta_attr(IDENTITY_ATTR_FIELDS)
+            if isinstance(raw, (list, tuple)) and raw and isinstance(raw[0], str):
+                return raw[0]
+            if isinstance(raw, str) and raw:
+                return raw.split(",")[0].strip() or "id"
+    return "id"
 
 
 class N2mResolutionError(Exception):
@@ -99,13 +117,6 @@ def resolve_n2m_descriptor(
                 f"requires @objectRef + @through"
             )
 
-        try:
-            fields = derive_m2m_fields(child, source_entity, object_index)
-        except M2MDerivationError as e:
-            raise N2mResolutionError(
-                f"M:N relationship '{relation_name}' on '{source_entity.name}': {e}"
-            ) from e
-
         # ADR-0059 R7: names come from the BOUND targets, never from stripping the ref.
         target_node = ref_target(child, RELATIONSHIP_ATTR_OBJECT_REF)
         junction_node = ref_target(child, RELATIONSHIP_ATTR_THROUGH)
@@ -114,13 +125,31 @@ def resolve_n2m_descriptor(
                 f"M:N relationship '{relation_name}' on '{source_entity.name}': "
                 f"@objectRef '{target_name}' / @through '{junction_name}' must resolve to loaded entities"
             )
+
+        try:
+            refs = derive_m2m_references(child, source_entity, object_index)
+            src_fk = _ref_fk_field(refs.source) or ""
+            tgt_fk = _ref_fk_field(refs.target) or ""
+            source_key = composite_key_pairs(junction_node, refs.source) or (
+                ReferenceKeyPair(field=src_fk, target_field=_first_pk_field(source_entity)),
+            )
+            target_key = composite_key_pairs(junction_node, refs.target) or (
+                ReferenceKeyPair(field=tgt_fk, target_field=_first_pk_field(target_node)),
+            )
+        except (M2MDerivationError, ValueError) as e:
+            raise N2mResolutionError(
+                f"M:N relationship '{relation_name}' on '{source_entity.name}': {e}"
+            ) from e
+
         return N2mDescriptor(
             source_entity_name=source_entity.name,
             target_entity_name=target_node.name,
             junction_entity_name=junction_node.name,
-            source_field=fields.source_field,
-            target_field=fields.target_field,
+            source_field=src_fk,
+            target_field=tgt_fk,
             symmetric=child.symmetric(),
+            source_key=source_key,
+            target_key=target_key,
         )
     return None
 

@@ -1,0 +1,10 @@
+INSERT INTO students (tenant_id, id, name) VALUES (1, 10, 'Ada'), (1, 11, 'Ben'), (2, 10, 'Cy');
+INSERT INTO courses (tenant_id, id, name) VALUES (1, 100, 'Algebra'), (1, 101, 'Biology'), (2, 100, 'Chess');
+INSERT INTO enrollments (tenant_id, student_id, course_id) VALUES (1, 10, 100), (1, 11, 101), (2, 10, 100);
+INSERT INTO mentorships (tenant_id, pupil_id, mentor_id) VALUES (1, 11, 10);
+INSERT INTO catalogs (id, name) VALUES (7, 'Spring');
+INSERT INTO catalog_courses (catalog_id, course_tenant_id, course_id) VALUES (7, 1, 101);
+INSERT INTO persons (id, tenant_id, name) VALUES (1, 1, 'Eve'), (1, 2, 'Hana'), (2, 1, 'Fay'), (2, 2, 'Gus');
+INSERT INTO friendships (a_id, a_tenant_id, b_id, b_tenant_id) VALUES (1, 1, 2, 2), (2, 1, 3, 1);
+INSERT INTO members (id, tenant_id, name) VALUES (1, 1, 'Ida'), (2, 1, 'Jo'), (3, 1, 'Kim');
+INSERT INTO alliances (a_id, a_tenant_id, b_id, b_tenant_id) VALUES (1, 1, 2, 1), (1, 2, 3, 1), (3, 1, 1, 2);

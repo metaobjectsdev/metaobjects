@@ -33,7 +33,9 @@ public sealed record M2MNavigation(
     string SourceField,
     /// <summary>Logical junction FK field holding the TARGET key (e.g. "tagId").</summary>
     string TargetField,
-    bool Symmetric)
+    bool Symmetric,
+    IReadOnlyList<ReferenceKeyPair>? SourceKeyPairs = null,
+    IReadOnlyList<ReferenceKeyPair>? TargetKeyPairs = null)
 {
     /// <summary>The navigation member name (the relationship name, e.g. "tags").</summary>
     public string Name => Relationship.Name;
@@ -116,15 +118,21 @@ public static class M2MNavigationBuilder
         // runs this SAME derivation so the two cannot disagree). A root that came through
         // MetaDataLoader can never reach this catch: it would already have failed to load.
         // This is defence-in-depth ONLY for a root assembled without loader validation.
-        M2MFields fields;
-        try { fields = M2MDerivation.DeriveM2MFields(rel, source, root); }
-        catch (M2MDerivationException ex)
+        M2MReferences refs;
+        IReadOnlyList<ReferenceKeyPair>? sourceKeyPairs;
+        IReadOnlyList<ReferenceKeyPair>? targetKeyPairs;
+        try
+        {
+            refs = M2MDerivation.DeriveM2MReferences(rel, source, root);
+            sourceKeyPairs = MetaReferenceIdentity.CompositeKeyPairs(junction, refs.Source);
+            targetKeyPairs = MetaReferenceIdentity.CompositeKeyPairs(junction, refs.Target);
+        }
+        catch (Exception ex) when (ex is M2MDerivationException or InvalidOperationException)
         {
             onWarn?.Invoke(
                 $"M:N relationship \"{rel.Name}\" on entity \"{source.Name}\" gets no traversal route: its " +
                 $"@through junction \"{CSharpNaming.StripPkg(throughRef)}\" could not be paired — " +
-                $"{ex.Message}. A loader-validated model cannot reach this: the endpoint would be absent " +
-                "(a 404) only for a root assembled without loader validation.");
+                $"{ex.Message}.");
             return null;
         }
 
@@ -133,8 +141,10 @@ public static class M2MNavigationBuilder
             Relationship: rel,
             Target: target,
             Junction: junction,
-            SourceField: fields.SourceField,
-            TargetField: fields.TargetField,
-            Symmetric: rel.Symmetric);
+            SourceField: refs.Source.Fields[0],
+            TargetField: refs.Target.Fields[0],
+            Symmetric: rel.Symmetric,
+            SourceKeyPairs: sourceKeyPairs,
+            TargetKeyPairs: targetKeyPairs);
     }
 }

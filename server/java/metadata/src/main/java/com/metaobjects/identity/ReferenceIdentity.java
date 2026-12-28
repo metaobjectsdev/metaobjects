@@ -4,6 +4,8 @@ import com.metaobjects.MetaData;
 import com.metaobjects.attr.BooleanAttribute;
 import com.metaobjects.attr.MetaAttribute;
 import com.metaobjects.attr.StringAttribute;
+import com.metaobjects.loader.References;
+import com.metaobjects.object.MetaObject;
 import com.metaobjects.registry.MetaDataRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -120,6 +122,48 @@ public class ReferenceIdentity extends MetaIdentity {
             if (!trimmed.isEmpty()) out.add(trimmed);
         }
         return out;
+    }
+
+    /** One column of a reference: the field on the holder, and the field of the referenced object it holds. */
+    public record KeyPair(String field, String targetField) {}
+
+    /**
+     * Every {@code @fields} entry paired by position with the field it holds — the explicit
+     * {@code @references: "Entity.a,b"} fields, else the referenced entity's primary identity.
+     * Null when the two sides differ in number or are empty.
+     */
+    public List<KeyPair> getKeyPairs() {
+        List<String> fields = getFields();
+        List<String> key = getTargetFields();
+        if (key.isEmpty()) {
+            MetaObject bound = References.refTarget(this, ATTR_REFERENCES);
+            PrimaryIdentity pk = bound != null ? bound.getPrimaryIdentity() : null;
+            key = pk != null ? pk.getFields() : Collections.emptyList();
+        }
+        if (fields.isEmpty() || fields.size() != key.size()) return null;
+        List<KeyPair> pairs = new ArrayList<>(fields.size());
+        for (int i = 0; i < fields.size(); i++) {
+            pairs.add(new KeyPair(fields.get(i), key.get(i)));
+        }
+        return Collections.unmodifiableList(pairs);
+    }
+
+    /**
+     * Every column pair of a reference over more than one column, or null for a one-column reference.
+     * Throws {@link IllegalArgumentException} when the two sides differ in number.
+     */
+    public static List<KeyPair> compositeKeyPairs(MetaObject holder, ReferenceIdentity ref) {
+        List<String> fields = ref.getFields();
+        if (fields.size() < 2) return null;
+        List<KeyPair> pairs = ref.getKeyPairs();
+        if (pairs == null) {
+            throw new IllegalArgumentException(
+                "identity.reference \"" + ref.getShortName() + "\" on \"" + holder.getShortName()
+                    + "\" has " + fields.size() + " @fields (" + String.join(", ", fields)
+                    + "), which do not match the key of \"" + ref.getReferencesRaw()
+                    + "\" one for one. Name the referenced fields: @references: \"<Entity>.<field>,<field>\".");
+        }
+        return pairs;
     }
 
     /**

@@ -1,0 +1,239 @@
+// CompositeM2mSqliteTests — shared composite-key M:N fixture
+// (fixtures/persistence-conformance/composite-m2m/) driven through:
+//   1. M2MResolver.RelateAsync on SQLite (all 10 cases, composite source + target keys),
+//   2. Generated EF Core AppDbContext (UsingEntity composite HasForeignKey + Include),
+//   3. Generated Minimal-API Routes (MapGet over Kestrel on SQLite for single-id routes),
+//   4. Mismatched composite arity warning + skip in M2MNavigationBuilder and DbContextGenerator.
+
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MetaObjects.Codegen;
+using MetaObjects.Codegen.Generators;
+using MetaObjects.Codegen.Runtime;
+using MetaObjects.IntegrationTests.Api;
+using MetaObjects.IntegrationTests.Runner;
+using MetaObjects.Loader;
+using MetaObjects.Meta;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Xunit;
+
+namespace MetaObjects.IntegrationTests;
+
+public sealed class CompositeM2mSqliteTests
+{
+    private const string Ns = "MetaObjects.CompositeM2m.Generated";
+
+    private static string LocateFixture()
+    {
+        var cur = new DirectoryInfo(AppContext.BaseDirectory);
+        while (cur is not null)
+        {
+            var cand = Path.Combine(cur.FullName, "fixtures", "persistence-conformance", "composite-m2m");
+            if (Directory.Exists(cand)) return cand;
+            cur = cur.Parent;
+        }
+        throw new InvalidOperationException("Cannot locate fixtures/persistence-conformance/composite-m2m");
+    }
+
+    private static async Task SeedAsync(SqliteConnection conn, string fixtureDir)
+    {
+        foreach (var file in new[] { "schema.sql", "seed.sql" })
+        {
+            foreach (var stmt in (await File.ReadAllTextAsync(Path.Combine(fixtureDir, file))).Split(';'))
+            {
+                if (string.IsNullOrWhiteSpace(stmt)) continue;
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = stmt.Trim();
+                await cmd.ExecuteNonQueryAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Resolver_and_generated_ef_and_routes_match_full_composite_keys()
+    {
+        var fixtureDir = LocateFixture();
+        var loaded = new MetaDataLoader().Load([new FileSource(Path.Combine(fixtureDir, "meta.json"))]);
+        Assert.Empty(loaded.Errors);
+        var root = loaded.Root;
+        var expected = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(fixtureDir, "expected.json")))!;
+
+        using var tmpDb = new SqliteTempDatabase("mo-composite-m2m-");
+        var connStr = $"Data Source={tmpDb.FilePath}";
+        await using (var conn = new SqliteConnection(connStr))
+        {
+            await conn.OpenAsync();
+            await SeedAsync(conn, fixtureDir);
+
+            // 1. M2MResolver: every case in expected.json (composite source + target keys).
+            foreach (var c in expected["cases"]!.AsArray())
+            {
+                var name = c!["name"]!.GetValue<string>();
+                var entity = c["entity"]!.GetValue<string>();
+                var relation = c["relation"]!.GetValue<string>();
+                var by = c["by"]!.AsObject().ToDictionary(
+                    kv => kv.Key, kv => (object?)kv.Value!.GetValue<long>(), StringComparer.Ordinal);
+                var rows = await M2MResolver.RelateAsync(conn, root, entity, by, relation);
+                var got = rows.Select(r => Convert.ToString(r["name"])!).OrderBy(s => s, StringComparer.Ordinal).ToList();
+                var want = c["expectNames"]!.AsArray().Select(n => n!.GetValue<string>()).OrderBy(s => s, StringComparer.Ordinal).ToList();
+                Assert.Equal(want, got);
+            }
+        }
+
+        // 2. Compile generated Entity + DbContext + FilterAllowlist + Routes + Names via Roslyn.
+        var warnings = new List<string>();
+        var ctx = new GenContext
+        {
+            Entities = root.Objects(),
+            Root = root,
+            Config = new GenConfig { OutDir = "/unused", Namespace = Ns, EmitAbstractShapes = false },
+            Warn = warnings.Add,
+        };
+        var files = new EntityGenerator().Generate(ctx)
+            .Concat(new DbContextGenerator().Generate(ctx))
+            .Concat(new FilterAllowlistGenerator().Generate(ctx))
+            .Concat(new RoutesGenerator().Generate(ctx))
+            .ToList();
+        Assert.DoesNotContain(warnings, w => w.Contains("could not be paired") || w.Contains("do not match"));
+
+        var trees = files.Select(f => CSharpSyntaxTree.ParseText(f.Content, new CSharpParseOptions(LanguageVersion.CSharp12))).ToArray();
+        var comp = CSharpCompilation.Create(
+            "composite_m2m_gen_" + Guid.NewGuid().ToString("N"),
+            trees, BuildReferenceSet(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var ms = new MemoryStream();
+        var emit = comp.Emit(ms);
+        Assert.True(emit.Success, string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        ms.Seek(0, SeekOrigin.Begin);
+        var asm = Assembly.Load(ms.ToArray());
+
+        var dbCtxType = asm.GetType($"{Ns}.AppDbContext")!;
+        var optsBuilderType = typeof(DbContextOptionsBuilder<>).MakeGenericType(dbCtxType);
+        var optsBuilder = (DbContextOptionsBuilder)Activator.CreateInstance(optsBuilderType)!;
+        optsBuilder.UseSqlite(connStr);
+
+        // 3. EF Core UsingEntity Include over composite keys: Student.Courses & Catalog.Courses.
+        using (var db = (DbContext)Activator.CreateInstance(dbCtxType, optsBuilder.Options)!)
+        {
+            var studentsProp = dbCtxType.GetProperty("Students")!;
+            var studentType = asm.GetType($"{Ns}.Student")!;
+            var studentsQueryable = (IQueryable)studentsProp.GetValue(db)!;
+            var includeMethod = typeof(EntityFrameworkQueryableExtensions)
+                .GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .First(m => m.Name == "Include" && m.GetParameters().Length == 2 && m.GetParameters()[1].ParameterType == typeof(string))
+                .MakeGenericMethod(studentType);
+            var included = (IEnumerable<object>)includeMethod.Invoke(null, [studentsQueryable, "Courses"])!;
+            var actual = new Dictionary<string, List<string>>();
+            foreach (var s in included)
+            {
+                var sName = (string)studentType.GetProperty("Name")!.GetValue(s)!;
+                var courses = ((IEnumerable<object>)studentType.GetProperty("Courses")!.GetValue(s)!)
+                    .Select(c => (string)c.GetType().GetProperty("Name")!.GetValue(c)!)
+                    .OrderBy(n => n, StringComparer.Ordinal).ToList();
+                actual[sName] = courses;
+            }
+            Assert.Equal(["Algebra"], actual["Ada"]);
+            Assert.Equal(["Biology"], actual["Ben"]);
+            Assert.Equal(["Chess"], actual["Cy"]);
+        }
+
+        // 4. Generated Minimal-API Routes hosted on Kestrel over SQLite for single-id cases.
+        var builder = WebApplication.CreateBuilder();
+        LoopbackKestrel.BindAnyPort(builder);
+        builder.Logging.ClearProviders();
+        var addDb = typeof(EntityFrameworkServiceCollectionExtensions)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .First(m => m.Name == "AddDbContext" && m.IsGenericMethodDefinition && m.GetGenericArguments().Length == 1 && m.GetParameters().Length == 4)
+            .MakeGenericMethod(dbCtxType);
+        Action<DbContextOptionsBuilder> cfg = o => o.UseSqlite(connStr);
+        addDb.Invoke(null, [builder.Services, cfg, ServiceLifetime.Scoped, ServiceLifetime.Scoped]);
+
+        var app = builder.Build();
+        foreach (var e in root.Objects().Where(o => o.IsEntity()))
+        {
+            var rt = asm.GetType($"{Ns}.{CSharpNaming.Pascal(e.Name)}Routes");
+            rt?.GetMethod($"Map{CSharpNaming.Pascal(e.Name)}Routes", BindingFlags.Public | BindingFlags.Static)
+                ?.Invoke(null, [app, "/api"]);
+        }
+        await app.StartAsync();
+        try
+        {
+            using var http = new HttpClient { BaseAddress = new Uri(LoopbackKestrel.BoundUrl(app)) };
+            foreach (var c in expected["cases"]!.AsArray())
+            {
+                if (c!["singleId"] is null) continue;
+                var entity = c["entity"]!.GetValue<string>();
+                if (root.FindObject(entity)!.PrimaryIdentity()!.Fields.Count != 1) continue;
+                var rel = c["relation"]!.GetValue<string>();
+                var id = c["singleId"]!.GetValue<long>();
+                var seg = CSharpNaming.Pluralize(entity.ToLowerInvariant());
+                var resp = await http.GetAsync($"/api/{seg}/{id}/{rel}");
+                var body = await resp.Content.ReadAsStringAsync();
+                Assert.True(resp.IsSuccessStatusCode, $"{c["name"]}: HTTP {(int)resp.StatusCode} {body}");
+                var got = JsonNode.Parse(body)!.AsArray()
+                    .Select(r => r!["name"]!.GetValue<string>())
+                    .OrderBy(s => s, StringComparer.Ordinal).ToList();
+                var want = c["expectNames"]!.AsArray().Select(n => n!.GetValue<string>()).OrderBy(s => s, StringComparer.Ordinal).ToList();
+                Assert.Equal(want, got);
+            }
+        }
+        finally
+        {
+            await app.StopAsync();
+            await app.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public void Mismatched_composite_arity_warns_and_emits_no_relation()
+    {
+        const string json = """
+        {"metadata.root":{"package":"acme","children":[
+          {"object.entity":{"name":"Owner","children":[
+            {"source.rdb":{"@table":"owners"}},
+            {"field.long":{"name":"id"}},
+            {"identity.primary":{"name":"pk","@fields":["id"]}},
+            {"relationship.association":{"name":"items","@cardinality":"many","@objectRef":"Item","@through":"OwnerItem"}}
+          ]}},
+          {"object.entity":{"name":"Item","children":[
+            {"source.rdb":{"@table":"items"}},
+            {"field.long":{"name":"id"}},
+            {"identity.primary":{"name":"pk","@fields":["id"]}}
+          ]}},
+          {"object.entity":{"name":"OwnerItem","children":[
+            {"source.rdb":{"@table":"owner_items"}},
+            {"field.long":{"name":"ownerId"}},
+            {"field.long":{"name":"tenantId"}},
+            {"field.long":{"name":"itemId"}},
+            {"identity.primary":{"name":"pk","@fields":["ownerId","tenantId","itemId"]}},
+            {"identity.reference":{"name":"owner","@fields":["ownerId"],"@references":"Owner"}},
+            {"identity.reference":{"name":"item","@fields":["tenantId","itemId"],"@references":"Item"}}
+          ]}}
+        ]}}
+        """;
+        var loaded = new MetaDataLoader().Load([new InMemoryStringSource(json)]);
+        Assert.Empty(loaded.Errors);
+        var owner = loaded.Root.FindObject("Owner")!;
+        var warns = new List<string>();
+        Assert.Empty(M2MNavigationBuilder.For(owner, loaded.Root, warns.Add));
+        Assert.Contains(warns, w => w.Contains("do not match the key"));
+    }
+
+    private static List<MetadataReference> BuildReferenceSet()
+    {
+        var byFile = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var tpa = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? "";
+        foreach (var p in tpa.Split(Path.PathSeparator))
+            if (p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) byFile[Path.GetFileName(p)] = p;
+        var asp = Path.GetDirectoryName(typeof(WebApplication).Assembly.Location);
+        if (asp is not null && Directory.Exists(asp))
+            foreach (var p in Directory.EnumerateFiles(asp, "*.dll")) byFile[Path.GetFileName(p)] = p;
+        return byFile.Values.Select(l => (MetadataReference)MetadataReference.CreateFromFile(l)).ToList();
+    }
+}

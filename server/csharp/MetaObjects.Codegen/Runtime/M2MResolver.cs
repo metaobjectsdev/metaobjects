@@ -90,44 +90,79 @@ public static class M2MResolver
             throw new InvalidOperationException(
                 $"relate: relationship '{entityName}.{relationName}' is not M:N (no @through)");
 
-        // Derive the [sourceField, targetField] junction FK fields from the
-        // junction's two identity.reference children (hetero / directed / symmetric).
-        var fields = M2MDerivation.DeriveM2MFields(rel, source, root);
+        // Derive the source/target junction references from the junction's two identity.reference children.
+        var refs = M2MDerivation.DeriveM2MReferences(rel, source, root);
 
         var junction = NamingRefs.RefTarget(rel, RELATIONSHIP_ATTR_THROUGH) as MetaObject
             ?? throw new InvalidOperationException($"relate: junction '{rel.Through}' not found");
         var target = NamingRefs.RefTarget(rel, RELATIONSHIP_ATTR_OBJECT_REF) as MetaObject
             ?? throw new InvalidOperationException($"relate: target '{rel.ObjectRef}' not found");
 
+        var sourcePairs = MetaReferenceIdentity.CompositeKeyPairs(junction, refs.Source)
+            ?? [new ReferenceKeyPair(refs.Source.Fields[0], PrimaryKeyField(source))];
+        var targetPairs = MetaReferenceIdentity.CompositeKeyPairs(junction, refs.Target)
+            ?? [new ReferenceKeyPair(refs.Target.Fields[0], PrimaryKeyField(target))];
+
         var junctionTable = TableOf(junction);
         var targetTable = TableOf(target);
-        var sourceCol = ColumnOf(junction, fields.SourceField);
-        var targetCol = ColumnOf(junction, fields.TargetField);
-        var targetPkCol = ColumnOf(target, PrimaryKeyField(target));
-
-        var sourcePkField = source.FindField(PrimaryKeyField(source));
-        var typedSourceId = CoerceId(sourceId, sourcePkField);
 
         if (limit == 0) return Array.Empty<IReadOnlyDictionary<string, object?>>();
+
+        var sqlParams = new List<(string Name, object? Value)>();
+        string JoinMatch(IReadOnlyList<ReferenceKeyPair> pairs) =>
+            string.Join(" AND ", pairs.Select(p =>
+                $"j.{Quote(ColumnOf(junction, p.Field))} = t.{Quote(ColumnOf(target, p.TargetField))}"));
+
+        string SourceMatch(IReadOnlyList<ReferenceKeyPair> pairs, string prefix)
+        {
+            if (sourceId is IReadOnlyDictionary<string, object?> rec)
+            {
+                var parts = new List<string>(pairs.Count);
+                for (int i = 0; i < pairs.Count; i++)
+                {
+                    if (!rec.TryGetValue(pairs[i].TargetField, out var raw) || raw is null) return "";
+                    var pName = $"{prefix}{i}";
+                    sqlParams.Add((pName, CoerceId(raw, source.FindField(pairs[i].TargetField))));
+                    parts.Add($"j.{Quote(ColumnOf(junction, pairs[i].Field))} = @{pName}");
+                }
+                return string.Join(" AND ", parts);
+            }
+            if (sqlParams.Count == 0)
+                sqlParams.Add(("id", CoerceId(sourceId, source.FindField(pairs[0].TargetField))));
+            return $"j.{Quote(ColumnOf(junction, pairs[0].Field))} = @id";
+        }
+
+        var srcMatch = SourceMatch(sourcePairs, "s");
+        if (srcMatch.Length == 0) return Array.Empty<IReadOnlyDictionary<string, object?>>();
+        string existsCond;
+        if (rel.Symmetric)
+        {
+            var symSrcMatch = SourceMatch(targetPairs, "r");
+            if (symSrcMatch.Length == 0) return Array.Empty<IReadOnlyDictionary<string, object?>>();
+            existsCond = $"({srcMatch} AND {JoinMatch(targetPairs)}) OR ({symSrcMatch} AND {JoinMatch(sourcePairs)})";
+        }
+        else
+        {
+            existsCond = $"{srcMatch} AND {JoinMatch(targetPairs)}";
+        }
 
         var scalarFields = target.Fields().ToList();
         var selectList = string.Join(", ",
             scalarFields.Select(f => $"t.{Quote(ColumnOf(target, f.Name))} AS {Quote(f.Name)}"));
-        var existsCond = rel.Symmetric
-            ? $"(j.{Quote(sourceCol)} = @id AND j.{Quote(targetCol)} = t.{Quote(targetPkCol)}) OR (j.{Quote(targetCol)} = @id AND j.{Quote(sourceCol)} = t.{Quote(targetPkCol)})"
-            : $"j.{Quote(sourceCol)} = @id AND j.{Quote(targetCol)} = t.{Quote(targetPkCol)}";
+        var orderBy = string.Join(", ",
+            targetPairs.Select(p => $"t.{Quote(ColumnOf(target, p.TargetField))} ASC"));
         var sql =
             $"SELECT {selectList} FROM {Quote(targetTable)} t " +
             $"WHERE EXISTS (SELECT 1 FROM {Quote(junctionTable)} j WHERE {existsCond})";
         if (targetDiscriminatorColumn is not null)
             sql += $" AND t.{Quote(targetDiscriminatorColumn)} = @disc";
-        sql += $" ORDER BY t.{Quote(targetPkCol)} ASC";
+        sql += $" ORDER BY {orderBy}";
         if (limit is { } lim) sql += $" LIMIT {lim}";
         if (offset is { } off && off > 0) sql += $" OFFSET {off}";
 
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = sql;
-        AddParam(cmd, "id", typedSourceId);
+        foreach (var (name, val) in sqlParams) AddParam(cmd, name, val);
         if (targetDiscriminatorColumn is not null) AddParam(cmd, "disc", targetDiscriminatorValue);
 
         var rows = new List<IReadOnlyDictionary<string, object?>>();

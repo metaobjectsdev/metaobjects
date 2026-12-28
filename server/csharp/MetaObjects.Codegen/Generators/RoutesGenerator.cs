@@ -2629,19 +2629,34 @@ public class RoutesGenerator : PerEntityGenerator
             using (w.Hanging()) w.Line($"return Results.Ok(new {Fx}System.Collections.Generic.List<{targetCls}>());");
         }
         w.Line($"if (listQuery.Limit == 0) return Results.Ok(new {Fx}System.Collections.Generic.List<{targetCls}>());");
+        string KeyMatch(IReadOnlyList<ReferenceKeyPair>? pairs, string fallbackJProp)
+        {
+            if (pairs is null)
+                return $"EF.Property<{fkType}>(j, \"{fallbackJProp}\").Equals(EF.Property<{fkType}>(t, \"{targetPk}\"))";
+            return string.Join(" && ", pairs.Select(p =>
+            {
+                var jt = FieldKeyClrType(nav.Junction, p.Field);
+                var tt = FieldKeyClrType(nav.Target, p.TargetField);
+                return $"EF.Property<{jt}>(j, \"{JunctionProperty(nav.Junction, p.Field, config)}\").Equals(EF.Property<{tt}>(t, \"{JunctionProperty(nav.Target, p.TargetField, config)}\"))";
+            }));
+        }
+        var orderExpr = nav.TargetKeyPairs is { } tkp
+            ? string.Join("", tkp.Select((p, i) =>
+                $".{(i == 0 ? "OrderBy" : "ThenBy")}(t => EF.Property<{FieldKeyClrType(nav.Target, p.TargetField)}>(t, \"{JunctionProperty(nav.Target, p.TargetField, config)}\"))"))
+            : $".OrderBy(t => EF.Property<{fkType}>(t, \"{targetPk}\"))";
         if (nav.Symmetric)
         {
             // Union both junction columns via EXISTS so duplicate rows collapse and the
             // database never loads more than maxLimit + 1 rows.
             w.Line($"var q = {targetFrom}.AsNoTracking()");
-            using (w.Hanging()) w.Line($".Where(t => db.{junctionDbSet}.Any(j => (EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id) && EF.Property<{fkType}>(j, \"{tgtFkProp}\").Equals(EF.Property<{fkType}>(t, \"{targetPk}\"))) || (EF.Property<{fkType}>(j, \"{tgtFkProp}\").Equals(id) && EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(EF.Property<{fkType}>(t, \"{targetPk}\")))))");
-            using (w.Hanging()) w.Line($".OrderBy(t => EF.Property<{fkType}>(t, \"{targetPk}\")).AsQueryable();");
+            using (w.Hanging()) w.Line($".Where(t => db.{junctionDbSet}.Any(j => (EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id) && {KeyMatch(nav.TargetKeyPairs, tgtFkProp)}) || (EF.Property<{fkType}>(j, \"{tgtFkProp}\").Equals(id) && {KeyMatch(nav.SourceKeyPairs, srcFkProp)})))");
+            using (w.Hanging()) w.Line($"{orderExpr}.AsQueryable();");
         }
         else
         {
             w.Line($"var q = {targetFrom}.AsNoTracking()");
-            using (w.Hanging()) w.Line($".Where(t => db.{junctionDbSet}.Any(j => EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id) && EF.Property<{fkType}>(j, \"{tgtFkProp}\").Equals(EF.Property<{fkType}>(t, \"{targetPk}\"))))");
-            using (w.Hanging()) w.Line($".OrderBy(t => EF.Property<{fkType}>(t, \"{targetPk}\")).AsQueryable();");
+            using (w.Hanging()) w.Line($".Where(t => db.{junctionDbSet}.Any(j => EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id) && {KeyMatch(nav.TargetKeyPairs, tgtFkProp)}))");
+            using (w.Hanging()) w.Line($"{orderExpr}.AsQueryable();");
         }
         WriteSkip(w);
         w.Line($"q = q.Take((int){Fx}System.Math.Min(listQuery.Limit ?? ({maxLimit}L + 1L), int.MaxValue));");
@@ -2663,9 +2678,12 @@ public class RoutesGenerator : PerEntityGenerator
 
     // The CLR type of the junction FK columns (and thus the related-id key). Both
     // junction references point at same-typed PKs; use the source FK field's subtype.
-    protected static string JunctionFkType(M2MNavigation nav)
+    protected static string JunctionFkType(M2MNavigation nav) =>
+        FieldKeyClrType(nav.Junction, nav.SourceField);
+
+    private static string FieldKeyClrType(MetaObject owner, string fieldName)
     {
-        var fkField = nav.Junction.FindField(nav.SourceField);
-        return fkField is not null && CSharpNaming.ScalarFor(fkField.SubType) is not null ? KeyClrType(fkField.SubType) : "long";
+        var f = owner.FindField(fieldName);
+        return f is not null && CSharpNaming.ScalarFor(f.SubType) is not null ? KeyClrType(f.SubType) : "long";
     }
 }

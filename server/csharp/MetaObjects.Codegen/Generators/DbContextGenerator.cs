@@ -223,8 +223,8 @@ public class DbContextGenerator : IGenerator
             var junction = CSharpNaming.StoredAs(nav.Junction);
             if (!junctionOwnedFks.TryGetValue(junction, out var owned))
                 junctionOwnedFks[junction] = owned = new HashSet<string>(StringComparer.Ordinal);
-            owned.Add(nav.SourceField);
-            owned.Add(nav.TargetField);
+            owned.Add(nav.SourceKeyPairs is { } sk ? string.Join(",", sk.Select(p => p.Field)) : nav.SourceField);
+            owned.Add(nav.TargetKeyPairs is { } tk ? string.Join(",", tk.Select(p => p.Field)) : nav.TargetField);
         }
         foreach (var p in objects.Where(o => o.IsReadOnlyProjection()))
         {
@@ -1774,6 +1774,12 @@ public class DbContextGenerator : IGenerator
         if (fkFields.Any(f => f.Contains('.')))
             return FlattenedMemberReferenceConfig(entity, reference, target, fkFields, ctx);
 
+        if (fkFields.Count > 1 && reference.KeyPairs() is null)
+        {
+            ctx.Warn($"{Name}: identity.reference \"{entity.Name}.{reference.Name}\" has {fkFields.Count} @fields ({string.Join(", ", fkFields)}), which do not match the key of \"{reference.ReferencesRaw}\" one for one; no foreign key is configured for it.");
+            return [];
+        }
+
         var props = new List<string>(fkFields.Count);
         foreach (var name in fkFields)
         {
@@ -1965,63 +1971,51 @@ public class DbContextGenerator : IGenerator
     /// junction's FK sides as a reference-level case). Empty when the junction declares no
     /// matching enforced reference.
     /// </summary>
-    private string JunctionSideOnDelete(MetaObject junction, string fkField, GenContext ctx)
+    private string JunctionSideOnDelete(MetaObject junction, IReadOnlyList<string> fkFields, GenContext ctx)
     {
         var reference = junction.ReferenceIdentities().FirstOrDefault(r =>
-            r.Enforce && ReferentialActions.ReadIdentityFields(r) is [var only] && only == fkField);
+            r.Enforce && ReferentialActions.ReadIdentityFields(r).SequenceEqual(fkFields, StringComparer.Ordinal));
         if (reference is null) return string.Empty;
 
         var resolved = ReferentialActions.Resolve(junction, reference).OnDelete;
-        // Only a DECLARED action is applied here — no NoAction default, unlike the 1:N
-        // path. These two relationships are established by UsingEntityConfig and have
-        // existed since FR-018 with EF's own convention deciding their delete behaviour;
-        // pinning them to NoAction now would stop EF clearing junction rows on a tracked
-        // delete, a behaviour change for every existing M:N adopter that has nothing to do
-        // with #294. The 1:N path defaults precisely because those relationships are NEW
-        // here: there is no prior behaviour to preserve, only EF's convention to prevent.
         var constraint = ConstraintNameCall(reference);
         if (resolved is null) return constraint;
-        return OnDeleteCall(junction, [fkField], resolved, ctx) + constraint;
+        return OnDeleteCall(junction, fkFields, resolved, ctx) + constraint;
+    }
+
+    private string UsingEntityPrincipalKey(IReadOnlyList<ReferenceKeyPair>? pairs, MetaObject principal)
+    {
+        if (pairs is null) return string.Empty;
+        var targetFields = pairs.Select(p => p.TargetField).ToList();
+        if (principal.PrimaryIdentity()?.Fields is { } pk && pk.SequenceEqual(targetFields, StringComparer.Ordinal))
+            return string.Empty;
+        var props = targetFields.Select(f => principal.FindField(f) is { } mf ? PropertyName(mf) : CSharpNaming.Pascal(f)).ToList();
+        return $".HasPrincipalKey({ForeignKeyExpression("p", props)})";
     }
 
     // A junction FK column's C# property, through the same resolver its entity class used.
     private string JunctionFkProperty(MetaObject junction, string fkField) =>
         junction.FindField(fkField) is { } f ? PropertyName(f) : CSharpNaming.Pascal(fkField);
 
-    // FR-018 — EF skip-navigation config for a hetero M:N navigation through its
-    // explicit junction entity. The junction's FK PROPERTIES are the PascalCased
-    // junction FK field names (the EntityGenerator emits them as scalar properties on
-    // the junction class), derived from the junction's two identity.reference children.
-    //
-    //   HasMany(x => x.<Nav>).WithMany().UsingEntity<Through>(
-    //       l => l.HasOne<Target>().WithMany().HasForeignKey(nameof(Through.<TargetFkProp>)),
-    //       r => r.HasOne<Source>().WithMany().HasForeignKey(nameof(Through.<SourceFkProp>)));
-    //
-    // `WithMany()` is left inverse-less (no reciprocal collection on the target) — the
-    // contract is one-directional traversal from the source, and the route does the
-    // explicit join regardless.
-    // ADR-0047 / #294 — each side additionally carries its referential action inline,
-    // resolved from the junction's own identity.reference for that column. This call is
-    // what establishes the junction's foreign keys, so it is where the action belongs;
-    // the per-reference pass skips junction entities for exactly that reason.
     private string UsingEntityConfig(M2MNavigation nav, GenContext ctx)
     {
         var source = ValueObjectNames.Ref(nav.Source, ctx.Config);
-        var target = ValueObjectNames.Ref(CSharpNaming.StoredAs(nav.Target), ctx.Config);
+        var targetObj = CSharpNaming.StoredAs(nav.Target);
+        var target = ValueObjectNames.Ref(targetObj, ctx.Config);
         var through = ValueObjectNames.Ref(CSharpNaming.StoredAs(nav.Junction), ctx.Config);
         var navProp = CSharpNaming.Pascal(nav.Name);
-        var sourceFkProp = JunctionFkProperty(nav.Junction, nav.SourceField);
-        var targetFkProp = JunctionFkProperty(nav.Junction, nav.TargetField);
-        var targetOnDelete = JunctionSideOnDelete(nav.Junction, nav.TargetField, ctx);
-        var sourceOnDelete = JunctionSideOnDelete(nav.Junction, nav.SourceField, ctx);
-        // Typed lambdas for the same reason the 1:N path uses them (see ForeignKeyExpression):
-        // `nameof(<Through>.Prop)` inside the DbContext body binds <Through> to a same-named DbSet
-        // property instead of the type. The inner parameter cannot reuse the outer `l`/`r` (CS0136),
-        // hence `j` — it is the junction being configured on both sides.
+        var sourceFkFields = nav.SourceKeyPairs is { } sk ? sk.Select(p => p.Field).ToList() : new List<string> { nav.SourceField };
+        var targetFkFields = nav.TargetKeyPairs is { } tk ? tk.Select(p => p.Field).ToList() : new List<string> { nav.TargetField };
+        var sourceFkProps = sourceFkFields.Select(f => JunctionFkProperty(nav.Junction, f)).ToList();
+        var targetFkProps = targetFkFields.Select(f => JunctionFkProperty(nav.Junction, f)).ToList();
+        var targetPk = UsingEntityPrincipalKey(nav.TargetKeyPairs, targetObj);
+        var sourcePk = UsingEntityPrincipalKey(nav.SourceKeyPairs, nav.Source);
+        var targetOnDelete = JunctionSideOnDelete(nav.Junction, targetFkFields, ctx);
+        var sourceOnDelete = JunctionSideOnDelete(nav.Junction, sourceFkFields, ctx);
         return
             $"modelBuilder.Entity<{source}>().HasMany(x => x.{navProp}).WithMany().UsingEntity<{through}>(" +
-            $"l => l.HasOne<{target}>().WithMany().HasForeignKey({ForeignKeyExpression("j", [targetFkProp])}){targetOnDelete}, " +
-            $"r => r.HasOne<{source}>().WithMany().HasForeignKey({ForeignKeyExpression("j", [sourceFkProp])}){sourceOnDelete});";
+            $"l => l.HasOne<{target}>().WithMany().HasForeignKey({ForeignKeyExpression("j", targetFkProps)}){targetPk}{targetOnDelete}, " +
+            $"r => r.HasOne<{source}>().WithMany().HasForeignKey({ForeignKeyExpression("j", sourceFkProps)}){sourcePk}{sourceOnDelete});";
     }
 
     /// <summary>

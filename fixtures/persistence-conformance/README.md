@@ -35,6 +35,8 @@ fixtures/persistence-conformance/
 │   └── schema.mysql.sql          # the same for MySQL 8.4 (adopter tables + `buildReportViews`); report scenarios only
 ├── migrations/                   # per-scenario schema-evolution tests (TS-only)
 │   └── <name>.yaml
+├── composite-m2m/                # composite-key many-to-many fixture (own schema.sql + seed.sql + meta.json);
+│                                 #   read by the Java, Kotlin, C# and Python SQLite composite-junction tests
 └── queries/                      # query scenarios against the canonical schema (every port)
     └── <name>.yaml
 ```

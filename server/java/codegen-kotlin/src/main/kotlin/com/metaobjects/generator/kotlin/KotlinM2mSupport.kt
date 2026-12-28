@@ -1,10 +1,12 @@
 package com.metaobjects.generator.kotlin
 
 import com.metaobjects.generator.util.CrudPermissions
+import com.metaobjects.identity.ReferenceIdentity
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.relationship.M2MFields
 import com.metaobjects.relationship.MetaRelationship
+import org.slf4j.LoggerFactory
 
 /**
  * FR-018 Unit 13 M:N codegen support — resolves the many-to-many relationships
@@ -31,6 +33,8 @@ import com.metaobjects.relationship.MetaRelationship
  * related-row order is not contractual.
  */
 object KotlinM2mSupport {
+
+    private val LOG = LoggerFactory.getLogger(KotlinM2mSupport::class.java)
 
     /**
      * FW-3 — the target of an M:N is a TPH subtype: its rows live in the discriminator base's
@@ -93,6 +97,9 @@ object KotlinM2mSupport {
         val targetListPermission: String = "",
         /** The object the query helper extends when it is not `<Source>Table`: an extended object's own view. */
         val sourceObj: String? = null,
+        /** Every column pair of a composite source/target reference; null for a one-column key. */
+        val sourceKeyPairs: List<ReferenceIdentity.KeyPair>? = null,
+        val targetKeyPairs: List<ReferenceIdentity.KeyPair>? = null,
     )
 
     /**
@@ -134,9 +141,18 @@ object KotlinM2mSupport {
             val through = rel.through
             if (through.isNullOrEmpty()) continue
 
-            val fields = M2MFields.derive(rel, entity, root)
+            val refs = M2MFields.deriveReferences(rel, entity, root)
             val declaredTarget = com.metaobjects.loader.References.refTarget(rel, MetaRelationship.ATTR_OBJECT_REF) ?: continue
             val junction = com.metaobjects.loader.References.refTarget(rel, MetaRelationship.ATTR_THROUGH) ?: continue
+            val sourceKeyPairs: List<ReferenceIdentity.KeyPair>?
+            val targetKeyPairs: List<ReferenceIdentity.KeyPair>?
+            try {
+                sourceKeyPairs = ReferenceIdentity.compositeKeyPairs(junction, refs.source)
+                targetKeyPairs = ReferenceIdentity.compositeKeyPairs(junction, refs.target)
+            } catch (e: IllegalArgumentException) {
+                LOG.warn("M:N relationship \"{}.{}\" gets no traversal route: {}", entity.shortName, rel.shortName ?: rel.name, e.message)
+                continue
+            }
 
             // FW-3: a TPH subtype (e.g. `BridgeAuth`) has no Exposed Table object and no data
             // class of its own — its rows live in, and are shaped like, the discriminator base's
@@ -200,8 +216,8 @@ object KotlinM2mSupport {
                     targetTableObj = targetShort + "Table",
                     junctionTableObj = junctionTable,
                     junctionShortName = junctionShort,
-                    sourceField = fields.sourceField,
-                    targetField = fields.targetField,
+                    sourceField = refs.source.fields[0],
+                    targetField = refs.target.fields[0],
                     targetPkField = primaryKeyField(target),
                     targetPackage = targetPkg,
                     targetType = targetShort,
@@ -213,6 +229,8 @@ object KotlinM2mSupport {
                         .filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet(),
                     targetListPermission = CrudPermissions.permission(declaredTarget, CrudPermissions.VERB_LIST),
                     sourceObj = extendedView,
+                    sourceKeyPairs = sourceKeyPairs,
+                    targetKeyPairs = targetKeyPairs,
                 )
             )
         }

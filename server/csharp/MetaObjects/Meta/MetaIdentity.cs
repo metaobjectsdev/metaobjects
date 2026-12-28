@@ -73,6 +73,9 @@ public class MetaPrimaryIdentity(TypeId typeId, string name) : MetaIdentity(type
 /// </summary>
 public class MetaSecondaryIdentity(TypeId typeId, string name) : MetaIdentity(typeId, name) { }
 
+/// <summary>One column of a reference: the field on the holder and the field on the referenced entity.</summary>
+public readonly record struct ReferenceKeyPair(string Field, string TargetField);
+
 /// <summary>
 /// Reference identity (FR-003) — a foreign key. The local <c>@fields</c> hold the
 /// FK; <c>@references</c> names the target (bare entity → its primary identity, or
@@ -81,6 +84,33 @@ public class MetaSecondaryIdentity(TypeId typeId, string name) : MetaIdentity(ty
 /// </summary>
 public class MetaReferenceIdentity(TypeId typeId, string name) : MetaIdentity(typeId, name)
 {
+    /// <summary>
+    /// Every <c>@fields</c> entry paired by position with the referenced field (explicit
+    /// <c>@references: "Entity.a,b"</c>, else the target's primary identity). Null when empty or arity mismatches.
+    /// </summary>
+    public IReadOnlyList<ReferenceKeyPair>? KeyPairs()
+    {
+        var fields = Fields;
+        var key = TargetFields;
+        if (key.Count == 0 && global::MetaObjects.NamingRefs.RefTarget(this, IDENTITY_REFERENCE_ATTR_REFERENCES) is MetaObject bound)
+            key = bound.PrimaryIdentity()?.Fields ?? [];
+        if (fields.Count == 0 || fields.Count != key.Count) return null;
+        return fields.Zip(key, (f, t) => new ReferenceKeyPair(f, t)).ToArray();
+    }
+
+    /// <summary>
+    /// Every column pair of a composite reference, or null for a one-column reference.
+    /// Throws <see cref="InvalidOperationException"/> when the two sides differ in number.
+    /// </summary>
+    public static IReadOnlyList<ReferenceKeyPair>? CompositeKeyPairs(MetaObject holder, MetaReferenceIdentity reference)
+    {
+        var fields = reference.Fields;
+        if (fields.Count < 2) return null;
+        return reference.KeyPairs() ?? throw new InvalidOperationException(
+            $"identity.reference \"{reference.Name}\" on \"{holder.Name}\" has {fields.Count} @fields " +
+            $"({string.Join(", ", fields)}), which do not match the key of \"{reference.ReferencesRaw}\" one for one. " +
+            "Name the referenced fields: @references: \"<Entity>.<field>,<field>\".");
+    }
     /// <summary>Raw <c>@references</c> value, unparsed.</summary>
     public string? ReferencesRaw =>
         Attr(IDENTITY_REFERENCE_ATTR_REFERENCES) is string s ? s : null;
