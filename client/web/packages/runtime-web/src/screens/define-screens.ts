@@ -303,6 +303,7 @@ export function resolveDraw<R = DrawRenderer>(
 
 const SHARED_SCREENS_CONTEXT_KEY = Symbol.for("@metaobjectsdev/screens-context");
 const SHARED_FETCHER_CONTEXT_KEY = Symbol.for("@metaobjectsdev/entity-fetcher-context");
+const SHARED_META_MODEL_CONTEXT_KEY = Symbol.for("@metaobjectsdev/meta-model-context");
 
 /**
  * Return the process-shared screens context slot, initializing it with `create` once.
@@ -331,4 +332,17 @@ export function sharedEntityFetcherContext<C>(create: () => C): C {
     store[SHARED_FETCHER_CONTEXT_KEY] = create();
   }
   return store[SHARED_FETCHER_CONTEXT_KEY] as C;
+}
+
+/**
+ * Return the process-shared loaded-model context slot, initializing it with `create` once.
+ * Allows `<MetaList>` (`@metaobjectsdev/tanstack`) and `<MetaForm>` / `<MetaRecord>`
+ * (`@metaobjectsdev/react`) to share one loaded `/_meta` model with no package coupling.
+ */
+export function sharedMetaModelContext<C>(create: () => C): C {
+  const store = globalThis as Record<symbol, unknown>;
+  if (store[SHARED_META_MODEL_CONTEXT_KEY] === undefined) {
+    store[SHARED_META_MODEL_CONTEXT_KEY] = create();
+  }
+  return store[SHARED_META_MODEL_CONTEXT_KEY] as C;
 }
