@@ -181,9 +181,6 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
   const viewComp = w.use("EntityRecordViewComponent", ANGULAR);
   const screensTok = w.use("ScreensToken", ANGULAR);
   const fetcherTok = w.use("EntityFetcherToken", ANGULAR);
-  const resolveNested = w.use("resolveNestedRecordValue", ANGULAR);
-  const resolveNotice = w.use("resolvePartNotice", ANGULAR);
-  const wordsOverride = w.use("lookupWordOverride", "@metaobjectsdev/runtime-web");
 
   w.blank();
   w.block(`@${w.use("Component", "@angular/core")}({`, () => {
@@ -219,36 +216,21 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
         }, "});");
       }, "}, { allowSignalWrites: true });");
     });
+    w.line("private initialized = false;");
     w.block("private syncRecord(): void {", () => {
       w.line("if (this.record !== undefined) { this.controller.setInitialRecord(this.record); }");
       w.line(`else { void this.controller.load(${pk ? "this.id" : "undefined"}); }`);
     });
     w.block("ngOnInit(): void {", () => {
       w.line("this.syncRecord();");
+      w.line("this.initialized = true;");
     });
     w.block(`ngOnChanges(changes: ${simpleChanges}): void {`, () => {
-      w.line(`if (changes["record"]${pk ? ' || changes["id"]' : ""}) this.syncRecord();`);
+      const changed = pk
+        ? 'this.initialized && (changes["record"] || changes["id"])'
+        : 'this.initialized && changes["record"]';
+      w.line(`if (${changed}) this.syncRecord();`);
     });
     w.block("ngOnDestroy(): void {", () => { w.line("this.controller.destroy();"); });
-    w.block("notice() {", () => {
-      w.line("const s = this.controller.state();");
-      w.line(`return s.status === "ready" ? null : ${resolveNotice}(s, ${str(name)}, "view", this.screens?.words as never);`);
-    });
-    w.block("fieldEntries() {", () => {
-      w.line("const rec = this.controller.record() as Record<string, unknown> | undefined;");
-      w.line("if (!rec) return [];");
-      w.line("const words = this.screens?.words as never;");
-      w.block(`return ${camel}RecordLayout.leadingFields.map((e) => {`, () => {
-        w.line("const val = rec[e.field];");
-        if (layout.hasViewGroup) {
-          w.line(`const custom = this.fields?.[e.key as ${name}RecordEntryKey];`);
-          w.line(`const out = custom?.(rec as unknown as ${row}, val);`);
-          w.line(`const resolved = custom ? { kind: "custom" as const, value: out, text: String(out ?? "") } : (e.reference ? { kind: "text" as const, text: this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text } : ${resolveNested}(this.screens?.draw as never, e, val, e.key, rec));`);
-        } else {
-          w.line(`const resolved = e.reference ? { kind: "text" as const, text: this.references.display(val, e.reference, { draw: this.screens?.draw as never, open: this.screens?.open as never, link: Boolean(e.link) }).text } : ${resolveNested}(this.screens?.draw as never, e, val, e.key, rec);`);
-        }
-        w.line(`return { key: e.key, label: ${wordsOverride}(words, \`${name}.\${e.field}.label\`, rec) ?? e.label, text: resolved.text, resolved };`);
-      }, "});");
-    });
   });
 }

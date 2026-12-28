@@ -1,7 +1,10 @@
 import "./setup.js";
 import "zone.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import ts from "typescript";
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { CommonModule } from "@angular/common";
 import { Component, Input } from "@angular/core";
@@ -19,6 +22,7 @@ import {
   WholeFormViewComponent,
   defineScreens,
   provideEntityFetcher,
+  provideScreens,
   type EntityFetcher,
   type EntityGridColumn,
   type EntityRecordLayout,
@@ -669,5 +673,118 @@ describe("Rendered Angular screens: retry, filter rules, record switching, clear
     await ctrl.submit();
     expect(patches).toEqual([{ rush: null, status: null }]);
     ctrl.destroy();
+  });
+
+  test("generated record screen with [id] sends one GET on open and one more when id changes", async () => {
+    const repoRoot = resolve(import.meta.dir, "../../../../..");
+    const metadataModPath = join(repoRoot, "server/typescript/packages/metadata/src/index.ts");
+    const codegenModPath = join(repoRoot, "server/typescript/packages/codegen-ts/src/index.ts");
+    const ngCodegenModPath = join(repoRoot, "server/typescript/packages/codegen-ts-angular/src/templates/record-file.ts");
+    const { MetaDataLoader, InMemoryStringSource } = await import(metadataModPath);
+    const { buildPkMap, buildRelationMap, makeRenderContext } = await import(codegenModPath);
+    const { renderRecordFile } = await import(ngCodegenModPath);
+
+    const yaml = `
+metadata.root:
+  package: shop
+  children:
+    - object.entity:
+        name: Order
+        children:
+          - source.rdb: { role: primary, table: orders }
+          - field.long: { name: id }
+          - field.string: { name: orderNumber, required: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - group: { name: view, views: [orderNumber] }
+`;
+    const { root, errors } = await new MetaDataLoader().load([
+      new InMemoryStringSource(yaml, { id: "shop.yaml", format: "yaml" }),
+    ]);
+    expect(errors).toEqual([]);
+    const order = root.objects().find((o: { name: string }) => o.name === "Order");
+    const renderCtx = makeRenderContext({
+      outputLayout: "flat",
+      dialect: "postgres",
+      loadedRoot: root,
+      outDir: "/tmp/out",
+      dbImport: "../db",
+      extStyle: "none",
+      pkMap: buildPkMap(root),
+      relationMap: buildRelationMap(root),
+    });
+    const recordSource: string = renderRecordFile(order, renderCtx);
+
+    const dir = mkdtempSync(join(tmpdir(), "ng-record-once-"));
+    try {
+      const ngPkg = resolve(import.meta.dir, "..");
+      const rewritten = recordSource
+        .replaceAll('from "@angular/core"', `from ${JSON.stringify(join(ngPkg, "node_modules/@angular/core/fesm2022/core.mjs"))}`)
+        .replaceAll('from "@angular/common"', `from ${JSON.stringify(join(ngPkg, "node_modules/@angular/common/fesm2022/common.mjs"))}`)
+        .replaceAll('from "@metaobjectsdev/angular"', `from ${JSON.stringify(resolve(import.meta.dir, "../src/index.ts"))}`)
+        .replaceAll('from "@metaobjectsdev/runtime-web"', `from ${JSON.stringify(resolve(import.meta.dir, "../../runtime-web/src/index.ts"))}`);
+      const js = ts.transpileModule(rewritten, {
+        compilerOptions: {
+          target: ts.ScriptTarget.ES2022,
+          module: ts.ModuleKind.ESNext,
+          experimentalDecorators: true,
+          useDefineForClassFields: false,
+        },
+      }).outputText;
+      const compFile = join(dir, "Order.record.component.mjs");
+      writeFileSync(compFile, js, "utf-8");
+      const { OrderRecordComponent } = await import(compFile);
+
+      const calls: string[] = [];
+      const fetcher: EntityFetcher = async <T,>(rawPath: string, init?: RequestInit): Promise<T> => {
+        const path = decodeURIComponent(rawPath);
+        calls.push(`${init?.method ?? "GET"} ${path}`);
+        if (path === "/orders/1") return { id: 1, orderNumber: "ORD-1" } as T;
+        if (path === "/orders/2") return { id: 2, orderNumber: "ORD-2" } as T;
+        return {} as T;
+      };
+      const screens = defineScreens({ fetcher } as never);
+
+      @Component({
+        selector: "test-order-record-host",
+        standalone: true,
+        imports: [OrderRecordComponent],
+        template: `<order-record [id]="orderId"></order-record>`,
+      })
+      class HostComponent {
+        orderId = 1;
+      }
+
+      TestBed.configureTestingModule({
+        imports: [HostComponent],
+        providers: [provideScreens(screens)],
+      });
+      const fixture = TestBed.createComponent(HostComponent);
+      await settle(fixture);
+      expect(calls).toEqual(["GET /orders/1"]);
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain("ORD-1");
+
+      fixture.componentInstance.orderId = 2;
+      await settle(fixture);
+      expect(calls).toEqual(["GET /orders/1", "GET /orders/2"]);
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain("ORD-2");
+
+      // A record component mounted with no initial [id] that receives its first id
+      // after ngOnInit must still read once when that late id arrives.
+      TestBed.resetTestingModule();
+      calls.length = 0;
+      TestBed.configureTestingModule({
+        imports: [OrderRecordComponent],
+        providers: [provideScreens(screens)],
+      });
+      const lateFix = TestBed.createComponent(OrderRecordComponent);
+      await settle(lateFix);
+      expect(calls).toEqual([]);
+      lateFix.componentRef.setInput("id", 1);
+      await settle(lateFix);
+      expect(calls).toEqual(["GET /orders/1"]);
+      expect((lateFix.nativeElement as HTMLElement).textContent).toContain("ORD-1");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

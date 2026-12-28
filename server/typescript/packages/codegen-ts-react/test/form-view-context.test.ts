@@ -7,7 +7,7 @@
 // declaration order decided all of them.
 
 import { describe, test, expect } from "bun:test";
-import { renderFormFile } from "../src/index.js";
+import { renderFormFile, renderRecordFile } from "../src/index.js";
 import { makeRenderContext, buildPkMap, buildRelationMap } from "@metaobjectsdev/codegen-ts";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 
@@ -83,5 +83,57 @@ describe("#356 the form selects the view named 'form'", () => {
       { "view.text": { name: "compact" } },
       { "view.textarea": { name: "detail" } },
     ])).rejects.toThrow(/none is named "form"/);
+  });
+
+  test("child entity with own view groups over an inherited multi-view field generates form and record screens", async () => {
+    const yaml = `
+metadata.root:
+  package: desk
+  children:
+    - object.entity:
+        name: Tracked
+        abstract: true
+        children:
+          - field.long:
+              name: id
+              children:
+                - view.text: { name: plain }
+                - view.hotlink: { name: link }
+          - field.string:
+              name: code
+              required: true
+              children:
+                - view.textarea: { name: plain, title: Plain Code }
+                - view.hotlink: { name: link, title: Linked Code }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+    - object.entity:
+        name: Ticket
+        extends: desk::Tracked
+        children:
+          - source.rdb: { role: primary, table: tickets }
+          - field.string: { name: subject }
+          - group: { name: list, views: [code, code.link, subject] }
+`;
+    const { root, errors } = await new MetaDataLoader({ strict: true })
+      .load([new InMemoryStringSource(yaml, { id: "desk.yaml", format: "yaml" })]);
+    expect(errors).toEqual([]);
+    const ticket = root.objects().find((o) => o.name === "Ticket")!;
+    const ctx = makeRenderContext({
+      dialect: "postgres",
+      loadedRoot: root,
+      outDir: "/tmp",
+      dbImport: "../db",
+      extStyle: "none",
+      pkMap: buildPkMap(root),
+      relationMap: buildRelationMap(root),
+    });
+
+    const formOut = renderFormFile(ticket, ctx);
+    expect(formOut).toContain("export function TicketForm");
+    expect(formOut).toContain("textarea");
+
+    const recordOut = renderRecordFile(ticket, ctx);
+    expect(recordOut).toContain("export function TicketRecord");
+    expect(recordOut).toContain("Plain Code");
   });
 });

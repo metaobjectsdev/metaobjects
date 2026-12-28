@@ -461,7 +461,13 @@ describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs
     expect(rec).toContain('"field": "lines"');
     expect(rec).toContain('"isArray": true');
     expect(rec).toContain('"field": "unitCents"');
-    expect(rec).toContain("resolveNestedRecordValue");
+    expect(rec).toContain("EntityRecordViewComponent");
+    expect(rec).not.toContain("resolveNestedRecordValue");
+    expect(rec).not.toContain("resolvePartNotice");
+    expect(rec).not.toContain("lookupWordOverride");
+    expect(rec).not.toContain("notice()");
+    expect(rec).not.toContain("fieldEntries()");
+    expect(grid).not.toContain("asRecords(");
 
     // Strict TypeScript compile check of every emitted file (including Order.grid.component.ts & Order.record.component.ts)!
     const dir = mkdtempSync(join(tmpdir(), "ng-list-tsc-"));
@@ -705,12 +711,14 @@ describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs
       expect(recEl.textContent).toContain("Boston");
       expect(recEl.textContent).toContain("$5.00");
       expect(recEl.querySelector('[data-action="cancelOrder"]')).not.toBeNull();
+      expect(calls.filter((c) => c === "GET /orders/1")).toHaveLength(1);
       recFix.componentRef.setInput("id", 2);
       recFix.detectChanges();
       await new Promise((r) => setTimeout(r, 20));
       recFix.detectChanges();
       expect(recEl.textContent).toContain("ORD-2");
       expect(recEl.textContent).toContain("Austin");
+      expect(calls.filter((c) => c === "GET /orders/2")).toHaveLength(1);
 
       // 4. Mount generated OrderGridComponent -> renders search, filters, New, export CSV, row actions, reacts to refresh (review-7)!
       TestBed.resetTestingModule();
