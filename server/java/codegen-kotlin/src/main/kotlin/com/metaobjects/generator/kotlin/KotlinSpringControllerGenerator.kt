@@ -1837,24 +1837,43 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // RuntimeException never matched and Spring answered every conflict with a 500.
         w.line("@ExceptionHandler(RuntimeException::class, java.sql.SQLException::class)")
         w.open("fun handleConstraintViolation(e: Exception): ResponseEntity<Any> {")
-        // Depth-bounded and self-reference-guarded: a wrapper whose cause is itself is legal.
-        // SQLState is read via the JDK's own java.sql.SQLException (FQN inline — the #179 guard
-        // forbids surfacing an un-imported type), so no driver is referenced.
-        w.line("val text = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }")
+        // Depth-bounded and self-reference-guarded: each SQLException in the cause/nextException
+        // chains is classified on its own by exact SQLSTATE or vendor code (Postgres, MySQL,
+        // SQLite extended); message text is read ONLY from a leaf SQLite SQLException with no
+        // SQLSTATE and a generic code (0 or 19), anchored to its fixed opening prefix, so wrapper
+        // messages carrying SQL and written values are never searched.
+        w.line("val sqlitePrefix = Regex(\"^(?:\\\\[SQLITE_CONSTRAINT_(FOREIGNKEY|UNIQUE|PRIMARYKEY|CHECK|NOTNULL)]|(?:\\\\[SQLITE_CONSTRAINT] [^\\\\n(]*\\\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\\\)|\\$))\")")
+        w.line("val sqlErrors = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }")
         w.indented {
             w.line(".take(8)")
-            w.line(".flatMap { t -> sequenceOf((t as? java.sql.SQLException)?.sqlState, t.message) }")
-            w.line(".filterNotNull()")
-            w.line(".joinToString(\" \")")
-            w.line(".uppercase()")
+            w.line(".filterIsInstance<java.sql.SQLException>()")
+            w.line(".flatMap { head -> generateSequence(head) { if (it.nextException === it) null else it.nextException }.take(8) }")
         }
-        w.open("val kind = when {")
-        w.line("\"23503\" in text || \"FOREIGN KEY\" in text || \"SQLITE_CONSTRAINT_FOREIGNKEY\" in text -> \"foreign_key\"")
-        w.line("\"23505\" in text || \"UNIQUE CONSTRAINT\" in text || \"SQLITE_CONSTRAINT_UNIQUE\" in text -> \"unique\"")
-        w.line("\"23514\" in text || \"CHECK CONSTRAINT\" in text || \"SQLITE_CONSTRAINT_CHECK\" in text -> \"check\"")
-        w.line("\"23502\" in text || \"NOT NULL\" in text || \"SQLITE_CONSTRAINT_NOTNULL\" in text -> \"not_null\"")
-        w.line(if (redactAs == null) "else -> throw e" else "else -> throw valueFreeError(e)")
+        w.open("val kind = sqlErrors.firstNotNullOfOrNull { sql ->")
+        w.open("when (sql.sqlState) {")
+        w.line("\"23503\" -> \"foreign_key\"")
+        w.line("\"23505\" -> \"unique\"")
+        w.line("\"23514\" -> \"check\"")
+        w.line("\"23502\" -> \"not_null\"")
+        w.open("else -> when (sql.errorCode) {")
+        w.line("787, 1216, 1217, 1451, 1452 -> \"foreign_key\"")
+        w.line("2067, 1555, 1062 -> \"unique\"")
+        w.line("275, 3819 -> \"check\"")
+        w.line("1299, 1048 -> \"not_null\"")
+        w.open("0, 19 -> if (sql.sqlState.isNullOrEmpty() && sql.cause !is java.sql.SQLException) {")
+        w.line("val m = sqlitePrefix.find(sql.message ?: \"\")")
+        w.open("when (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] }) {")
+        w.line("\"FOREIGNKEY\", \"FOREIGN KEY\" -> \"foreign_key\"")
+        w.line("\"UNIQUE\", \"PRIMARYKEY\", \"PRIMARY KEY\" -> \"unique\"")
+        w.line("\"CHECK\" -> \"check\"")
+        w.line("\"NOTNULL\", \"NOT NULL\" -> \"not_null\"")
+        w.line("else -> null")
         w.close("}")
+        w.close("} else null")
+        w.line("else -> null")
+        w.close("}")
+        w.close("}")
+        w.close(if (redactAs == null) "} ?: throw e" else "} ?: throw valueFreeError(e)")
         w.line("val status = if (kind == \"foreign_key\" || kind == \"unique\") HttpStatus.CONFLICT else HttpStatus.BAD_REQUEST")
         w.line("return ResponseEntity.status(status).body(mapOf(\"error\" to \"constraint_violation\", \"constraint\" to kind) as Any)")
         w.close("}").blank()

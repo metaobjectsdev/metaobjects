@@ -14,11 +14,14 @@
 // Found by POSTing a non-existent customerId to a from-scratch generated app.
 
 import { describe, test, expect } from "bun:test";
+import { Database } from "bun:sqlite";
+import { createClient } from "@libsql/client";
 import {
   classifyConstraintError,
   withConstraintMapping,
   RedactedDatabaseError,
 } from "../src/constraint-errors.js";
+import { ConstraintViolationError } from "../src/errors.js";
 
 /** Verbatim shapes the supported drivers actually throw. */
 const SQLITE_FK = Object.assign(new Error("SQLITE_CONSTRAINT_FOREIGNKEY: FOREIGN KEY constraint failed"), {
@@ -147,5 +150,212 @@ describe("A2 — withConstraintMapping", () => {
     const thrown = new RedactedDatabaseError();
     expect(thrown.message).toBe("database error");
     expect(thrown.message).not.toContain("select");
+  });
+});
+
+describe("written values never trigger a constraint classification", () => {
+  function drizzleWrap(cause: Error, params: unknown[]): Error {
+    const query = 'insert into "items" ("id", "title") values ($1, $2)';
+    return Object.assign(new Error(`Failed query: ${query}\nparams: ${params.join(",")}`), {
+      name: "DrizzleQueryError",
+      query,
+      params,
+      cause,
+    });
+  }
+
+  test("too-long text whose row holds 23505 in id and 'unique constraint' in title is an error, not 409", async () => {
+    const pgTooLong = drizzleWrap(
+      Object.assign(new Error("value too long for type character varying(10)"), { code: "22001" }),
+      ["23505", "unique constraint"],
+    );
+    expect(classifyConstraintError(pgTooLong)).toBeUndefined();
+
+    const logged: unknown[] = [];
+    await expect(
+      withConstraintMapping(
+        async () => {
+          throw pgTooLong;
+        },
+        () => "should-not-map",
+        (e) => logged.push(e),
+      ),
+    ).rejects.toBeInstanceOf(RedactedDatabaseError);
+    expect(logged).toHaveLength(1);
+  });
+
+  test("unrelated driver failures carrying constraint codes or words in written values stay unclassified", () => {
+    const nonConstraintCauses = [
+      Object.assign(new Error("value too long for type character varying(10)"), { code: "22001" }),
+      Object.assign(new Error("Data too long for column 'title' at row 1"), {
+        code: "ER_DATA_TOO_LONG",
+        errno: 1406,
+      }),
+      Object.assign(new Error("SQLITE_TOOBIG: string or blob too big"), {
+        code: "SQLITE_TOOBIG",
+        errno: 18,
+      }),
+      new Error("D1_ERROR: string or blob too big"),
+    ];
+    const poisonedValues = [
+      ["23505", "unique constraint"],
+      ["23503", "foreign key"],
+      ["23514", "check constraint"],
+      ["23502", "not null"],
+      ["SQLITE_CONSTRAINT_UNIQUE", "ER_DUP_ENTRY"],
+    ];
+
+    for (const cause of nonConstraintCauses) {
+      for (const params of poisonedValues) {
+        expect(classifyConstraintError(drizzleWrap(cause, params))).toBeUndefined();
+      }
+    }
+  });
+
+  test("MySQL duplicate entry quoting 'FOREIGN KEY constraint failed' is still unique (409), decided by code", () => {
+    const err = drizzleWrap(
+      Object.assign(new Error("Duplicate entry 'FOREIGN KEY constraint failed' for key 'items.title'"), {
+        code: "ER_DUP_ENTRY",
+        errno: 1062,
+        sqlState: "23000",
+      }),
+      ["23503", "FOREIGN KEY constraint failed"],
+    );
+    expect(classifyConstraintError(err)).toEqual({
+      status: 409,
+      body: { error: "constraint_violation", constraint: "unique" },
+    });
+  });
+
+  test("generic SQLITE_CONSTRAINT error with non-constraint prefix does not match words embedded later", () => {
+    const err = Object.assign(new Error("SQLITE_CONSTRAINT: trigger refused 'UNIQUE constraint failed'"), {
+      code: "SQLITE_CONSTRAINT",
+    });
+    expect(classifyConstraintError(err)).toBeUndefined();
+  });
+});
+
+describe("all four constraint kinds per supported database", () => {
+  const cases: Array<[string, unknown, number, "foreign_key" | "unique" | "check" | "not_null"]> = [
+    // Postgres SQLSTATE
+    ["pg foreign_key", Object.assign(new Error("violates fk"), { code: "23503" }), 409, "foreign_key"],
+    ["pg unique", Object.assign(new Error("duplicate key"), { code: "23505" }), 409, "unique"],
+    ["pg check", Object.assign(new Error("violates check"), { code: "23514" }), 400, "check"],
+    ["pg not_null", Object.assign(new Error("null value"), { code: "23502" }), 400, "not_null"],
+    // MySQL string codes
+    ["mysql ER_NO_REFERENCED_ROW_2", Object.assign(new Error("cannot add"), { code: "ER_NO_REFERENCED_ROW_2" }), 409, "foreign_key"],
+    ["mysql ER_ROW_IS_REFERENCED_2", Object.assign(new Error("cannot delete"), { code: "ER_ROW_IS_REFERENCED_2" }), 409, "foreign_key"],
+    ["mysql ER_DUP_ENTRY", Object.assign(new Error("Duplicate entry 'x'"), { code: "ER_DUP_ENTRY" }), 409, "unique"],
+    ["mysql ER_CHECK_CONSTRAINT_VIOLATED", Object.assign(new Error("Check constraint violated"), { code: "ER_CHECK_CONSTRAINT_VIOLATED" }), 400, "check"],
+    ["mysql ER_BAD_NULL_ERROR", Object.assign(new Error("Column cannot be null"), { code: "ER_BAD_NULL_ERROR" }), 400, "not_null"],
+    // MySQL numeric errnos without string code
+    ["mysql errno 1452", Object.assign(new Error("cannot add"), { errno: 1452 }), 409, "foreign_key"],
+    ["mysql errno 1451", Object.assign(new Error("cannot delete"), { errno: 1451 }), 409, "foreign_key"],
+    ["mysql errno 1216", Object.assign(new Error("cannot add"), { errno: 1216 }), 409, "foreign_key"],
+    ["mysql errno 1217", Object.assign(new Error("cannot delete"), { errno: 1217 }), 409, "foreign_key"],
+    ["mysql errno 1062", Object.assign(new Error("Duplicate entry"), { errno: 1062 }), 409, "unique"],
+    ["mysql errno 3819", Object.assign(new Error("Check constraint"), { errno: 3819 }), 400, "check"],
+    ["mysql errno 1048", Object.assign(new Error("Column cannot be null"), { errno: 1048 }), 400, "not_null"],
+    // SQLite extended codes (string & numeric)
+    ["sqlite ext fk", Object.assign(new Error("fk"), { code: "SQLITE_CONSTRAINT_FOREIGNKEY" }), 409, "foreign_key"],
+    ["sqlite ext unique", Object.assign(new Error("u"), { code: "SQLITE_CONSTRAINT_UNIQUE" }), 409, "unique"],
+    ["sqlite ext pk", Object.assign(new Error("pk"), { code: "SQLITE_CONSTRAINT_PRIMARYKEY" }), 409, "unique"],
+    ["sqlite ext check", Object.assign(new Error("c"), { code: "SQLITE_CONSTRAINT_CHECK" }), 400, "check"],
+    ["sqlite ext notnull", Object.assign(new Error("nn"), { code: "SQLITE_CONSTRAINT_NOTNULL" }), 400, "not_null"],
+    ["sqlite errno 787", Object.assign(new Error("fk"), { errno: 787 }), 409, "foreign_key"],
+    ["sqlite errno 2067", Object.assign(new Error("u"), { errno: 2067 }), 409, "unique"],
+    ["sqlite errno 1555", Object.assign(new Error("pk"), { errno: 1555 }), 409, "unique"],
+    ["sqlite errno 275", Object.assign(new Error("c"), { errno: 275 }), 400, "check"],
+    ["sqlite errno 1299", Object.assign(new Error("nn"), { errno: 1299 }), 400, "not_null"],
+    // Generic SQLITE_CONSTRAINT (e.g. libsql server mode)
+    ["libsql generic fk", Object.assign(new Error("SQLITE_CONSTRAINT: FOREIGN KEY constraint failed"), { code: "SQLITE_CONSTRAINT" }), 409, "foreign_key"],
+    ["libsql generic unique", Object.assign(new Error("SQLITE_CONSTRAINT: UNIQUE constraint failed: t.c"), { code: "SQLITE_CONSTRAINT" }), 409, "unique"],
+    ["libsql generic check", Object.assign(new Error("SQLITE_CONSTRAINT: CHECK constraint failed: age > 0"), { code: "SQLITE_CONSTRAINT" }), 400, "check"],
+    ["libsql generic notnull", Object.assign(new Error("SQLITE_CONSTRAINT: NOT NULL constraint failed: t.c"), { code: "SQLITE_CONSTRAINT" }), 400, "not_null"],
+    // Cloudflare D1
+    ["d1 fk", new Error("D1_ERROR: FOREIGN KEY constraint failed: SQLITE_CONSTRAINT"), 409, "foreign_key"],
+    ["d1 unique", new Error("D1_ERROR: UNIQUE constraint failed: users.email: SQLITE_CONSTRAINT"), 409, "unique"],
+    ["d1 check", new Error("D1_ERROR: CHECK constraint failed: age > 0: SQLITE_CONSTRAINT"), 400, "check"],
+    ["d1 notnull", new Error("D1_ERROR: NOT NULL constraint failed: users.name: SQLITE_CONSTRAINT"), 400, "not_null"],
+    // Runtime ConstraintViolationError (ObjectManager / in-memory driver)
+    ["om fk", new ConstraintViolationError("fk", { kind: "foreign_key", table: "t" }), 409, "foreign_key"],
+    ["om unique", new ConstraintViolationError("u", { kind: "unique", table: "t" }), 409, "unique"],
+    ["om check", new ConstraintViolationError("c", { kind: "check", table: "t" }), 400, "check"],
+    ["om not_null", new ConstraintViolationError("nn", { kind: "not_null", table: "t" }), 400, "not_null"],
+  ];
+
+  test("classifies every supported database's four constraint kinds", () => {
+    for (const [label, err, status, kind] of cases) {
+      expect(classifyConstraintError(err), label).toEqual({
+        status,
+        body: { error: "constraint_violation", constraint: kind },
+      });
+    }
+  });
+
+  test("classifies real bun:sqlite driver errors for all four constraint kinds", () => {
+    const db = new Database(":memory:");
+    try {
+      db.run("PRAGMA foreign_keys = ON");
+      db.run("CREATE TABLE p (id INTEGER PRIMARY KEY)");
+      db.run("CREATE TABLE c (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES p(id), code TEXT UNIQUE NOT NULL, age INTEGER CHECK (age > 0))");
+      db.run("INSERT INTO p VALUES (1)");
+      db.run("INSERT INTO c VALUES (1, 1, 'a', 10)");
+
+      const probes: Array<[string, number, string]> = [
+        ["INSERT INTO c VALUES (2, 999, 'b', 10)", 409, "foreign_key"],
+        ["INSERT INTO c VALUES (2, 1, 'a', 10)", 409, "unique"],
+        ["INSERT INTO c VALUES (1, 1, 'b', 10)", 409, "unique"],
+        ["INSERT INTO c VALUES (2, 1, 'b', -1)", 400, "check"],
+        ["INSERT INTO c VALUES (2, 1, NULL, 10)", 400, "not_null"],
+      ];
+      for (const [sql, status, kind] of probes) {
+        let caught: unknown;
+        try {
+          db.run(sql);
+        } catch (e) {
+          caught = e;
+        }
+        expect(classifyConstraintError(caught), sql).toEqual({
+          status,
+          body: { error: "constraint_violation", constraint: kind },
+        });
+      }
+    } finally {
+      db.close();
+    }
+  });
+
+  test("classifies real @libsql/client driver errors for all four constraint kinds", async () => {
+    const client = createClient({ url: ":memory:" });
+    try {
+      await client.execute("PRAGMA foreign_keys = ON");
+      await client.execute("CREATE TABLE p (id INTEGER PRIMARY KEY)");
+      await client.execute("CREATE TABLE c (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES p(id), code TEXT UNIQUE NOT NULL, age INTEGER CHECK (age > 0))");
+      await client.execute("INSERT INTO p VALUES (1)");
+      await client.execute("INSERT INTO c VALUES (1, 1, 'a', 10)");
+
+      const probes: Array<[string, number, string]> = [
+        ["INSERT INTO c VALUES (2, 999, 'b', 10)", 409, "foreign_key"],
+        ["INSERT INTO c VALUES (2, 1, 'a', 10)", 409, "unique"],
+        ["INSERT INTO c VALUES (1, 1, 'b', 10)", 409, "unique"],
+        ["INSERT INTO c VALUES (2, 1, 'b', -1)", 400, "check"],
+        ["INSERT INTO c VALUES (2, 1, NULL, 10)", 400, "not_null"],
+      ];
+      for (const [sql, status, kind] of probes) {
+        let caught: unknown;
+        try {
+          await client.execute(sql);
+        } catch (e) {
+          caught = e;
+        }
+        expect(classifyConstraintError(caught), sql).toEqual({
+          status,
+          body: { error: "constraint_violation", constraint: kind },
+        });
+      }
+    } finally {
+      client.close();
+    }
   });
 });

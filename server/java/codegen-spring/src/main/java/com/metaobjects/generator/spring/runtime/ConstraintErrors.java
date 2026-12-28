@@ -15,31 +15,35 @@
 //     out of generated code the adopter never wrote.
 //
 // This is the Java port of runtime-ts's `constraint-errors.ts` and of C#'s
-// `MetaObjects.Codegen.Runtime.ConstraintErrors`, and it deliberately keeps their
-// algorithm rather than inventing a third: walk the exception chain, collect the codes and
-// messages, and match driver error CODES first with the constraint-name vocabulary as the
-// fallback. `docs/features/api-contract.md` states the `error` code vocabulary is not a
-// hard cross-port invariant beyond `not_found` and the filter-parser codes, so there is
-// exactly ONE code here — `constraint_violation`, with the offending KIND — matching the
-// other ports rather than inventing a taxonomy they would then have to follow.
+// `MetaObjects.AspNetCore.ConstraintErrors`, and it deliberately keeps their algorithm
+// rather than inventing a third: walk the exception chain, inspect each SQLException on
+// its own, and decide by exact SQLSTATE or vendor error code first (Postgres SQLSTATE,
+// MySQL vendor codes, SQLite extended codes), reading message text ONLY from a leaf
+// SQLException whose code does not name the constraint kind (generic SQLite) and anchored
+// to SQLite's fixed opening words. `docs/features/api-contract.md` states the `error`
+// code vocabulary is not a hard cross-port invariant beyond `not_found` and the
+// filter-parser codes, so there is exactly ONE code here — `constraint_violation`, with
+// the offending KIND — matching the other ports rather than inventing a taxonomy they
+// would then have to follow.
 //
 // WHY THE CHAIN AND NOT THE TOP LEVEL: Spring wraps every JDBC failure in a
 // `DataAccessException` (`DataIntegrityViolationException` for this class of error) whose
-// own message names no constraint, and the driver's `SQLException` sits underneath it. A
-// top-level-only read therefore classifies NOTHING — the same defect the TypeScript
-// version hit with Drizzle's wrapper and the C# one with EF's `DbUpdateException`.
+// own message may carry SQL or bound values while naming no constraint, and the driver's
+// `SQLException` sits underneath it. Each link is inspected on its own so wrapper text is
+// never searched.
 //
 // WHY NO PROVIDER DEPENDENCY: this module must not reference Postgres, MySQL or any other
-// driver — a consumer may be on any of them. `java.sql.SQLException#getSQLState()` is JDK
-// API, not provider API, so the SQLSTATE is read directly where the driver supplies one
-// (every Postgres integrity violation is class 23) and message text covers the drivers
-// that do not. Only the SQLSTATE and the message are read — never a statement or its
-// parameters — so the matched text cannot carry user data into a classification decision.
+// driver — a consumer may be on any of them. `java.sql.SQLException#getSQLState()` and
+// `getErrorCode()` are JDK API, not provider API, so Postgres SQLSTATEs, MySQL vendor
+// numbers and SQLite extended codes are matched by exact equality without referencing any
+// provider. Only when a leaf `SQLException` has no SQLSTATE and a generic SQLite error
+// code (0 or 19) is its message checked, and only at its fixed opening prefix.
 
 package com.metaobjects.generator.spring.runtime;
 
 import java.sql.SQLException;
-import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Recognises a database constraint violation in an exception chain, for generated CRUD
@@ -93,10 +97,7 @@ public final class ConstraintErrors {
      * @return the classified failure, or {@code null}
      */
     public static Failure classify(Throwable error) {
-        String haystack = chainText(error);
-        if (haystack.isEmpty()) return null;
-
-        Kind kind = kindOf(haystack);
+        Kind kind = findKind(error);
         if (kind == null) return null;
 
         // 409 for referential/uniqueness conflicts with EXISTING state; 400 for a value the
@@ -141,59 +142,90 @@ public final class ConstraintErrors {
     }
 
     /**
-     * Ordered most- to least-specific, matching the other ports arm for arm. A foreign-key
-     * violation's message can also contain the word "KEY" from a unique index name, so the
-     * SQLSTATE arm is what actually discriminates on Postgres; the text arms serve the
-     * drivers that carry no code.
+     * Fixed opening words written by SQLite / {@code sqlite-jdbc} when a generic error code
+     * (0 or 19) is reported without a SQLSTATE. Anchored to the start so written values quoted
+     * later can never match.
      */
-    private static Kind kindOf(String haystack) {
-        if (haystack.contains("23503") || haystack.contains("FOREIGN KEY")
-                || haystack.contains("SQLITE_CONSTRAINT_FOREIGNKEY")) {
-            return Kind.FOREIGN_KEY;
-        }
-        if (haystack.contains("23505") || haystack.contains("UNIQUE CONSTRAINT")
-                || haystack.contains("SQLITE_CONSTRAINT_UNIQUE")) {
-            return Kind.UNIQUE;
-        }
-        if (haystack.contains("23514") || haystack.contains("CHECK CONSTRAINT")
-                || haystack.contains("SQLITE_CONSTRAINT_CHECK")) {
-            return Kind.CHECK;
-        }
-        if (haystack.contains("23502") || haystack.contains("NOT NULL")
-                || haystack.contains("SQLITE_CONSTRAINT_NOTNULL")) {
-            return Kind.NOT_NULL;
-        }
-        return null;
-    }
+    private static final Pattern SQLITE_MESSAGE_PREFIX = Pattern.compile(
+        "^(?:\\[SQLITE_CONSTRAINT_(FOREIGNKEY|UNIQUE|PRIMARYKEY|CHECK|NOTNULL)]|"
+            + "(?:\\[SQLITE_CONSTRAINT] [^\\n(]*\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\)|$))");
 
     /**
-     * The SQLSTATEs and messages of this throwable and everything in its cause chain,
-     * upper-cased and joined.
-     *
-     * <p>Depth-bounded and self-reference-guarded: a wrapper whose cause is itself is legal
-     * and would otherwise spin here. A {@link SQLException} also carries a
-     * {@code getNextException()} chain that is SEPARATE from {@code getCause()} — batch
-     * failures put the useful one there — so both are walked.</p>
+     * Walk the cause chain (and each {@link SQLException}'s {@code getNextException()} chain for
+     * batch failures), classifying each {@link SQLException} on its own. Depth-bounded and
+     * self-reference-guarded.
      */
-    private static String chainText(Throwable error) {
-        StringBuilder parts = new StringBuilder();
+    private static Kind findKind(Throwable error) {
         Throwable cur = error;
         for (int depth = 0; depth < 8 && cur != null; depth++) {
             if (cur instanceof SQLException sql) {
-                String state = sql.getSQLState();
-                if (state != null) parts.append(state).append(' ');
-                SQLException next = sql.getNextException();
-                if (next != null && next != sql) {
-                    String nextState = next.getSQLState();
-                    if (nextState != null) parts.append(nextState).append(' ');
-                    if (next.getMessage() != null) parts.append(next.getMessage()).append(' ');
+                SQLException next = sql;
+                for (int nextDepth = 0; nextDepth < 8 && next != null; nextDepth++) {
+                    Kind kind = kindOfSqlException(next);
+                    if (kind != null) return kind;
+                    SQLException after = next.getNextException();
+                    if (after == next) break;
+                    next = after;
                 }
             }
-            if (cur.getMessage() != null) parts.append(cur.getMessage()).append(' ');
             Throwable cause = cur.getCause();
             if (cause == cur) break;
             cur = cause;
         }
-        return parts.toString().toUpperCase(Locale.ROOT);
+        return null;
+    }
+
+    private static Kind kindOfSqlException(SQLException sql) {
+        String state = sql.getSQLState();
+        if (state != null) {
+            switch (state) {
+                case "23503": return Kind.FOREIGN_KEY;
+                case "23505": return Kind.UNIQUE;
+                case "23514": return Kind.CHECK;
+                case "23502": return Kind.NOT_NULL;
+                default: break;
+            }
+        }
+        int code = sql.getErrorCode();
+        switch (code) {
+            case 787:
+            case 1216:
+            case 1217:
+            case 1451:
+            case 1452:
+                return Kind.FOREIGN_KEY;
+            case 2067:
+            case 1555:
+            case 1062:
+                return Kind.UNIQUE;
+            case 275:
+            case 3819:
+                return Kind.CHECK;
+            case 1299:
+            case 1048:
+                return Kind.NOT_NULL;
+            default:
+                break;
+        }
+        // Only a leaf SQLException with no SQLSTATE and a generic SQLite code (0 or 19) falls
+        // back to the anchored opening words SQLite writes.
+        if ((state == null || state.isEmpty()) && (code == 0 || code == 19)
+                && !(sql.getCause() instanceof SQLException)) {
+            String message = sql.getMessage();
+            if (message != null) {
+                Matcher m = SQLITE_MESSAGE_PREFIX.matcher(message);
+                if (m.find()) {
+                    String token = m.group(1) != null ? m.group(1) : m.group(2);
+                    return switch (token) {
+                        case "FOREIGNKEY", "FOREIGN KEY" -> Kind.FOREIGN_KEY;
+                        case "UNIQUE", "PRIMARYKEY", "PRIMARY KEY" -> Kind.UNIQUE;
+                        case "CHECK" -> Kind.CHECK;
+                        case "NOTNULL", "NOT NULL" -> Kind.NOT_NULL;
+                        default -> null;
+                    };
+                }
+            }
+        }
+        return null;
     }
 }

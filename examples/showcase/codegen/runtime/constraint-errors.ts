@@ -27,7 +27,7 @@
  * to match. An unrecognised error is still a 500 — but a 500 whose body says nothing about
  * the query, with the real error left to the server log where it belongs.
  */
-import { InvalidKeyError } from "./errors.js";
+import { ConstraintViolationError, InvalidKeyError } from "./errors.js";
 
 /** The constraint kinds worth telling a client apart. */
 export type ConstraintKind = "foreign_key" | "unique" | "check" | "not_null";
@@ -45,50 +45,109 @@ export function constraintFailure(kind: ConstraintKind): ConstraintFailure {
   return { status, body: { error: "constraint_violation", constraint: kind } };
 }
 
+/** Exact string error codes (Postgres SQLSTATE, extended SQLite, MySQL). */
+const CODE_KIND: Readonly<Record<string, ConstraintKind>> = {
+  "23503": "foreign_key",
+  "23505": "unique",
+  "23514": "check",
+  "23502": "not_null",
+  SQLITE_CONSTRAINT_FOREIGNKEY: "foreign_key",
+  SQLITE_CONSTRAINT_UNIQUE: "unique",
+  SQLITE_CONSTRAINT_PRIMARYKEY: "unique",
+  SQLITE_CONSTRAINT_CHECK: "check",
+  SQLITE_CONSTRAINT_NOTNULL: "not_null",
+  ER_NO_REFERENCED_ROW: "foreign_key",
+  ER_NO_REFERENCED_ROW_2: "foreign_key",
+  ER_ROW_IS_REFERENCED: "foreign_key",
+  ER_ROW_IS_REFERENCED_2: "foreign_key",
+  ER_DUP_ENTRY: "unique",
+  ER_CHECK_CONSTRAINT_VIOLATED: "check",
+  ER_BAD_NULL_ERROR: "not_null",
+};
+
+/** Exact numeric error codes (SQLite extended result codes, MySQL errnos). */
+const ERRNO_KIND: Readonly<Record<number, ConstraintKind>> = {
+  787: "foreign_key",
+  2067: "unique",
+  1555: "unique",
+  275: "check",
+  1299: "not_null",
+  1216: "foreign_key",
+  1217: "foreign_key",
+  1451: "foreign_key",
+  1452: "foreign_key",
+  1062: "unique",
+  3819: "check",
+  1048: "not_null",
+};
+
+/**
+ * Fixed opening words SQLite (under generic `SQLITE_CONSTRAINT` / errno 19) and Cloudflare D1
+ * write when the driver gives no specific constraint code. Anchored to the start of the
+ * driver's own message so written values quoted later can never match.
+ */
+const SQLITE_MESSAGE_PREFIX =
+  /^(?:(?:SQLITE_CONSTRAINT(?:_[A-Z]+)?|D1_ERROR):\s*)?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|$)/;
+
+const SQLITE_PREFIX_KIND: Readonly<Record<string, ConstraintKind>> = {
+  "FOREIGN KEY": "foreign_key",
+  UNIQUE: "unique",
+  "PRIMARY KEY": "unique",
+  CHECK: "check",
+  "NOT NULL": "not_null",
+};
+
+function codeKind(e: Record<string, unknown>): ConstraintKind | undefined {
+  if (typeof e.code === "string" && Object.hasOwn(CODE_KIND, e.code)) return CODE_KIND[e.code];
+  if (typeof e.sqlState === "string" && Object.hasOwn(CODE_KIND, e.sqlState)) return CODE_KIND[e.sqlState];
+  if (typeof e.errno === "number" && Object.hasOwn(ERRNO_KIND, e.errno)) return ERRNO_KIND[e.errno];
+  if (typeof e.rawCode === "number" && Object.hasOwn(ERRNO_KIND, e.rawCode)) return ERRNO_KIND[e.rawCode];
+  return undefined;
+}
+
+function sqliteMessageKind(e: Record<string, unknown>): ConstraintKind | undefined {
+  // Never read message text from a wrapper carrying the query or bound parameter values
+  // (DrizzleQueryError's message is "Failed query: <sql>\nparams: <values>").
+  if ("query" in e || "params" in e) return undefined;
+  const genericSqlite = e.code === "SQLITE_CONSTRAINT" || e.code === "D1_ERROR" || e.errno === 19;
+  const codeless = e.code === undefined && e.errno === undefined && e.sqlState === undefined && e.rawCode === undefined;
+  if (!genericSqlite && !codeless) return undefined;
+  if (typeof e.message !== "string") return undefined;
+  const match = SQLITE_MESSAGE_PREFIX.exec(e.message);
+  return match ? SQLITE_PREFIX_KIND[match[1]!] : undefined;
+}
+
+/**
+ * The constraint kind an error (or any error in its `cause` chain) represents, or `undefined`.
+ *
+ * Each link in the cause chain is inspected on its own: driver error codes are matched by exact
+ * equality first (Postgres SQLSTATE, extended SQLite codes, MySQL codes and errnos). Message
+ * text is read ONLY from the driver's own error — never from a wrapper carrying a query or its
+ * bound parameter values, whose text holds user data — and ONLY when the code does not name the
+ * constraint kind (generic `SQLITE_CONSTRAINT` or D1), anchored to the database's fixed opening
+ * words.
+ */
+export function constraintKindOf(err: unknown): ConstraintKind | undefined {
+  for (const e of errorChain(err)) {
+    if (e instanceof ConstraintViolationError) return e.kind;
+    const byCode = codeKind(e);
+    if (byCode !== undefined) return byCode;
+    const byMsg = sqliteMessageKind(e);
+    if (byMsg !== undefined) return byMsg;
+  }
+  return undefined;
+}
+
 /**
  * Recognise a constraint violation across the drivers this package supports.
  *
- * Matching is on driver error CODES first (SQLite's extended result codes, Postgres's
- * SQLSTATE class 23), falling back to message text only where a driver gives no code.
- * Message text is checked case-insensitively against the constraint NAME vocabulary the
- * engines use, never against user data.
+ * Walks the `cause` chain so wrapped driver errors (such as Drizzle's `DrizzleQueryError`) are
+ * classified from the underlying driver error's exact code (or, for generic `SQLITE_CONSTRAINT`
+ * and D1, its fixed opening words) without searching wrapper messages that contain SQL or bound
+ * parameter values.
  */
 export function classifyConstraintError(err: unknown): ConstraintFailure | undefined {
-  // Walk the `cause` chain. Drizzle wraps every driver failure in a `DrizzleQueryError`
-  // whose own message is "Failed query: <sql>\nparams: <values>" — the constraint detail
-  // is one level down:
-  //
-  //   DrizzleQueryError: Failed query: insert into "tickets" …
-  //     cause: LibsqlError: SQLITE_CONSTRAINT: FOREIGN KEY constraint failed
-  //
-  // Reading only the top level therefore classified NOTHING and every violation fell to
-  // the redacted 500 — which is how the first cut of this function behaved against a real
-  // libsql server. Note the code there is the generic `SQLITE_CONSTRAINT`, not the extended
-  // `SQLITE_CONSTRAINT_FOREIGNKEY`, so the message text carries the discriminating word.
-  const haystack = errorChainText(err);
-
-  // Postgres SQLSTATE 23xxx — integrity constraint violation.
-  const kind: ConstraintKind | undefined =
-    haystack.includes("23503") ||
-    haystack.includes("FOREIGN KEY") ||             // also MySQL 1451/1452 message text
-    haystack.includes("SQLITE_CONSTRAINT_FOREIGNKEY")   // extended code: no space
-      ? "foreign_key"
-      : haystack.includes("23505") ||
-          haystack.includes("SQLITE_CONSTRAINT_UNIQUE") ||
-          haystack.includes("ER_DUP_ENTRY") ||            // MySQL 1062
-          haystack.includes("UNIQUE CONSTRAINT")
-        ? "unique"
-        : haystack.includes("23514") ||
-            haystack.includes("SQLITE_CONSTRAINT_CHECK") ||
-            haystack.includes("CHECK CONSTRAINT")
-          ? "check"
-          : haystack.includes("23502") ||
-              haystack.includes("SQLITE_CONSTRAINT_NOTNULL") ||
-              haystack.includes("ER_BAD_NULL_ERROR") ||   // MySQL 1048
-              haystack.includes("NOT NULL")
-            ? "not_null"
-            : undefined;
-
+  const kind = constraintKindOf(err);
   if (kind === undefined) return undefined;
 
   // 409 for referential/uniqueness conflicts with existing state; 400 for a value the
@@ -120,23 +179,6 @@ export async function withConstraintMapping<T>(
     logError(err);
     throw new RedactedDatabaseError();
   }
-}
-
-/**
- * `code` + `message` for an error and everything in its `cause` chain, upper-cased.
- *
- * Depth-bounded (a malformed `cause` can be self-referential) and read defensively: a
- * driver error is whatever the driver decided to throw, not necessarily an `Error`.
- * Only the code and message are read — never a `query` or `params` property, so the
- * matched text can never contain user data.
- */
-function errorChainText(err: unknown): string {
-  return errorChain(err)
-    .flatMap((e) => [e.code, e.message])
-    .filter((v) => v !== undefined)
-    .map(String)
-    .join(" ")
-    .toUpperCase();
 }
 
 /** What an operator may read of a failure: its kind and place, never a value a row or a request carried. */

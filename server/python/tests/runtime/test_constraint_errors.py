@@ -177,3 +177,101 @@ def test_a_real_sqlite_error_is_recognised() -> None:
         except sqlite3.Error as exc:
             redacted = redacted_database_error("Account", exc)
     assert redacted is not None and "OperationalError" in str(redacted)
+
+
+def test_written_values_carrying_code_and_words_are_not_classified() -> None:
+    """A too-long error wrapped with bound values holding 23505 and 'unique constraint' stays None."""
+
+    class _StatementError(Exception):
+        def __init__(self, orig: Exception) -> None:
+            super().__init__(
+                "(psycopg.errors.StringDataRightTruncation) value too long\n"
+                "[SQL: INSERT INTO items (id, title) VALUES (%(id)s, %(title)s)]\n"
+                "[parameters: {'id': '23505', 'title': 'unique constraint'}]"
+            )
+            self.orig = orig
+            self.statement = "INSERT INTO items (id, title) VALUES (%(id)s, %(title)s)"
+            self.params = {"id": "23505", "title": "unique constraint"}
+
+    pg_too_long = _DriverError("value too long for type character varying(10)", "22001")
+    assert classify_constraint_error(_StatementError(pg_too_long)) is None
+
+    # psycopg2 puts the DETAIL line (including row values) in pgerror, never a code.
+    pg2_too_long = _DriverError("value too long")
+    pg2_too_long.pgcode = "22001"  # type: ignore[attr-defined]
+    pg2_too_long.pgerror = "ERROR: value too long\nDETAIL: Failing row contains (23505, unique constraint)."  # type: ignore[attr-defined]
+    assert classify_constraint_error(pg2_too_long) is None
+
+
+def test_mysql_codes_and_numbers_classify_without_reading_values() -> None:
+    class _PyMySqlError(Exception):
+        pass
+
+    class _MysqlConnectorError(Exception):
+        def __init__(self, message: str, errno: int, sqlstate: str = "23000") -> None:
+            super().__init__(message)
+            self.errno = errno
+            self.sqlstate = sqlstate
+
+    # Duplicate entry quoting 'FOREIGN KEY' must decide by code -> unique (409), not foreign_key.
+    dup = _PyMySqlError(1062, "Duplicate entry 'FOREIGN KEY constraint failed' for key 'items.title'")
+    f_dup = classify_constraint_error(dup)
+    assert f_dup is not None and f_dup.status == 409 and f_dup.constraint == "unique"
+
+    for errno, expected_status, expected_kind in [
+        (1452, 409, "foreign_key"),
+        (1451, 409, "foreign_key"),
+        (1216, 409, "foreign_key"),
+        (1217, 409, "foreign_key"),
+        (1062, 409, "unique"),
+        (3819, 400, "check"),
+        (1048, 400, "not_null"),
+    ]:
+        f = classify_constraint_error(_MysqlConnectorError("db error", errno, "HY000" if errno == 3819 else "23000"))
+        assert f is not None and f.status == expected_status and f.constraint == expected_kind
+
+    # Data too long (1406) whose message/wrapper holds 23505 and 'unique constraint' is NOT a constraint violation.
+    too_long = _PyMySqlError(1406, "Data too long for column 'title' with value '23505 unique constraint'")
+    assert classify_constraint_error(too_long) is None
+
+
+def test_real_sqlite3_classifies_all_four_kinds_and_ignores_unrelated_values() -> None:
+    with sqlite3.connect(":memory:") as db:
+        db.execute("PRAGMA foreign_keys = ON")
+        db.execute("CREATE TABLE p (id INTEGER PRIMARY KEY)")
+        db.execute(
+            "CREATE TABLE c ("
+            "id INTEGER PRIMARY KEY, "
+            "pid INTEGER REFERENCES p(id), "
+            "code TEXT UNIQUE NOT NULL, "
+            "age INTEGER CHECK (age > 0))"
+        )
+        db.execute("INSERT INTO p VALUES (1)")
+        db.execute("INSERT INTO c VALUES (1, 1, 'a', 10)")
+
+        for sql, expected_status, expected_kind in [
+            ("INSERT INTO c VALUES (2, 999, 'b', 10)", 409, "foreign_key"),
+            ("INSERT INTO c VALUES (2, 1, 'a', 10)", 409, "unique"),
+            ("INSERT INTO c VALUES (1, 1, 'b', 10)", 409, "unique"),
+            ("INSERT INTO c VALUES (2, 1, 'b', -1)", 400, "check"),
+            ("INSERT INTO c VALUES (2, 1, NULL, 10)", 400, "not_null"),
+        ]:
+            try:
+                db.execute(sql)
+                raise AssertionError(f"expected IntegrityError for {sql}")
+            except sqlite3.IntegrityError as exc:
+                failure = classify_constraint_error(exc)
+            assert failure is not None, sql
+            assert failure.status == expected_status and failure.constraint == expected_kind, sql
+
+        # A trigger failure carrying 23505 and 'unique constraint' in the message must stay None.
+        db.execute(
+            "CREATE TRIGGER reject_title BEFORE INSERT ON c "
+            "WHEN NEW.code = 'unique constraint' "
+            "BEGIN SELECT RAISE(ABORT, 'too long: id=23505 title=unique constraint'); END"
+        )
+        try:
+            db.execute("INSERT INTO c VALUES (23505, 1, 'unique constraint', 10)")
+            raise AssertionError("expected trigger abort")
+        except sqlite3.IntegrityError as exc:
+            assert classify_constraint_error(exc) is None

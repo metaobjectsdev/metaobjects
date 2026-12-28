@@ -12,31 +12,27 @@
 //  2. The 500 says nothing an operator or a caller can act on.
 //
 // This is the C# port of runtime-ts's `constraint-errors.ts`, and it deliberately keeps
-// that module's algorithm rather than inventing a second one: match on driver error CODES
-// carried in the exception chain's message text, falling back to the constraint-name
-// vocabulary the engines use. `docs/features/api-contract.md` states the `error` code
+// that module's algorithm rather than inventing a second one: walk the exception chain,
+// inspect each exception on its own, and decide by exact structured driver CODE first
+// (Postgres SQLSTATE on DbException.SqlState, SQLite extended result codes on
+// SqliteExtendedErrorCode, MySQL error numbers on Number). Message text is consulted ONLY
+// on a leaf exception that carries no specific code (generic SQLite error 19 or a
+// code-less SQLite exception) and ONLY at SQLite's fixed opening words — never on a
+// wrapper or on an exception whose code is known (such as SQLSTATE 22001 or 40001), whose
+// text can carry written values. `docs/features/api-contract.md` states the `error` code
 // vocabulary is not a hard cross-port invariant beyond `not_found` and the filter-parser
 // codes, so there is exactly ONE code here — `constraint_violation`, with the offending
 // KIND — matching TypeScript byte for byte rather than inventing a taxonomy the other
 // ports would then have to follow.
 //
-// STRUCTURED CODES FIRST: when the chain holds a DbException that reports a SQLSTATE
-// (DbException.SqlState, which Npgsql fills), or an exception exposing a SQLite extended
-// result code (Microsoft.Data.Sqlite's SqliteExtendedErrorCode, read by property name so no
-// provider is referenced), that code is the verdict and message text is never consulted:
-// a unique-violation whose offending value happens to read "NOT NULL" is still a unique
-// violation. Message matching survives only as the fallback for exceptions that carry no
-// code at all, such as an in-memory double.
-//
 // WHY NOT A TYPED DRIVER CHECK: this assembly must not take a dependency on any
-// specific ADO.NET provider — a consumer may be on Npgsql, SQL Server, SQLite or an
+// specific ADO.NET provider — a consumer may be on Npgsql, MySqlConnector, SQLite or an
 // in-memory double, and binding to one of them here would make the generated routes
-// unusable on the others. Npgsql puts the SQLSTATE at the front of PostgresException's
-// message ("23505: duplicate key value violates unique constraint …"), and
-// Microsoft.Data.Sqlite spells the constraint out ("UNIQUE constraint failed: …"), so
-// both are recognised without either being referenced. Only Message is read — never a
-// command text or parameter collection — so the matched text cannot carry user data into
-// a classification decision.
+// unusable on the others. DbException.SqlState is BCL API, and provider-specific numeric
+// codes (`SqliteExtendedErrorCode`, MySQL `Number`) are read by property name so no
+// provider package is referenced.
+
+using System.Text.RegularExpressions;
 
 namespace MetaObjects.AspNetCore;
 
@@ -88,15 +84,7 @@ public static class ConstraintErrors
     /// </summary>
     public static ConstraintFailure? Classify(Exception? error)
     {
-        var coded = CodedVerdict(error, out var hasCode);
-        // A code that is not one of the four constraint classes (a serialization failure,
-        // say) is NOT a verdict: fall through to the message text, as for a code-less double.
-        if (hasCode && coded is not null) return Failure(coded.Value);
-
-        var haystack = ChainText(error);
-        if (haystack.Length == 0) return null;
-
-        var kind = KindOf(haystack);
+        var kind = FindKind(error);
         if (kind is null) return null;
 
         // 409 for referential/uniqueness conflicts with EXISTING state; 400 for a value
@@ -147,113 +135,106 @@ public static class ConstraintErrors
 
     private const int MaxDepth = 8;
 
-    // SQLite extended result codes (https://www.sqlite.org/rescode.html).
+    // SQLite primary and extended result codes (https://www.sqlite.org/rescode.html).
+    private const int SqliteConstraintGeneric = 19;
     private const int SqliteConstraintCheck = 275;
     private const int SqliteConstraintForeignKey = 787;
     private const int SqliteConstraintNotNull = 1299;
     private const int SqliteConstraintPrimaryKey = 1555;
     private const int SqliteConstraintUnique = 2067;
 
+    // Fixed opening words Microsoft.Data.Sqlite / SQLite writes when no extended code
+    // identifies the constraint kind. Anchored so written values quoted later never match.
+    private static readonly Regex SqliteMessagePrefix = new(
+        @"^(?:SQLite Error 19: ')?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|'|$)",
+        RegexOptions.CultureInvariant);
+
     /// <summary>
-    /// The verdict of the first exception in the chain that carries a structured code:
-    /// <paramref name="hasCode"/> says whether one was found, and the return is its kind (null
-    /// for a code that is not one of the four constraint classes, which callers treat as no verdict).
+    /// Walks <c>InnerException</c> (and <see cref="AggregateException.InnerExceptions"/>) up to
+    /// <see cref="MaxDepth"/> links and classifies each exception on its own.
     /// </summary>
-    // The SQLite code is read by property name on purpose (no provider reference). The
-    // property is public on the provider's exception type, which the application roots
-    // by using it; a trimmer that removed it would only lose this fast path, and the
-    // message-text fallback below still classifies the violation.
+    // Provider-specific numeric properties (`SqliteExtendedErrorCode`, MySQL `Number`) are read
+    // by name on purpose (no provider reference). The properties are public on the provider's
+    // exception types, which the application roots by using them.
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
-        "Trimming", "IL2075", Justification = "Optional provider property; message-text fallback covers its absence.")]
-    private static ConstraintKind? CodedVerdict(Exception? error, out bool hasCode)
+        "Trimming", "IL2075", Justification = "Optional provider properties; BCL SqlState and anchored SQLite prefix cover their absence.")]
+    private static ConstraintKind? FindKind(Exception? error)
     {
         var seen = 0;
         for (var e = error; e is not null && seen < MaxDepth; e = e.InnerException, seen++)
         {
             foreach (var candidate in e is AggregateException agg ? agg.InnerExceptions.Prepend(e) : new[] { e })
             {
-                if (candidate is System.Data.Common.DbException { SqlState: { Length: > 0 } state })
-                {
-                    hasCode = true;
-                    return state switch
-                    {
-                        "23503" => ConstraintKind.ForeignKey,
-                        "23505" => ConstraintKind.Unique,
-                        "23514" => ConstraintKind.Check,
-                        "23502" => ConstraintKind.NotNull,
-                        _ => null,
-                    };
-                }
-                var extended = candidate.GetType().GetProperty("SqliteExtendedErrorCode")?.GetValue(candidate);
-                if (extended is int code)
-                {
-                    hasCode = true;
-                    return code switch
-                    {
-                        SqliteConstraintForeignKey => ConstraintKind.ForeignKey,
-                        SqliteConstraintUnique or SqliteConstraintPrimaryKey => ConstraintKind.Unique,
-                        SqliteConstraintCheck => ConstraintKind.Check,
-                        SqliteConstraintNotNull => ConstraintKind.NotNull,
-                        _ => null,
-                    };
-                }
+                var kind = KindOfException(candidate);
+                if (kind is not null) return kind;
             }
         }
-        hasCode = false;
         return null;
     }
 
-    private static ConstraintKind? KindOf(string haystack)
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "Trimming", "IL2075", Justification = "Optional provider properties; BCL SqlState and anchored SQLite prefix cover their absence.")]
+    private static ConstraintKind? KindOfException(Exception candidate)
     {
-        // Ordered most- to least-specific. A foreign-key violation's message can also
-        // contain the word "KEY" from a unique index name, so the SQLSTATE arm is what
-        // actually discriminates on Postgres; the text arms serve the drivers with no code.
-        if (Contains(haystack, "23503") || Contains(haystack, "FOREIGN KEY")
-            || Contains(haystack, "SQLITE_CONSTRAINT_FOREIGNKEY"))
-            return ConstraintKind.ForeignKey;
-        if (Contains(haystack, "23505") || Contains(haystack, "UNIQUE CONSTRAINT")
-            || Contains(haystack, "SQLITE_CONSTRAINT_UNIQUE"))
-            return ConstraintKind.Unique;
-        if (Contains(haystack, "23514") || Contains(haystack, "CHECK CONSTRAINT")
-            || Contains(haystack, "SQLITE_CONSTRAINT_CHECK"))
-            return ConstraintKind.Check;
-        if (Contains(haystack, "23502") || Contains(haystack, "NOT NULL")
-            || Contains(haystack, "SQLITE_CONSTRAINT_NOTNULL"))
-            return ConstraintKind.NotNull;
-        return null;
-    }
+        var hasSpecificCode = false;
 
-    private static bool Contains(string haystack, string needle) =>
-        haystack.Contains(needle, StringComparison.Ordinal);
-
-    /// <summary>
-    /// The messages of this exception and everything in its <c>InnerException</c> chain,
-    /// upper-cased and joined.
-    /// <para>
-    /// Walking the chain is load-bearing, not defensive: EF Core wraps every provider
-    /// failure in a <c>DbUpdateException</c> whose own message is the generic "An error
-    /// occurred while saving the entity changes", and the SQLSTATE lives one level down on
-    /// the provider exception. Reading only the top level classifies NOTHING and every
-    /// violation falls through to a 500.
-    /// </para>
-    /// <para>
-    /// Depth-bounded: a malformed chain can be self-referential, and an
-    /// <see cref="AggregateException"/> can fan out, so this walks the inner chain a fixed
-    /// number of links rather than trusting it to terminate.
-    /// </para>
-    /// </summary>
-    private static string ChainText(Exception? error)
-    {
-        var parts = new List<string>(MaxDepth);
-        for (var e = error; e is not null && parts.Count < MaxDepth; e = e.InnerException)
+        if (candidate is System.Data.Common.DbException { SqlState: { Length: > 0 } state })
         {
-            if (!string.IsNullOrEmpty(e.Message)) parts.Add(e.Message);
-            // An AggregateException holds its failures beside InnerException, so the chain
-            // walk alone would miss every one but the first.
-            if (e is AggregateException agg)
-                foreach (var inner in agg.InnerExceptions)
-                    if (!string.IsNullOrEmpty(inner.Message)) parts.Add(inner.Message);
+            var byState = state switch
+            {
+                "23503" => ConstraintKind.ForeignKey,
+                "23505" => ConstraintKind.Unique,
+                "23514" => ConstraintKind.Check,
+                "23502" => ConstraintKind.NotNull,
+                _ => (ConstraintKind?)null,
+            };
+            if (byState is not null) return byState;
+            hasSpecificCode = true;
         }
-        return parts.Count == 0 ? "" : string.Join("\n", parts).ToUpperInvariant();
+
+        var type = candidate.GetType();
+        var extended = type.GetProperty("SqliteExtendedErrorCode")?.GetValue(candidate);
+        if (extended is int sqliteCode)
+        {
+            var bySqlite = sqliteCode switch
+            {
+                SqliteConstraintForeignKey => ConstraintKind.ForeignKey,
+                SqliteConstraintUnique or SqliteConstraintPrimaryKey => ConstraintKind.Unique,
+                SqliteConstraintCheck => ConstraintKind.Check,
+                SqliteConstraintNotNull => ConstraintKind.NotNull,
+                _ => (ConstraintKind?)null,
+            };
+            if (bySqlite is not null) return bySqlite;
+            if (sqliteCode != SqliteConstraintGeneric) hasSpecificCode = true;
+        }
+
+        var mysqlNumber = type.GetProperty("Number")?.GetValue(candidate);
+        if (mysqlNumber is int number)
+        {
+            var byMysql = number switch
+            {
+                1216 or 1217 or 1451 or 1452 => ConstraintKind.ForeignKey,
+                1062 => ConstraintKind.Unique,
+                3819 => ConstraintKind.Check,
+                1048 => ConstraintKind.NotNull,
+                _ => (ConstraintKind?)null,
+            };
+            if (byMysql is not null) return byMysql;
+            hasSpecificCode = true;
+        }
+
+        if (hasSpecificCode || candidate.InnerException is not null || string.IsNullOrEmpty(candidate.Message))
+            return null;
+
+        var match = SqliteMessagePrefix.Match(candidate.Message);
+        if (!match.Success) return null;
+        return match.Groups[1].Value switch
+        {
+            "FOREIGN KEY" => ConstraintKind.ForeignKey,
+            "UNIQUE" or "PRIMARY KEY" => ConstraintKind.Unique,
+            "CHECK" => ConstraintKind.Check,
+            "NOT NULL" => ConstraintKind.NotNull,
+            _ => null,
+        };
     }
 }

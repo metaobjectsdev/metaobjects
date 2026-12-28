@@ -6,8 +6,9 @@ import type {
 import type { TextSortCaseValue } from "@metaobjectsdev/metadata";
 import { isIntegerMarkerKind, readMarkerAsText, type MarkerKind } from "../drizzle-fastify/list-marker.js";
 import { ConstraintViolationError } from "../errors.js";
+import { constraintKindOf, type ConstraintKind } from "../constraint-errors.js";
 import { likePatternToGlob, normalizeLikePattern, textSortSql } from "../drizzle-fastify/list-query.js";
-import { arraysAsJsonText, insertedKey, mysqlConstraintKind } from "./mysql-support.js";
+import { arraysAsJsonText, insertedKey } from "./mysql-support.js";
 
 // Kysely's fluent builder is heavily generic on the database schema, but this driver
 // is metadata-driven and accepts any table name at runtime. Confine the schema-agnostic
@@ -330,60 +331,29 @@ function applyOrderLimit(
 
 function mapDriverError(err: unknown, table: string, dialect: "sqlite" | "postgres" | "mysql"): unknown {
   if (!(err instanceof Error)) return err;
-  const msg = err.message;
-  const code = (err as { code?: string }).code;
-
-  if (dialect === "mysql") {
-    const kind = mysqlConstraintKind(err);
-    return kind === null ? err : new ConstraintViolationError(msg, { kind, table, cause: err });
-  }
-
-  if (dialect === "sqlite") {
-    const kind = sqliteConstraintKind(code, msg);
-    if (kind !== null) {
-      const field = extractSqliteField(kind, msg);
-      return new ConstraintViolationError(msg, {
-        kind, table, ...(field !== undefined ? { field } : {}), cause: err,
-      });
-    }
-    return err;
-  }
-
-  // Postgres pg driver attaches SQLSTATE on `.code`.
-  if (code === "23505") return new ConstraintViolationError(msg, { kind: "unique", table, cause: err });
-  if (code === "23503") return new ConstraintViolationError(msg, { kind: "foreign_key", table, cause: err });
-  if (code === "23502") return new ConstraintViolationError(msg, { kind: "not_null", table, cause: err });
-  if (code === "23514") return new ConstraintViolationError(msg, { kind: "check", table, cause: err });
-
-  return err;
+  const kind = constraintKindOf(err);
+  if (kind === undefined) return err;
+  const field = dialect === "sqlite" ? extractSqliteField(kind, err) : undefined;
+  return new ConstraintViolationError(err.message, {
+    kind, table, ...(field !== undefined ? { field } : {}), cause: err,
+  });
 }
 
-// libsql wraps better-sqlite3, which maps SQLite extended error codes to
-// strings like SQLITE_CONSTRAINT_UNIQUE. Older/server-mode libsql may only
-// surface SQLITE_CONSTRAINT and signal the kind in the message — fall through
-// to message-parse in that case.
-function sqliteConstraintKind(
-  code: string | undefined,
-  msg: string,
-): "unique" | "foreign_key" | "not_null" | "check" | null {
-  if (code === "SQLITE_CONSTRAINT_UNIQUE" || code === "SQLITE_CONSTRAINT_PRIMARYKEY") return "unique";
-  if (code === "SQLITE_CONSTRAINT_FOREIGNKEY") return "foreign_key";
-  if (code === "SQLITE_CONSTRAINT_NOTNULL") return "not_null";
-  if (code === "SQLITE_CONSTRAINT_CHECK") return "check";
-  if (code === "SQLITE_CONSTRAINT" || code === undefined) {
-    if (msg.includes("UNIQUE constraint failed")) return "unique";
-    if (msg.includes("FOREIGN KEY constraint failed")) return "foreign_key";
-    if (msg.includes("NOT NULL constraint failed")) return "not_null";
-    if (msg.includes("CHECK constraint failed")) return "check";
-  }
-  return null;
-}
-
-function extractSqliteField(kind: "unique" | "foreign_key" | "not_null" | "check", msg: string): string | undefined {
+function extractSqliteField(kind: ConstraintKind, err: Error): string | undefined {
   const pattern = kind === "unique" ? /UNIQUE constraint failed: ([^\s,]+)/
     : kind === "not_null" ? /NOT NULL constraint failed: ([^\s,]+)/
     : null;
   if (!pattern) return undefined;
-  const m = msg.match(pattern);
-  return m ? m[1]?.split(".")[1] : undefined;
+  let cur: unknown = err;
+  for (let depth = 0; depth < 8 && typeof cur === "object" && cur !== null; depth++) {
+    const rec = cur as Record<string, unknown>;
+    if (!("query" in rec) && !("params" in rec) && typeof rec.message === "string") {
+      const m = rec.message.match(pattern);
+      if (m) return m[1]?.split(".")[1];
+    }
+    const next = rec.cause;
+    if (next === cur) break;
+    cur = next;
+  }
+  return undefined;
 }
