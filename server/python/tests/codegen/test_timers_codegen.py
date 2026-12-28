@@ -402,3 +402,50 @@ def test_generated_service_times_operations_and_ignores_4xx_refusals(
     for name in list(sys.modules):
         if name == "gen_svc_pkg" or name.startswith("gen_svc_pkg."):
             sys.modules.pop(name, None)
+
+
+def test_generated_router_skips_4xx_exceptions_as_failures_and_counts_real_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import HTTPException
+    from metaobjects.codegen.runtime.service_runtime import ServiceRefusal
+
+    root = _load_inline_model("ParcelRefusal", timers_on=True)
+    pkg_dir = tmp_path / "gen_route_4xx_pkg"
+    run_gen(
+        GenConfig(out_dir=str(pkg_dir)),
+        root,
+        generators=[entity_model(), filter_allowlist_generator(), router_generator()],
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    mod = importlib.import_module("gen_route_4xx_pkg.parcel_refusal_router")
+
+    class Repo:
+        def find_by_id(self, id: int) -> Any | None:
+            if id == 1:
+                raise ServiceRefusal.forbidden()
+            if id == 2:
+                raise HTTPException(status_code=403, detail="denied")
+            if id == 3:
+                raise HTTPException(status_code=503, detail="down")
+            if id == 4:
+                raise RuntimeError("boom")
+            return None
+
+    app = FastAPI()
+    app.include_router(mod.router)
+    app.dependency_overrides[mod.get_repository] = lambda: Repo()
+    client = TestClient(app, raise_server_exceptions=False)
+
+    assert client.get("/api/parcel_refusals/1").status_code == 500  # unhandled ServiceRefusal passes unchanged
+    assert client.get("/api/parcel_refusals/2").status_code == 403
+    assert client.get("/api/parcel_refusals/3").status_code == 503
+    assert client.get("/api/parcel_refusals/4").status_code == 500
+
+    row = _row_for("acme::timertest::ParcelRefusal", "get")
+    assert row is not None
+    assert row.calls == 4
+    assert row.failed == 2  # only 503 HTTPException and RuntimeError count as failures
+    for name in list(sys.modules):
+        if name == "gen_route_4xx_pkg" or name.startswith("gen_route_4xx_pkg."):
+            sys.modules.pop(name, None)
