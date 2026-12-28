@@ -405,8 +405,9 @@ impl Ctx<'_> {
         false
     }
 
-    /// True when every hop, walked from `from`, is a required, enforced belongs-to reference
-    /// onto a target that hides no rows: a LEFT OUTER join then returns what INNER would.
+    /// True when every hop, walked from `from`, is an enforced belongs-to reference whose
+    /// FK fields all exist and are effectively required, onto a target that hides no rows:
+    /// a LEFT OUTER join then returns what INNER would.
     fn via_always_matches(&self, hops: &[String], from: NodeId) -> bool {
         let mut current = from;
         for hop_name in hops {
@@ -425,10 +426,12 @@ impl Ctx<'_> {
             if self.tree.attr(reference, A_ENFORCE) == Some(&Value::Bool(false)) {
                 return false;
             }
-            let fk = self.identity_fields(reference).into_iter().next();
-            let required = fk
-                .and_then(|f| self.field(current, &f))
-                .is_some_and(|f| self.is_required(f));
+            let fk_fields = self.identity_fields(reference);
+            let required = !fk_fields.is_empty()
+                && fk_fields.iter().all(|f| {
+                    self.field(current, f)
+                        .is_some_and(|field| self.is_required(field))
+                });
             if !required || self.hides_rows(target) {
                 return false;
             }

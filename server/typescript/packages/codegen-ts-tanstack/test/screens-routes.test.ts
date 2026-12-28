@@ -6,7 +6,7 @@
 // against an in-memory HTTP store — never against fragile source-text assertions.
 
 import { describe, test, expect, afterEach, setDefaultTimeout } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -1087,6 +1087,8 @@ describe("screens-routes — composite-key entity", () => {
     try {
       const files = await generateStack(dir, await loadYaml(COMPOSITE_KEY_YAML), { record: true });
       expect(compileDir(dir, files.filter((f) => f.endsWith(".ts") || f.endsWith(".tsx")))).toEqual([]);
+      const routesSource = readFileSync(join(dir, "screens.routes.tsx"), "utf8");
+      expect(routesSource).not.toContain("useDeleteEnrollment");
       const gridHooks = await import(pathToFileURL(join(dir, "Enrollment.grid.ts")).href);
       expect(Object.keys(gridHooks)).not.toContain("useEnrollmentTagsList");
     } finally {

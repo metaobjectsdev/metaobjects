@@ -5,7 +5,7 @@ import type { GeneratorRegistryEntry } from "@metaobjectsdev/codegen-ts";
 import { tanstackQuery } from "./tanstack-query.js";
 import { tanstackGrid } from "./tanstack-grid.js";
 import { tanstackGridHook } from "./tanstack-grid-hook.js";
-import { screensRoutes } from "./screens-routes.js";
+import { screensRoutes, screensRoutesRequiredForRun } from "./screens-routes.js";
 import { REFERENCE_GENERATOR_NAMES } from "./reference-templates.js";
 
 /** True iff this package ships a copyable reference template for `name`. */
@@ -81,6 +81,8 @@ export const tanstackGeneratorRegistry: Record<string, GeneratorRegistryEntry> =
     options: "target?, componentMap?, derivedScreens?",
     framework: "tanstack",
     requires: ["entity", "form", "grid", "grid-hook", "hooks"],
+    requiresForRun: ({ generator, generators, root }) =>
+      screensRoutesRequiredForRun(generator, generators, root),
     runtimePackages: ["@metaobjectsdev/react", "@metaobjectsdev/runtime-web", "@metaobjectsdev/tanstack"],
     runtimePeers: ["@tanstack/react-query", "@tanstack/react-table", "react", "react-hook-form"],
     configKeys: ["extStyle", "clientDirective", "outputLayout"],

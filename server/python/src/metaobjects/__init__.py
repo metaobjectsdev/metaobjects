@@ -79,6 +79,10 @@ from .serializer_json import canonical_serialize_effective
 from .timers import (
     TimerRegistry, TimerSnapshotRow, default_timers, get_timer_snapshot, open_layer, timed,
 )
+from .timers_endpoint import (
+    DEFAULT_TIMERS_TOP, TIMERS_READ_PERMISSION, TIMERS_ROUTE_PATH, KnownTimer, TimersGuard,
+    TimersQueryOptions, create_timers_guard, mount_timers_route, timers_router,
+)
 
 # Module-level shortcuts: the 99% case for callers who don't need a
 # long-lived loader. Signatures + docstrings come straight from the
@@ -151,6 +155,9 @@ __all__ = [
     "or_throw",
     "ExtractError",
     "MAX_NEST_DEPTH",
-    # Call timers
+    # Call timers and GET /timers read surface (metaobjects::timers)
     "TimerRegistry", "TimerSnapshotRow", "default_timers", "timed", "open_layer", "get_timer_snapshot",
+    "TIMERS_ROUTE_PATH", "TIMERS_READ_PERMISSION", "DEFAULT_TIMERS_TOP",
+    "KnownTimer", "TimersGuard", "TimersQueryOptions",
+    "create_timers_guard", "timers_router", "mount_timers_route",
 ]
