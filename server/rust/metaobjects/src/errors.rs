@@ -53,7 +53,7 @@ pub const ERR_DEPENDENCY_SNAPSHOT_STALE: &str = "ERR_DEPENDENCY_SNAPSHOT_STALE";
 pub const ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE: &str = "ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE";
 /// Two dependencies export the same fully-qualified node.
 pub const ERR_DEPENDENCY_NODE_COLLISION: &str = "ERR_DEPENDENCY_NODE_COLLISION";
-/// A project declares a new top-level node into a package a dependency owns.
+/// A local top-level node without `overlay: true` is declared into a package a dependency owns.
 pub const ERR_DEPENDENCY_PACKAGE_NOT_OWNED: &str = "ERR_DEPENDENCY_PACKAGE_NOT_OWNED";
 /// A publisher's `metaobjects.pkg.json` fails its schema, or names a missing or
 /// hash-mismatched artifact.

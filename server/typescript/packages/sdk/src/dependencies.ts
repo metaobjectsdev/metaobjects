@@ -156,14 +156,12 @@ export const DependencyManifestSchema = z
     integrity: IntegritySchema,
     /** Every package a top-level node in the artifact declares, sorted —
      *  the exclusion key (DESIGN §11.5): a consumer's top-level node whose
-     *  package is in here, and whose FQN is NOT in `nodes`, is declared into
-     *  a package it does not own (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, a
-     *  later task). */
+     *  package is in here, without `overlay: true`, is declared into a package
+     *  it does not own (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). */
     packages: sortedStringArray("packages"),
     /** The resolution key of every top-level node in the artifact, sorted —
-     *  the public surface. Retained for `sync`'s artifact-vs-manifest check,
-     *  node-collision detection, and the package-ownership refusal above
-     *  (DESIGN §11.5) — it is NOT the exclusion key itself. */
+     *  the public surface. Retained for `sync`'s artifact-vs-manifest check
+     *  and node-collision detection — it is NOT the exclusion key. */
     nodes: sortedStringArray("nodes"),
   })
   .strict();

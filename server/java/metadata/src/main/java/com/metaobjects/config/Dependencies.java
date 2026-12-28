@@ -29,6 +29,7 @@ import com.metaobjects.registry.RegistryManifest;
 import com.metaobjects.source.ErrorSource;
 import com.metaobjects.source.JsonSource;
 import com.metaobjects.source.YamlSource;
+import com.metaobjects.util.MetaDataUtil;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
@@ -653,7 +654,7 @@ public final class Dependencies {
             JsonElement rootEl = obj.has("metadata.root") ? obj.get("metadata.root") : obj.get("metadata");
             if (rootEl == null || !rootEl.isJsonObject()) continue;
             JsonObject root = rootEl.getAsJsonObject();
-            String rootPkg = jsonStr(root, "package");
+            String rootPkg = jsonStr(root, "package").trim();
             if (!root.has("children") || !root.get("children").isJsonArray()) continue;
             for (JsonElement item : root.getAsJsonArray("children")) {
                 if (!item.isJsonObject()) continue;
@@ -664,7 +665,10 @@ public final class Dependencies {
                         JsonObject body = e.getValue().getAsJsonObject();
                         name = jsonStr(body, "name");
                         String own = jsonStr(body, "package");
-                        if (!own.isEmpty()) pkg = !rootPkg.trim().isEmpty() && own.startsWith("::") ? rootPkg + own : own;
+                        if (!own.trim().isEmpty()) {
+                            try { pkg = MetaDataUtil.expandPackageForPath(rootPkg, own); }
+                            catch (IllegalStateException overDrop) { continue; }
+                        }
                         overlay = body.has("overlay") && body.get("overlay").isJsonPrimitive()
                                 && body.get("overlay").getAsJsonPrimitive().isBoolean() && body.get("overlay").getAsBoolean();
                     } else if (e.getValue().isJsonPrimitive() && e.getValue().getAsJsonPrimitive().isString()) name = e.getValue().getAsString();

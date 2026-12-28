@@ -223,8 +223,8 @@ the Maven build reads them offline and refuses a stale or hand-edited snapshot w
 ones; the generators emit nothing for an imported object unless `scope.include` names its
 package or your own code reaches it as a value object (those are generated; see
 [Reached dependency value objects](../features/metadata-dependencies.md#whats-excluded-by-default-and-how-to-opt-a-package-back-in)), an imported requirement counts toward the gate only when `requirements.inherit` names
-its package, and a new top-level node declared into a package a dependency owns fails with
-`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`. Kotlin builds inherit all of this. See
+its package, and a local top-level node declared into a package a dependency owns without
+`overlay: true` fails with `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`. Kotlin builds inherit all of this. See
 [`metadata-dependencies.md`](../features/metadata-dependencies.md).
 
 **Spring runtime.** `metaobjects:generate` ships `.metaobjects/deps.lock.json` and
