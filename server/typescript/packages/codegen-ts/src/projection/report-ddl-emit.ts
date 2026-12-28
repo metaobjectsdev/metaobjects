@@ -5,7 +5,7 @@
 import { CodegenError } from "../errors.js";
 import { tphScopeSql, viewDdlText, writeSelectList } from "./view-ddl-emit.js";
 import type { CodeWriter } from "../writer/code-writer.js";
-import type { JoinNode } from "./view-spec.js";
+import { joinKeyPredicate, type JoinNode } from "./view-spec.js";
 import type { ReportAggregate, ReportColumn, ReportDerivedTerm, ReportViewSpec } from "./report-spec.js";
 import { AGG_ALL, AGG_ANY, DERIVED_FN_ADD, DERIVED_FN_DIVIDE, DERIVED_FN_SUBTRACT } from "@metaobjectsdev/metadata";
 import { cond, mysqlTupleCount, q, ref } from "./report-sql.js";
@@ -200,12 +200,7 @@ function relation(entity: string, table: string, options: ReportEmitOptions): st
 /** The `ON` predicate of the hop `node` from `parentAlias`. An equality, so the same text
  *  serves the hop walked backwards (Table D's spine chain). */
 function onPredicate(node: JoinNode, parentAlias: string, d: ReportDialect): string {
-  const fk = q(node.fkColumn, d);
-  const pk = q(node.pkColumn, d);
-  // referenceHolder "source": FK on the parent (belongs-to); "target": FK on the child (has-many).
-  return node.referenceHolder === "source"
-    ? `${node.alias}.${pk} = ${parentAlias}.${fk}`
-    : `${node.alias}.${fk} = ${parentAlias}.${pk}`;
+  return joinKeyPredicate(node, node.alias, parentAlias, (column) => q(column, d));
 }
 
 /** One LEFT OUTER JOIN per node, the node's own joins after it, every one at the same level. */

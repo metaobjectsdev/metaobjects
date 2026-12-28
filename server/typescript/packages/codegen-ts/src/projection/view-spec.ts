@@ -2,6 +2,37 @@ import type { AggregateFunction } from "@metaobjectsdev/metadata";
 import type { SqlType } from "@metaobjectsdev/migrate-ts/expected";
 import type { RelativeNow } from "./report-spec.js";
 
+/** One column pair of a hop's key: the FK holder's column and the referenced side's. */
+export interface JoinKeyColumns {
+  readonly fkColumn: string;
+  readonly pkColumn: string;
+}
+
+/** The key a hop joins on: its first column pair, and the others of a composite key. */
+export interface JoinKey extends JoinKeyColumns {
+  readonly moreKeys?: readonly JoinKeyColumns[];
+}
+
+export function joinKeyColumns(key: JoinKey): readonly JoinKeyColumns[] {
+  return [key, ...(key.moreKeys ?? [])];
+}
+
+/**
+ * The equality of a hop between `child` and the alias before it, over every column of the key.
+ *   referenceHolder "source": the FK is on the parent, `child.pk = parent.fk` (belongs-to)
+ *   referenceHolder "target": the FK is on the child, `child.fk = parent.pk` (has-many)
+ */
+export function joinKeyPredicate(
+  key: JoinKey & { readonly referenceHolder: "source" | "target" },
+  child: string,
+  parent: string,
+  quote: (column: string) => string,
+): string {
+  return joinKeyColumns(key).map(({ fkColumn, pkColumn }) => key.referenceHolder === "source"
+    ? `${child}.${quote(pkColumn)} = ${parent}.${quote(fkColumn)}`
+    : `${child}.${quote(fkColumn)} = ${parent}.${quote(pkColumn)}`).join(" AND ");
+}
+
 /** One node in the JOIN tree. `alias` is an auto-generated unique short alias. */
 export interface JoinNode {
   /** Relationship name on the parent object (e.g., "weeks"). */
@@ -16,6 +47,8 @@ export interface JoinNode {
   readonly fkColumn: string;
   /** PK physical column (strategy + @column resolved) on the side that does NOT hold the FK. */
   readonly pkColumn: string;
+  /** The other column pairs of a composite key. */
+  readonly moreKeys?: readonly JoinKeyColumns[];
   /** Which side of this hop physically holds the FK: the parent (source) or the child (target). */
   readonly referenceHolder: "source" | "target";
   /** rc.19 R62 — always `left`: a generated view join never drops a base row. A view that
@@ -226,6 +259,7 @@ export type SelectColumn =
       readonly referenceHolder: "source" | "target";
       readonly fkColumn: string;         // FK column (resolved) for the base↔child correlation
       readonly pkColumn: string;         // PK column (resolved) for the base↔child correlation
+      readonly moreKeys?: readonly JoinKeyColumns[]; // the other column pairs of a composite key
       readonly childPkColumn: string;    // child's own PK column — the determinism tie-breaker
       readonly orderBy: readonly ViewOrderKey[]; // row-selection ordering over the child entity
       /** Optional scoping filter over the child entity (refs use `childAlias`). */
@@ -264,6 +298,7 @@ export interface FirstInnerJoin {
   readonly referenceHolder: "source" | "target"; // which side holds the FK: the previous alias, or this one
   readonly fkColumn: string;
   readonly pkColumn: string;
+  readonly moreKeys?: readonly JoinKeyColumns[];
   /** The joined entity is a TPH level: keep only its rows of the shared table. */
   readonly tphScope?: TphScope;
 }

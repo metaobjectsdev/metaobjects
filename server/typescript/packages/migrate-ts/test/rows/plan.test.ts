@@ -467,3 +467,57 @@ describe("the rows of an append-only table", () => {
     expect(at("drafts still uses actors bot")).toBeGreaterThan(update);
   });
 });
+
+describe("a bare composite reference in fixed rows", () => {
+  const COMPOSITE_MODEL = JSON.stringify({ "metadata.root": { package: "geo", children: [
+    entity("Region",
+      required("string", "countryCode"), required("string", "code"), field("string", "label"),
+      { "identity.primary": { name: "pk", "@fields": ["countryCode", "code"] } }),
+    entity("Warehouse",
+      ...id, required("string", "code"), required("string", "countryCode"), required("string", "regionCode"),
+      unique("warehouseByCode", "code"),
+      { "identity.reference": { name: "region", "@fields": ["countryCode", "regionCode"], "@references": "Region" } }),
+  ] } });
+
+  test("pairs every column of the referenced primary key on insert, delete and verify", async () => {
+    const loaded = await new MetaDataLoader().load([new InMemoryStringSource(COMPOSITE_MODEL)]);
+    expect(loaded.errors).toEqual([]);
+    const compositeRoot = loaded.root;
+    const expected = buildExpectedSchema(compositeRoot, { dialect: "postgres" });
+    const planned = readRows({
+      files: [file({
+        "geo::Region": {
+          rows: [{ countryCode: "US", code: "WA", label: "Washington" }],
+          delete: [{ countryCode: "US", code: "OR" }],
+        },
+        "geo::Warehouse": {
+          rows: [{ code: "sea", region: { countryCode: "US", code: "WA" } }],
+        },
+      }, "rows/geo.yaml")],
+      root: compositeRoot,
+      dialect: "postgres",
+      expected,
+    });
+    const regionRef = planned.model.entity(compositeRoot.objects().find((o) => o.name === "Warehouse")!)?.references[0];
+    expect(regionRef?.columns).toEqual(["country_code", "region_code"]);
+    expect(regionRef?.targetColumns).toEqual(["country_code", "code"]);
+
+    const { statements } = planRowsMigration({ plan: planned, previous: undefined });
+    const sql = statements.join("\n");
+    expect(sql).toContain('INSERT INTO "warehouses" ("code", "country_code", "region_code")\nVALUES (\'sea\', \'US\', \'WA\')');
+    expect(sql).toContain('WHERE ("country_code", "region_code") IN\n      (SELECT "country_code", "code" FROM "regions"');
+
+    const queries: string[] = [];
+    const { failures } = await verifyRows({
+      plan: planned,
+      query: async (q) => {
+        queries.push(q);
+        if (q.includes("COUNT(*)")) return [];
+        return q.includes('"warehouses"') ? [{ r0: "111" }] : [{ r0: "11", r1: null }];
+      },
+      maxStatementBytes: 1_000_000,
+    });
+    expect(failures).toEqual([]);
+    expect(queries.some((q) => q.includes('"country_code" = \'US\'') && q.includes('"region_code" = \'WA\''))).toBe(true);
+  });
+});

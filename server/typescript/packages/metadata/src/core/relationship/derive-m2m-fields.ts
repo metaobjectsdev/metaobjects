@@ -66,28 +66,44 @@ export interface M2MFields {
   readonly targetField: string;
 }
 
+/** The junction's two references of a M:N relationship: every column of both keys. */
+export interface M2MReferences {
+  /** The reference holding the source-entity key. */
+  readonly source: MetaReferenceIdentity;
+  /** The reference holding the target-entity key. */
+  readonly target: MetaReferenceIdentity;
+}
+
 /** First @fields entry of a reference (the physical FK column on the junction). */
 function refFkField(ref: MetaReferenceIdentity): string | undefined {
   return ref.fields[0];
 }
 
 /**
- * Derive the source/target junction FK fields for a M:N relationship.
+ * The FIRST junction FK field of each side, which names the side. A key may have more columns:
+ * a join must take them from `deriveM2MReferences`.
+ */
+export function deriveM2MFields(rel: MetaRelationship, source: MetaObject, _root: MetaRoot): M2MFields {
+  const refs = deriveM2MReferences(rel, source);
+  // Non-empty: the derivation refuses a reference that names no field.
+  return { sourceField: refFkField(refs.source)!, targetField: refFkField(refs.target)! };
+}
+
+/**
+ * Derive which junction reference is the source side of a M:N relationship and which the target.
  *
  * @param rel     the M:N relationship (carries @objectRef + @through + optional
  *                @sourceRefField / @symmetric)
  * @param source  the entity the caller is navigating from. Accepted alongside
  *                `rel.parent` as a name for the relationship's subject, and used
  *                as the declaring entity when `rel` has no entity parent.
- * @param root    the loaded model root
  * @throws M2MDerivationError when the junction is missing/malformed or the
  *         self-join is ambiguous.
  */
-export function deriveM2MFields(
+export function deriveM2MReferences(
   rel: MetaRelationship,
   source: MetaObject,
-  root: MetaRoot,
-): M2MFields {
+): M2MReferences {
   // The entity that DECLARES `rel` — see the header note. `rel.parent` is the
   // owning entity for both an own declaration and an inherited one (an unmodified
   // inherited child is the SAME node object, reused in place by
@@ -197,28 +213,26 @@ export function deriveM2MFields(
     const targetRef = targetEntityNode !== undefined
       ? refs.find((r) => refEntity(r) === targetEntityNode)
       : refs.find((r) => r.targetEntity !== undefined && stripPackage(r.targetEntity) === stripPackage(targetName));
-    const sourceField = sourceRef ? refFkField(sourceRef) : undefined;
-    const targetField = targetRef ? refFkField(targetRef) : undefined;
-    if (sourceField === undefined || targetField === undefined) {
+    if (sourceRef === undefined || targetRef === undefined
+      || refFkField(sourceRef) === undefined || refFkField(targetRef) === undefined) {
       throw new M2MDerivationError(
         `junction "${throughName}" for relationship "${declaringEntity.name}.${rel.name}" must declare one ` +
           `identity.reference to ${subjectLabel} and one to "${stripPackage(targetName)}"`,
       );
     }
-    return { sourceField, targetField };
+    return { source: sourceRef, target: targetRef };
   }
 
   // Self-join: both references resolve to the same entity.
   if (rel.symmetric) {
     // Undirected: take references in declaration order; union happens at read time.
-    const a = refFkField(refs[0]!);
-    const b = refFkField(refs[1]!);
-    if (a === undefined || b === undefined) {
+    const [a, b] = refs as [MetaReferenceIdentity, MetaReferenceIdentity];
+    if (refFkField(a) === undefined || refFkField(b) === undefined) {
       throw new M2MDerivationError(
         `symmetric junction "${throughName}" for "${declaringEntity.name}.${rel.name}" has a reference with no @fields`,
       );
     }
-    return { sourceField: a, targetField: b };
+    return { source: a, target: b };
   }
 
   const sourceRefField = rel.sourceRefField;
@@ -238,11 +252,10 @@ export function deriveM2MFields(
     );
   }
   const targetRef = refs.find((r) => r !== sourceRef);
-  const targetField = targetRef ? refFkField(targetRef) : undefined;
-  if (targetField === undefined) {
+  if (targetRef === undefined || refFkField(targetRef) === undefined) {
     throw new M2MDerivationError(
       `junction "${throughName}" for "${declaringEntity.name}.${rel.name}" has no distinct target-side reference`,
     );
   }
-  return { sourceField: sourceRefField, targetField };
+  return { source: sourceRef, target: targetRef };
 }

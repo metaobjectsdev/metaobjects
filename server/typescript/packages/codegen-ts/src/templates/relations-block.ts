@@ -91,11 +91,12 @@ function relationEntry(
     ));
 
   if (entry.cardinality === CARDINALITY_ONE) {
-    const pkInfo = pkInfoOf(targetTable);
-    const targetPkField = pkInfo?.fieldName ?? "id";
-    const fkKey = tphColumnPlan(thisEntity, ctx.loadedRoot, ctx.columnNamingStrategy)
-      .keyFor(entry.source ?? thisEntity, entry.fkField ?? "id");
-    return `${entry.name}: one(${targetVar}, { fields: [${thisVarName}.${fkKey}], references: [${targetVar}.${targetPkField}] })`;
+    const plan = tphColumnPlan(thisEntity, ctx.loadedRoot, ctx.columnNamingStrategy);
+    const pairs = entry.keyPairs
+      ?? [{ field: entry.fkField ?? "id", targetField: pkInfoOf(targetTable)?.fieldName ?? "id" }];
+    const fields = pairs.map((p) => `${thisVarName}.${plan.keyFor(entry.source ?? thisEntity, p.field)}`).join(", ");
+    const references = pairs.map((p) => `${targetVar}.${p.targetField}`).join(", ");
+    return `${entry.name}: one(${targetVar}, { fields: [${fields}], references: [${references}] })`;
   }
   return `${entry.name}: many(${targetVar})`;
 }
