@@ -83,6 +83,7 @@ public final class NeutralConfig {
     private ApiSettings apiSettings = ApiSettings.DEFAULT;
     private boolean tenancySet;
     private MigrateSettings migrateSettings = MigrateSettings.DEFAULT;
+    private TimersSettings timersSettings = TimersSettings.DEFAULT;
     private List<String> requirementsInherit = List.of();
     private RulesSettings rulesSettings = RulesSettings.DEFAULT;
 
@@ -202,6 +203,11 @@ public final class NeutralConfig {
     /** The schema settings a mapping generator agrees with ({@code migrate.foreignKeyIndexes} and friends). */
     public MigrateSettings getMigrateSettings() {
         return migrateSettings;
+    }
+
+    /** The {@code timers} block ({@code timers.generate}); absent or false is off. */
+    public TimersSettings getTimersSettings() {
+        return timersSettings;
     }
 
     /**
@@ -439,9 +445,28 @@ public final class NeutralConfig {
                 + "mark each append-only object.entity with @appendOnly: true in the model instead (ADR-0074)");
         }
         cfg.migrateSettings = parseMigrateSettings(root.get("migrate"));
+        cfg.timersSettings = parseTimers(root.get("timers"), origin);
         cfg.requirementsInherit = parseRequirementsInherit(root.get("requirements"), origin);
         cfg.rulesSettings = parseRulesSettings(root.get("rules"), root.get("verify"), origin);
         return cfg;
+    }
+
+    private static TimersSettings parseTimers(JsonElement timers, String origin) {
+        if (timers == null) return TimersSettings.DEFAULT;
+        if (!timers.isJsonObject()) throw bad(origin + ": \"timers\" must be an object");
+        boolean generate = false;
+        JsonObject obj = timers.getAsJsonObject();
+        for (String key : obj.keySet()) {
+            if (!"generate".equals(key)) {
+                throw bad(origin + ": \"timers\" has an unknown key \"" + key + "\" (expected \"generate\")");
+            }
+            JsonElement v = obj.get(key);
+            if (!v.isJsonPrimitive() || !v.getAsJsonPrimitive().isBoolean()) {
+                throw bad(origin + ": \"timers.generate\" must be a boolean");
+            }
+            generate = v.getAsBoolean();
+        }
+        return generate ? new TimersSettings(true) : TimersSettings.DEFAULT;
     }
 
     /**

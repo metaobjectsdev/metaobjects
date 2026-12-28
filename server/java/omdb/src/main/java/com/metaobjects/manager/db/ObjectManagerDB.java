@@ -15,7 +15,9 @@
  */
 package com.metaobjects.manager.db;
 
+import com.metaobjects.config.TimersSettings;
 import com.metaobjects.field.MetaField;
+import com.metaobjects.timers.CallTimers;
 import com.metaobjects.manager.StateAwareMetaObject;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.reporting.ReportReadModel;
@@ -452,6 +454,19 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         }
     }
 
+    private <T> T timeDb(MetaObject mc, String op, java.util.function.Supplier<T> fn) {
+        return mc != null && TimersSettings.of(mc).generate()
+            ? CallTimers.timedLayer(mc.getName(), op, fn) : fn.get();
+    }
+
+    private void timeDbRun(MetaObject mc, String op, Runnable fn) {
+        if (mc != null && TimersSettings.of(mc).generate()) {
+            CallTimers.timedLayerRun(mc.getName(), op, fn);
+        } else {
+            fn.run();
+        }
+    }
+
     /**
      * Gets the object by the id; throws exception if it did not exist
      */
@@ -459,6 +474,10 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
     public Object getObjectByRef(ObjectConnection c, String refStr) {
         ObjectRef ref = getObjectRef(refStr);
         MetaObject mc = ref.getMetaClass();
+        return timeDb(mc, "get", () -> getObjectByRefInternal(c, refStr, ref, mc));
+    }
+
+    private Object getObjectByRefInternal(ObjectConnection c, String refStr, ObjectRef ref, MetaObject mc) {
 
         requireNotReport(mc, "getObjectByRef");
 
@@ -578,6 +597,10 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
      */
     @Override
     public int deleteObjects(ObjectConnection c, MetaObject mc, Expression exp) {
+        return timeDb(mc, "deleteMany", () -> deleteObjectsInternal(c, mc, exp));
+    }
+
+    private int deleteObjectsInternal(ObjectConnection c, MetaObject mc, Expression exp) {
 
         requireNotReport(mc, "deleteObjects");
         requireMutable(mc, "deleteObjects");
@@ -626,6 +649,10 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
      */
     @Override
     public int updateObjects(ObjectConnection c, MetaObject mc, Expression exp, Map<String, Object> values) {
+        return timeDb(mc, "updateMany", () -> updateObjectsInternal(c, mc, exp, values));
+    }
+
+    private int updateObjectsInternal(ObjectConnection c, MetaObject mc, Expression exp, Map<String, Object> values) {
 
         requireNotReport(mc, "updateObjects");
         requireMutable(mc, "updateObjects");
@@ -692,6 +719,10 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
      */
     @Override
     public long getObjectsCount(ObjectConnection c, MetaObject mc, Expression exp) throws MetaDataException {
+        return timeDb(mc, "count", () -> getObjectsCountInternal(c, mc, exp));
+    }
+
+    private long getObjectsCountInternal(ObjectConnection c, MetaObject mc, Expression exp) throws MetaDataException {
         mc = readObjectFor(mc); // FR-044: a report is counted through its read model
 
         if (!isReadableClass(mc)) {
@@ -720,6 +751,10 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
      */
     @Override
     public Collection<?> getObjects(ObjectConnection c, MetaObject mc, QueryOptions options) throws MetaDataException {
+        return timeDb(mc, "list", () -> getObjectsInternal(c, mc, options));
+    }
+
+    private Collection<?> getObjectsInternal(ObjectConnection c, MetaObject mc, QueryOptions options) throws MetaDataException {
         mc = readObjectFor(mc); // FR-044: a report is read through its read model
 
         if (!isReadableClass(mc)) {
@@ -767,11 +802,11 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
      * Load the specified object from the database
      */
     public void loadObject(ObjectConnection c, Object o) throws MetaDataException {
-        // Verify this object was loaded by the same object manager
-        //verifyObjectManager( o );
-
-        // Get the MetaClass for the object
         MetaObject mc = getMetaObjectFor(o);
+        timeDbRun(mc, "load", () -> loadObjectInternal(c, o, mc));
+    }
+
+    private void loadObjectInternal(ObjectConnection c, Object o, MetaObject mc) throws MetaDataException {
 
         requireNotReport(mc, "loadObject");
 
@@ -820,12 +855,15 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
      */
     @Override
     public void createObject(ObjectConnection c, Object obj) throws PersistenceException {
+        MetaObject mc = getMetaObjectFor(obj);
+        timeDbRun(mc, "create", () -> createObjectInternal(c, obj, mc));
+    }
+
+    private void createObjectInternal(ObjectConnection c, Object obj, MetaObject mc) throws PersistenceException {
         Connection conn = (Connection) c.getDatastoreConnection();
 
         // Check for a valid transaction if enforced
         checkTransaction(conn, true);
-
-        MetaObject mc = getMetaObjectFor(obj);
 
         requireNotReport(mc, "createObject");
 
@@ -864,13 +902,17 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
      * Update the specified object in the datastore
      */
     public void updateObject(ObjectConnection c, Object obj) throws PersistenceException {
+        MetaObject mc = getMetaObjectFor(obj);
+        timeDbRun(mc, "update", () -> updateObjectInternal(c, obj, mc));
+    }
+
+    private void updateObjectInternal(ObjectConnection c, Object obj, MetaObject mc) throws PersistenceException {
         Connection conn = (Connection) c.getDatastoreConnection();
 
         // Check for a valid transaction if enforced
         checkTransaction(conn, true);
 
         // Get the metaclass and make sure it is updateable
-        MetaObject mc = getMetaObjectFor(obj);
         requireNotReport(mc, "updateObject");
         requireMutable(mc, "updateObject");
         if (!isUpdateableClass(mc)) {
@@ -956,12 +998,15 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
      * Delete the specified object from the datastore
      */
     public void deleteObject(ObjectConnection c, Object obj) throws PersistenceException {
+        MetaObject mc = getMetaObjectFor(obj);
+        timeDbRun(mc, "delete", () -> deleteObjectInternal(c, obj, mc));
+    }
+
+    private void deleteObjectInternal(ObjectConnection c, Object obj, MetaObject mc) throws PersistenceException {
         Connection conn = (Connection) c.getDatastoreConnection();
 
         // Check for a valid transaction if enforced
         checkTransaction(conn, true);
-
-        MetaObject mc = getMetaObjectFor(obj);
 
         requireNotReport(mc, "deleteObject");
         requireMutable(mc, "deleteObject");
@@ -1286,6 +1331,10 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
      */
     @Override
     public void createObjectsBulk(ObjectConnection c, MetaObject mc, Collection<Object> objects) throws MetaDataException {
+        timeDbRun(mc, "createBulk", () -> createObjectsBulkInternal(c, mc, objects));
+    }
+
+    private void createObjectsBulkInternal(ObjectConnection c, MetaObject mc, Collection<Object> objects) throws MetaDataException {
         requireNotReport(mc, "createObjectsBulk");
         if (!isCreateableClass(mc)) {
             throw new PersistenceException("Object of class [" + mc + "] is not createable");
@@ -1318,6 +1367,10 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
      */
     @Override
     public void updateObjectsBulk(ObjectConnection c, MetaObject mc, Collection<Object> objects) throws MetaDataException {
+        timeDbRun(mc, "updateBulk", () -> updateObjectsBulkInternal(c, mc, objects));
+    }
+
+    private void updateObjectsBulkInternal(ObjectConnection c, MetaObject mc, Collection<Object> objects) throws MetaDataException {
         requireNotReport(mc, "updateObjectsBulk");
         requireMutable(mc, "updateObjectsBulk");
         if (!isUpdateableClass(mc)) {

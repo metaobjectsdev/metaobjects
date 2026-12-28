@@ -145,8 +145,10 @@ public class MetaDataLoaderConfiguration {
         // "no config found" WARN fires only when neither this property, the default
         // classpath:.metaobjects/config.json, nor the file: walk found a project config.
         PhysicalNaming naming = projectConfig == null ? null : projectConfig.getPhysicalNaming();
-        return MetaDataLoader.fromUris("applicationLoader", sourceURIs, opts, naming,
+        MetaDataLoader loader = MetaDataLoader.fromUris("applicationLoader", sourceURIs, opts, naming,
                 dependencies);
+        if (projectConfig != null) loader.getRoot().setTimersSettings(projectConfig.getTimersSettings());
+        return loader;
     }
 
     /** Where the committed dependency lock is read from (FR-023). Its presence is what turns the load on. */

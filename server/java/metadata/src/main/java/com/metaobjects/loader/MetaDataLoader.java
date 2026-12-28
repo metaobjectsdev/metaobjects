@@ -781,6 +781,9 @@ public class MetaDataLoader implements LoaderConfigurable {
             loader.getRoot().setMigrateSettings(com.metaobjects.config.SourceResolver
                 .discoverMigrateSettings(List.of(directory.toAbsolutePath().toUri()))
                 .orElse(com.metaobjects.config.MigrateSettings.DEFAULT));
+            loader.getRoot().setTimersSettings(com.metaobjects.config.SourceResolver
+                .discoverTimersSettings(List.of(directory.toAbsolutePath().toUri()))
+                .orElse(com.metaobjects.config.TimersSettings.DEFAULT));
         } catch (MetaDataLoadingException e) {
             throw e;
         } catch (Exception e) {
@@ -895,6 +898,8 @@ public class MetaDataLoader implements LoaderConfigurable {
                 .discoverRulesSettings(uris).orElse(com.metaobjects.config.RulesSettings.DEFAULT));
             loader.getRoot().setMigrateSettings(com.metaobjects.config.SourceResolver
                 .discoverMigrateSettings(uris).orElse(com.metaobjects.config.MigrateSettings.DEFAULT));
+            loader.getRoot().setTimersSettings(com.metaobjects.config.SourceResolver
+                .discoverTimersSettings(uris).orElse(com.metaobjects.config.TimersSettings.DEFAULT));
         } catch (MetaDataLoadingException e) {
             throw e;
         } catch (MetaDataException e) {

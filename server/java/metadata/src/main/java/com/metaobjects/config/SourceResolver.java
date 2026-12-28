@@ -289,6 +289,11 @@ public final class SourceResolver {
         return discoverConfig(uris).map(NeutralConfig::getMigrateSettings);
     }
 
+    /** The {@code timers} settings from the project config found the same way, if any. */
+    public static java.util.Optional<TimersSettings> discoverTimersSettings(List<java.net.URI> uris) {
+        return discoverConfig(uris).map(NeutralConfig::getTimersSettings);
+    }
+
     /**
      * ADR-0058 — the physical-naming rules of the {@code .metaobjects/config.json} found by
      * walking up from the first {@code file:} URI (stopping after a directory holding
