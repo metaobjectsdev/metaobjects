@@ -25,10 +25,10 @@ The browser runtime — `loadMetaModel`, the screen descriptor builders (`buildL
 `<MetaModelProvider>`, `<MetaList>`, `<MetaForm>`, and `<MetaRecord>` — ships in
 `@metaobjectsdev/runtime-web`, `@metaobjectsdev/react`, and `@metaobjectsdev/tanstack` and
 speaks `GET /_meta` and the shared REST contract. Every language port is tested to serve the
-same effective `/_meta` model and follow that HTTP contract; the runtime screens themselves
-are currently tested against an in-memory contract server and the live TypeScript SQLite
-mount in `examples/dynamic-grid`. The dynamic server mount in `examples/dynamic-grid` stays
-a TypeScript example. [What this path cannot do](#what-this-path-cannot-do) is as much the
+same effective `/_meta` model and follow that HTTP contract, and each port's live `Author`
+server is driven through the runtime screens by the same browser proof
+(`examples/dynamic-grid/scripts/prove-runtime-screen.tsx`). The dynamic server mount in
+`examples/dynamic-grid` stays a TypeScript example. [What this path cannot do](#what-this-path-cannot-do) is as much the
 point of the page as the numbers are.
 
 ## What is generated, and what is not
@@ -289,9 +289,10 @@ generated grids and records) rather than one request per distinct row.
   model on [`GET /_meta`](metadata-api.md) (including `group.views`, their views, and
   `place.page` nodes, gated on `fixtures/screen-map-conformance/model.json`) and to follow the
   shared REST API contract ([api-contract.md](api-contract.md)). The React runtime screens
-  (`<MetaList>`, `<MetaRecord>`, `<MetaForm>`) are currently tested against an in-memory
-  server following that contract and the TypeScript example server; live end-to-end runs
-  against the other five language servers are not yet wired in CI.
+  (`<MetaList>`, `<MetaRecord>`, `<MetaForm>`) run end to end against each port's live
+  generated `Author` server in CI (`examples/dynamic-grid/scripts/prove-runtime-screen.tsx`,
+  invoked from each port's API-contract generated test). Each mutation is read back fresh
+  from the server.
 - **Server-side dynamic route mount is TypeScript-only.** The example's dynamic Fastify mount
   stands on `ObjectManager`. Python, Java and Kotlin have metadata-driven data access of their
   own, and nobody has built or tested a dynamic route mount on any of them. The `ObjectManager`
