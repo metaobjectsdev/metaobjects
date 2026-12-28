@@ -454,6 +454,7 @@ import {
   TIMERS_ROUTE_PATH, createTimersGuard, evaluateTimersRequest,
   type TimersKeyOptions, type TimersQueryOptions,
 } from "../timers-endpoint.js";
+import { TIMERS_PAGE_ROUTE_PATH, timersPageResponse } from "../timers-page.js";
 import { rawQueryOf } from "../drizzle-fastify/list-query.js";
 
 export interface HonoMetaRouteOptions {
@@ -528,5 +529,27 @@ export function mountTimersRouteHono(opts: HonoTimersRouteOptions): void {
     if (out.kind === "not_found") return c.notFound();
     if (out.kind === "bad_request") return c.json(out.body, 400, { "cache-control": "no-store" });
     return c.body(out.body, 200, { "content-type": out.contentType, "cache-control": "no-store" });
+  }));
+}
+
+export interface HonoTimersPageRouteOptions extends TimersKeyOptions {
+  app: AnyHono;
+  /** Mounted under this prefix; defaults to "" (the bare `/timers/page`). */
+  prefix?: string;
+}
+
+/**
+ * Mount `GET {prefix}/timers/page` on Hono beside `GET {prefix}/timers`.
+ *
+ * Off unless called, and unregistered when the secret named by `keyEnv` is unset or empty. The HTML
+ * document carries no entity names, numbers, or application title; the user enters the key in the page,
+ * which keeps it in memory only and calls `GET {prefix}/timers` with `Authorization: Bearer <key>`.
+ */
+export function mountTimersPageRouteHono(opts: HonoTimersPageRouteOptions): void {
+  const guard = createTimersGuard(opts);
+  if (!guard.enabled) return;
+  opts.app.get(`${opts.prefix ?? ""}${TIMERS_PAGE_ROUTE_PATH}`, guardRoute(async (c) => {
+    const page = await timersPageResponse();
+    return c.body(page.body, 200, page.headers);
   }));
 }

@@ -674,6 +674,35 @@ since: 2026-12-27 12:04 (process start)   copy: 7c1e
 more: top=50 · slowerThanMs=500 · changedSince=13:55
 ```
 
+### Timings page
+
+Mount a self-contained browser page beside the endpoint with `mountTimersPageRoute`
+(`@metaobjectsdev/runtime-ts/fastify`) or `mountTimersPageRouteHono`
+(`@metaobjectsdev/runtime-ts/hono`):
+
+```ts
+import { mountTimersRoute, mountTimersPageRoute } from "@metaobjectsdev/runtime-ts/fastify";
+
+mountTimersRoute({ fastify: app, keyEnv: "TIMERS_KEY", prefix: "/api" });
+mountTimersPageRoute({ fastify: app, keyEnv: "TIMERS_KEY", prefix: "/api" });
+```
+
+The page sits at `{prefix}/timers/page` and stays off unless you call its mount. When the
+variable named by `keyEnv` is unset or empty, neither `/timers` nor `/timers/page` is registered.
+Because a browser cannot send an `Authorization: Bearer` header on initial navigation, **the empty
+page itself shows that the route exists**, while **the numbers need the key**: the HTML carries no
+entity names, no numbers and no application title, only a key field. Once submitted, the key stays
+in page memory only (never in the URL, cookies, browser storage or logs; query parameters are
+ignored) and the page reads `GET {prefix}/timers` with the Bearer header, answering a wrong key
+with "Not found" and nothing more.
+
+Rows open sorted by share of time (computed from `totalMs` across all rows), can be sorted by any
+column, filtered by name or kind, expanded to include zero-call rows, capped by row count and
+re-read with Refresh without resetting any counter. Status colors follow fixed rules with a sign
+and word beside each mark: red (`! Failing`) when more than 5% of calls fail, yellow (`▲ Slow` /
+`▲ Failing` / `▲ Slow, failing`) when p95 exceeds 1 s or 1–5% fail, and grey (`○ No calls`) for
+uncalled rows; everything else carries no color.
+
 ### Decimals and null members on the wire
 
 What the generated routes write is the project setting `wire` in `.metaobjects/config.json`
