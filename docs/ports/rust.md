@@ -457,6 +457,8 @@ ascending and bounded by `limit` / `offset`. The junction and its two keys are t
 ones the loader's pairing rule derives (`metaobjects::validate::relationships::derive_m2m_fields`),
 so a relationship that loads is one the store can follow. A `@symmetric` self-join answers from
 both sides of a row, and a row relating a row to itself answers that row.
+A junction that pairs a two-column reference with a reference of a different column count
+gets no `<relation>_of`; generation warns with the reference's name and continues.
 
 Not stored yet: a `@storage: flattened` field is refused at generation (`ERR_UNSUPPORTED`).
 
