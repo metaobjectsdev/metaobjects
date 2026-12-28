@@ -322,11 +322,11 @@ export const generatorRegistry: Record<string, GeneratorRegistryEntry> = {
     kind: "generator",
     layer: "persistence",
     description:
-      "The functions queries writes, as plain SQL over a node:sqlite DatabaseSync the caller passes in (<Entity>.sqlite.ts, and one shared node-sqlite-support.ts), for a package that ships with no added runtime dependency. Its lists filter, sort and cap the page as the generated routes do. SQLite only.",
+      "The functions queries writes, as plain SQL over a node:sqlite DatabaseSync the caller passes in (<Entity>.sqlite.ts, and one shared node-sqlite-support.ts), for a package that ships with no added runtime dependency. Adds count<Plural>, find<Entity>By<Key>, upsert<Entity>By<Key>, import<Entity> (for generated keys), onBadRow skipping, and allFields: true for server-side filtering and sorting on every non-secret stored column without a limit cap. SQLite only.",
     tier: "native",
     factory: () => nodeSqliteQueriesFile(),
     factoryExport: "nodeSqliteQueriesFile",
-    options: "filter?, target?",
+    options: "filter?, target?, allFields?",
     // Each module declares its own types and imports only node:sqlite's, so it stands alone.
     requires: [],
     runtimePackages: [],
