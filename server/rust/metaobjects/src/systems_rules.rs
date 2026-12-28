@@ -911,7 +911,7 @@ fn held_grants(r: &Reader<'_>, role: NodeId) -> Vec<NodeId> {
         .collect()
 }
 
-/// Distinct declared credentials `role` presents directly (`role @credential`) or on any `grant.api`.
+/// Distinct declared credentials `role` presents directly (`role @credential`) or on any grant (`grant.* @credential`).
 fn presented_credentials(r: &Reader<'_>, role: NodeId) -> Vec<NodeId> {
     let mut out = Vec::new();
     let mut add = |cred: Option<NodeId>| {
@@ -924,9 +924,7 @@ fn presented_credentials(r: &Reader<'_>, role: NodeId) -> Vec<NodeId> {
     add(r.resolve_first(role, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
     // ADR-0039: resolving, the grants the role effectively holds.
     for g in r.children_of(role, TYPE_GRANT) {
-        if r.sub_type_of(g) == GRANT_SUBTYPE_API {
-            add(r.resolve_first(g, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
-        }
+        add(r.resolve_first(g, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
     }
     out
 }

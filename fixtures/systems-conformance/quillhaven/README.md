@@ -88,7 +88,7 @@ advisories are pinned) and the `"stage": "verify"` cases of `cases.json`.
 | A job's schedule keeps its batch API's promise | `ERR_SCHEDULE_BREAKS_PROMISE` | `a-schedule-after-the-promised-time`, `a-schedule-rarer-than-the-promise`, `an-import-scheduled-rarer-than-its-files` |
 | A client app holds no backing-store grant | `ERR_CLIENT_STORE_GRANT` | `a-client-app-with-a-store-grant`, `a-client-app-with-a-volume-grant`, `a-client-app-with-only-an-api-grant` |
 | A running service does not own a database schema (advice) | `WARN_SERVICE_RUNS_AS_OWNER` | `a-service-running-as-schema-owner`, `a-job-running-as-schema-owner` |
-| One declared credential is not shared by two roles (advice) | `WARN_CREDENTIAL_SHARED` | `a-credential-shared-by-two-roles`, `a-credential-held-by-one-role` |
+| One declared credential is not shared by two roles (advice) | `WARN_CREDENTIAL_SHARED` | `a-credential-shared-by-two-roles`, `a-credential-held-by-one-role`, `a-store-grant-credential-shared-by-two-roles` |
 | A `grant.api` over a multi-operation API names its operations (advice) | `WARN_GRANT_ALL_OPERATIONS` | `a-grant-of-all-operations-on-a-multi-operation-api`, `a-grant-scoped-to-named-operations` |
 | A job's `@onMessages`, `@onEvents` and `@onFiles` triggers are backed by grants on its `@runsAs` role | `ERR_TRIGGER_NOT_GRANTED` | `a-job-triggered-by-a-queue-without-consume-grant`, `a-job-triggered-by-an-event-without-api-grant`, `a-job-triggered-by-an-event-excluded-from-api-grant`, `a-job-triggered-by-a-file-without-read-grant` |
 

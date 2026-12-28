@@ -367,6 +367,35 @@ metadata:
       expect(found[0]!.message).toContain("2 roles (acme::Shop.worker, acme::Shop.second)");
     });
 
+    it("two roles naming the same credential on store grants trigger WARN_CREDENTIAL_SHARED; one role does not", async () => {
+      const base = `
+metadata:
+  package: acme
+  children:
+    - system.software:
+        name: Shop
+        children:
+          - resource.rdb: { name: db }
+          - resource.keyValue: { name: cache }
+          - credential.secret: { name: storeKey }
+          - role.service:
+              name: worker
+              children:
+                - grant.rdb: { resource: db, access: readWrite, credential: storeKey }
+                - grant.keyValue: { resource: cache, access: read, credential: storeKey }
+          - role.service:
+              name: second
+              children:
+                - grant.rdb: { resource: db, access: read%SECOND_CRED% }
+`;
+      expect([...securityRule.check(await load(base.replace("%SECOND_CRED%", "")))]).toEqual([]);
+      const found = [...securityRule.check(await load(base.replace("%SECOND_CRED%", ", credential: storeKey")))];
+      expect(found.map((f) => [f.severity, f.code, f.node?.name])).toEqual([
+        ["warn", "WARN_CREDENTIAL_SHARED", "storeKey"],
+      ]);
+      expect(found[0]!.message).toContain("2 roles (acme::Shop.worker, acme::Shop.second)");
+    });
+
     it("a grant.api on a single-operation API omits @operations cleanly; a multi-operation API warns", async () => {
       const yaml = `
 metadata:

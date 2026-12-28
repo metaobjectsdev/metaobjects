@@ -474,6 +474,31 @@ attribute, **`@timeZone`**, on `app.job`, beside `@schedule`, across all ports:
 
 `metamodelVersion` remains `1.4` (unreleased).
 
+### Amendment 12 (2026-12-27): `@credential` on store grants
+
+The existing `@credential` attribute (Amendment 3) is allowed on the seven store grants —
+`grant.rdb`, `grant.keyValue`, `grant.objectStore`, `grant.document`, `grant.search`,
+`grant.queue` and `grant.stream` (not `grant.volume` and not `grant.base`) — across all ports,
+with the same reference facet (`targetType: "credential"`, `sameSystem: true`,
+`wrongSystemCode: "ERR_CREDENTIAL_OTHER_SYSTEM"`) and error codes (`ERR_REF_UNRESOLVED`,
+`ERR_REF_WRONG_KIND`, `ERR_CREDENTIAL_OTHER_SYSTEM`) as on `grant.api`. It is written only for
+a key the model did not create; the `security` model rule (`WARN_CREDENTIAL_SHARED`) counts a
+credential named on a store grant as presented by that role. On a store grant, `@credential` is
+a statement for checks and reports and does not yet change the key name an app receives through
+`names.json`, `appVariables`, provisioning or the platform packs.
+
+```yaml
+- role.service:
+    name: worker
+    children:
+      - grant.rdb:
+          resource: db
+          access: readWrite
+          credential: archiveDbKey
+```
+
+`metamodelVersion` remains `1.4` (unreleased).
+
 ## Related
 
 - [ADR-0007](ADR-0007-source-v2-paradigm-subtypes-multisource.md) — the source catalog the resource kinds share names
