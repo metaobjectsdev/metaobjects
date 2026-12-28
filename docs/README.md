@@ -12,9 +12,11 @@ Kotlin / C# / Python) so you can copy-paste cross-port without context-switching
 The sixth port, Rust, is not yet in those `Author` side-by-sides; see
 [`ports/rust.md`](ports/rust.md).
 
-**Upgrading from 1.0.x to 1.1?** Start at
-[`features/migrations/upgrading-1.0-to-1.1.md`](features/migrations/upgrading-1.0-to-1.1.md):
+**Upgrading from 1.3.x to 1.4?** Start at
+[`features/migrations/upgrading-1.3-to-1.4.md`](features/migrations/upgrading-1.3-to-1.4.md):
 the steps in order and every change that needs action, per port.
+**Upgrading from 1.0.x to 1.1?** Start at
+[`features/migrations/upgrading-1.0-to-1.1.md`](features/migrations/upgrading-1.0-to-1.1.md).
 
 ## Layout
 
@@ -35,7 +37,7 @@ docs/
 │   ├── fixed-rows.md                # rows every environment needs (statuses, countries, texts): one file, loaded by migrate, checked by verify
 │   ├── schema-snapshot-format.md    # the expected schema as JSON: what `meta schema --as json` prints and migrate commits
 │   ├── metadata-snapshot-format.md  # one application's model, vocabulary and build facts in one file, for a server that reads snapshots (ADR-0071)
-│   ├── migrations/                  # per-version migration guides (start at upgrading-1.0-to-1.1.md for 1.0.x → 1.1)
+│   ├── migrations/                  # per-version migration guides (upgrading-1.3-to-1.4.md for 1.3.x → 1.4; upgrading-1.0-to-1.1.md for 1.0.x → 1.1)
 │   ├── api-contract.md          # cross-port REST contract (the universal browser client speaks it)
 │   ├── keeping-lists-small.md   # drop-downs, totals, refreshes, list limits, proxy compression, and application requirements
 │   ├── abstracts-and-inheritance.md # abstract: true + extends: — author-side shape reuse

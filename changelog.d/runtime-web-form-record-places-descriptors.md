@@ -1,2 +1,0 @@
-- **runtime-web: runtime form, record, and places screen descriptors (`buildFormDescriptor`, `buildFormSchema`, `buildRecordDescriptor`, `buildPlacesDescriptor`).**
-  `@metaobjectsdev/runtime-web` now derives create/update form layouts, joined to-one sections, dependent-field rules, defaults, pickers, browser-safe `{ safeParse }` validators, record sections, 1:N & M:N related lists, record actions, and the full places/arrows/menus screen map directly from `GET /_meta`, matching generated screens and `screenMap`.

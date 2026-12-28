@@ -1,7 +1,0 @@
-- **Local time zones for scheduled jobs (`app.job @timeZone`), systemd `job-units` mode, and generated schedule constants.**
-  `app.job` gains an optional `@timeZone` attribute (an IANA zone name such as `America/New_York`; absent means `UTC`) in TypeScript, C#, Java, Kotlin, Python and Rust.
-  The systemd pack writes the zone into `OnCalendar=` so a scheduled job keeps its local hour across summer and winter clock changes, refuses unknown or wrong-case zone names (`ERR_SYSTEMD_SCHEDULE`), and adds `systemdFiles({ write: "job-units" })` to emit only each scheduled job's `.service` and `.timer` units (marking `.release/release.env` optional and refusing `build.image` jobs with `ERR_SYSTEMD_SETTING`).
-  Platforms that schedule in UTC only (Railway, Cloudflare) refuse any `@timeZone` other than `UTC` (`ERR_RAILWAY_SCHEDULE` / `ERR_CLOUDFLARE_SCHEDULE`); Compose prints the zone beside the schedule.
-  **Note on `ERR_SCHEDULE_BREAKS_PROMISE`:** an export's `@availableBy` is a UTC time and is **not** checked against a job whose `@timeZone` is set to a zone other than `UTC` (`@frequency` is still checked on the job's own calendar).
-  Every port's names generator (`rules-names` in TypeScript, C# and Rust; `names` in Java, Kotlin and Python) now emits one `<System>Jobs` constant file per own `system.software` with scheduled jobs, carrying each job's name, cron schedule and time zone (`"UTC"` when absent).
-  `metamodelVersion` stays at `1.4`.

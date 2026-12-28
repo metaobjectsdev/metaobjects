@@ -10,6 +10,2748 @@ here.**
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-28
+
+_npm `1.4.0` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.4.0`, NuGet `1.4.0`, Maven Central `8.4.0` and crates.io `1.4.0`. **`metamodelVersion` moves `1.3` to `1.4`.**_
+
+### What is new
+
+- **Generated screens, pages, menus, forms, and record pages from the model.** With `group.views`, `place.page`, and `@opens`, TypeScript generates complete lists (`<Entity>List`), forms with sections, joined to-one sections, dependent fields, reference pickers, and action forms (`formFile()`), record pages with sections, related lists, and action buttons (`recordFile()`), and model-driven menus and routes (`screensRoutes()`). The source-only Angular packages (`@metaobjectsdev/angular`, `@metaobjectsdev/codegen-ts-angular`) add matching form, list, record, and screen controllers and views.
+- **Browser lists, forms, and record pages with no generated code.** `@metaobjectsdev/runtime-web`, `@metaobjectsdev/tanstack` (`<MetaList>`), and `@metaobjectsdev/react` (`<MetaForm>`, `<MetaRecord>`, `<MetaModelProvider>`) build lists, forms, record pages, and screen maps directly from `GET /_meta`.
+- **Systems, apps, and deployments in the model, with deploy packs.** Core `metamodelVersion` `1.4` adds `organization`, `system.software`, `app`, `build`, `resource`, `role`, `credential`, `grant`, and eventing and batch APIs, verified across all six languages. The TypeScript deploy packs (`config`, `delivery`, `cloudflare`, `compose`, `railway`, `systemd`) generate platform files, environment variables, and scripts from one deploy model and `.metaobjects/settings.json`.
+- **Opt-in call timers in all six languages.** Setting `"timers": { "generate": true }` adds fixed-memory call timing to generated routes, services, and data access in TypeScript, C#, Java, Kotlin, Python, and Rust, with an authenticated `GET /timers` endpoint (`"libraries": ["timers"]`), manual `timed` helpers, and an optional self-contained `/timers/page` in TypeScript.
+- **Permission checks, tenancy, row-level policies, and security tests.** TypeScript adds `iamPolicyFile()` over the `iam` library, tenant scoping (`tenancy`), per-record policy checks (`api.rowCheck`), and expanded `securityTests()` coverage. Across all six languages, `verify` runs systems security rules and blocks declared prompts from sending `@secret` fields to an LLM.
+- **Cross-port list queries, CSV export, and text sort case.** All six languages now support multi-key sorting, `withMore` and keyset cursor (`withNext`/`after`) paging, entity and projection CSV export (`?format=csv`), escaped `like` filters, configurable `@textSortCase`, and request-key filters on single primary keys and back-references.
+- **Append-only tables and the `audit` library.** Marking an entity `@appendOnly: true` omits update, delete, and transition paths across all six languages (answering `405` on refused verbs) and drops `UPDATE`, `DELETE`, and `TRUNCATE` database grants. In TypeScript, `"audit/db"` and `audit-events` record every write in the same transaction.
+- **Fixed rows, load-once rows, and data-preserving renames.** `meta migrate` and `meta verify --db` manage fixed rows and `once: true` seed rows from `rows/` files beside the model. `@renamedFrom` lets `meta migrate` rename tables, columns, and schemas without losing data.
+- **Multi-part (composite) keys across all six languages.** Composite primary keys and foreign keys now join on every key column across relations, many-to-many traversals, Drizzle foreign keys, `origin.first` view tie-breakers, and reports, and typed lookup helpers take every key column.
+- **New `node:sqlite` query helpers (TypeScript).** `nodeSqliteQueriesFile()` adds `count<Plural>`, `import<Entity>`, `upsert<Entity>By<Key>`, `find<Entity>By<Key>`, `onBadRow`, and an opt-in `allFields: true` server-side mode.
+- **JUnit XML requirement verification and workflow checks.** Every port's `verify` reads JUnit XML test results (`--requirement-results`) to flag unverified live requirements, Rust gains the requirement gate and `requirement-tests` generator, and `meta init` / `agent-docs` add the `metaobjects-pr-check` skill, per-change conformance checks, and an opt-in Claude Code end-of-turn check.
+
+### Upgrading
+
+Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/features/migrations/upgrading-1.3-to-1.4.md).
+
+- **New built-in attribute and type names (`ERR_PROVIDER_ATTR_CONFLICT`, `ERR_PROVIDER_ATTR_SHADOW`):** remove duplicate custom-provider declarations or rename conflicting names — [Names MetaObjects now declares](docs/features/migrations/upgrading-1.3-to-1.4.md#names-metaobjects-now-declares).
+- **Dependency package ownership (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`):** add `overlay: true` to local amendments of dependency packages, or delete stale placeholders — [Dependency packages belong to their publisher](docs/features/migrations/upgrading-1.3-to-1.4.md#dependency-packages-belong-to-their-publisher).
+- **Map attributes refuse nested objects, lists, and nulls (`ERR_BAD_ATTR_VALUE`), and Java `PropertiesAttribute` stores `Map<?, ?>`:** replace structured map values with scalars or drop `valueType` on custom provider attributes — [Map attributes refuse nested objects, lists, and nulls](docs/features/migrations/upgrading-1.3-to-1.4.md#map-attributes-refuse-nested-objects-lists-and-nulls).
+- **Ambiguous composite `@sourceRefField` relationships (`ERR_INVALID_RELATIONSHIP`):** name a column unique to one candidate reference — [Ambiguous relationships sharing a leading column](docs/features/migrations/upgrading-1.3-to-1.4.md#ambiguous-relationships-sharing-a-leading-column).
+- **Prompts reaching `@secret` / `view.password` fields (`ERR_PROMPT_PAYLOAD_CREDENTIAL`) and secrets in response value objects:** remove secret fields from prompt payloads and response shapes — [Prompts cannot send secret fields to an LLM](docs/features/migrations/upgrading-1.3-to-1.4.md#prompts-cannot-send-secret-fields-to-an-llm).
+- **Database default expressions (`@default` vs `@dbDefault`) and Python `metaobjects.codegen.runtime.shared_predicates`:** move SQL expressions from `@default` to `@dbDefault`; in `metaobjects.codegen.runtime.shared_predicates`, removed `SQL_EXPR_DEFAULT_PATTERNS` and `is_sql_expr_default` are replaced by `database_default_expression` — [Database default expressions](docs/features/migrations/upgrading-1.3-to-1.4.md#database-default-expressions).
+- **Composite primary keys:** no single-item HTTP routes, typed query lookups take every key part, whole forms only create, joined composite `update` sections fail codegen, and `origin.first` views tie-break on every key column — [Composite primary keys](docs/features/migrations/upgrading-1.3-to-1.4.md#composite-primary-keys).
+- **Many-to-many lists cap at 1,000 rows (`400 limit_too_large`):** page with `?limit=`/`?offset=`, update two-argument TanStack hooks, and update Java, Python, and Rust M:N signatures — [Many-to-many lists cap at 1000 rows](docs/features/migrations/upgrading-1.3-to-1.4.md#many-to-many-lists-cap-at-1000-rows).
+- **Bulk-key commands move to `/<collection>/<operation>`:** update callers and remove key placeholders from `binding.rest @path` — [Commands taking a list of keys](docs/features/migrations/upgrading-1.3-to-1.4.md#commands-taking-a-list-of-keys).
+- **Constraint errors use exact driver codes (SQL Server answers `500`; Rust `RESTRICT` deletes answer `409`):** update SQL Server error handling and Rust tests — [Constraint errors use exact driver codes](docs/features/migrations/upgrading-1.3-to-1.4.md#constraint-errors-use-exact-driver-codes).
+- **Owned TypeScript generators, `runtimeImport`, headers, forms, filter types, and MySQL subtype unique keys (`ERR_DRIZZLE_UNSUPPORTED_INDEX`):** re-eject owned copies, set `runtimeImport` where `rootDir` is `"src"`, regenerate for header/form/filter diffs, and check `meta migrate` format 5 snapshots and owner-role checks — [TypeScript and web client](docs/features/migrations/upgrading-1.3-to-1.4.md#typescript-and-web-client).
+- **Java and Kotlin list-query refusals, Spring classpath settings, and removed APIs:** fix bare query params and leading-`%` filters, check packaged Spring configs, and replace removed `SpringControllerGenerator` (`PARAM_SORT`, `filterAllowlistArgs`, `writeFilterParse`, `writeParseSortHelper`, `writeSortParse`, `writeTphListHead`), `KotlinSpringControllerGenerator` (`emitTypedCoercer`, `KotlinSpringControllerGeneratorKt`), `ReferenceDescriptor` (`targetType`, `errorCode`, `targetSubType`, `dottedFieldPath`), and `SymbolTable` no-arg constructor — [Java and Kotlin](docs/features/migrations/upgrading-1.3-to-1.4.md#java-and-kotlin).
+- **C# removed generator and loader APIs:** replace removed `MetaObjects.Codegen.Generators.RoutesGenerator` (`NullsLargestSort`, `WriteListPage`), `StandardRoutesPlan` / `TphRoutesPlan` (`SortFields`, `DecimalSortFields`), and `ReferenceDescriptor` (`TargetType`, `ErrorCode`, `TargetSubType`, `DottedFieldPath`) — [C#](docs/features/migrations/upgrading-1.3-to-1.4.md#c).
+- **Python list-query refusals, unknown filter/sort refusal, unnamed nested nodes, and moved `SymbolTable`:** `SymbolTable` moved out of `metaobjects.loader.registered_validation` to `metaobjects.loader.symbol_table`, and `ReferenceDescriptor` moves its fields onto `ReferenceFacet` — [Python](docs/features/migrations/upgrading-1.3-to-1.4.md#python).
+- **Rust dependencies and struct changes:** commit `meta deps sync` snapshots and update `Collection`, `ReferenceDescriptor`, `ReferenceFacet`, `AttrSchema`, `MetaError`, `Attr`, and `GenContext` literals — [Rust](docs/features/migrations/upgrading-1.3-to-1.4.md#rust).
+
+### All changes
+
+- **Adopter guide and working recipe for linking requirements to custom concepts.**
+  Added a concise "Link requirements to your own concepts" section to
+  `docs/features/requirements.md`, a full worked recipe in
+  `docs/recipes/link-requirements-to-your-own-concepts.md` (with TypeScript code and verified
+  settings and file layouts for Python, Java, Kotlin and C#, and a shorter Rust section), a pointer in the
+  requirements authoring skill (`agent-context/skills/metaobjects-authoring/references/requirements.md`)
+  with refreshed shipped copies, and the working `constant` provider, generator, rule model,
+  and bound requirement test in `examples/small-app/` exercised end to end by
+  `small-app-example.test.ts` (including passing and failing JUnit XML verification and
+  load-time link refusal).
+
+- **codegen-ts: the generated agent schema page names each enum's constant** in a new column
+  (TypeScript only).
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+- **A typed API client in TypeScript (`api-client`, experimental).** `apiClientFile()` writes
+  `<pkg path>/client/<Api>Client.ts` for each `api.operational`: `create<Api>Client(options)` and
+  one method per declared operation, at the method and path the generated service routes serve it
+  on (`binding.rest`, or the derived path), with `apiPrefix`. A keyed operation takes its key
+  first; the input goes in the query string for `GET` and `DELETE` and in a JSON body otherwise; a
+  `@many` query takes the list query. Each method answers `{ ok: true, status, value }` with the
+  contract types' output, or `{ ok: false, status, error }` with the operation's typed error body;
+  any other response throws `<Api>ClientError`. The base URL defaults to the API's address variable
+  (`<API>_ADDRESS`) and, when a `grant.api` gives a role the API, the bearer token to its credential
+  variable (`<API>_CREDENTIAL`), the names the delivery pack's names contract gives them. The client
+  imports only the contract types. It reads the operations from the same model as `service-routes`
+  and `openapi`, whose grant and declaration walks now live beside it in the engine
+  (`grantedApis`, `operationDeclarations`, `apiClientsOf`). Ejectable (`meta eject api-client`);
+  TypeScript only, the other ports' clients are planned. Gated by unit tests, the service compile
+  gate and a round trip against the generated Fastify and Hono routes of the operations corpus.
+  Nothing changes for a project that does not wire it.
+
+- **Eventing and batch APIs, what a resource carries and what an app provides, in every port
+  (experimental).** Two API kinds join `api.operational`, registered in TypeScript, C#, Java
+  and Kotlin, Python and Rust. An `api.eventing` holds `operation.event` children (`@outputRef`,
+  the payload; `@key`, the field whose events stay in order), each with an optional `binding.messaging`
+  (`@protocol` of `kafka`, `amqp`, `mqtt` or `sqs`). An `api.batch` holds `operation.export`
+  (`@outputRef`, one row of the file; `@frequency` of `hourly`, `daily`, `weekly` or `monthly`;
+  `@availableBy`, when the file is ready, in UTC) and `operation.import` (`@inputRef`,
+  `@frequency`), each with an optional `binding.file`: `@transport` (`sftp` or `objectStore`),
+  `@path`, `@fileName`, `@format` (`csv`, `jsonLines` or `parquet`), `@compression`,
+  `@completion` and `@encryption`. The file conventions are pinned: `{date}` is the run's
+  start date as `YYYY-MM-DD` and `{timestamp}` is `YYYYMMDDTHHMMSSZ`, both UTC, and are the only
+  placeholders; a `marker` completion is an empty file named the data file's name plus `.done`;
+  `csv` is RFC 4180 with a header row, an empty string always quoted so it differs from null, an
+  object, map or array as its JSON text, and every other value in the REST wire contract's
+  canonical form, whatever the project's `wire` setting. `@availableBy` is written `:MM` for an hourly file,
+  `HH:MM` for daily, `Ddd HH:MM` for weekly and `D HH:MM` (day 1 to 28) for monthly; another form
+  is `ERR_BAD_ATTR_VALUE` (`error-api-export-available-by-weekly-no-day`), and so is any other
+  `@fileName` placeholder (`error-api-binding-file-unknown-placeholder`), and an event `@key` that
+  is not a field of its `@outputRef` (`error-api-event-key-not-a-field`, rule D3). An event, export or
+  import under an `api.operational`, or a command or query under the new kinds, is
+  `ERR_CHILD_NOT_ALLOWED` (`error-api-event-under-operational`), and so is a `binding.rest` on
+  them. In a system, `resource.stream` and `resource.queue` take `@carries` naming eventing APIs
+  and `resource.objectStore` names batch APIs; a resource carrying the other kind is
+  `ERR_REF_WRONG_KIND` (`error-ref-wrong-kind-carries-batch-on-stream`). `app.service` and
+  `app.job` take `@provides` naming the APIs they host, and `app.job` takes `@extracts` naming
+  the entity or projection it reads (`systems-api-eventing-batch`).
+  Nothing is generated from the new kinds yet. The operation rules of ADR-0066 (claims,
+  transitions, permissions, errors and routes) apply to an `api.operational` only, and every
+  generator that reads operations reads only those and takes an operation's `binding.rest` by
+  subtype, so a model gains no output from an eventing or batch API
+  (`fixtures/codegen-noop/rules/with-delivery/`, held in every port's inert-codegen test).
+  `metamodelVersion` stays at `1.4`.
+
+  Upgrading: `operation.base` no longer declares attributes; a command and a query declare the
+  same ones themselves, so a model loads as before. A project provider's own operation subtype no
+  longer inherits `@inputRef`, `@outputRef`, `@objectRef`, `@permission`, `@public` or binding
+  children from `operation.base`, and is not admitted under `api.operational`, which now takes
+  `operation.command` and `operation.query` only; such a provider declares those attributes itself
+  and places its subtype under its own API type. Permission names, transition claims, `verify`'s
+  rules check and every generator that reads operations read those under `api.operational` only,
+  so they do not read an operation under a provider's own API type; of the operation rules, the
+  shape check O1 still applies to it. Java and Kotlin now refuse an attribute value
+  outside its registered closed set (`ERR_BAD_ATTR_VALUE`, with the TypeScript message), as the
+  other ports already did, so `binding.file @format: fixedWidth`
+  (`error-api-binding-file-format-fixed-width`) and `operation.export @frequency: yearly`
+  (`error-api-export-frequency-unknown`) fail there too; no shipped model or fixture needed a change. The `ERR_TRANSITION_NOT_ON_ENTITY` message in
+  C#, Java and Kotlin, Python and Rust now reads as the TypeScript one does.
+
+- **Append-only objects: `@appendOnly` on `object.entity` (ADR-0074).** Mark an `object.entity`
+  with `@appendOnly: true` (inherited through `extends`) and every language port (TypeScript, C#,
+  Java, Kotlin, Python, Rust) leaves out its update, delete, upsert-that-updates and lifecycle
+  transitions across generated stores, services, clients, forms, grids, OpenAPI and security tests,
+  while keeping reads and inserts; refused HTTP verbs (`PATCH`, `PUT`, `DELETE`) answer
+  `405 {"error": "method_not_allowed"}`. TypeScript's flat route generators (`routesFile()`,
+  `routesFileHono()`) refuse an append-only object by name. Runtime `ObjectManager`s (TypeScript,
+  Java OMDB and XML, Python) refuse update and delete, filtered updates included, with a clear error. Generated database role rights
+  omit `UPDATE`, `DELETE` and `TRUNCATE` for append-only tables, and `meta verify --db` reports any
+  role holding them. `meta verify` advises (`WARN_APPEND_ONLY_CASCADE_DELETE`, never a failure)
+  when a delete rule would cascade-delete rows of an append-only object. The preview `appendOnly`
+  config key is removed (a config still containing it fails with an error naming `@appendOnly`),
+  and `library/audit` declares `appendOnly: true` on `AuditEntry`. An object without `@appendOnly`
+  produces byte-identical output. See `docs/features/audit.md`.
+
+- **cross-port metadata, fix: array fields extending a filterable or sortable field no longer
+  inherit `@filterable` or `@sortable`.** A list field (`isArray: true`) that extends a scalar key
+  carrying `@filterable` or `@sortable` previously inherited those flags and was refused at load
+  with `ERR_FILTERABLE_UNSUPPORTED_SUBTYPE` / `ERR_SORTABLE_UNSUPPORTED_SUBTYPE` unless the author
+  wrote both as `false` by hand. Effective attribute resolution in TypeScript, Python, Java/Kotlin,
+  C# and Rust now excludes inherited `@filterable` and `@sortable` on array fields so validation,
+  filter/sort allowlists, docs views and effective serialization all agree. Flags written directly
+  on the list itself still take effect (`@filterable: true` / `@sortable: true` remain refused, and
+  existing explicit `false` lines stay legal). Pinned across all five loaders by
+  `fixtures/conformance/extends-array-field-drops-filter-sort/` and
+  `fixtures/conformance/error-extends-array-field-own-filterable/`.
+
+- **The `audit` library: one record of who changed what (preview).** Name `"audit/db"` in `libraries` and wire
+  the new `audit-events` generator, and every create, update, delete, lifecycle transition and declared
+  command of the generated TypeScript service leaves one row in `audit_entry`: the actor, the
+  organisation, the object, the row's key, the values before and after, and an optional reason. The row
+  is written in the transaction of the change, so neither is kept without the other. Your own write
+  hook still runs. People read the trail through `AuditRecord`, a read-only object; under `tenancy`
+  each organisation reads its own rows. Fields the model marks with `view.password` are never recorded,
+  and `omit` names any other secret, such as a token's hash. The library does not need `iam`. Every port
+  loads it, and only TypeScript writes the rows. What it does not cover is listed in
+  `docs/features/audit.md`. A project that does not select the library gets no new table and no new code.
+  No vocabulary changed.
+
+- **Tooling: the repository builds and tests with Bun 1.4.5.** Bun 1.3.14 could miss that a
+  command started with `spawnSync` had exited and wait forever; Bun 1.4.3 fixed it
+  (oven-sh/bun#44581). `engines.bun`, the minimum for people who use the packages, is unchanged.
+  The model explorer app bundle that each port ships is rebuilt with the new version.
+  Bun 1.4 also orders `bun run --filter` by `devDependencies`, and drops all ordering when the
+  packages form a cycle, so the two test-only dependencies that closed one
+  (`metadata` on `conformance`, `codegen-ts` on `codegen-ts-react`) are now declared by the root
+  `package.json`.
+
+- **Agent skills (`metaobjects-codegen`): add call-timers guide and per-language examples.** Added
+  `references/call-timers.md` (switching timers on with `"timers": { "generate": true }`, what
+  is timed automatically, when to wrap custom code by hand and when not to, naming, nesting,
+  failure counting, and the Rust `metaobjects::timers` / `meta_http::timers_router` example)
+  plus manual timer and `GET /timers` mount examples in the TypeScript, Java, Kotlin, C#, and
+  Python codegen references and a trigger row in `SKILL.md`.
+
+- **Contributor checks: one local run has one limit on processor cores.** `scripts/ci-local.sh`
+  used to give every tool a worker limit of its own, and lanes running together added up. Now
+  `MO_CI_CPUS` (default 8, never more than the machine has) is the limit for the whole run, and
+  the lanes running together split it. `MO_CI_JOBS`, `MO_CI_PY_WORKERS`, `MO_CI_TS_WORKERS` and
+  `MO_CI_JVM_FORKS` still win when you set them. GitHub's checks are unchanged.
+
+- **Contributor checks: a base-comparison run no longer mutates every file, and two runs no longer
+  break each other's Rust packaging check.** When validation reruns a failed test command on the
+  base commit, the mutation step now skips, because there is no change to judge. Every other
+  checkout whose base cannot be found still runs the full pass. `scripts/rust-publish-dry-run.sh`
+  unpacks this workspace's crates into the checkout's own `target/`, so a run no longer deletes a
+  folder that a parallel run is compiling from.
+
+- **Contributor checks: full history for every language.** The pull request checks fetch full history
+  for every language, so the layout ratchet's "allowlist only shrinks" test compares with the merge
+  base there. With a shallow checkout it compared nothing.
+
+- **Contributor checks: the Rust lane can reuse compiled crates between checkouts.** When
+  `sccache` is installed, the `rust` lane of `scripts/ci-local.sh` compiles through it, with one
+  cache of at most 10 GB for every checkout. It is optional: without it the lane runs as before.
+
+- **Contributor checks: validation runs the tests of every language a branch changed.** The gate's
+  test command builds the TypeScript workspace and then runs `scripts/ci-local.sh --affected`, which
+  runs the changed languages side by side.
+
+- **Contributor checks: `--affected` tests only the languages a change touches.**
+  `scripts/ci-local.sh --affected` used to run every language for a change to `docs/`, `fixtures/`,
+  `spec/`, `scripts/` or an unlisted path. It now adds only the TypeScript build and conformance
+  lane for those, and names the languages it skipped. The pull request checks still run every
+  language for them. `MO_CI_FULL=1` still runs every lane locally.
+
+- **`meta export` no longer cuts its output short when it is piped.** The command exited before a
+  pipe had taken all of the text, so a model of more than about 100 KB could reach the next program
+  incomplete, with exit code 0. It now waits until the whole document is written. `--out <file>` was
+  not affected.
+
+- **cli, migrate-ts: `meta migrate status` and truthful `meta migrate apply-pending` across SQLite
+  and Postgres.** Adds the read-only `meta migrate status` subcommand (and `migrationStatus` /
+  `ledgerExists` in `@metaobjectsdev/migrate-ts`) and fixes three bugs in `meta migrate
+  apply-pending`:
+  - `meta migrate status` compares the committed migrations directory against
+    `_metaobjects_migrations` without writing anything (never creates the ledger table, Postgres
+    schema, or a missing SQLite file, and takes no lock). It connects through the same owner rule
+    as `apply-pending`, takes the database from `--db`, `DATABASE_URL`, or `migrate.databaseUrl`,
+    prints the database name and where the address came from (the same first line `apply-pending`
+    now prints), exits `0` when up to date for this code (including when the database is ahead;
+    `--format json` exposes `ahead` for scripts that must stop on extra migrations), `1` when
+    behind, tampered, or missing the migrations directory, and `2` when no database was given, on
+    a database permission error, or when targeting D1 (`wrangler d1 migrations list`) or Flyway
+    (`flyway validate`).
+  - When the migrations directory is missing, `meta migrate apply-pending` now refuses with exit
+    code 1 and names the directory it looked for, rather than reporting `already up to date`. An
+    existing empty migrations directory still exits 0. The refusal lives in the CLI commands so
+    `meta verify --replay` and `meta migrate --apply` keep their behaviour.
+  - When `_metaobjects_migrations` contains migrations that are absent from the code's migrations
+    directory, `apply-pending` now lists them (and returns them as `unknown` in `ApplyPendingResult`
+    and structured `--format json`/`toon` output) instead of reporting `already up to date`, changes
+    nothing for them, and exits 0 — listing the extra migrations first and then applying any pending
+    ones when the database is also behind. The message notes that this is expected after rolling
+    back to older code or when two projects share one ledger table.
+  - `--dry-run` now writes nothing: `applyPending(..., { dryRun: true })` reads the ledger if it
+    exists (via `ledgerExists`) and treats an absent ledger as empty without taking an advisory lock
+    or creating `_metaobjects_migrations` or its Postgres schema.
+
+  Upgrading: a project whose deploy runs `meta migrate apply-pending` without a migrations folder on
+  disk — for example, before authoring its first migration, or when a container image or deploy
+  archive omits the hidden `.metaobjects/` directory — will now fail with exit code 1 naming the
+  missing folder instead of succeeding silently. Include the migrations folder in the deploy
+  artifact, create an empty migrations folder if no migrations exist yet, or pass `--out-dir` to
+  point at it. Scripts that previously matched the words `already up to date` when the database
+  ledger held migrations absent from the deployed code will now see the unknown migration names
+  listed instead (the exit code remains 0).
+
+- **TypeScript CLI: report the metadata load error instead of a database-owner error when `meta migrate` cannot read the model.**
+  When `meta migrate baseline` (or any other Postgres-connecting `meta migrate` subcommand:
+  `--from-db`, `--apply`, `apply-pending`, `status`, `--rollback`) failed to read the model during
+  the pre-connect owner lookup, it printed `migrate: cannot tell which role owns the database`
+  instead of `failed to load metadata`, sending people to look at database roles instead of the
+  model. It now reports the same `failed to load metadata` error and exit code `1` as `meta gen`
+  and the neighbouring commands.
+
+- **The published `@metaobjectsdev/cli` package leaves out its JavaScript source maps**, as
+  `@metaobjectsdev/codegen-ts` already does. The install is 0.7 MB smaller. The TypeScript source and
+  the declaration maps still ship, so go-to-definition works as before.
+
+- **cli: wait for Postgres pool connections to close before dropping scratch databases** so `meta
+  verify --db` and `meta migrate` do not trigger unhandled `57P01` pool errors during teardown.
+  `buildKyselyFromUrl` now closes its `pg.Pool` through `pgPoolCloser`, which waits for every
+  connected client to finish `client.end()` (`remove`) before resolving and absorbs pool errors only
+  after closing has begun (errors arriving before shutdown still surface).
+
+- **Cloudflare pack: Access applications and Pages custom domains are listed with their manual
+  steps.** The pack's `unexpressed.md` names a Cloudflare Access application for each host name of
+  an `app.service` that is not `@public`, with the roles that call it, and the steps that attach a
+  Pages project's custom domain (production) or point a host at a preview branch's alias. It reads
+  only what the model and settings already say; core's vocabulary and `metamodelVersion` are
+  unchanged. Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+- **Cloudflare pack: Cloudflare is generated from the one deploy model; `deployment.worker`,
+  `deployment.pages` and `cloudflare.*` are retired (ADR-0070).** The independent `cloudflare` pack
+  reads `deployment.system`, `deployment.app`, placement on a platform whose emitter is `wrangler`,
+  grants and `.metaobjects/settings.json`, as the `railway`, `compose` and `systemd` packs do, so an
+  app has the same variables on all four: a Worker's D1, KV, R2 and queue bindings come from its
+  role's grants and the settings' products, its secrets from `secrets.stores`, and each Worker is told
+  its release in the `RELEASE_` variables. The independent `systems` pack is removed, and the `config`
+  pack's `vault.infisical` and `scope.env` with it. `@metaobjectsdev/metadata` names each retirement: a
+  model that still has one fails with the replacement and where the migration steps are
+  (`packs/cloudflare/CHANGELOG.md`). Packs are TypeScript only and unpublished (ADR-0069); core's
+  vocabulary and `metamodelVersion` are unchanged.
+
+  Upgrading: a model on `deployment.worker` or `deployment.pages` follows the steps in
+  `packs/cloudflare/CHANGELOG.md` ("Moving off `deployment.worker`, `deployment.pages` and
+  `cloudflare.*`"). Rate limiting bindings and `@extra` keys become hand edits in the generated
+  `wrangler.jsonc`, which `meta gen` keeps.
+
+- **`@metaobjectsdev/codegen-ts` ships its built JavaScript without comments, about 0.9 MB less to install.** The comments are still in the `.d.ts` files and in the shipped `src`, so editor help and `meta eject` copies are unchanged.
+
+- **codegen-ts: a string field stored as `jsonb` is read as `unknown`.** The generated read schema typed a
+  `field.string` with `@dbColumnType: jsonb` as `z.string()`, while the database driver answers the parsed JSON
+  value. It is now `z.unknown()`. Generated-output change — regenerate to pick it up; three-way merge
+  preserves hand edits.
+
+- **codegen-ts, runtime-ts: keep every distinct subtype `@column` in generated TPH Drizzle tables**
+  when sibling subtypes sharing one table map the same logical field to different physical column
+  names (TypeScript only). The base Drizzle table now declares each physical column `meta migrate`
+  creates under its camelCase column name (falling back to `<declarer><Field>` when taken), while
+  generated queries, Fastify routes, service operations, and `parse<Base>` map each subtype's
+  reads, writes, filters, sorts, search, paging, and polymorphic base reads back to the logical
+  field name so physical column names never reach the wire. Hierarchies where subtypes share one
+  column name emit byte-identical output.
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+- **A command that borrows a list of keys acts on many rows, in all six languages.** A command whose
+  input has an array field that `extends` its target's key was given a one-row address. It now gets
+  the many-rows address (`POST /purchases/archivePurchases`, the keys in the body), in the routes,
+  the service, the clients and the OpenAPI document. Commands that borrow a single key are
+  unchanged. Generated-output change — regenerate to pick it up; three-way merge preserves hand
+  edits.
+  - **The generated list** offers such a command as a bulk action over the selected rows, whatever
+    the field is named, and no longer warns that it left it out.
+  - **Row checks** in TypeScript and Rust apply to every row the list names, all or nothing: a
+    missing key, a row of another tenant or a row the policy refuses refuses the whole request. The
+    body gets the loaded rows as `ctx.rows` (Rust: `rows`).
+
+  Upgrading: the address of such a command changes from `/<collection>/{key}/<operation>` to
+  `/<collection>/<operation>`. To find one, look for an `operation.*` whose `inputRef` value has a
+  field with `isArray: true` that `extends` an entity's primary key. Update any client that calls
+  the old address, and remove the key placeholder from its `binding.rest` `path` if it has one. A
+  command that declares its target with `objectRef` keeps its address, and its body now also gets
+  the loaded rows. In TypeScript and Rust such a command can no longer return its target entity.
+
+- **Independent packs: `compose`, `railway` and `systemd` can be published and installed.** Their TypeScript
+  ports now build `src` to `dist` (`bun run build`), with a `files` list and `bun`, `types` and `default`
+  exports, like the other packs. Before, their `package.json` pointed only at TypeScript source, so
+  `scripts/pack-prerelease.mjs` stopped with `Script not found "build"` and plain Node could not load them.
+  No vocabulary, generated output or public setting changes; `publish` stays `false` for all three.
+
+- **java, kotlin, csharp, python, rust: a many-to-many relation over a composite key joins on every
+  column of the key.** The Java OMDB resolver (`M2MResolver`), Kotlin Exposed relations and controller
+  order (`KotlinRelationsGenerator`, `KotlinSpringControllerGenerator`), C# runtime resolver, EF Core
+  `UsingEntity` configuration, and minimal-API routes (`M2MResolver`, `DbContextGenerator`,
+  `RoutesGenerator`), and Python runtime `ObjectManagerDb.relate()` used only the first column of a
+  composite `identity.reference`, so a key such as `(tenantId, studentId)` could also match other rows
+  sharing the first column. Every port now pairs each `@fields` entry by position with the referenced
+  key (explicit `@references: "Entity.a,b"` fields, else the referenced entity's primary identity):
+  - **Java / Kotlin**: `ReferenceIdentity.getKeyPairs()`, `M2MFields.deriveReferences(...)`,
+    `M2MResolver` (OMDB), `SpringM2mSupport`, `KotlinM2mSupport`, `KotlinRelationsGenerator`, and
+    `KotlinSpringControllerGenerator`.
+  - **C#**: `MetaReferenceIdentity.KeyPairs()`, `M2MDerivation.DeriveM2MReferences(...)`,
+    `M2MResolver`, `M2MNavigationBuilder`, `DbContextGenerator` (`UsingEntity` composite
+    `HasForeignKey` / `HasPrincipalKey` and junction FK ownership), `RoutesGenerator`, and
+    `ReverseFinderBuilder` (skipping composite references).
+  - **Python**: `reference_key_pairs()`, `derive_m2m_references()`, `resolve_n2m_descriptor()`,
+    `ObjectManagerDb.relate()` (via internal composite-tuple lookup), `m2m_codegen`, and
+    `reverse_fks_for` (skipping composite references).
+  - **Rust**: `reference_key_pairs()`, `composite_key_pairs()`, `derive_m2m_references()`,
+    `Plan` (warning and skipping mismatched composite references), `TraversalPlan` composite key
+    pairs, the `repository` generator, and `meta_store::related_composite`.
+
+  Relations over one-column keys generate as before (the generated Rust `meta_store` crate also gains
+  `related_composite`). A composite reference whose `@fields` do not match the
+  referenced key one for one gets no relation or traversal route, with a warning.
+
+- **Composite-key Drizzle foreign keys, `origin.first` multi-column tie-breaking, composite-key React/Angular forms, C# route comments, and Python `delete_many`.**
+  - **Drizzle composite foreign keys (`@metaobjectsdev/codegen-ts`):** Multi-column enforced `identity.reference` nodes now emit a table-level `foreignKey({ columns: [...], foreignColumns: [...] })` (including three-part and self-referential keys) instead of a single-column `.references()` on the first column; `@enforce: false` still emits none.
+  - **`origin.first` tie-breaking (`@metaobjectsdev/codegen-ts`):** View DDL appends every primary-key column of the related entity in key order as the `ASC` tie-breaker so rows equal on `@orderBy` and leading key columns resolve deterministically by the final key part.
+  - **React and Angular forms (`@metaobjectsdev/codegen-ts-react`, `@metaobjectsdev/codegen-ts-angular`):** A generated whole form for an entity with a composite primary key only creates: it makes no single-id edit request, its file says why in a comment, and it takes no `mode`, `id` or `defaultValues`. A joined to-one section in an `update` group whose target has a composite key is now a generation error naming the form, the entry, the target and its key columns. Flat forms are unchanged: the host submits and can use every key column.
+  - **C# routes (`MetaObjects.Codegen`):** `RoutesGenerator` now documents omitted composite-PK `/{id}` and M:N routes with a comment in the generated routes file rather than emitting a generation warning.
+  - **Python runtime (`metaobjects`):** Added `ObjectManager.delete_many` / `ObjectManagerDb._delete_rows` alongside `update_many` with the same filter compilation, TPH subtype scoping, and empty-filter / derived-field / read-only / append-only refusals.
+
+  Output for single-column keys is unchanged.
+
+- **Composite primary keys and multi-column key lookups in Java and Python (parity with TypeScript, Kotlin, and Rust), plus three-part key proof across all six languages.**
+  Brings Java (`metaobjects-codegen-spring`, `metaobjects-codegen-base`) and Python (`metaobjects` codegen and `ObjectManager`) to the same composite-key rule:
+  - **No single-id HTTP routes (`/{id}` or `/{id}/<relation>`) or single-id repository methods for composite-PK entities or projections:** collection `GET` (and `POST` for writable entities) remain mounted; `GET`/`PATCH`/`PUT`/`DELETE /{id}`, `GET /{id}/<relation>`, and single-id repository methods (`findById`/`update`/`patch`/`delete` in Java; `find_by_id`/`update`/`delete` in Python) are omitted with no generation warning. Each generated controller/router includes a comment noting which routes were omitted and pointing to multi-column lookup instead.
+  - **Runtime safety in Python `ObjectManager`:** `find_by_id`, `update`, and `delete` now reject composite-PK entities with `ValueError` instead of querying by only the first key column; `create` reads back non-RETURNING inserts and write-through views by every key column.
+  - **Permissions, API docs, and cross-port security-tests corpus:** `CrudPermissions` / `crud_permissions_by_package` / `modelPermissionsOf`, API-docs builders, and `fixtures/security-tests-conformance/guarded-full/expected.json` now omit composite-PK `/{id}` routes across every language port, removing the temporary Java/Python split in TypeScript (`surface === "all"`) and Kotlin (`dropCompositeItemRoutes`).
+  - **TypeScript comment fix:** `routesFile` doc comments for composite-PK entities and TPH hierarchies no longer claim all 5 standard endpoints or `/:id` are mounted.
+
+  Output for single-column primary keys is unchanged.
+
+- **Composite primary keys and two-part key lookups (wrong-row fixes across TypeScript, C#, Kotlin and Rust).**
+  Fixes places where a two-part key fell back to only its first column and could return, update, or
+  delete rows sharing that first column (such as another row in the same tenant):
+  - **Item routes (`/:id` and `/:id/<relation>`) are no longer generated for entities or
+    projections with composite primary keys in TypeScript (Fastify and Hono) and Kotlin.** A single
+    path segment cannot identify a multi-column primary key without matching every row that shares
+    the first column. Collection `GET` (and `POST` for writable entities) remain mounted with no
+    warning: TypeScript writes a comment above the entity's generated routes explaining which
+    routes are omitted and which helpers read one record, and Kotlin logs at `INFO`.
+    In Python, the first key column still decides until the follow-up change updates it to the
+    same rule. Java's writable controller still mounts `/{id}` routes for a composite key that
+    take one `Long`, which cannot name a row by itself; the follow-up removes them.
+    - **What to use instead:** call the generated typed query helpers with every key column
+      (`find<Entity>ById(db, k1, k2)`, `update<Entity>(db, k1, k2, patch)`,
+      `delete<Entity>ById(db, k1, k2)` — now updated to take and AND every primary-key column),
+      query the collection endpoint with filters (`GET /<collection>?filter[<k1>]=...&filter[<k2>]=...`),
+      or use `ObjectManager.load("<Entity>:k1,k2")` / `findFirst(...)` (`ObjectManager.findById` now
+      refuses composite keys with `MetadataError` instead of querying only the first column). In
+      Kotlin, filter `GET /api/<collection>` or query `<Entity>Table` directly.
+    - **Runtime safety guard (TypeScript):** `mountGetRoute`, `mountUpdateRoute`,
+      `mountDeleteRoute`, and `mountReadOnlyCrudRoutes` (when `itemRoutes !== false`) in both
+      Fastify and Hono now throw if called with multi-column `keyColumns`, so older generated route
+      files cannot silently update or delete every row matching the first column. Downstream
+      TypeScript generators (OpenAPI, API docs, TanStack hooks, Angular services, and security
+      tests) match the same single-column item-route rule.
+  - **Single-id related reads (TypeScript, C# and Kotlin):** composite-PK sources emit no single-id
+    `GET /:id/<relation>` routes or single-id relation query helpers (TypeScript notes the omission
+    in a comment above the generated routes with no warning, Kotlin logs the controller omission at
+    `INFO` and warns when skipping single-id relation helpers, and C# warns on route omission);
+    single-PK sources traversing a composite source-side link now fetch the source record and match
+    every column of the source key; TypeScript `queriesFile()` no longer generates single-scalar
+    reverse FK finders for composite references.
+  - **TypeScript symmetric M:N deduplication:** `ObjectManager` / `n2m-resolver` now compares and
+    deduplicates symmetric M:N keys by canonical target field name across every key column, so
+    mirrored rows collapse and reordered composite references keep distinct rows.
+  - **Rust junction arity mismatch:** `resolve_pairs` and junction planning skip a junction that has
+    one two-column reference and one mismatched single-column reference with a warning on either
+    side instead of halting generation.
+
+  Single-column primary keys and references are otherwise unchanged. One exception: Kotlin's generated
+  create handler now writes a caller-supplied value for a key column that has a default (`@default` /
+  `@dbDefault`), where it dropped that value before.
+
+- **Composite-key `@sourceRefField` disambiguation, name pairing, and directed M:N self-join derivation across all five loader ports (TypeScript, C#, Java/Kotlin, Python, Rust).**
+  - **Multi-column `@sourceRefField` resolution:** On `@cardinality: one` relationships and directed M:N self-join junctions, `@sourceRefField` now checks for a unique candidate whose first column matches (preserving existing behavior for single-column keys), otherwise for a unique candidate containing the declared field in any column (so composite references sharing a prefix column such as `(tenantId, buyerId)` and `(tenantId, sellerId)`, or three-part keys sharing two leading columns, are told apart by naming a unique later column). **Behavior change:** a model whose `@sourceRefField` names a column that is the first column of several references now fails to load with `ERR_INVALID_RELATIONSHIP` (naming every candidate with all its columns and telling the author to name a column only one of them has), where the first declared reference was silently taken before; it never falls through to name pairing.
+  - **Composite name pairing:** Step 3 of the reference resolution ladder applies the same rule — unique match on reference name plus first column, otherwise unique match on reference name plus any column — so name pairing resolves unique later columns and refuses shared leading columns.
+  - **Cross-port conformance:** Added five shared fixtures under `fixtures/conformance/` covering later-column resolution, ambiguous shared-column refusal, three-part keys, and composite directed M:N junctions.
+
+  Output and behavior for single-column keys are unchanged.
+
+- **Config pack: secret stores come from the settings file (ADR-0070, call 13).** The independent
+  `config` pack's key manifest and `.keys-axi.toml` generators read `secrets.stores` from
+  `.metaobjects/settings.json` instead of `vault.infisical` nodes: one `.keys-axi.toml` table per
+  `infisical` store, keyed by its Infisical environment. The settings file gains an optional
+  `secrets.default` naming the store a developer's tools use when no environment is given (the
+  top-level `scope` and `default_environment` of `.keys-axi.toml`); naming an undeclared store is
+  `ERR_SETTINGS_UNKNOWN_STORE`, and `@metaobjectsdev/sdk` exports `resolveDefaultStore`.
+  `vault.infisical` and `scope.env` are retired once the `railway` and `cloudflare` emitters read
+  the settings too (see the cloudflare pack's entry). Packs are TypeScript only and unpublished
+  (ADR-0069). See `packs/config/CHANGELOG.md`.
+
+- **Constraint-error classifiers no longer mistake written values for database constraints**
+  (TypeScript, Python, Java, Kotlin, C#; verified in Rust).
+  Each link in the error chain is now inspected on its own using exact driver error codes
+  (Postgres SQLSTATE `23503`/`23505`/`23514`/`23502`, extended SQLite codes, and MySQL codes
+  and numbers) instead of searching concatenated error messages that can hold SQL and bound
+  parameter values. Message text is consulted only on the driver's own error when the code
+  does not identify the constraint kind (generic `SQLITE_CONSTRAINT` / D1) and only at the
+  database's fixed opening words. In TypeScript, `drizzle-driver` and `kysely-driver` now
+  share `constraintKindOf` from `constraint-errors.ts`.
+  Generated-output change for Kotlin controllers — regenerate to pick it up.
+
+- **Two new advisories, an importable Python enum, and a filtered update on Python and Java.**
+  - **cli:** `meta verify` advises when a field copies another instead of linking to it: a field on
+    a template's payload or reply object with the name and type of an entity field and neither
+    `extends` nor an origin (`WARN_UNLINKED_FIELD_COPY`), and one string field name on three or more
+    objects with differing `@maxLength` (`WARN_FIELD_LENGTHS_DIFFER`). `meta verify` and `meta gen`
+    advise when a declared table name is typed inside SQL text in your own source (`table-name`),
+    naming the constant to use. None of these fails a build.
+  - **python:** an enum declared on a field now generates an importable `<Entity><Field>Enum` class
+    beside the field, as TypeScript does. The field keeps its `Literal[...]` type. Generated-output
+    change — regenerate to pick it up. Each model with an
+    inline enum gains the class and nothing else.
+  - **python, java:** `ObjectManager.update_many(entity, filter, data)` and
+    `ObjectManager.updateObjects(connection, metaObject, expression, values)` write every matching
+    row in one statement and return how many. A guarded status change is one call, and `0` means
+    another writer got there first. A read-only object and an empty filter are refused.
+  - **java, fix:** a read, count or delete on a single-table (TPH) subtype with an `OR` in its
+    expression could reach another subtype's rows. The expression is now grouped before the
+    subtype condition is added.
+
+- **Core's four references are declared in data in every port.** `relationship.* @objectRef`,
+  `identity.reference @references` and `field.object` / `field.map @objectRef` now carry the
+  reference facet (`ref`) in `spec/metamodel/relationship.json`, `identity.json` and `field.json`,
+  and every port (TypeScript, C#, Java and Kotlin, Python, Rust) reads them from there instead of
+  declaring them in its own code. Each keeps its error code (`ERR_INVALID_RELATIONSHIP`,
+  `ERR_INVALID_REFERENCE`, `ERR_UNRESOLVED_OBJECT_REF`), so a model of core types loads, and
+  fails, exactly as before. An extension subtype that inherits a core type's reference attribute
+  now gets the same reference check, which it did not before: a provider subtype that takes
+  `relationship.base`'s `@objectRef` (in TypeScript, through `extendsBase`) raises
+  `ERR_INVALID_RELATIONSHIP` for a dangling target, and in Java a custom subtype inheriting
+  `relationship.base`, `field.object`, `field.map` or `identity.reference` raises that type's code
+  on every registry path. The registry manifest
+  (`fixtures/registry-conformance/expected-registry.json`) now writes `ref` on those seven
+  attributes; `metamodelVersion` does not move.
+
+- **csharp (MetaObjects, MetaObjects.AspNetCore, MetaObjects.Codegen): opt-in call timers (`timers.generate`).**
+  Adding `"timers": { "generate": true }` to `.metaobjects/config.json` wires in-process call timing
+  into generated ASP.NET Core minimal-API routes (`RoutesGenerator`) via `CallTimerEndpointFilter`
+  and declared-operation services (`ServiceGenerator`) via `CallTimers.OpenLayer`. Absent or `false`
+  leaves generated code byte-identical; nothing about timers is metadata. `MetaObjects.AspNetCore`
+  (`TimerRegistry`, `CallTimers`, `CallTimerEndpointFilter`, also copied by `dotnet meta eject`)
+  ships the dependency-free, thread- and async-safe, AOT/trimming-safe (no reflection) timer core
+  with fixed-size 100-bucket logarithmic histograms, a 10,000-name cap with one overflow row
+  (`__other__` / `overflow`), non-resetting snapshots, failure counting (including cancelled async
+  calls) with exception passthrough, single-layer deduplication via `AsyncLocal`, and one-line
+  `CallTimers.Timed` / `CallTimers.TimedAsync` helpers for hand-written code (also active when
+  `timers.generate` is off). See `docs/ports/csharp.md`.
+
+- **C#: tests pin parent-relative dotted reference-facet values.** A value such as
+  `..::Parcels.api` resolves its owner from the declaring package, and one naming another type or
+  no node is refused (`ERR_REF_WRONG_KIND`, `ERR_REF_UNRESOLVED`). Tests only; no behaviour,
+  public API or generated-output change.
+
+- **The C# loader reads and enforces the reference facet** (`ref` on a `type: "attr"` entry of a
+  provider definition, `spec/metamodel-definitions.md`), matching the TypeScript loader: the spec
+  reader validates the facet and carries it to `AttrSchema.Ref`, the lookup is typed by the target,
+  a dotted value resolves `System.child` and `pkg::System.child`, a bare value is looked for in the
+  referrer's own containers first, and a value that names nothing (`ERR_REF_UNRESOLVED`), the wrong
+  kind of node (`ERR_REF_WRONG_KIND`) or a node of another system (the facet's own code) is
+  refused. A canonical value is the path the lookup walked, and a value whose canonical spelling
+  would not look up the same target is kept as written. The registry manifest writes `ref` only on
+  an attribute that has one. A provider's own code that is not an `ErrorCode` member now keeps its
+  spelling in `MetaError.ProviderCode` (`Code` stays `ERR_UNKNOWN`; `CodeName` gives either). A
+  parent-relative `@references` value (`..::Address.id`) now resolves its owner instead of reading
+  the `..` as one.
+
+  Upgrading: C# `ReferenceDescriptor` is now `(Attr, Facet)`. A provider that sets
+  `TypeDefinition.References` in code builds `new ReferenceDescriptor(attr, new ReferenceFacet(...))`.
+  `TargetType` (now the list `TargetTypes`, since a facet may name several types; a constructor taking one type name remains) and `ErrorCode` move onto `ReferenceFacet` (where `ErrorCode` is optional),
+  `TargetSubType` becomes the list `ReferenceFacet.TargetSubTypes`, and `DottedFieldPath` becomes
+  `ReferenceFacet.FieldPath`.
+
+- **csharp (MetaObjects.AspNetCore): `GET /timers` read endpoint and shared conformance cases.**
+  Adds `TimersEndpoint` (`TimersGuard`, `CreateGuard`, `ParseQuery`, `Query`, `WantsJson`,
+  `FormatText`, `FormatJson`, `Evaluate`) and the ASP.NET Core minimal-API extension
+  `MapTimersRoute` (also copied by `dotnet meta eject`) for the `timers` library
+  (`metaobjects::timers`): constant-time `timers.read` key guard reading the secret by environment
+  variable name only (unregistered when unset or empty, empty 404 identical to any unknown address
+  on missing/wrong key or non-GET request, never storing or logging the key), five validated query
+  filters (`includeZero`, `slowerThanMs`, `minCalls`, `changedSince`, `top` defaulting to 50),
+  non-resetting reads, and compact text (default) or JSON via `Accept` (trimming/AOT-safe via
+  `Utf8JsonWriter`, zero reflection). Verified against all 28 shared cases in
+  `fixtures/timers-endpoint-conformance/cases.json`. See `docs/ports/csharp.md`.
+
+- **`dotnet meta verify` runs model rules, and checks the systems model (plan row H-cs, ADR-0070
+  Amendment 5, C#).** C# now has the model-rule hook: a provider registers whole-model rules with
+  `TypeRegistry.RegisterModelRule(IModelRule)`, the loader carries them on `MetaRoot.ModelRules`
+  without running them, and `dotnet meta verify` runs each one, prints
+  `dotnet meta verify — model rules: N rule(s) from M provider(s).` and its findings on stderr, and
+  exits 1 on an `error` finding (a `warn` never fails it). A rule that throws, or returns a finding
+  whose severity is not `error` or `warn`, is reported as `ERR_MODEL_RULE_FAILED`. The C# systems
+  provider registers the same four rule groups as TypeScript, with the same codes, messages and scoping:
+  `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS`, `ERR_API_NOT_CARRIED`, `ERR_EXTRACT_NOT_GRANTED`,
+  `WARN_MATVIEW_NEVER_REFRESHED`, `ERR_EXTRACT_SHAPE_MISMATCH`, `ERR_SCHEDULE_BREAKS_PROMISE`, and the
+  `security` rules (`ERR_CLIENT_STORE_GRANT`, `WARN_SERVICE_RUNS_AS_OWNER`, `WARN_CREDENTIAL_SHARED`,
+  `WARN_GRANT_ALL_OPERATIONS`).
+  C# runs `fixtures/model-rules-conformance/` and the rules arm and `"verify"` cases of
+  `fixtures/systems-conformance/`.
+  - **What you will see.** Every `dotnet meta verify` now prints the model-rules summary line
+    (`5 rule(s) from 2 provider(s)`); a model with no system finds nothing and exits as before.
+    `WARN_ADOPTED_KEY_UNNAMED` stays in the TypeScript delivery pack. No vocabulary changes;
+    `metamodelVersion` is unchanged.
+
+- **cross-port REST: opt-in declared-only sort across all ports and six-language request-key filters.**
+  Java (`SpringControllerGenerator` `<listSort>declared</listSort>`), Kotlin
+  (`KotlinSpringControllerGenerator` `<listSort>declared</listSort>`) and Python
+  (`routes` `options: { sort: declared }` / `router_generator(sort="declared")`) join C#
+  (`RoutesSort.Declared`) in running the shared `fixtures/api-contract-conformance/declared-sort/`
+  scenarios over HTTP, with entity, TPH, projection and report coverage documented in
+  `docs/features/keeping-lists-small.md`. Defaults remain unchanged until 2.0 (TypeScript and Rust
+  already sort declared fields only as shipped). In addition, C#, Java, Kotlin, Python and Rust now
+  match TypeScript's request-key filter rule: on an `object.entity`, an unmarked single-field
+  primary key and any reference field that another entity's to-many relationship points back through
+  accept `eq` and `in` only (never credentials, never ordinary unmarked references, and without
+  widening `?sort=` or `?search=`). Each single-table (TPH) route answers for its own entity, so a
+  base route refuses a key that only a relationship to a subtype justifies. Pinned across all six ports by the new
+  `fixtures/api-contract-conformance/request-key-filters/` sub-corpus. Generated-output change —
+  regenerate to pick it up; three-way merge preserves hand edits.
+
+  Upgrading: `id` (the single-field primary key of any `object.entity`) is now filterable (`eq` and
+  `in`) on every entity with a single key — including entities where no field was marked
+  `@filterable`. Regenerate routes, filter allowlists, client filter types, and OpenAPI docs to pick
+  up the added primary-key filter.
+
+- **Independent packs: `delivery` and `cloudflare` are pack-publishable like `config`.** Both
+  TypeScript ports now build `src` to `dist` (`bun run build`) with a `files` list and `bun`,
+  `types` and `default` exports, so a plain Node project can install the packed tarballs and run
+  `meta gen` against them; the delivery pack's vocabulary is embedded from
+  `packs/delivery/metamodel/delivery.json` (`bun run embed` in `packs/delivery/typescript`, held
+  by a staleness test) instead of imported from a file outside the package.
+  `scripts/pack-prerelease.mjs` pins a sibling-pack `workspace:*` dependency to the newest
+  private `-rc.N` of that sibling, and refuses the publish when there is none, so the three
+  publish in dependency order (`config`, then `delivery`, then `cloudflare`); `delivery` and
+  `cloudflare` are written against metamodel 1.4, which no published core carries yet, so they
+  publish with `--skip-floor-test` (docs/features/prerelease.md, section 8). No generated output,
+  vocabulary or public setting changes; `publish` stays `false` for all three packs.
+
+- **Delivery pack: the estate vocabulary (ADR-0070, calls 3 to 6).** The independent `delivery`
+  pack registers `location.jurisdiction` (`@countries`) with `location.region` and
+  `location.zone` under it, `environment.stage` (`@owner`, `@purpose`, `@lifespan`),
+  `deployment.system` and `deployment.app` (`@locations`, `@mode`) and `provision.resource`
+  (`@locations`, `@replication`, `@consistency`): where systems and apps run, in the company's
+  own words, with no platform, product or size. It retires `environment.standing`, `.ephemeral`
+  and `.local` and the platform attributes of `deployment.base`, which the `railway` and
+  `cloudflare` packs now declare on their own deployment subtypes. Packs are TypeScript only and
+  unpublished (ADR-0069); core's vocabulary and `metamodelVersion` are unchanged. See
+  `packs/delivery/CHANGELOG.md`.
+
+- **Delivery pack: jobs in an active-active system run at the first location only, and the address
+  list includes credentials inherited through a role group.** `estateTargets` and `keptOf` now share
+  one placement rule implementing P9: an `app.job` in an `activeActive` `deployment.system` is placed
+  at the deployment's first location only (when the system deployment still holds that region under
+  P2), so every platform emitter places the job once and a resource used only by jobs is not derived
+  in other regions while resources shared with services stay there. The model rules of `meta verify`,
+  the derived provisions and the address list follow the same rule: a job no longer raises
+  `ERR_REPLICATION_UNDECLARED` for a second region or has an address entry from it. `addressList` now passes the
+  owning role to `grantCredential(grant, owner)`, matching `checkAdoptedKeys` and `namesContract`, so
+  a `grant.api` inherited through `@memberOf` keeps the `@runsAs` role's `@credential`.
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+  Upgrading: a job in a two-region active system now stands in one region — regenerate deploy files
+  to remove the duplicate job and any job-only resource derived in the second region.
+
+- **all six ports: a dependency's value object reached by an application's own generated object is generated alongside it.**
+  When an application's own entity, value object, or template reaches a dependency's `object.value` through a field (`field.object` / `field.map @objectRef`), `@parameterRef`, `@payloadRef`, or `@responseRef` under the default scope — or a `scope.include` that does not name the dependency — TypeScript, C#, Java, Kotlin, Python, and Rust now all generate that value object (transitively through nested value objects, plus any shared `field.enum` or abstract field either one uses) so the generated code compiles. Nothing else of the dependency is generated: no unreached value object, and no entity, table, route, or migration of the dependency. A field referring to a dependency's `object.entity` keeps its previous behaviour.
+
+  When `scope.exclude` rules out a reached dependency value object, all six ports now stop generation before writing code and name the referencing field, the value object, and `scope.exclude`. In TypeScript `scope.exclude` continues to scope the project's own output; C#, Java, Kotlin, Python, and Rust read `scope.exclude` for this refusal only. Pinned by three new shared codegen cases in `fixtures/dependency-conformance/` with a compile proof in every port. See [docs/features/metadata-dependencies.md](docs/features/metadata-dependencies.md#whats-excluded-by-default-and-how-to-opt-a-package-back-in).
+
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+  Upgrading: a project whose own entity holds a dependency's `object.value` under the default scope now receives generated files for the reached value object(s) and their shared enums in TypeScript, Java, Kotlin, Python, and Rust (matching C#), where previously those five ports either emitted uncompilable imports or refused with `ERR_RUST_UNSUPPORTED`. If `.metaobjects/config.json` lists a reached dependency value object under `scope.exclude`, generation now stops in all six ports (previously C#, Java, Kotlin, Python, and Rust did not read `scope.exclude`); remove the value object from `scope.exclude` so the generated code can compile.
+
+- **Metadata dependencies (all ports): every unmarked local declaration in a dependency's package
+  is refused before merge (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`).** A package supplied by a metadata
+  dependency belongs to its publisher. A local top-level declaration in that package is now allowed
+  only when it carries `overlay: true`; every other local declaration there — whether a new name or
+  a same-name placeholder left behind after the publisher starts shipping its own package — is
+  refused before merge in TypeScript, C#, Java/Kotlin, Python and Rust. The error message names the
+  node, the file it is in, and the dependency, and states the ways out: delete the local
+  declaration (or move it to a package you own), or mark it with `overlay: true` to amend the
+  dependency's node. Running the check before merge guarantees that a stale placeholder beside a
+  newly-added dependency fails with `ERR_DEPENDENCY_PACKAGE_NOT_OWNED` instead of merging silently
+  or raising `ERR_MERGE_CONFLICT`.
+
+  Upgrading: a project that previously redeclared a dependency's node locally without `overlay: true`
+  will now fail to load with `ERR_DEPENDENCY_PACKAGE_NOT_OWNED` naming the file and the object. If
+  the local file was a placeholder for an external system that now publishes its own package, delete
+  the placeholder file (or move it to a package you own). If the local declaration was intended to
+  amend the dependency's node, add `overlay: true` to that top-level declaration.
+
+- **config, delivery, deploy packs and sdk: typed `app @settings` link and per-environment `environments.<Env>.settings` values (TypeScript only).**
+  - **Typed link (`app @settings`):** `@metaobjectsdev/pack-config` registers `@settings` (a string list) on `app.*` as a typed reference to `object.settings` (optional extension per ADR-0050). A misspelled name is refused at load (`ERR_REF_UNRESOLVED`), and a non-settings target or an abstract `object.settings` is refused at load (`ERR_REF_WRONG_KIND`); an app may name concrete children of an abstract group, never the abstract group itself.
+  - **Per-app variables from one naming rule:** every field of each group named by `app @settings` becomes a variable of that app in `names.json` and across Compose, Railway, Cloudflare and systemd, derived by one shared rule (`settingEnvName` in `@metaobjectsdev/pack-config`: `@envName`, else `<GROUP>_<FIELD>`). Two sources giving one variable name for one app are refused with `ERR_NAMES_CLASH`, naming both. `@phase: build` settings are passed at build time where supported and noted in `unexpressed.md` where a platform or pre-built image cannot pass them.
+  - **Per-environment values (`environments.<Env>.settings`):** `.metaobjects/settings.json` adds `environments.<Env>.settings`, keyed `pkg::Group.field`, supplying values to every app in that environment that names the group. Precedence, most specific wins: model `@default`, then `environments.<Env>.settings`, then `environments.<Env>.variables.<app>`. Values are checked against the field's scalar subtype and validators (`ERR_SETTING_INVALID_VALUE`), unknown keys fail with `ERR_SETTING_NAMES_NOTHING`, plain values for `@secret` fields fail with `ERR_SECRET_VALUE_IN_SETTINGS` (their values come from the adopted secret store), and missing `@required` non-secret settings with no `@default` in a deployed environment fail with `ERR_SETTING_REQUIRED` naming the exact key to add. Apps that name no settings group are unchanged.
+  - **Group-held grants (`@memberOf`) in delivery and deploy packs:** `appGrants` in `@metaobjectsdev/pack-delivery` now follows `@memberOf` transitively using the same rule as core's `triggers` rule (keeping the app's `@runsAs` role or held `role.token` as the login owner). A job or app whose grant comes through a `role.group` now receives its connection variables, derived provisions, `ERR_PRODUCT_UNSET` checks, Cloudflare queue consumer/producer bindings and `ERR_CLOUDFLARE_TRIGGER` checks, and Compose Valkey ACL users across all platforms.
+  - **Upgrade:** replaces the old systems-pack `app @settings` attribute (which was retired during the Cloudflare pack rewrite in favour of loose per-app variables) — apps migrating from it can keep `@settings` referencing concrete `object.settings` groups and move shared per-environment values into `environments.<Env>.settings` (leaving per-app overrides in `environments.<Env>.variables.<app>`).
+
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+- **deploy packs and sdk: names, existing resources, consumer groups, backups, settings homes and unread-key checks (TypeScript only).**
+  - **Per-environment physical names:** `names.json` keeps its shape and stays byte-identical across
+    settings files; its contract now states that `value` is the default name, an emitter may qualify
+    or override it per environment, an app reads the variable and never the literal, and an emitter
+    may omit a login or secret variable where the platform supplies identity (noting it in
+    `unexpressed.md`). Every deploy pack (`compose`, `railway`, `cloudflare`, `systemd`) now reads
+    `name` on a resource or provision and wires that physical name into app variables and created
+    resources. A `name` holds letters, digits, `_`, `.` and `-` only and does not start with `.` or
+    `-`, because it reaches generated scripts and file paths; anything else is `ERR_SETTINGS_INVALID`.
+  - **Existing resources (`provision: "existing"`):** a reserved `provision` key (`"create"` default,
+    or `"existing"`; any other value is refused with `ERR_SETTINGS_INVALID`) tells Compose, Railway,
+    Cloudflare and systemd to omit creation, backup and removal while still wiring addresses and
+    names. The retired `@managedBy` message now names `"provision": "existing"` as the replacement
+    for `managedBy: external`.
+  - **Per-app consumer groups:** stream and eventing consumer groups now derive as `<system>.<app>`
+    rather than `<system>.<role>`, so two apps sharing one role never share a group by accident; an
+    app's `consumerGroup` setting overrides the derived name.
+  - **Unified backup settings:** `backupSchedule` (five-field UTC cron) and `backupDays` (whole
+    number of days, `0` disables backups) are now the one pair of backup setting names across every
+    pack; the old `backup` and `keepBackups` spellings fail with `ERR_SETTINGS_INVALID` naming the
+    new keys. Compose, Railway and Cloudflare note them in `unexpressed.md`.
+  - **New settings homes:** `.metaobjects/settings.json` now accepts top-level `apps.<app>` (for all
+    environments, under `purpose` and `environment`), `environments.<Env>.resources.<resource>` (for
+    one resource in one environment, under `provisions`), and `environments.<Env>.paths.<app>` (a
+    list of route paths beside `hosts`, checked as an app rather than a jurisdiction).
+  - **Unread settings reported (`WARN_SETTING_UNREAD`):** each deploy pack declares the settings
+    keys it reads once on `Generator.settingsKeys`, and `meta verify` reports any key that no
+    installed generator reads with its origin file, key path and nearest known key.
+
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+  Upgrading: replace `backup` with `backupSchedule` and `keepBackups` with `backupDays` in
+  `.metaobjects/settings.json` (and `RESOURCE_SETTING_BACKUP` / `RESOURCE_SETTING_KEEP_BACKUPS`
+  with `RESOURCE_SETTING_BACKUP_SCHEDULE` / `RESOURCE_SETTING_BACKUP_DAYS` in any custom code
+  importing from `@metaobjectsdev/pack-systemd`).
+
+- **core systems vocabulary and deploy packs: job triggers (`@onMessages`, `@onEvents`, `@onFiles`), held tokens (`role.service @holds`), and command health checks (`runtime.process @healthCommand`).**
+  - **What starts a job (`app.job`, all six ports):** `@onMessages` (list of `resource.queue`, same
+    system, `ERR_TRIGGER_OTHER_SYSTEM`), `@onEvents` (list of `operation.event`, any system), and
+    `@onFiles` (list of `resource.objectStore`, same system, `ERR_TRIGGER_OTHER_SYSTEM`) declare
+    what launches a job beside `@schedule`. A job may combine several and a schedule too; a grant
+    never starts an app, and a job with none of these and no `@schedule` runs only when someone runs
+    it. A new core `triggers` model rule in `meta verify` (`ERR_TRIGGER_NOT_GRANTED`, all ports)
+    checks that the job's `@runsAs` role (directly or through `@memberOf` groups) holds a consuming
+    or reading grant on each trigger target.
+  - **Who holds another system's token (`role.service @holds`, all six ports):** a typed list of
+    `role.token` nodes the service role presents. The loader refuses any token whose `@heldBy` does
+    not name the service role's system (`ERR_TOKEN_NOT_HELD_BY_SYSTEM`), and `@heldBy` stays scoped
+    to organizations and systems. The delivery pack emits the held token's variables and adopted
+    secret keys (`keySource: "adopted"`) on the holding role's app, and `settings` requires an
+    adopted secret store when a held token carries secrets.
+  - **Health by command (`runtime.process @healthCommand`, delivery and platform packs, TypeScript
+    only):** an array of strings for a process with no port, mutually exclusive with `@healthPath`
+    (`ERR_DELIVERY_HEALTH_CONFLICT`), required to be non-empty and free of control characters
+    (`ERR_BAD_ATTR_VALUE`). Compose
+    writes it as the container's Docker `healthcheck` (`["CMD", ...]`) and `deploy.sh` /
+    `control.sh` wait for Docker's health status; systemd runs it in its health step; Railway and
+    Cloudflare list it in `unexpressed.md`. `app.service`'s description no longer states that every
+    service listens on a port.
+  - **Breaking: Cloudflare stops guessing queue consumers (`ERR_CLOUDFLARE_TRIGGER`).** `@metaobjectsdev/pack-cloudflare`
+    now binds `queues.consumers` from `app.job @onMessages` rather than inferring them from
+    `grant.queue @access: consume`. Any Cloudflare model where an `app.job` holds `grant.queue consume`
+    without `@onMessages`, or where a non-job app (such as `app.service`) holds `grant.queue consume`,
+    is refused with an error naming the app, the queue and the `onMessages` line to add. `@onFiles`
+    and `@onEvents` are listed in `unexpressed.md` on Cloudflare, and all three triggers are listed
+    in `unexpressed.md` on Compose, systemd and Railway.
+
+  Upgrading: in any Cloudflare model that relied on `grant.queue @access: consume` to generate a
+  `queues.consumers` entry, add `onMessages: [<queue>]` on the `app.job` (or move a consuming
+  `app.service` to an `app.job` with `onMessages: [<queue>]` on the same Worker) and regenerate.
+
+- **An app can now be given a storage volume.** `grant.volume` on the role an app runs as names a
+  `resource.volume` and says `access: read` or `readWrite`. The app reads the path from
+  `<VOLUME>_PATH`. The Compose, systemd and Railway packs mount it; the Cloudflare pack refuses,
+  because a Worker has no lasting disk. All five metamodel registries, and Rust's, load the word.
+
+  Upgrading: a model that declares no volume needs nothing. For each `resource.volume`:
+  1. Add `grant.volume: { resource: <volume>, access: readWrite }` to the role of each app that
+     writes it, and `access: read` for each that only reads. An app with no `runsAs` needs a role
+     first.
+  2. In the app, read `<VOLUME>_PATH` instead of a fixed path. If you cannot change the image, set
+     `resources.<volume>.mountPath` to the path it expects.
+  3. If you set `<VOLUME>_PATH` yourself under `environments.<Env>.variables`, remove it, or
+     `meta verify` reports `ERR_NAMES_CLASH`.
+  4. If you added the mount to a generated file by hand, remove that edit before you run
+     `meta gen`. Your data stays: the Docker volume and the host directory keep their names.
+  5. systemd system units: an app that is run as a command and writes a volume needs
+     `apps.<app>.user`. Run the volume's `provision.sh` before the deploy: a unit does not
+     start while the directory is missing.
+  6. Railway, if you created the volume by hand: run `railway config pull`, then set the volume's
+     `name` and `mountPath` to what it shows, before you apply. Read the plan, and stop if it
+     deletes or detaches a volume.
+  7. `meta verify` now checks the volume's `@residency` and regions where its apps run.
+  8. Remove `product` from a volume's settings on Compose, systemd and Railway: they make the
+     volume themselves, and refuse a product.
+
+- **docs: guidance on keeping lists and responses small.** Added
+  `docs/features/keeping-lists-small.md` covering search-as-you-type drop-downs, report and
+  declared-query totals, visible-only refreshes (with a 10,000-row measurement), built-in list
+  limits, proxy-level HTTP compression, and two copyable `requirement.architectural` templates
+  with deployment checks; linked it from `docs/features/api-contract.md`, `docs/README.md`, and
+  the TanStack runtime-UI skill reference, and noted proxy compression in the systemd and
+  Compose pack READMEs.
+
+- **`@metaobjectsdev/docs-site` and `@metaobjectsdev/render` no longer ship their JavaScript source maps**,
+  as `codegen-ts` and `cli` already do not. The type declarations, their maps and the TypeScript source are
+  still in both packages, so go-to-definition works as before.
+
+- **The docs view links every reference the loader resolved, whatever the attribute is called.** The view (the
+  model explorer's data) linked an attribute only when its name was on a fixed list, so a reference declared
+  with a reference facet showed as plain text: a system's `@owner`, an app's `@runsAs` and `@provides`, a
+  grant's or a source's `@resource`. Each is now a link, with its entry in `refs` and in the target's
+  `referencedBy`, in every port. The Rust loader now records what a facet reference resolved to, as the other
+  ports already did. A new `quillhaven` case in `fixtures/explorer-conformance/` pins it.
+
+  Upgrading: the docs view and docs site of a model with facet references gain links; regenerate them. Other
+  models are unchanged. In Rust, `metaobjects::node::Attr` has a new public field, `resolved_targets`: code
+  that builds an `Attr` literal sets it to `None`.
+
+- **all ports: an opt-in end-of-turn check for Claude Code, and a new note on generated files.**
+  `agent-docs --end-of-turn-check on` (Maven: `-Dmetaobjects.endOfTurnCheck=on`) adds a `Stop` hook
+  to `.claude/settings.json`. Each time the agent finishes, the port's own `verify --codegen` runs if
+  the model or a generated file changed since the last clean check, and a failure is handed back to
+  the agent once. It is off by default, says nothing when clean, and steps aside with one line when
+  it cannot check. `verify --codegen --detailed-exitcode` is new (not in Maven) and exits 3 when the model or the
+  generated code is wrong (a model that a generator refuses included), against 1 or 2 when the check could not run; without it exit codes are
+  unchanged. Every port runs `fixtures/agent-check-conformance/`.
+
+  The note at the top of a generated file now says to change the model and run `gen`, and what
+  happens to a hand edit in that language: TypeScript merges it and `meta verify --codegen`
+  reports it, failing only when `verify.handEdits` is `fail` (`*.names.ts` files say
+  `"always fails on it"` because they never allow hand edits); the other ports do not merge it and
+  their `verify` fails on it. In TypeScript, two further generated-file changes show up on
+  regeneration: the `placeholder` JSDoc comment above an entity constant now advises adding
+  `placeholder` on a copy the project owns in its own module rather than editing the generated file;
+  and every entity with optional nullable columns now also exports `<Entity>InsertWithNullsSchema`
+  (extending `<Entity>InsertSchema` to accept an explicit `null` on those columns — used by the
+  generated create paths while `<Entity>InsertSchema` keeps its non-null shape). Generated-output
+  change — regenerate to pick it up; three-way merge preserves hand edits.
+
+  Upgrading: `verify --codegen` fails on every generated file until you run `gen` once and commit
+  the result, and says that only the note is out of date where that is all that changed. A file you
+  edited by hand still merges in TypeScript, on a fresh clone too, and is still refused by name in
+  the other ports.
+
+- **The model explorer has a new look, in every port.** The menu is a steel-blue rail on the left at every
+  width, and a drawer behind a Menu button on a phone. Pages are light with white cards. Light is now the
+  default whatever the device prefers; dark comes only from the toggle, which the browser remembers. Text
+  is at least 12px (13px on a phone), and a printed page is always light and leaves the menu out. The
+  three typefaces are embedded in `explorer.css` with their licence (SIL OFL 1.1), so a site still opens
+  offline; the file grows by about 115 KB. Generated-output change — regenerate to pick it up; three-way
+  merge preserves hand edits.
+
+  Upgrading: a project that ejected `docs-site` keeps its own copy and its present look, and need do
+  nothing. To take the new look, run `meta eject docs-site --force` and carry your edits into the new
+  copy. Take the templates, CSS and JS together: the Menu button is in `explorer-head.mustache`, and a
+  phone has no menu without it.
+
+- **Extended objects: `takesInput(field, mode)` across all six languages, read-only form values, row rules on view rows, and Java OMDB view reads.**
+  - Every language now exposes `takesInput(field, mode)` (`takes_input` in Python and Rust, `FieldInput.TakesInput` in C#, `FieldInput.takesInput` in Java, `takesInput` in TypeScript and Kotlin `metadata-ktx`), gated by the shared `fixtures/field-input-conformance/` corpus: a field takes input only when the request accepts it — never when it has an `origin.*`, is a generated primary key (`increment` / `uuid`), declares `@autoSet`, declares `@mutability: "readOnly"`, or belongs to an `object.projection`; `@mutability: "writeOnce"` fields and assigned primary keys take input on `create` only.
+  - `@metaobjectsdev/codegen-ts-react` (`formFile`) now drives every field from `takesInput`: on create, fields that take no input are not drawn; on edit, joined (`origin.*`), `@autoSet`, `@mutability: "readOnly"`, `@mutability: "writeOnce"`, and assigned primary key fields render as read-only values (`.metaobjects-field-value`) without an input control. Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+  - `@metaobjectsdev/codegen-ts` (`serviceFile` with `api.rowCheck: "on"`, ADR-0073): for an extended or write-through entity declaring a read-only view, `update`, `delete`, transitions, and keyed commands still lock the base table row and then read the row through the object's read view in the same transaction before calling the policy, so row rules receive the same row shape (including joined fields) on every verb. Gated by `fixtures/api-contract-conformance/guarded/row-check/scenarios/extended-object.yaml`.
+  - Java OMDB (`SimpleMappingHandlerDB.getViewRef`) and TypeScript `runtime-ts` (`ObjectManager`) now read through an extended or write-through entity's own read-only view (including `@role: "replica"`) while keeping writes on the primary table, gated across all six ports by `fixtures/persistence-conformance/queries/extended-object-read.yaml`.
+
+  Upgrading: Regenerate React forms (`meta gen`) to replace editable inputs on joined (`origin.*`), `@autoSet`, `@mutability: "readOnly"`, `@mutability: "writeOnce"`, and assigned-key fields with read-only display values (`.metaobjects-field-value`) on edit and omit non-input fields on create. Tests or CSS selectors targeting `<input name="...">` on those fields (or `disabled` on assigned primary keys during edit) should target `.metaobjects-field-value` instead. If you use `api.rowCheck: "on"` with an extended object, regenerate the service so `update`, `delete`, transitions, and keyed commands pass the view row to your policy.
+
+- **An entity that extends a saved entity and adds only a read view now loads, migrates, reads and
+  saves, in all six languages.** Before, `OrderListing extends Order` with one read-only
+  `source.rdb @role: replica` was refused with `ERR_SOURCE_NO_PRIMARY` unless it repeated the
+  table; then `meta migrate` refused the pair with `ERR_DUPLICATE_SQL_NAME`, and the generated C#
+  answered 500 on every database request. The extending entity now inherits its base's writable
+  source. `meta migrate` makes one table and one view for the pair, and no generated code declares
+  the table twice: a write to either object goes to the base's table, and the extending object is
+  read through its own view. A field the view adds is read-only. A model that repeats the table
+  still loads and means the same. The extending entity must declare its own view, and it may declare
+  an inherited field again to change how it looks (a view, a title). When it stores something
+  differently, `meta migrate` still refuses the pair, and the message now names the field and the
+  difference. An object with no writable source, own or inherited, is still
+  refused, and so are two objects on one table when neither extends the other. Gated by three
+  `fixtures/conformance/` cases and the new `extended/` API sub-corpus in every port, and by the new `fixtures/shared-table-conformance/` corpus. See "Keep
+  the view on a second object" in `docs/features/source-kinds.md`.
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits. Only a
+  model with such a pair changes.
+
+- **core (`metamodelVersion` 1.4, all six ports): `@dbDefault` is a default the database works out, and `@default` is always a plain value.**
+  `@dbDefault` on any `field.*` holds a SQL expression (`now()`, `CURRENT_TIMESTAMP(3)`), written into the column's `DEFAULT` as it stands. Until now each language guessed from the spelling of `@default` whether it was SQL, and they guessed differently: the text `Untitled()` was taken for SQL and dropped, and `CURRENT_TIMESTAMP(3)` was taken for text. TypeScript, C#, Java, Kotlin, Python and Rust now read both attributes by one rule. A create may leave out a field with either, even a `@required` one (except in Kotlin, where a `@required` field with an old spelling in `@default` keeps its non-null type unless the server owns it on create: a generated key, `@autoSet`, or a read-only field). Both on one field is `ERR_DEFAULT_AND_DB_DEFAULT` at load, and a blank `@dbDefault` is `ERR_BAD_ATTR_VALUE`. `meta verify --db` compares a `@dbDefault` as it compares any default, and a reply that lacks such a field is no longer filled with the text of the expression. See `docs/features/field-types.md`, "Default values".
+
+  Six old spellings in `@default` are still read as SQL, from one exact list in every port: `now`, `now()`, `current_timestamp`, `current_date`, `current_time` and `gen_random_uuid()`, in upper or lower case, on any field but an enum. Every port's `verify` advises on each (`WARN_DEFAULT_IS_EXPRESSION`, never failing the build), and `meta upgrade --apply` rewrites it as `@dbDefault`. It leaves one as written, and reports it, when the same field also sets a plain `@default` through `extends` or in another file, so that a model which loads still loads.
+
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits. A model with no such default generates what it did, except that on MySQL `CURRENT_DATE` and `CURRENT_TIME`, and on SQLite and MySQL `gen_random_uuid()`, are now written in parentheses, which those databases require. In Java a create may now omit a `@required` field the database fills. In Kotlin and C# a `@required` field with `@dbDefault` is a nullable property, so that leaving it unset gets the database's value: rewriting a `@required` field from `@default: "now()"` to `@dbDefault: "now()"` changes that property's type.
+
+  Upgrading: a `@default` that holds any other SQL expression, such as `uuid_generate_v4()` or `nextval('s')`, is now stored as that text. Write it as `@dbDefault`. In `metaobjects.codegen.runtime.shared_predicates` (Python), `SQL_EXPR_DEFAULT_PATTERNS` and `is_sql_expr_default` are removed: use `database_default_expression` from `metaobjects.meta.persistence.db.default_expression`.
+
+- **The fit assessment's metadata-only recommendation includes a view of the system.** Beside the
+  generated documentation it names the system view that the 1.4.0 systems vocabulary makes possible,
+  still with no application code changed.
+
+- **The fit assessment plans a requirement and a test for each surface it leaves hand-written.**
+  `metaobjects-fit-assessment` (the prompt behind `https://metaobjects.dev/assess.md`) gains P5-c:
+  for every row of the stays-hand-written table, a plan line naming the `requirement.functional`
+  that records what the surface must do and the test that holds it (the `requirement-tests` stub
+  plus a witness), with a `requirement-plan` claim as its JSON twin. It is a plan line only: no
+  verdict, pillar verdict, disqualifier or scope rubric row may turn on it. The capability sheet now
+  names the `requirement-tests` generator and the new `verify` advisory. This lifts the 2026-07-12
+  deferral recorded in the assessment's maintainer notes.
+
+- **migrate, verify: fixed rows.** Order statuses, countries, message texts and other rows an app
+  needs go in a `rows/` file beside the model: rows that must be there, and rows to delete.
+  `meta migrate` writes them into the migration on Postgres, SQLite and D1, matched by the model's
+  unique key and ordered by its references. A delete stops, and undoes the migration, while any
+  other row still uses the row, also where the reference cascades. `meta verify --db` fails on a
+  missing row, a changed value or a deleted row that is still there. `once: true` loads rows that
+  people may then edit. A rows file only adds rows to an `@appendOnly` table: it needs `once: true`,
+  and a delete or a renamed row is refused. The committed snapshot gains an optional `rows`; older
+  snapshots still load. The model gets no new words ([Fixed rows](docs/features/fixed-rows.md)).
+
+- **The note at the top of a generated TypeScript file is now true for both `verify.handEdits` settings:**
+  "A hand edit is merged, but meta verify --codegen reports it, and fails on it if verify.handEdits is fail."
+  The 1.4.0 candidates up to rc.5 said that it fails unless the project allows hand edits, which is not the
+  default for an existing project. The default has not changed, and a file with the earlier note is still
+  recognised. Generated-output change: regenerate to pick it up; three-way merge preserves hand edits.
+
+- **Configurable text sort case (`@textSortCase`) on `layout.dataGrid` across all six ports (ADR-0068 Amendment 2).**
+  `layout.dataGrid` now admits `@textSortCase` with closed values `"insensitive"` (`apple, Apricot, banana, Banana`)
+  and `"sensitive"` (`Apricot, Banana, apple, banana`), registered in `spec/metamodel/ui.json`, every port's embedded
+  metamodel, `fixtures/registry-conformance/expected-registry.json`, and the generated metamodel docs under
+  `metamodelVersion` `1.4`. List routes in TypeScript, C#, Java, Kotlin, Python, and Rust accept the optional third
+  segment `sort=<field>:asc|desc:insensitive|sensitive` only for scalar text columns (`field.string` excluding
+  `uuid`/`jsonb`, `field.uri`, and string-backed `field.enum`) when a `layout.dataGrid` on that entity declares the
+  requested mode, answering `400 invalid_sort` otherwise. Both orders are independent of database collation across
+  PostgreSQL (`COLLATE "C"`), SQLite (`COLLATE BINARY`), and MySQL (`COLLATE utf8mb4_bin`). `insensitive` ignores the case
+  of A to Z, and other letters follow by code point. Multi-key sorts and
+  `withNext`/`after` keyset cursors comparing on the same expression and encoding the mode into the cursor signature. TypeScript's `meta verify` `unindexed-query-field`
+  advisory names the exact `index.lookup @expr` to declare, `migrate-ts` introspects Postgres non-default index
+  collations with zero drift, and the generated TypeScript TanStack grid hook sends the mode for text columns only.
+  Shared parse cases extend `fixtures/list-query-conformance/` (125 cases) and shared HTTP contract scenarios live in
+  `fixtures/api-contract-conformance/text-sort-case/`. Projects that do not declare `@textSortCase` receive
+  byte-for-byte unchanged generated output. Whole generated React forms also now release their save lock when a
+  validator or `words` callback throws, replace the saved baseline from built-in fetcher full-record answers (clearing
+  omitted entity fields to `null` while keeping extra `defaultValues` keys and merging custom `onSubmit` answers), and
+  preserve fields typed back to their previous baseline while a save is in flight.
+
+- **Screens view-group entries and action confirmation (`metaobjects-screens`, ADR-0075 build 5):**
+  Extended `group.views @views` in all six ports (TypeScript, C#, Java, Kotlin, Python and Rust)
+  to resolve relationships (`relationship`), target-object groups (`relationship.group`), nested
+  section groups (`group` of the same object), and actions (`transition.action` or
+  `operation.command` of the entity, plus built-in `create`, `update`, `delete`). Added optional
+  boolean `@confirm` on `operation.command` and `transition.action` (`delete` always asks and needs
+  no attribute). Added `ERR_GROUP_NESTING_CYCLE` for section cycles and extended
+  `ERR_GROUP_VIEW_UNRESOLVED` and `ERR_GROUP_VIEW_AMBIGUOUS` across all entry kinds. Updated
+  `groupViews(object, name)` to open nested sections in place with each entry's kind and resolved
+  target, and added `groupSettableFields(object, mode)` counting fields inside sections of `create`
+  and `update`. To-many entries in `create` or `update` load cleanly (refusal belongs to generators).
+
+- **Language guides and package READMEs now name the current release.**
+  The C#, Java, Kotlin, Rust and TypeScript port guides and the Java project README
+  still named 1.3.5 (8.3.5 for Java and Kotlin), one release behind the main README.
+  A reader following a guide copied an old version number. All guides now name 1.3.6
+  (8.3.6 for Maven). The release step (`scripts/finish-release.mjs`) now checks that
+  each guide names the version its registry ships, so a stale guide blocks the tag.
+
+- **`iam` library (preview): organisations, organisation roles, membership status and source, dotted
+  permission keys.** A `Group` now names its organisation in a required `organisationId`, and an
+  organisation's own row names itself, so two organisations can each have a group with the same key.
+  A `Role` may belong to one organisation; a role with no `organisationId` is built in. A
+  `GroupMember` carries a `status` (`invited`, `active`, `suspended`; default `active`) and a
+  `source` (`manual`, `invitation`, `sign_in`, `provisioning`; default `manual`). Permission keys are
+  documented as dotted names (`purchasing.approve`), the form `@permission` accepts. No vocabulary
+  changes. See `docs/features/libraries.md`, "`iam`: organisations, memberships and permission keys".
+
+  Upgrading: if you already use `iam/db`, change your database as follows:
+  - `iam_group`: add `organisation_id`, choose or insert the organisation row (its `organisation_id`
+    is its own `id`), set the column on every group, then make it `NOT NULL` and add the foreign key
+    to `iam_group`. An application without tenants needs one organisation row. The generated
+    migration cannot choose the value, so fill the column before you make it required.
+  - `iam_group`: `uqGroupKey` is now unique on `(organisation_id, key)`; drop and recreate it.
+  - `iam_role`: add a nullable `organisation_id` with a foreign key to `iam_group`. Existing roles
+    stay built in. `uqRoleKey` is now unique on `(organisation_id, key)`, and `uqBuiltInRoleKey` is a
+    new unique key on `key` where `organisation_id IS NULL`. MySQL has no partial indexes: see the
+    docs section above.
+  - `iam_group_member`: add `status` and `source`, both `NOT NULL` with defaults `active` and
+    `manual`. Existing memberships take the defaults.
+  - `iam_permission`: rewrite keys such as `purchasing:approve` to `purchasing.approve`, together with
+    the code that checks them, if you want to use them as `@permission` values.
+
+  Permission checks should now also require an `active` membership. A copy made with
+  `meta eject iam` does not change.
+
+- **`iam` library (preview): optional sign-in records.** A new add-on layer declares invitations,
+  sessions, API tokens, sign-in connections (one or more per organisation), verified email domains,
+  and the link from a user to their id at an outside provider or a provisioning service.
+  `iam/signin` adds the records and no tables; `iam/signin-db` adds six tables and brings `iam/db`.
+  A project on `iam` or `iam/db` gets nothing new. Token rows hold a hash and a short prefix that is
+  not secret, a connection holds the name of its client secret's key and never the secret, and
+  `User` still has no credential field. `meta eject iam` copies what it did before; `meta eject`
+  now also takes a layer, so `meta eject iam/signin-db` copies the library with these records. No
+  vocabulary changes. See `docs/features/libraries.md`, "`iam`: the sign-in records".
+
+- **java (metadata, omdb, codegen-spring, core-spring): opt-in call timers (`timers.generate`).**
+  Adding `"timers": { "generate": true }` to `.metaobjects/config.json` wires in-process call timing
+  into generated Spring controllers (`SpringControllerGenerator`), declared-operation services
+  (`SpringServiceGenerator`), and `ObjectManagerDB` persistence operations. Absent or `false` leaves
+  generated code byte-identical; nothing about timers is metadata. `com.metaobjects.timers`
+  (`TimerRegistry` and `CallTimers` in `metaobjects-metadata`) ships the dependency-free,
+  thread-safe timer core with fixed-size 100-bucket logarithmic histograms, a 10,000-name cap with
+  one overflow row (`__other__` / `overflow`), non-resetting snapshots, failure counting with
+  exception passthrough, single-layer deduplication across controller/service/DB layers, and the
+  one-line `CallTimers.timed(...)` helper for hand-written code (also active when `timers.generate`
+  is off). See `docs/ports/java.md`.
+
+- **The Java loader reads and enforces the reference facet** (`ref` on a `type: "attr"` entry of a
+  provider definition, `spec/metamodel-definitions.md`), matching the TypeScript and C# loaders;
+  Kotlin runs on it. The spec reader validates the facet and carries it to the attr's
+  `ChildRequirement.getRef()` (or `CommonAttributeDef.ref()`). The lookup is typed by the target. A
+  dotted value resolves `System.child` and `pkg::System.child`, and a bare value is looked for in
+  the referrer's own containers first. A value that names nothing (`ERR_REF_UNRESOLVED`), the wrong
+  kind of node (`ERR_REF_WRONG_KIND`) or a node of another system (the facet's own code) is
+  refused. A canonical value is the path the lookup walked; a value whose canonical spelling would
+  not look up the same target is kept as written. The registry manifest writes `ref` only on an
+  attribute that has one. A provider's own code that is not an `ErrorCode` member now keeps its
+  spelling in `MetaDataException.getProviderCode()` (`getCode()` stays `ERR_UNKNOWN`;
+  `getCodeName()` gives either). A parent-relative `@references` value (`..::Address.id`) now
+  resolves its owner instead of reading the `..` as one. As in TypeScript, an `@objectRef` or
+  `@references` value whose `..::` climbs above the root package now raises `ERR_BAD_ATTR_VALUE`
+  instead of the reference's own code, and an inherited one is checked in the package of the node
+  that declares it, not the inheritor's. A dotted `extends` whose owner is a top-level node other
+  than an object (`acme::Parcels.base`) now resolves, as it does in TypeScript and C#.
+
+  Upgrading: Java `ReferenceDescriptor` is now `(attr, facet)`. A provider that attaches
+  references to its type definition in code builds
+  `new ReferenceDescriptor(attr, new ReferenceFacet(...))`, or
+  `ReferenceFacet.of(targetType, errorCode)`. `targetType` and `errorCode` move onto
+  `ReferenceFacet` (where `errorCode` is optional), `targetSubType` becomes the list
+  `ReferenceFacet.targetSubTypes()`, and `dottedFieldPath` becomes `ReferenceFacet.fieldPath()`.
+  Java `SymbolTable` no longer has its public no-argument constructor (`SymbolTable`), which
+  built an empty table; build one from a loaded root with `SymbolTable.build(root)`.
+
+- **java (metadata, core-spring), fix: Spring runtime applies every `.metaobjects/config.json`
+  setting from the classpath the same way as from disk.** Previously, `MetaDataLoaderConfiguration`
+  parsed the packaged `classpath:.metaobjects/config.json` (or `metaobjects.physical-naming-config`)
+  once and forwarded only `naming`, `timers`, and `dependencies`; `wire`, `enums`, `api`, `tenancy`,
+  `rules`/`verify`, and `migrate` stayed at their defaults unless a `.metaobjects/config.json` also
+  lay on disk above a `file:` metadata source. `MetaDataLoader.fromDirectory`, `fromUris`, and
+  `MetaDataLoaderConfiguration` now read `.metaobjects/config.json` once and apply every setting
+  through `ProjectSettings.apply`, regardless of whether the file came from the classpath or from
+  disk. Startup fails with a message naming both the file location and the setting when an explicit
+  location is missing or unreadable (including a directory), when the JSON is malformed, or when any
+  setting (including an unknown `naming` strategy) is invalid; an absent default
+  `classpath:.metaobjects/config.json` stays silent, and codegen-only keys remain ignored at
+  runtime. `metaobjects.metadata-sources` entries now resolve through the same resource locator so
+  `classpath:` (including inside packaged JARs), `file:`, and plain file paths all work, and a
+  missing named source fails startup naming the entry. Projects loading from disk or with no config
+  see no change.
+
+  **Upgrading packaged Spring apps (Java and Kotlin):** if your packaged `.metaobjects/config.json`
+  already set `wire`, `enums`, `api`, `rules`/`verify`, `migrate`, or `tenancy`, runtime code reading
+  those settings from `MetaRoot` (for example `EnumLength.resolveMaxLength`, `WireFormat.of`, or
+  `ApiSettings.of`) now receives the configured values instead of the defaults. To keep the old
+  default behavior, omit or reset those keys in the packaged config file (or point
+  `metaobjects.physical-naming-config` at a runtime config with only the settings you want).
+
+- **java (metadata, core-spring): `GET /timers` read endpoint and shared conformance cases.**
+  Adds `TimersEndpoint` (`com.metaobjects.timers` in `metaobjects-metadata`) and the Spring Web MVC
+  mount `TimersRoute` (`com.metaobjects.spring` in `metaobjects-core-spring`) for the `timers`
+  library (`metaobjects::timers`): constant-time `timers.read` key guard reading the secret by
+  environment variable name only (unregistered when unset or empty, exact framework 404 on missing
+  or wrong key, never logging the key), five validated query filters (`includeZero`,
+  `slowerThanMs`, `minCalls`, `changedSince`, `top` defaulting to 50), non-resetting reads, and
+  compact text (default) or JSON via `Accept`. Adds the shared endpoint fixture
+  `fixtures/timers-endpoint-conformance/cases.json` verified by both TypeScript and Java. See
+  `docs/ports/java.md`.
+
+- **`mvn metaobjects:verify` runs model rules, and checks the systems model (plan row H-java,
+  ADR-0070 Amendment 5, Java and Kotlin).** Java now has the model-rule hook: a provider registers
+  whole-model rules with `MetaDataRegistry.registerModelRule(ModelRule)`, the loader carries them on
+  `MetaRoot.getModelRules()` without running them, and `metaobjects:verify` runs each one, logs
+  `metaobjects:verify — model rules: N rule(s) from M provider(s).` and its findings, and fails the
+  build on an `error` finding (a `warn` never fails it). A rule that throws, or returns a finding
+  whose severity is not `error` or `warn`, is reported as `ERR_MODEL_RULE_FAILED`. The Java systems
+  provider registers the same four rule groups as TypeScript and C#, with the same codes, messages and
+  scoping: `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS`, `ERR_API_NOT_CARRIED`,
+  `ERR_EXTRACT_NOT_GRANTED`, `WARN_MATVIEW_NEVER_REFRESHED`, `ERR_EXTRACT_SHAPE_MISMATCH`,
+  `ERR_SCHEDULE_BREAKS_PROMISE`, and the `security` rules (`ERR_CLIENT_STORE_GRANT`,
+  `WARN_SERVICE_RUNS_AS_OWNER`, `WARN_CREDENTIAL_SHARED`, `WARN_GRANT_ALL_OPERATIONS`). Kotlin runs the same Maven goal, so it gets them too. Java runs
+  `fixtures/model-rules-conformance/` and the rules arm and `"verify"` cases of
+  `fixtures/systems-conformance/`.
+  - **What you will see.** Every `mvn metaobjects:verify` now logs the model-rules summary line
+    (`5 rule(s) from 2 provider(s)`); a model with no system finds nothing and passes as before.
+    `WARN_ADOPTED_KEY_UNNAMED` stays in the TypeScript delivery pack. No vocabulary changes;
+    `metamodelVersion` is unchanged.
+
+- **kotlin (codegen-kotlin), runtime-ts: opt-in call timers for generated Kotlin, Kotlin `GET /timers` endpoint conformance, and TypeScript `timed()` 4xx status handling.**
+  Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits in-process call timers
+  into generated Kotlin Spring controllers (`KotlinSpringControllerGenerator`), declared-operation
+  services (`KotlinServiceGenerator`), and persistence repositories (`KotlinRepositoryGenerator`),
+  reusing `com.metaobjects.timers.CallTimers` from `metaobjects-metadata`. Absent or `false` leaves
+  generated Kotlin byte-identical; calls crossing multiple layers are timed once at the outermost
+  layer; refusals with status under 500 count as calls, not failures; exceptions pass through
+  unchanged. Kotlin Spring applications mount the shared `TimersRoute.route(...)` (`metaobjects-core-spring`),
+  verified against all 28 shared cases of `fixtures/timers-endpoint-conformance/cases.json`.
+  In TypeScript (`@metaobjectsdev/runtime-ts`), `timed()` now reads HTTP error status (`statusCode`
+  or `status`) and counts 400–499 errors as calls rather than failures while still counting 5xx and
+  status-less errors as failures and rethrowing unchanged. See `docs/ports/kotlin.md`.
+
+- **codegen-kotlin: every generator now routes Exposed table column references through
+  `KotlinNaming.safeColumnProperty`.** Previously `KotlinExposedTableGenerator` suffixed fields
+  colliding with Exposed `Table` members (such as `source` to `sourceColumn`), while
+  `KotlinGenUtil.insertColumnLine`, `KotlinSpringControllerGenerator` (create, update, TPH, M:N,
+  and primary-key lookups), `KotlinRepositoryGenerator`, and `KotlinRelationsGenerator` still
+  referenced the bare field name and failed to compile. Projects without fields matching
+  `RESERVED_TABLE_MEMBERS` (or `RESERVED_TABLE_MEMBERS_EXPOSED_1X` under `exposedApi=1`) are
+  unchanged. Generated-output change — regenerate to pick it up.
+
+- **Kotlin (`codegen-kotlin`): one-statement returning inserts now cover SQLite (Exposed 0.x
+  and 1.x) and MariaDB (Exposed 1.x).** Generated controllers and repositories previously ran
+  `insertReturning` only on `PostgreSQLDialect`. They now also use `insertReturning` on
+  `SQLiteDialect` (both Exposed 0.x and 1.x) and on `MariaDBDialect` when generating for
+  Exposed 1.x (`exposedApi=1`), avoiding the follow-up `SELECT` by primary key. Stores where
+  Exposed cannot return the row (MySQL, H2, Oracle, SQL Server, and MariaDB under Exposed 0.x),
+  and write-through entities read through a view, keep the insert-then-read-back path. Generated-output
+  change — regenerate to pick it up.
+
+  Upgrading: regenerated Kotlin controllers and repositories import `SQLiteDialect` (and
+  `MariaDBDialect` under `exposedApi=1`) and call Exposed's `insertReturning` on SQLite (requires
+  SQLite 3.35+, bundled by modern `sqlite-jdbc`) and, under `exposedApi=1`, on MariaDB (requires
+  MariaDB 10.5+). If you run against an older database without `INSERT … RETURNING`, upgrade it
+  (for SQLite, upgrade `sqlite-jdbc`) before regenerating. A create on these databases no longer
+  reads the row back, so its answer does not show a change an `AFTER INSERT` trigger makes.
+
+- **Cross-port list contract (1.4.0): multi-sort, `withMore`, keyset cursor (`withNext`/`after`),
+  entity/projection CSV export, and six-port list-query parity.** Java, Kotlin and Python now pass
+  the 1.3 list-query contract (`?search`, `filter[or]`/`filter[and]`, nesting cap, bare-field and
+  leading-`%` refusals, filter-value format checks, and pinned bad-request/constraint envelopes),
+  and all six ports (TypeScript, C#, Java, Kotlin, Python and Rust) now pass the extended
+  `fixtures/list-query-conformance/` (112 cases) and `fixtures/api-contract-conformance/list-query/`
+  (28 scenarios, plus 14 in `projection/`) against real databases:
+  - **Multi-key sort (`sort=a:asc,b:desc`):** up to 3 keys (`400 sort.too_many_keys` on a fourth;
+    `400 invalid_sort` on a repeated field), with nulls sorting as larger and the object's primary
+    identity appended last, ascending. A single sort
+    key keeps the same primary order as before; adding the primary identity only settles ties
+    deterministically so pages never overlap.
+  - **`withMore=1`:** reads `limit + 1` rows and returns `{ rows, more }` without a `COUNT(*)`,
+    combining additively with `withCount` and `withNext` in `{ rows, total?, more?, next? }`.
+  - **Keyset cursor (`withNext=1`, `after=<marker>`):** returns `{ rows, next }` (`next: null` on
+    the last page) using an opaque marker built from the effective sort keys and identity (nulls
+    included), refusing `after`+`offset` (`pagination.after_with_offset`), broken or wrong-sort
+    markers (`pagination.invalid_value`), `limit=0` with `withNext`/`after`, and keyless lists
+    (`pagination.no_identity`).
+  - **Entity and projection CSV export (`?format=csv`):** exports filtered and sorted rows using
+    `layout.dataGrid @columns` when present else all declared fields (never credentials), reusing
+    `report-export`'s RFC 4180 writer, formula-injection guard, `maxRows` cap and refusals
+    (`invalid_format`, `export_with_count`, `export_with_paging`, `export_too_large`). Rust's
+    generated list routes include the CSV writer directly.
+  - **Breaking for Java, Kotlin, and Python list callers:** adopting the 1.3 list-query contract
+    means bare field query parameters (`?status=active`, previously ignored) now answer
+    `400 filter.bare_field` (send `?filter[status]=active` instead), and `like` patterns starting
+    with `%` (unless `@leadingWildcard: true` is declared) now answer
+    `400 filter.leading_wildcard_disallowed` (use `?search=` or remove the leading `%`).
+  - The TypeScript web client (`@metaobjectsdev/runtime-web`, `@metaobjectsdev/tanstack`, and
+    generated client hooks) exposes `sort` (single or multi-key), `withMore`, `withNext`, `after`,
+    `ListPageResponse`, and the `format` parameter in the filter query builder, and the generated
+    TypeScript `<Entity>Filter` type also gained `search` and `withCount` alongside those options,
+    with `format` accepting `"csv" | "json" | "xml"`. Generated-output change — regenerate to pick
+    it up; three-way merge preserves hand edits.
+
+  Upgrading: in `MetaObjects.Codegen.Generators.RoutesGenerator` (C#), the removed protected
+  helpers `NullsLargestSort` and `WriteListPage` are replaced by `WriteListQuery` and
+  `WriteListPageAndAnswer` (with `EfCoreFilterDispatch.ApplySort` / `ListMarker.PageBody`), and
+  the unused `SortFields` and `DecimalSortFields` properties on `StandardRoutesPlan` and
+  `TphRoutesPlan` are removed (`SortFieldNodes` holds the sortable fields). Regenerate C# routes
+  to pick up `ListQueryParser.Parse(..., servesExport: true)` and `ListMarker.PageBody`. On the
+  JVM, `SpringControllerGenerator` (Java) replaces the removed protected helpers `PARAM_SORT`,
+  `filterAllowlistArgs`, `writeFilterParse`, `writeParseSortHelper`, `writeSortParse`, and
+  `writeTphListHead` with the shared `ListQuery` parser emitted alongside each controller, and
+  `KotlinSpringControllerGenerator` (Kotlin) drops the removed `emitTypedCoercer` helper and its
+  empty synthetic file-facade class `KotlinSpringControllerGeneratorKt` now that typed filter
+  coercion and multi-key sorting live in the emitted `ListQuery` runtime. Regenerate Java and Kotlin
+  controllers to pick up the shared `ListQuery` parser.
+
+- **all six ports + `@metaobjectsdev/tanstack`: backslash escape in `like` filters and escaped "starts with" list filter** — in a `like` pattern, `\` makes the immediately following `%`, `_`, or `\` literal (any other `\` or a trailing `\` is a plain backslash, while unescaped `%` and `_` keep their wildcard meaning), and the leading-wildcard refusal rejects only an unescaped leading `%`. Every server passes the escape character explicitly (`ESCAPE '\'` on Postgres, `ESCAPE '\\'` on MySQL, translated `GLOB` or explicit `ESCAPE '\'` on SQLite, and matching in-memory evaluators), while `?search=` keeps its own behaviour. The generated list's "starts with" column filter escapes typed `%`, `_`, and `\` (and unescapes them when reading a filter back from the URL), so typing text that begins with `%` or contains `_` matches literally instead of matching wildcards or failing with 400; filters passed directly by application code are not escaped. Pinned across all six languages by shared `fixtures/api-contract-conformance/list-query/` and `fixtures/list-query-conformance/` cases.
+
+- **Loader (all five languages): refuse lists, nested objects, and nulls inside declared `properties` map attributes, and keep structured values in Java's free `attr.properties` bags.**
+  Writing a list, a nested object, or an empty (`null`) value as the value of a key inside a
+  declared `properties`-typed map attribute (such as `@enumDoc`, `@enumAlias`, `@stringValueMap`,
+  or any provider-declared `properties` attribute), whether inline or as an `attr.properties` child
+  in JSON or YAML (including overlays), is now refused with `ERR_BAD_ATTR_VALUE` in TypeScript,
+  Python, Java/Kotlin, C#, and Rust. Previously such a list, nested object, or null loaded without
+  error — Java silently turned a list or nested object into text while the other languages stopped
+  sorting the map's keys. The error names the node, the attribute, and the offending key and states
+  that each value must be a single text, number, or true/false.
+
+  In Java, `PropertiesAttribute` now stores its entries in a `Map<String, Object>` (`DataTypes.OBJECT`)
+  rather than stringifying every value through `java.util.Properties`, so undeclared `attr.properties`
+  escape-hatch bags preserve lists, nested objects, numbers, booleans, and nulls on load and across
+  canonical JSON round-trips, matching the other ports.
+
+  Upgrading: A model that previously placed a list, nested object, or `null` inside `@enumDoc`,
+  `@enumAlias`, `@stringValueMap`, or another declared `properties` map attribute will now fail to
+  load. Replace each list, nested object, or empty entry with a single text, number, or true/false
+  value — for example, in `@enumAlias` write one entry per alias mapping to the canonical member
+  (`{ "hi": "HIGH", "high": "HIGH" }`) rather than a list of aliases, and in `@enumDoc` write a
+  single description string per member (or drop undocumented keys instead of writing `null`). A
+  project whose own provider declares a `properties`-typed attribute that must hold lists, nested
+  objects, or nulls will also stop loading; declare that attribute without the `properties` value
+  type (omit `valueType` in TypeScript, pass `value_type=None` in Python, `ValueType: null` in C#,
+  `None` in Rust, or `optionalAttribute(name)` without `.ofType("properties")` in Java/Kotlin) so
+  strict load still recognizes the attribute name while allowing structured values. In Java code
+  reading a `PropertiesAttribute`, read its value as `Map<?, ?>` rather than casting to
+  `java.util.Properties` (constructing one from `java.util.Properties` still works).
+
+- **metadata (TypeScript): `lookupReference`, the reference facet's lookup for a loaded model.**
+  Code that reads a model after load, such as a pack's model rule or generator, can now resolve a
+  reference value exactly as the loader does: `System.child` and `pkg::System.child` walk to a
+  child, a bare name is looked for in the referrer's own containers first, the final segment is
+  typed by the kind wanted, and an inherited reference is looked up from the node that declares
+  it. It returns the loader's `ReferenceMatch` (the path, or the wrong-kind node it found). The
+  systems pack's hand-written resolver is gone in its favour (plan row D2). No vocabulary change.
+
+- **`@metaobjectsdev/metadata` no longer ships `registry-coverage`**, the report this repository's own
+  checks run on the metamodel registry. No entry point of the package exported it.
+
+- **`@metaobjectsdev/metadata` and `@metaobjectsdev/sdk` no longer ship their JavaScript source maps**,
+  as `codegen-ts`, `cli`, `docs-site` and `render` already do not. The CLI install is 1.2 MB smaller;
+  the type declarations, their maps and the TypeScript source still ship, so go-to-definition works as
+  before.
+
+- **`meta metadata-snapshot` writes a project's metadata snapshot to one file (Node `meta`,
+  ADR-0071).** The file holds the model, the definition of every type the build knows, your own
+  providers' types included, and facts about the build. The application and organization names come
+  from the system the project declares, or from `--application` and `--organization`, which win. It
+  adds `.metaobjects/deps.lock.json` when there is one, and a saved `meta verify --format json`
+  result given with `--checks`. It refuses a model with errors, writes no value from an
+  environment's settings, and sends nothing. See `docs/features/metadata-snapshot-format.md`.
+
+- **`meta metadata-snapshot --environment <name>` records which environment a snapshot is about (Node
+  `meta`, ADR-0071).** It takes the short or the full name of an `environment.stage` the project
+  declares and writes its full name, purpose, lifespan and owner. A name that matches none is an
+  error that lists the declared ones. A project that declares none may pass any name, and the file
+  then says the purpose is not declared. With or without the option, the file lists every
+  environment the project declares, in a new `environments` block. See
+  `docs/features/metadata-snapshot-format.md`.
+
+- **A file format for sending an application's metadata to a server, and `providerFromManifest` to
+  read it (TypeScript, ADR-0071).** A metadata snapshot holds the model, the definitions of every
+  type the sender's build knows, and named blocks of facts about the build and its environment.
+  `providerFromManifest(manifest)` in `@metaobjectsdev/metadata` turns a registry manifest back into
+  a provider, so the normal loader reads a model that uses a company's own types without that
+  company's provider code. The format, its JSON schema and a sample
+  are in `docs/features/metadata-snapshot-format.md`. No metadata or generated code changes.
+
+- **`meta metadata-snapshot` says which file each declaration came from (Node `meta`, ADR-0071).** A
+  new optional `sources` block lists the project's own metadata files, each with its path, a hash and
+  the full names of what it declares or changes, and the metadata packages the project publishes. A
+  tool that reads the snapshots of many applications can then tell a shared file from an unrelated
+  thing with the same name. A path starts at the project or at the top of its repository; for any
+  other file only its name is written. `--repository <name>` adds your name for the repository, and
+  `--repository-root <dir>` gives its top where there is no `.git`; a name without a known top is
+  refused. The path of a dependency in the
+  `dependencies` block follows the same rule and has a new `from` key, so a full local path typed
+  there is no longer sent. A snapshot without the block stays valid. See
+  `docs/features/metadata-snapshot-format.md`.
+
+  Upgrading from a 1.4.0 release candidate: the `dependencies` block is no longer the lock file word
+  for word: a dependency found by path has a `from`, and the lock file's strict parser refuses that.
+
+- **migrate-ts, cli: refuse colliding foreign-key names and create parent unique indexes before
+  table rebuilds.** Fixes two migration bugs where foreign keys could be silently lost or fail
+  when applied in one migration:
+  - **Colliding foreign-key constraint names:** `buildExpectedSchema` previously skipped any
+    second foreign key on the same table whose generated or declared name matched an earlier one
+    (for example a single-column FK on `org_id` beside a composite FK on `(org_id, estate_id)`,
+    both named `<table>_org_id_fk` under default conventions). Distinct foreign keys on one table
+    whose constraint names match (including after PostgreSQL's 63-byte identifier cut) are now
+    refused with `ERR_DUPLICATE_SQL_NAME`, naming every colliding `identity.reference` and
+    `@constraintName` as the fix, across PostgreSQL, SQLite, and Cloudflare D1. Existing models
+    without a clash see no change, and TPH sibling subtypes declaring the exact same foreign key
+    still fold into one constraint.
+  - **SQLite and Cloudflare D1 rebuild ordering:** a single migration that adds a unique index on
+    a parent table and a foreign key on a child table referencing it previously ran the child's
+    table rebuild before creating the parent's unique index, failing with `foreign key mismatch`
+    when foreign keys are enforced. `renderSqlite` now schedules non-`drop-fk` table rebuilds
+    after stage-4 `add-index` (parents-first when multiple tables rebuild), `renderD1` emits
+    prerequisite parent table/column/index additions before a D1 FK-cascade rebuild, and
+    `emitD1Cascade` creates a temporary unique index on `__f_<parent>` before child row copies
+    whenever an affected table's FK targets a non-primary-key unique index on another affected
+    table (dropping it once the real index is recreated).
+
+- **migrate-ts, cli: accurate declared-rename refusals, table+column rename hints, and named
+  ambiguous messages.** Improves every refusal and hint along `meta migrate`'s rename path so
+  flags and messages consistently speak database names:
+  - **Four-form declared-rename refusals (`rename-diagnostics.ts`):** `buildExpectedSchemaWithProvenance`
+    now records per-column provenance (`columnProvenance`, mapping each qualified database column to
+    its full `pkg::Object.field` model path). A declared `--rename-column` / `--rename-table` flag
+    that does not apply is now refused in one of four forms, never guessing pairs and never making
+    untested claims about where a name lives:
+    1. **Replace:** when a new-side metadata field or object name (or an old table name paired with
+       `--rename-table`) uniquely resolves to a database name and the corrected flag passes the
+       diff's own test, the refusal identifies the full model node and prints that single
+       replacement flag.
+    2. **Choose:** otherwise (an old model name already gone from the model, an ambiguous field
+       name, an out-of-scope table, a column flag on a table whose rename was not declared yet, or
+       nothing left to drop or add), the refusal states which check failed and lists the dropped
+       and added names of that table — or the run's dropped and added tables (so an undeclared
+       table rename takes two runs: add `--rename-table` first, then `--rename-column`) — and tells
+       the author to fill in `<dropped>` / `<added>` or remove the flag.
+    3. **Already used:** when an earlier flag in the same command already uses that table or
+       column, the refusal says so and asks to remove the duplicate flag.
+    4. **Two-step reshape:** when the pair exists but also changes type, nullability, default, or
+       identity, the refusal explains that one migration cannot rename and reshape a column.
+  - **Table renamed together with one of its columns:** `suggestTableRenames`, `BlockedChangesError`,
+    and the CLI's blocked/ambiguous output now offer `--rename-table` together with `--rename-column`
+    (using the new database table name) ahead of `--allow drop-table`, gated on strict structural
+    certainty (more than half of non-primary-key columns of each table matching by exact name and
+    shape, single best match in both directions, and a unique same-shape column pair) and always
+    stating the `if <old> became <new>` condition.
+  - **Ambiguous renames:** offline, live-DB, and D1 outputs now name every table, column, and model
+    object or field behind each ambiguous rename, alongside the working rename flag before
+    `--on-ambiguous drop-add`.
+  - **Docs, command help, and agent instructions:** `meta --help`, `meta migrate --help`,
+    `server/typescript/packages/cli/README.md`, `agent-context/templates/always-on.md.mustache`,
+    `agent-context/skills/metaobjects-verify/references/migration.md`, and
+    `docs/features/migrations-and-drift.md` now state that `--rename-table` and `--rename-column`
+    take database table and column names and document the refusal forms and two-run table case.
+
+- **codegen-ts (`node-sqlite-queries`, preview): server-side `allFields` option, `count<Plural>`,
+  `import<Entity>`, `upsert<Entity>By<Key>`, and `onBadRow` list option.**
+  - `nodeSqliteQueriesFile({ allFields: true })` (off by default) lets generated SQLite lists and
+    counts filter and sort on every stored non-secret field (JSON/array columns take `isNull` only)
+    and removes the upper `limit` ceiling, without changing the web API's route allowlists. Secret
+    fields (`@secret: true` or `view.password`) remain refused; with `allFields` off, list rules
+    stay byte-identical.
+  - Every list has a companion `count<Plural>(db, opts?)` taking the same filter (ignoring `limit`,
+    `offset` and `sort`) under the same subtype scope and returning a `number`.
+  - Entities with generated primary keys (`increment` or `uuid`) emit `import<Entity>(db, data)` to
+    keep a caller-supplied id and `@autoSet` timestamps on import, while normal `create<Entity>`
+    keeps refusing caller-supplied generated ids and optional fields accept `null`.
+  - Writable non-append-only entities emit `upsert<Entity>By<Key>(db, data)` (and read-capable
+    objects emit `find<Entity>By<Key>`) for each `identity.secondary` without `@where` or `@expr`
+    and each non-derived field marked `@unique: true` (deduplicating when both name the same
+    column). Upserts use SQLite `ON CONFLICT` over those exact fields (including single-table
+    subtype partial unique indexes and base-key scope guards). Automatic timestamps set `onCreate`
+    only on insert and `onUpdate` only on update (unless a `NOT NULL` column requires an initial
+    value). Any generated name that would clash with an existing export in the module is omitted.
+  - Every list of rows that have a primary key, reverse foreign-key finders
+    (`find<Plural>By<Fk>` / `find<Plural>By<Fk>In`) included, ends its `ORDER BY` with that key. A
+    report, keyless projection or keyless entity has no such key, so pass a sort that names every row
+    before you page through it.
+  - Lists and reverse foreign-key finders accept `onBadRow: (key, error) => void` to skip rows that
+    fail to decode and report each row's primary key and error; throwing remains the default.
+
+- **`openApiFile` documents the bearer scheme of a granted API (TypeScript).** When a `grant.api`
+  gives a role an `api.operational`, its operations in `openapi.json` name a `bearer` security
+  scheme whose description lists the credentials the grants declare; a `securitySchemes` option of
+  the same name replaces it. A model with no `grant.api` gets the same bytes as before. The
+  contract-conformance case `operations-bearer` covers it. Generated-output change — regenerate to
+  pick it up; three-way merge preserves hand edits.
+
+- **Origin paths accept parent-relative references in every port.** An origin's `@from`, `@of`
+  or `@via` written `..::Entity.field` (ADR-0059 sections 2 and 4) was refused with
+  `ERR_INVALID_ORIGIN` because the loaders cut the value at its first `.`, inside the `..::`
+  prefix. The TypeScript, C#, Java (and so Kotlin), Python and Rust loaders now split it where
+  ADR-0059 says, at the first `.` after the last `::`, and resolve it exactly as the qualified
+  `pkg::Entity.field` form. The new conformance fixture `origin-parent-relative-refs` loads to the
+  same model as its `pkg::` twin, and `error-origin-parent-relative-unresolved` and
+  `error-origin-parent-relative-wrong-kind` keep the existing `ERR_INVALID_ORIGIN` refusals. A
+  `..::` origin path that climbs above the root package is `ERR_BAD_ATTR_VALUE`, the code every
+  other reference uses for that case (`error-origin-parent-relative-over-drop`). No registry,
+  manifest or generated output changes. Java (and so Kotlin) now refuses a trailing-dot `@via`
+  (such as `acme::Week.days.`) with `ERR_INVALID_ORIGIN`, like the other ports, and reports one
+  error per broken origin instead of only the first (`error-origin-via-trailing-dot`).
+
+- **`meta init` writes a per-change MetaObjects conformance check.** Two new files, rendered for
+  the project's stack from the capability list the skills share, so every port's `agent-docs`
+  command writes them too. `.metaobjects/conformance-check.sh` runs each declared port's `verify`
+  and then its generator, which must leave the working tree unchanged (the generated code is
+  current and committed), and prints the layers the change touches; it stops `npx` downloading a
+  package the project has not installed. `.metaobjects/conformance-review.md` is what the gate's
+  reviewer reads: it scopes the review to the touched layers (keyed on the generator registry's
+  `layer`, with a path pattern per layer), flags a hand-written copy of anything the project's
+  ports generate, never flags a capability they do not generate, and holds a requirement's
+  `@status` to the commit that builds its code. The capability list's sections now carry
+  `layers`, the joined list carries each row's hunt and layers, and the requirement rules gain
+  "The ledger moves with the code". `meta init` still writes no CI configuration: wiring the
+  script into a gate is the adopter's step (`docs/features/cli.md`, "Agent-context scaffold").
+
+- **core (all six ports), breaking check: a declared prompt may not send a secret field to an LLM.** A
+  `template.prompt` whose `@payloadRef` object reaches a credential field (`@secret: true`, or the deprecated
+  `view.password`) no longer loads: `ERR_PROMPT_PAYLOAD_CREDENTIAL` names the prompt, the credential and the path in
+  the payload that carries it. The rule follows inherited fields, nested objects and maps at any depth, and the
+  field a payload value is copied from (`origin.passthrough`, `origin.first`, and an `origin.aggregate` `min`,
+  `max`, `collect` or currency `sum`). It does not follow a derived value (`origin.computed`, `origin.function`,
+  `count`, `avg`), and it does not cover `template.output`. No vocabulary was added.
+
+  Upgrading: a model that breaks the rule fails to load, so `gen`, `verify` and every other command stop on it.
+  Take the field named in the message out of the prompt's payload. If the prompt needs to know that a secret is
+  set, declare a boolean with `origin.computed` instead. If the field is not a secret, remove its `@secret` or
+  `view.password` mark. There is no setting that turns the check off.
+
+- **codegen-ts: `promptRender()` exports `<Name>Settings`.** The object holds the `model` and
+  `maxTokens` a `template.prompt` declares, so a call site reads them instead of retyping them. A
+  prompt that declares neither gets no export.
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+- **metamodel + codegen (all six languages): `@provided: true` on `object.value` (ADR-0026).**
+  Mark an `object.value` with `@provided: true` to supply your own hand-written or library class
+  instead of generating one, while keeping the fields in the model so storage (`jsonb` and
+  `flattened`), API shapes, prompt template checks, and model validation still run. Codegen in
+  TypeScript (`providedEnumModule`, now accepting a string or per-package map), C#
+  (`PackageNamespaces` / `ProvidedEnumNamespace`), Java and Kotlin (`providedEnumPackages` /
+  `providedEnumNamespace`), Python (`providedEnumPackages` / `providedEnumNamespace` in
+  `metaobjects.config.yaml`), and Rust (`providedPackages` in `metaobjects.config.json`, covering
+  both `@provided` value objects and `@provided` enums) omits the class/schema/file and references
+  your outside type everywhere it appears, failing with the value object and package name when
+  unmapped. Output for projects that do not mark a value object `@provided` is unchanged, except
+  C# `AppDbContext` now emits nested `OwnsOne`/`OwnsMany` registrations for nested `field.object`
+  members inside owned `ToJson` blocks, fixing an EF Core crash when persisting nested value
+  objects. A project that declared its own `@provided` on `object.value` removes that declaration
+  and keeps its own extra checks. In Java and Kotlin, the stock generators name an outside class by
+  its configured package and declared short name, so a nested Java class (`Outer.Inner`) cannot be
+  named; use a top-level class or your own generator.
+
+- **Names that 1.4.0 adds to types you already had.** If your own provider declares one of the
+  attributes below on the same type (or on a type in the same inheritance chain), loading stops
+  with the ADR-0062 conflict error (`ERR_PROVIDER_ATTR_CONFLICT` or `ERR_PROVIDER_ATTR_SHADOW`).
+  When the meaning is the same, remove your declaration; when it is not, rename yours.
+
+  - Every type (common attribute): `@renamedFrom`.
+  - `field.base` and every `field.*` subtype: `@secret`, `@dbDefault`.
+  - `object.entity`: `@appendOnly`.
+  - `object.value`: `@provided`.
+  - `operation.command` and `transition.action`: `@confirm`, `@opens`.
+  - `view.hotlink`: `@opens`.
+  - `source.rdb`: `@resource`.
+  - `layout.dataGrid`: `@textSortCase`.
+  - `grant.rdb`, `grant.keyValue`, `grant.objectStore`, `grant.document`, `grant.search`, `grant.queue`, `grant.stream`: `@credential`.
+
+  1.4.0 also adds new type families — `app`, `build`, `credential`, `grant`, `group.views`,
+  `organization`, `place`, `resource`, `role`, `system`, plus new `api` (`api.batch`,
+  `api.eventing`), `binding` (`binding.file`, `binding.messaging`), `operation` (`operation.event`,
+  `operation.export`, `operation.import`) and `source` (`source.document`, `source.search`)
+  subtypes — which affects projects that registered a custom type of the same name.
+
+  Upgrading: when an upgrade to 1.4.0 stops at registry composition with `"cannot declare it again
+  (ADR-0062)"` naming a MetaObjects provider, remove your duplicate declaration if you want the
+  built-in attribute (keeping any extra checks your provider runs) or rename yours if it means
+  something else.
+
+- **python: opt-in call timers (`timers.generate`).**
+  Adding `"timers": { "generate": true }` to `.metaobjects/config.json` wires in-process call
+  timing into generated FastAPI routers (`routes`), declared-operation services (`service`), and
+  `ObjectManager` / `ObjectManagerDb` persistence calls. Absent or `false` leaves generated code
+  byte-identical; nothing about timers is metadata. `metaobjects.timers` (`TimerRegistry`, `timed`,
+  `open_layer`, `get_timer_snapshot`) ships the stdlib-only, thread- and async-safe timer core with
+  fixed-size 100-bucket logarithmic histograms, a 10,000-name cap with one overflow row
+  (`__other__` / `overflow`), non-resetting snapshots, failure counting (including cancelled async
+  calls) with exception passthrough, single-layer deduplication via `ContextVar`, and the one-line
+  `timed(...)` helper for hand-written sync and async code (also active when `timers.generate` is
+  off). See `docs/ports/python.md`.
+
+- **The Python loader reads and enforces the reference facet** (`ref` on a `type: "attr"` entry of
+  a provider definition, `spec/metamodel-definitions.md`), matching the TypeScript and C# loaders:
+  the spec reader validates the facet and carries it to `AttrSchema.ref`, the lookup is typed by
+  the target, a dotted value resolves `System.child` and `pkg::System.child`, a bare value is
+  looked for in the referrer's own containers first, and a value that names nothing
+  (`ERR_REF_UNRESOLVED`), the wrong kind of node (`ERR_REF_WRONG_KIND`) or a node of another system
+  (the facet's own code) is refused. A canonical value is the path the lookup walked, and a value
+  whose canonical spelling would not look up the same target is kept as written. The registry
+  manifest writes `ref` only on an attribute that has one. A provider's own code that is not an
+  `ErrorCode` member now keeps its spelling in `MetaError.provider_code` (`code` stays
+  `ERR_UNKNOWN`; `code_name` gives either), and the CLI and `build_shared_model` report that
+  spelling.
+
+  Upgrading: Python `ReferenceDescriptor` is now `(attr, facet)`. A provider that sets
+  `TypeDefinition.references` in code builds `ReferenceDescriptor(attr, ReferenceFacet(...))`.
+  `target_type` and `error_code` move onto `ReferenceFacet` (where `error_code` is optional),
+  `target_sub_type` becomes the tuple `ReferenceFacet.target_sub_types`, and `dotted_field_path`
+  becomes `ReferenceFacet.field_path`.
+  `SymbolTable` moved out of `metaobjects.loader.registered_validation` into
+  `metaobjects.loader.symbol_table`; import it from there.
+
+- **python (codegen): skip 4xx `ServiceRefusal` and `HTTPException` as route timer failures.**
+  Generated FastAPI routes with `"timers": { "generate": true }` now pass `is_failure=_is_server_failure`
+  to `open_layer(...)`, matching generated services and Java/C# routes: `ServiceRefusal` (`status < 500`)
+  and `starlette.exceptions.HTTPException` / `fastapi.HTTPException` (`status_code < 500`) count as
+  calls rather than failures while still propagating unchanged. Absent or `false` leaves generated code
+  byte-identical.
+
+- **Python runtime: refuse unknown filter and sort names before SQL.** `ObjectManagerDb.find_many`
+  and `ObjectManagerDb.count` now reject any filter key (including inside nested `and`
+  combinators) or sort key that is neither a declared/inherited field of the object nor the exact
+  physical database column of one of its fields, raising `ValueError` before sending any SQL and
+  naming the object's full name, the given name, and whether it was a filter or a sort. On a TPH
+  discriminator base, the fields and columns of its concrete subtypes also match; a name that the
+  subtypes map to different columns is refused. Exact physical column names keep working and now
+  map to their declaring field so filter values are encoded through the field's codec. Generated
+  FastAPI routes keep their 400 refusals, and `repository_rows` / `repository_count` answer 400
+  when `ObjectManagerDb` refuses an unknown filter or sort name that the client sent. A refused name
+  that the client did not send stays a server error, and so does an ambiguous name (a TPH subtype
+  pair that maps one field name to different columns), which is raised as a plain `ValueError`.
+
+  Upgrading: callers passing an unknown filter or sort name to `ObjectManagerDb` now get a
+  `ValueError` before any SQL is sent instead of the raw name being quoted into SQL.
+
+- **python: `GET /timers` read endpoint and shared conformance cases.**
+  Adds `metaobjects.timers_endpoint` (`TimersGuard`, `create_timers_guard`,
+  `parse_timer_question_from_query`, `query_timers`, `format_timers_text`, `format_timers_json`,
+  `evaluate_timers_request`) and the FastAPI mount (`timers_router`, `mount_timers_route`) for the
+  `timers` library (`metaobjects::timers`): constant-time `timers.read` key guard reading the
+  secret by environment variable name only (unregistered when unset or empty, exact FastAPI 404 on
+  missing or wrong key, never logging the key), five validated query filters (`includeZero`,
+  `slowerThanMs`, `minCalls`, `changedSince`, `top` defaulting to 50), non-resetting reads, and
+  compact text (default) or JSON via `Accept`. Verified against all 28 shared cases in
+  `fixtures/timers-endpoint-conformance/cases.json`. See `docs/ports/python.md`.
+
+- **Python `metaobjects verify` gains a `--limit` flag, and its messages now name what was checked.**
+  `--limit N|all` caps advisory and warning lines per section (default 20, as in the TypeScript `meta verify`);
+  errors are never truncated. The `--codegen` in-sync line names the config file and metadata directory it
+  checked, and a run with `--metadata-dir` names that directory in the template-gate skip message and in
+  per-generator in-sync lines. An invalid `--limit` value exits 2 with a message.
+
+- **`metaobjects verify` runs model rules, and checks the systems model (plan row H-py, ADR-0070
+  Amendment 5, Python).** Python now has the model-rule hook: a provider registers whole-model
+  rules with `TypeRegistry.register_model_rule(rule)`, the loader carries them on
+  `MetaRoot.model_rules` without running them, and `metaobjects verify` runs each one
+  (`metaobjects.model_rules.check_model_rules`), prints
+  `metaobjects verify — model rules: N rule(s) from M provider(s).` and its findings on stderr,
+  and exits 1 on an `error` finding (a `warn` never does). A rule that throws, or returns a finding
+  whose severity is not `error` or `warn`, is reported as `ERR_MODEL_RULE_FAILED`. The Python
+  systems provider registers the same four rule groups as TypeScript, C# and Java, with the same codes,
+  messages and scoping: `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS`, `ERR_API_NOT_CARRIED`,
+  `ERR_EXTRACT_NOT_GRANTED`, `WARN_MATVIEW_NEVER_REFRESHED`, `ERR_EXTRACT_SHAPE_MISMATCH`,
+  `ERR_SCHEDULE_BREAKS_PROMISE`, and the `security` rules (`ERR_CLIENT_STORE_GRANT`,
+  `WARN_SERVICE_RUNS_AS_OWNER`, `WARN_CREDENTIAL_SHARED`, `WARN_GRANT_ALL_OPERATIONS`). The cron reader reads numbers as JavaScript does, so an
+  over-long field is a reason the schedule is not judged, never an exception. Python runs
+  `fixtures/model-rules-conformance/` and the rules arm and `"verify"` cases of
+  `fixtures/systems-conformance/`. A project-aware load now records its dependencies' packages on
+  `MetaRoot.imported_packages`.
+  - **What you will see.** Every `metaobjects verify` now prints the model-rules summary line
+    (`5 rule(s) from 2 provider(s)`); a model with no system finds nothing and passes as before.
+    `WARN_ADOPTED_KEY_UNNAMED` stays in the TypeScript delivery pack. No vocabulary changes;
+    `metamodelVersion` is unchanged.
+
+- **The Quillhaven corpus exercises the experimental business-rules vocabulary.** The fictional
+  carrier now declares a `Shipment.status` lifecycle (ten states, twelve `transition.action`s, a guard
+  condition, a public transition), a `DepotApi` of commands and queries that claim transitions, name
+  their entity, answer lists and declare errors, a permission on every operation and transition, and
+  Parcels sets the strict `rules` and `verify.lifecycle` settings. It also fills the systems
+  attributes it did not use (`resource.volume`, `@publicRead`, `@residency` on a key-value store,
+  queue and stream, `@carries` on a queue, `@issuerSystem`, a service role's `@credential`) and adds
+  Ledger's `ChargeEvents` event API. The systems-conformance rules arm now also runs the
+  business-rules gate under each repository's own settings, and a `"rules"` case stage pins two of
+  its findings; every port runs both. The delivery pack's Quillhaven expectations and the compose
+  goldens are regenerated to match. No metadata vocabulary changes.
+
+- **Railway pack: Railway is generated from the one deploy model; `deployment.railway` is retired
+  (ADR-0070).** The independent `railway` pack reads `deployment.system`, `deployment.app`, placement,
+  grants and `.metaobjects/settings.json`, as the `compose` and `systemd` packs do, so an app has the
+  same variables on all three. `@metaobjectsdev/metadata` names the retirement: a model that still has
+  a `deployment.railway` fails with the replacement and where the migration steps are
+  (`packs/railway/CHANGELOG.md`). Packs are TypeScript only and unpublished (ADR-0069); core's
+  vocabulary and `metamodelVersion` are unchanged.
+
+- **Railway pack: uploads, shared repositories and volumes (plan row W2).** An app's `source`
+  setting (`repo` or `upload`) chooses between Railway's GitHub autodeploy and a `railway up` that
+  the generated `deploy.sh` runs at every deploy; services that share one repository each watch only
+  their own folder, so a change in one does not redeploy the others; a `resource.volume` is listed
+  in `unexpressed.md` with its manual step, because the model does not say which app mounts it or
+  where. Packs are TypeScript only and unpublished (ADR-0069); core's vocabulary and
+  `metamodelVersion` are unchanged.
+
+- **react: runtime `<MetaForm>`, `<MetaRecord>`, `createMetaActionForm`, and `<MetaModelProvider>` components built from `/_meta`.**
+  `@metaobjectsdev/react` now ships `<MetaModelProvider>`, `useOptionalMetaModel`, `<MetaForm>` (create/update forms, nested sections, joined to-one sections, dependent-field rules, reference pickers, browser-side validation, and command `@inputRef` forms via `createMetaActionForm`), and `<MetaRecord>` (leading fields, nested sections, 1:N & M:N related lists, to-one group sections, batched references, and record actions) on top of the same runtime hooks and UI catalog parts as generated screens. `examples/dynamic-grid` now mounts the packaged runtime components directly.
+
+- **The reference facet's `targetType` may list several types, in every port, and
+  `role.token @heldBy` names an organization or a system (ADR-0070, call 9).** A definition file
+  may now write `"targetType": ["organization", "system"]`: a list of two or more distinct types,
+  never `*`, where a value resolves to a node of any listed type and `targetSubTypes` still
+  narrows whichever type it found. One type stays a plain string. When nodes of two listed types
+  share the name at the step that finds the target (two children of one container, or one
+  top-level key), the value is ambiguous and raises the facet's `errorCode`, else
+  `ERR_REF_UNRESOLVED`; a value naming another kind of node keeps `ERR_REF_WRONG_KIND`. The
+  TypeScript, C#, Java and Kotlin, Python and Rust readers, resolvers and registry manifests all
+  take the list, and the manifest writes it sorted. `spec/metamodel-definitions.md` and
+  `spec/metamodel-definition.schema.json` describe it. `role.token @heldBy` moves from
+  `organization` to `[organization, system]`, so a token held by a system now loads. New
+  conformance fixtures `ref-target-type-list-heldby`, `error-ref-wrong-kind-heldby` and
+  `error-ref-ambiguous-heldby` pin the three cases. `metamodelVersion` stays `1.4`: 1.4 is not
+  yet published.
+
+  Upgrading: TypeScript code that reads `ReferenceFacet.targetType` now gets `string | readonly
+  string[]`; `referenceTargetTypes(facet)` returns it as a list.
+
+- **`@renamedFrom`: one attribute records any rename, and `meta migrate` keeps the data (ADR-0076).**
+  A field, object, column, table or view that changed its name says what it was called before:
+  `"@renamedFrom": { "name": "acme::crm::Customer.email" }`. It is a map from a kind of name to the
+  old value; several old names go in one string, separated by commas. A new bundled provider,
+  `metaobjects-renames`, registers it on every item in TypeScript, C#, Java, Kotlin, Python and Rust
+  under metamodel `1.4`. All six check it at load: a short or unknown name is
+  `ERR_BAD_ATTR_VALUE`, an old name that is in use again is `ERR_RENAMED_FROM_IN_USE`, and an old
+  name under another owner is `ERR_RENAMED_FROM_OTHER_OWNER`. `meta migrate` writes a rename of the
+  column, table or schema on Postgres, SQLite and D1, only where the database still has the old name.
+  `meta verify --db` says for each line whether that database still needs it.
+  A forgotten rename now stops the run and prints the exact line to add to the exact item. To delete
+  instead, `--allow drop-column:<schema.table.column>` or `--allow drop-table:<schema.table>` permits
+  that one drop.
+  An old name still used elsewhere in the model gives an error that names the new one, and the
+  notice about a generated file no generator writes any more names the renamed object.
+  Every port's `verify`, and `meta migrate`, list what a rename leaves to do by hand, and never fail
+  a build for it: `WARN_RENAMED_FROM_NOT_APPLIED` (a topic, a collection),
+  `WARN_RENAMED_FROM_STORED_JSON` and `WARN_RENAMED_FROM_PERMISSION`. `meta verify --format json`
+  carries them in a new `renames` section.
+  A provider marks its own attribute as a name with `"names": { "form": "topic" }`, and
+  `@renamedFrom` accepts it as a key with no change to MetaObjects. `meta schema --as json` lists
+  the old names of a table and a column as `formerNames`.
+  `meta gen` no longer loads `kysely`.
+
+  Upgrading: the committed schema file is now **format 5**, which records the model item each table
+  and column came from. **An older `meta` cannot read a format 5 file**, so upgrade every machine and
+  CI job that runs `meta migrate` together. Format 4 still loads; the next written migration, or
+  `meta migrate baseline --from-db`, writes format 5. `--rename-column`, `--rename-table` and
+  `--on-ambiguous` still work and print a deprecation notice: record the rename in the model instead.
+  A model without `@renamedFrom` loads and serializes as before.
+
+- **reporting: check every column of a composite foreign key when deriving `@via` dimension nullability.**
+  A report dimension reached through a multi-column `identity.reference` (or a `@cardinality: one`
+  relationship crossing one) is now marked required only when every FK column exists and is
+  effectively required (`@required` or `validator.required`), rather than checking only the first
+  column. Fixed across TypeScript, Java (and Kotlin via `ReportShape`), C#, Python, and Rust, and
+  pinned by `fixtures/persistence-conformance/report-shapes.json`.
+
+- **verify (all six ports): read JUnit XML test results (`--requirement-results`) and flag unverified live requirements, count estate `ref`-facet links, and bring Rust's requirement gate and `requirement-tests` generator level (ADR-0057 Amendment 2).**
+  Every port's `verify` now accepts `--requirement-results <file>` (repeatable; `-Dmeta.verify.requirementResults` in Maven), strictly matching JUnit XML `<testcase name>` verbatim against each generated test's `id` or `witnessKey` (never free-text matching), and raises `WARN_REQUIREMENT_LIVE_NOT_VERIFIED` for any `live` L4/L5 functional requirement whose test failed, was skipped, or was absent from the results. `--require-verified`, `META_REQUIRE_VERIFIED=1`, and `"verify": { "requirements": { "verified": "required" } }` elevate it to an error (and fail when no results file is provided). Requirement link counts now read typed `ref`-facet links across the estate in addition to `@implementedBy`, and the summary line reports `N live: L linked, V verified, U not verified (...)` (or `verified: not measured`). Rust now runs the full requirement gate, ships an ejectable `requirement-tests` generator emitting a `meta_requirement_tests` crate with top-level `#[test] fn <witnessKey>()` tests whose witnesses come from a project-owned type named by its `witness` option, and passes all 66 `requirement-check-conformance` and 27 `requirement-test-identity-conformance` cases. Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+  Upgrading: a TypeScript or Python project that ejected `requirement-tests` keeps its copy's test names, which the results join does not match. Eject it again, or port the naming change into the copy. Then regenerate requirement tests in TypeScript (`meta gen`) and Python (`metaobjects gen`) so test names match JUnit XML verbatim. TypeScript stubs now use the full requirement test `id` (`<package>::<path> [<unit>]`) instead of the packageless `<path> [<unit>]` string; three-way merge preserves hand-written assertions inside each stub. Python now emits test functions named `<witnessKey>` directly (dropping the `test_` prefix) alongside a generated `requirements/conftest.py` so `pytest --junitxml` discovers and reports them under exact `witnessKey` names with no extra packages or pytest configuration. For C# (`dotnet test`) and Rust (`cargo test`), which do not write JUnit XML out of the box, see `docs/features/requirements.md` for `JunitXml.TestLogger` and `cargo-nextest`/`cargo2junit`.
+
+- **Requirements and business rules are on the default path: agent guidance, `meta init`,
+  `meta verify`, `requirementTests()` and `formFile()`.** An adopter's review found an agent
+  hand-writing what the model could declare and never touching the requirements ledger. Six fixes:
+  - The fit assessment's capability sheet (the hosted `assess.md`) now says what ships:
+    `transition.action` lifecycles, `operation.command`/`operation.query` and their permission
+    points generate in the TypeScript `service` layer (and in Rust's `service`), and on D1 a
+    declared command is refused and generation fails. FULL's "stays hand-written" is now the bodies of
+    business rules.
+  - The always-on agent guidance gains a step 0 (when a project keeps a ledger: one
+    `requirement.functional` per feature before building it, nested under the ledger's level-1 node;
+    its claims on level-4/5 children, the only levels that carry `@implementedBy` and get a test
+    stub, with a behaviour claim at level 5 pointing at the transition or operation;
+    `requirement-tests` wired, a planned claim's stub skipped until it is `live`; `@status`
+    updated in the same commit)
+    and a business-rules rule. The `metaobjects-authoring` skill gains
+    `references/business-rules.md`. Requirements stay opt-in. Regenerate agent context with
+    `meta init --refresh-docs`.
+  - `meta init` writes `metaobjects/meta.requirements.json`, an empty ledger, into a new
+    metadata directory. Nothing turns on until the project declares a requirement: the
+    config's comment and the next steps say to add a first level-1 `requirement.functional`,
+    nest one per feature under it, put `@implementedBy` on level-4/5 claims and wire
+    `requirementTests()`. It still wires no generator (ADR-0034 Amendment 2).
+  - `requirementTests()` writes stubs for the project's test runner: vitest, jest or `bun:test`,
+    read from `package.json`, or set with the new `framework` option. With neither vitest nor
+    jest declared, output is unchanged. The runner's include pattern must cover the stubs'
+    folder (`<outDir>/requirements/`).
+  - `meta verify` repeats `meta gen`'s warning that a project declares requirements and wires no
+    `requirementTests()`, in text and in `--json` (`help`), and no longer reports "nothing
+    advisory to answer" while it stands.
+  - `formFile()`: the create resolver omits a required `@formExclude` field (a scope column the
+    server stamps) or credential (a `view.password` field the application writes), so a create
+    form whose only missing value is one it never renders can submit. An entity with cross-field validators keeps the old schema, because a refined Zod
+    schema cannot be `.omit()`ed. Generated-output change — regenerate to pick it up; three-way
+    merge preserves hand edits.
+
+- **java, typescript, python: runtime ObjectManager now honours `@autoSet` timestamps on single and bulk
+  writes.**
+  - **java (`om`, `omdb`):** `ObjectManager` and `ObjectManagerDB` now recognise `@autoSet: onCreate`
+    and `@autoSet: onUpdate` (including inherited fields and `field.date` / `field.time` /
+    `field.timestamp`) on `createObject`, `createObjects`, `updateObject`, and both collection and
+    filtered `updateObjects`. Both `onCreate` and `onUpdate` are stamped with one shared instant on
+    create (overriding caller values); updates preserve `onCreate` (omitting it from the `UPDATE`
+    `SET` list) and stamp `onUpdate`. The legacy `auto` attribute (`create` / `update`) keeps
+    working unchanged.
+  - **typescript (`runtime-ts`):** `ObjectManager` now stamps `@autoSet: onCreate` and `onUpdate`
+    on `create` and `createMany` (overriding caller values), drops `onCreate` and stamps `onUpdate`
+    on `update`, `updateMany`, and `guardedUpdate`.
+  - **python (`metaobjects.runtime`):** `ObjectManager` now exposes bulk `create_many`, stamping
+    `@autoSet: onCreate` and `onUpdate` with one shared UTC instant across the batch inside a
+    transaction (matching `create`, `update`, and `update_many`).
+
+- **Packaging (`@metaobjectsdev/runtime-ts`):** `@metaobjectsdev/runtime-ts` no longer ships `.js.map` files, matching the other packages in `@metaobjectsdev/cli`'s install closure.
+
+- **runtime-web: runtime form, record, and places screen descriptors (`buildFormDescriptor`, `buildFormSchema`, `buildRecordDescriptor`, `buildPlacesDescriptor`).**
+  `@metaobjectsdev/runtime-web` now derives create/update form layouts, joined to-one sections, dependent-field rules, defaults, pickers, browser-safe `{ safeParse }` validators, record sections, 1:N & M:N related lists, record actions, and the full places/arrows/menus screen map directly from `GET /_meta`, matching generated screens and `screenMap`.
+
+- **runtime-web, tanstack: runtime list & action screen descriptors and `<MetaList>` / `<MetaModelProvider>`.**
+  `@metaobjectsdev/runtime-web` now exports `buildListDescriptor` and `buildActionsDescriptor` to construct the same list, column, filter, reference, hotlink, and action descriptors from `GET /_meta` that `codegen-ts-tanstack` emits at build time. `@metaobjectsdev/tanstack` adds `<MetaModelProvider>`, `useOptionalMetaModel`, `columnsFromDescriptor`, and `<MetaList>`, rendering runtime lists on the shared `EntityListView` component without generated code.
+
+- **`@metaobjectsdev/runtime-web`: full `/_meta` browser reader and browser-safe `groupViews`.**
+  `loadMetaModel` now exposes `group.views`, `identity.*`, `relationship.*`, `validator.*`
+  (on objects, fields, and views), `source.*`, `origin.*`, `transition.action`, `api.*` /
+  `operation.*` / `binding.*`, `place.page` (including nested steps), `app.*`, `isArray`,
+  `isAbstract`, and `extends` from `GET /_meta` while staying browser-bundleable.
+  Added browser-safe `groupViews`, `takesInput`, `sharedMetaModelContext`, and shared screen
+  helpers (`choiceEntriesFor`, `referenceTargetFor`, `restPathFor`, `crudPermissionFor`,
+  `commandTargetOf`), plus cross-port `/_meta` screens coverage on
+  `fixtures/screen-map-conformance/model.json` across TypeScript, C#, Java, Kotlin, Python,
+  and Rust. Generated output is unchanged.
+  A command's or inherited transition's `@opens` now resolves in the package that declares it, so a cross-package target no longer warns.
+
+- **rust (metaobjects, metaobjects-codegen): opt-in call timers (`timers.generate`).**
+  Adding `"timers": { "generate": true }` to `.metaobjects/config.json` wires in-process call timing
+  into generated stores (`repository` / `meta_store`), services (`service` / `meta_service`), and
+  axum routes (`service-routes` / `meta_http`) at the one shared place each layer already uses.
+  Absent or `false` leaves generated code byte-identical; wrong shapes are refused at config load;
+  nothing about timers is metadata. `metaobjects::timers` (`TimerRegistry`, `TimerSnapshotRow`,
+  `default_timers`, `timed`, `try_timed`, `timed_async`, `try_timed_async`, `time_layer`) ships the
+  zero-new-dependency, `forbid(unsafe_code)`, thread- and async-safe timer core with fixed-size
+  100-bucket logarithmic histograms, a 10,000-name cap with one overflow row (`__other__` /
+  `overflow`), non-resetting snapshots, poisoned-lock recovery, single-layer deduplication,
+  cancellation and failure counting (skipping refusals with status under 500, broken constraints
+  included), and one-line helpers for hand-written plain and async code (also active when
+  `timers.generate` is off). See `docs/ports/rust.md`.
+
+- **Your own vocabulary in Rust commands, and checked links in Java and Kotlin code.**
+  `cargo meta gen` and `cargo meta verify` now load a project's own metamodel providers. They live
+  in the `codegen/` crate the project owns: `cargo meta eject --provider` writes it, and an
+  existing one passes them with `metaobjects_cli::owned_main_with_providers(generators, providers)`.
+  A crate without providers builds and generates as before, and an unknown word in a project with
+  no provider now also says where one goes. In Java and Kotlin, a provider declares a checked link
+  on its own attribute with `.ofType("string").references("constant")`; a value that names nothing
+  is `ERR_REF_UNRESOLVED`, one that names another kind of node is `ERR_REF_WRONG_KIND`. Guide:
+  [Extending with providers](docs/features/extending-with-providers.md). In the Rust library,
+  `GenContext` gains `registry`, which a hand-built context must now set.
+
+- **Rust resolves metadata dependencies** (FR-023), as the other ports do. `resolve_collection`
+  now loads each declared dependency from its committed snapshot
+  (`.metaobjects/deps/<name>/<artifact>`, under the id `dep:<name>/<artifact>`), in
+  dependency-name order ahead of the project's own files, after verifying it against
+  `.metaobjects/deps.lock.json`: no lock, a lock and a config that disagree, a missing snapshot
+  or one whose hash differs is `ERR_DEPENDENCY_SNAPSHOT_STALE`, another metamodel major is
+  `ERR_DEPENDENCY_METAMODEL_INCOMPATIBLE`, and two dependencies exporting one node is
+  `ERR_DEPENDENCY_NODE_COLLISION`. `Collection` gains `imported`, `in_scope`, `in_ledger` and
+  `in_migrate_scope`; `cargo meta gen` generates nothing for what a dependency exports unless
+  `scope.include` names its package, and refuses a new node declared into a dependency's package
+  (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). The new `metaobjects::scope` matcher reads
+  `migrate.scope`, and `metaobjects::dependencies::requirement_ledger` answers which
+  requirements are the project's own ledger. Rust now runs the resolution arm of
+  `fixtures/dependency-conformance/` (all 36 cases, the 7 ledger cases included) and all 10
+  `fixtures/scope-conformance/` cases. SHA-256 moves from `metaobjects_codegen::sha256` to `metaobjects::sha256`; the old path
+  re-exports it.
+
+  Upgrading: a Rust project that declares `dependencies` must now have the snapshot and lock
+  `meta deps sync` writes, where before the declaration was read and ignored. `Collection` gains
+  the public fields `resolved_dependencies`, `file_ids`, `imported_packages` and
+  `imported_nodes` and one private field, so it can no longer be built with a struct literal;
+  build it with `resolve_collection`.
+
+- **The Rust loader reads and enforces the reference facet** (`ref` on a `type: "attr"` entry of a
+  provider definition, `spec/metamodel-definitions.md`), matching the TypeScript, C# and Java
+  loaders. The spec reader in `providers.rs` validates the facet (refusing a bad facet, or one on a
+  structural child) and carries it to `AttrSchema::reference`. The registered walk enforces it
+  through a kind-typed symbol table: a dotted value resolves `System.child` and
+  `pkg::System.child`, a bare value is looked for in the referrer's own containers first, and a
+  value that names nothing (`ERR_REF_UNRESOLVED`), the wrong kind of node (`ERR_REF_WRONG_KIND`) or
+  a node of another system (the facet's own code) is refused, with `sameSystem` judged on the path
+  the lookup walked. The reference pass writes a canonical value as that walked path, and keeps a
+  value as written when its canonical spelling would not look up the same target. The registry
+  manifest writes `ref` only on an attribute that has one. A provider's own code that is not in the
+  shared catalogue keeps its spelling in `MetaError::provider_code` (`code` stays `ERR_UNKNOWN`;
+  `MetaError::code_name()` gives either, and the error prints under it). A parent-relative
+  `@references` value (`..::Address.id`) now resolves its owner instead of reading the `..` as one.
+  A root-level node and a same-named node in a package, declared in one document, are now two nodes
+  rather than one merged node, as in every other port and the loader's cross-file merge; this
+  closes the last ledgered `yaml-conformance` fixture (`yaml-ref-root-escape`), so Rust passes 19
+  of 19.
+
+  Upgrading: Rust `ReferenceDescriptor` is now `{ attr, facet }`. A provider that sets
+  `TypeDefinition::references` in code builds `ReferenceDescriptor { attr, facet: ReferenceFacet { .. } }`,
+  or `ReferenceFacet::of(target_type, error_code)`. `target_type` and `error_code` move onto
+  `ReferenceFacet` (where `error_code` is optional), and `dotted_field_path` becomes
+  `ReferenceFacet::field_path`. `AttrSchema` gains the field `reference` and `MetaError` the field
+  `provider_code`, so code that builds either with a struct literal sets them (`None`).
+
+- **rust (metaobjects-codegen): classify PostgreSQL `23001` and SQLite `1811` RESTRICT foreign-key errors as `409 constraint_violation`.**
+  `sqlx`'s `DatabaseError::kind()` returns `ErrorKind::Other` for PostgreSQL SQLSTATE `23001`
+  (`restrict_violation`) and SQLite extended code `1811` (`SQLITE_CONSTRAINT_TRIGGER`, used for
+  `ON DELETE/UPDATE RESTRICT`), causing blocked deletes in generated Rust `meta_http` services to
+  answer `500 internal`. `meta_http::error` now checks exact driver codes: `23001` classifies as
+  `409 constraint_violation` (`foreign_key`), and `1811` classifies as `foreign_key` only when the
+  database's own message is exactly `FOREIGN KEY constraint failed` so user-defined SQLite
+  triggers continue to answer `500 internal`.
+
+- **Rust: `cargo meta gen` publishes a shared model.** The opt-in `shared-model` generator writes
+  `<name>.metaobjects.json` and `metaobjects.pkg.json`, the artifact and manifest a consumer's
+  `meta deps sync` copies (FR-023), with the same options as the other ports (`name`, `include`,
+  `exclude`, `requirements`, `files`, `version`; the version defaults to the nearest `Cargo.toml`
+  or `package.json`). The selection, the closure check and both files come from the new
+  `metaobjects::shared_model` engine, which runs all 15 cases of
+  `fixtures/shared-model-conformance/` byte-identically. `cargo meta eject shared-model` copies the
+  generator. `metamodelVersion` does not move.
+
+- **rust (metaobjects, metaobjects-codegen): `GET /timers` read endpoint for `metaobjects::timers` and predicate-aware fallible timer helpers.**
+  Adds framework-free `metaobjects::timers_endpoint` (`TimersGuard`, `create_timers_guard`,
+  `parse_query`, `query_timers`, `wants_timers_json`, `format_timers_text`, `format_timers_json`,
+  `evaluate_timers_request`) and the generated axum mount `meta_http::timers_router` /
+  `timers_router_with` (emitted into `meta_http` when the project has generated routes and either
+  `"libraries"` includes `"timers"` or `"timers": { "generate": true }`; projects with neither stay
+  byte-identical). Reads the bearer key by environment variable
+  name only, omits the route when unset or empty, answers missing/wrong keys and non-GET probes
+  with the same empty `404` as any unknown address using constant-time salted SHA-256 comparison
+  (`forbid(unsafe_code)`, zero new dependencies, never logs or stores the plaintext key), supports
+  all five filters (`includeZero`, `slowerThanMs`, `minCalls`, `changedSince`, `top` defaulting to
+  50), refuses invalid/unknown/duplicate query parameters with `400`, serves compact text by default
+  or JSON via `Accept`, and passes all 28 cases of `fixtures/timers-endpoint-conformance/cases.json`.
+  Also adds `try_timed_with` and `try_timed_async_with` (generated hooks skip refusals under 500,
+  plain `try_timed`/`try_timed_async` count every `Err`, and the `_with` helpers take a failure
+  predicate) and narrows `TimerRegistry::record_at` to `pub(crate)`. See `docs/ports/rust.md`.
+
+- **`cargo meta verify --deps` checks the declared dependencies** (FR-023), as `meta deps check`,
+  `metaobjects verify --deps`, `dotnet meta verify --deps` and the Java and Kotlin
+  `-Dmeta.verify.mode=deps` do. For each declared dependency it reads the publisher's
+  `metaobjects.pkg.json`, hashes the artifact beside it and compares it with
+  `.metaobjects/deps.lock.json`: `current`, `drifted`, or `unresolved` when it cannot compare (a
+  missing path, a bad manifest, an artifact the manifest does not describe, no lock entry). A
+  `drifted` or `unresolved` dependency exits 1 with `ERR_DEPENDENCY_UPSTREAM_DRIFT`; an unreadable
+  config or lock, or a `--project` that is not a project, exits 2. It is opt-in, never part of a
+  bare `verify`, and resolves the `path` transport only, reporting any other dependency
+  `unresolved` and naming the Node `meta deps check`. Before, `--deps` exited 2.
+  Rust now runs the check arm of `fixtures/dependency-conformance/` (all 11 cases), through the new
+  `metaobjects::dependency_check` module; `metaobjects::dependencies` gains `validate_manifest` and
+  `MANIFEST_FILE`.
+
+- **`cargo meta verify` runs model rules, and checks the systems model (plan row H-rs, ADR-0070
+  Amendment 5, Rust).** Rust now has the model-rule hook: a provider registers whole-model rules
+  with `TypeRegistry::register_model_rule(rule)`, the loader carries them on
+  `LoadResult::model_rules` without running them, and a bare `cargo meta verify` runs each one
+  (`metaobjects::model_rules::check_model_rules`), prints
+  `cargo meta verify — model rules: N rule(s) from M provider(s).` and its findings on stderr,
+  and exits 1 on an `error` finding (a `warn` never does). A rule that returns `Err` or panics is
+  reported as `ERR_MODEL_RULE_FAILED`, and the rules after it still run. The Rust systems provider
+  registers the same four rule groups as TypeScript, C#, Java and Python, with the same codes, messages
+  and scoping: `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS`, `ERR_API_NOT_CARRIED`,
+  `ERR_EXTRACT_NOT_GRANTED`, `WARN_MATVIEW_NEVER_REFRESHED`, `ERR_EXTRACT_SHAPE_MISMATCH`,
+  `ERR_SCHEDULE_BREAKS_PROMISE`, and the `security` rules (`ERR_CLIENT_STORE_GRANT`,
+  `WARN_SERVICE_RUNS_AS_OWNER`, `WARN_CREDENTIAL_SHARED`, `WARN_GRANT_ALL_OPERATIONS`). The cron reader reads numbers as JavaScript does, so an
+  over-long field is a reason the schedule is not judged, never a panic. Rust runs
+  `fixtures/model-rules-conformance/` and the rules arm and `"verify"` cases of
+  `fixtures/systems-conformance/`, so every port now runs these rules.
+  - **What you will see.** Every bare `cargo meta verify` now prints the model-rules summary line
+    (`5 rule(s) from 2 provider(s)`); a model with no system finds nothing and passes as before.
+    `verify --codegen` and `verify --templates` do not run it. `WARN_ADOPTED_KEY_UNNAMED` stays in
+    the TypeScript delivery pack. No vocabulary changes; `metamodelVersion` is unchanged.
+
+- **Local time zones for scheduled jobs (`app.job @timeZone`), systemd `job-units` mode, and generated schedule constants.**
+  `app.job` gains an optional `@timeZone` attribute (an IANA zone name such as `America/New_York`; absent means `UTC`) in TypeScript, C#, Java, Kotlin, Python and Rust.
+  The systemd pack writes the zone into `OnCalendar=` so a scheduled job keeps its local hour across summer and winter clock changes, refuses unknown or wrong-case zone names (`ERR_SYSTEMD_SCHEDULE`), and adds `systemdFiles({ write: "job-units" })` to emit only each scheduled job's `.service` and `.timer` units (marking `.release/release.env` optional and refusing `build.image` jobs with `ERR_SYSTEMD_SETTING`).
+  Platforms that schedule in UTC only (Railway, Cloudflare) refuse any `@timeZone` other than `UTC` (`ERR_RAILWAY_SCHEDULE` / `ERR_CLOUDFLARE_SCHEDULE`); Compose prints the zone beside the schedule.
+  **Note on `ERR_SCHEDULE_BREAKS_PROMISE`:** an export's `@availableBy` is a UTC time and is **not** checked against a job whose `@timeZone` is set to a zone other than `UTC` (`@frequency` is still checked on the job's own calendar).
+  Every port's names generator (`rules-names` in TypeScript, C# and Rust; `names` in Java, Kotlin and Python) now emits one `<System>Jobs` constant file per own `system.software` with scheduled jobs, carrying each job's name, cron schedule and time zone (`"UTC"` when absent).
+  `metamodelVersion` stays at `1.4`.
+
+- **Screen places (`place.page`), `@opens` moves and the cross-port screen map across all six ports.**
+  The bundled `metaobjects-screens` provider (`spec/metamodel/screens.json`) now registers
+  `place.page` (default subtype `place`, admitted at `metadata.root` and nested inside another
+  `place` as a step, carrying `@title` and `@opens` string-list) and adds single-target `@opens`
+  to `view.hotlink`, `operation.command` and `transition.action` in TypeScript, C#, Java, Kotlin,
+  Python and Rust under metamodel `1.4` (`metaobjects-screens` now depends on `metaobjects-rules`).
+  A place name resolves to a written `place.page` or a derived screen on a drawn concrete object
+  with a store (`<Object>.list`, `<Object>.view`, `<Object>.create`, `<Object>.update` for
+  entities, `list`/`view` only for projections, plus any extra screen group extending them);
+  short-form screen names on `view.hotlink` target that link's object. An `@opens` that names no
+  place or a place on an abstract or storeless object fails load in every port with the shared
+  `ERR_PLACE_UNRESOLVED` error code and identical message text. A `group.views` `@views` entry may
+  also name a written place, resolved only when the object has no field, relationship, group or
+  action of that name. Every port exposes a canonical screen-map accessor (`screenMap` /
+  `ScreenMaps.ScreenMap` / `ScreenMaps.screenMap` / `screen_map`) returning all places and arrows
+  (free and written) in one fixed order, gated by the shared `fixtures/screen-map-conformance/`
+  corpus. Existing models and application-owned `page.*` vocabularies load unchanged.
+
+- **Record-valued `words` entries and second-language tables work end-to-end on generated TypeScript lists and forms (`@metaobjectsdev/runtime-web`, `@metaobjectsdev/react`, `@metaobjectsdev/tanstack`, `@metaobjectsdev/codegen-ts`, `@metaobjectsdev/codegen-ts-react`, `@metaobjectsdev/codegen-ts-tanstack`).** `WordsTable` restricts keys drawn without a record (empty states, column headings, list/create titles, enum labels, unkeyed actions) to plain `string` while typing record-valued callbacks from the model's generated `ScreenWordRecords` (emitted by both `screensModelFile()` and `screensRoutes()`). Generated lists resolve column headings, choice filter options, and live-updating `done` notices from `words`; generated whole forms pass live edited values to record-valued hints/titles and render `<Entity>.create.done` / `<Entity>.update.done` saved notices; and `screens.routes.tsx` passes loaded records into `view` and `update` titles without invoking record functions when no record is present.
+
+- **core (`metamodelVersion` 1.4, all six ports): `@secret` on `field.*` replaces `view.password` as the credential marker.**
+  Boolean `@secret` is now registered on `field.*` in core (`metaobjects-core-types`) across TypeScript, C#, Java, Kotlin, Python and Rust, with conformance fixtures (`field-secret-all-subtypes`, `field-secret-inherited`, `error-field-secret-bad-value`) and updated registry/pin manifests. Every port's credential predicate (API boundary redaction, write stripping, filter/sort allowlist exclusion, derived report columns, and web/dynamic-grid clients) now treats `@secret: true` or `view.password` as a credential. Every port's `verify` runs the core `credential-by-view` model rule, advising `WARN_CREDENTIAL_BY_VIEW` on any field carrying `view.password` without effective `@secret: true` (never failing the build). `meta upgrade --apply` adds `@secret: true` (JSON) / `secret: true` (YAML) beside each `view.password` while leaving `view.password` in place for UI masking. `packs/config` drops its own duplicate `@secret` registration and keeps its settings-only rules (`@secret` + `@default` refusal, `@envName`, `@phase`, secret stores).
+  A generated route or declared operation whose answer would carry a `@secret` member of a value object, nested or in an array or map too, now refuses to generate in every port and names the member and the way out; `view.password` there still generates, `verify` says its value is sent, and `meta upgrade --apply` reports it instead of adding `@secret`. A declared operation that answers with an entity leaves the entity's credentials out. Generated types leave credentials out of their text form, a database error on a table that holds a credential is thrown and logged without the driver's text in every port (in Kotlin the controller and the repository now throw a `java.sql.SQLException` there, not an `ExposedSQLException`), and `meta metadata-snapshot` refuses a literal `@default` on a `@secret` field. Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+- **Agent context: the security guidance reads from the shared capability list.** The
+  `handwritten-authorization-check` guidance that `metaobjects-audit` gained in 1.3.5 is now backed by
+  security rows in `agent-context/shared/capabilities.yaml`, so `.metaobjects/conformance-review.md`
+  picks them up from the same single source. The guidance-integrity check runs in the
+  `skills share one source` gate (`build-agent-context-shared.ts --check`). No metadata vocabulary
+  changes.
+
+- **Security rules in `meta verify` (all six ports for systems rules; TypeScript for settings and hidden-field advisories).**
+  - **Core systems `security` rule (all six ports: TypeScript, C#, Java, Kotlin, Python, Rust).** The
+    systems provider now registers a fourth model rule, `security` (`modelRulesCounts` moves from 3 to
+    4 rules from 1 provider):
+    - `ERR_CLIENT_STORE_GRANT` (`error`): an `app.client` running as a role that holds (directly or
+      through `@memberOf` groups) any non-API resource grant (`grant.rdb`, `.objectStore`,
+      `.keyValue`, `.document`, `.search`, `.queue`, `.stream`).
+    - `WARN_SERVICE_RUNS_AS_OWNER` (`warn`): an `app.service` running as a role that holds (directly
+      or through `@memberOf` groups) a `grant.rdb` with `@access: owner` (`app.job` is excluded).
+    - `WARN_CREDENTIAL_SHARED` (`warn`): a declared `credential.*` presented by more than one distinct
+      `role.*` of its system (via `role @credential` or `grant.api @credential`).
+    - `WARN_GRANT_ALL_OPERATIONS` (`warn`): a `grant.api` omitting `@operations` against an API that
+      declares more than one `operation.*` child.
+  - **Delivery pack settings rule (TypeScript).** `ERR_SECRET_VALUE_IN_SETTINGS` (`error`) fails
+    `verify` when `.metaobjects/settings.json` supplies a plain scalar value (rather than a
+    `{ "key": "..." }` reference) for a secret variable — either a `secret: true` variable from the
+    app's contract or an `@secret: true` field on a non-abstract `object.settings` node.
+  - **Writable hidden form field advisory (TypeScript).** `WARN_HIDDEN_FIELD_WRITABLE` (`warn`,
+    advisory) flags a `view.hidden` field on a concrete writable entity that the generated API still
+    accepts on write (not excluded by `@formExclude`, `@mutability: "readOnly"`, `@autoSet`, an
+    auto-generated primary key, `origin.*`, a TPH discriminator pin, or a credential view).
+  - No vocabulary changes; `metamodelVersion` is unchanged.
+
+- **TypeScript: projects can clean up after themselves.** `generatorsOff` in
+  `metaobjects.config.ts` turns a whole generator category off and back on: the entry stays in
+  `generators` but writes nothing, a full `meta gen` removes the files it wrote before, and
+  removing the name writes every file again (`meta gen --list` marks it `OFF (generatorsOff)`).
+  `meta verify` names three clean-ups, each with the exact change: a category nothing outside
+  generated code and tests imports (`unconsumed-generator`), an owned generator copy identical to
+  the shipped one (`stock-generator-copy`), and a string literal that retypes a generated name in a
+  file that does not import it (`retyped-generated-name`). `meta verify --write-advisory-baseline`
+  records today's advisory findings in `.metaobjects/advisory-baseline.json`, and `--new-only`
+  lists only findings beyond it; an `antiPatternIgnore` entry `{ rule?, construct?, path?, reason }`
+  declines matching findings, and one with no reason declines nothing. The generated
+  `.metaobjects/conformance-check.sh` now runs `npx meta verify --new-only`, and
+  `conformance-review.md` gains review rules for the patterns agents skip (retyped names,
+  unconsumed generators, stock copies, hash-file churn, empty gates, copied skills). The codegen,
+  verify and audit skills say how to turn a category off and on and what each finding asks.
+
+- **A declared GET or DELETE operation reads typed members from the query string (TypeScript
+  service routes).** The Fastify and Hono transports of `service-routes` and `service-routes-hono`
+  passed a GET or DELETE operation's query string to its input schema as text, so an input with a
+  number, boolean, array or object member answered `400 validation` to every caller. Each such
+  member is now read as its type first (`queryInput` in `@metaobjectsdev/runtime-ts`'s
+  `service/fastify` and `service/hono` entries): a number subtype as a number, a boolean as
+  `true`/`false`, an array member as every occurrence of its key, an object, map or jsonb bag as its
+  JSON text. A value that does not read as its type still reaches the schema and is refused. Both
+  transports now read a repeated key the same way. On a `@many` query, the input no longer receives the
+  list query's keys (`limit`, `offset`, `sort`, `search`, `withCount`, `filter[...]`) unless it
+  declares them, and the list query no longer receives the input's other members. Gated by a round trip through the generated API
+  client on both transports. Generated-output change — regenerate to pick it up; three-way merge
+  preserves hand edits.
+
+- **Settings file: an app's own variables, and an adopted-key store per environment.**
+  `environments.<Env>.variables` gives an app the environment variables no grant gives it, a plain
+  value or the name of a key; `environments.<Env>.secrets.adopted` names that environment's store for
+  keys somebody else issued. `resolveAdoptedStore` in `@metaobjectsdev/sdk` takes the environment as an
+  optional second argument. See `docs/features/settings.md`.
+
+- **agent context: a `metaobjects-pr-check` skill for the pull-request step.** `meta init` now
+  installs a seventh skill, for every server language. It reads only the lines a branch adds and the
+  project's metadata, and flags new code typed by hand that MetaObjects could have generated: a copy
+  of a declared shape, plain CRUD, a request check the model has, a status write, typed names and
+  enum values, a deployment file a pack writes, and code nothing uses. Each flag shows the generator
+  or metadata to use instead and must be fixed or answered in the pull request. It is advisory and
+  never fails a build. `references/pr-flow.md` shows how to run it in any CI or review tool and has a
+  template for a project's own second check. The authoring and codegen skills now point to it. An
+  existing project gets it when it runs its port's `agent-docs` command again.
+
+- **agent context: the building skills teach what the audit scores.** The always-on file and the
+  runtime, authoring, prompts, verify and codegen skills now say: use the generated names and enum
+  constants, read and write through the generated layer before raw SQL, move a status through its
+  declared transition or a guarded write, link a field another object owns, declare a public
+  response's shape, and run `meta verify` on every path that ships. Each server reference has the
+  guarded write for its language. Run `meta init --refresh-docs` to get them.
+
+- **The skills' capability list is checked against MetaObjects' own requirements ledger.** Every
+  row of `agent-context/shared/capabilities.yaml` now names the ledger nodes it covers
+  (`requirements:`). The shared build's `--check` fails when a row names no node or an unknown one,
+  when a row that reaches a port links a retired promise, or when a live L3/L4 promise is covered
+  by no row and is not listed under `uncoveredRequirements` with a reason. A row covering a planned
+  or partial promise has that status written into every skill block it appears in, and the claim
+  lint flags hand-written skill text that states a port status for such a capability without
+  saying so. The ledger now marks the reporting vocabulary (`object.report`, `dimension.*`,
+  `measure.*`, `segment.filter`) live, as shipped since 1.1.0 and 1.3.0. A new report,
+  `bun scripts/requirement-harness-coverage.ts`, shows per live promise and port whether its
+  requirement-harness slot is filled or skipped; it is not a gate.
+
+- **agent skills: the facts several skills state now come from one source.** Each skill keeps its
+  own job, steps and report format; port capabilities, the requirement rules and the per-port
+  commands are written into the pages from `agent-context/shared/`. A capability list
+  (`shared/capabilities.yaml`) takes each row's ports from the generator registry
+  (`fixtures/generator-registry-conformance/registry.json`) or the type registry, and names the
+  evidence for the few behaviours a registry cannot show; every registered subtype and generator
+  must be in a row. From it the build writes the audit checklist, the port-gaps table and each
+  port page's gaps, and the fit assessment's per-port table and release line. The three
+  requirements pages share one rules text, which must name exactly the requirement codes the code
+  raises; the verify and codegen skills share one command table per port; the always-on file says
+  which of the stack's ports generate a business-rules service. `bun
+  server/typescript/packages/sdk/scripts/build-agent-context-shared.ts --check` (the `skills share
+  one source` gate) fails on a stale block, and on hand-written skill text that names a capability
+  with a port status the list does not confirm, unless `shared/claim-allowlist.yaml` gives a
+  reason. Corrected on the way, from the registries and the code: Rust's generators (it ships
+  `service`, `repository` and `service-routes`, and not `report-export` or `requirement-tests`),
+  business rules (TypeScript and Rust generate the service), the list surface (`?search=`,
+  `filter[or]`) in TypeScript, C# and Rust, the OpenAPI and JSON Schema generators (stock since
+  1.3.0), the version lines (`1.x` and `8.x`), Python's `verify --templates`, MySQL (TypeScript
+  codegen; TypeScript, Java and Python runtimes), D1 (`sqlite` in codegen, `d1` in `meta migrate`),
+  the hash manifest deciding overwrites in every port with only TypeScript three-way merging, the
+  Java `entity` generator, the TypeScript verify step (a bare `npx meta verify`), and the
+  requirement rules (levels may be skipped; both implementer checks fire on `live` and
+  `partial`). The `api.*`, `operation.*` and `transition.*` descriptions no longer say "no shell
+  is generated yet", which `meta types` printed while TypeScript and Rust generate one; the
+  embedded copies in every port and `expected-registry.json` follow. Prose only:
+  `metamodelVersion` does not move.
+
+- **migrate-ts: an index name can move from one table to another on SQLite and D1.** SQLite keeps
+  index names per database, so a migration that gave a table the index name another table held
+  could stop with `index … already exists`, and so could its rollback, most often when either
+  table was also rebuilt. The migration now drops every moved name first, in both directions, and
+  its down gives the index back to the table that had it. Two tables may swap names. On D1 the down
+  of such a migration also reverses the foreign-key cascade rebuild, instead of leaving it to be
+  done by hand. A migration that moves no index name is unchanged, byte for byte.
+
+- **`@credential` on store grants (`grant.rdb`, `grant.keyValue`, `grant.objectStore`,
+  `grant.document`, `grant.search`, `grant.queue`, `grant.stream`) in every port (ADR-0070
+  Amendment 12).** The existing `@credential` attribute (previously on `role.*` and `grant.api`
+  only) is now accepted on the seven store grants — not on `grant.volume` and not on `grant.base`
+  — with the same reference facet (`targetType: "credential"`, `sameSystem: true`,
+  `wrongSystemCode: "ERR_CREDENTIAL_OTHER_SYSTEM"`) and load errors (`ERR_REF_UNRESOLVED`,
+  `ERR_REF_WRONG_KIND`, `ERR_CREDENTIAL_OTHER_SYSTEM`). It is written only for a key the model
+  did not create. The `security` model rule (`WARN_CREDENTIAL_SHARED`) in TypeScript, C#, Java,
+  Python and Rust now counts a credential named on a store grant as presented by that role. On a
+  store grant, `@credential` is a statement for checks and reports and does not yet change the
+  key name an app receives through `names.json`, `appVariables`, provisioning or the platform
+  packs. New conformance fixtures `systems-store-grant-credential`,
+  `error-ref-unresolved-store-grant-credential` and `error-store-grant-credential-other-system`,
+  plus the Quillhaven verify case `a-store-grant-credential-shared-by-two-roles`.
+  `metamodelVersion` stays `1.4`.
+
+- **A systems corpus: six repositories that read the same from every root (TypeScript runner).**
+  `fixtures/systems-conformance/quillhaven/` is the systems half of one fictional estate: a parcel
+  carrier, a payments provider, a vendor whose product the carrier deploys, and two partners that
+  publish no metadata, laid out as six repositories with their own `.metaobjects/config.json`,
+  dependency snapshots and locks. A runner checks that each published selection is exactly the
+  snapshot its consumers committed, and that every contract package publishes from its own file
+  alone; that each repository loads from its own root with only its own dependencies; that every
+  package is byte-identical whichever root loads it; and 22 cases (one a known gap the runner skips), each one change that raises a
+  loader code or, for a partner's stub replaced by its own package, leaves the model unchanged.
+  TypeScript runs it (`cli/test/systems-conformance.test.ts`); the other ports' runners follow.
+  Corpus only: no vocabulary or behaviour changed.
+
+- **`meta verify` checks the systems model (plan row H2, ADR-0070 Amendment 5, TypeScript).** The
+  systems provider registers three model rules, so `meta verify` now reports: an API declared in the
+  project's own sources that no app provides or two apps provide (`ERR_API_NO_PROVIDER`,
+  `ERR_API_TWO_PROVIDERS`); an eventing or batch API that no resource, or several, of its provider's
+  system carry (`ERR_API_NOT_CARRIED`); a job that extracts from a resource its role holds no grant on
+  (`ERR_EXTRACT_NOT_GRANTED`), a materialized view it may not refresh (`WARN_MATVIEW_NEVER_REFRESHED`,
+  advice), or an object missing a field its export promises (`ERR_EXTRACT_SHAPE_MISMATCH`); and a job
+  schedule that cannot keep an export's or import's frequency or `@availableBy`, judged by calendar
+  period in UTC (`ERR_SCHEDULE_BREAKS_PROMISE`).
+  - **Scoped to your own sources.** The provider rules judge only APIs whose package no dependency
+    owns, and run only when your own sources declare a `system.software`, so a contract package you
+    import without its system is never reported, and a 1.3.0 project with APIs and no systems sees no
+    finding. The loaded root carries the dependencies' packages as `MetaRoot.importedPackages`.
+  - **The adopted-key advisory moved to the delivery pack.** The design listed `ADV_ADOPTED_KEY_UNNAMED`
+    with these rules, but it depends on deployments, so it ships in the delivery pack as
+    `WARN_ADOPTED_KEY_UNNAMED` (`packs/delivery/CHANGELOG.md`).
+  - **What you will see.** Every project's `meta verify` now has a `model-rules` gate row counting the
+    four core rules (`modelRulesCounts` `{ "rules": 4, "providers": 1 }` in `--format json`, the three here and the `security` rules in `security-verify-rules.md`); a model
+    with no system finds nothing. `readCron` is exported from `@metaobjectsdev/metadata` and still from
+    the delivery pack. No vocabulary changes; `metamodelVersion` is unchanged.
+
+- **Grants and the resource on a source, in every port (ADR-0070, part 2).** A role now declares
+  what it may do with `grant` children, registered by `metaobjects-systems-core` in TypeScript,
+  C#, Java and Kotlin, Python and Rust. `grant.rdb` (`@schema`, `@access` of `owner`,
+  `readWrite` or `read`, `@maintain`), `grant.keyValue` (`@keyPrefix`), `grant.objectStore`
+  (`@prefix`), `grant.document` (`@collection`), `grant.search` (`@index`), `grant.queue` and
+  `grant.stream` each name a resource of their own kind in `@resource`, with a required,
+  closed `@access`. A grant on another system's resource is `ERR_GRANT_CROSSES_SYSTEM`, and one
+  on a resource of another kind is `ERR_REF_WRONG_KIND`. `grant.api` names an API in `@api`,
+  from any system, with optional `@operations` and `@credential`. A grant is unnamed, like a
+  binding. `@runsAs`, which already named a `role.service`, must now name one of the app's own
+  system: a role of another system is `ERR_RUNSAS_OTHER_SYSTEM`.
+  `source.rdb` takes an optional `@resource` naming the `resource.rdb` it lives in, and two new
+  source subtypes, `source.document` (`@resource`, `@collection`) and `source.search`
+  (`@resource`, `@index`), place an object in a document store or a search index; no generator
+  writes from them yet. Writability and `@role` are defined for `source.rdb` only: a document or
+  search source is neither a writable nor a read-only relational source, so `meta migrate` plans
+  no table for an object kept only in one, and the one-primary rule (`ERR_SOURCE_NO_PRIMARY`,
+  `ERR_SOURCE_MULTIPLE_PRIMARY`) counts only the `source.rdb` children. A table with a search
+  copy (`source.rdb` beside `source.search`) loads clean (`systems-rdb-with-search-copy`).
+  Everything else that asks whether an object has a source asks the same of `source.rdb`, so an
+  object whose only sources are document or search sources behaves as one with no source: its
+  lifecycle is inert (`systems-document-only-lifecycle-inert`), its fields are not checked for
+  column collisions, a search copy beside a SQL view does not make that view's shared columns a
+  collision (`systems-sql-view-with-search-copy`), nor take a view projection off its read-only
+  routes, a projection kept only in a document store or search index is a template
+  `@payloadRef` or `@responseRef` shape (`systems-payload-ref-search-only-projection`), and the
+  generators give such an entity the same output as a sourceless entity (the create and PATCH
+  schemas and the filter and sort allowlists, no table and no routes). A grant is unnamed, so a role redeclared in a second file keeps the grants of
+  both files; the Python loader used to fold them into one
+  (`systems-role-grants-across-files`).
+  Inside a system a name is used once per type: a `role.service` and a
+  `role.user` both called `api` are now `ERR_DUPLICATE_NAME` in every port, where the loader
+  used to merge the second into the first. A redeclaration of the same subtype still merges, an
+  `overlay: true` node takes the overlay path as before (`systems-duplicate-name-overlay-in-system`),
+  and a duplicate outside a system (two fields of one name) is still the field lint's
+  `WARN_DUPLICATE_FIELD_NAME`. New conformance fixtures pin the grants and sources
+  (`systems-grants-and-sources`), each refusal (`error-ref-unresolved-grant-resource`,
+  `error-ref-wrong-kind-grant-rdb-on-queue`, `error-ref-wrong-kind-source-rdb-on-document`,
+  `error-ref-wrong-kind-grant-stream-on-other-system-queue`, `error-grant-crosses-system`,
+  `error-runsas-other-system`, `error-duplicate-name-in-system`), and a bare `@heldBy` name that
+  an organization and a system share (`error-ref-ambiguous-heldby-bare-name`).
+  `metamodelVersion` stays at `1.4`.
+
+  Upgrading: a model whose `@runsAs` names a role outside the app's system no longer loads,
+  nor does one that declares two children of one system with the same type and name but
+  different subtypes; rename one of them. In Python, any unnamed nested node (a validator, view
+  or `source.rdb`, for example) declared again in a second file is no longer folded into the
+  first: both are kept, as TypeScript, C# and Rust already do. A `source.rdb` redeclared that
+  way is a second primary source, so the load now stops with `ERR_SOURCE_MULTIPLE_PRIMARY`
+  unless one of the two declares another `@role`. An unnamed nested node marked
+  `overlay: true` has nothing to merge into and is now `ERR_OVERLAY_NO_TARGET`. Both match
+  TypeScript and Rust.
+
+- **A credential is a node, and `@credential` is a typed link to one, in every port (ADR-0070
+  Amendment 3).** `metaobjects-systems-core` registers `credential.base` (abstract: `@issuerSystem`, a
+  system, and `@issuerOrganization`, an organization, at most one of them, so no argument holds two
+  kinds of name; `@maxAge`, an ISO 8601 duration that nothing enforces yet) and `credential.secret`,
+  a child of a system. Both issuers set, or a `@maxAge` that is not an ISO 8601 duration, is
+  `ERR_BAD_ATTR_VALUE`. `credential.keyPair` and `credential.certificate` are reserved, not registered. A
+  credential node never holds a value. `@credential` on a role and on `grant.api` is no longer a
+  key's name in free text: it names a credential of the role's own system, checked by the
+  reference facet. A credential of another system is the new `ERR_CREDENTIAL_OTHER_SYSTEM`; a
+  name that resolves to nothing, an old key name included, is `ERR_REF_UNRESOLVED`, with a
+  message that says how to declare the credential; one that names another kind of node is
+  `ERR_REF_WRONG_KIND`. The reference facet gains a `within` key (a value is a child of the node
+  another reference attribute of the same node names), and `grant.api @operations` uses it: an
+  operation the API does not declare is the new `ERR_GRANT_OPERATION_UNKNOWN`. The key's name in
+  its store is a setting: `credentials` in `.metaobjects/settings.json`, keyed by the credential's
+  fully qualified name, with `key` and `store`. Absent, the name is derived,
+  `<SYSTEM>_<CREDENTIAL>` (`LEDGER_LARKSPUR_API_KEY`), and the store is `secrets.adopted`. A key
+  for a credential the model does not declare is `ERR_SETTING_NAMES_NOTHING`, and an undeclared
+  store `ERR_SETTINGS_UNKNOWN_STORE`. `names.json` keeps its shape and holds the derived name; the
+  Compose, systemd and Railway packs read the setting. A role's `@credential` is now what the role
+  presents to the APIs it calls; it no longer prefixes the names of the passwords generated for
+  the role's logins, which take the generated names every other role's do. The systems
+  vocabulary is labelled experimental: in each type's description, in
+  `docs/features/stability-labels.md`, in `docs/compatibility-policy.md` and in the agent
+  context. New conformance fixtures `systems-credential-link`, `error-ref-unresolved-credential`,
+  `error-ref-wrong-kind-credential`, `error-credential-other-system`,
+  `error-credential-two-issuers`, `error-credential-max-age-invalid` and
+  `error-grant-operation-unknown`. `metamodelVersion` stays `1.4`, this release's. Generated-output
+  change — regenerate to pick it up; three-way merge preserves hand edits.
+
+  Upgrading: for each `@credential` that holds a key's name (`credential: keys/LARKSPUR_API_KEY`):
+  (1) add a `credential.secret` child to the system that holds the role, with a name of its own
+  and, when another party issued the key, its `issuerSystem` or `issuerOrganization`
+  (`- credential.secret: { name: larkspurApiKey, issuerOrganization: larkspur::pay::Larkspur }`); (2) set `credential:` to that name
+  (`credential: larkspurApiKey`); (3) to keep the key under its existing name or store, add it to
+  the settings file: `"credentials": { "quillhaven::ledger::Ledger.larkspurApiKey": { "key":
+  "LARKSPUR_API_KEY", "store": "partners" } }`. Without that entry the key is read under the
+  derived name from `secrets.adopted`. (4) A role's `@credential` used to prefix its logins'
+  password keys (`<credential>_<RESOURCE>_PASSWORD`); those keys now take the generated name
+  (`<SYSTEM>_<ROLE>_<RESOURCE>_PASSWORD`): move the stored passwords, or let the provisioning step
+  make new ones. (5) Check each `grant.api @operations` names operations its API declares. Then
+  run `meta verify`. Rust: `ReferenceFacet` has a new field, `within`; a struct literal adds
+  `within: None`.
+
+- **The systems vocabulary is core, in every port (ADR-0070, part 1).** A new bundled provider,
+  `metaobjects-systems-core` (`spec/metamodel/systems.json`), registers `organization.company` and
+  `.unit`; `system.software` with `@owner`; `app.service` (`@public`), `.client` (`@shell`) and
+  `.job` (`@schedule`), each with `@runsAs`; `build.image` (`@repository`); the resource kinds
+  `resource.rdb`, `.keyValue`, `.objectStore`, `.document`, `.search`, `.queue`, `.stream` and
+  `.volume`, with `@residency`, `@schemas`, `@volatile`, `@publicRead`, `@ordered` and
+  `@deadLetter`; and `role.service`, `.user`, `.group` and `.token`, with `@memberOf`, `@heldBy`
+  and `@credential`. It is in the default provider set of TypeScript, C#, Java and Kotlin, Python
+  and Rust, so a model that declares none of these types is unchanged. `@owner`, `@runsAs`,
+  `@memberOf` and `@heldBy` are checked by the reference facet with its default codes: a name
+  that resolves to nothing is `ERR_REF_UNRESOLVED`, and one that names the wrong kind of node is
+  `ERR_REF_WRONG_KIND`. `@heldBy` names an organization or a system (see the reference facet's
+  target type list). New conformance
+  fixtures `systems-vocabulary`, `error-ref-wrong-kind-runsas` and `error-ref-unresolved-runsas`
+  pin the vocabulary and the facet's two worked cases. `@residency` is a closed set (`free`,
+  `confined`) in every port: any other value is `ERR_BAD_ATTR_VALUE` (fixture
+  `error-resource-residency-bad-value`). An app holds at most one build of any kind: every port's
+  loader now enforces a child rule's `max` on the parent's effective children, so a build the app
+  inherits through `extends` counts, and each build past the bound is `ERR_TOO_MANY_OCCURRENCES`
+  (fixtures `error-app-two-builds`, `error-app-three-builds` and
+  `error-app-build-beside-inherited`). `metamodelVersion` moves to `1.4`.
+
+  Upgrading: a project that composes the independent `systems` or `delivery` pack needs
+  metamodel 1.4. The `systems` pack no longer registers `system.base`, `app.*` or
+  `resource.queue` / `.volume` (core does) and adds `@needs` and `@settings` to core's apps; the `delivery` pack's builds extend core's `build.base`. A pack fixture or provider list
+  that names `metaobjects-systems` must also name `metaobjects-systems-core`. The pack's own
+  resource kinds map onto core's: `database` → `rdb`, `bucket` → `objectStore`, `keyvalue` and
+  `cache` → `keyValue`, and `system.internal` / `.external` → `system.software`.
+
+- **library, runtime-ts: `timers` library and TypeScript read endpoint (preview).** Opting into
+  `"libraries": ["timers"]` in `.metaobjects/config.json` adds `metaobjects::timers` (`TimerQuestion`,
+  `TimerRow`, and the `Timers` operational API declaring `GET /timers` with permission `timers.read`)
+  across all six language ports, with no new metamodel words and no database tables. Separate from
+  `"timers": { "generate": true }`: works with hand-written `timed()` calls alone. In TypeScript,
+  `@metaobjectsdev/runtime-ts` adds `createTimersGuard`, `queryTimers`, `formatTimersText`,
+  `formatTimersJson`, `mountTimersRoute` (`@metaobjectsdev/runtime-ts/fastify`) and
+  `mountTimersRouteHono` (`@metaobjectsdev/runtime-ts/hono`): the key is read by environment variable
+  name from a declared secret, an unset key leaves the route unregistered, a missing or wrong key
+  is compared in constant time and answered with the framework's own 404, never logging the key;
+  supports `includeZero`, `slowerThanMs`, `minCalls`, `changedSince` and `top` (default first 50 by
+  share of total time, no zero rows), answering compact text by default or JSON via `Accept`, without
+  resetting counters. See `docs/ports/typescript.md` and `docs/features/libraries.md`.
+
+- **runtime-ts: self-contained timings page (`GET /timers/page`).** Added `mountTimersPageRoute`
+  (`@metaobjectsdev/runtime-ts/fastify`), `mountTimersPageRouteHono`
+  (`@metaobjectsdev/runtime-ts/hono`), `TIMERS_PAGE_ROUTE_PATH`, `TIMERS_PAGE_HTML` and
+  `timersPageResponse`. The page is opt-in, stays unregistered when `keyEnv` is unset or empty,
+  serves one self-contained HTML document with strict CSP (SHA-256 hashes for its inline style and
+  script, `connect-src 'self'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer` and `Cache-Control: no-store`, and carries no names, numbers or
+  application title until the user enters the key in memory to read `GET /timers` with a Bearer
+  header (never resetting counters). Shows sortable columns (default share of time over all rows),
+  find box, zero-call toggle, row limit, Refresh, light/dark system theme and fixed red/yellow/grey
+  status marks (never green). See `docs/ports/typescript.md`.
+
+- **TypeScript call timers (`codegen-ts`, `runtime-ts`, agent guide, client docs): trial fixes.**
+  - `securityTests()` (`security-tests-walk`, `generators/security-tests`, and the reference template)
+    recognizes declared operations owned by a library whose manifest declares a TypeScript `runtime`
+    (such as `GET /timers` from `"libraries": ["timers"]`), omitting generated 401/403 assertions,
+    keeping the route in `EXPECTED_ROUTES` for route inventory, and noting in plain words in the
+    generated file why it is not covered there; ordinary guarded operations keep their 401/403 tests.
+  - `TimerRegistry.startedAt` (`@metaobjectsdev/runtime-ts`) defers start-time capture when the
+    load-time clock returns `0` (Cloudflare Workers), fixing it on the first recorded call or first
+    list read with a non-zero clock instead of reporting `1970-01-01`.
+  - `iamPolicyFile()` wraps `allows(...)` once under `metaobjects::iam::Permission` / `"allows"`
+    when `"timers": { "generate": true }` (byte-identical when off; refused checks count as calls,
+    not failures).
+  - The dark-mode share-of-time bar track on `/timers/page` now meets >= 3:1 contrast against every
+    row background (`#6A7AA4` track / `#CFE1FF` bar; light mode unchanged).
+  - Updated `agent-context/skills/metaobjects-codegen/references/call-timers.md` (and `typescript.md`
+    plus shipped copies) with the timings page mount and CSP note, custom `env` / Cloudflare Workers
+    behavior, non-model timer naming, nested share-of-time accounting, and the corrected timed and
+    untimed generator lists; corrected the `apiPrefix` sentence in `docs/ports/typescript-client.md`.
+
+- **runtime-ts, fix (data loss): a bulk update or delete on one subtype no longer touches its sibling
+  subtypes' rows.** When subtypes share one table (`@discriminator` / `@discriminatorValue`),
+  `ObjectManager.updateMany` and `ObjectManager.deleteMany` on a subtype also changed or deleted every
+  sibling row the filter matched. Both now reach only that subtype's rows. `updateMany` also ignores
+  the type column in its data, as `update` does. A bulk write on the base entity still reaches every
+  subtype.
+
+  **Who is affected:** TypeScript projects that call `updateMany` or `deleteMany` on a subtype, on
+  every `@metaobjectsdev/runtime-ts` release from 0.10.0. Until you upgrade, put the subtype in the
+  filter: `om.deleteMany("BridgeAuth", { $and: [{ type: { $eq: "Bridge" } }, filter] })`, where `type`
+  is the `@discriminator` field. Do this only when `filter` is not empty: the added condition passes
+  the empty-filter check, so an empty `filter` would reach every row of the subtype. Single-row writes,
+  generated queries and generated routes were always right. Rows already changed or deleted are not
+  restored by upgrading.
+
+  `ObjectManager.createMany` on a subtype, on the same releases, saved its rows without the type (or
+  with a different type given in the data), so the subtype could not see them. It now writes the
+  subtype's type into every row, as `create` does. Until you upgrade, put the type in each row; rows
+  already saved without one need it set by hand.
+
+  The other languages do not have this fault. In Java, one form of it exists from 7.3.0: a
+  `deleteObjects` on a subtype whose expression has an `OR` (the "java, fix" entry on grouping the
+  expression). Until you upgrade, call `.group()` on that expression before you pass it.
+
+- **migrate-ts, codegen-ts & cli (`meta migrate`, `meta gen`, `meta verify`): build `index.lookup`
+  indexes declared on TPH subtypes on the shared table.** When subtypes share one table under a
+  `@discriminator` base, `buildExpectedSchema` and the generated Drizzle table now share
+  `tableLookupIndexesOf` to include `index.lookup` declarations from every folded subtype at any
+  depth (including abstract intermediate levels) on the base table, building inherited indexes
+  once and refusing colliding index names with `ERR_DUPLICATE_SQL_NAME`. Previously those indexes
+  loaded without error but were silently omitted from migrations, generated Drizzle tables, and
+  drift checks. `meta migrate` creates the missing index on Postgres and SQLite (including for
+  databases migrated before this fix), `meta verify --db` detects it until applied, and
+  `meta verify`'s missing-index advice now prints the working `index.lookup` edit on the subtype
+  and goes silent once declared. `identity.secondary` and `@unique` declared on a subtype or abstract
+  intermediate level are still not created in the database, and `meta verify` does not check them.
+
+- **codegen-ts & migrate-ts (Drizzle schema): emit TPH subtype filtered unique indexes on Postgres
+  and SQLite, and refuse them on MySQL.** Extracted `subtypeUniqueIndexesOf` in
+  `@metaobjectsdev/migrate-ts/expected` so `drizzle-schema.ts` reuses `meta migrate`'s single
+  source of truth for TPH subtype `@unique` fields and subtype `identity.secondary` rules (same
+  index name, column list and order or `@expr`, `@orders`/`@using` on Postgres, and discriminator
+  `WHERE` filter). On `dialect: "mysql"`, where partial indexes do not exist, Drizzle codegen now
+  refuses subtype unique keys with `CodegenError` (`ERR_DRIZZLE_UNSUPPORTED_INDEX`) naming the
+  base entity, declaring subtype, and rule instead of silently omitting them. Models without TPH
+  subtype unique keys emit byte-identical files.
+
+- **migrate-ts & cli (`meta migrate`, `meta verify`): enforce `identity.secondary` and `@unique`
+  declared on TPH subtypes with discriminator-filtered unique indexes, and pre-check existing
+  duplicates before creating any unique index.** When subtypes share a table under a `@discriminator`
+  base, `buildExpectedSchema` now emits each subtype-declared `identity.secondary` (`@fields` or
+  `@expr`, including abstract intermediate levels) and subtype `@unique` field as a partial unique
+  index filtered by the declaring subtype and its concrete descendants' discriminator values on
+  Postgres and SQLite, while base-declared keys remain unfiltered. Adding a concrete descendant
+  subtype replaces the generated subtype unique index in one migration without requiring
+  `--allow drop-index`, while every other index predicate edit (including hand-written `@where`)
+  remains gated. Before writing or applying a migration against a live database, `meta migrate` now
+  runs a read-only duplicate pre-check for every unique `add-index` on an existing table (using the
+  index's `WHERE` filter when present) and refuses with the index, table, filter, duplicated key
+  count, up to 5 offending primary keys, and an inspect `SELECT` without logging duplicated values;
+  offline plans carry a matching `add-unique-index` data hazard warning and SQL comment.
+  `FkTargetNotUniqueError` now explains that a TPH subtype's unique key is emitted as a filtered
+  (partial) unique index and therefore cannot be referenced by a foreign key.
+
+- **codegen-ts: `agentDocsFile()` now documents entities that inherit a field with multiple
+  named views and declare no `group.views`.** `renderAgentUiPage()` lists every declared named
+  view in the field's `Control` cell instead of stopping with `CodegenError`, while
+  `viewForContext()` and `buildEntityUiDescriptor()` keep throwing `CodegenError` where a screen
+  must choose one view. Projects without such fields are unchanged. Generated-output change —
+  regenerate to pick it up.
+
+- **runtime-ts, sdk, codegen-ts: opt-in call timers (`timers.generate`).** Adding
+  `"timers": { "generate": true }` to `.metaobjects/config.json` wires in-process call timing into
+  generated TypeScript routes (`routesFile()`, `routesFileHono()`), services (`serviceFile()`) and
+  queries (`queriesFile()`). Absent or `false` leaves generated code byte-identical; nothing about
+  timers is metadata. `@metaobjectsdev/runtime-ts` (and `@metaobjectsdev/runtime-ts/timers`) ships
+  the dependency-free `TimerRegistry`, `timed()`, and `getTimerSnapshot()`: fixed-size records with
+  100 logarithmic buckets for percentiles, a 10,000-name cap with one overflow row, monotonic
+  non-resetting reads, failure counting with error passthrough, and one-line hand instrumentation
+  that works whether `timers.generate` is on or off. `timed()` adds about 0.16 microseconds
+  (158 ns) per synchronous call and 0.21 microseconds (213 ns) per asynchronous call (5-round median
+  overhead over an untimed baseline across 1,000,000 sync and 200,000 async JIT-warmed calls on
+  Bun 1.4.5, Linux x64, AMD Ryzen 9 9950X). See `docs/ports/typescript.md`.
+
+- **codegen-ts, runtime-ts, migrate-ts: a reference over more than one column joins on every column of
+  the key.** The TypeScript generators and the ObjectManager used the first column of a composite
+  `identity.reference` only, so a key such as `(tenantId, studentId)` also matched the other rows of
+  the tenant. Every pair is used now, in the order of `@fields` and the referenced key (the explicit
+  `@references: "Entity.a,b"` fields, else the primary identity):
+  - the Drizzle `relations()` of a belongs-to and of both sides of an `@through` link table,
+    self-joins included;
+  - the many-to-many route and service function (new `targetKey` and `sourceKey` members of
+    `mountM2mRoute` and `M2mSpec`), for the target of the relation;
+  - the joins of projection and report views, and the correlation of `origin.first`;
+  - `relate()` and `include` of the ObjectManager;
+  - the foreign key and fixed-rows references `meta migrate` expects for a bare `@references: "Entity"`, which it refused or truncated before.
+
+  Output for one-column keys is unchanged. A project with composite references sees different generated
+  relations and routes, and `meta migrate` proposes the corrected views. A reference whose `@fields` do
+  not match the referenced key one for one gets no relation or many-to-many route, with a warning, and
+  a view that needs it is an error. The new `keyPairs()` on a reference and `deriveM2MReferences()` in
+  `@metaobjectsdev/metadata` give the pairs to your own generators.
+
+- **Whole generated TypeScript forms (`@metaobjectsdev/codegen-ts-react`, `@metaobjectsdev/react`, `@metaobjectsdev/runtime-web`).**
+  - **Sections & joined record sections:** a `group` entry in `create` or `update` renders as a titled section in declaration order; a to-one `relationship.group` entry in `update` renders that joined record's own form section headed by its `choice` (one `PATCH` per changed record to its own address with its own `If-Match` lock value; unchanged records send nothing; read-only when `screens.can` denies update; `"none"` when the joined row is absent; partial-save reporting with field issues when a second write is refused). To-one `relationship.group` in `create` and to-many relationships in `create`/`update` are refused by name at codegen time.
+  - **Dependent fields:** `validator.presentIff` and `validator.requiredWhen` hide or require fields dynamically in `create` and `update`, stripping or clearing hidden fields so a hidden field's old value is never sent.
+  - **Related-record picker:** single-field `identity.reference` fields targeting a served entity render a searchable `ChoicePicker` over the target's ordinary list route (`search=<typed>&limit=20`) with rows drawn from `choice`, supporting keyboard navigation (`ArrowDown`/`ArrowUp`/`Enter`/`Escape`) and narrow mobile viewports.
+  - **Defaults, drafts, and unsaved warnings:** `defaultValues` and `joinedValues` act as opening seeds per form identity (`mode="update"` with `id` alone reads the record and draws loading/failed states); starting values layer `@default` < `parent` < `initialValues` on create (re-opening with defaults after a successful create so a second Save does not double-post) and treat `initialValues` as starting edits on update; `form.draft` stores edits only (never whole records or locks) with `data-notice="draft"` (and Discard) and `form.warnUnsaved` guarding unsaved edits.
+  - **Operation input forms:** concrete `object.value` targets referenced by an operation's `@inputRef` emit `<Input>.form.tsx`, carrying views and validators inherited from extended fields.
+  - **Hooks, `If-Match`, save ownership, and server checks:** forms expose typed `fields` and `sections` hooks keyed by entry text, `onDone`, and a headless `use<Entity>Form()` data hook that draws nothing; updates derive `If-Match` from the loaded `@autoSet: onUpdate` field (no `lockValue` prop), keep typed edits on `409 stale_write`, rebase onto the newer copy on reload while naming both-changed fields in `data-notice="overwrites"`, run one planned save at a time through `runSave`/`forgetSaved` so answers after navigation or unmount only reconcile the stored draft and never overwrite another record, display `field.timestamp` instants in local time (writing UTC `Z`, keeping `@localTime` unchanged), map server `issues` onto fields, resolve refusal sentences from `words`, and surface an error when a reference picker's selected label cannot be read.
+  - **Compatibility:** output changes only for models declaring a `group.views`, a validator under a `view.*`, or an operation `@inputRef`; all other models keep byte-identical output.
+
+- **TypeScript client tier: `meta gen` only advises a missing `grid` companion for `grid-hook` when an emitted data grid declares a filter, and no longer advises `hooks` for it.**
+  `<Entity>.grid.ts` imports filter preset constants from `<Entity>.columns` only when a
+  `layout.dataGrid` declares `filter` and reads `<Entity>.meta` (which `grid-hook` emits
+  itself) rather than `<Entity>.hooks`, so models without such a filter no longer get a false
+  warning that `grid` is missing and runs without `hooks` no longer get a false `hooks` hint.
+  Models with a filtered data grid still get the `grid` hint, while `meta gen --list`,
+  `meta eject`, and ejected copies of `grid-hook` keep the static list.
+
+- **Grid list state survives a hash screen address (`@metaobjectsdev/runtime-web`).** In an app
+  whose screens live after the `#` (`/#/authors`), filtering, sorting or paging a list dropped the
+  part after the `#`, and a reload or a shared link opened the wrong screen. Two faults, both
+  fixed: `browserAddress().current()` did not report `window.location.hash`, and `addressState()`
+  split the address at the first `?` wherever it sat, so a write rebuilt the address without the
+  screen — or with the list's parameters inside the hash. Now `current()` reports the hash too, and
+  `addressState()` puts the list's own parameters in the query before the `#` and keeps the hash at
+  the end byte for byte; a `?` inside the hash is part of the hash, not a query separator. A reload
+  and a shared link reopen the same screen with the same list. `webOpen`'s address parsing cuts at
+  the first `#`, so a hash never leaks into a record key or a filter value. Addresses without a `#`
+  stay byte for byte as they are, and no new option or public name is added.
+
+- **codegen-ts: a generated permission policy over the `iam` library.** The new opt-in generator
+  `iamPolicyFile()` (`iam-policy`) writes the `policy` that generated services and guarded routes
+  ask. It allows an actor who holds the permission through a role in the current organisation. An
+  organisation's own roles count the same as the built-in ones; a membership that is not active, or
+  a role of another organisation, counts for nothing. It also writes the list of every permission
+  the model asks about, `seedPermissions()` to add their rows to the permission table (in batches,
+  so it also runs on Cloudflare D1), and
+  `missingPermissions()` to tell when the table lacks one. With it in the run, `securityTests()`
+  also emits `policy.test.ts`, which proves the policy on your test database. A project that does
+  not list the generator gets the same output as before. No vocabulary changes. See
+  `docs/features/libraries.md`, "`iam`: the generated policy".
+
+- **Whole generated TypeScript lists (`@metaobjectsdev/codegen-ts-tanstack`, `@metaobjectsdev/tanstack`, `@metaobjectsdev/runtime-web`, `@metaobjectsdev/react`).** An entity with a `list` view group gets a complete `<Entity>List`. Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+  - **Finding rows:** a filter per `@filterable` column with the operators of its type (a date and time covers the whole minute typed; a value that cannot be read is reported), search after a pause in typing, sorting by up to three sortable columns (in the grid's `@textSortCase` when it declares one), and three ways of paging (`grid.paging`: `count`, `more`, `cursor`) with page sizes that stay within `api.pagination.maxLimit`, first, last and jump where the way allows them.
+  - **Doing things:** row actions, selection with bulk actions (a command whose input takes an array of keys), a CSV download that a list turns on with `exports={["csv"]}`, and hiding and reordering columns. Each works from the keyboard. Actions follow `can`, ask before a delete, and keep the focus.
+  - **State:** one typed grid state, kept in the address or in local storage through `grid.state`, for each list under its own key.
+  - **Hooks:** `filter`, `paging`, `rowActions`, `toolbar`, `footer` and `onDone` on `<Entity>List`, and `use<Entity>List()` for cards or a layout of your own.
+  - **Fixed in every generated grid:** a new order, filter or search returns to the first page; search no longer asks the server on each key; a failed read is said instead of drawn as an empty table; headers and clickable rows work from the keyboard; a `badge` column is drawn as a badge; a `hotlink` value that is an address inside the application is a link; the `<Entity><Grid>DataGrid` component accepts `columns`.
+  - **Fixed in the `Action` part:** the focus stays on the button while the action runs and after its question closes.
+
+- **TypeScript: `meta migrate` connects as the role granted `owner` on the database (plan row
+  P1b, round 2 design slice 6, part 2, ADR-0070 Amendment 6).** When the objects a run migrates
+  name a `resource.rdb` through `source.rdb @resource`, and a role holds a `grant.rdb` with
+  `@access: owner` on it, every subcommand that connects on Postgres (`--from-db`, `--apply`,
+  `--rollback`, `baseline` and `apply-pending`) logs in as that role, so it owns every table and
+  view a migration creates. The model says which role and never holds a password: the login is the
+  role's derived name, `<system>_<role>`, and an address with no login takes it, with the password
+  from `<SYSTEM>_<ROLE>_<RESOURCE>_PASSWORD` in the environment. An address that names another
+  login, an app's role or the administrator, is refused before it connects
+  (`ERR_MIGRATE_NOT_OWNER`), and so is a session the server reports as anyone else; a missing
+  password variable is named (`ERR_MIGRATE_OWNER_PASSWORD_UNSET`); objects in two databases
+  (`ERR_MIGRATE_RESOURCES_MIXED`) and two owning roles (`ERR_MIGRATE_OWNER_AMBIGUOUS`) are refused,
+  and `migrate.scope` separates them. Objects in two databases are refused only when one of them
+  has an owner. `@metaobjectsdev/migrate-ts` exports `migrationOwner`,
+  `ownerConnectionUrl` and `assertConnectedAsOwner`; `@metaobjectsdev/metadata` exports the
+  derivations the delivery pack already used, `roleLoginName`, `roleSecretKey`, `keyVariable` and
+  `ROLE_PASSWORD_OUTPUT`, so the login the provisioning step creates and the login migrate connects
+  as are one definition. The persistence corpus gains two migration scenarios,
+  `owner-runs-migration` and `non-owner-role-refused`, with the `provision`, `connect-as`, `env`,
+  `expect.refused` and `expect.session-user` keys. No vocabulary changes; `metamodelVersion` is
+  unchanged. A model whose sources name no resource, SQLite and D1 are unchanged.
+
+  Upgrading: a Postgres project whose model grants `owner` on the database its sources name now
+  runs migrations as that role. Create the role first (the delivery pack's provisioning SQL), then
+  drop the login from `--db` / `DATABASE_URL` and set the owner's password variable, or put the
+  owner's login in the address. `apply-pending` and `--rollback` now load the metadata on Postgres
+  to find the owner; a project with no metadata replays as before.
+
+- **Generated screens read `defineScreens({ draw })` and support app-owned `view.<name>` types (TypeScript).**
+  - `@metaobjectsdev/runtime-web` adds `resolveDraw(draw, key, surface)`, `formatFieldValue()` (shared by grid cells and record views), and optional form-surface callbacks on `DrawContext`. `@metaobjectsdev/react` adds `useOptionalScreens()`, `renderRecordFieldValue()`, `booleanValueAs()`, and `arrayValueAs()`, and `@metaobjectsdev/tanstack`'s `<EntityGrid>` reads `draw` from `<ScreensProvider>` or its `draw` prop on the `"grid"` surface (falling back to `CellRendererProvider` / default cell renderers and plain text).
+  - `@metaobjectsdev/codegen-ts-react` adds `recordFile()` (`<Entity>.record.tsx`) and `screensModelFile()` (`screens-model.ts`, emitting `AppViewKey`, `ScreensDrawKey`, and `ScreensModel` so `defineScreens<ScreensModel>({ draw })` accepts every app-owned `view.<name>` used by the model and rejects unknown keys at compile time). `formFile()`, `recordFile()`, and `tanstackGrid()` accept a `screens` option (and `formFile` also activates `draw` when an entity or a referenced value object declares an app-owned view; all other generated output stays byte-identical). Each UI generator warns once per app-owned view name when a surface has no drawing, stating the actual fallback.
+  - `viewForContext` adds `VIEW_CONTEXT_RECORD = "record"` and resolves explicitly named multi-view fields (such as `Tracked.id`'s `plain` and `link` views) to their first declared view when no surface-named view matches, only for objects that declare `group.views`. Unnamed views, and objects without view groups, are still refused.
+  - `examples/advanced-modeling` adds the worked example: abstract `Tracked` (`id` with `plain` and `link` views, `createdAt`/`updatedAt`) extended by `Purchase`, with app-owned `view.badge` drawn by one `StatusBadge` in `src/screens.tsx` across the generated list, form and record.
+
+- **Whole generated TypeScript record screens (sections, related lists, references by name, hooks, and M:N list hooks).**
+  - **Records (`@metaobjectsdev/codegen-ts-react`, `@metaobjectsdev/react`, `@metaobjectsdev/codegen-ts`):** `recordFile()` draws `view` group sections in order headed by their title, to-many `relationship` and `relationship.group` entries as related lists (target's `list` or named group without the back-reference column, up to 20 rows, a "See all" link filtered by the parent for one-to-many — omitted on many-to-many, which displays `20 of N` beside the title when more than 20 rows exist — and a "New" button setting the parent), and to-one `relationship.group` entries as related sections. A refused related list (401/403) renders its refusal notice inside its own section while the rest of the record stays intact. `<Entity>Record` accepts `id` or `record`, typed `fields` and `sections` hooks keyed by entry text, applies the shared file's `parts`, `words`, `draw`, `open`, and `can`, and emits pure data hooks (`use<Entity>Record`, `use<Entity><Relation>RelatedList`).
+  - **References by name (`@metaobjectsdev/runtime-web`, `@metaobjectsdev/react`, `@metaobjectsdev/tanstack`):** reference fields on both records and lists resolve via the target's `choice` group in batched `filter[<pk>][in]` requests (up to 100 ids per batch, never one request per row) and fall back to displaying the raw id when that read is refused or fails. The generated TypeScript filter allowlist, OpenAPI document, and `<Entity>Filter` type share one description (`filterAllowlistRules`) that accepts `eq` and `in` on an entity's primary key and on each relationship's back-reference field without `@filterable` (search and sorting are unchanged); other servers still need `@filterable` on those keys.
+  - **List hooks (`@metaobjectsdev/codegen-ts-tanstack`, `@metaobjectsdev/tanstack`):** grouped models emit `<Entity>List` with typed `filter`, `group`, `cells`, and `columns` hooks plus `use<Entity>List`, `filter`/`pageSize` options on `use<Entity><Grid>Grid`, and server-paged TanStack `use<Source><Relation>List` (`limit`/`offset` with `hasMore`) for many-to-many relationships. Models without groups keep byte-identical list-hook output.
+
+- **codegen-ts: `securityTests()` refused-row cases handle declared operations that answer `404`/`409` or declare input validators.** With `api.rowCheck: "on"`, the allowed-row half of a keyed declared `GET` operation now passes on any non-`401`/`403`, non-`5xx` answer (naming the received status on failure) instead of assuming `200`, while derived CRUD `GET /{id}` keeps expecting `200` and the refused half keeps expecting `403`. Sample input for `@inputRef` now honours required fields (including `validator.required`), string length, numeric range and decimal precision/scale, string/date/URI formats, enums, array bounds and nested objects, and checks plain candidates against declared regex patterns; a pattern none of them matches, or a cross-field validator the plain sample breaks, is emitted as `test.skip` naming the operation and reason rather than failing with `400` or passing silently. Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+- **A policy can allow one record and refuse another: the `api.rowCheck` setting for generated
+  TypeScript services (ADR-0073).** With `"api": { "guard": "required", "rowCheck": "on" }` in
+  `.metaobjects/config.json`, the generated service asks your policy as before, reads the row, and
+  asks the same policy again with it. That covers a read, an update, a delete, a transition and a
+  declared operation that finds its target by key; a create asks again with the validated input. A
+  refused row answers `403`, a missing or hidden one `404`, and a write asks inside its own
+  transaction. Lists still ask once and are not narrowed. The policy `iamPolicyFile()` writes takes
+  your own limit as `allowsRow`, which can only narrow what a role gives, and the security tests gain
+  a refused-row case. With the setting on, a create or update body is validated before the before
+  hook runs, and the flat routes refuse an object with a route for one record. Python, Java, Kotlin,
+  C# and Rust refuse to generate data access while it is on. A project without it gets the same
+  output as before. No vocabulary changed. See `docs/features/api-contract.md`.
+
+- **Generated TypeScript screens offer every action the model has.** In a model with `group.views`, `<Entity>Record` and `<Entity>List` draw a button for edit, delete, each state change and each `operation.command`. Generated-output change — regenerate to pick it up; three-way merge preserves hand edits. Models without view groups keep byte-identical output.
+  - **Where:** on the record and the row, on the chosen rows for a command that takes a list of keys, and on the list's toolbar for a command with no key. Only the moves the record's state allows are offered, and nothing `can` denies. A `view` group that names actions offers exactly those.
+  - **What happens:** a command with input opens its generated form, `@confirm` and every delete ask first, the declared output is shown, and each declared error is said with its sentence from `words`. The screen then reads again, or goes where `@opens` leads. After a 409 it reads again too, and the refusal stays.
+  - **Forms:** the state of a lifecycle is text on edit and is left out on create, because the generated service refuses it there. Rules that depend on the state still work.
+  - **For a page of your own:** `tanstackQuery()` also writes a typed function and a hook for each command and state change, `useRecordActions` (`@metaobjectsdev/react`) draws the buttons for any record, and `onRecordsChanged` (`@metaobjectsdev/runtime-web`) tells when an action changed something. The generated create, update and delete hooks tell it as well.
+
+- **TypeScript client tier: generated screens obey address filters and start values without view groups.**
+  `screensRoutes()`, `tanstackGridHook()`, `formFile()`, and `useEntityForm()` now carry address
+  filters and create-form start values on models without `group.views`, matching grouped models:
+  - `use<Entity><Grid>Grid` accepts optional `{ filter, pageSize, enabled }` on every model and
+    combines the address filter with any grid `@filter` preset and column filters through the shared
+    `combineFilters` helper in `@metaobjectsdev/runtime-web` (also reused by `useEntityListData` and
+    Angular's `EntityListController` so overlapping keys compose with `and` rather than replacing an
+    existing filter).
+  - Plain generated `<Entity>Form` components accept optional `initialValues` (layered above
+    `@default` via `mergeFormDefaults`, coercing URL string values for numeric and boolean fields)
+    without switching to edit mode (`defaultValues` continues to select edit mode), so saving
+    always submits a create rather than an update.
+  - Behavior change: a plain create form now starts with the model's `@default` values, as grouped forms already do.
+    A checkbox with `@default true` opens checked and is saved as `true`; before, it opened unchecked and saved `false`.
+    Lists that get no filter behave as before. Regenerate to pick this up.
+
+- **TypeScript client tier: `screens-routes` generator for model-driven places, menus, `canOpen`, typed `useOpen`, and routes.**
+  Adds `screensRoutes()` (`@metaobjectsdev/codegen-ts-tanstack`, ejectable via `meta eject screens-routes`)
+  backed by `screensPlacesModelOf()` / `hasScreensPlaces()` in `@metaobjectsdev/codegen-ts/engine`
+  (reusing `screenMap(root)` from `@metaobjectsdev/metadata`). When a model declares written `place.page`
+  nodes or an `app.client @shell` frame, it emits `screens.places.ts` (typed `Place`, `RoutePlace`,
+  `StepPlace`, `PlaceOpens`, `AppPermission`, `ScreenWordKey`, `ScreensModel`, derived addresses matching
+  REST routes with `pages` overrides, per-frame menus with sections, `landingPlace()`, `canOpen()`, and
+  default `PLACE_WORDS`) and `screens.routes.tsx` (model-typed `useOpen` and `<ScreensApp>` over `webOpen`
+  with no added router dependency, rendering bound components or generated list/record/create/update screens
+  with all free arrows and `"Not allowed"` enforcement; client-side `canOpen` is a UI guard while the server
+  stays the real guard). Without a written place or frame in the model, nothing is emitted. Wired into
+  `examples/dynamic-grid` so its menu, `Today` hand page, permission gating, and routes come from
+  `metaobjects/meta.workshop.yaml`.
+
+- **TypeScript client tier: `meta gen` only advises missing `screens-routes` companions that the generated file imports.**
+  When a model declares `group.views` and wires `recordFile()`, `screens.routes.tsx` reads
+  through the generated list, record, and form parts instead of importing `.grid` or `.hooks`,
+  so `meta gen` no longer warns that `grid-hook` and `hooks` are missing (previously, adding
+  them silenced `meta gen` only for `meta verify` to report them unused). Models that still
+  import those modules — such as ungrouped entities or runs without `recordFile()` — still
+  get the advisory, and `meta gen --list` and `meta eject` continue to list them as companions
+  `screens-routes` can need.
+
+- **TypeScript client tier: shared screen file contract (`defineScreens`), places, grid state, five part states, typed `words`, and UI catalog v1 parts.** `@metaobjectsdev/runtime-web` adds the framework-neutral types and helpers behind an application's shared `screens.ts` file (zero React imports, browser-bundleable): `Place<P>` and single/multi-field `RecordKey`, `webOpen({ record, create })` over a router-free `AddressAdapter` (`browserAddress`, `memoryAddress`) with `open.href`, `open.parse`, and `UseOpenHook` / `scopeOpen` (list filters travel in the address in the list API's bracketed `qs` form), `defineScreens` (with `fetcher`, `baseUrl`, `can`, `open`, `pages`, `parts`, `draw`, `grid`, `form`, `words`; no `menu` or `places` keys; pure typed identity), `GridState` with `addressState()` and `localStorageState()` (older and v0 stored states always read), the five `PartState<T>` states (`reading`, `ready`, `gone`, `refused`, `failed`) built from fetcher answers, `createWords` with `@title`/`@description` model defaults, record-function values, and second-language tables, plus `sessionDraft()`. The UI catalog (`ui-catalog.ts`, bumped to `UI_CATALOG_VERSION = "1"`) adds `Frame` (receiving typed menu data), `Record`, `RelatedList`, `Action`, `ChoicePicker`, and `Notice`, and fixes `UiDataGridProps` to include `actions` and `emptyState` (forwarded by `defaultDataGrid` in `@metaobjectsdev/tanstack`). `@metaobjectsdev/react` adds plain default drawings for the six new parts to `defaultComponents` and exports `ScreensProvider`, `useScreens`, and `createUseOpen`; existing v0 component maps continue to compile and draw unchanged. TypeScript only; no generator changes. See `docs/features/screens-shared-file.md`.
+
+- **TypeScript client tier: `recordAdmin()` replaced by the frame and places (`screensRoutes()`); target guide and test kit added.**
+  `recordAdmin()` (never released in 1.3.x) has been removed in favor of the model-driven frame
+  and places (`screensRoutes()`). If you wired `recordAdmin()` from a 1.4.0 candidate, replace
+  it with a two-line frame in your model, `screensRoutes()`, and `<ScreensApp>`:
+
+  **Before** (`metaobjects.config.ts` and app mount):
+
+  ```ts
+  // metaobjects.config.ts
+  generators: [entityFile(), formFile(), tanstackQuery(), tanstackGrid(), tanstackGridHook(), recordAdmin()]
+  ```
+
+  ```tsx
+  import { SubscriberAdmin } from "./generated/Subscriber.admin";
+
+  <EntityFetcherProvider fetcher={fetcher} baseUrl="/api">
+    <SubscriberAdmin title="Subscribers" />
+  </EntityFetcherProvider>
+  ```
+
+  **After** (two lines in metadata, `screensRoutes()` in `metaobjects.config.ts`, and `<ScreensApp>`):
+
+  ```yaml
+  # metaobjects/meta.app.yaml
+  - system.software:
+      name: App
+      children:
+        - app.client: { name: web, shell: admin }
+  - place: { name: admin, title: Admin, opens: [Subscriber.list] }
+  ```
+
+  ```ts
+  // metaobjects.config.ts
+  generators: [entityFile(), formFile(), tanstackQuery(), tanstackGrid(), tanstackGridHook(), screensRoutes()]
+  ```
+
+  ```tsx
+  import { defineScreens, webOpen } from "@metaobjectsdev/runtime-web";
+  import { ScreensApp } from "./generated/screens.routes";
+
+  const screens = defineScreens({
+    fetcher,
+    baseUrl: "/api",
+    open: webOpen({ create: "panel", update: "panel" }),
+    words: { "Subscriber.list.title": "Subscribers" },
+  });
+
+  <EntityFetcherProvider fetcher={fetcher} baseUrl="/api">
+    <ScreensApp screens={screens} title="Admin" />
+  </EntityFetcherProvider>
+  ```
+
+  Note that clicking a row in `<ScreensApp>` opens `Subscriber.view` (the record screen) before
+  `Subscriber.update`, and to embed without changing `window.location` pass
+  `address: memoryAddress("/subscribers")` to `webOpen(...)`.
+
+  To build a screens target in another UI framework or test an existing one against all five
+  target points, see `docs/features/screens-target-guide.md` and
+  `@metaobjectsdev/runtime-web/target-test-kit`.
+
+- **Tenant scoping for generated TypeScript services: the `tenancy` setting (ADR-0072).** Name the
+  entity that separates your customers in `.metaobjects/config.json`, and every read and write the
+  `service` generator emits for a tenant's rows carries the tenant of the signed-in actor. You supply
+  `tenantOf(actor)`, and leaving it out does not compile. Another tenant's row answers `404`, an actor
+  with no tenant `403`. An entity with one required reference to the tenant is owned by it; an entity
+  the setting does not settle stops generation. `shared` lists objects every tenant reads, and
+  `sharedDefaults` objects that hold built-in rows beside a tenant's own, such as roles. The generated
+  query functions take a required tenant, the flat routes refuse a tenant's objects, the security tests
+  gain a cross-tenant case, and `meta verify` advises on keys that make a tenant hard to move. Python,
+  Java, Kotlin, C# and Rust refuse to generate data access while the setting is present. A project
+  without it gets the same output as before. No vocabulary changed. See `docs/features/tenancy.md`.
+
+- **TypeScript client tier: UI catalog v0 and component maps.** The
+  catalog types (`UI_CATALOG_COMPONENTS`, `UiCatalogProps` and one `Ui<Name>Props` per name in
+  `@metaobjectsdev/runtime-web`) describe what the form and grid generators already emit: form,
+  field shell, five controls, nested and repeatable groups, button and data grid, plus `Page`
+  and `Panel` for a screen. `formFile()` and `tanstackGrid()` take a `componentMap` option. When
+  it is set, the form renders through the app's map, and the columns module exports an
+  `<Entity><Grid>DataGrid` component. Without it, their output is unchanged, with three
+  exceptions below: assigned primary keys, int, long, double, float and currency members of a
+  nested value object, and top-level currency fields.
+  `@metaobjectsdev/react` ships `defaultComponents` and `UiComponentMap`, and
+  `@metaobjectsdev/tanstack` ships `defaultDataGrid`. TypeScript only, and no metamodel
+  vocabulary. See `docs/features/ui-catalog.md`. Generated-output change — regenerate to pick it
+  up; three-way merge preserves hand edits. The changes that ride along:
+
+  - **Generated forms render an assigned primary key.** A key the caller assigns (an
+    `identity.primary` with no `@generation`, on a field with no `@default`) is required by the
+    InsertSchema, but the form hid it, so a create form for such an entity could never pass
+    validation. `formFile()` now renders that key as an editable field on create and disables it
+    on edit (when `defaultValues` is set). Generated and defaulted keys stay hidden. This
+    changes the form output for those entities with or without a `componentMap`.
+  - **`BoundInputProps` is a typed shape.** `form.input.<field>` in `@metaobjectsdev/react` was
+    `Record<string, any>`. It now declares `name`, `onChange`, `onBlur`, `ref` and `aria-label`,
+    plus optional `type`, `step`, `inputMode` and `placeholder`, so a catalog `TextInput` accepts
+    the spread. Spreading `form.input.<field>` is unaffected. Code that builds a
+    `BoundInputProps` value by hand, such as a test stub, must now supply the required members.
+  - **`useEntityForm` submits number inputs as numbers.** A field whose constant has
+    `htmlType: "number"` (`field.int`, `field.long`, `field.double`, `field.float`,
+    including an assigned key) used to submit the input's string, which the
+    generated `z.number()` schema refused. It now registers with `setValueAs`: a typed value
+    becomes a number, and a blank one becomes `undefined` on create and `null` on edit. A
+    `field.decimal` is a text input and keeps its string. The new `numberValueAs` export does
+    the same for an int, long, double, float or currency member of a nested value object, which
+    the generated form registers directly. There a blank member is `undefined` on edit too,
+    because the value object is written whole and its schema takes no null member.
+  - **Generated forms render a currency field as `<CurrencyInput>`.** A top-level
+    `field.currency` was a plain input that submitted a string, which the `z.number().int()`
+    schema refused. `formFile()` now binds `@metaobjectsdev/react`'s `<CurrencyInput>` (integer
+    minor units, with the field's `@currency` and its `view.currency` `@locale`) through
+    react-hook-form's `<Controller>`, with or without a `componentMap`. With a map it sits inside
+    the map's `Field`, as `<ImageUpload>` does, because catalog v0 has no currency control. A
+    blank amount stays blank: it is omitted on create and sent as `null` on edit. A required
+    amount is natively `required`; with a `@default` it is required only on edit, so the
+    default can fill a blank on create. An array of amounts keeps the plain control other array fields get.
+  - **`<CurrencyInput>` accepts no amount, commits on Enter and edits in the locale's notation.**
+    `value` is now `number | null | undefined`, and `null` or `undefined` renders an empty box.
+    The new optional `onClear` is called when the user empties a box that held an amount;
+    without it the old behavior (`onChange(0)`) stays. Focusing and leaving the box without
+    editing it emits nothing. Enter commits the typed amount, so a form submitted with Enter
+    saves what is on screen. Focus writes the amount with the decimal separator the locale uses
+    for money, which `parseCurrency` reads, so a `de-DE` amount edits as `12,50` and a `fr-CH`
+    one as `12.50` (its plain numbers use a comma), and neither is misread on blur. The new
+    `currencyDecimalSeparator(currency, locale)` in `@metaobjectsdev/runtime-web` returns it.
+    Existing callers that pass a number compile unchanged.
+  - **A boolean with no view renders through the map's `Checkbox`.** With a `componentMap`, a
+    `field.boolean` that declares no `view.checkbox`, top-level or in a nested value object, is
+    asked of `Checkbox`, not `TextInput`.
+
+- **TypeScript: `meta verify --db` compares roles, grants, schema owners and `MAINTAIN` with the
+  model (plan row P2, round 2 design slice 12, ADR-0070 Amendment 7).** On Postgres, when the
+  verified objects name a `resource.rdb` through `source.rdb @resource` and a `grant.rdb` names it,
+  the run reads the catalogs and reports each difference from what the model grants, as the delivery
+  pack's provisioning SQL writes it: a missing role, a group that can log in or a login role that
+  cannot, a missing `@memberOf` membership, a role that may not connect, a database or schema owned
+  by anyone but the role granted `owner`, a missing schema, and a missing `USAGE`, table, sequence
+  or default privilege for `read`, `readWrite` and `maintain: true` (`MAINTAIN`, PostgreSQL 17 and
+  later; an older server is a finding when a grant asks for it). Privileges the model does not grant
+  are reported too, on the database, its schemas and their tables and sequences, held by `PUBLIC`,
+  by a role the model does not name, or by a named role beyond its grants. A role the model does not
+  name is reported when it holds a privilege on the model's database, schemas, tables or sequences;
+  one with no privilege there cannot affect the store and is not listed. It changes nothing: an
+  extra role is reported, never dropped. Each finding is a `roles:` line in the report and in
+  `--format json`'s `schemaDrift.findings`, and fails the run. The database is found exactly as
+  `meta migrate` finds the one it runs as owner of; objects in two databases that both declare roles
+  are refused (`ERR_VERIFY_ROLES_RESOURCES_MIXED`), and `migrate.scope` separates them. A resource no
+  grant names, a model whose sources name none, SQLite and D1 are unchanged. `@metaobjectsdev/migrate-ts`
+  exports `roleDriftEstate`, `expectedRoleEstate`, `checkRoleDrift` and `migratedResources`;
+  `@metaobjectsdev/metadata` exports `GRANT_ACCESS_READ_WRITE` and `GRANT_ACCESS_READ`. No vocabulary
+  changes; `metamodelVersion` is unchanged.
+
+  Upgrading: a Postgres project whose model grants roles on the database its sources name now has
+  them checked by `meta verify --db`. Run the provisioning step first; a privilege granted by hand
+  that the model does not declare now fails the run until it is declared or revoked. The delivery
+  pack's provisioning SQL now revokes `PUBLIC`'s privileges on every schema (PostgreSQL gives `PUBLIC`
+  `USAGE` on `public`); a database provisioned before that has the privilege still, and `verify --db`
+  reports it until the provisioning step runs again or `REVOKE ALL ON SCHEMA <schema> FROM PUBLIC` is run.
+
+- **Generated TypeScript screens follow `group.views` view groups and view-level validators.**
+  - **Constants (`@metaobjectsdev/codegen-ts`):** entities, value objects, and projections that declare or inherit `group.views` emit typed `$groups` (ordered `order` + `entries` keyed by entry text such as `"id"` and `"id.link"`, carrying per-entry view, label, and combined field + view rules) alongside `<Entity>GroupName` and `<Entity>GroupEntryKey<G>`. `@metaobjectsdev/react` updates `EntityMeta` with `EntityGroupMeta` / `EntityGroupEntryMeta`.
+  - **Forms (`@metaobjectsdev/codegen-ts-react`):** `formFile()` draws `create` and `update` groups in order, giving the first entry of a field the input control and rendering later repeats read-only; fields that take no input (`takesInput`) render read-only in `update` and are left out of `create`; view-level validators (`required`, `length`, `regex`, `numeric`, `array`) are enforced by the form schema; grouped forms accept a typed `fields` hook keyed by entry text.
+  - **Records (`@metaobjectsdev/codegen-ts-react`):** `recordFile()` draws the `view` group in order, each entry with its own view on the `"record"` surface, and accepts a typed `fields` hook keyed by entry text.
+  - **Lists (`@metaobjectsdev/codegen-ts-tanstack`, `@metaobjectsdev/tanstack`, `@metaobjectsdev/runtime-web`):** `tanstackGrid()` and `tanstackGridHook()` emit one column per entry of `list` keyed by entry text (`id: "id.link"`, `accessorKey: "id"`), with a written `list` group winning over `layout.dataGrid @columns` (and emitting a `list` grid even without a `layout.dataGrid`). Both columns of a repeated field sort and filter against their underlying field on the wire, and `EntityGrid` / `UiDataGridProps` / `<Entity><Grid>DataGrid` accept a `cells` hook keyed by entry text.
+  - **Projection guard & compatibility:** all screens generators refuse a `create` or `update` group on a projection by name with the way out; models without groups or view validators keep byte-identical generated output.
+
+- **The TypeScript loader reads and enforces the reference facet** (`ref` on a `type: "attr"` entry
+  of a provider definition, `spec/metamodel-definitions.md`). A reference attribute can now say in
+  data what it may name (target type, admitted subtypes, same system), and the loader checks it
+  with no code per provider: the lookup is typed by the target, a dotted value resolves
+  `System.child` and `pkg::System.child`, a bare value is looked for in the referrer's own
+  containers first, and a value that names nothing (`ERR_REF_UNRESOLVED`), the wrong kind of node
+  (`ERR_REF_WRONG_KIND`) or a node of another system (the facet's own code) is refused. The
+  registry manifest writes `ref` only on an attribute that has one. The two default codes are in
+  `fixtures/conformance/ERROR-CODES.json` and in the TypeScript, Python, Java and C# error-code
+  catalogs. A provider that sets `TypeDefinition.references` in code: the descriptor's
+  `targetSubType` (one name) is now `targetSubTypes` (a list), and `dottedFieldPath` is now
+  `fieldPath` — the old names still work: the loader reads them as the new ones (typed
+  optional and deprecated), both spellings with the same meaning are fine, and conflicting
+  spellings error, naming the attribute and both settings. `errorCode` is optional.
+
+- **codegen-ts, rust (service), fix: refuse an unkeyed command whose `@outputRef` is its target entity.**
+  A command that addresses no row by key and names its target entity as `@outputRef` previously emitted
+  code referencing an undeclared `cond` (TypeScript) or `id` and unimported store module (Rust), so the
+  generated service failed to compile. Generation now refuses it with a clear message naming the command
+  and saying to give it a key or answer a value object instead. Java, Kotlin, C# and Python already
+  refused this shape. For an unkeyed command they now say to answer a value object instead, and no
+  longer direct it to the TypeScript or Rust service.
+
+- **TypeScript: `meta verify` no longer calls a nested project's generator unused when only the
+  outer project imports its output.** Before it advises `generatorsOff`, it now reads the rest of
+  the repository as well, not only the project's own tree. If you followed that advice in a nested
+  project, remove the name from `generatorsOff` and run `meta gen` to get the files back.
+
+- **Upgrade notes for a project going from 1.0.x straight to 1.3 or later:** the 1.0 to 1.1 page now says to
+  eject owned generators again and when to set `runtimeImport`.
+
+- **`meta verify --codegen` is much faster when a file is stale, and when `outDir` is the project root.**
+  With a stale file it rendered the whole project up to eleven more times, to see whether another `wire`
+  setting explained the difference. It now renders only what wrote the files that differ, and nothing more
+  when a file is missing or left over. It reads the recorded hashes once, and no longer walks `node_modules`
+  or `.git`. The verdicts are the same.
+
+- **cli: three advisory findings.** `enum-literal` (a declared enum member typed as a string),
+  `ship-without-verify` and `gen-before-verify` (`package.json` scripts that ship unverified, or
+  regenerate before they verify). None fails a build, and each is declined with one
+  `verify.antiPatternIgnore` line.
+
+- **cli (`meta verify`): missing-index advice now covers `@sortable`/`@filterable` fields and
+  symmetric many-to-many junction tables.** Extending the existing expected-schema index advisory
+  (`fk-index-advisory`), `meta verify` now advises on two additional missing-index patterns (never
+  a failure, and never creates an index):
+  - `unindexed-query-field`: `@sortable` or `@filterable` fields on a concrete table with no
+    primary key, unique key (`@unique` / `identity.secondary`), or full (non-expression,
+    non-partial) index leading with that column. Skips views, objects with no table,
+    `@db.indexed: true` fields, and fields already reported by `unindexed-foreign-key`. Text
+    output folds all findings into one summary line naming the fields (up to `--limit`), naming
+    an exact `index.lookup` edit (declared on the subtype itself for a TPH subtype-only field),
+    noting that a small table does not need an index, and pointing to `meta verify --format json`;
+    `--format json`, declines and advisory baselines judge every field individually.
+  - `unindexed-symmetric-m2m`: symmetric many-to-many junction tables (`@symmetric: true`) with
+    no full (non-expression, non-partial) index leading with the reverse FK column, printed on its own line with the exact
+    `index.lookup` edit and small-table note (skipped on MySQL and when
+    `migrate.foreignKeyIndexes` already indexes the reverse FK).
+
+- **`meta verify` runs whole-model rules a provider registers (TypeScript).** A provider can now
+  call `registry.registerModelRule({ id, check })` during its registration turn; the loader carries
+  the rules on the root, and `meta verify` runs each once over the loaded model, reporting its
+  findings at `error` (fails the run) or `warn` (advice), in text and under `modelRules` and
+  `modelRulesCounts` in `--format json`, with a `model-rules` gate row. A rule that throws or returns a
+  finding with an unknown severity is reported as `ERR_MODEL_RULE_FAILED`
+  and the other rules still run. The loader never runs a rule. A project whose providers register
+  no rule sees no change. `fixtures/model-rules-conformance/` pins the hook in a port-neutral format
+  for the other ports to adopt. No vocabulary changes; `metamodelVersion` is unchanged.
+
+- **`meta verify` hands model rules the project's settings, and settings choose a product for one
+  resource (ADR-0070, TypeScript only, experimental).** `ModelRule.check(root, context?)` takes a
+  second argument, `ModelRuleContext`, whose `settings` is the loaded `.metaobjects/settings.json`
+  (with what it extends), or undefined when the project has none. `meta verify` reads the file
+  only when some provider registers a model rule; a settings file that does not load fails the
+  model-rules gate with its `ERR_SETTINGS_*` code, and the rules then run without settings. A
+  rule written for the one-argument form keeps working. In `@metaobjectsdev/sdk`, the settings
+  file gains `resources` (a resource's own settings, keyed `pkg::System.resource`; chiefly its
+  `product`), read by `resolveResource` as a new layer `resource` between `resourceDefaults` and
+  `purpose` when the caller names the resource. `placement` entries are now typed (`location`,
+  `purpose`, `environment`, `system`, `target`) and a target they name must be declared
+  (`ERR_SETTINGS_UNKNOWN_TARGET`); the sdk exports the `PlacementRule` type. The
+  delivery pack's settings rules are the first rule to read them.
+
+- **`verify` advises a project that stores data and declares no requirement, in every port.**
+  A project with at least one writable entity (a concrete entity with a writable source, declared
+  or inherited) and no requirement of its own now gets one warning on every `verify` run:
+  `WARN_REQUIREMENT_LEDGER_EMPTY`, from the requirement gate in TypeScript, Python, Java, Kotlin
+  and C#, and from `cargo meta verify` in Rust. An empty ledger file (what `meta init` scaffolds),
+  a library's ledger and a dependency's count as none; a library's or a dependency's entities do
+  not count as the project's. It never changes the exit code, and `--require-implementers` does
+  not raise it. Turn it off with `"verify": { "requirements": { "missing": "off" } }` in
+  `.metaobjects/config.json` (`warn` is the default; any other value is refused when the config is
+  read). This reverses the promise that a project with no requirements sees no change at all; the
+  ruling is ADR-0057 Amendment 1. The requirement-check corpus adds four `ledger-empty-*` cases, and
+  its `options.json` now takes the `verify` block.
+
+- **View groups and save-acceptance rules in generated API docs, agent pages and `/_meta` across all six ports.**
+  Objects that declare or inherit `group.views` now list one short line per group — its name, its
+  ordered entries (`field` or `field.view`), the distinct fields accepted on `create` and `update`
+  saves (honouring `takesInput`, `@formExclude` and credentials), and any validators attached to
+  views named in the group — while omitting unwritten defaults:
+  - **Generated API docs (`api/<Node>.md` and `api/AGENT-API.md`):** TypeScript, C#, Java, Kotlin
+    and Python (Rust has no `api-docs` generator).
+  - **Agent pages (`agent/schema.md` in all six ports, plus `agent/ui.md` in TypeScript):**
+    `templates/agent/schema.md.mustache` gains an optional `## View groups` section synced to all
+    ports and pinned by the new `fixtures/docs-page-conformance/cases/schema-view-groups/` case;
+    TypeScript's `agent/ui.md` lists the same lines per object.
+  - **Served model (`/_meta` and `/_meta/docs`):** pinned across all six ports with the new
+    `fixtures/explorer-conformance/groups/` case, verifying written, inherited, replaced and
+    extended `group.views` and view validators with no synthesized defaults.
+  - Models without groups stay byte-for-byte identical in every output.
+
+- **codegen-ts: child entities that declare their own `group.views` over inherited fields with multiple named views now generate form and record screens.** `resolveWholeFormLayout()` and `buildRecordLayout()` (including `defaultRecordViewKind()`, `labelFor()`, and `currencyMetaFor()` in default layouts without `create`/`update` or `view` groups) now pass the drawn child entity as the owner when resolving field views via `viewForContext()`, so the child's own view groups are seen instead of throwing `CodegenError`. Models without inherited multi-view fields are unchanged.
+
+- **Generated server create and update routes honour `create`/`update` view groups and view
+  validators across all six ports (ADR-0075).** When an entity declares (or inherits via `extends`)
+  a `group.views` named `create` or `update`, generated write shapes and routes in TypeScript, C#,
+  Java, Kotlin, Python and Rust accept only the distinct settable fields named by that group;
+  declared fields outside the group are silently dropped (never `400 unknown_fields`), while
+  undeclared keys keep `api.unknownFields`. An explicit `create` group on a concrete writable
+  entity that omits a required caller-supplied field with no default or generated value is refused
+  at codegen naming the entity, field and `create` group. Generated routes also run validators
+  attached to the views resolved by `groupViews(object, "create")` and `groupViews(object, "update")`
+  alongside field validators; validators on views in non-reserved groups remain form checks only.
+  Models without groups or view validators emit byte-identical output. Gated across all six ports
+  by the new `fixtures/api-contract-conformance/groups/` sub-corpus (5 scenarios).
+
+- **Named view groups (`group.views`) and validators on views across all six ports (ADR-0075).**
+  A new bundled provider, `metaobjects-screens` (`spec/metamodel/screens.json`), registers
+  `group.views` (default subtype `group`, admitted on every `object.*`, with ordered `@views`
+  entries and universal `@title` / `@description`) and admits `validator.*` under any `view.*` in
+  TypeScript, C#, Java, Kotlin, Python and Rust under metamodel `1.4`. Each `@views` entry names
+  `field` (its first declared view, else derived from its type) or `field.view`, so one field can
+  appear twice in a group under different views (`id`, `id.link`). Group inheritance uses the
+  loader's standard `extends` with whole-inherit or whole-replace on `@views` (no entry merge).
+  Every port runs one post-`extends` validation pass over effective nodes with shared error codes
+  `ERR_GROUP_VIEW_UNRESOLVED`, `ERR_GROUP_VIEW_AMBIGUOUS` (wired now; unreachable until follow-up
+  entry kinds land), `ERR_GROUP_EXTENDS_NOT_GROUP` and `ERR_GROUP_EXTENDS_CYCLE`. TypeScript's
+  `meta verify` adds two non-failing advisories (`WARN_GROUP_REPLACES_BASE` and `WARN_GROUP_EMPTY`),
+  `MetaObject` gains `groups()` and `group(name)`, `MetaView` gains `validators()` /
+  `ownValidators()`, and every port exposes `groupViews(object, name)` with section 3.3 defaults
+  for `list`, `view`, `create`, `update` and `choice`. Validators under `view.*` are loaded,
+  exported and documented today; form and route enforcement lands in follow-up builds. Models
+  without groups load and serialize byte-identically to 1.3.6.
+
 - **migrate: an `index.lookup` declared on a subtype is created on the shared table.** When subtypes
   share one table (a discriminator), `meta migrate` now creates an `index.lookup` declared on a
   subtype on Postgres and SQLite; `meta verify` and the missing-index advice agree with it. Unique

@@ -1,1 +1,0 @@
-- **Packaging (`@metaobjectsdev/runtime-ts`):** `@metaobjectsdev/runtime-ts` no longer ships `.js.map` files, matching the other packages in `@metaobjectsdev/cli`'s install closure.

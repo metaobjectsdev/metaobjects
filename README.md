@@ -182,6 +182,7 @@ the recommended tier, and `meta init` picks up from there.
   and [`examples/dynamic-grid/`](examples/dynamic-grid/) (TypeScript).
 - Want the cross-language contract? → [`fixtures/`](fixtures/) (the conformance corpora are the oracle).
 - Upgrading from 1.0.x to 1.1? → [`docs/features/migrations/upgrading-1.0-to-1.1.md`](docs/features/migrations/upgrading-1.0-to-1.1.md).
+- Upgrading from 1.3.x to 1.4? → [`docs/features/migrations/upgrading-1.3-to-1.4.md`](docs/features/migrations/upgrading-1.3-to-1.4.md).
 
 ## Languages
 
