@@ -760,30 +760,14 @@ public class MetaDataLoader implements LoaderConfigurable {
             sources.addAll(new DirectorySource(directory, opts).expandToList());
             loader.load(sources);
             loader.register();
-            // ADR-0058: the same naming discovery fromUris does, walking up from the directory.
-            loader.getRoot().setPhysicalNaming(
-                discoverNamingOrWarn(name, List.of(directory.toAbsolutePath().toUri())));
-            // ADR-0019 Amendment 2: the wire setting from the same file, else the native default.
-            loader.getRoot().setWireFormat(com.metaobjects.config.SourceResolver
-                .discoverWireFormat(List.of(directory.toAbsolutePath().toUri()))
-                .orElse(com.metaobjects.config.WireFormat.DEFAULT));
-            loader.getRoot().setEnumDefaults(com.metaobjects.config.SourceResolver
-                .discoverEnumDefaults(List.of(directory.toAbsolutePath().toUri()))
-                .orElse(com.metaobjects.config.EnumDefaults.DEFAULT));
-            loader.getRoot().setApiSettings(com.metaobjects.config.SourceResolver
-                .discoverApiSettings(List.of(directory.toAbsolutePath().toUri()))
-                .orElse(com.metaobjects.config.ApiSettings.DEFAULT));
-            loader.getRoot().setTenancySet(com.metaobjects.config.SourceResolver
-                .discoverTenancySet(List.of(directory.toAbsolutePath().toUri())));
-            loader.getRoot().setRulesSettings(com.metaobjects.config.SourceResolver
-                .discoverRulesSettings(List.of(directory.toAbsolutePath().toUri()))
-                .orElse(com.metaobjects.config.RulesSettings.DEFAULT));
-            loader.getRoot().setMigrateSettings(com.metaobjects.config.SourceResolver
-                .discoverMigrateSettings(List.of(directory.toAbsolutePath().toUri()))
-                .orElse(com.metaobjects.config.MigrateSettings.DEFAULT));
-            loader.getRoot().setTimersSettings(com.metaobjects.config.SourceResolver
-                .discoverTimersSettings(List.of(directory.toAbsolutePath().toUri()))
-                .orElse(com.metaobjects.config.TimersSettings.DEFAULT));
+            // ADR-0058 / project settings: read .metaobjects/config.json once by walking up
+            // from the directory, warn once if none is found, and apply every setting in one place.
+            java.util.Optional<com.metaobjects.config.NeutralConfig> projectConfig =
+                com.metaobjects.config.SourceResolver.discoverConfig(List.of(directory.toAbsolutePath().toUri()));
+            if (projectConfig.isEmpty()) {
+                warnNoProjectConfig(name);
+            }
+            com.metaobjects.config.ProjectSettings.apply(loader.getRoot(), projectConfig);
         } catch (MetaDataLoadingException e) {
             throw e;
         } catch (Exception e) {
@@ -827,31 +811,25 @@ public class MetaDataLoader implements LoaderConfigurable {
         return fromUris(name, uris, opts, null);
     }
 
-    /**
-     * The naming of the {@code .metaobjects/config.json} found above {@code locations}, else ONE
-     * WARN and the default (ADR-0058). Shared by {@code fromUris} and {@code fromDirectory}.
-     */
-    private static com.metaobjects.database.PhysicalNaming discoverNamingOrWarn(String name, List<URI> locations) {
-        return com.metaobjects.config.SourceResolver.discoverPhysicalNaming(locations).orElseGet(() -> {
-            log.warn("No .metaobjects/config.json found above the metadata sources of loader '{}': "
-                + "using the default physical naming (columns snake_case, tables snake_case). "
-                + "If your database columns are named like the fields, set "
-                + "\"naming\": { \"columns\": \"literal\" } in the project's .metaobjects/config.json "
-                + "and, for a classpath runtime, point the Spring property "
-                + "metaobjects.physical-naming-config at it.", name);
-            return com.metaobjects.database.PhysicalNaming.DEFAULT;
-        });
+    /** Logs ONE WARN when no {@code .metaobjects/config.json} is found (ADR-0058). */
+    private static void warnNoProjectConfig(String name) {
+        log.warn("No .metaobjects/config.json found above the metadata sources of loader '{}': "
+            + "using the default physical naming (columns snake_case, tables snake_case). "
+            + "If your database columns are named like the fields, set "
+            + "\"naming\": { \"columns\": \"literal\" } in the project's .metaobjects/config.json "
+            + "and, for a classpath runtime, point the Spring property "
+            + "metaobjects.physical-naming-config at it.", name);
     }
 
     /**
      * Like {@link #fromUris(String, List, LoaderOptions)}, with the project's physical-naming
      * rules supplied by the caller (ADR-0058).
      *
-     * <p>When {@code physicalNaming} is non-null it is set on the loaded root and nothing is
-     * discovered. When it is {@code null} the loader reads the {@code naming} block of the
+     * <p>When {@code physicalNaming} is non-null it is set on the loaded root and no missing-config
+     * warning is logged. When it is {@code null} the loader reads the
      * {@code .metaobjects/config.json} it finds by walking up from the first {@code file:} URI
-     * (the walk the Maven plugin does), and logs ONE WARN when it finds none and falls back to
-     * the {@code snake_case} default. An explicit {@code root.setPhysicalNaming(...)} made by
+     * (the walk the Maven plugin does), applies every setting via {@code ProjectSettings.apply},
+     * and logs ONE WARN when it finds none. An explicit {@code root.setPhysicalNaming(...)} made by
      * the caller after this returns always wins.</p>
      */
     public static MetaDataLoader fromUris(String name, List<URI> uris, LoaderOptions opts,
@@ -869,6 +847,30 @@ public class MetaDataLoader implements LoaderConfigurable {
     public static MetaDataLoader fromUris(String name, List<URI> uris, LoaderOptions opts,
                                           com.metaobjects.database.PhysicalNaming physicalNaming,
                                           com.metaobjects.config.DependencySet dependencies) {
+        return loadFromUris(name, uris, opts, physicalNaming, null, dependencies);
+    }
+
+    /**
+     * Like {@link #fromUris(String, List, LoaderOptions, com.metaobjects.database.PhysicalNaming,
+     * com.metaobjects.config.DependencySet)}, accepting a pre-parsed {@code .metaobjects/config.json}
+     * (e.g. read from the classpath by a packaged Spring application).
+     *
+     * <p>When {@code projectConfig} is non-null, every project setting is applied from it via
+     * {@link com.metaobjects.config.ProjectSettings#apply} with no filesystem walk and no
+     * missing-config warning. When {@code projectConfig} is {@code null}, the loader walks up from
+     * the first {@code file:} URI once, warns once if none is found, and applies every setting via
+     * the same {@code ProjectSettings.apply} call.</p>
+     */
+    public static MetaDataLoader fromUrisWithConfig(String name, List<URI> uris, LoaderOptions opts,
+                                                    com.metaobjects.config.NeutralConfig projectConfig,
+                                                    com.metaobjects.config.DependencySet dependencies) {
+        return loadFromUris(name, uris, opts, null, projectConfig, dependencies);
+    }
+
+    private static MetaDataLoader loadFromUris(String name, List<URI> uris, LoaderOptions opts,
+                                               com.metaobjects.database.PhysicalNaming physicalNaming,
+                                               com.metaobjects.config.NeutralConfig projectConfig,
+                                               com.metaobjects.config.DependencySet dependencies) {
         MetaDataLoader loader = (opts == null)
             ? createManual(false, name)
             : new MetaDataLoader(opts, SUBTYPE_MANUAL, name);
@@ -883,23 +885,16 @@ public class MetaDataLoader implements LoaderConfigurable {
             // After the loader's own errors, never before: a strict load records them rather than throwing.
             if (loader.getErrors().isEmpty()) dependencies.refuseUnownedPackages(loader.getRoot());
             loader.register();
-            com.metaobjects.database.PhysicalNaming naming = physicalNaming != null
-                ? physicalNaming : discoverNamingOrWarn(name, uris);
-            loader.getRoot().setPhysicalNaming(naming);
-            // ADR-0019 Amendment 2: the wire setting from the same file, else the native default.
-            loader.getRoot().setWireFormat(com.metaobjects.config.SourceResolver
-                .discoverWireFormat(uris).orElse(com.metaobjects.config.WireFormat.DEFAULT));
-            loader.getRoot().setEnumDefaults(com.metaobjects.config.SourceResolver
-                .discoverEnumDefaults(uris).orElse(com.metaobjects.config.EnumDefaults.DEFAULT));
-            loader.getRoot().setApiSettings(com.metaobjects.config.SourceResolver
-                .discoverApiSettings(uris).orElse(com.metaobjects.config.ApiSettings.DEFAULT));
-            loader.getRoot().setTenancySet(com.metaobjects.config.SourceResolver.discoverTenancySet(uris));
-            loader.getRoot().setRulesSettings(com.metaobjects.config.SourceResolver
-                .discoverRulesSettings(uris).orElse(com.metaobjects.config.RulesSettings.DEFAULT));
-            loader.getRoot().setMigrateSettings(com.metaobjects.config.SourceResolver
-                .discoverMigrateSettings(uris).orElse(com.metaobjects.config.MigrateSettings.DEFAULT));
-            loader.getRoot().setTimersSettings(com.metaobjects.config.SourceResolver
-                .discoverTimersSettings(uris).orElse(com.metaobjects.config.TimersSettings.DEFAULT));
+            java.util.Optional<com.metaobjects.config.NeutralConfig> resolvedConfig = projectConfig != null
+                ? java.util.Optional.of(projectConfig)
+                : com.metaobjects.config.SourceResolver.discoverConfig(uris);
+            if (resolvedConfig.isEmpty() && physicalNaming == null) {
+                warnNoProjectConfig(name);
+            }
+            com.metaobjects.config.ProjectSettings.apply(loader.getRoot(), resolvedConfig);
+            if (physicalNaming != null) {
+                loader.getRoot().setPhysicalNaming(physicalNaming);
+            }
         } catch (MetaDataLoadingException e) {
             throw e;
         } catch (MetaDataException e) {

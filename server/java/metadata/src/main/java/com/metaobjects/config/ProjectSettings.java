@@ -9,11 +9,14 @@ import java.util.Optional;
  * Sets a project's {@code .metaobjects/config.json} settings on a loaded root, so every
  * generator and runtime downstream of that load reads one setting: physical naming
  * (ADR-0058), the wire form (ADR-0019 Amendment 2), the enum storage defaults, the
- * {@code api}, {@code rules} and {@code migrate} blocks, and whether {@code tenancy} is set.
- * Each setting a config does not carry, or every setting when there is no config, takes its default.
+ * {@code api}, {@code rules}, {@code migrate} and {@code timers} blocks, and whether
+ * {@code tenancy} is set. Each setting a config does not carry, or every setting when there
+ * is no config, takes its default.
  *
- * <p>Both Java runners call this: {@code mvn metaobjects:generate} and the {@code cli}
- * jar's {@code gen} command, so the two map the file the same way.</p>
+ * <p>Every Java entry point calls this — {@code mvn metaobjects:generate}, the {@code cli}
+ * jar's {@code gen} command, {@link com.metaobjects.loader.MetaDataLoader#fromDirectory},
+ * {@link com.metaobjects.loader.MetaDataLoader#fromUris}, and the Spring runtime — so every
+ * load path applies the file the same way.</p>
  */
 public final class ProjectSettings {
 

@@ -427,8 +427,15 @@ public final class NeutralConfig {
             }
         }
         // PhysicalNaming.of validates the values against the NamingStrategies registry (a
-        // built-in or an application-registered name; ADR-0058 Amendment 1).
-        PhysicalNaming physicalNaming = PhysicalNaming.of(columns, tables, collections);
+        // built-in or an application-registered name; ADR-0058 Amendment 1). Prefix the
+        // origin so every parse failure names both the file and the setting.
+        PhysicalNaming physicalNaming;
+        try {
+            physicalNaming = PhysicalNaming.of(columns, tables, collections);
+        } catch (MetaDataException e) {
+            throw new MetaDataException(origin + ": " + e.getMessage(),
+                    e.getCode().orElse(ErrorCode.ERR_BAD_ATTR_VALUE));
+        }
 
         WireFormat wireFormat = parseWire(root.get("wire"), origin);
 
@@ -570,7 +577,8 @@ public final class NeutralConfig {
             JsonElement v = obj.get(key);
             java.math.BigDecimal n = v.isJsonPrimitive() && v.getAsJsonPrimitive().isNumber()
                     ? v.getAsBigDecimal() : null;
-            if (n == null || n.signum() <= 0 || n.stripTrailingZeros().scale() > 0) {
+            if (n == null || n.signum() <= 0 || n.stripTrailingZeros().scale() > 0
+                    || n.compareTo(java.math.BigDecimal.valueOf(Long.MAX_VALUE)) > 0) {
                 throw new MetaDataException(
                         origin + ": \"enums.maxLength\" must be a positive integer",
                         ErrorCode.ERR_BAD_ATTR_VALUE);
