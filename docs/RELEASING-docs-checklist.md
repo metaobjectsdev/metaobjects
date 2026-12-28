@@ -20,7 +20,8 @@ by exactly one release.
 
 - [ ] `README.md` — per-port version rows (npm + Maven Central).
 - [ ] `CHANGELOG.md` — add the release entry (the `changelog.d/` fragments are folded in by `release.mjs`, or by `node scripts/changelog-fragments.mjs --assemble`).
-- [ ] `CLAUDE.md` — the `## Status` section (version line + "_Last refreshed_" date).
+- [ ] `AGENTS.md` — the version line in the `## Status` section.
+- [ ] `docs/project-status.md` — the "_Last refreshed_" date in the `## Status` section.
 - [ ] `docs/llms/llms.txt` — the "Shipping at `<npm>` … and `<maven>` …" line, the
       `## Implementations (npm … / Maven Central …)` header, the per-port version
       lines, and the install snippets.

@@ -195,8 +195,9 @@ every token this project held. Repoint the whole set from your own login:
 Walk [`docs/RELEASING-docs-checklist.md`](../../../docs/RELEASING-docs-checklist.md).
 **npm-only edits** — the npm line bumps; NuGet/PyPI and Maven Central are *different
 ports on different version lines* and must NOT change:
-- This repo: `CHANGELOG.md`, `CLAUDE.md` Status, `README.md`, `docs/llms/llms.txt`,
-  `docs/llms/llms-full.txt`, `docs/ports/typescript.md`.
+- This repo: `CHANGELOG.md`, `AGENTS.md` Status (version line), `docs/project-status.md` (the
+  "_Last refreshed_" date), `README.md`, `docs/llms/llms.txt`, `docs/llms/llms-full.txt`,
+  `docs/ports/typescript.md`.
 - Site repo `metaobjectsdev.github.io` (→ metaobjects.dev): `www/index.html`,
   `www/llms.txt`, `www/llms-full.txt`. **Pushing deploys the live site** — confirm first.
 - `metaobjects.com` is version-agnostic — no change.

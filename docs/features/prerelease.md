@@ -508,7 +508,7 @@ candidate, which a plain `>=1.4.0` does not. The floor test installs 1.4.0 itsel
 registry, so until that release is published every pack publishes with `--skip-floor-test`; after
 it, none needs the flag.
 
-The three publish in dependency order, and `pack-prerelease.mjs` enforces it: `cloudflare`
+The packs publish in dependency order, and `pack-prerelease.mjs` enforces it: `cloudflare`
 depends on `config` and `delivery` through `workspace:*`, and the run pins each such dependency
 to the newest private `-rc.N` of that sibling — refusing the publish when the sibling has none
 yet. So the two the cloudflare pack stands on go first:
