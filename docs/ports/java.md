@@ -726,7 +726,9 @@ for every generator in the plugin's `<globals>`:
 **What your Java value-object class must provide.** Export a `public` `record` or POJO in the
 configured Java package under the declared short name that is Jackson-serializable/deserializable
 for the declared field names and exposes each declared field via a public `name()` accessor,
-JavaBean `getName()`/`isName()` getter, or public field `name`. No Jakarta Validation annotations
+JavaBean `getName()`/`isName()` getter, or public field `name`. The stock generators name an
+outside class by its configured package and declared short name, so a nested Java class
+(`Outer.Inner`) cannot be named; use a top-level class or your own generator. No Jakarta Validation annotations
 and no MetaObjects imports are required: model validation still runs through generated Jakarta
 `@Constraint` validators on consuming DTOs, value objects, and service routes. See
 [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)

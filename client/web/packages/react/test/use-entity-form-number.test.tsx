@@ -89,4 +89,62 @@ describe("useEntityForm — number inputs", () => {
     expect(numberValueAs(true)(" ")).toBeNull();
     expect(numberValueAs(true)(4)).toBe(4);
   });
+
+  test("initialValues: pre-fills create mode above modelDefaults, coerces URL strings, and keeps blank optionals omitted", async () => {
+    function CreateWithInitial(props: {
+      onValues: (v: unknown) => void;
+      initialValues?: Partial<Values> | Record<string, unknown>;
+      modelDefaults?: Record<string, unknown>;
+      defaultValues?: Partial<Values>;
+    }) {
+      const form = useEntityForm<typeof Item, Values>(
+        Item,
+        props.defaultValues === undefined ? insertSchema : updateSchema,
+        {
+          ...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {}),
+          ...(props.initialValues !== undefined ? { initialValues: props.initialValues as Partial<Values> } : {}),
+          ...(props.modelDefaults !== undefined ? { modelDefaults: props.modelDefaults } : {}),
+        },
+      );
+      return (
+        <form onSubmit={form.handleSubmit((v) => props.onValues(v))}>
+          <input {...form.input.qty} />
+          <input {...form.input.weight} />
+          <input {...form.input.price} />
+          <input {...form.input.limit} />
+        </form>
+      );
+    }
+
+    // Create mode: @default < initialValues, string numbers coerced, blank optional omitted (not null).
+    let submitted: Record<string, unknown> | undefined;
+    const { container } = render(
+      <CreateWithInitial
+        onValues={(v) => { submitted = v as Record<string, unknown>; }}
+        modelDefaults={{ qty: 1, weight: 2.5, price: "5.00" }}
+        initialValues={{ qty: "9" }}
+      />,
+    );
+    expect((container.querySelector('input[name="qty"]') as HTMLInputElement).value).toBe("9");
+    expect((container.querySelector('input[name="weight"]') as HTMLInputElement).value).toBe("2.5");
+    expect((container.querySelector('input[name="price"]') as HTMLInputElement).value).toBe("5.00");
+    await submit(container);
+    expect(submitted).toEqual({ qty: 9, weight: 2.5, price: "5.00" });
+    expect("limit" in submitted! && submitted!.limit === null).toBe(false);
+    cleanup();
+
+    // Edit mode: defaultValues below initialValues, cleared optional still sends null.
+    let edited: Record<string, unknown> | undefined;
+    const editView = render(
+      <CreateWithInitial
+        onValues={(v) => { edited = v as Record<string, unknown>; }}
+        defaultValues={{ qty: 1, weight: 2, price: "3.00", limit: 5 }}
+        initialValues={{ qty: "8" }}
+      />,
+    );
+    expect((editView.container.querySelector('input[name="qty"]') as HTMLInputElement).value).toBe("8");
+    type(editView.container, "limit", "");
+    await submit(editView.container);
+    expect(edited).toEqual({ qty: 8, weight: 2, price: "3.00", limit: null });
+  });
 });

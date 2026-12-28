@@ -49,6 +49,34 @@ export function screenFieldNames(filter: Readonly<Record<string, unknown>>): str
 }
 
 /**
+ * Combine list filter maps so every condition holds. When two maps share a key
+ * (including `and` / `or` or the same field), wrap them in `{ and: [a, b] }` so
+ * neither replaces the other.
+ */
+export function combineFilters(
+  ...parts: readonly (Readonly<Record<string, unknown>> | undefined)[]
+): Record<string, unknown> {
+  let out: Record<string, unknown> = {};
+  for (const raw of parts) {
+    if (!raw) continue;
+    const next: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(raw)) {
+      if (value !== undefined) next[key] = value;
+    }
+    const keys = Object.keys(next);
+    if (keys.length === 0) continue;
+    if (Object.keys(out).length === 0) {
+      out = next;
+    } else if (keys.some((k) => out[k] !== undefined)) {
+      out = { and: [out, next] };
+    } else {
+      out = { ...out, ...next };
+    }
+  }
+  return out;
+}
+
+/**
  * Build a bracketed qs URL fragment from a filter object.
  *
  * Output shape (qs's bracketed style), shown DECODED:

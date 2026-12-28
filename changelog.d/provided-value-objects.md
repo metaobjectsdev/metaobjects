@@ -11,4 +11,6 @@
   unmapped. Output for projects that do not mark a value object `@provided` is unchanged, except
   C# `AppDbContext` now emits nested `OwnsOne`/`OwnsMany` registrations for nested `field.object`
   members inside owned `ToJson` blocks, fixing an EF Core crash when persisting nested value
-  objects.
+  objects. In Java and Kotlin, the stock generators name an outside class by its configured
+  package and declared short name, so a nested Java class (`Outer.Inner`) cannot be named; use a
+  top-level class or your own generator.

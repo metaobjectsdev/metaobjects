@@ -91,8 +91,9 @@ import {
   type ReactUiCatalogProps,
 } from "./ui-components.js";
 import {
-  booleanValueAs,
+  isNumberField,
   numberValueAs,
+  typedValues,
   type BoundInputProps,
   type EntityFieldMeta,
   type EntityMeta,
@@ -449,21 +450,6 @@ export interface WholeEntityFormResult<
 // ---------------------------------------------------------------------------
 // Internal helpers (zero `any`)
 // ---------------------------------------------------------------------------
-
-function isNumberFieldMeta(field: EntityFieldMeta): boolean {
-  return field.htmlType === "number" || field.currency !== undefined;
-}
-
-/** Starting values carried in an address arrive as text. */
-function typedValues(entity: EntityMeta, values: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(values).map(([key, value]) => {
-    const field = entity[key];
-    if (typeof field !== "object") return [key, value];
-    const meta = field as EntityFieldMeta;
-    if (isNumberFieldMeta(meta)) return [key, numberValueAs(false)(value)];
-    return [key, meta.htmlType === "checkbox" ? booleanValueAs(false)(value) : value];
-  }));
-}
 
 function pickKeys(values: Readonly<Record<string, unknown>>, keys: readonly string[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -1252,7 +1238,7 @@ export function useWholeEntityForm<
       if (key.startsWith("$")) continue;
       if (!value || typeof value !== "object" || !("name" in value)) continue;
       const field = value as EntityFieldMeta;
-      const rules = (isNumberFieldMeta(field)
+      const rules = (isNumberField(field)
         ? { ...field.rules, setValueAs: numberValueAs(isEdit) }
         : (field.rules ?? {})) as RegisterOptions<Partial<TRow>, Path<Partial<TRow>>>;
       const registered = rhf.register(field.name as Path<Partial<TRow>>, rules) as unknown as UseFormRegisterReturn;

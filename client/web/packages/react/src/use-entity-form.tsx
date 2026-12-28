@@ -19,7 +19,7 @@
 // dependencies. The subpath is only loaded when imported.
 
 import { useMemo } from "react";
-import type { UiInputMode } from "@metaobjectsdev/runtime-web";
+import { mergeFormDefaults, type UiInputMode } from "@metaobjectsdev/runtime-web";
 import {
   useForm,
   type FieldValues,
@@ -194,12 +194,27 @@ export function arrayValueAs(
 // ---------------------------------------------------------------------------
 
 /** A field whose schema takes a JS number. A decimal is not one: it stays text, to keep its digits. */
-function isNumberField(field: EntityFieldMeta): boolean {
+export function isNumberField(field: EntityFieldMeta): boolean {
   return field.htmlType === "number" || field.currency !== undefined;
+}
+
+/** Starting values carried in an address arrive as text. */
+export function typedValues(entity: EntityMeta, values: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(values).map(([key, value]) => {
+    const field = entity[key];
+    if (typeof field !== "object" || field === null) return [key, value];
+    const meta = field as EntityFieldMeta;
+    if (isNumberField(meta)) return [key, numberValueAs(false)(value)];
+    return [key, meta.htmlType === "checkbox" ? booleanValueAs(false)(value) : value];
+  }));
 }
 
 export interface UseEntityFormOptions<T extends FieldValues> {
   defaultValues?: DefaultValues<T>;
+  /** Starting values for a new record (or starting edits on update). Unlike `defaultValues`, passing `initialValues` alone keeps create mode. */
+  initialValues?: Partial<T> | undefined;
+  /** Model `@default` values for create mode (applied below `initialValues`). */
+  modelDefaults?: Readonly<Record<string, unknown>> | undefined;
   /** Explicit form mode. When omitted, defaults to `"update"` if `defaultValues` is supplied, else `"create"`. */
   mode?: "create" | "update" | undefined;
 }
@@ -227,15 +242,28 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
   // is compatible, so cast at the boundary.
   // biome-ignore lint/suspicious/noExplicitAny: zod 3/4 type-shape gap
   const resolver = zodResolver(schema as any);
+  const isEdit = opts.mode === "update" || (opts.mode === undefined && opts.defaultValues !== undefined);
+  const typedInitial = opts.initialValues !== undefined
+    ? typedValues(entity, opts.initialValues)
+    : undefined;
+  const defaultValues = isEdit
+    ? (typedInitial !== undefined
+        ? (mergeFormDefaults(opts.defaultValues, undefined, typedInitial) as DefaultValues<T>)
+        : opts.defaultValues)
+    : (opts.modelDefaults !== undefined || typedInitial !== undefined
+        ? (() => {
+            const merged = mergeFormDefaults(opts.modelDefaults, undefined, typedInitial);
+            return Object.keys(merged).length > 0 ? (merged as DefaultValues<T>) : undefined;
+          })()
+        : undefined);
   const form = useForm<T>({
     resolver,
-    ...(opts.defaultValues !== undefined ? { defaultValues: opts.defaultValues } : {}),
+    ...(defaultValues !== undefined ? { defaultValues } : {}),
   });
 
   // Build `.input` once per render. RHF's register() is stable across renders
   // (its identity doesn't change unless the form instance does), so this is
   // safe to memo on the form object.
-  const isEdit = opts.mode === "update" || (opts.mode === undefined && opts.defaultValues !== undefined);
   const input = useMemo(() => {
     const acc: Record<string, BoundInputProps> = {};
     for (const [key, value] of Object.entries(entity)) {

@@ -1,7 +1,7 @@
 // Public API surface for @metaobjectsdev/runtime-web.
 export { formatCurrency, parseCurrency, minorUnitsFor, currencyDecimalSeparator } from "./currency.js";
 export { formatFieldValue, type FormatFieldValueOptions, type FormattedFieldValue } from "./format-value.js";
-export { buildFilterQs } from "./filter-qs.js";
+export { buildFilterQs, combineFilters } from "./filter-qs.js";
 export type {
   ListSortParam, ListPageParams, ListPageResponse,
 } from "./filter-qs.js";

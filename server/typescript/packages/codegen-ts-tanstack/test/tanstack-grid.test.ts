@@ -168,14 +168,14 @@ describe("tanstackGrid() factory", () => {
     const colsDefault = (await tanstackGrid().generate(defaultCtx))[0]!;
     const hookDefault = (await tanstackGridHook().generate(defaultCtx)).find((f) => f.path === "Subscriber.grid.ts")!;
     expect(colsDefault.content).toContain("pageSize: 1000");
-    expect(hookDefault.content).toContain("pageSize: 1000");
+    expect(hookDefault.content).toContain("pageSize: opts?.pageSize ?? 1000");
 
     root.apiPagination = { defaultLimit: 20, maxLimit: 100 };
     const cappedCtx = await ctxForRoot(root);
     const colsCapped = (await tanstackGrid().generate(cappedCtx))[0]!;
     const hookCapped = (await tanstackGridHook().generate(cappedCtx)).find((f) => f.path === "Subscriber.grid.ts")!;
     expect(colsCapped.content).toContain("pageSize: 100");
-    expect(hookCapped.content).toContain("pageSize: 100");
+    expect(hookCapped.content).toContain("pageSize: opts?.pageSize ?? 100");
   });
 
   test("a generated list carries api.pagination.maxLimit, and nothing when it is not configured", async () => {
