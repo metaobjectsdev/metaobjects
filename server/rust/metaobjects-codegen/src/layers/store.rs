@@ -100,6 +100,10 @@ impl TraversalPlan {
 pub struct StoredEntity {
     /// The object's name in the model.
     pub object: String,
+    /// The object's full model name (`package::Entity`), for call timers.
+    pub model_name: String,
+    /// Whether `"timers": { "generate": true }` is enabled for this run.
+    pub timers_on: bool,
     /// The object's node.
     pub node: NodeId,
     pub module: String,
@@ -390,6 +394,8 @@ fn stored_entity(
     let row = format!("{}::{}", s.crate_name, s.type_name);
     Ok(StoredEntity {
         object: s.name.clone(),
+        model_name: tree.resolution_key(s.node),
+        timers_on: false,
         node: s.node,
         key_ident: route.key.map(|k| s.fields[k].ident.clone()),
         module: s.module(),
@@ -610,6 +616,7 @@ pub fn stored_crates_in(ctx: &GenContext<'_>, plan: &Plan) -> Result<Vec<StoredC
         for s in served {
             let route = s.route.as_ref().expect("a stored object has a route");
             let mut e = stored_entity(tree, &naming, s, route, &lifecycles)?;
+            e.timers_on = ctx.collection.config.timers_generate();
             if e.read.is_some()
                 && let Some(owner) = shared_table_base(tree, s.node, &naming)
                 && let Some(owner) = plan.structs.iter().find(|p| p.node == owner)

@@ -297,16 +297,20 @@ pub fn generated_workspace(tag: &str, project: &Scratch, probe: Option<(&str, &s
     } else {
         "\"out/*\""
     };
-    // The prompt crates depend on `metaobjects-render` by version, as an adopter's do; until
-    // it is published the workspace builds them against this checkout's copy.
+    // The prompt crates depend on `metaobjects-render` by version, and timed crates on
+    // `metaobjects`, as an adopter's do; until published the workspace builds against this checkout.
     let render = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../metaobjects-render")
+        .canonicalize()
+        .unwrap();
+    let core = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../metaobjects")
         .canonicalize()
         .unwrap();
     ws.write(
         "Cargo.toml",
         &format!(
-            "[workspace]\nresolver = \"2\"\nmembers = [{members}]\n\n[patch.crates-io]\nmetaobjects-render = {{ path = {render:?} }}\n"
+            "[workspace]\nresolver = \"2\"\nmembers = [{members}]\n\n[patch.crates-io]\nmetaobjects = {{ path = {core:?} }}\nmetaobjects-render = {{ path = {render:?} }}\n"
         ),
     );
     std::fs::copy(gen_lock(), ws.path().join("Cargo.lock")).unwrap();

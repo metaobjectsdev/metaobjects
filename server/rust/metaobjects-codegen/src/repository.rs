@@ -41,7 +41,9 @@
 
 use std::collections::BTreeSet;
 
-use metaobjects_codegen::emitted::{STORE_RS, model_has_text_sort_case, store_rs};
+use metaobjects_codegen::emitted::{
+    STORE_RS, apply_timers_crate, model_has_text_sort_case, store_rs, store_rs_timed,
+};
 use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generator};
 use metaobjects_codegen::layers::store::{
     ColumnPlan, StoredEntity, TraversalPlan, stored_crates_in,
@@ -165,6 +167,9 @@ pub fn render<P: RepositoryParts + ?Sized>(
                     f.content = fixed(BANNER, &store_rs(true));
                 }
             }
+        }
+        if ctx.collection.config.timers_generate() {
+            apply_timers_crate(&mut crate_files, STORE_CRATE, store_rs_timed);
         }
         files.extend(crate_files);
     }
@@ -354,8 +359,12 @@ fn table_item(w: &mut CodeWriter, e: &StoredEntity) {
      -> Vec<metaobjects_codegen::writer::Piece> {
         let columns: Vec<metaobjects_codegen::writer::Piece> =
             columns.iter().map(column_piece).collect();
-        vec![
-            format!("object: {}", literal(&e.object)).into(),
+        let mut fields: Vec<metaobjects_codegen::writer::Piece> =
+            vec![format!("object: {}", literal(&e.object)).into()];
+        if e.timers_on {
+            fields.push(format!("model_name: {}", literal(&e.model_name)).into());
+        }
+        fields.extend([
             format!("schema: {}", opt(schema)).into(),
             format!("name: {}", literal(name)).into(),
             format!("key: {}", opt(&e.key_field)).into(),
@@ -364,7 +373,8 @@ fn table_item(w: &mut CodeWriter, e: &StoredEntity) {
             format!("writable: {writable}").into(),
             format!("discriminator: {discriminator}").into(),
             format!("read: {read}").into(),
-        ]
+        ]);
+        fields
     };
     let place = |schema: &Option<String>, name: &str| match schema {
         Some(schema) => format!("`{schema}.{name}`"),
@@ -399,6 +409,9 @@ fn table_item(w: &mut CodeWriter, e: &StoredEntity) {
         // Not a `padded` list: the base of a struct update takes no comma after it.
         w.block_with("pub const TABLE: Table = Table {", "};", |w| {
             w.line(format!("object: {},", literal(&e.object)));
+            if e.timers_on {
+                w.line(format!("model_name: {},", literal(&e.model_name)));
+            }
             w.line(format!("read: {read},"));
             w.line(format!("..{shared}"));
         });

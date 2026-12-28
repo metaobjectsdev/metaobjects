@@ -6,6 +6,13 @@
 //! behaviour is defined by the shared conformance corpora that every port runs;
 //! ADR-0065 records how this port differs from the other five.
 
+/// The version requirement generated crates ask for when they use runtime helpers from this crate.
+pub const REQUIREMENT: &str = concat!(
+    env!("CARGO_PKG_VERSION_MAJOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_MINOR")
+);
+
 pub mod append_only;
 pub mod collection;
 pub mod config;
@@ -48,6 +55,7 @@ pub mod source;
 pub mod sources;
 pub mod systems_cron;
 pub mod systems_rules;
+pub mod timers;
 pub mod timing;
 pub mod validate;
 pub mod yaml;

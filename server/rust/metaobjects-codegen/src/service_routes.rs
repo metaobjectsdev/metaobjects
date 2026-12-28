@@ -36,8 +36,8 @@ use metaobjects::rules_names::OperationKind;
 use metaobjects::validate::rules::route_shape;
 use metaobjects::validate::util::ObjectIndex;
 use metaobjects_codegen::emitted::{
-    HTTP_RS, declared_entity_text_sort_cases, http_rs, is_text_sort_field, list_query_rs,
-    model_has_text_sort_case,
+    HTTP_RS, apply_timers_crate, declared_entity_text_sort_cases, http_rs, http_rs_timed,
+    is_text_sort_field, list_query_rs, model_has_text_sort_case,
 };
 use metaobjects_codegen::generator::{
     ERR_NAME_COLLISION, EmittedFile, GenContext, GenError, Generator,
@@ -546,6 +546,9 @@ pub fn render<P: ServiceRoutesParts + ?Sized>(
                 }
             }
         }
+        if ctx.collection.config.timers_generate() {
+            apply_timers_crate(&mut crate_files, HTTP_CRATE, http_rs_timed);
+        }
         files.extend(crate_files);
     }
     Ok(files)
@@ -841,7 +844,13 @@ const HANDLER_PREFIX: &str = "on_";
 const REFUSED: &str = "refused";
 
 /// A handler: `let on_<name> = move |<args>| async move { <body> };`, after a clone of the app.
-fn handler(w: &mut CodeWriter, name: &str, args: &[&str], body: &[String]) {
+fn handler(
+    w: &mut CodeWriter,
+    name: &str,
+    args: &[&str],
+    body: &[String],
+    timer: Option<(&str, &str)>,
+) {
     w.blank();
     w.line("let a = app.clone();");
     let name = format!("{HANDLER_PREFIX}{name}");
@@ -850,8 +859,21 @@ fn handler(w: &mut CodeWriter, name: &str, args: &[&str], body: &[String]) {
         _ => format!("let {name} = move |{}| async move {{", args.join(", ")),
     };
     w.block_with(head, "};", |w| {
-        for l in body {
-            w.text(l);
+        if let Some((model_name, kind)) = timer {
+            w.block_with("let timer_fut = async move {", "};", |w| {
+                for l in body {
+                    w.text(l);
+                }
+            });
+            w.line(format!(
+                "meta_http::timed({}, {}, timer_fut).await",
+                literal(model_name),
+                literal(kind)
+            ));
+        } else {
+            for l in body {
+                w.text(l);
+            }
         }
     });
 }
@@ -946,6 +968,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
         let st = &se.store;
         let m = &st.module;
         let keyed = st.key.is_some();
+        let timer = |kind| s.timers_on.then_some((st.model_name.as_str(), kind));
         if s.guarded {
             handler(
                 &mut body,
@@ -963,6 +986,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                         "meta_http::page_with_export(out, {hide}, l.export_csv.then_some(&{m}::EXPORT))"
                     ),
                 ],
+                timer("list"),
             );
         } else {
             handler(
@@ -977,6 +1001,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                         "meta_http::page_with_export(a.service.list_{m}_page(&l.query, &l.opts).await, {hide}, l.export_csv.then_some(&{m}::EXPORT))"
                     ),
                 ],
+                timer("list"),
             );
         }
         if keyed {
@@ -992,6 +1017,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                         format!("let out = a.service.get_{m}(actor.as_ref(), id).await;"),
                         format!("meta_http::ok(out, {hide})"),
                     ],
+                    timer("get"),
                 );
             } else {
                 handler(
@@ -1002,6 +1028,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                         key_read(se),
                         format!("meta_http::ok(a.service.get_{m}(id).await, {hide})"),
                     ],
+                    timer("get"),
                 );
             }
         }
@@ -1022,6 +1049,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                         "meta_http::created(a.service.create_{m}(actor.as_ref(), input).await, {hide})"
                     ),
                 ],
+                timer("create"),
             );
             if keyed && !st.append_only {
                 let name = format!("update_{m}");
@@ -1038,6 +1066,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                             "meta_http::ok(a.service.update_{m}(actor.as_ref(), id, patch).await, {hide})"
                         ),
                     ],
+                    timer("update"),
                 );
                 let name = format!("delete_{m}");
                 handler(
@@ -1051,6 +1080,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                             "meta_http::no_content(a.service.delete_{m}(actor.as_ref(), id).await)"
                         ),
                     ],
+                    timer("delete"),
                 );
             }
         }
@@ -1073,6 +1103,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                             ),
                             format!("meta_http::ok(out, {hide})"),
                         ],
+                        timer(&t.relation),
                     );
                 } else {
                     handler(
@@ -1087,6 +1118,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                                 "meta_http::ok(a.service.{function}(id, limit, offset).await, {hide})"
                             ),
                         ],
+                        timer(&t.relation),
                     );
                 }
             }
@@ -1104,6 +1136,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                         c.function
                     ),
                 ],
+                timer(&c.transition.name),
             );
         }
     }
@@ -1231,5 +1264,12 @@ fn operation(w: &mut CodeWriter, s: &ServicePackage, o: &ServiceOperation, hide:
     } else {
         format!("meta_http::no_content({call})")
     });
-    handler(w, &o.function, &args, &lines);
+    handler(
+        w,
+        &o.function,
+        &args,
+        &lines,
+        s.timers_on
+            .then_some((o.owner_key.as_str(), o.names.name.as_str())),
+    );
 }
