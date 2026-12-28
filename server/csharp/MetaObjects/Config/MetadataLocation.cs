@@ -69,6 +69,9 @@ public sealed record ResolvedMetadata(
     /// <summary>The project's <c>api</c> block, set on the loaded root by <see cref="Load"/>.</summary>
     public ApiSettings? Api { get; init; }
 
+    /// <summary>The project's <c>timers</c> block, set on the loaded root by <see cref="Load"/>.</summary>
+    public TimersSettings? Timers { get; init; }
+
     /// <summary>ADR-0072 — whether the project sets <c>tenancy</c>, set on the loaded root by <see cref="Load"/>.</summary>
     public bool TenancySet { get; init; }
 
@@ -86,6 +89,7 @@ public sealed record ResolvedMetadata(
         result.Root.PhysicalNaming = Naming;
         result.Root.WireFormat = Wire ?? WireFormat.Default;
         result.Root.Api = Api ?? ApiSettings.Default;
+        result.Root.Timers = Timers ?? TimersSettings.Default;
         result.Root.TenancySet = TenancySet;
         result.Root.EnumDefaults = Enums ?? EnumDefaults.Default;
         result.Root.Rules = Rules ?? RulesSettings.Default;
@@ -172,7 +176,7 @@ public static class MetadataLocation
             // No config found means no project to read a lock from: nothing is imported.
             var explicitImports = explicitCfg is null ? ImportScope.None : ImportScope.Resolve(explicitCfg.ConfigDir, explicitCfg);
             return new ResolvedMetadata(
-                metadataDir, null, explicitLibs, explicitNaming, explicitCfg?.Wire, explicitCfg?.OutDir, explicitImports, explicitCfg?.Namespace, LoadProviders(explicitCfg)) { Enums = explicitCfg?.Enums, Rules = explicitCfg?.Rules, Api = explicitCfg?.Api, TenancySet = explicitCfg?.TenancySet ?? false };
+                metadataDir, null, explicitLibs, explicitNaming, explicitCfg?.Wire, explicitCfg?.OutDir, explicitImports, explicitCfg?.Namespace, LoadProviders(explicitCfg)) { Enums = explicitCfg?.Enums, Rules = explicitCfg?.Rules, Api = explicitCfg?.Api, Timers = explicitCfg?.Timers, TenancySet = explicitCfg?.TenancySet ?? false };
         }
 
         var cfg = NeutralConfig.Read(cwd, validateNaming);
@@ -187,7 +191,7 @@ public static class MetadataLocation
             // No declared sources: resolve the DEFAULT directory through the same ladder
             // the shared conformance corpus gates (ERR_COLLECTION_NOT_FOUND when absent).
             var defaultFiles = SourceResolver.ResolveCollection(cwd);
-            return new ResolvedMetadata(Path.Combine(cwd, NeutralConfig.DefaultMetadataDir), defaultFiles, libraries, naming, wire, cfg?.OutDir, imports, cfg?.Namespace, LoadProviders(cfg)) { Enums = cfg?.Enums, Rules = cfg?.Rules, Api = cfg?.Api, TenancySet = cfg?.TenancySet ?? false };
+            return new ResolvedMetadata(Path.Combine(cwd, NeutralConfig.DefaultMetadataDir), defaultFiles, libraries, naming, wire, cfg?.OutDir, imports, cfg?.Namespace, LoadProviders(cfg)) { Enums = cfg?.Enums, Rules = cfg?.Rules, Api = cfg?.Api, Timers = cfg?.Timers, TenancySet = cfg?.TenancySet ?? false };
         }
 
         var hasReference = specs.Any(sp => sp.ContainsKey(SourceResolver.SourceKeyReference));
@@ -201,7 +205,7 @@ public static class MetadataLocation
             var dir = firstOrdinary is null ? cwd : Path.GetFullPath(Path.Combine(cwd, firstOrdinary["path"]));
             return new ResolvedMetadata(dir, resolvedFiles.Select(f => f.Path).ToList(), libraries, naming, wire, cfg?.OutDir, imports, cfg?.Namespace, LoadProviders(cfg))
             {
-                Enums = cfg?.Enums, Rules = cfg?.Rules, Api = cfg?.Api, TenancySet = cfg?.TenancySet ?? false,
+                Enums = cfg?.Enums, Rules = cfg?.Rules, Api = cfg?.Api, Timers = cfg?.Timers, TenancySet = cfg?.TenancySet ?? false,
                 ReferenceFiles = resolvedFiles.Where(f => f.Reference).Select(f => f.Path).ToHashSet(StringComparer.Ordinal),
             };
         }
@@ -236,7 +240,7 @@ public static class MetadataLocation
 
         return new ResolvedMetadata(resolved, files, libraries, naming, wire, cfg?.OutDir, imports, cfg?.Namespace, LoadProviders(cfg))
         {
-            Enums = cfg?.Enums, Rules = cfg?.Rules, Api = cfg?.Api, TenancySet = cfg?.TenancySet ?? false,
+            Enums = cfg?.Enums, Rules = cfg?.Rules, Api = cfg?.Api, Timers = cfg?.Timers, TenancySet = cfg?.TenancySet ?? false,
             ReferenceFiles = sourceFiles.Any(f => f.Reference) ? sourceFiles.Where(f => f.Reference).Select(f => f.Path).ToHashSet(StringComparer.Ordinal) : null,
         };
     }

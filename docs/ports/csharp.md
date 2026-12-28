@@ -1071,6 +1071,43 @@ new ReportExportGenerator { MaxRows = 50_000, XmlNulls = ReportExportXmlNulls.Ni
   a `JsonStringEnumConverter` apply as on the list route), served as `application/json`.
 - A character XML 1.0 cannot carry is written as U+FFFD rather than failing the export.
 
+### Call timers: the `timers` block
+
+Off by default. Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits call
+timers into generated ASP.NET Core minimal-API routes (`RoutesGenerator`) and declared-operation
+services (`ServiceGenerator`), at the route endpoint-filter and service-operation seams they
+already share. Absent or `false` leaves generated code byte-identical. Nothing about timers is
+metadata.
+
+```json
+{
+  "timers": { "generate": true }
+}
+```
+
+Timers live in `MetaObjects.AspNetCore` (`CallTimers`, `TimerRegistry`, `CallTimerEndpointFilter`
+— zero external dependencies, no background thread, trimming and Native AOT safe with no
+reflection; copied into `codegen/runtime/` when you eject `routes` or `service`). Each
+`(name, kind)` pair keeps one fixed-size, thread-safe record — calls, failures, total, fastest,
+slowest and 100 logarithmic buckets for `P50Ms`, `P95Ms` and `P99Ms` — capped at 10,000 distinct
+names per process with a single overflow row (`__other__` / `overflow`) for any beyond the cap.
+A call that crosses multiple instrumented layers is timed once at the outermost layer via
+`AsyncLocal`. A failing, throwing, or cancelled async call is counted and its exception passes
+through unchanged (`ServiceRefusal` and `BadHttpRequestException` with status under 500 are
+counted as calls, not failures); timer internals never cause a call to fail. Reading via
+`CallTimers.Snapshot()` never resets counters.
+
+Hand-written code can time any sync or async step in one line, whether `timers.generate` is on or
+off:
+
+```csharp
+using MetaObjects.AspNetCore;
+
+var quote = await CallTimers.TimedAsync("acme::shipping::Shipment", "priceCheck", () => PriceOrderAsync(order));
+```
+
+Pass the full model name (`package::Entity`) so the row matches generated rows.
+
 ## Use
 
 ```csharp
