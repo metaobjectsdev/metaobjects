@@ -46,7 +46,7 @@ public sealed record TimersQueryError(string Error, string Field, string? Expect
 /// <summary>Constant-time guard for <c>timers.read</c>; reads the secret by env var name only and never stores or logs it.</summary>
 public sealed class TimersGuard
 {
-    private static readonly Regex BearerRe = new(@"^Bearer[ \t]+(.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex BearerRe = new(@"\ABearer[ \t]+(.+)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private readonly byte[]? _expectedDigest;
     private readonly byte[] _salt = new byte[16];
 
@@ -100,13 +100,13 @@ public static class TimersEndpoint
 
     private const long MaxSafeInt = 9_007_199_254_740_991L;
     private static readonly HashSet<string> KnownFields = new(StringComparer.Ordinal) { "includeZero", "slowerThanMs", "minCalls", "changedSince", "top" };
-    private static readonly Regex NumberRe = new(@"^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$", RegexOptions.CultureInvariant);
-    private static readonly Regex UintRe = new(@"^\d+$", RegexOptions.CultureInvariant);
-    private static readonly Regex PosIntRe = new(@"^[1-9]\d*$", RegexOptions.CultureInvariant);
-    private static readonly Regex ClockRe = new(@"^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$", RegexOptions.CultureInvariant);
-    private static readonly Regex QRe = new(@"^q=([01](?:\.\d+)?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex NumberRe = new(@"\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\z", RegexOptions.CultureInvariant);
+    private static readonly Regex UintRe = new(@"\A[0-9]+\z", RegexOptions.CultureInvariant);
+    private static readonly Regex PosIntRe = new(@"\A[1-9][0-9]*\z", RegexOptions.CultureInvariant);
+    private static readonly Regex ClockRe = new(@"\A([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9]))?\z", RegexOptions.CultureInvariant);
+    private static readonly Regex QRe = new(@"\Aq=([01](?:\.[0-9]+)?)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex TimestampRe = new(
-        @"^(\d{4})-(\d{2})-(\d{2})(?:[T ]([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.(\d{1,9}))?)?(?:([Z])|([+-])([01]\d|2[0-3]):?([0-5]\d))?)?$",
+        @"\A([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ]([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:\.([0-9]{1,9}))?)?(?:([Z])|([+-])([01][0-9]|2[0-3]):?([0-5][0-9]))?)?\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly ConditionalWeakTable<TimerRegistry, string> CopyIds = new();
 
@@ -406,7 +406,7 @@ public static class TimersRouteExtensions
     {
         var guard = TimersEndpoint.CreateGuard(keyEnv, env);
         if (!guard.Enabled) return app;
-        var path = (prefix ?? "") + TimersEndpoint.RoutePath;
+        var path = (prefix ?? "").TrimEnd('/') + TimersEndpoint.RoutePath;
         app.Map(path, async (HttpContext http) =>
         {
             if (!HttpMethods.IsGet(http.Request.Method)) { http.Response.StatusCode = StatusCodes.Status404NotFound; return; }

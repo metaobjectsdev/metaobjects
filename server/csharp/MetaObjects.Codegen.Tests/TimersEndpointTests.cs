@@ -156,6 +156,44 @@ public class TimersEndpointTests
         }
     }
 
+    [Theory]
+    [InlineData("slowerThanMs=5%0A")]
+    [InlineData("minCalls=5%0A")]
+    [InlineData("top=5%0A")]
+    [InlineData("changedSince=13:57%0A")]
+    [InlineData("changedSince=2026-12-27T13:55:00Z%0A")]
+    [InlineData("changedSince=1%D9%A3:57")]
+    [InlineData("changedSince=202%D9%A6-12-27")]
+    public void Query_values_outside_the_exact_ascii_grammar_are_refused(string query)
+    {
+        Assert.Equal("invalid_filter_value", TimersEndpoint.ParseQuery(query, 0).Error?.Error);
+    }
+
+    [Fact]
+    public void Bearer_header_with_a_trailing_newline_is_refused()
+    {
+        var guard = TimersEndpoint.CreateGuard("TIMERS_KEY", _ => "secret-123");
+        Assert.False(guard.VerifyHeader("Bearer secret-123\n"));
+    }
+
+    [Theory]
+    [InlineData("/", "/timers")]
+    [InlineData("/api/", "/api/timers")]
+    public async Task Prefix_with_a_trailing_slash_mounts_one_slash(string prefix, string path)
+    {
+        var (app, client) = await StartAppAsync("TIMERS_KEY", _ => "secret-123", new TimersQueryOptions(new TimerRegistry()), prefix);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, path);
+            req.Headers.TryAddWithoutValidation("Authorization", "Bearer secret-123");
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(req)).StatusCode);
+        }
+        finally
+        {
+            await StopAppAsync(app, client);
+        }
+    }
+
     [Fact]
     public async Task Endpoint_supports_prefix_and_never_resets_counters_across_reads()
     {
